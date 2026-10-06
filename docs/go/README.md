@@ -448,6 +448,40 @@ Any other name, or a request outside the protocol, is a `404`. A lookup of a
 refused module path is a `403`. A hosted registry answers `404` to every
 checksum database request, so the client asks the next proxy or the database.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how module
+zips reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/go/<slug>/<module>/@v/<version>.zip` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or uploaded (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `.info`, `.mod`, `@v/list`, `@latest`,
+  checksum database requests, every `HEAD`, small zips, and everything when the
+  tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved module path is `403`,
+  never a redirect.
+
+The bucket's public endpoint must use **https**: the `go` command refuses a
+redirect from https to http, and the registry's capability warns about it. Clients
+must reach that host, and a corporate egress allowlist must allow it. If clients
+cannot reach the bucket, keep `proxy`.
+
+Integrity: on a mirror, the `go` command checks the zip against the checksum
+database (served by kurra) or its `go.sum`, so a zip changed in the bucket is
+refused. A hosted module is not in the public checksum database, so there is no
+checksum to verify a redirected zip against and its integrity rests on trusting
+the bucket; a project's own `go.sum` still pins it after the first download.
+Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
+
 ## Current features
 
 - Registry-addressed GOPROXY routes for hosted and mirror registries.

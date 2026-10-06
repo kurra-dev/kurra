@@ -368,6 +368,25 @@ tenant never share a file, a credential or a rate-limit budget. The
   the credential cannot be resolved, or the upstream refused kurra's
   credential.
 
+## Delivery mode
+
+apk registries are **proxy only**, hosted and mirror alike: kurra always streams
+packages and indexes, and never answers with a `307` to the tenant's bucket.
+apk-tools sends its credentials again to the redirect target, which object
+storage rejects, so a redirect would make downloads fail.
+
+Setting `delivery_mode` to `redirect` on an apk registry is refused with `422`
+`validation_error` on the field `settings.delivery_mode`. A tenant or
+organization `delivery_mode` of `redirect` does not change this: the registry
+reports `delivery.effective: proxy` with that reason. Clients only ever talk to
+kurra, so no egress rule for the storage endpoint is needed. The signed
+`APKINDEX.tar.gz` carries each package's checksum, which apk checks after the
+download (see [Signing](#signing-kurra-never-signs)). Streamed bytes are metered
+as `bytes_served`.
+
+See [Delivery mode](../delivery-mode.md) for the setting and the other
+ecosystems.
+
 ## Known simplifications
 
 - apk-tools v2 format only; ADB packages and indexes are not supported (a

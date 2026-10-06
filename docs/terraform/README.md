@@ -506,6 +506,43 @@ Registry settings of a mirror:
 |---|---|---|
 | `module_passthrough` | `allow` (default), `block` | What to do with a module source kurra cannot cache. |
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how
+provider zip and module archive bytes reach clients, for mirrors and hosted
+registries. The default is `proxy`: kurra streams every byte. See
+[Delivery mode](../delivery-mode.md) for the setting, inheritance from the tenant
+and the `delivery` object in registry responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a provider zip
+  (`/terraform/providers/v1/archive/<namespace>/<type>/<version>/<os>/<arch>/<token>`)
+  or a module archive (`/terraform/modules/v1/archive/.../<token>`) of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `SHA256SUMS` and its signature, the version
+  lists, the download metadata, the discovery document, every `HEAD`, small
+  archives, and everything when the tenant's store cannot presign. A module a
+  mirror passes through to its real source (`module_passthrough`) never reaches
+  kurra's storage at all.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against the
+  signed `SHA256SUMS`, stored and then redirected like a hit. In `direct` mode
+  the miss streams to the client.
+- The download token is checked and the namespace deny list applied before a
+  URL is minted: an invalid token is `401` and a reserved namespace `403`, never
+  a redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: `SHA256SUMS` and its signature stay proxied through kurra, and
+Terraform checks a provider zip against that checksum, so a zip changed in the
+bucket is refused. A module archive is checked against the `checksum=` kurra
+puts in `X-Terraform-Get` when there is one. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
+
 ## SLSA/in-toto build provenance
 
 Not built for either hosted modules or hosted providers. The provider protocol's

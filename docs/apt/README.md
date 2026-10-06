@@ -469,6 +469,42 @@ The live-proxied files are bounded too: `Release`, `InRelease` and
 revalidation and the stale copy is limited to 512 MiB in all, with no single
 document larger than a quarter of that kept.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how package
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a `.deb` under `pool/` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or uploaded (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `dists/` (`Release`, `InRelease`,
+  `Release.gpg`, `Packages*`, by-hash index files), `key.pgp`, source files,
+  every `HEAD`, small packages, and everything when the tenant's store cannot
+  presign.
+- **Deny list:** a mirror whose tenant has any denied package name streams its
+  `.deb` files, because kurra reads each package's control file before serving
+  it (see [The deny list](#the-deny-list)). Redirect applies again once nothing
+  is denied.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a denied package is `403`, never a
+  redirect.
+
+The bucket's public endpoint must use **https**: apt refuses a redirect from
+https to http, and the registry's capability warns about it. Clients must reach
+that host, and a corporate egress allowlist must allow it. If clients cannot
+reach the bucket, keep `proxy`.
+
+Integrity: the signed `Release` and `Packages` indexes still come from kurra and
+carry each package's hash, which apt checks after the download, so a `.deb`
+changed in the bucket is refused. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
+
 ## Missing features / known gaps
 
 - **Index files are not collected.** The generated index files of snapshots

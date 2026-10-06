@@ -11,8 +11,17 @@ from its uploaded modules; a mirror from its upstream.
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/list` | live-proxied version list, same | ready tagged versions in semver order, retracted ones included |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
-| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage; `Range` supported |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage by default (`307` in redirect mode, see below); `Range` supported |
+
 | `GET` | `/go/{slug}/sumdb/{name}/supported`, `latest`, `lookup/{module}@{version}`, `tile/...` | `sum.golang.org` and `sum.golang.google.cn` proxied, no credential sent | `404` |
+
+A zip `GET` on either kind is `307` to a presigned storage URL when the
+registry's delivery mode is `redirect`, the zip is at least
+`KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise it is streamed.
+`HEAD`, `.info`, `.mod`, `list`, `@latest` and the checksum database are always
+streamed. The storage public endpoint must use https, because the `go` command
+refuses a redirect from https to http. See
+[README.md](README.md#delivery-mode).
 
 `{module}` captures the entire remaining path (gin `*module` wildcard), already
 case-escaped by the `go` tool; `{version}` is escaped the same way. An unknown

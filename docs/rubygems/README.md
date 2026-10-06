@@ -344,6 +344,37 @@ publishes nothing. Each reap is audited (`hosted.pending_reaped`).
 - Purging a registry deletes its gem and version rows (a purge hook) along with
   everything under its storage prefix.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how gem
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/rubygems/<slug>/gems/<file>.gem` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or pushed (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** the compact index (`versions`, `names`,
+  `info/<gem>`), the legacy specs routes, every `HEAD`, small gems, and
+  everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against
+  the info checksum, stored and then redirected like a hit. In `direct` mode the
+  miss streams to the client.
+- An unauthenticated request is `401` and a reserved or ever-hosted gem is
+  `403`, never a redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: the compact index still comes from kurra and carries each version's
+`checksum:` (sha256), which Bundler checks against the downloaded gem, so a gem
+changed in the bucket is refused. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
+
 ## Current features
 
 - Mirror: compact-index `versions`, `names` and `info/<gem>` live-proxy from the

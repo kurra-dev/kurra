@@ -203,6 +203,14 @@ sequenceDiagram
 A path that is not one of the shapes above is a 404 without touching the
 upstream.
 
+## Delivery mode
+
+apk registries are proxy only: a package `GET` on a mirror or hosted registry is
+always streamed through kurra, as in the flows above, and never answered with a
+`307` to the tenant's bucket. apk-tools sends its credentials again to a redirect
+target, which object storage rejects. Setting the registry's `delivery_mode` to
+`redirect` is refused with `422`. See [README.md](README.md#delivery-mode).
+
 ## Mirror: eviction
 
 A periodic job (`internal/registries/cacheprune`) lists the catalog rows of

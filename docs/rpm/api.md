@@ -93,7 +93,7 @@ For a hosted registry:
 | `repodata/repomd.xml.asc` | The signature the tenant uploaded for the active `repomd.xml`, byte for byte; 404 when it is not signed. |
 | `repodata/repomd.xml.key` | The registry's registered, unrevoked public keys, armored; 404 when it has none. |
 | `repodata/{sha256}-primary.xml.gz`, `-filelists.xml.gz`, `-other.xml.gz` | Generated metadata, named by the sha256 of the compressed bytes; immutable. |
-| `Packages/{name}-{version}-{release}.{arch}.rpm` | The stored bytes; 404 if no such ready package (epoch ignored); 502 if the file is missing from storage. |
+| `Packages/{name}-{version}-{release}.{arch}.rpm` | The stored bytes; 404 if no such ready package (epoch ignored); 502 if the file is missing from storage. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 
 Anything else is a 404 (`unknown rpm route`).
 
@@ -104,7 +104,7 @@ For a mirror registry:
 | `repodata/repomd.xml`, `repodata/repomd.xml.asc`, `repodata/repomd.xml.key` | no | Live-proxied, byte-for-byte, served stale when the upstream is down. The GPG trust root: never touched, never verified. |
 | `repodata/{sha256}-{name}` (the checksum is 64 hex digits) | yes | Cache-through, stored only if the bytes hash to the checksum in the name; otherwise a 502 and nothing is stored. |
 | any other file directly under `repodata/` (no sha256 in the name) | no | Live-proxied like `repomd.xml`: such a file can change in place. |
-| `*.rpm`, `*.drpm` (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through, after the deny check below; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). |
+| `*.rpm`, `*.drpm` (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through, after the deny check below; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 | anything else, or a path with `..`, `\`, `%`, a space or an empty segment | no | 404, or 400 for the unsafe characters; the upstream is not contacted. |
 
 A package a hosted registry of the organisation reserves, or the tenant has

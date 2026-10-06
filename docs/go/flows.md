@@ -98,6 +98,27 @@ sequenceDiagram
 
 `@latest`, `@v/list`, `.info` and `.mod` are answered from the database alone.
 
+## Redirect delivery
+
+With delivery mode `redirect`, a module zip `GET` on a mirror or hosted registry
+is answered with a `307` instead of the bytes. `.info`, `.mod`, `list`,
+`@latest`, checksum database requests and `HEAD` never redirect. The storage
+public endpoint must use https: the `go` command refuses a redirect to http.
+
+```mermaid
+sequenceDiagram
+    participant Go as go CLI
+    participant CG as kurra
+    participant S3 as tenant bucket (public endpoint, https)
+
+    Go->>CG: GET /go/corp/example.com/acme/foo/@v/v1.0.0.zip (Basic)
+    CG->>CG: authenticate, refuse a reserved path, cached or uploaded, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Go: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Go->>S3: GET presigned URL (no Authorization)
+    S3-->>Go: 200 zip bytes
+    Go->>Go: check against go.sum or the checksum database
+```
+
 ## Hosted: removal, restore and purge
 
 ```mermaid

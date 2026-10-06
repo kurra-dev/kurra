@@ -10147,94 +10147,6 @@ paths:
       summary: Restore a removed chart version
       tags:
       - registries
-  /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action}:
-    post:
-      description: |-
-        The last path segment is the version followed by the action, for example
-        `1.0.0:promote`. None of the actions is gated on the hosted-registry license,
-        and every attempt is audited, a refused one included.
-
-        `:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
-        staged version available to readers, whatever principal deployed it, for
-        publishers that never upload maven-metadata.xml (curl, custom tooling). The
-        version must have no file still being written, and the registry's signature
-        policy applies: a signature that does not verify, or a missing or unverified one
-        when the registry requires signatures, answers 400 and the version stays staged.
-        A version that is already available is returned unchanged. For a snapshot, every
-        staged build is promoted.
-
-        `:restore` requires the `registries:admin` permission. Returns a removed release
-        to the available state within the registry's `retention_days` of its removal and
-        clears its removal tombstone. After the retention period, or after a purge, it
-        answers 409. A client that cached the 404 of the removal keeps it until its
-        update interval passes or it runs with `-U`.
-
-        `:purge` requires the `registries:hard_delete` permission. Irreversible: marks a
-        removed release purged, keeps a permanent purged tombstone so the version can
-        never be deployed again, and deletes its content from storage unless another
-        version of the registry still uses the same bytes. The release must be removed
-        first (409 otherwise). Purging a purged release repeats the delete, so a purge
-        that failed part-way can be retried. Allowed on a removed registry.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Registry ID
-        in: path
-        name: registry_id
-        required: true
-        type: string
-      - description: Maven groupId
-        in: path
-        name: group_id
-        required: true
-        type: string
-      - description: Maven artifactId
-        in: path
-        name: artifact_id
-        required: true
-        type: string
-      - description: Version followed by :promote, :restore or :purge
-        in: path
-        name: version_action
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/MavenVersionResponse'
-        "400":
-          description: 'bad_request: the registry''s signature policy refuses the
-            version'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: tenant mismatch or insufficient permission'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: 'not_found: registry, version or action'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: the registry is a mirror, the version is removed,
-            not removed, past retention or purged, or files are still being written'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Promote, restore or purge a version of a hosted Maven registry
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version}:
     delete:
       description: |-
@@ -10301,6 +10213,93 @@ paths:
       security:
       - BearerAuth: []
       summary: Remove a version from a hosted Maven registry
+      tags:
+      - publish
+    post:
+      description: |-
+        The last path segment is the version followed by the action, for example
+        `1.0.0:promote`. None of the actions is gated on the hosted-registry license,
+        and every attempt is audited, a refused one included.
+
+        `:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
+        staged version available to readers, whatever principal deployed it, for
+        publishers that never upload maven-metadata.xml (curl, custom tooling). The
+        version must have no file still being written, and the registry's signature
+        policy applies: a signature that does not verify, or a missing or unverified one
+        when the registry requires signatures, answers 400 and the version stays staged.
+        A version that is already available is returned unchanged. For a snapshot, every
+        staged build is promoted.
+
+        `:restore` requires the `registries:admin` permission. Returns a removed release
+        to the available state within the registry's `retention_days` of its removal and
+        clears its removal tombstone. After the retention period, or after a purge, it
+        answers 409. A client that cached the 404 of the removal keeps it until its
+        update interval passes or it runs with `-U`.
+
+        `:purge` requires the `registries:hard_delete` permission. Irreversible: marks a
+        removed release purged, keeps a permanent purged tombstone so the version can
+        never be deployed again, and deletes its content from storage unless another
+        version of the registry still uses the same bytes. The release must be removed
+        first (409 otherwise). Purging a purged release repeats the delete, so a purge
+        that failed part-way can be retried. Allowed on a removed registry.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Maven groupId
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Maven artifactId
+        in: path
+        name: artifact_id
+        required: true
+        type: string
+      - description: Version followed by :promote, :restore or :purge, e.g. 1.0.0:promote
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/MavenVersionResponse'
+        "400":
+          description: 'bad_request: the registry''s signature policy refuses the
+            version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, version or action'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror, the version is removed,
+            not removed, past retention or purged, or files are still being written'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Promote, restore or purge a version of a hosted Maven registry
       tags:
       - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge:
@@ -18702,15 +18701,22 @@ paths:
       - terraform
   /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}:
     get:
-      description: |-
-        enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+      description: Authenticated by the signed URL in enc, issued by the module download
+        endpoint.
       parameters:
       - description: Namespace
         in: path
         name: namespace
+        required: true
+        type: string
+      - description: Module name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Module target system
+        in: path
+        name: system
         required: true
         type: string
       - description: Version
@@ -18729,9 +18735,8 @@ paths:
           schema:
             type: file
         "307":
-          description: 'a provider zip or module archive GET on a registry whose delivery
-            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
-            no-store); SHA256SUMS and signatures always stream'
+          description: 'a GET on a registry whose delivery mode is redirect: Location
+            is a short-lived presigned storage URL (Cache-Control no-store)'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18745,7 +18750,7 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a module archive of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}:
@@ -18847,16 +18852,17 @@ paths:
     get:
       description: |-
         enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+        endpoint for exactly this registry, address and version. It carries its own
+        tenant identity, so this endpoint is authenticated by that signed URL rather
+        than a bearer token like its siblings. The shasums, signature and module archive
+        routes are served by the same handler (see openapi_terraform_doc.go).
       parameters:
       - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type, or module name
+      - description: Provider type
         in: path
         name: type
         required: true
@@ -18864,6 +18870,16 @@ paths:
       - description: Version
         in: path
         name: version
+        required: true
+        type: string
+      - description: Operating system
+        in: path
+        name: os
+        required: true
+        type: string
+      - description: Architecture
+        in: path
+        name: arch
         required: true
         type: string
       - description: Signed upstream download URL
@@ -18877,9 +18893,8 @@ paths:
           schema:
             type: file
         "307":
-          description: 'a provider zip or module archive GET on a registry whose delivery
-            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
-            no-store); SHA256SUMS and signatures always stream'
+          description: 'a GET on a registry whose delivery mode is redirect: Location
+            is a short-lived presigned storage URL (Cache-Control no-store)'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18893,23 +18908,21 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a provider zip of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}:
     get:
       description: |-
-        enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+        Authenticated by the signed URL in enc, like the provider zip route. Always streamed through kurra,
+        whatever the registry's delivery mode.
       parameters:
       - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type, or module name
+      - description: Provider type
         in: path
         name: type
         required: true
@@ -18929,10 +18942,6 @@ paths:
           description: OK
           schema:
             type: file
-        "307":
-          description: 'a provider zip or module archive GET on a registry whose delivery
-            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
-            no-store); SHA256SUMS and signatures always stream'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18946,23 +18955,21 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a provider's SHA256SUMS from a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}:
     get:
       description: |-
-        enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+        Authenticated by the signed URL in enc, like the provider zip route. Always streamed through kurra,
+        whatever the registry's delivery mode.
       parameters:
       - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type, or module name
+      - description: Provider type
         in: path
         name: type
         required: true
@@ -18982,10 +18989,6 @@ paths:
           description: OK
           schema:
             type: file
-        "307":
-          description: 'a provider zip or module archive GET on a registry whose delivery
-            mode is redirect: Location is a short-lived presigned storage URL (Cache-Control
-            no-store); SHA256SUMS and signatures always stream'
         "401":
           description: invalid or expired archive token
           schema:
@@ -18999,7 +19002,7 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a provider's SHA256SUMS signature from a Terraform mirror
       tags:
       - terraform
   /v2/:

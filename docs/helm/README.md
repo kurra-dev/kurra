@@ -348,6 +348,39 @@ helm install web upstream/web
   checked and a `warning` when they were cached without a check. The console and
   the artifact lists do not show it.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how bytes
+reach clients. The default is `proxy`: kurra streams everything. See
+[Delivery mode](../delivery-mode.md) for the setting, inheritance from the tenant
+and the `delivery` object in registry responses.
+
+**OCI registries** (hosted or mirror, addressed by hostname) can redirect:
+
+- **Redirected:** with `redirect`, a `GET` of `/v2/{repo}/blobs/{digest}` for a
+  blob of at least `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published
+  (hosted) is a `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** manifests and tags, `tags/list`,
+  referrers, every `HEAD`, small blobs, and everything when the store cannot
+  presign. A mirror miss in `direct` fetch mode streams too.
+- The classic repository of the same registry (below) is never redirected.
+
+**Classic chart repositories** (path-addressed, `/helm/<slug>/`) are proxy only,
+hosted and mirror alike: `index.yaml`, charts and `.prov` files always stream
+through kurra. Helm sends its credentials again to a redirect target on the same
+host and another port, and does not check a chart's digest, so a redirect would
+leak the credential to storage and leave the chart unchecked. Setting
+`delivery_mode` to `redirect` on such a registry is refused with `422`
+`validation_error` on the field `settings.delivery_mode`.
+
+Clients of a redirecting OCI registry must reach the bucket's public endpoint
+over https (see [Object storage](../storage.md)), and a corporate egress
+allowlist must allow that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: an OCI client checks a blob against the digest in the manifest, and
+manifests are still served by kurra. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
+
 ## Missing features / known gaps
 
 - **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an

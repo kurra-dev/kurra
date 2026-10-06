@@ -69,7 +69,7 @@ Hosted registries (`kind: "hosted"`), `GET` and `HEAD`; a shape not listed is a
 | `packages/list.json` | `{"packageNames":[...]}`; `?filter=` narrows by a `*` pattern. |
 | `p2/{vendor}/{package}.json` | The tagged versions, newest first, built from database rows; an empty list when every version was removed; 404 if the package never existed. Each entry has `dist.reference` and `dist.shasum`, a package-level `time`, and `abandoned` when the flag is set. |
 | `p2/{vendor}/{package}~dev.json` | The branch versions; 404 if it has none. |
-| `files/{vendor}/{package}/{version}/{reference}.zip` | The stored zip of that upload, `Content-Type: application/zip`, `ETag` the zip's sha256, `Accept-Ranges: bytes`, `Range` and `If-Range` served; 404 if the version or reference is unknown or a superseded upload is past its retention window, 502 if storage fails. |
+| `files/{vendor}/{package}/{version}/{reference}.zip` | The stored zip of that upload, `Content-Type: application/zip`, `ETag` the zip's sha256, `Accept-Ranges: bytes`, `Range` and `If-Range` served; 404 if the version or reference is unknown or a superseded upload is past its retention window, 502 if storage fails. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the zip is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 
 Mirrors (`kind: "mirror"`):
 
@@ -77,7 +77,7 @@ Mirrors (`kind: "mirror"`):
 |---|---|---|
 | `packages.json` | last good copy only | Live-proxied, served stale when the upstream is down; `metadata-url` and the advisory `api-url` set to the registry's routes, v1 provider fields, `mirrors`, `notify-batch`, `list`, `search`, `providers-api` and `metadata-changes-url` removed. An `ETag` derived from the rewritten bytes answers `If-None-Match` with a 304. |
 | `p2/{vendor}/{package}.json`, `p2/{vendor}/{package}~dev.json` | last good copy only | Same `ETag`. Live-proxied, served stale when the upstream is down; every `dist.url` rewritten to a `dists/` or `dist/` route, per-dist `mirrors` removed. 404 for an unknown package, 502 for any other upstream failure (a 401 or 403 from the upstream included), 403 for a reserved name. |
-| `dists/{vendor}/{package}/{reference}.{type}` | yes | Cache-through under the registry's prefix. On a miss the upstream's `p2` documents name the URL for that reference. 404 for an unknown reference or type, 403 for a reserved name, 503 with `Retry-After` when the dist host rate-limits. |
+| `dists/{vendor}/{package}/{reference}.{type}` | yes | Cache-through under the registry's prefix. On a miss the upstream's `p2` documents name the URL for that reference. 404 for an unknown reference or type, 403 for a reserved name, 503 with `Retry-After` when the dist host rate-limits. `GET` of a cached dist is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the archive is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. The same applies to `dist/{vendor}/{package}/{token}` below. |
 | `dist/{vendor}/{package}/{token}` | yes | The form for a dist with no usable reference. The token is valid for that registry, package and tenant only: 401 for an invalid or expired token, 403 if minted for a different tenant. |
 | `api/security-advisories` (`GET` or `POST`, form `packages[]`) | no | Names the tenant hosts, an organization reservation covers or the tenant has ever hosted are dropped, the rest forwarded to the upstream's advisory API. Needs only the read permission. |
 

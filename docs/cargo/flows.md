@@ -99,3 +99,23 @@ sequenceDiagram
     CG->>S: read <registry-id>/cargo/blobs/sha256/<content_digest>
     CG-->>Cargo: 200 .crate bytes
 ```
+
+## Redirect delivery
+
+With delivery mode `redirect`, a crate download on a mirror or hosted registry is
+answered with a `307` instead of the bytes. The index, `config.json` and `HEAD`
+requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Cargo as cargo CLI
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Cargo->>CG: GET /cargo/main/api/v1/crates/left-pad/1.0.0/download (Authorization: <token>)
+    CG->>CG: authenticate, refuse a reserved name, cached or published, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Cargo: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Cargo->>S: GET presigned URL (no Authorization)
+    S-->>Cargo: 200 .crate bytes
+    Cargo->>Cargo: check the index cksum
+```

@@ -23,8 +23,8 @@ is created like any other registry (`POST /registries`, `ecosystem: "apt"`,
 
 ### Registry settings
 
-`settings` of a hosted apt registry (anything else is a 422; mirrors take
-none):
+`settings` of an apt registry (anything else is a 422). Only `delivery_mode`
+applies to a mirror; the rest are for hosted registries:
 
 | Setting | Values | Meaning |
 |---|---|---|
@@ -32,6 +32,7 @@ none):
 | `architectures` | list of names such as `amd64`, `arm64` | Architectures every suite declares and gets an index for. `all`, `source` and `any` are not accepted. |
 | `origin`, `label` | text, one line, up to 100 characters | The `Origin` and `Label` of every `Release`; default to the slug. |
 | `valid_until_days` | 1 to 365 | Gives every `Release` a `Valid-Until` that many days after its `Date`. |
+| `delivery_mode` | `proxy` (default), `redirect` | Whether `.deb` files are streamed or redirected to a presigned storage URL. Hosted and mirror. See [README.md](README.md#delivery-mode). |
 
 ### Upload a package
 
@@ -136,7 +137,7 @@ a gin route-tree parent with a sibling).
 | `dists/{suite}/Release.gpg` | The tenant's armored detached signature, verbatim; 404 unless uploaded. |
 | `dists/{suite}/{component}/binary-{arch}/Packages[.gz\|.xz]` | The generated index of the active snapshot. |
 | `dists/{suite}/{component}/binary-{arch}/by-hash/{SHA256\|SHA512}/{hash}` | An index file of the active snapshot or of one of the three it replaced. |
-| `pool/{prefix}/{name}/{name}_{version}_{arch}.deb` | The uploaded file, byte for byte. |
+| `pool/{prefix}/{name}/{name}_{version}_{arch}.deb` | The uploaded file, byte for byte. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 | `key.pgp` | The registered public keys, armored. 404 if none. |
 
 Everything else is a 404: `Sources` and `debian-installer` indexes, `.dsc` and
@@ -150,7 +151,7 @@ and architectures, and a package under any path but its own.
 | `dists/{suite}/{InRelease,Release,Release.gpg}` | no | Live-proxied, byte-for-byte, with the registry's credential. The GPG trust root: never touched, never verified. Read up to 16 MiB. |
 | `dists/{suite}/{component}/binary-{arch}/Packages[.gz\|.xz]`, `Sources*`, `Contents-*`, `Translation-*`, and every other file of `dists/` that is not by-hash | no | Live-proxied, byte-for-byte, up to 256 MiB. Served stale (`X-Kurra-Stale: true`, `Warning: 110`) when the upstream fails or throttles; the upstream's `Retry-After` is passed on with its 429 or 503. `HEAD`, `If-None-Match` and `Range` are answered from the fetched copy. |
 | `dists/.../by-hash/SHA256/{hash}`, `.../SHA512/{hash}` | yes | Cache-through, stored under the registry's prefix only after the bytes hash to `{hash}` (else a 502 and nothing stored). `SHA1`, `MD5Sum` and a `{hash}` that is not lowercase hex of the right length are a 404. `GET` only. |
-| `pool/.../{name}_{version}_{arch}.deb` (and `.udeb`, `.ddeb`) | yes | Cache-through after the deny check (403 for a name a hosted registry reserves or the tenant has hosted; see [README.md](README.md)). `GET` only. |
+| `pool/.../{name}_{version}_{arch}.deb` (and `.udeb`, `.ddeb`) | yes | Cache-through after the deny check (403 for a name a hosted registry reserves or the tenant has hosted; see [README.md](README.md)). `GET` only. `307` to a presigned storage URL for a `.deb` of at least `KURRA_REDIRECT_MIN_BYTES` when the registry's delivery mode is `redirect` and the store can presign; otherwise streamed. A `.deb` is always streamed while any package name is denied for the tenant, because kurra reads each package's control file first. The storage public endpoint must use https. See [README.md](README.md#delivery-mode). |
 | `pool/.../*.dsc`, `*.tar.*`, `*.diff.gz`, `*.buildinfo`, `*.changes` | yes | Cache-through after the deny check on the source package name before the first `_`. |
 | `./InRelease`, `./Packages`, `./{file}.deb` (a flat repository) | as above | The leading `./` is cleaned away before the upstream is asked. Release and index files at any depth are live-proxied, packages and source files cached. |
 
