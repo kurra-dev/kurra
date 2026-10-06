@@ -152,11 +152,15 @@ describe("nav table", () => {
       "compliance.advisories",
       "compliance.policies",
       "organization.members",
+      "organization.tenants",
       "organization.activity",
     ]);
     const orgMembers = NAV_ITEMS.find((i) => i.id === "organization.members");
     expect(orgMembers && hrefFor(orgMembers)).toBe(
       "/dashboard/organization/members",
+    );
+    expect(linkForId("organization.tenants")).toBe(
+      "/dashboard/organization/tenants",
     );
   });
 
@@ -363,8 +367,7 @@ describe("active state", () => {
     expect(currentNavId("/organization/members/m1")).toBe(
       "organization.members",
     );
-    // Tenants has no page yet, so no menu entry is current there.
-    expect(currentNavId("/organization/tenants/t1")).toBeNull();
+    expect(currentNavId("/organization/tenants")).toBe("organization.tenants");
     expect(currentNavId("/compliance/governance")).toBe("governance");
   });
   it("nothing for a page outside the menu", () => {

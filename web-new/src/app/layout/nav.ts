@@ -350,9 +350,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
       comment: "Menu link to the list of tenants in the organization.",
     }),
     path: "/organization/tenants",
-    implemented: false,
+    implemented: true,
     permission: "org_tenants:read",
     count: "tenants",
+    keywords: msg({
+      id: "navigation.keywords-tenants",
+      message: "workspaces, teams, environments, switch",
+      comment:
+        "Words people may type in the command palette to find the Tenants page. Comma separated. Not shown.",
+    }),
   },
   {
     id: "organization.activity",

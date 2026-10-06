@@ -58,7 +58,7 @@ import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
 import { useTheme } from "./theme";
 
 const DOCS_HREF = "/docs";
-// The scope switcher's "manage tenants" link: absent while the Tenants page is not built.
+// The scope switcher's "manage tenants" link (shown only with org_tenants:read, which the Tenants page needs).
 const TENANTS_HREF = linkForId("organization.tenants");
 // This app's own Account page (a router link).
 const PROFILE_HREF = `${APP_BASE}/account`;

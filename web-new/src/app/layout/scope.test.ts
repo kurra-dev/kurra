@@ -116,11 +116,21 @@ describe("landingAfterSwitch (SHL-16)", () => {
     expect(
       landingAfterSwitch({
         ...base,
-        permissions: ["org_tenants:read"],
+        permissions: ["entitlements:read"],
         currentId: "organization.settings",
         currentUrl: "/dashboard/organization/settings",
       }),
     ).toBe(base.searchUrl);
+  });
+  it("lands on Tenants when that is the section's first page the person can open", () => {
+    expect(
+      landingAfterSwitch({
+        ...base,
+        permissions: ["org_tenants:read"],
+        currentId: "organization.settings",
+        currentUrl: "/dashboard/organization/settings",
+      }),
+    ).toBe("/dashboard/organization/tenants");
   });
   it("falls back to another section, then Search", () => {
     expect(

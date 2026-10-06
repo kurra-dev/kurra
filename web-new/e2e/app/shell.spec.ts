@@ -62,6 +62,7 @@ test.describe("signed-in render", () => {
       "Security advisories": "/dashboard/compliance/security",
       Policies: "/dashboard/compliance/policies",
       "Organization members": "/dashboard/organization/members",
+      Tenants: "/dashboard/organization/tenants",
       Activity: "/dashboard/organization/activity",
     };
     for (const [label, href] of Object.entries(expected)) {
@@ -73,7 +74,6 @@ test.describe("signed-in render", () => {
     for (const label of [
       "Tokens",
       "Settings",
-      "Tenants",
       "Usage and plan",
     ]) {
       const entry = nav.getByRole("link", { name: new RegExp(`^${label}`) });
@@ -356,10 +356,9 @@ test.describe("scope switcher", () => {
     await expect(
       tenants.getByRole("option", { name: "platform-team" }),
     ).toHaveAttribute("aria-selected", "true");
-    // The Tenants page is not built yet, so there is nothing to link to.
-    await expect(pop.getByRole("link", { name: "Manage tenants" })).toHaveCount(
-      0,
-    );
+    await expect(
+      pop.getByRole("link", { name: "Manage tenants" }),
+    ).toHaveAttribute("href", "/dashboard/organization/tenants");
   });
 
   test("picking a Tenant re-scopes the session and reloads the same page", async ({
