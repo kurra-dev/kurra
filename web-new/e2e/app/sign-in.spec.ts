@@ -30,7 +30,7 @@ const githubLink = (page: Page) =>
   page.getByRole("link", { name: "Continue with GitHub" });
 
 test.describe("the page", () => {
-  test("a bare canvas: logo, heading in focus, supporting text, one primary action, no menu", async ({
+  test("two regions: brand beside sign-in, logo, heading in focus, supporting text, one primary action, no menu", async ({
     page,
   }) => {
     await signedOutPage(page);
@@ -38,13 +38,60 @@ test.describe("the page", () => {
     await expect(heading(page)).toBeFocused();
     await expect(page).toHaveTitle("Sign in | kurra");
     await expect(
-      page.getByText("Access your organization's caching gateway."),
+      page.getByText("Open your organization's package gateway."),
     ).toBeVisible();
+    const brand = page.locator('[data-slot="sign-in-brand"]');
+    const form = page.getByRole("main");
+    await expect(brand).toBeVisible();
+    await expect(brand.getByText("kurra", { exact: true })).toBeVisible();
+    await expect(
+      brand.getByText(/sits in front of the package registries/),
+    ).toBeVisible();
+    await expect(brand.getByText("kurra.dev")).toBeVisible();
+    const b = (await brand.boundingBox())!;
+    const f = (await form.boundingBox())!;
+    // Brand on the left, about 60% of the width; sign-in to its right.
+    expect(b.x).toBe(0);
+    expect(b.width / 1280).toBeGreaterThan(0.55);
+    expect(b.width / 1280).toBeLessThan(0.65);
+    expect(f.x).toBeGreaterThanOrEqual(b.x + b.width - 1);
+    expect(f.width).toBeLessThan(b.width);
     await expect(githubLink(page)).toBeVisible();
-    await expect(page.getByRole("banner").getByText("kurra")).toBeVisible();
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await expect(page.locator('[data-slot="shell"]')).toHaveCount(0);
     await expect(page.getByText("kurra.dev")).toBeVisible();
+  });
+
+  test("the ecosystem chips are plain list items: no links, buttons or tab stops", async ({
+    page,
+  }) => {
+    await signedOutPage(page);
+    const list = page.getByRole("list", {
+      name: "Supported package registries",
+    });
+    await expect(list.getByRole("listitem")).toHaveCount(12);
+    await expect(list.getByText("npm")).toBeVisible();
+    await expect(list.locator("a, button, [tabindex]")).toHaveCount(0);
+    // Tab from the heading goes straight to the GitHub link, past the chips.
+    await page.keyboard.press("Tab");
+    await expect(githubLink(page)).toBeFocused();
+  });
+
+  test("on a narrow screen the brand region folds away and the logo sits above the form", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 800, height: 900 });
+    await signedOutPage(page);
+    await expect(page.locator('[data-slot="sign-in-brand"]')).toBeHidden();
+    await expect(
+      page.getByText(/sits in front of the package registries/),
+    ).toBeHidden();
+    await expect(page.getByRole("banner").getByText("kurra")).toBeVisible();
+    await expect(heading(page)).toBeVisible();
+    await expect(githubLink(page)).toBeVisible();
+    const logo = (await page.getByRole("banner").boundingBox())!;
+    const h = (await heading(page).boundingBox())!;
+    expect(logo.y + logo.height).toBeLessThanOrEqual(h.y);
   });
 
   test("the button is a real link to the GitHub login and carries next", async ({
@@ -105,6 +152,7 @@ test.describe("the page", () => {
   }) => {
     await signedOutPage(page);
     await expect(heading(page)).toBeFocused();
+    await expect(githubLink(page)).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(githubLink(page)).toBeFocused();
   });

@@ -1,8 +1,21 @@
 # Sign-in page (`/sign-in?next=...&error=...`)
 
 Where a signed-out person starts: the page that continues with GitHub. Route: `routes/sign-in.tsx`, a child of the root route and
-deliberately not of `_authenticated`: there is no session to guard and no app frame to show (a bare canvas with the logo only).
-Old console equivalent: `web/src/screens/sign-in.tsx`, which keeps working unchanged at `/dashboard/` for the classic console.
+deliberately not of `_authenticated`: there is no session to guard and no app frame to show (no menu, no shell).
+
+## Layout
+
+The page keeps the composition of the old console's sign-in page, built from this app's tokens, type, logo, buttons and ecosystem tiles.
+This is an owner decision that overrides the "bare canvas, logo only" guidance for this page.
+
+- Two regions side by side from 1024px wide (this app clears the default breakpoints, so the class is `min-[1024px]:`). Left, the brand region (`aside`, `data-slot="sign-in-brand"`, 60% wide, `bg-subtle`),
+  top to bottom: the shared logo (`BareHeader`), the tagline, the ecosystem list (shared `EcosystemTile`, named, small), and `kurra.dev`
+  at the foot. Right, the sign-in region (`main`, vertically centred, 340px column), top to bottom: heading, supporting sentence,
+  the one primary button, the two notes.
+- Below 1024px the brand region is hidden (tagline, chips and footer go with it) and the logo moves above the sign-in column so the
+  page never loses its identity.
+- The ecosystem chips are a labelled list ("Supported package registries") of plain text tiles: no links, buttons or tab stops.
+- Alerts (callback failure, provider check) sit in the sign-in column between the sentence and the button.
 
 ## The flow as it works
 
@@ -22,15 +35,15 @@ Old console equivalent: `web/src/screens/sign-in.tsx`, which keeps working uncha
 
 ## Requirements
 
-| Case                                | Shows                                                                                                            |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Checking providers                  | Heading and sentence at once, a spinner with "Checking sign-in options" where the button will be                |
-| GitHub configured                   | Primary link "Continue with GitHub" to the login endpoint with `next`; two short notes; no other primary action  |
-| No method configured                | Warning "Sign-in isn't set up" saying who can fix it; no button                                                  |
-| The provider check failed           | Error "Couldn't check sign-in options" with Try again (repeats the check)                                        |
-| `?error=<code>`                     | An error alert above the button with the code's own title and sentence; the button stays (it is the retry)       |
-| Unknown code                        | The generic "Something went wrong"; the raw value is never shown, put in an attribute or used in a link          |
-| Dev build and a `-tags devlogin` server | An extra "Development sign-in" section listing the seeded personas; signing in as one moves to `next`        |
+| Case                                    | Shows                                                                                                           |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Checking providers                      | Heading and sentence at once, a spinner with "Checking sign-in options" where the button will be                |
+| GitHub configured                       | Primary link "Continue with GitHub" to the login endpoint with `next`; two short notes; no other primary action |
+| No method configured                    | Warning "Sign-in isn't set up" saying who can fix it; no button                                                 |
+| The provider check failed               | Error "Couldn't check sign-in options" with Try again (repeats the check)                                       |
+| `?error=<code>`                         | An error alert above the button with the code's own title and sentence; the button stays (it is the retry)      |
+| Unknown code                            | The generic "Something went wrong"; the raw value is never shown, put in an attribute or used in a link         |
+| Dev build and a `-tags devlogin` server | An extra "Development sign-in" section listing the seeded personas; signing in as one moves to `next`           |
 
 Error codes (set by the callback, mapped in `sign-in.messages.ts`): `access_denied` (declined on GitHub), `provider_error` (any other
 error GitHub reports), `invalid_state` (missing or mismatched state: expired or started elsewhere), `exchange_failed` (code

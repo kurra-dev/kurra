@@ -175,9 +175,28 @@ export function useSignInMessages() {
       }),
       intro: t({
         id: "sign-in.intro",
-        message: "Access your organization's caching gateway.",
+        message: "Open your organization's package gateway.",
         comment:
-          "One sentence under the heading saying what signing in gives access to. A caching gateway is kurra: it sits between builds and package registries.",
+          "One sentence under the heading saying what signing in gives access to. The gateway is kurra: it sits between builds and package registries.",
+      }),
+      tagline: t({
+        id: "sign-in.tagline",
+        message:
+          "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
+        comment:
+          "Short description of the product, shown beside the sign-in form on wide screens. kurra is the product name. A package registry is a service such as npm or PyPI that hosts packages.",
+      }),
+      brandRegionLabel: t({
+        id: "sign-in.brand-region-label",
+        message: "About kurra",
+        comment:
+          "Spoken name of the area beside the sign-in form that describes the product. kurra is the product name.",
+      }),
+      ecosystemsLabel: t({
+        id: "sign-in.ecosystems-label",
+        message: "Supported package registries",
+        comment:
+          "Spoken name of the list of package ecosystems (npm, PyPI, Maven and so on) kurra works with.",
       }),
       continueWithGithub: t({
         id: "sign-in.continue-with-github",
@@ -188,16 +207,16 @@ export function useSignInMessages() {
       githubOnlyNote: t({
         id: "sign-in.github-only-note",
         message:
-          "kurra signs you in with GitHub. There is no email and password form.",
+          "GitHub is the only way to sign in, and there's no email and password form. If your organization uses SAML or OIDC, you still sign in with GitHub.",
         comment:
-          "Note under the sign-in button explaining the only way to sign in. kurra and GitHub are product names.",
+          "Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.",
       }),
       firstTimeNote: t({
         id: "sign-in.first-time-note",
         message:
-          "First time here? Signing in with GitHub creates your account, then you create or join an organization.",
+          "New here? Signing in with GitHub creates your account. With no organization yet, you create or join one next. With one, you go straight in. With several, you pick one.",
         comment:
-          "Note under the sign-in button for new people: what happens the first time they sign in. An organization is the top-level group that owns teams and settings in kurra.",
+          "Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in kurra.",
       }),
       footer: t({
         id: "sign-in.footer",
