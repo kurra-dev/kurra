@@ -1068,6 +1068,9 @@ func NewRouter(deps Deps) http.Handler {
 	// deleteOrgTenantHandler's doc.
 	tenants.GET("", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantHandler(deps))
 	tenants.PUT("", RequireAdminPermission(rbac.PermissionTenantsWrite), updateTenantHandler(deps))
+	// The organization's plan as a tenant member sees it, without
+	// organization-wide usage.
+	tenants.GET("/entitlements", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantEntitlementsHandler(deps))
 
 	// Tenant switching — re-scopes the caller's own browser session to
 	// a sibling tenant of the same organization. No RequireAdminPermission:

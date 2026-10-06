@@ -1078,8 +1078,14 @@ type entitlementsResponse struct {
 	// the two limits above, 0 means unlimited. MemberCount is the seats in
 	// use (distinct members across the organization's tenants plus live
 	// invites). Both are absent on a server without member limits.
-	MaxMembers              *int `json:"max_members,omitempty"`
-	MemberCount             *int `json:"member_count,omitempty"`
+	MaxMembers  *int `json:"max_members,omitempty"`
+	MemberCount *int `json:"member_count,omitempty"`
+	planFeatures
+} //@name Entitlements
+
+// planFeatures are the feature flags of an organization's plan, all false
+// on a deployment with no licensing configured.
+type planFeatures struct {
 	SSO                     bool `json:"sso"`
 	AdvancedRBAC            bool `json:"advanced_rbac"`
 	SBOM                    bool `json:"sbom"`
@@ -1095,7 +1101,43 @@ type entitlementsResponse struct {
 	AuditExport             bool `json:"audit_export"`
 	WorkloadIdentity        bool `json:"workload_identity"`
 	HostedRegistry          bool `json:"hosted_registry"`
-} //@name Entitlements
+}
+
+// loadPlanFeatures reads organizationID's feature flags; all false without
+// an entitlement checker.
+func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organizationID string) (planFeatures, error) {
+	var f planFeatures
+	if checker == nil {
+		return f, nil
+	}
+	for _, flag := range []struct {
+		feature entitlement.Feature
+		dst     *bool
+	}{
+		{entitlement.FeatureSSO, &f.SSO},
+		{entitlement.FeatureAdvancedRBAC, &f.AdvancedRBAC},
+		{entitlement.FeatureSBOM, &f.SBOM},
+		{entitlement.FeatureArtifactGovernance, &f.ArtifactGovernance},
+		{entitlement.FeatureCustomRoles, &f.CustomRoles},
+		{entitlement.FeatureTyposquatDetection, &f.TyposquatDetection},
+		{entitlement.FeatureAdvisoryQuarantine, &f.AdvisoryQuarantine},
+		{entitlement.FeatureOSVProactiveSync, &f.OSVProactiveSync},
+		{entitlement.FeaturePrivateRegistry, &f.PrivateRegistry},
+		{entitlement.FeatureDistributedRuntime, &f.DistributedRuntime},
+		{entitlement.FeatureSLSAProvenance, &f.SLSAProvenance},
+		{entitlement.FeaturePrivateNetworkAllowlist, &f.PrivateNetworkAllowlist},
+		{entitlement.FeatureAuditExport, &f.AuditExport},
+		{entitlement.FeatureWorkloadIdentity, &f.WorkloadIdentity},
+		{entitlement.FeatureHostedRegistry, &f.HostedRegistry},
+	} {
+		on, err := checker.HasFeature(ctx, organizationID, flag.feature)
+		if err != nil {
+			return planFeatures{}, err
+		}
+		*flag.dst = on
+	}
+	return f, nil
+}
 
 // getEntitlementsHandler returns what organizationID is currently
 // licensed for — what drives the web console's locked/upsell rendering
@@ -1144,112 +1186,77 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 			}
 			resp.MaxTenants = limits.MaxTenants
 			resp.MaxUpstreams = limits.MaxUpstreams
-
-			sso, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSSO)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.SSO = sso
-
-			advancedRBAC, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvancedRBAC)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.AdvancedRBAC = advancedRBAC
-
-			sbom, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSBOM)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.SBOM = sbom
-
-			artifactGovernance, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureArtifactGovernance)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.ArtifactGovernance = artifactGovernance
-
-			customRoles, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureCustomRoles)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.CustomRoles = customRoles
-
-			typosquatDetection, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureTyposquatDetection)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.TyposquatDetection = typosquatDetection
-
-			advisoryQuarantine, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvisoryQuarantine)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.AdvisoryQuarantine = advisoryQuarantine
-
-			osvProactiveSync, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureOSVProactiveSync)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.OSVProactiveSync = osvProactiveSync
-
-			privateRegistry, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeaturePrivateRegistry)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.PrivateRegistry = privateRegistry
-
-			distributedRuntime, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureDistributedRuntime)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.DistributedRuntime = distributedRuntime
-
-			slsaProvenance, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSLSAProvenance)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.SLSAProvenance = slsaProvenance
-
-			privateNetworkAllowlist, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeaturePrivateNetworkAllowlist)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.PrivateNetworkAllowlist = privateNetworkAllowlist
-
-			auditExport, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAuditExport)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.AuditExport = auditExport
-
-			workloadIdentity, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureWorkloadIdentity)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.WorkloadIdentity = workloadIdentity
-
-			hostedRegistry, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureHostedRegistry)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.HostedRegistry = hostedRegistry
 		}
+		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return
+		}
+		resp.planFeatures = features
+		c.JSON(http.StatusOK, resp)
+	}
+}
+
+// tenantEntitlementsResponse is the part of the organization's plan a
+// tenant screen needs, without organization-wide limits or usage.
+type tenantEntitlementsResponse struct {
+	// MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
+	// override (the tenant's own limit applies).
+	MaxUpstreams int `json:"max_upstreams"`
+	planFeatures
+} //@name TenantEntitlements
+
+// getTenantEntitlementsHandler returns the plan of tenant_id's organization
+// as a tenant member sees it.
+//
+// @Summary		Get a tenant's view of its organization's plan
+// @Description	Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
+// @Description	member without an organization role can still see what the plan locks. Returns the plan's
+// @Description	feature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.
+// @Description	Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
+// @Description	only by the organization route to holders of an organization role.
+// @Tags			tenants
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	tenantEntitlementsResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch, or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/entitlements [get]
+func getTenantEntitlementsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ctx := c.Request.Context()
+		tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return
+		}
+		orgID := tenant.OrganizationID
+
+		var resp tenantEntitlementsResponse
+		if deps.Entitlement != nil {
+			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.MaxUpstreams = limits.MaxUpstreams
+		}
+		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return
+		}
+		resp.planFeatures = features
 		c.JSON(http.StatusOK, resp)
 	}
 }

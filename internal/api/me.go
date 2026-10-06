@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -28,10 +29,15 @@ type meResponse struct {
 	UserID string `json:"user_id"`
 	// ServicePrincipalID is set when the caller is a service principal's
 	// token; user_id is then empty.
-	ServicePrincipalID string         `json:"service_principal_id,omitempty"`
-	Role               string         `json:"role"`
-	Tenant             meTenant       `json:"tenant"`
-	Organization       meOrganization `json:"organization"`
+	ServicePrincipalID string `json:"service_principal_id,omitempty"`
+	Role               string `json:"role"`
+	// OrgRole is the caller's role in its organization: null when it has
+	// none, and always null for an unattributed token or a service
+	// principal. The org-scoped permissions it grants are already in
+	// permissions.
+	OrgRole      *string        `json:"org_role" enums:"owner,auditor,viewer" extensions:"x-nullable"`
+	Tenant       meTenant       `json:"tenant"`
+	Organization meOrganization `json:"organization"`
 
 	// The caller's full set of resolved permissions, sorted for a stable
 	// response. Use this list, not the display-only `role` field above, to
@@ -76,7 +82,9 @@ type meTokenLifetime struct {
 // @Description	Works for any authenticated principal, any role: a bearer token or a
 // @Description	session cookie alike. Resolves the tenant's display name/slug and the
 // @Description	organization's display name inline, so a caller doesn't need a second
-// @Description	request just to get them.
+// @Description	request just to get them. `org_role` is the caller's organization role (`owner`,
+// @Description	`auditor` or `viewer`): null without one, and for an unattributed token or a
+// @Description	service principal.
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth
@@ -133,6 +141,7 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			UserID:             principal.UserID,
 			ServicePrincipalID: principal.ServicePrincipalID,
 			Role:               string(principal.Role),
+			OrgRole:            meOrgRole(c, deps, principal),
 			Permissions:        permissions,
 			Tenant:             meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug, MaxUpstreams: tenant.MaxUpstreams},
 			Organization: meOrganization{
@@ -146,4 +155,25 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			TokenLifetime: lifetime,
 		})
 	}
+}
+
+// meOrgRole resolves the caller's organization role through the permission
+// resolver's cache, nil when it has none. A failed lookup is logged and
+// reported as none, the same way the resolver then withholds the role's
+// permissions.
+func meOrgRole(c *gin.Context, deps Deps, principal auth.Principal) *string {
+	if deps.PermissionResolver == nil || principal.UserID == "" || principal.ServicePrincipalID != "" {
+		return nil
+	}
+	ctx := c.Request.Context()
+	role, err := deps.PermissionResolver.OrgRole(ctx, principal.UserID, principal.OrganizationID)
+	if err != nil {
+		slog.WarnContext(ctx, "resolving organization role failed", "organization_id", principal.OrganizationID, "error", err)
+		return nil
+	}
+	if role == "" {
+		return nil
+	}
+	name := string(role)
+	return &name
 }
