@@ -265,6 +265,12 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		c.String(http.StatusUnavailableForLegalReasons, blocked.Error())
 		return false
 	}
+	var ageBlocked *cache.ErrAgeBlocked
+	if errors.As(err, &ageBlocked) {
+		slog.WarnContext(c.Request.Context(), "artifact blocked by minimum release age", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", ageBlocked.Verdict.Reason)
+		c.String(http.StatusUnavailableForLegalReasons, ageBlocked.Verdict.Reason+"\n")
+		return false
+	}
 	// Defense-in-depth: checkReputationGate already runs this same check
 	// before Fetch/FetchWithMode is ever called, so this branch only
 	// fires if a verdict changed between the two calls, or a caller

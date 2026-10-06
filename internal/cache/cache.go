@@ -375,6 +375,11 @@ type Gateway struct {
 	// error fails secure — see checkReputation's doc comment.
 	Reputation ReputationChecker
 
+	// Age optionally enforces a minimum release age — see AgeChecker's
+	// doc. Nil by default (no policy); checked after Blocklist at the
+	// same three call sites, fail-secure on error.
+	Age AgeChecker
+
 	// Jobs optionally requests SBOM generation after a docker/helm miss
 	// clears the Scanner/Policy gate — see SBOMTrigger's doc. Nil by
 	// default (no-op), an enterprise-only capability like Blocklist.
@@ -590,6 +595,9 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 		if err := g.checkBlocklist(ctx, principal, art); err != nil {
 			return nil, false, err
 		}
+		if err := g.checkAge(ctx, principal, art, adapter); err != nil {
+			return nil, false, err
+		}
 		if g.Catalog != nil {
 			if err := g.Catalog.RecordAccess(ctx, key); err != nil {
 				recordBestEffortError(ctx, err)
@@ -675,6 +683,9 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 	if err := g.checkBlocklist(ctx, principal, art); err != nil {
+		return err
+	}
+	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
 		return err
 	}
 
@@ -1025,6 +1036,9 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		return nil, err
 	}
 	if err := g.checkBlocklist(ctx, principal, art); err != nil {
+		return nil, err
+	}
+	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
 		return nil, err
 	}
 

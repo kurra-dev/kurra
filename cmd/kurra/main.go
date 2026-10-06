@@ -836,6 +836,10 @@ func main() {
 	// _oss.go/_enterprise.go twins and the typosquatting design.
 	gateway.Reputation = newTyposquatChecker(entitlementChecker)
 
+	// Minimum release age is an enterprise-only capability — nil in the
+	// OSS build. See newMinAgeChecker's _oss.go/_enterprise.go twins.
+	gateway.Age = newMinAgeChecker(database, entitlementChecker, gateway.Settings)
+
 	// SLSA/in-toto build-provenance verification for a tenant's
 	// self-produced artifacts is an enterprise-only capability — nil in
 	// the OSS build, same degrade-gracefully posture as the checkers
