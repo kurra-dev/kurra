@@ -60,6 +60,7 @@ func registerNpmRoutes(engine *gin.Engine, deps Deps) {
 	resolveForAudit := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm, AsReadRequest())
 
 	engine.GET("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmHandler(deps))
+	engine.HEAD("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmHandler(deps))
 	engine.POST("/npm/:slug/*pkg", authenticate, resolveForAudit, TenantRateLimit(deps), npmSecurityHandler(deps))
 	// Which permission a write needs (publish, unpublish) depends on what
 	// the request turns out to do, so the hosted handler classifies it and

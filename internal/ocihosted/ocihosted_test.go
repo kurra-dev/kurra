@@ -37,7 +37,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -106,9 +105,18 @@ func (a *auditLog) actions() []string {
 }
 
 type meter struct {
-	mu    sync.Mutex
-	bytes int64
-	calls int
+	mu         sync.Mutex
+	bytes      int64
+	calls      int
+	redirected int64 // bytes of reads redirected to storage
+}
+
+func (m *meter) RecordRedirect(_ context.Context, _, _ string, bytes int64, _ bool) error {
+	m.mu.Lock()
+	m.redirected += bytes
+	m.calls++
+	m.mu.Unlock()
+	return nil
 }
 
 func (m *meter) RecordRequest(_ context.Context, _, _ string, bytes int64, _ bool) error {
@@ -130,7 +138,7 @@ type stack struct {
 	license  *license
 	audit    *auditLog
 	meter    *meter
-	bucket   *memstore.Store
+	bucket   *storagetest.PresignStore
 	tenantID string
 	hostA    string
 	hostB    string
@@ -138,6 +146,11 @@ type stack struct {
 	regB     registries.Registry
 	regs     *registriespg.Store
 	resolver *registries.Resolver
+
+	// gateway supplies the read policy: settings (tenantSettings), the
+	// blocklist and the delivery configuration.
+	gateway        *cache.Gateway
+	tenantSettings map[string]any
 
 	// What the namespace rules read: the reservation, ever-hosted and
 	// override stores over the database, the mirror denier on top of them,
@@ -186,7 +199,7 @@ func newStack(t *testing.T) *stack {
 		t.Fatal(err)
 	}
 
-	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: memstore.New(),
+	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(),
 		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regB: regB, regs: regs,
 		resolver: registries.NewResolver(regs)}
 	publisher := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}
@@ -215,7 +228,11 @@ func newStack(t *testing.T) *stack {
 
 	manager := registry.NewManager()
 	meta := ocipg.New(f.DB)
+	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
+	s.gateway.Settings = stackSettings{s}
+	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	hostedHandler := ocihosted.New(ocihosted.Handler{
+		Gateway:      s.gateway,
 		Meta:         meta,
 		Storage:      func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
 		Governance:   hosted.NewDefault(s.audit, s.meter, nil),
@@ -226,7 +243,7 @@ func newStack(t *testing.T) *stack {
 	})
 	deps := api.Deps{
 		Registry:             manager,
-		Gateway:              cache.New(manager, storagetest.Shared{Store: s.bucket}),
+		Gateway:              s.gateway,
 		Tokens:               tokens{"member": publisher, "readonly": reader, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

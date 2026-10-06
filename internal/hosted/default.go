@@ -100,9 +100,9 @@ func (d *Default) Report(ctx context.Context, ev Event) error {
 
 	switch ev.Kind {
 	case EventPublish:
-		d.meter(ctx, r, 0, false)
+		d.meter(ctx, r, 0, false, false)
 	case EventRead:
-		d.meter(ctx, r, ev.Bytes, true)
+		d.meter(ctx, r, ev.Bytes, true, ev.Redirected)
 	}
 	if action == "" || d.audit == nil {
 		return nil
@@ -130,11 +130,32 @@ func (d *Default) Report(ctx context.Context, ev Event) error {
 	})
 }
 
-func (d *Default) meter(ctx context.Context, r registries.Registry, bytes int64, hit bool) {
-	if d.usage == nil {
+func (d *Default) meter(ctx context.Context, r registries.Registry, bytes int64, hit, redirected bool) {
+	record(ctx, d.usage, r, bytes, hit, redirected)
+}
+
+// MeterRead records a hosted download on u: bytes streamed, or the object's
+// size when the download was redirected to storage. Every hosted registry
+// meters under its own ecosystem, as mirrors do. A nil u records nothing.
+func MeterRead(ctx context.Context, u usage.Recorder, r registries.Registry, bytes int64, redirected bool) {
+	record(ctx, u, r, bytes, true, redirected)
+}
+
+func record(ctx context.Context, u usage.Recorder, r registries.Registry, bytes int64, hit, redirected bool) {
+	if u == nil {
 		return
 	}
-	if err := d.usage.RecordRequest(ctx, r.TenantID, r.Ecosystem, bytes, hit); err != nil {
+	var err error
+	rr, canRedirect := u.(usage.RedirectRecorder)
+	switch {
+	case redirected && canRedirect:
+		err = rr.RecordRedirect(ctx, r.TenantID, r.Ecosystem, bytes, hit)
+	case redirected:
+		err = u.RecordRequest(ctx, r.TenantID, r.Ecosystem, 0, hit)
+	default:
+		err = u.RecordRequest(ctx, r.TenantID, r.Ecosystem, bytes, hit)
+	}
+	if err != nil {
 		slog.WarnContext(ctx, "usage record failed", "err", err)
 	}
 }

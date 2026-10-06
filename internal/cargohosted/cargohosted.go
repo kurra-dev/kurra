@@ -131,23 +131,19 @@ func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 // meterRead meters a download through the governance seam, or the usage
-// recorder when there is none. A request that served no bytes (HEAD, 304) is
-// not a download.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the crate's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, cargoPublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // writeCall is one write request: it answers in Cargo's error shape and

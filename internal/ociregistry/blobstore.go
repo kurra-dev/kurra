@@ -19,18 +19,28 @@ type BlobStore interface {
 	Delete(ctx context.Context, key string) error
 }
 
-// NewBlobStore adapts a storage.Store. Stores have no ranged read, so a read
-// from a non-zero offset opens the object and skips the leading bytes.
+// NewBlobStore adapts a storage.Store. A read from a non-zero offset uses
+// the store's ranged read where it has one, else opens the object and skips
+// the leading bytes.
 func NewBlobStore(s storage.Store) BlobStore { return storeAdapter{s} }
 
 type storeAdapter struct{ storage.Store }
 
 func (a storeAdapter) Get(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
-	rc, err := a.Store.Get(ctx, key)
+	var (
+		rc  io.ReadCloser
+		err error
+	)
+	rg, ranged := a.Store.(storage.RangeGetter)
+	if ranged && offset > 0 {
+		rc, err = rg.GetRange(ctx, key, offset)
+	} else {
+		rc, err = a.Store.Get(ctx, key)
+	}
 	if err != nil {
 		return nil, err
 	}
-	if offset > 0 {
+	if offset > 0 && !ranged {
 		if _, err := io.CopyN(io.Discard, rc, offset); err != nil {
 			_ = rc.Close()
 			return nil, err

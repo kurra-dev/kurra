@@ -2,11 +2,8 @@ package pypihosted
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -38,9 +35,9 @@ func strongETag(sha256Hex string) string { return `"` + sha256Hex + `"` }
 //
 // Responses carry Content-Length, a strong ETag (the content's sha256) and
 // Accept-Ranges. HEAD and conditional requests are answered from the file
-// row without reading the content. A Range request is answered from a
-// temporary copy of the object, because the storage layer streams whole
-// objects only; a plain GET streams straight through.
+// row without reading the content. Delivery (stream, Range, or a 307 to
+// storage in redirect delivery mode) and governance are
+// api.ServeHostedFile's.
 func (e *Handler) ServeFile(c *gin.Context, reg registries.Registry, normalizedName, path string) {
 	ctx := c.Request.Context()
 
@@ -63,69 +60,28 @@ func (e *Handler) ServeFile(c *gin.Context, reg registries.Registry, normalizedN
 		e.serveMetadata(c, reg, normalizedName, f)
 		return
 	}
-	art := e.artifact(normalizedName, f, filename, f.BlobKey(reg.ID))
-	etag := strongETag(f.SHA256)
-	if api.WriteNotModified(c, etag, f.UploadTime) {
-		return
-	}
-	c.Header("Content-Type", "application/octet-stream")
-	c.Header("Accept-Ranges", "bytes")
-
-	principal := api.PrincipalFrom(c)
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil || !present {
-			c.String(http.StatusNotFound, "file not found")
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		c.String(http.StatusNotFound, "file not found")
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveRange(c, reg, normalizedName, f, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "pypi hosted file copy interrupted", "name", normalizedName, "path", path, "err", copyErr)
-	}
-	e.meterRead(c, reg, normalizedName, f.Version, n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: e.artifact(normalizedName, f, filename, f.BlobKey(reg.ID)), Name: normalizedName, Version: f.Version,
+		Size: f.SizeBytes, ETag: strongETag(f.SHA256), ModTime: f.UploadTime,
+		ContentType: "application/octet-stream", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.storageFailed(c, normalizedName, path, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, normalizedName, f.Version, n, redirected) },
+	})
 }
 
-// serveRange answers a Range or If-Range request: the object is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, normalizedName string, f pypipackage.File, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-pypi-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "pypi hosted range spool failed", "name", normalizedName, "err", err)
+// storageFailed answers a failed read of a file's object: a missing object is
+// a 404, a tenant without a bucket its own error, anything else a 502.
+func (e *Handler) storageFailed(c *gin.Context, normalizedName, path string, err error) {
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
+		c.String(http.StatusNotFound, "file not found")
+	case api.IsBucketNotConfigured(err):
+		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
+	default:
+		slog.WarnContext(c.Request.Context(), "pypi hosted file read failed", "name", normalizedName, "path", path, "err", err)
 		c.String(http.StatusBadGateway, "hosted file unavailable")
-		return
 	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, f.SizeBytes+1))
-	if err != nil || n != f.SizeBytes {
-		slog.WarnContext(ctx, "pypi hosted range spool incomplete", "name", normalizedName, "got", n, "want", f.SizeBytes, "err", err)
-		c.String(http.StatusBadGateway, "hosted file unavailable")
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", f.UploadTime, tmp)
-	e.meterRead(c, reg, normalizedName, f.Version, int64(max(c.Writer.Size(), 0)))
 }
 
 // serveMetadata serves a wheel's core metadata (PEP 658). It is small and
@@ -156,7 +112,7 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, normali
 	}
 	c.Header("Accept-Ranges", "bytes")
 	api.ServeBuffered(c, "text/plain; charset=utf-8", etag, f.UploadTime, body)
-	e.meterRead(c, reg, normalizedName, f.Version, int64(max(c.Writer.Size(), 0)))
+	e.meterRead(c, reg, normalizedName, f.Version, int64(max(c.Writer.Size(), 0)), false)
 }
 
 func (e *Handler) artifact(normalizedName string, f pypipackage.File, path, key string) registry.Artifact {
@@ -164,20 +120,19 @@ func (e *Handler) artifact(normalizedName string, f pypipackage.File, path, key 
 }
 
 // meterRead meters a download through the governance seam, or the usage
-// recorder when there is none. A request that served no bytes (HEAD, 304) is
-// not a download.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the file's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, pypiPublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // ServeProvenance serves a file's PEP 740 provenance object: the attestations

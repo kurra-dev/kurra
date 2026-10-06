@@ -24,7 +24,8 @@ import (
 )
 
 // pypiPublishedEcosystem is the ecosystem name uploaded files carry in the
-// catalog, usage and provenance records, distinct from the mirror's "pypi".
+// catalog and provenance records, distinct from the mirror's "pypi". Reads
+// are metered under the registry's own ecosystem.
 const pypiPublishedEcosystem = "pypi-published"
 
 // Handler serves hosted PyPI registries from a Store, a Gateway (for file

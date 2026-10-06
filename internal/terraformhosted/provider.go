@@ -151,7 +151,7 @@ func (e *Handler) ProviderArchive(c *gin.Context, reg registries.Registry, tok t
 		return
 	}
 	e.serveBlob(c, reg, blob{
-		art: providerArtifact(reg, tok.Namespace, tok.Name, v.Version, pkg.Filename, tok.OS+"_"+tok.Arch, pkg.SHA256), ecosystem: providerEcosystem,
+		art:         providerArtifact(reg, tok.Namespace, tok.Name, v.Version, pkg.Filename, tok.OS+"_"+tok.Arch, pkg.SHA256),
 		contentType: "application/zip", digest: pkg.SHA256, size: pkg.SizeBytes, publishedAt: v.PublishedAt,
 		name: terraformpackage.ProviderName(tok.Namespace, tok.Name), version: v.Version,
 	})
@@ -169,12 +169,12 @@ func (e *Handler) ProviderFile(c *gin.Context, reg registries.Registry, tok tfre
 	switch tok.Kind {
 	case tfregistry.HostedProviderShasum:
 		e.serveSmall(c, reg, blob{
-			art: providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS", "", v.ShasumsDigest), ecosystem: providerEcosystem,
+			art:         providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS", "", v.ShasumsDigest),
 			contentType: "text/plain; charset=utf-8", digest: v.ShasumsDigest, publishedAt: v.PublishedAt, name: name, version: v.Version,
 		}, maxShasumsBytes)
 	case tfregistry.HostedProviderSig:
 		e.serveSmall(c, reg, blob{
-			art: providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS.sig", "", v.SignatureDigest), ecosystem: providerEcosystem,
+			art:         providerArtifact(reg, tok.Namespace, tok.Name, v.Version, "SHA256SUMS.sig", "", v.SignatureDigest),
 			contentType: "application/octet-stream", digest: v.SignatureDigest, publishedAt: v.PublishedAt, name: name, version: v.Version,
 		}, maxSignatureBytes)
 	default:

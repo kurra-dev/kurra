@@ -606,6 +606,7 @@ func main() {
 
 	gateway := cache.New(reg, bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.UpstreamCredentials = upstreamCredStore
+	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
@@ -1076,6 +1077,7 @@ func main() {
 		EverHosted:   mirrorDenier,
 		Names:        ociMeta,
 		MaxBlobBytes: cfg.PublishLimits.OCIBlob,
+		Gateway:      gateway,
 	})
 	everHostedPurgeCheck[registries.Docker] = ociHosted
 	hostedNameFinders[registries.Docker] = ociHosted
@@ -1095,6 +1097,7 @@ func main() {
 		EverHosted:    mirrorDenier,
 		Registries:    registryStore,
 		MaxChartBytes: cfg.PublishLimits.HelmChart,
+		Gateway:       gateway,
 	})
 	everHostedPurgeCheck[registries.Helm] = helmHosted
 	hostedNameFinders[registries.Helm] = helmHosted

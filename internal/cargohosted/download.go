@@ -2,11 +2,8 @@ package cargohosted
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,12 +22,10 @@ import (
 // Responses carry Content-Length, a strong ETag (the crate's sha256, the
 // index's cksum), Last-Modified and Accept-Ranges. HEAD and conditional
 // requests are answered from the version row without reading the content.
-// A Range request is answered from a temporary copy of the object, because
-// the storage layer streams whole objects only; a plain GET streams straight
-// through.
+// Delivery (stream, Range, or a 307 to storage in redirect delivery mode)
+// and governance are api.ServeHostedFile's.
 func (e *Handler) ServeDownload(c *gin.Context, reg registries.Registry, name, version string) {
 	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
 
 	v, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, name, version)
 	switch {
@@ -44,47 +39,15 @@ func (e *Handler) ServeDownload(c *gin.Context, reg registries.Registry, name, v
 		lookupFailed(c, "download "+name+" "+version, err)
 		return
 	}
-	if api.WriteNotModified(c, `"`+v.ContentDigest+`"`, v.PublishedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/octet-stream")
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
-	art := crateArtifact(reg, name, v)
-
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil {
-			e.storageFailed(c, name, version, err)
-			return
-		}
-		if !present {
-			e.storageFailed(c, name, version, storage.ErrNotFound)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		e.storageFailed(c, name, version, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveRange(c, reg, name, v, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "cargo published crate copy interrupted", "name", name, "version", version, "err", copyErr)
-	}
-	e.meterRead(c, reg, name, version, n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: crateArtifact(reg, name, v), Name: name, Version: version,
+		Size: v.SizeBytes, ETag: `"` + v.ContentDigest + `"`, ModTime: v.PublishedAt,
+		ContentType: "application/octet-stream", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.storageFailed(c, name, version, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, name, version, n, redirected) },
+	})
 }
 
 // storageFailed answers a failed read of a crate's object: a missing object is
@@ -102,31 +65,6 @@ func (e *Handler) storageFailed(c *gin.Context, name, version string, err error)
 		slog.WarnContext(c.Request.Context(), "cargo hosted crate read failed", "name", name, "version", version, "err", err)
 		cargoError(c, http.StatusBadGateway, "crate storage unavailable")
 	}
-}
-
-// serveRange answers a Range or If-Range request: the object is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, name string, v cargopackage.Version, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-cargo-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "cargo hosted range spool failed", "name", name, "err", err)
-		cargoError(c, http.StatusBadGateway, "crate storage unavailable")
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, v.SizeBytes+1))
-	if err != nil || n != v.SizeBytes {
-		slog.WarnContext(ctx, "cargo hosted range spool incomplete", "name", name, "got", n, "want", v.SizeBytes, "err", err)
-		cargoError(c, http.StatusBadGateway, "crate storage unavailable")
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", v.PublishedAt, tmp)
-	e.meterRead(c, reg, name, v.Version, int64(max(c.Writer.Size(), 0)))
 }
 
 // crateArtifact is the gateway artifact for a published .crate: its key is

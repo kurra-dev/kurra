@@ -48,7 +48,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
@@ -129,8 +128,16 @@ func (a *auditLog) count(action string) int {
 }
 
 type meter struct {
-	mu    sync.Mutex
-	bytes int64
+	mu         sync.Mutex
+	bytes      int64
+	redirected int64 // bytes of reads redirected to storage
+}
+
+func (m *meter) RecordRedirect(_ context.Context, _, _ string, bytes int64, _ bool) error {
+	m.mu.Lock()
+	m.redirected += bytes
+	m.mu.Unlock()
+	return nil
 }
 
 func (m *meter) RecordRequest(_ context.Context, _, _ string, bytes int64, _ bool) error {
@@ -159,7 +166,7 @@ type stack struct {
 	license  *license
 	audit    *auditLog
 	meter    *meter
-	bucket   *memstore.Store
+	bucket   *storagetest.PresignStore
 	tenantID string
 	database *bun.DB
 	handler  *helmhosted.Handler
@@ -167,6 +174,11 @@ type stack struct {
 	regs     *registriespg.Store
 	resolver *registries.Resolver
 	meta     *ocipg.Store
+
+	// gateway supplies the read policy; tenantSettings are what its
+	// settings resolver answers.
+	gateway        *cache.Gateway
+	tenantSettings map[string]any
 
 	// regA and regB are OCI registries (on a hostname, with the classic
 	// repository at /helm/<slug>/ too); regC is a classic-only registry.
@@ -230,7 +242,7 @@ func newStack(t *testing.T) *stack {
 		t.Fatal(err)
 	}
 
-	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: memstore.New(), database: database,
+	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(), database: database,
 		tenantID: tenant.ID, regs: regs, resolver: registries.NewResolver(regs), apiAudit: &auditLog{}}
 	s.regA = create("ha-"+suffix, map[string]any{registries.SettingHelmOCI: true})
 	s.regB = create("hb-"+suffix, map[string]any{registries.SettingHelmOCI: true})
@@ -288,16 +300,20 @@ func newStack(t *testing.T) *stack {
 	s.meta = ocipg.New(database)
 	s.charts = helmpg.New(database)
 	storageOf := func(context.Context, string) (storage.Store, error) { return s.bucket, nil }
+	manager := registry.NewManager()
+	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
+	s.gateway.Settings = stackSettings{s}
+	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	s.handler = helmhosted.New(helmhosted.Config{
 		Meta: s.meta, Charts: s.charts, Tombstones: tombstonespg.New(database), Storage: storageOf,
 		Governance: hosted.NewDefault(s.audit, s.meter, nil), Entitlement: s.license,
 		Reservations: s.reservations, EverHosted: s.recorder, Registries: regs,
+		Gateway: s.gateway,
 	})
 
-	manager := registry.NewManager()
 	deps := api.Deps{
 		Registry:             manager,
-		Gateway:              cache.New(manager, storagetest.Shared{Store: s.bucket}),
+		Gateway:              s.gateway,
 		Tokens:               toks,
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

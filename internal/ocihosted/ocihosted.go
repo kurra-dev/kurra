@@ -22,6 +22,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -82,6 +83,11 @@ type Handler struct {
 	// Engine limits; zero values take the engine's defaults.
 	MaxBlobBytes     int64
 	MaxManifestBytes int64
+	// Gateway supplies the read policy: the tenant's effective settings
+	// (disabled ecosystems, the inherited delivery_mode), manual governance
+	// overrides, and the redirect delivery configuration. nil serves every
+	// read and never redirects.
+	Gateway *cache.Gateway
 
 	wire http.Handler
 }
@@ -90,8 +96,9 @@ var _ api.OCIHosted = (*Handler)(nil)
 
 // New returns a Handler ready to serve. Storage and Meta are required.
 func New(h Handler) *Handler {
-	h.wire = ociwire.NewHandler(ociwire.Options{Engine: h.engine})
-	return &h
+	hp := &h
+	hp.wire = ociwire.NewHandler(ociwire.Options{Engine: hp.engine, Redirect: hp.redirect})
+	return hp
 }
 
 // engine builds the engine of the registry the request resolved to.
@@ -184,12 +191,21 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 		return
 	}
 
+	if !write && (target.Manifest || target.Blob) && !h.readAllowed(c, reg, principal, target) {
+		return
+	}
+
 	w := &countingWriter{ResponseWriter: c.Writer}
-	c.Request = c.Request.WithContext(ociregistry.WithActor(c.Request.Context(), actor(principal)))
+	note := &redirectNote{}
+	ctx := ociregistry.WithActor(c.Request.Context(), actor(principal))
+	c.Request = c.Request.WithContext(context.WithValue(ctx, redirectNoteKey{}, note))
 	h.wire.ServeHTTP(w, c.Request)
 
+	read := !write && (target.Manifest || target.Blob)
 	switch {
-	case !write && (target.Manifest || target.Blob) && w.Status() == http.StatusOK && w.n > 0:
+	case read && w.Status() == http.StatusTemporaryRedirect && note.size > 0:
+		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: note.size, Redirected: true})
+	case read && (w.Status() == http.StatusOK || w.Status() == http.StatusPartialContent) && w.n > 0:
 		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: w.n})
 	case write && target.Manifest && c.Request.Method == http.MethodPut:
 		h.reportManifestPut(c, reg, principal, target, w.Status())
