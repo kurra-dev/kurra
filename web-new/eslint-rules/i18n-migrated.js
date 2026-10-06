@@ -68,6 +68,7 @@ export const i18nMigrated = [
   "src/app/screens/members/**/*.{ts,tsx}",
   "src/app/screens/terraform-authorize/**/*.{ts,tsx}",
   "src/app/screens/sign-in/**/*.{ts,tsx}",
+  "src/app/screens/select-organization/**/*.{ts,tsx}",
   "src/app/screens/org-members/**/*.{ts,tsx}",
   "src/app/screens/service-principals/**/*.{ts,tsx}",
   "src/app/lib/queries/members.ts",

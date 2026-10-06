@@ -3324,24 +3324,6 @@ msgstr ""
 msgid "error-pages.reload-page"
 msgstr ""
 
-#. Explains the heading above and what the person can do. An administrator is a person who manages kurra for their organization. GitHub is a product name.
-#. js-lingui-explicit-id
-#: src/app/screens/error-pages/error-pages.messages.ts
-msgid "error-pages.select-organization-body"
-msgstr ""
-
-#. Browser tab title of the page shown when sign-in finds several organizations and this console cannot yet let the person pick one. kurra is the product name and stays lowercase.
-#. js-lingui-explicit-id
-#: src/app/screens/error-pages/error-pages.messages.ts
-msgid "error-pages.select-organization-document-title"
-msgstr ""
-
-#. Heading shown after sign-in when the person belongs to more than one organization. An organization is the top-level group that owns teams and settings in kurra.
-#. js-lingui-explicit-id
-#: src/app/screens/error-pages/error-pages.messages.ts
-msgid "error-pages.select-organization-title"
-msgstr ""
-
 #. Explains the unexpected error heading. The reference is a short code shown below this text.
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
@@ -13191,6 +13173,144 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.table-label"
+msgstr ""
+
+#. Heading of the error shown when opening the chosen organization fails.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.choose-failed-title"
+msgstr ""
+
+#. Heading of the error shown when the button for creating a new organization fails.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.create-failed-title"
+msgstr ""
+
+#. Secondary button that leaves the list and goes to the form for creating another organization.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.create-new"
+msgstr ""
+
+#. Explains the page. An organization is the top-level group that owns teams and settings in kurra. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.description"
+msgstr ""
+
+#. Browser tab title of the page where a person picks which organization to open after signing in. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.document-title"
+msgstr ""
+
+#. Explains the expired sign-in heading. Nothing was changed means no session was started.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.expired-body"
+msgstr ""
+
+#. Heading shown when choosing an organization fails because the link was already used or ran out of time.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.expired-title"
+msgstr ""
+
+#. Explains the heading above and what to do next. Signing in again gives a fresh list.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.gone-body"
+msgstr ""
+
+#. Heading shown when the person picked an organization they no longer belong to.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.gone-title"
+msgstr ""
+
+#. Explains the invalid sign-in link heading and what to do next. Each link works one time only.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.invalid-body"
+msgstr ""
+
+#. Heading shown when the link from the GitHub sign-in is missing, invalid, or expired.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.invalid-title"
+msgstr ""
+
+#. Accessible name of the list of organizations the person can open.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.list-label"
+msgstr ""
+
+#. Heading of the error shown when the list of organizations could not be loaded for a reason other than an unusable link.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.load-failed-title"
+msgstr ""
+
+#. Accessible name of the loading indicator while kurra looks up the organizations the person belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.loading"
+msgstr ""
+
+#. Under the signed in name, says the sign-in used GitHub and how many organizations the account belongs to. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.member-of"
+msgstr ""
+
+#. Shown instead of the list when the account no longer belongs to any organization.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.no-organizations"
+msgstr ""
+
+#. Accessible name of the loading indicator while the console opens the chosen organization. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.opening-organization"
+msgstr ""
+
+#. Secondary line of an organization in the list. The first placeholder is the person's role there, the second how many tenants it has.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.row-description"
+msgstr ""
+
+#. Button that returns to the sign-in page so the person can start the sign-in over.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.sign-in-again"
+msgstr ""
+
+#. Names the GitHub account that is signing in. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.signed-in-as"
+msgstr ""
+
+#. How many tenants (teams or business units) an organization has, shown under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.tenant-count"
+msgstr ""
+
+#. Heading of the page where the person picks which organization to open.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.title"
+msgstr ""
+
+#. Button that repeats the lookup of the person's organizations after it failed.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.try-again"
 msgstr ""
 
 #. Action that leaves a service principal's page for the list. At most 24 characters.

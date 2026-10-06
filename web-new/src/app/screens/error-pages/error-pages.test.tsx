@@ -50,27 +50,6 @@ describe("status pages", () => {
     expect(document.title).toBe("Page not found | kurra");
   });
 
-  it("404 on the select-organization address says it is not available yet, not that the address is wrong", () => {
-    window.history.replaceState(
-      {},
-      "",
-      "/dashboard/select-organization?token=abc",
-    );
-    renderWithProviders(<NotFoundPage />);
-    expect(heading()).toHaveTextContent(
-      "Choosing an organization isn't available yet",
-    );
-    expect(screen.queryByText(/address may be wrong/)).toBeNull();
-    expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
-      "href",
-      "/dashboard/sign-in",
-    );
-    // The signed token in the address is never shown or copied anywhere on the page.
-    expect(document.body.textContent).not.toContain("abc");
-    expect(document.title).toBe("Choosing an organization | kurra");
-    window.history.replaceState({}, "", "/");
-  });
-
   it("401: Sign in is a link that returns to the current address", () => {
     window.history.replaceState({}, "", "/dashboard/packages?q=lodash");
     renderWithProviders(<UnauthorizedPage />);
