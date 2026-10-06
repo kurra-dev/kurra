@@ -133,7 +133,7 @@ function Harness({
     <AuthProvider me={me}>
       <Hosted
         search={search}
-        storageHref="/dashboard-new/registry/storage"
+        storageHref="/dashboard/registry/storage"
         onSearchChange={(patch) =>
           setSearch((prev) => {
             const next = { ...prev, ...patch };
@@ -166,17 +166,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -249,7 +249,10 @@ describe("Hosted: list", () => {
 
   it("warns, with a link to Object storage for someone who can change it, when the tenant has no storage", async () => {
     stubRegistriesApi(world({ bucket: null }));
-    renderPage({ ...admin, permissions: [...admin.permissions, "bucket:read", "bucket:write"] });
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read", "bucket:write"],
+    });
     expect(
       await screen.findByText("No object storage is configured"),
     ).toBeInTheDocument();
@@ -258,16 +261,21 @@ describe("Hosted: list", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Set up object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
   });
 
   it("gives someone without bucket:write a notice to ask an admin, and no link", async () => {
     stubRegistriesApi(world({ bucket: null }));
-    renderPage({ ...admin, permissions: [...admin.permissions, "bucket:read"] });
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read"],
+    });
     expect(
       await screen.findByText("No object storage is configured"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Ask a tenant admin to set it up/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Ask a tenant admin to set it up/),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Set up object storage" }),
     ).toBeNull();
@@ -949,14 +957,14 @@ describe("Hosted: delivery mode", () => {
       within(dialog).getByRole("button", { name: "Create registry" }),
     );
     await waitFor(() =>
-      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")[0]).toMatchObject(
-        {
-          ecosystem: "npm",
-          kind: "hosted",
-          slug: "web",
-          settings: { delivery_mode: "redirect" },
-        },
-      ),
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({
+        ecosystem: "npm",
+        kind: "hosted",
+        slug: "web",
+        settings: { delivery_mode: "redirect" },
+      }),
     );
   });
 
@@ -971,7 +979,9 @@ describe("Hosted: delivery mode", () => {
       within(dialog).getByRole("button", { name: "Create registry" }),
     );
     await waitFor(() =>
-      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toHaveLength(1),
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toHaveLength(
+        1,
+      ),
     );
     expect(
       calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
@@ -1011,7 +1021,9 @@ describe("Hosted: delivery mode", () => {
     await user.click(
       await screen.findByRole("option", { name: /^Inherit from tenant/ }),
     );
-    await user.click(within(page).getByRole("button", { name: "Save changes" }));
+    await user.click(
+      within(page).getByRole("button", { name: "Save changes" }),
+    );
     await waitFor(() =>
       expect(
         calls(fn, "PATCH", "/api/v1/tenants/t1/registries/h-docker"),
@@ -1026,7 +1038,7 @@ describe("Hosted: delivery mode", () => {
     await waitFor(() =>
       expect(
         within(page).getByRole("link", { name: "Open object storage" }),
-      ).toHaveAttribute("href", "/dashboard-new/registry/storage"),
+      ).toHaveAttribute("href", "/dashboard/registry/storage"),
     );
     await user.click(control(page));
     expect(

@@ -14,8 +14,8 @@ async function mockMe(page: Page, status: 200 | 401) {
 
 test("signed in: / lands on /packages", async ({ page }) => {
   await mockMe(page, 200);
-  await page.goto("/dashboard-new/");
-  await expect(page).toHaveURL(/\/dashboard-new\/packages$/);
+  await page.goto("/dashboard/");
+  await expect(page).toHaveURL(/\/dashboard\/packages$/);
   await expect(
     page.getByRole("heading", { name: "Search", level: 1 }),
   ).toBeAttached();
@@ -27,10 +27,10 @@ test("signed out: a full navigation to the sign-in page with next", async ({
   await mockMe(page, 401);
   await mockProviders(page);
 
-  await page.goto("/dashboard-new/packages?q=lodash");
-  await page.waitForURL(/\/dashboard-new\/sign-in\?next=/);
+  await page.goto("/dashboard/packages?q=lodash");
+  await page.waitForURL(/\/dashboard\/sign-in\?next=/);
   const next = new URL(page.url()).searchParams.get("next");
-  expect(next).toBe("/dashboard-new/packages?q=lodash");
+  expect(next).toBe("/dashboard/packages?q=lodash");
   await expect(
     page.getByRole("heading", { name: "Sign in to kurra", level: 1 }),
   ).toBeVisible();
@@ -39,14 +39,14 @@ test("signed out: a full navigation to the sign-in page with next", async ({
 test("signed out at the root: next is the app root", async ({ page }) => {
   await mockMe(page, 401);
   await mockProviders(page);
-  await page.goto("/dashboard-new/");
-  await page.waitForURL(/\/dashboard-new\/sign-in\?next=/);
-  expect(new URL(page.url()).searchParams.get("next")).toBe("/dashboard-new/");
+  await page.goto("/dashboard/");
+  await page.waitForURL(/\/dashboard\/sign-in\?next=/);
+  expect(new URL(page.url()).searchParams.get("next")).toBe("/dashboard/");
 });
 
 test("an unknown URL shows not-found", async ({ page }) => {
   await mockMe(page, 200);
-  await page.goto("/dashboard-new/no-such-page");
+  await page.goto("/dashboard/no-such-page");
   await expect(
     page.getByRole("heading", { name: "Page not found" }),
   ).toBeVisible();

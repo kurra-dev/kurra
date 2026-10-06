@@ -138,7 +138,7 @@ function Harness({
     <AuthProvider me={me}>
       <Credentials
         search={search}
-        mirrorsPath="/dashboard-new/registry/mirrors"
+        mirrorsPath="/dashboard/registry/mirrors"
         onSearchChange={(patch) =>
           setSearch((prev) => {
             const next = { ...prev, ...patch };
@@ -171,17 +171,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -243,14 +243,14 @@ describe("Credentials: list", () => {
     expect(hub).toHaveTextContent("+1 more");
     expect(
       within(hub).getByRole("link", { name: "Docker Hub" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/mirrors?mirror=hub");
+    ).toHaveAttribute("href", "/dashboard/registry/mirrors?mirror=hub");
     // A removed mirror still counts (the server refuses the delete), and its link shows it.
     const ghcr = rowOf(t, "ghcr-token");
     expect(
       within(ghcr).getByRole("link", { name: "Old index, removed" }),
     ).toHaveAttribute(
       "href",
-      "/dashboard-new/registry/mirrors?mirror=old&state=removed",
+      "/dashboard/registry/mirrors?mirror=old&state=removed",
     );
     expect(rowOf(t, "cargo-key")).toHaveTextContent("Not used");
     expect(rowOf(t, "cargo-key")).toHaveTextContent("Raw");
@@ -475,7 +475,7 @@ describe("Credentials: detail drawer", () => {
     await waitFor(() => expect(drawer).toHaveTextContent("Extra index"));
     expect(
       within(drawer).getByRole("link", { name: "Corp npm" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/mirrors?mirror=corp");
+    ).toHaveAttribute("href", "/dashboard/registry/mirrors?mirror=corp");
     expect(drawer.querySelector("input")).toBeNull();
     expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(
@@ -854,7 +854,7 @@ describe("Credentials: delete", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-            "/api/v1/tenants/t1/upstream-credentials/cr3" &&
+              "/api/v1/tenants/t1/upstream-credentials/cr3" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),
@@ -877,7 +877,7 @@ describe("Credentials: delete", () => {
       within(dialog).getByRole("link", { name: "Old index" }),
     ).toHaveAttribute(
       "href",
-      "/dashboard-new/registry/mirrors?mirror=old&state=removed",
+      "/dashboard/registry/mirrors?mirror=old&state=removed",
     );
     expect(dialog).toHaveTextContent("Removed");
     expect(dialog).toHaveTextContent("Removed mirrors count too");

@@ -99,7 +99,7 @@ const search = (start: HostedSearch) => {
         <Hosted
           search={start}
           onSearchChange={() => undefined}
-          storageHref="/dashboard-new/registry/storage"
+          storageHref="/dashboard/registry/storage"
         />
       </AuthProvider>
     </QueryClientProvider>,
@@ -201,13 +201,18 @@ describe("Hosted under the pseudo-locale", () => {
     // The capability's warning is the server's own sentence, English only.
     expect(
       untranslatedText(page.container, {
-        allow: [...allow, "Clients must reach the storage endpoint for layers."],
+        allow: [
+          ...allow,
+          "Clients must reach the storage endpoint for layers.",
+        ],
       }),
     ).toEqual([]);
     page.unmount();
     const drawer = search({ registry: "h-docker" });
     const panel = await screen.findByRole("dialog");
-    await waitFor(() => expect(panel.textContent).toMatch(/kurra can't presign/));
+    await waitFor(() =>
+      expect(panel.textContent).toMatch(/kurra can't presign/),
+    );
     expect(
       untranslatedText(drawer.container, {
         allow: [...allow, "kurra can't presign.", "Docker"],
@@ -224,7 +229,7 @@ describe("Hosted under the pseudo-locale", () => {
           <Hosted
             search={{}}
             onSearchChange={() => undefined}
-            storageHref="/dashboard-new/registry/storage"
+            storageHref="/dashboard/registry/storage"
           />
         </AuthProvider>
       </QueryClientProvider>,

@@ -283,7 +283,7 @@ function Harness({ me, start }: { me: Me; start: ServicePrincipalsSearch }) {
     <AuthProvider me={me}>
       <ServicePrincipals
         search={search}
-        listHref="/dashboard-new/access/service-principals"
+        listHref="/dashboard/access/service-principals"
         onSearchChange={(patch) => setSearch((prev) => ({ ...prev, ...patch }))}
       />
     </AuthProvider>

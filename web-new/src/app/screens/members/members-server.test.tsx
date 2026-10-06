@@ -261,7 +261,7 @@ function Harness({ start, me }: { start: MembersSearch; me: Me }) {
     <AuthProvider me={me}>
       <Members
         search={search}
-        rolesPath="/dashboard-new/access/rbac/roles"
+        rolesPath="/dashboard/access/rbac/roles"
         tokensPath="/dashboard/access/tokens"
         onSearchChange={(patch) => setSearch((prev) => ({ ...prev, ...patch }))}
       />

@@ -1,7 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { mockOldApp } from "./fixtures/shell";
 import {
   assumeRoleBucket,
   mockStorage,
@@ -13,7 +12,7 @@ import {
   staticBucket,
 } from "./fixtures/storage";
 
-const BASE = "/dashboard-new/registry/storage";
+const BASE = "/dashboard/registry/storage";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -47,22 +46,19 @@ async function fillAssumeRole(f: Locator) {
 test.describe("page", () => {
   test("is reached from the Registry menu", async ({ page }) => {
     await mockStorage(page, newStorageWorld({ bucket: assumeRoleBucket() }));
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Object storage/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/registry\/storage$/);
+    await expect(page).toHaveURL(/\/dashboard\/registry\/storage$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Object storage" }),
     ).toBeVisible();
     await expect(page).toHaveTitle("Object storage | kurra");
   });
 
-  test("says so without bucket:read", async ({
-    page,
-  }) => {
+  test("says so without bucket:read", async ({ page }) => {
     await mockStorage(page, newStorageWorld(), { me: noBucketAccessMe });
     await page.goto(BASE);
     await expect(page.getByText("You can't view object storage")).toBeVisible();
@@ -94,17 +90,23 @@ test.describe("create", () => {
     const world = newStorageWorld();
     await mockStorage(page, world);
     await page.goto(BASE);
-    await expect(page.getByText("No object storage is configured")).toBeVisible();
+    await expect(
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
     await expect(
       page.getByText(/Nothing can be fetched or published until you save/),
     ).toBeVisible();
     // Nothing to test or remove yet.
-    await expect(page.getByRole("button", { name: "Test connection" })).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Test connection" }),
+    ).toHaveCount(0);
 
     const f = form(page);
     await fillAssumeRole(f);
     await save(f).click();
-    await expect(page.getByText("Saved object storage", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Saved object storage", { exact: true }),
+    ).toBeVisible();
     expect(world.puts).toEqual([
       {
         bucket: "acme-kurra",
@@ -122,7 +124,9 @@ test.describe("create", () => {
     await expect(
       policies.getByRole("button", { name: /Copy.*Bucket policy JSON/ }),
     ).toBeVisible();
-    await expect(page.getByText(/This storage can create presigned URLs/)).toBeVisible();
+    await expect(
+      page.getByText(/This storage can create presigned URLs/),
+    ).toBeVisible();
   });
 
   test("the signed-link age and source range switches add statements to the shown bucket policy", async ({
@@ -131,7 +135,9 @@ test.describe("create", () => {
     await mockStorage(page, newStorageWorld({ bucket: assumeRoleBucket() }));
     await page.goto(BASE);
     const policies = page.getByRole("region", { name: "AWS policies" });
-    const policy = policies.locator('[aria-labelledby="storage-bucket-policy"]');
+    const policy = policies.locator(
+      '[aria-labelledby="storage-bucket-policy"]',
+    );
     await expect(policy).not.toContainText("s3:signatureAge");
     await policies
       .getByRole("switch", { name: "Limit the age of a signed link" })
@@ -162,7 +168,9 @@ test.describe("create", () => {
     await f.getByLabel(/^Access key ID/).fill("AKIAEXAMPLE");
     await f.getByLabel(/^Secret access key/).fill(SECRET);
     await save(f).click();
-    await expect(page.getByText("Saved object storage", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Saved object storage", { exact: true }),
+    ).toBeVisible();
     expect(world.puts).toEqual([
       {
         bucket: "acme-kurra",
@@ -176,16 +184,20 @@ test.describe("create", () => {
     ]);
     await expect(f.getByLabel(/^Secret access key/)).toHaveValue("");
     await expect(page.getByText(/A secret access key is saved/)).toBeVisible();
-    await expect(page.getByRole("region", { name: "AWS policies" })).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "AWS policies" }),
+    ).toHaveCount(0);
     const body = await page.locator("body").innerText();
     expect(body).not.toContain(SECRET);
-    for (const value of await page.locator("input").evaluateAll((els) =>
-      els.map((el) => (el as HTMLInputElement).value),
-    ))
+    for (const value of await page
+      .locator("input")
+      .evaluateAll((els) => els.map((el) => (el as HTMLInputElement).value)))
       expect(value).not.toContain(SECRET);
   });
 
-  test("validates before sending: bucket, region and role", async ({ page }) => {
+  test("validates before sending: bucket, region and role", async ({
+    page,
+  }) => {
     const world = newStorageWorld();
     await mockStorage(page, world);
     await page.goto(BASE);
@@ -193,7 +205,10 @@ test.describe("create", () => {
     await save(f).click();
     await expect(f.getByText("Enter a bucket name.").first()).toBeVisible();
     await expect(f.getByText("Enter a region.").first()).toBeVisible();
-    await expect(f.getByLabel(/^Bucket/)).toHaveAttribute("aria-invalid", "true");
+    await expect(f.getByLabel(/^Bucket/)).toHaveAttribute(
+      "aria-invalid",
+      "true",
+    );
     expect(world.puts).toHaveLength(0);
   });
 });
@@ -208,8 +223,14 @@ test.describe("public endpoint", () => {
   });
 
   for (const [value, message] of [
-    ["https://storage.example.com/bucket", /Remove the path, query and fragment/],
-    ["https://user:pw@storage.example.com", /Remove the user name and password/],
+    [
+      "https://storage.example.com/bucket",
+      /Remove the path, query and fragment/,
+    ],
+    [
+      "https://user:pw@storage.example.com",
+      /Remove the user name and password/,
+    ],
     ["ftp://storage.example.com", /Use an https address/],
     ["https://localhost", /Use a different host/],
   ] as const)
@@ -233,10 +254,14 @@ test.describe("public endpoint", () => {
     await page.goto(BASE);
     const f = form(page);
     await fillAssumeRole(f);
-    await f.getByLabel(/^Public endpoint/).fill("http://storage.internal.example");
+    await f
+      .getByLabel(/^Public endpoint/)
+      .fill("http://storage.internal.example");
     await expect(f.getByText(/This address uses http/)).toBeVisible();
     await save(f).click();
-    await expect(page.getByText("Saved object storage", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Saved object storage", { exact: true }),
+    ).toBeVisible();
     expect(world.puts[0]).toMatchObject({
       public_endpoint: "http://storage.internal.example",
     });
@@ -266,7 +291,9 @@ test.describe("public endpoint", () => {
     await f.getByLabel(/^Public endpoint/).fill("http://storage.example.com");
     await save(f).click();
     await expect(
-      f.getByText("must use https: signed URLs sent over http can be read on the wire"),
+      f.getByText(
+        "must use https: signed URLs sent over http can be read on the wire",
+      ),
     ).toBeVisible();
   });
 });
@@ -284,7 +311,9 @@ test.describe("edit", () => {
     await f.getByLabel(/^Region/).fill("eu-central-1");
     await f.getByLabel(/^Secret access key/).fill(SECRET);
     await save(f).click();
-    await expect(page.getByText("Saved object storage", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Saved object storage", { exact: true }),
+    ).toBeVisible();
     expect(world.puts).toHaveLength(1);
     expect(world.puts[0]).toMatchObject({
       bucket: "acme-kurra",
@@ -348,16 +377,17 @@ test.describe("edit", () => {
     const f = form(page);
     await expect(f.getByLabel(/^Bucket/)).toHaveAttribute("readonly", "");
     await expect(save(f)).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByRole("button", { name: "Test connection" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    await expect(
+      page.getByRole("button", { name: "Test connection" }),
+    ).toHaveAttribute("aria-disabled", "true");
     await expect(
       page.getByRole("button", { name: "Remove object storage" }),
     ).toHaveCount(0);
   });
 
-  test("says when the storage can't create presigned URLs", async ({ page }) => {
+  test("says when the storage can't create presigned URLs", async ({
+    page,
+  }) => {
     await mockStorage(
       page,
       newStorageWorld({ bucket: assumeRoleBucket({ can_presign: false }) }),
@@ -405,7 +435,8 @@ test.describe("test connection", () => {
         public_endpoint: {
           ...passingTest().public_endpoint,
           status: "not_checked",
-          message: "The public endpoint wasn't checked because the bucket check failed.",
+          message:
+            "The public endpoint wasn't checked because the bucket check failed.",
         },
       },
     });
@@ -414,7 +445,9 @@ test.describe("test connection", () => {
     await page.getByRole("button", { name: "Test connection" }).click();
     const panel = page.getByRole("region", { name: "Test connection" });
     await expect(panel).toContainText("kurra couldn't reach the bucket.");
-    await expect(panel).toContainText("access denied: the role can't list the bucket");
+    await expect(panel).toContainText(
+      "access denied: the role can't list the bucket",
+    );
     await expect(panel).toContainText("Not checked");
   });
 });
@@ -426,10 +459,16 @@ test.describe("remove", () => {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Remove object storage" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("kurra doesn't delete anything in the bucket.");
+    await expect(dialog).toContainText(
+      "kurra doesn't delete anything in the bucket.",
+    );
     await dialog.getByRole("button", { name: "Remove object storage" }).click();
-    await expect(page.getByText("Removed object storage", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Removed object storage", { exact: true }),
+    ).toBeVisible();
     expect(world.deletes).toBe(1);
-    await expect(page.getByText("No object storage is configured")).toBeVisible();
+    await expect(
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
   });
 });

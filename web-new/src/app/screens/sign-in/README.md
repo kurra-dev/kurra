@@ -20,18 +20,18 @@ This is an owner decision that overrides the "bare canvas, logo only" guidance f
 ## The flow as it works
 
 1. A guard (`_authenticated`, `_focused`, the index route, the 401 status page, the Terraform authorize page, sign out, the onboarding
-   dead ends) sends the browser to `/dashboard-new/sign-in?next=<address>` (`signInUrl` in `lib/paths.ts`).
+   dead ends) sends the browser to `/dashboard/sign-in?next=<address>` (`signInUrl` in `lib/paths.ts`).
 2. The page asks `GET /oauth/providers` (public) which methods exist. GitHub configured: the primary button is a plain link to
    `/oauth/github/login?next=<address>`. Not configured: a notice and no button.
 3. `internal/githubauth` `LoginHandler` stores a validated `next` in a short-lived HttpOnly cookie (`isSafeRedirectPath`: a path, no
    scheme, no host, no `//`, no backslash) and redirects to GitHub with a random `state` (also a cookie).
 4. `CallbackHandler` checks `state`, exchanges the code, reads the identity, then provisions:
    - signed in: session cookie set, redirect to the validated `next`, else `/dashboard/`;
-   - new person, no organization: `/dashboard-new/onboarding?token=...` (this app's Onboarding page);
-   - member of several organizations: `/dashboard/select-organization?token=...` (still the classic console; this app has no
-     equivalent yet).
-5. A failure goes back to this page when `next` points into this app (`/dashboard-new/...`): `/dashboard-new/sign-in?error=<code>&next=<address>`.
-   Anyone else (the classic console, the Terraform bridge, no `next`) gets the unchanged plain responses.
+   - new person, no organization: `/dashboard/onboarding?token=...` (this app's Onboarding page);
+   - member of several organizations: `/dashboard/select-organization?token=...` (this app has no such page yet: the not-found
+     page says so, see `screens/error-pages`).
+5. A failure goes back to this page when `next` points into the console (`/dashboard/...`, or the old `/dashboard-new/...`):
+   `/dashboard/sign-in?error=<code>&next=<address>`. Anyone else (the Terraform bridge, no `next`) gets the unchanged plain responses.
 
 ## Requirements
 
@@ -52,8 +52,8 @@ refused), `identity_failed` (GitHub account details unavailable), `signup_disabl
 
 ## Rules the page keeps
 
-- `next` is a path into this app or the classic console and nothing else (`consoleNextPath`: `/dashboard-new` or `/dashboard`
-  prefix, no dot segments even when percent-encoded, no backslash, tab/newline/CR stripped, never the sign-in page itself). The route
+- `next` is a path into this app and nothing else (`consoleNextPath`: `/dashboard` prefix; an old `/dashboard-new` prefix is
+  accepted and mapped to `/dashboard` so stale cookies and links keep working; no dot segments even when percent-encoded, no backslash, tab/newline/CR stripped, never the sign-in page itself). The route
   validates it once; the page only ever receives the sanitized value. The server validates it again.
 - The login link is built from the provider id, never from a path the server sent.
 - A signed-in visit does not show the page: a full navigation to `next`, else the app's home (Search).

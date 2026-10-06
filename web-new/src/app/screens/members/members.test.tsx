@@ -244,7 +244,7 @@ function Harness({
     <AuthProvider me={me}>
       <Members
         search={search}
-        rolesPath="/dashboard-new/access/rbac/roles"
+        rolesPath="/dashboard/access/rbac/roles"
         tokensPath="/dashboard/access/tokens"
         onSearchChange={(patch) =>
           setSearch((prev) => {
@@ -278,17 +278,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -974,10 +974,7 @@ describe("Members: drawer", () => {
       await within(drawer).findByRole("link", {
         name: "View role details",
       }),
-    ).toHaveAttribute(
-      "href",
-      "/dashboard-new/access/rbac/roles?role=r-publisher",
-    );
+    ).toHaveAttribute("href", "/dashboard/access/rbac/roles?role=r-publisher");
     expect(
       await within(drawer).findByText("ci-deploy (Publisher)"),
     ).toBeInTheDocument();

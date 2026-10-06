@@ -36,7 +36,7 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   The header link and the Cached (Summary for multi-file, Cached for the rest) section's "Upstream" row open the
   registry page in a new tab (`rel=noopener`, external-link icon). The row always states the source: registry name and
   host, the custom upstream's name and host, or "Not recorded". A mirror links to its page in this app by a
-  plain anchor (`/dashboard-new/registry/mirrors?mirror=<id>`, the Mirrors page with that mirror's drawer open); a
+  plain anchor (`/dashboard/registry/mirrors?mirror=<id>`, the Mirrors page with that mirror's drawer open); a
   well-known mirror (a Docker Hub mirror) keeps its package-page link and gets an extra "Mirror" link beside it.
 - **Per-file downloads.** Every row of the Platforms/Files tables (and the Terraform SHASUMS/signature list) has its own
   icon button "Download <filename>" (`RowDownloadButton`, the table's `actions` column). It mints a presigned URL for

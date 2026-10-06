@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockAdvisories, rows as fixtureRows } from "./fixtures/advisories";
 import { entitlementsCore } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/compliance/security";
+const BASE = "/dashboard/compliance/security";
 
 test.use({
   viewport: { width: 1700, height: 1000 },
@@ -85,7 +85,7 @@ test.describe("table", () => {
       .getByRole("link", { name: /Open @scope\/left-pad@1.0.0/ })
       .click();
     await expect(page).toHaveURL(
-      /\/dashboard-new\/packages\?ecosystem=npm&name=%40scope%2Fleft-pad&version=1\.0\.0$/,
+      /\/dashboard\/packages\?ecosystem=npm&name=%40scope%2Fleft-pad&version=1\.0\.0$/,
     );
   });
 

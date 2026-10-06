@@ -158,11 +158,11 @@ describe("SignIn", () => {
 
   it("links to the GitHub login with the encoded return address", async () => {
     stubApi();
-    renderPage({ next: "/dashboard-new/packages?q=lodash&ecosystem=npm" });
+    renderPage({ next: "/dashboard/packages?q=lodash&ecosystem=npm" });
     const link = await screen.findByRole("link", { name: t.button });
     expect(link).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
+      "/oauth/github/login?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
     );
   });
 
@@ -171,7 +171,7 @@ describe("SignIn", () => {
     renderPage();
     expect(await screen.findByRole("link", { name: t.button })).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2F",
+      "/oauth/github/login?next=%2Fdashboard%2F",
     );
   });
 

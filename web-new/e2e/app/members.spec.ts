@@ -8,9 +8,8 @@ import {
   readOnlyMe,
   seatEntitlements,
 } from "./fixtures/members";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/access/users";
+const BASE = "/dashboard/access/users";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -49,13 +48,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockMembers(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Members/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/access\/users$/);
+    await expect(page).toHaveURL(/\/dashboard\/access\/users$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Members" }),
     ).toBeVisible();
@@ -156,10 +154,7 @@ test.describe("inspector", () => {
     await expect(drawer).toBeVisible();
     await expect(
       drawer.getByRole("link", { name: "See what this role can do" }),
-    ).toHaveAttribute(
-      "href",
-      "/dashboard-new/access/rbac/roles?role=r-publisher",
-    );
+    ).toHaveAttribute("href", "/dashboard/access/rbac/roles?role=r-publisher");
     await expect(drawer.getByText("ci-deploy (publisher)")).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
     await drawer.getByRole("button", { name: "Close" }).click();
