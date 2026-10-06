@@ -46,7 +46,7 @@ const personas = [
   persona({
     user_id: "u-org-auditor",
     email: "org-auditor@persona.kurra.local",
-    role_name: "read_only",
+    role_name: "reader",
     org_role: "auditor",
   }),
   persona({

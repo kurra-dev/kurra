@@ -91,18 +91,18 @@ make webnew-app-dev
 
 The pill at the bottom left of every page (dev server only) shows `role @ tenant`; open it to sign in as another persona.
 A switch is a real session for a seeded user, so the server enforces that role: a route it cannot reach shows the 403 page.
-The panel also lists the effective permissions. Personas: the five system roles, custom roles `publisher`,
-`registry-operator` and `no-access`, `multi` (admin in `default`, read_only in `secondary`) and three users in a second
+The panel also lists the effective permissions. Personas: the five system roles, custom roles `npm-publisher`,
+`registry-operator` and `no-access`, `multi` (admin in `default`, reader in `secondary`) and three users in a second
 organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. CI runs
 `make dev-up DEV_UP_PERSONAS=` to skip them, since it runs a release image.
 
-On the enterprise stack the seed also grants org-level roles (`org-owner`, `org-auditor`, `org-viewer`, the dev
-login user as owner, and two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no
-org role, which is a state worth seeing: once an organization has any org-level role, a user without one is refused on
-org routes (`insufficient organization role`), as is an unattributed token such as the bootstrap or `devseed` admin token.
-That only applies on a licensed enterprise stack (`make dev-up-ee`); without a license every org member passes.
+The seed also grants organization roles (`org-owner`, `org-auditor`, `org-viewer`, the dev login user as owner, and
+two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no org role, which is a
+state worth seeing: organization access comes only from an org role, so they are refused on org routes and see no
+Organization section, as is an unattributed token such as the bootstrap or `devseed` admin token. This holds in every
+build, with or without a license.
 
-Live specs sign in with `signInAs(request, { role: "read_only" })` from `e2e/live/support.ts`. None of this is in the
+Live specs sign in with `signInAs(request, { role: "reader" })` from `e2e/live/support.ts`. None of this is in the
 production build: the server code needs `-tags devlogin` (`make check-no-devlogin`, part of `make ci`), and the panel and
 `dev-signin.html` exist only on the Vite dev server.
 

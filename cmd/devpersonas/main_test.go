@@ -56,8 +56,8 @@ func newSeedEnv(t *testing.T) seedEnv {
 	return seedEnv{database: database, s: s, sl: sl, baseID: base.ID}
 }
 
-// ensureOrgMembershipsTable creates a stand-in for the enterprise table (same shape as its migration) when
-// the database has none, and drops it afterwards so the enterprise migration still applies later.
+// ensureOrgMembershipsTable creates a stand-in org_memberships table when the database has none, and
+// drops it afterwards. Migrations create the real one, so this is a no-op on a migrated database.
 func ensureOrgMembershipsTable(t *testing.T, database *bun.DB) {
 	t.Helper()
 	ctx := context.Background()
@@ -107,10 +107,11 @@ func TestSeed_IdempotentAndResolvesRoles(t *testing.T) {
 			t.Errorf("%s = %+v, want role %q system=%v", key, p, wantRole, wantSystem)
 		}
 	}
-	check("read-only/"+sl.defaultSlug, "read_only", true)
-	check("publisher/"+sl.defaultSlug, "publisher", false)
+	check("reader/"+sl.defaultSlug, "reader", true)
+	check("publisher/"+sl.defaultSlug, "publisher", true)
+	check("npm-publisher/"+sl.defaultSlug, "npm-publisher", false)
 	check("multi/"+sl.defaultSlug, "admin", true)
-	check("multi/"+sl.secondarySlug, "read_only", true)
+	check("multi/"+sl.secondarySlug, "reader", true)
 	check("acme-admin/"+sl.acmeSlug, "admin", true)
 
 	// Org-level roles: exactly the grants, and none for everyone else.
