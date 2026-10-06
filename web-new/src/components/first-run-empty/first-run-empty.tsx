@@ -90,6 +90,10 @@ export type FirstRunEmptyProps = Omit<ComponentProps<"div">, "children"> &
     denied?: Partial<
       Record<"add-upstream" | "create-token", { requires: string }>
     >;
+    /** A step whose page does not exist yet: its button is unavailable with this reason and the done state has no link. */
+    unavailable?: Partial<
+      Record<"add-upstream" | "create-token", { reason: string }>
+    >;
     clients: readonly FirstRunClient[];
     upstreamEcosystems?: readonly string[];
     scope: ReactNode;
@@ -147,6 +151,7 @@ export function FirstRunEmpty({
   onClientChange,
   actions,
   denied,
+  unavailable,
   clients,
   upstreamEcosystems = [],
   scope,
@@ -257,7 +262,9 @@ export function FirstRunEmpty({
     const action =
       id === "add-upstream" ? actions.addUpstream : actions.createToken;
     const label = text.stepTitle(id);
+    const gone = unavailable?.[id];
     if (status_ === "complete") {
+      if (gone) return null;
       return (
         <span data-slot="first-run-action" className={linkClass}>
           <Link href={action.doneHref}>
@@ -269,9 +276,11 @@ export function FirstRunEmpty({
     const deny = denied?.[id];
     const reason = deny
       ? text.requires(deny.requires)
-      : status_ === "upcoming"
-        ? text.lockedNeeds(id).replace(/\.$/, "")
-        : null;
+      : gone
+        ? gone.reason
+        : status_ === "upcoming"
+          ? text.lockedNeeds(id).replace(/\.$/, "")
+          : null;
     return (
       <span data-slot="first-run-action" className={actionClass}>
         <Button

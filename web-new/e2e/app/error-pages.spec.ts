@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockApi, mockOldApp, viewerMe } from "./fixtures/shell";
+import { mockApi, viewerMe } from "./fixtures/shell";
 
 test.use({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
 
@@ -50,8 +50,7 @@ test.describe("404", () => {
     page,
   }) => {
     await mockApi(page);
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/no/such/page");
+    await page.goto("/dashboard/no/such/page");
     await expect(h1(page)).toHaveText("Page not found");
     await expect(menu(page)).toBeVisible();
     await expect(page.getByText("Error 404")).toBeVisible();
@@ -59,12 +58,30 @@ test.describe("404", () => {
     await expect(page).toHaveTitle("Page not found | kurra");
     await expect(
       page.getByRole("link", { name: "Go to Search" }),
-    ).toHaveAttribute("href", "/dashboard-new/packages");
+    ).toHaveAttribute("href", "/dashboard/packages");
+  });
+
+  test("the select-organization address says the page is not available yet, with a way back to sign-in", async ({
+    page,
+  }) => {
+    await failEverything(page, 401);
+    await page.goto("/dashboard/select-organization?token=signed.token.value");
+    await expect(h1(page)).toHaveText(
+      "Choosing an organization isn't available yet",
+    );
+    await expect(page.getByText("Page not found")).toHaveCount(0);
+    await expect(page.getByText("signed.token.value")).toHaveCount(0);
+    await expect(page).toHaveTitle("Choosing an organization | kurra");
+    await expect(page.getByRole("link", { name: "Sign in" })).toHaveAttribute(
+      "href",
+      "/dashboard/sign-in",
+    );
+    await axeClean(page);
   });
 
   test("signed out: the bare canvas, logo only, no menu", async ({ page }) => {
     await failEverything(page, 401);
-    await page.goto("/dashboard-new/no/such/page");
+    await page.goto("/dashboard/no/such/page");
     await expect(h1(page)).toHaveText("Page not found");
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await expect(page.locator('[data-slot="error-page"]')).toHaveAttribute(
@@ -78,7 +95,7 @@ test.describe("404", () => {
     page,
   }) => {
     await failEverything(page, 401);
-    await page.goto("/dashboard-new/no/such/page");
+    await page.goto("/dashboard/no/such/page");
     await expect(h1(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(
@@ -94,8 +111,7 @@ test.describe("403", () => {
     page,
   }) => {
     await mockApi(page, { me: viewerMe });
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/compliance/governance");
+    await page.goto("/dashboard/compliance/governance");
     await expect(h1(page)).toHaveText("You don't have access to this page");
     await expect(page.getByText("Error 403")).toBeVisible();
     await expect(
@@ -130,7 +146,7 @@ test.describe("503", () => {
             })
           : route.fallback(),
     );
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await expect(h1(page)).toHaveText("kurra can't reach the server");
     await expect(page.getByText("Error 503")).toBeVisible();
     await expect(
@@ -150,7 +166,7 @@ test.describe("503", () => {
     page,
   }) => {
     await failEverything(page, 502);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await expect(h1(page)).toHaveText("kurra can't reach the server");
 
     const other = await page.context().newPage();
@@ -158,7 +174,7 @@ test.describe("503", () => {
       (url) => url.pathname.startsWith("/api/"),
       (route) => route.abort("connectionrefused"),
     );
-    await other.goto("/dashboard-new/packages");
+    await other.goto("/dashboard/packages");
     await expect(h1(other)).toHaveText("kurra can't reach the server");
   });
 });
@@ -170,7 +186,7 @@ test.describe("500", () => {
   }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await failEverything(page, 500);
-    await page.goto("/dashboard-new/packages?token=s3cret-value");
+    await page.goto("/dashboard/packages?token=s3cret-value");
     await expect(h1(page)).toHaveText("Something went wrong");
     await expect(page.getByText("Error 500")).toBeVisible();
     await expect(
@@ -180,7 +196,7 @@ test.describe("500", () => {
 
     const reference = (await page.locator("code").first().textContent()) ?? "";
     expect(reference).toMatch(
-      /^[0-9a-f]{8} \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \/dashboard-new\/packages$/,
+      /^[0-9a-f]{8} \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \/dashboard\/packages$/,
     );
     const body = (await page.locator("body").textContent()) ?? "";
     expect(body).not.toContain("s3cret-value");
@@ -201,25 +217,23 @@ test.describe("accessibility and layout", () => {
     }) => {
       await theme(page, mode);
       await mockApi(page, { me: viewerMe });
-      await mockOldApp(page);
-
-      await page.goto("/dashboard-new/nope");
+      await page.goto("/dashboard/nope");
       await expect(h1(page)).toHaveText("Page not found");
       await axeClean(page);
 
-      await page.goto("/dashboard-new/compliance/governance");
+      await page.goto("/dashboard/compliance/governance");
       await expect(h1(page)).toHaveText("You don't have access to this page");
       await axeClean(page);
 
       await page.unroute((url) => url.pathname.startsWith("/api/"));
       await failEverything(page, 503);
-      await page.goto("/dashboard-new/packages");
+      await page.goto("/dashboard/packages");
       await expect(h1(page)).toHaveText("kurra can't reach the server");
       await axeClean(page);
 
       await page.unroute((url) => url.pathname.startsWith("/api/"));
       await failEverything(page, 500);
-      await page.goto("/dashboard-new/packages");
+      await page.goto("/dashboard/packages");
       await expect(h1(page)).toHaveText("Something went wrong");
       await axeClean(page);
     });
@@ -230,22 +244,21 @@ test.describe("accessibility and layout", () => {
   }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await mockApi(page, { me: viewerMe });
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/nope");
+    await page.goto("/dashboard/nope");
     await expect(h1(page)).toHaveText("Page not found");
     await noHorizontalScroll(page);
-    await page.goto("/dashboard-new/compliance/governance");
+    await page.goto("/dashboard/compliance/governance");
     await expect(h1(page)).toHaveText("You don't have access to this page");
     await noHorizontalScroll(page);
 
     await page.unroute((url) => url.pathname.startsWith("/api/"));
     await failEverything(page, 500);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await expect(h1(page)).toHaveText("Something went wrong");
     await noHorizontalScroll(page);
     await page.unroute((url) => url.pathname.startsWith("/api/"));
     await failEverything(page, 503);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await expect(h1(page)).toHaveText("kurra can't reach the server");
     await noHorizontalScroll(page);
   });
@@ -260,7 +273,7 @@ test.describe("coarse pointer", () => {
 
   test("actions are at least 44px tall", async ({ page }) => {
     await failEverything(page, 500);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await expect(h1(page)).toHaveText("Something went wrong");
     for (const name of ["Reload page", "Go back", "Copy reference"]) {
       const box = await page.getByRole("button", { name }).boundingBox();

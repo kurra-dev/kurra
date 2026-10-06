@@ -101,8 +101,8 @@ export interface MembersProps {
   ) => void;
   /** The Roles page's path (the nav entry), for the link from a member's role. */
   rolesPath: string;
-  /** The Tokens page's path. */
-  tokensPath: string;
+  /** The Tokens page's path; absent while that page is not built. */
+  tokensPath: string | undefined;
 }
 
 /**

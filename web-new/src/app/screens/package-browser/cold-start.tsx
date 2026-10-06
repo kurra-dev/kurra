@@ -38,6 +38,7 @@ export function UnselectedPane({
   );
   const tokens = useTokens(tenantID, can("tokens:read"));
   const bucket = useTenantBucket(tenantID, can("bucket:read"));
+  const tokensHref = coldStartLinks.tokens;
   const endpoint = window.location.origin;
   const clients = useMemo(() => buildClients(endpoint), [endpoint]);
 
@@ -101,10 +102,17 @@ export function UnselectedPane({
             doneHref: coldStartLinks.upstreams,
           },
           createToken: {
-            onSelect: go(coldStartLinks.tokens),
-            doneHref: coldStartLinks.tokens,
+            onSelect: tokensHref ? go(tokensHref) : () => undefined,
+            doneHref: tokensHref ?? "",
           },
         }}
+        unavailable={
+          tokensHref
+            ? undefined
+            : {
+                "create-token": { reason: coldStartMessages.tokensUnavailable },
+              }
+        }
       />
     </div>
   );
