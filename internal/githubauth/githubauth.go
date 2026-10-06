@@ -470,7 +470,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
-			// The console has no select-organization page yet, so this lands on its not-found page.
+			// The console's select-organization page takes the token from here.
 			c.Redirect(http.StatusFound, "/dashboard/select-organization?token="+url.QueryEscape(token))
 			return
 		}
