@@ -1,6 +1,9 @@
 package osv
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // osvToKurra maps OSV's own ecosystem strings to kurra's
 // registry.Adapter names (internal/registry) — only entries kurra
@@ -53,6 +56,30 @@ var kurraToOSV = func() map[string]string {
 	}
 	return m
 }()
+
+// SyncEcosystems returns the OSV ecosystem names proactive sync supports,
+// sorted: the ecosystems kurra has an adapter for.
+func SyncEcosystems() []string {
+	out := make([]string, 0, len(osvToKurra))
+	for osvEco := range osvToKurra {
+		out = append(out, osvEco)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// ResolveSyncEcosystem maps name, either an OSV ecosystem name ("PyPI",
+// "crates.io") or kurra's adapter name ("pypi", "cargo") in any case, to
+// the OSV ecosystem name sync state is keyed by. ok is false when proactive
+// sync does not support it.
+func ResolveSyncEcosystem(name string) (osvEcosystem string, ok bool) {
+	for osvEco, kurraEco := range osvToKurra {
+		if strings.EqualFold(name, osvEco) || strings.EqualFold(name, kurraEco) {
+			return osvEco, true
+		}
+	}
+	return "", false
+}
 
 // KurraToOSV resolves kurraEcosystem (kurra's own adapter name, e.g.
 // "cargo") to the OSV ecosystem string GetSyncState/SetSyncState key

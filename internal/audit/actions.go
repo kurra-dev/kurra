@@ -135,4 +135,16 @@ const (
 	// the kind of security-relevant occurrence this table exists to
 	// durably record.
 	ActionAuditChainTamperDetected = "audit.chain_tamper_detected"
+	// ActionOSVSyncEnable and ActionOSVSyncDisable record startup
+	// reconciliation turning proactive OSV sync on or off for one ecosystem
+	// to match operator configuration. Deployment-level: no tenant or
+	// organization, Actor is ActorOperatorConfig, and Metadata carries the
+	// ecosystem, the setting applied and the reason.
+	ActionOSVSyncEnable  = "osv.sync.enable"
+	ActionOSVSyncDisable = "osv.sync.disable"
 )
+
+// ActorOperatorConfig is the Actor of a change made by applying the
+// deployment's own configuration (environment set by its operator) rather
+// than by any user, token or background job.
+const ActorOperatorConfig = "operator:config"

@@ -81,8 +81,6 @@
 // @tag.description			Plans, checkout, and an organization's active subscription.
 // @tag.name					publish
 // @tag.description			Self-hosted publish endpoints for ecosystems that need one: Go modules, Maven, PyPI and Terraform.
-// @tag.name					osv-sync
-// @tag.description			Proactive, per-ecosystem OSV advisory sync.
 // @tag.name					audit-export
 // @tag.description			Bulk export of audit-trail and activity-feed data.
 // @tag.name					enterprise
@@ -115,7 +113,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","service-principals","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","service-principals","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -271,6 +269,9 @@ const advisoryOnChangeAsyncTimeout = 30 * time.Second
 
 func main() {
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("invalid configuration: %v", err)
+	}
 
 	// KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are
 	// retired (superseded by KURRA_TELEMETRY — see
@@ -1492,10 +1493,10 @@ func main() {
 	}
 
 	// The proactive OSV background sync engine is an enterprise-only
-	// capability — nil in the OSS build, same degrade-gracefully posture
-	// as the checkers above. See newOSVIngestExtension's _oss.go/
-	// _enterprise.go twins and the OSV ingestion design.
-	extendOSVIngestRoutes, stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, providers.TracerProvider, logger)
+	// capability, configured by the operator (KURRA_OSV_PROACTIVE_ECOSYSTEMS)
+	// and reconciled here at startup — nil stop in the OSS build. See
+	// newOSVIngestExtension's _oss.go/_enterprise.go twins.
+	stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, auditLogger, cfg.OSVProactiveEcosystems, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire osv ingest: %v", err)
 	}
@@ -1662,7 +1663,6 @@ func main() {
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
 			extendTelemetryIngestRoutes,
-			extendOSVIngestRoutes,
 			extendMavenRoutes,
 			extendPyPIRoutes,
 			extendCargoRoutes,

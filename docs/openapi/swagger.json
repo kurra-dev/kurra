@@ -1833,117 +1833,6 @@
                 }
             }
         },
-        "/api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role, and a license that includes proactive OSV\nsync. Stops the hourly background sync from doing further work for this\necosystem; vulnerability data already imported is left in place, not purged.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "osv-sync",
-                    "enterprise"
-                ],
-                "summary": "Disable proactive OSV sync for an ecosystem",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "OSV ecosystem directory name",
-                        "name": "ecosystem",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed or wrong org",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/enable": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role, and a license that includes proactive OSV\nsync. ecosystem is OSV's own directory name (e.g. \"npm\", \"PyPI\"), not kurra's\necosystem name. Idempotent: enabling an already-enabled ecosystem is a no-op, it\ndoes not re-trigger the initial sync. Triggers a one-time full-archive import;\nan hourly background sync picks this ecosystem up automatically from then on.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "osv-sync",
-                    "enterprise"
-                ],
-                "summary": "Enable proactive OSV sync for an ecosystem",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "OSV ecosystem directory name",
-                        "name": "ecosystem",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "202": {
-                        "description": "no body: bootstrap enqueued"
-                    },
-                    "204": {
-                        "description": "no body: already enabled"
-                    },
-                    "400": {
-                        "description": "bad_request: ecosystem has no kurra adapter",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: not licensed or wrong org",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/organizations/{org_id}/settings": {
             "get": {
                 "security": [
@@ -25418,10 +25307,6 @@
             "name": "publish"
         },
         {
-            "description": "Proactive, per-ecosystem OSV advisory sync.",
-            "name": "osv-sync"
-        },
-        {
             "description": "Bulk export of audit-trail and activity-feed data.",
             "name": "audit-export"
         },
@@ -25528,7 +25413,6 @@
                 "access-control",
                 "billing",
                 "publish",
-                "osv-sync",
                 "audit-export"
             ]
         },
