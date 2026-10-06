@@ -1,8 +1,8 @@
 // Package session is server-side browser sessions — the cookie-based
-// analog of internal/auth's API tokens, for the web UI. See
-// the session auth design for the decisions behind this shape (D1:
-// opaque server-side session, not a stateless JWT; D2: Postgres baseline
-// store; D3: cookie carries nothing but the opaque id).
+// analog of internal/auth's API tokens, for the web UI. A session is
+// opaque and server-side, not a stateless JWT, so it can be revoked and
+// re-resolved on every request; the cookie carries nothing but its id.
+// Postgres is the baseline store.
 package session
 
 import (
@@ -31,8 +31,7 @@ const CookieName = "kurra_session"
 // PATCH/DELETE) request authenticated via CookieName — SameSite=Lax
 // alone doesn't cover cross-site GET-with-side-effects, and kurra has no
 // CORS middleware, so a cross-origin request can't attach a custom
-// header without a preflight that would never succeed here anyway. See
-// the session auth design D4.
+// header without a preflight that would never succeed here anyway.
 const CSRFHeaderName = "X-Kurra-Session"
 
 // ErrInvalidSession is returned when a presented session id doesn't
@@ -71,8 +70,7 @@ type Store interface {
 	// user's current tenant membership, never cached on the session
 	// itself — a role change, or the membership being removed entirely,
 	// takes effect on the session's very next request rather than
-	// waiting for it to expire. See the session auth design D3.
-	// Bumps the session's last-seen time best-effort. Returns
+	// waiting for it to expire. Bumps the session's last-seen time best-effort. Returns
 	// ErrInvalidSession per this package doc's Session doc.
 	Verify(ctx context.Context, plaintext string) (auth.Principal, error)
 
@@ -82,8 +80,7 @@ type Store interface {
 	Revoke(ctx context.Context, plaintext string) error
 
 	// RevokeAllForUser ends every live session belonging to userID — the
-	// force-revoke primitive the session auth design D8 calls for
-	// (role change, offboarding).
+	// force-revoke primitive for a role change or offboarding.
 	RevokeAllForUser(ctx context.Context, userID string) error
 
 	// RevokeAllForUserInTenant is RevokeAllForUser, scoped to sessions
@@ -162,8 +159,7 @@ func GenerateSessionID() (plaintext string, hash []byte, err error) {
 
 // HashSessionID returns the stored form of a plaintext session id —
 // unsalted SHA-256, deliberately the same choice auth.HashToken already
-// made, resolving the open question the session auth design §4 left
-// here rather than copying a weakness forward without deciding: a salted
+// made. A salted
 // scheme defends a low-entropy, human-chosen secret (a password) against
 // a precomputed rainbow-table attack. A session id, like an API token,
 // is never human-chosen — it's 256 bits of crypto/rand output the
@@ -176,8 +172,8 @@ func HashSessionID(plaintext string) []byte {
 }
 
 // SettingIdleTimeoutMinutesKey/SettingMaxLifetimeMinutesKey are the keys
-// ResolveLifetimes reads out of a tenant's or organization's Settings —
-// see the session auth design D9. Set via the existing PUT
+// ResolveLifetimes reads out of a tenant's or organization's Settings.
+// Set via the existing PUT
 // /tenants/{tenantID}/settings or PUT /organizations/{orgID}/settings;
 // an organization's value wins over its tenant's on conflict, the same
 // override rule tenancy.EffectiveSettings already applies to every other

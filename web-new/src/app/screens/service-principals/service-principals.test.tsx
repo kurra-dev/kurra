@@ -117,6 +117,7 @@ const principal = (
   name,
   role: roleName,
   disabled: false,
+  token_count: 0,
   created_at: AT,
   updated_at: AT,
   ...extra,
@@ -143,6 +144,8 @@ interface World {
   createError?: () => Response;
   patchError?: () => Response;
   mintError?: () => Response;
+  /** The server's token_count per principal, when it differs from the token list (more pages than loaded). */
+  tokenCounts?: Record<string, number>;
 }
 const world = (over: Partial<World> = {}): World => ({
   principals: [
@@ -165,6 +168,11 @@ function stub(w: World) {
     const p = url.pathname;
     const method = init?.method ?? "GET";
     const body = () => JSON.parse(String(init?.body ?? "{}"));
+    // Like the server: token_count is the principal's live tokens at the time of the read.
+    const live = (sp: ServicePrincipal): ServicePrincipal => ({
+      ...sp,
+      token_count: w.tokenCounts?.[sp.id] ?? (w.tokens[sp.id] ?? []).length,
+    });
     if (p === "/api/v1/permissions") return json({ data: CATALOG });
     if (p === "/api/v1/tenants/t1/roles") return json({ data: ROLES });
     if (p === "/api/v1/tenants/t1/registries")
@@ -173,26 +181,31 @@ function stub(w: World) {
       if (method === "POST") {
         if (w.createError) return w.createError();
         const b = body();
-        const created = principal(`sp${w.principals.length + 1}`, b.name, b.role, {
-          ...(b.description ? { description: b.description } : {}),
-        });
+        const created = principal(
+          `sp${w.principals.length + 1}`,
+          b.name,
+          b.role,
+          {
+            ...(b.description ? { description: b.description } : {}),
+          },
+        );
         w.principals.push(created);
         w.tokens[created.id] = [];
         return json(created, 201);
       }
       if (w.listStatus)
         return failure(w.listStatus, "not_implemented", "not available");
-      return json({ data: w.principals, meta: { has_more: false } });
+      return json({ data: w.principals.map(live), meta: { has_more: false } });
     }
     let m = /^\/api\/v1\/tenants\/t1\/service-principals\/([^/]+)$/.exec(p);
     if (m) {
       const sp = w.principals.find((x) => x.id === m![1]);
       if (!sp) return failure(404, "not_found", "service principal not found");
-      if (method === "GET") return json(sp);
+      if (method === "GET") return json(live(sp));
       if (method === "PATCH") {
         if (w.patchError) return w.patchError();
         Object.assign(sp, body());
-        return json(sp);
+        return json(live(sp));
       }
       if (method === "DELETE") {
         w.principals = w.principals.filter((x) => x.id !== sp.id);
@@ -215,12 +228,16 @@ function stub(w: World) {
           registry_ids: b.registry_ids ?? [],
         },
       });
-      w.tokens[id] = [...(w.tokens[id] ?? []), { ...minted, plaintext: undefined }];
+      w.tokens[id] = [
+        ...(w.tokens[id] ?? []),
+        { ...minted, plaintext: undefined },
+      ];
       return json(minted, 201);
     }
-    m = /^\/api\/v1\/tenants\/t1\/service-principals\/([^/]+)\/tokens\/([^/]+)$/.exec(
-      p,
-    );
+    m =
+      /^\/api\/v1\/tenants\/t1\/service-principals\/([^/]+)\/tokens\/([^/]+)$/.exec(
+        p,
+      );
     if (m && method === "DELETE") {
       w.tokens[m[1]!] = (w.tokens[m[1]!] ?? []).filter((x) => x.id !== m![2]);
       return new Response(null, { status: 204 });
@@ -245,13 +262,7 @@ const paths = (fn: Fetch) =>
   fn.mock.calls.map(([u]) => new URL(String(u), "http://x").pathname);
 
 let current: ServicePrincipalsSearch = {};
-function Harness({
-  me,
-  start,
-}: {
-  me: Me;
-  start: ServicePrincipalsSearch;
-}) {
+function Harness({ me, start }: { me: Me; start: ServicePrincipalsSearch }) {
   const [search, setSearch] = useState<ServicePrincipalsSearch>(start);
   current = search;
   return (
@@ -313,7 +324,9 @@ const rowOf = async (name: string) => {
 type U = ReturnType<typeof renderPage>["user"];
 const openMenu = async (u: U, name: string, item: string | RegExp) => {
   const row = await rowOf(name);
-  await u.click(within(row).getByRole("button", { name: `Actions for ${name}` }));
+  await u.click(
+    within(row).getByRole("button", { name: `Actions for ${name}` }),
+  );
   return screen.findByRole("menuitem", { name: item });
 };
 
@@ -324,10 +337,26 @@ describe("Service principals: list", () => {
     const release = await rowOf("release");
     expect(within(release).getByText("Publisher")).toBeInTheDocument();
     expect(within(release).getByText("Active")).toBeInTheDocument();
-    expect(within(release).getByText("Publishes from main")).toBeInTheDocument();
+    expect(
+      within(release).getByText("Publishes from main"),
+    ).toBeInTheDocument();
     const nightly = await rowOf("nightly");
     expect(within(nightly).getByText("Reader")).toBeInTheDocument();
     expect(within(nightly).getByText("Turned off")).toBeInTheDocument();
+  });
+
+  it("shows each principal's live tokens from the server's token_count", async () => {
+    const fn = stub(world({ tokenCounts: { sp1: 1234, sp2: 0 } }));
+    renderPage();
+    expect(
+      within(await table()).getByRole("columnheader", { name: "Tokens" }),
+    ).toBeInTheDocument();
+    expect(
+      within(await rowOf("release")).getByText("1,234"),
+    ).toBeInTheDocument();
+    expect(within(await rowOf("nightly")).getByText("0")).toBeInTheDocument();
+    // The count is the server's: no principal's tokens are read for the list.
+    expect(paths(fn).filter((p) => p.endsWith("/tokens"))).toEqual([]);
     expect(document.title).toBe("Service principals | kurra");
   });
 
@@ -385,9 +414,10 @@ describe("Service principals: gates", () => {
     ).toBeGreaterThan(0);
     const edit = await openMenu(u, "release", "Edit");
     expect(edit).toHaveAttribute("aria-disabled", "true");
-    expect(
-      screen.getByRole("menuitem", { name: /^Turn off/ }),
-    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: /^Turn off/ })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(
       screen.getByRole("menuitem", { name: /^Delete service principal/ }),
     ).toHaveAttribute("aria-disabled", "true");
@@ -397,7 +427,9 @@ describe("Service principals: gates", () => {
     stub(world());
     renderPage(auditor, { principal: "sp1" });
     await screen.findByRole("heading", { level: 1, name: "release" });
-    const tokens = await screen.findByRole("table", { name: "Tokens of release" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
     await within(tokens).findByText("ci");
     expect(
       screen.getByRole("button", { name: /^Create token/ }),
@@ -420,9 +452,15 @@ describe("Service principals: create", () => {
     await waitFor(() =>
       expect(within(roles).getAllByRole("radio")).toHaveLength(4),
     );
-    expect(within(roles).getByRole("radio", { name: "Publisher" })).toBeInTheDocument();
-    expect(within(roles).getByRole("radio", { name: "Reader" })).toBeInTheDocument();
-    expect(within(roles).getByRole("radio", { name: "npm-only" })).toBeInTheDocument();
+    expect(
+      within(roles).getByRole("radio", { name: "Publisher" }),
+    ).toBeInTheDocument();
+    expect(
+      within(roles).getByRole("radio", { name: "Reader" }),
+    ).toBeInTheDocument();
+    expect(
+      within(roles).getByRole("radio", { name: "npm-only" }),
+    ).toBeInTheDocument();
     // Admin and a custom role with a tenant permission can't limit a principal.
     expect(within(roles).queryByRole("radio", { name: "Admin" })).toBeNull();
     expect(within(roles).queryByRole("radio", { name: "mixed" })).toBeNull();
@@ -445,7 +483,9 @@ describe("Service principals: create", () => {
     await u.click(
       within(d).getByRole("button", { name: "Create service principal" }),
     );
-    expect((await within(d).findAllByText("Enter a name.")).length).toBeGreaterThan(0);
+    expect(
+      (await within(d).findAllByText("Enter a name.")).length,
+    ).toBeGreaterThan(0);
     expect(within(d).getAllByText("Choose a role.").length).toBeGreaterThan(0);
     expect(calls(fn, "POST", BASE)).toEqual([]);
   });
@@ -490,8 +530,11 @@ describe("Service principals: create", () => {
       within(d).getByRole("button", { name: "Create service principal" }),
     );
     expect(
-      (await within(d).findAllByText(/This role can’t limit a service principal/))
-        .length,
+      (
+        await within(d).findAllByText(
+          /This role can’t limit a service principal/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
   });
 
@@ -516,7 +559,9 @@ describe("Service principals: create", () => {
         .length,
     ).toBeGreaterThan(0);
     expect(
-      within(d).getAllByText("oci:publish").some((el) => el.tagName === "CODE"),
+      within(d)
+        .getAllByText("oci:publish")
+        .some((el) => el.tagName === "CODE"),
     ).toBe(true);
   });
 
@@ -537,8 +582,11 @@ describe("Service principals: create", () => {
       within(d).getByRole("button", { name: "Create service principal" }),
     );
     expect(
-      (await within(d).findAllByText(/Another service principal in this tenant/))
-        .length,
+      (
+        await within(d).findAllByText(
+          /Another service principal in this tenant/,
+        )
+      ).length,
     ).toBeGreaterThan(0);
   });
 });
@@ -555,7 +603,9 @@ describe("Service principals: edit, turn off and on, delete", () => {
     await waitFor(() =>
       expect(calls(fn, "PATCH", `${BASE}/sp2`)).toEqual([{ role: "npm-only" }]),
     );
-    expect(await screen.findByText("Changes to nightly saved")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Changes to nightly saved"),
+    ).toBeInTheDocument();
   });
 
   it("turns a principal off after a one-click confirmation", async () => {
@@ -631,13 +681,26 @@ describe("Service principals: detail and tokens", () => {
       await screen.findByRole("heading", { level: 1, name: "release" }),
     ).toBeInTheDocument();
     expect(current.principal).toBe("sp1");
-    const tokens = await screen.findByRole("table", { name: "Tokens of release" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
     expect(await within(tokens).findByText("ci")).toBeInTheDocument();
     expect(
       within(tokens).getByText("1 permission on all registries"),
     ).toBeInTheDocument();
     expect(screen.getByText("1 token")).toBeInTheDocument();
     expect(document.title).toBe("release | Service principals | kurra");
+  });
+
+  it("states the server's token count in the facts, not the loaded rows", async () => {
+    stub(world({ tokenCounts: { sp1: 120 } }));
+    renderPage(admin, { principal: "sp1" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
+    await within(tokens).findByText("ci");
+    expect(screen.getByText("120 tokens")).toBeInTheDocument();
+    expect(screen.queryByText("1 token")).not.toBeInTheDocument();
   });
 
   it("goes back to the list from the breadcrumb", async () => {
@@ -662,8 +725,9 @@ describe("Service principals: detail and tokens", () => {
       screen.getByRole("button", { name: /^Create token/ }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getAllByText("Turn on the service principal before creating a token.")
-        .length,
+      screen.getAllByText(
+        "Turn on the service principal before creating a token.",
+      ).length,
     ).toBeGreaterThan(0);
   });
 
@@ -678,9 +742,14 @@ describe("Service principals: detail and tokens", () => {
   it("revokes a token after a confirmation", async () => {
     const fn = stub(world());
     const { user: u } = renderPage(admin, { principal: "sp1" });
-    const tokens = await screen.findByRole("table", { name: "Tokens of release" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
     await within(tokens).findByText("ci");
-    await u.click(within(tokens).getByRole("button", { name: "Revoke token ci" }));
+    expect(screen.getByText("1 token")).toBeInTheDocument();
+    await u.click(
+      within(tokens).getByRole("button", { name: "Revoke token ci" }),
+    );
     const d = await screen.findByRole("alertdialog");
     expect(d).toHaveTextContent(
       "Revoking ci permanently stops it from working. You can’t undo this.",
@@ -697,6 +766,8 @@ describe("Service principals: detail and tokens", () => {
       ).toBe(true),
     );
     expect(await screen.findByText("Token ci revoked")).toBeInTheDocument();
+    // The principal is read again, so its count follows the revoke.
+    expect(await screen.findByText("0 tokens")).toBeInTheDocument();
   });
 });
 
@@ -759,6 +830,8 @@ describe("Service principals: create token", () => {
     expect(
       await screen.findByRole("table", { name: "Tokens of release" }),
     ).toBeInTheDocument();
+    // The principal is read again after the mint: its count includes the new token.
+    expect(await screen.findByText("2 tokens")).toBeInTheDocument();
   });
 
   it("explains a permission outside the principal's role (422), naming it", async () => {
@@ -772,7 +845,8 @@ describe("Service principals: create token", () => {
             [
               {
                 field: "permissions",
-                message: "npm:pull is not granted by the service principal's role",
+                message:
+                  "npm:pull is not granted by the service principal's role",
               },
             ],
           ),
@@ -781,7 +855,8 @@ describe("Service principals: create token", () => {
     await u.type(nameBox(), "ci");
     await u.click(submit());
     expect(
-      (await screen.findAllByText("Outside the service principal’s role")).length,
+      (await screen.findAllByText("Outside the service principal’s role"))
+        .length,
     ).toBeGreaterThan(0);
     expect(
       screen.getAllByText("npm:pull").some((el) => el.tagName === "CODE"),
@@ -819,7 +894,9 @@ describe("Service principals: create token", () => {
     );
     await u.type(nameBox(), "ci");
     await u.click(submit());
-    expect(await screen.findByText("Can't create this token")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Can't create this token"),
+    ).toBeInTheDocument();
   });
 
   it("is not offered for a turned off principal", async () => {

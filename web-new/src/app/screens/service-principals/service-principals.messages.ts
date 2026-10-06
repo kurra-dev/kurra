@@ -116,6 +116,13 @@ export function useServicePrincipalsMessages() {
         message: "Status",
         comment: "Column header: whether the service principal is active.",
       }),
+      colTokens: t({
+        id: "service-principals.col-tokens",
+        message: "Tokens",
+        comment:
+          "Column header: how many live tokens (neither revoked nor expired) the service principal has.",
+      }),
+      tokenTotal: (n: number) => format.number(n),
       colCreated: t({
         id: "service-principals.col-created",
         message: "Created",
@@ -724,7 +731,8 @@ export function useServicePrincipalsMessages() {
         id: "service-principals.mint-nothing-to-give",
         message:
           "You hold none of the permissions this service principal’s role allows, so there’s nothing to give a token.",
-        comment: "Shown instead of the permission list when nothing can be given.",
+        comment:
+          "Shown instead of the permission list when nothing can be given.",
       }),
       mintRoleUnknown: t({
         id: "service-principals.mint-role-unknown",
@@ -794,25 +802,16 @@ export function useServicePrincipalsMessages() {
           "Action that leaves the create token page for the service principal's page. At most 24 characters.",
       }),
 
-      tokenCount: (n: number, more: boolean) =>
-        more
-          ? t({
-              id: "service-principals.token-count-more",
-              message: plural(n, {
-                one: "More than # token",
-                other: "More than # tokens",
-              }),
-              comment:
-                "How many live tokens the service principal has, when more pages exist. The number is how many are loaded.",
-            })
-          : t({
-              id: "service-principals.token-count",
-              message: plural(n, {
-                one: "# token",
-                other: "# tokens",
-              }),
-              comment: "How many live tokens the service principal has.",
-            }),
+      tokenCount: (n: number) =>
+        t({
+          id: "service-principals.token-count",
+          message: plural(n, {
+            one: "# token",
+            other: "# tokens",
+          }),
+          comment:
+            "How many live tokens (neither revoked nor expired) the service principal has.",
+        }),
       factTokens: t({
         id: "service-principals.fact-tokens",
         message: "Tokens",

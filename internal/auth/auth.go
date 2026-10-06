@@ -36,9 +36,7 @@ type Principal struct {
 	UserID         string // empty for tokens not attributed to a user (e.g. the bootstrap token)
 	Role           tenancy.Role
 	// RoleID is the verified membership's/token's actual roles.id — the
-	// only thing permission resolution keys off since Phase 4 (see
-	// the RBAC model review's Phase 4 task list, item 1).
-	// Role above stays authoritative for *display* purposes (audit logs,
+	// only thing permission resolution keys off. Role above stays authoritative for *display* purposes (audit logs,
 	// the /me response) — a role's name, unlike its id, isn't necessarily
 	// unique once a tenant's custom role can share a name with a system
 	// role (see rbac.Store.ResolveRoleForTenant's doc), so RoleID is what
@@ -60,15 +58,13 @@ type Principal struct {
 	// to exclude it from "log out of my other sessions"
 	// (RevokeAllForUserExcept).
 	SessionID string
-	// Permissions is this principal's resolved permission set — see
-	// the RBAC model review (Phase 2). nil means it was
-	// never resolved (no rbac permission resolver wired into the with*Auth
-	// path that authenticated this principal); non-nil, even if empty,
-	// means a resolver actually ran. internal/api's HasPermission treats
-	// these two states differently — see its doc for why that distinction
-	// matters. Since Phase 3's cutover this is the only enforcement
-	// mechanism (RequireRole/RequireAdminRole are gone); Role/RoleID above
-	// are for display and resolution, not enforcement.
+	// Permissions is this principal's resolved permission set. nil means
+	// it was never resolved (no rbac permission resolver wired into the
+	// with*Auth path that authenticated this principal); non-nil, even if
+	// empty, means a resolver actually ran. internal/api's HasPermission
+	// treats these two states differently — see its doc for why that
+	// distinction matters. This is the only enforcement mechanism;
+	// Role/RoleID above are for display and resolution, not enforcement.
 	Permissions map[string]struct{}
 	// OwnerRoleID is the role_id of the token owner's live membership, the
 	// ceiling a token's own subset is intersected with. Equals RoleID for a

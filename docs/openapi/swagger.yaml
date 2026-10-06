@@ -531,6 +531,14 @@ definitions:
         type: string
       detail:
         type: string
+      metadata:
+        additionalProperties: {}
+        description: |-
+          Metadata is the event's structured context (for example ci_actor and
+          service_principal_id on a workload identity exchange), without the
+          request origin (ip, user_agent). Keys vary by action; absent when the
+          event has none.
+        type: object
       organization_id:
         type: string
       tenant_id:
@@ -1540,6 +1548,18 @@ definitions:
         type: string
       name:
         type: string
+      org_role:
+        description: |-
+          OrgRole is the caller's role in its organization: null when it has
+          none, and always null for an unattributed token or a service
+          principal. The org-scoped permissions it grants are already in
+          permissions.
+        enum:
+        - owner
+        - auditor
+        - viewer
+        type: string
+        x-nullable: true
       organization:
         $ref: '#/definitions/MeOrganization'
       permissions:
@@ -2623,6 +2643,11 @@ definitions:
         description: Role is the ceiling every token of the principal is bounded by.
       tenant_id:
         type: string
+      token_count:
+        description: |-
+          TokenCount is the principal's live tokens: neither revoked nor
+          expired. Disabling the principal does not change it.
+        type: integer
       updated_at:
         type: string
     type: object
@@ -2819,6 +2844,44 @@ definitions:
         type: object
       slug:
         type: string
+    type: object
+  TenantEntitlements:
+    properties:
+      advanced_rbac:
+        type: boolean
+      advisory_quarantine:
+        type: boolean
+      artifact_governance:
+        type: boolean
+      audit_export:
+        type: boolean
+      custom_roles:
+        type: boolean
+      distributed_runtime:
+        type: boolean
+      hosted_registry:
+        type: boolean
+      max_upstreams:
+        description: |-
+          MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
+          override (the tenant's own limit applies).
+        type: integer
+      osv_proactive_sync:
+        type: boolean
+      private_network_allowlist:
+        type: boolean
+      private_registry:
+        type: boolean
+      sbom:
+        type: boolean
+      slsa_provenance:
+        type: boolean
+      sso:
+        type: boolean
+      typosquat_detection:
+        type: boolean
+      workload_identity:
+        type: boolean
     type: object
   TenantMembership:
     properties:
@@ -3554,7 +3617,9 @@ paths:
         Works for any authenticated principal, any role: a bearer token or a
         session cookie alike. Resolves the tenant's display name/slug and the
         organization's display name inline, so a caller doesn't need a second
-        request just to get them.
+        request just to get them. `org_role` is the caller's organization role (`owner`,
+        `auditor` or `viewer`): null without one, and for an unattributed token or a
+        service principal.
       produces:
       - application/json
       responses:
@@ -3577,7 +3642,8 @@ paths:
         Available to any authenticated principal, any role: never anyone
         else's activity, regardless of whether the caller separately holds the
         `audit:read` permission. Aggregates across every tenant of the caller's
-        own organization where they have an account. Newest first.
+        own organization where they have an account. Newest first. Events carry no
+        `metadata`: it can name other members (a role change's target, for example).
       parameters:
       - description: Page size (default 50, max 200)
         in: query
@@ -4124,7 +4190,9 @@ paths:
         lists are not split). Organization-scoped events are excluded when any
         `tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,
         id DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`
-        is true when the server supports repeated filters.
+        is true when the server supports repeated filters. Each event's `metadata` is its structured
+        context (for example `ci_actor` and `service_principal_id` of a workload identity exchange),
+        without the request origin (`ip`, `user_agent`).
       parameters:
       - description: Organization ID
         in: path
@@ -4283,6 +4351,7 @@ paths:
         with no single tenant (organization rename/delete, org settings updates), never a
         tenant-scoped event just because that tenant belongs to this organization; see
         GET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).
+        Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
       parameters:
       - description: Organization ID
         in: path
@@ -5882,7 +5951,7 @@ paths:
       - enterprise
     get:
       description: |-
-        Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).
         With no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.
         Filters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
         sort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1&decision=quarantine is a cheap count.
@@ -6287,8 +6356,9 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/audit-events:
     get:
-      description: Requires the audit:read permission, granted only to the `admin`,
-        `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+      description: |-
+        Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+        Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
       parameters:
       - description: Tenant ID
         in: path
@@ -6554,6 +6624,44 @@ paths:
       summary: Test the tenant's configured S3-compatible bucket
       tags:
       - storage
+  /api/v1/tenants/{tenant_id}/entitlements:
+    get:
+      description: |-
+        Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
+        member without an organization role can still see what the plan locks. Returns the plan's
+        feature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.
+        Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
+        only by the organization route to holders of an organization role.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TenantEntitlements'
+        "403":
+          description: 'forbidden: tenant mismatch, or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a tenant's view of its organization's plan
+      tags:
+      - tenants
   /api/v1/tenants/{tenant_id}/ever-hosted:
     delete:
       description: |-
@@ -13554,7 +13662,7 @@ paths:
   /api/v1/tenants/{tenant_id}/security/advisories:
     get:
       description: |-
-        Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
         The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
       parameters:
       - description: Tenant ID
@@ -13625,7 +13733,7 @@ paths:
   /api/v1/tenants/{tenant_id}/security/advisory-quarantine:
     get:
       description: |-
-        Requires the `security_manager` role (or the `admin` role) on `tenant_id`. Returns
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns
         every (ecosystem, name, version) this tenant has evaluated advisories for,
         including entries that were allowed rather than blocked or quarantined.
       parameters:

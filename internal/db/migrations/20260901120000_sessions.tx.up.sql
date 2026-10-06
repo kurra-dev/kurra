@@ -1,7 +1,6 @@
 SET statement_timeout = 0;
 
--- Server-side browser sessions (see internal/session and
--- the session auth design) — the cookie analog of api_tokens: an
+-- Server-side browser sessions (see internal/session) — the cookie analog of api_tokens: an
 -- opaque, unsalted-SHA-256-hashed id (same rationale as
 -- api_tokens.token_hash; see internal/session.HashSessionID's doc for why
 -- that's still appropriate for a high-entropy random value, not a
@@ -10,7 +9,7 @@ SET statement_timeout = 0;
 --
 -- idle_timeout_ms is stored per-row (resolved once at Create time, not
 -- re-read from config on every request) so an organization-level
--- override (the session auth design D9) can apply per session
+-- override can apply per session
 -- without Verify needing to look anything else up. Milliseconds, not
 -- seconds: a real idle timeout is always minutes-to-hours, but storing
 -- whole seconds would silently truncate any sub-second value to zero —
@@ -31,6 +30,6 @@ CREATE TABLE sessions (
     revoked_at      timestamptz
 );
 
--- Backs RevokeAllForUser (the session auth design D8's force-revoke)
+-- Backs RevokeAllForUser (the force-revoke on a role change or offboarding)
 -- and a future "list my sessions" screen.
 CREATE INDEX idx_sessions_user ON sessions(user_id);

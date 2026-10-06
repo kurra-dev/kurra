@@ -32,8 +32,28 @@ func (s *Store) CreateServicePrincipal(ctx context.Context, tenantID, name, desc
 	return s.toServicePrincipal(ctx, *row, nil)
 }
 
+// liveTokenCountColumn counts the live (unrevoked, unexpired) tokens of the
+// principal row aliased sp, as token_count.
+const liveTokenCountColumn = `(SELECT count(*) FROM api_tokens AS live
+  WHERE live.service_principal_id = sp.id AND live.tenant_id = sp.tenant_id
+    AND live.revoked_at IS NULL AND (live.expires_at IS NULL OR live.expires_at > now())) AS token_count`
+
+// selectServicePrincipals selects principal rows with their token_count.
+func selectServicePrincipals(db bun.IDB) *bun.SelectQuery {
+	return db.NewSelect().Model((*servicePrincipal)(nil)).
+		ColumnExpr("sp.*").
+		ColumnExpr(liveTokenCountColumn)
+}
+
 func (s *Store) GetServicePrincipal(ctx context.Context, tenantID, id string) (auth.ServicePrincipal, error) {
-	row, err := liveServicePrincipal(ctx, s.db, tenantID, id, false)
+	var row servicePrincipal
+	err := selectServicePrincipals(s.db).
+		Where("sp.id = ? AND sp.tenant_id = ?", id, tenantID).
+		Where("sp.deleted_at IS NULL").
+		Scan(ctx, &row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return auth.ServicePrincipal{}, tenancy.ErrNotFound
+	}
 	if err != nil {
 		return auth.ServicePrincipal{}, err
 	}
@@ -43,9 +63,9 @@ func (s *Store) GetServicePrincipal(ctx context.Context, tenantID, id string) (a
 // ListServicePrincipals keyset-paginates live principals by (created_at, id).
 func (s *Store) ListServicePrincipals(ctx context.Context, tenantID string, filter auth.ServicePrincipalListFilter) (auth.ServicePrincipalPage, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
-	q := s.db.NewSelect().Model((*servicePrincipal)(nil)).
-		Where("tenant_id = ?", tenantID).
-		Where("deleted_at IS NULL")
+	q := selectServicePrincipals(s.db).
+		Where("sp.tenant_id = ?", tenantID).
+		Where("sp.deleted_at IS NULL")
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
 		if err != nil {
@@ -55,10 +75,10 @@ func (s *Store) ListServicePrincipals(ctx context.Context, tenantID string, filt
 		if err != nil {
 			return auth.ServicePrincipalPage{}, fmt.Errorf("auth: %w", pagination.ErrInvalidCursor)
 		}
-		q = q.Where("(created_at, id) > (?, ?)", createdAt, id)
+		q = q.Where("(sp.created_at, sp.id) > (?, ?)", createdAt, id)
 	}
 	var rows []servicePrincipal
-	if err := q.OrderExpr("created_at ASC, id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+	if err := q.OrderExpr("sp.created_at ASC, sp.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
 		return auth.ServicePrincipalPage{}, err
 	}
 	page := auth.ServicePrincipalPage{HasMore: len(rows) > limit}
@@ -86,7 +106,7 @@ func (s *Store) UpdateServicePrincipal(ctx context.Context, tenantID, id string,
 		Set("updated_at = now()").
 		Where("id = ? AND tenant_id = ?", id, tenantID).
 		Where("deleted_at IS NULL").
-		Returning("*")
+		Returning("sp.*, " + liveTokenCountColumn)
 	if update.Name != nil {
 		q = q.Set("name = ?", *update.Name)
 	}
@@ -262,6 +282,7 @@ func (s *Store) toServicePrincipal(ctx context.Context, row servicePrincipal, ca
 		UpdatedAt:   row.UpdatedAt,
 		Disabled:    row.DisabledAt != nil,
 		DisabledAt:  row.DisabledAt,
+		TokenCount:  row.TokenCount,
 	}, nil
 }
 

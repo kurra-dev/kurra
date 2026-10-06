@@ -23,11 +23,9 @@ func newRBACTestContext(principal auth.Principal) (*gin.Context, *httptest.Respo
 	return c, rec
 }
 
-// TestRequirePermission_RoleDistinctions is the Phase 3 cutover
-// replacement for the old roleRank-based RequireRole/RequireAdminRole
-// coverage (the RBAC model review, task step 4) — same
-// role pairs, now exercised through the permission-resolved path via
-// rbactest's fixture instead of a rank comparison.
+// TestRequirePermission_RoleDistinctions checks pairs of system roles are
+// told apart through the permission-resolved path, via rbactest's
+// fixture, with no rank comparison involved.
 func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	cases := []struct {
 		name string

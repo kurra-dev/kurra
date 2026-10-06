@@ -24,8 +24,7 @@ func logoutHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		// A logout request is itself state-changing and cookie-borne —
 		// same CSRF requirement withAdminAuth applies to any other
-		// state-changing session request. See
-		// the session auth design D4.
+		// state-changing session request. See session.CSRFHeaderName.
 		if c.GetHeader(session.CSRFHeaderName) == "" {
 			c.String(http.StatusForbidden, "missing %s header", session.CSRFHeaderName)
 			return

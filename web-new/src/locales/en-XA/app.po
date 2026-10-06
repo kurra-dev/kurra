@@ -547,6 +547,12 @@ msgstr ""
 msgid "account.no-expiry"
 msgstr ""
 
+#. Value of Organization role in the profile details when you hold no organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.no-org-role"
+msgstr ""
+
 #. Number of sessions other than the current one, shown in bold in a confirmation.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
@@ -577,7 +583,7 @@ msgstr ""
 msgid "account.page-title"
 msgstr ""
 
-#. Accessible name of the panel that shows your name, username, role, and tenant.
+#. Accessible name of the panel that shows your name, username, roles, organization, and tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.profile-label"
@@ -823,13 +829,19 @@ msgstr ""
 msgid "account.term-name"
 msgstr ""
 
+#. Label of your organization role (owner, auditor or viewer) in the profile details. It is separate from your role in a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.term-org-role"
+msgstr ""
+
 #. Label of the organization you belong to in the profile details.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.term-organization"
 msgstr ""
 
-#. Label of your role (a named set of permissions) in the profile details.
+#. Label of your role (a named set of permissions) in the current tenant, in the profile details. A tenant is a team or business unit inside the organization.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.term-role"
@@ -13211,6 +13223,12 @@ msgstr ""
 msgid "service-principals.col-status"
 msgstr ""
 
+#. Column header: how many live tokens (neither revoked nor expired) the service principal has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-tokens"
+msgstr ""
+
 #. Accessible name of the button that copies the id.
 #. js-lingui-explicit-id
 #: src/app/screens/service-principals/service-principals.messages.ts
@@ -13793,16 +13811,10 @@ msgstr ""
 msgid "service-principals.table-label"
 msgstr ""
 
-#. How many live tokens the service principal has.
+#. How many live tokens (neither revoked nor expired) the service principal has.
 #. js-lingui-explicit-id
 #: src/app/screens/service-principals/service-principals.messages.ts
 msgid "service-principals.token-count"
-msgstr ""
-
-#. How many live tokens the service principal has, when more pages exist. The number is how many are loaded.
-#. js-lingui-explicit-id
-#: src/app/screens/service-principals/service-principals.messages.ts
-msgid "service-principals.token-count-more"
 msgstr ""
 
 #. Description of the tokens section.

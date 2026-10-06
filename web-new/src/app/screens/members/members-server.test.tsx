@@ -160,6 +160,8 @@ function stub(w: World) {
     const body = () => JSON.parse(String(init?.body ?? "{}"));
     if (p === "/api/v1/organizations/o1/entitlements")
       return json(w.entitlements);
+    // The tenant's view: the same body, so a test can prove seats from it are never shown.
+    if (p === "/api/v1/tenants/t1/entitlements") return json(w.entitlements);
     if (p === "/api/v1/tenants/t1/roles") return json({ data: [] });
     if (p === "/api/v1/tenants/t1/users") {
       if (method === "POST") {
@@ -253,10 +255,10 @@ const writes = (fn: Fetch) =>
     )
     .filter((s) => !s.startsWith("GET"));
 
-function Harness({ start }: { start: MembersSearch }) {
+function Harness({ start, me }: { start: MembersSearch; me: Me }) {
   const [search, setSearch] = useState<MembersSearch>(start);
   return (
-    <AuthProvider me={admin}>
+    <AuthProvider me={me}>
       <Members
         search={search}
         rolesPath="/dashboard-new/access/rbac/roles"
@@ -267,13 +269,13 @@ function Harness({ start }: { start: MembersSearch }) {
   );
 }
 
-function renderPage(start: MembersSearch = {}) {
+function renderPage(start: MembersSearch = {}, me: Me = admin) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
-      <Harness start={start} />
+      <Harness start={start} me={me} />
     </QueryClientProvider>,
     { toast: true },
   );
@@ -283,17 +285,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -708,6 +710,35 @@ describe("Members (newer server): seats and invites", () => {
       "aria-disabled",
       "true",
     );
+  });
+
+  it("a tenant admin without an organization role: the plan from the tenant's view, and no seat chip", async () => {
+    const fn = stub(
+      world({
+        entitlements: { custom_roles: false, max_members: 10, member_count: 7 },
+      }),
+    );
+    renderPage(
+      {},
+      {
+        ...admin,
+        permissions: [
+          ...admin.permissions.filter((p) => p !== "entitlements:read"),
+          "tenants:read",
+        ],
+      },
+    );
+    await screen.findByText("bob@acme.test");
+    const urls = () =>
+      fn.mock.calls.map(([u]) => new URL(String(u), "http://x").pathname);
+    await waitFor(() =>
+      expect(urls()).toContain("/api/v1/tenants/t1/entitlements"),
+    );
+    expect(urls()).not.toContain("/api/v1/organizations/o1/entitlements");
+    // Seats belong to the organization route: none are shown from the tenant's view.
+    expect(screen.queryByText(/of \d+ members/)).toBeNull();
+    // The plan is known and lacks custom roles, so the custom roles aren't asked for.
+    expect(urls()).not.toContain("/api/v1/tenants/t1/roles");
   });
 
   it("shows no seat count without a limit", async () => {

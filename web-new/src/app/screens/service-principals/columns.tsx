@@ -39,7 +39,7 @@ const PLAIN_CLICK = (event: {
   !event.shiftKey &&
   !event.altKey;
 
-/** Name (a link to its page), role, status and when it was created. Writes are unavailable with the reason. */
+/** Name (a link to its page), role, status, live tokens and when it was created. Writes are unavailable with the reason. */
 export function servicePrincipalColumns({
   messages: t,
   roleName,
@@ -98,6 +98,14 @@ export function servicePrincipalColumns({
         ) : (
           <Badge>{t.statusActive}</Badge>
         ),
+    },
+    {
+      id: "tokens",
+      header: t.colTokens,
+      kind: "numeric",
+      priority: 2,
+      width: 100,
+      cell: (row) => t.tokenTotal(row.token_count),
     },
     {
       id: "created",

@@ -58,7 +58,25 @@ test.describe("page", () => {
     await expect(profile).toContainText("viewer");
     await expect(profile).toContainText("Acme Corp");
     await expect(profile).toContainText("u1");
+    // No organization role (org_role null).
+    await expect(
+      profile.locator("dt:has-text('Organization role') + dd"),
+    ).toHaveText("None");
     await expect(page).toHaveTitle("Account | kurra");
+  });
+
+  test("names the organization role from GET /me beside the organization", async ({
+    page,
+  }) => {
+    await mockAccount(page, { orgRole: "auditor" });
+    await page.goto(BASE);
+    const profile = page.getByRole("region", { name: "Profile details" });
+    await expect(
+      profile.locator("dt:has-text('Organization role') + dd"),
+    ).toHaveText("Auditor");
+    await expect(profile.locator("dt:has-text('Tenant role') + dd")).toHaveText(
+      "viewer",
+    );
   });
 
   test("a viewer with no permissions still gets the whole page", async ({

@@ -5,7 +5,7 @@ import "@fontsource/geist-mono/400.css";
 import "@fontsource/geist-mono/500.css";
 import "./app.css";
 
-import { StrictMode } from "react";
+import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import { RouterProvider } from "@tanstack/react-router";
 
@@ -14,6 +14,9 @@ import { I18nProvider } from "@/lib/i18n";
 import { createQueryClient } from "./lib/query-client";
 import { QueryProviders } from "./providers";
 import { createAppRouter } from "./router";
+
+// Dev persona switcher; the constant condition lets the production build drop it and its chunk.
+const DevTools = import.meta.env.DEV ? lazy(() => import("./dev")) : null;
 
 const queryClient = createQueryClient();
 const router = createAppRouter(queryClient);
@@ -29,6 +32,11 @@ createRoot(rootEl).render(
     >
       <QueryProviders client={queryClient}>
         <RouterProvider router={router} />
+        {DevTools ? (
+          <Suspense fallback={null}>
+            <DevTools />
+          </Suspense>
+        ) : null}
       </QueryProviders>
     </I18nProvider>
   </StrictMode>,

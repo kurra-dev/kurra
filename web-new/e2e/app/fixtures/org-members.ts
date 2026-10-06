@@ -12,6 +12,7 @@ export const ownerMe = me;
 
 export const auditorMe = {
   ...me,
+  org_role: "auditor" as const,
   permissions: [
     "artifacts:read",
     "registries:read",

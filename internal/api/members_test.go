@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -105,7 +106,6 @@ func (f *fakeMemberTenancy) RemoveMember(ctx context.Context, tenantID, userID s
 func (f *fakeMemberTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {
 	return f.seatsMembers, f.seatsInvites, nil
 }
-
 func (f *fakeMemberTenancy) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int) (tenancy.Invite, error) {
 	f.inviteMax = maxMembers
 	if f.inviteErr != nil {
@@ -872,6 +872,94 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	if _, ok := got["max_members"]; ok {
 		t.Fatalf("entitlements = %v, want no max_members on an old store", got)
 	}
+}
+
+// The tenant view of the plan is open to every system role of the tenant,
+// carries the plan's flags and max_upstreams, and no seats or other
+// organization-wide limits.
+func TestTenantEntitlements(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ft := newFakeMemberTenancy()
+	ft.tenants = map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1"},
+		"t2": {ID: "t2", OrganizationID: "org1"},
+	}
+	ft.seatsMembers, ft.seatsInvites = 7, 2
+
+	rbacStore := rbactest.NewStore()
+	empty, err := rbacStore.CreateRole(t.Context(), "t1", "nothing", "", nil)
+	if err != nil {
+		t.Fatalf("create empty role: %v", err)
+	}
+	tokens := newFakeTokenStore()
+	principal := func(tenantID string, role tenancy.Role, roleID string) auth.Principal {
+		return auth.Principal{TenantID: tenantID, OrganizationID: "org1", UserID: "u-" + roleID, Role: role, RoleID: roleID}
+	}
+	tokens.tokens["cg_reader"] = principal("t1", tenancy.RoleReader, string(tenancy.RoleReader))
+	tokens.tokens["cg_publisher"] = principal("t1", tenancy.RolePublisher, string(tenancy.RolePublisher))
+	tokens.tokens["cg_auditor"] = principal("t1", tenancy.RoleAuditor, string(tenancy.RoleAuditor))
+	tokens.tokens["cg_other_tenant"] = principal("t2", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
+	tokens.tokens["cg_nothing"] = principal("t1", tenancy.RolePublisher, empty.ID)
+
+	deps := Deps{
+		Tokens:             tokens,
+		RBAC:               rbacStore,
+		PermissionResolver: NewPermissionResolver(rbacStore, nil, WithOrgMemberships(newFakeOrgMemberships())),
+		Tenancy:            ft,
+		Org:                &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 10}}},
+		Entitlement: &fakeEntitlementChecker{
+			limits:   entitlement.Limits{MaxTenants: 5, MaxUpstreams: 8},
+			features: map[entitlement.Feature]bool{entitlement.FeatureCustomRoles: true, entitlement.FeatureWorkloadIdentity: true},
+		},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:  1000, RateLimitDefaultBurst: 1000, RateLimitDefaultConcurrency: 100,
+	}
+	router := NewRouter(deps)
+	call := func(token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/entitlements", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, token := range []string{"cg_reader", "cg_publisher", "cg_auditor"} {
+		t.Run(token, func(t *testing.T) {
+			rec := call(token)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+			}
+			var got map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if got["custom_roles"] != true || got["workload_identity"] != true || got["sso"] != false {
+				t.Fatalf("features = %v, want custom_roles and workload_identity only", got)
+			}
+			if got["max_upstreams"] != float64(8) {
+				t.Fatalf("max_upstreams = %v, want 8", got["max_upstreams"])
+			}
+			// Seats and the tenant limit are organization concerns, even
+			// though this store has seat data and the organization a limit.
+			for _, key := range []string{"max_members", "member_count", "max_tenants"} {
+				if _, ok := got[key]; ok {
+					t.Fatalf("body = %s, must not carry %s", rec.Body.String(), key)
+				}
+			}
+		})
+	}
+
+	t.Run("another tenant's admin is refused", func(t *testing.T) {
+		if rec := call("cg_other_tenant"); rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("a principal with no permission is refused", func(t *testing.T) {
+		if rec := call("cg_nothing"); rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
 }
 
 func TestSummarizeUserAgent(t *testing.T) {

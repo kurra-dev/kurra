@@ -1,4 +1,5 @@
 // Response shapes of internal/api's handlers, copied from web/src/lib/types.ts as endpoints are needed.
+import type { OrgRole } from "./types-org-members";
 
 // GET /api/v1/me
 export interface Me {
@@ -9,6 +10,9 @@ export interface Me {
   permissions: string[];
   tenant: { id: string; name: string; slug: string; max_upstreams: number };
   organization: { id: string; name: string };
+  // Display-only: the caller's organization role, null without one (always null for a service principal or an
+  // unattributed token). Its keys are already in `permissions`. Absent on an older server.
+  org_role?: OrgRole | null;
   // Display-only; absent for a principal with no login on file (a machine token).
   login?: string;
   name?: string;

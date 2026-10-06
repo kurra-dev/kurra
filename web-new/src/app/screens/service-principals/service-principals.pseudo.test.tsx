@@ -47,12 +47,18 @@ const ALLOW = [
 ];
 
 function stub() {
-  const principal = (id: string, name: string, role: string, disabled = false) => ({
+  const principal = (
+    id: string,
+    name: string,
+    role: string,
+    disabled = false,
+  ) => ({
     id,
     tenant_id: "t1",
     name,
     role,
     disabled,
+    token_count: id === "sp1" ? 1 : 0,
     created_at: AT,
     updated_at: AT,
     ...(id === "sp1" ? { description: "Publishes from main" } : {}),
@@ -64,8 +70,18 @@ function stub() {
       if (p === "/api/v1/permissions")
         return json({
           data: [
-            { key: "npm:pull", description: "x", verb_class: "pull", scope: "registry" },
-            { key: "npm:publish", description: "x", verb_class: "publish", scope: "registry" },
+            {
+              key: "npm:pull",
+              description: "x",
+              verb_class: "pull",
+              scope: "registry",
+            },
+            {
+              key: "npm:publish",
+              description: "x",
+              verb_class: "publish",
+              scope: "registry",
+            },
           ],
         });
       if (p === "/api/v1/tenants/t1/roles")
@@ -91,7 +107,8 @@ function stub() {
           ],
           meta: { has_more: false },
         });
-      if (p.endsWith("/sp1")) return json(principal("sp1", "release", "publisher"));
+      if (p.endsWith("/sp1"))
+        return json(principal("sp1", "release", "publisher"));
       if (p.endsWith("/sp2"))
         return json(principal("sp2", "nightly", "reader", true));
       if (p.endsWith("/sp1/tokens"))
@@ -112,7 +129,8 @@ function stub() {
           ],
           meta: { has_more: false },
         });
-      if (p.endsWith("/tokens")) return json({ data: [], meta: { has_more: false } });
+      if (p.endsWith("/tokens"))
+        return json({ data: [], meta: { has_more: false } });
       return json({ error: { code: "not_found", message: "no" } }, 404);
     }),
   );

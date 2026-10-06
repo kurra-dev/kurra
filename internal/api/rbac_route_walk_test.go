@@ -296,6 +296,7 @@ var mustWalkAdminRoutes = []string{
 	"POST /api/v1/tenants/:tenant_id/service-principals/:service_principal_id/tokens",
 	"GET /api/v1/tenants/:tenant_id/service-principals/:service_principal_id/tokens",
 	"DELETE /api/v1/tenants/:tenant_id/service-principals/:service_principal_id/tokens/:token_id",
+	"GET /api/v1/tenants/:tenant_id/entitlements",
 }
 
 func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {

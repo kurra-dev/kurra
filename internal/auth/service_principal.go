@@ -36,6 +36,9 @@ type ServicePrincipal struct {
 	// until the principal is enabled again.
 	Disabled   bool       `json:"disabled"`
 	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+	// TokenCount is the principal's live tokens: neither revoked nor
+	// expired. Disabling the principal does not change it.
+	TokenCount int `json:"token_count"`
 } //@name ServicePrincipal
 
 // ServicePrincipalUpdate changes the fields that are set and keeps the rest.

@@ -11,8 +11,8 @@
 INSERT INTO permissions (key, description) VALUES
     ('org_tenants:read', 'List the tenants within an organization.');
 
--- admin: every permission, including this one — the Phase 1 grant is a
--- snapshot at that migration's run time, not a live view; it does not
+-- admin: every permission, including this one — the
+-- 20260905232415_rbac_permissions_roles grant is a snapshot at that migration's run time, not a live view; it does not
 -- pick up catalog rows added afterward, so this needs its own explicit
 -- grant (same reasoning as organizations:read/tenants:read's admin grant).
 INSERT INTO role_permissions (role_id, permission_key)

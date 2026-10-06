@@ -6,6 +6,12 @@
 // is internal/githubauth's real GitHub OAuth round-trip, which needs a
 // registered OAuth App and isn't something e2e should fake around.
 //
+// It also serves a persona switcher for the web UI: GET
+// /oauth/devlogin/personas lists the seeded persona users (one per
+// role, per tenant) and POST /oauth/devlogin/switch signs in as one of
+// them, so a developer can see the UI as each role. Only persona users
+// (see PersonaEmailSuffix) can be switched to.
+//
 // This package is only ever compiled into a kurra binary built with
 // `-tags devlogin` (see cmd/kurra/devlogin_enabled.go — its
 // devlogin_disabled.go twin, compiled into every other build, does not
@@ -58,9 +64,17 @@ type Config struct {
 // or returns a nil gin.HandlerFunc, never a half-built Handler.
 type Handler struct {
 	Sessions session.Store
+	Personas PersonaStore
 	Config   Config
 	Audit    *audit.Logger
 	Tracer   trace.Tracer
+}
+
+// RegisterRoutes mounts the dev-login routes on r.
+func (h *Handler) RegisterRoutes(r gin.IRoutes) {
+	r.POST("/oauth/devlogin/login", h.LoginHandler())
+	r.GET("/oauth/devlogin/personas", h.PersonasHandler())
+	r.POST("/oauth/devlogin/switch", h.SwitchHandler())
 }
 
 type loginRequest struct {
@@ -100,35 +114,44 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 			return
 		}
 
-		plaintext, sess, err := h.Sessions.Create(ctx, h.Config.UserID, h.Config.TenantID,
-			c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
-			api.WriteInternalError(c, err, "devlogin: create session")
+		if !h.issueSession(c, span, h.Config.UserID, h.Config.TenantID, "dev login") {
 			return
 		}
-
-		// Same cookie shape as githubauth.Handler.signIn: Secure always (no
-		// http:// carve-out — local dev already serves over the self-signed
-		// dev-TLS cert make run/make frontend-dev set up), HttpOnly,
-		// SameSite=Lax.
-		c.SetSameSite(http.SameSiteLaxMode)
-		maxAge := int(time.Until(sess.ExpiresAt).Seconds())
-		c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
-
-		if h.Audit != nil {
-			event := audit.Event{
-				Actor: h.Config.UserID, Action: audit.ActionSessionCreate, Detail: "dev login", TenantID: h.Config.TenantID,
-				Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
-			}
-			if err := h.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
+}
+
+// issueSession creates a session for userID in tenantID and sets the
+// cookie, writing the error response itself on failure.
+func (h *Handler) issueSession(c *gin.Context, span trace.Span, userID, tenantID, detail string) bool {
+	ctx := c.Request.Context()
+	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
+		c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		api.WriteInternalError(c, err, "devlogin: create session")
+		return false
+	}
+
+	// Same cookie shape as githubauth.Handler.signIn: Secure always (no
+	// http:// carve-out — local dev already serves over the self-signed
+	// dev-TLS cert make run/make frontend-dev set up), HttpOnly,
+	// SameSite=Lax.
+	c.SetSameSite(http.SameSiteLaxMode)
+	maxAge := int(time.Until(sess.ExpiresAt).Seconds())
+	c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
+
+	if h.Audit != nil {
+		event := audit.Event{
+			Actor: userID, Action: audit.ActionSessionCreate, Detail: detail, TenantID: tenantID,
+			Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+		}
+		if err := h.Audit.Record(ctx, event); err != nil {
+			slog.WarnContext(ctx, "audit record failed", "err", err)
+		}
+	}
+	return true
 }
 
 func (h *Handler) tracer() trace.Tracer {

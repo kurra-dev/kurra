@@ -263,10 +263,10 @@ jobs:
           terraform_wrapper: false
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: make setup-dev && make dev-up (DEV_UP_BUILD= reuses the loaded image instead of rebuilding)
+      - name: make setup-dev && make dev-up (DEV_UP_BUILD= reuses the loaded image instead of rebuilding; DEV_UP_PERSONAS= skips the dev persona users, which the release image has no switcher for)
         run: |
           make setup-dev
-          make dev-up DEV_UP_BUILD=
+          make dev-up DEV_UP_BUILD= DEV_UP_PERSONAS=
 
       - run: make test-functional
 

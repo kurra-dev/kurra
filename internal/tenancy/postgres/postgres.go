@@ -33,8 +33,8 @@ type Store struct {
 }
 
 // New wraps an already-connected, already-migrated database. rbacStore
-// resolves a `role` request field to a role_id — a system role, or
-// (Phase 4) one of tenantID's own custom roles — see
+// resolves a `role` request field to a role_id — a system role, or one
+// of tenantID's own custom roles — see
 // rbac.Store.ResolveRoleForTenant's doc.
 func New(database *bun.DB, rbacStore rbac.Store) *Store {
 	return &Store{db: database, rbac: rbacStore}
@@ -414,11 +414,10 @@ func (s *Store) AddMembership(ctx context.Context, userID, tenantID string, role
 
 // roleNameByID resolves roleID's name in the roles table — the display
 // name for a membership, sourced from the role_id join rather than a
-// stored enum value (see the RBAC model review's Phase
-// 3 task step 5: GetMembership/ListUsers's role display must come from
-// here). A role_id the roles table doesn't recognize (shouldn't happen —
-// the FK constraint prevents it) is an error, not a silent "" — unlike
-// pre-cutover, there's no enum column left to fall back to.
+// stored enum value; GetMembership/ListUsers's role display comes from
+// here. A role_id the roles table doesn't recognize (shouldn't happen —
+// the FK constraint prevents it) is an error, not a silent "": there's no
+// enum column to fall back to.
 func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy.Role, error) {
 	var name string
 	err := database.NewSelect().Table("roles").Column("name").Where("id = ?", roleID).Scan(ctx, &name)

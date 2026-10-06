@@ -1,19 +1,17 @@
 package rbac
 
 // Permission is a fine-grained, fixed action grant's key — e.g.
-// "users:write". See the RBAC model review's
-// decision 15: this exists purely for Go-side type safety (a typo in a
-// permission string is now a compile error, not a silent always-deny or
+// "users:write". This exists purely for Go-side type safety (a typo in a
+// permission string is a compile error, not a silent always-deny or
 // always-allow bug at some call site) — the DB/wire representation
-// (decision 9, resource:action) is unchanged, and every constant below's
-// value is exactly the seeded permissions.key it names.
+// (resource:action) is the same string, and every constant below's value
+// is exactly the seeded permissions.key it names.
 type Permission string
 
-// Naming convention (decision 15): PascalCase each `:`/`_`-separated
-// segment of the catalog key, concatenate, prefix "Permission" —
-// e.g. registries:hard_delete -> PermissionRegistriesHardDelete.
-// Grouping and ordering mirrors the audited catalog in
-// the RBAC model review (Core, then Enterprise).
+// Naming convention: PascalCase each `:`/`_`-separated segment of the
+// catalog key, concatenate, prefix "Permission" — e.g.
+// registries:hard_delete -> PermissionRegistriesHardDelete. Each key's
+// classification lives in catalog.go.
 const (
 	// Core (OSS)
 	PermissionUsersRead      Permission = "users:read"
@@ -63,11 +61,9 @@ const (
 	// PermissionAuditRead gates read access to a tenant's durable audit
 	// trail (internal/audit) — GET .../audit-events. Follows
 	// governance:read's restrictive posture, not provenance:read's
-	// broad one: decision 14 (the RBAC model review)
-	// carves audit-trail visibility out as exactly the kind of
-	// compliance-sensitive surface reserved for the auditor persona
-	// (plus admin/security_manager), not granted to reader/publisher
-	// just because the key happens to end in `:read`.
+	// broad one: audit-trail visibility is a compliance-sensitive surface
+	// reserved for auditor (plus admin/security_manager), not granted to
+	// reader/publisher just because the key happens to end in `:read`.
 	PermissionAuditRead Permission = "audit:read"
 	// PermissionOrgAuditRead gates the organization's audit trail and
 	// activity feed, and their exports; audit:read covers one tenant's.
@@ -79,10 +75,9 @@ const (
 	PermissionUpstreamAccessWrite Permission = "upstream_access:write"
 	// PermissionLicensePolicyRead/Write gate a tenant's SPDX license
 	// allow/deny policy (enterprise/licensecompliance) — same restrictive
-	// posture as governance:read/write (decision 14): read is admin/
-	// security_manager/auditor, write is admin/security_manager only, NOT
-	// granted to reader/publisher. See
-	// 20260923160500_license_policy_permission.
+	// posture as governance:read/write: read is admin/security_manager/
+	// auditor, write is admin/security_manager only, NOT granted to
+	// reader/publisher.
 	PermissionLicensePolicyRead  Permission = "license_policy:read"
 	PermissionLicensePolicyWrite Permission = "license_policy:write"
 	// PermissionNetworkAllowlistRead/Write gate an organization's
@@ -90,38 +85,33 @@ const (
 	// own dedicated permission rather than folding into
 	// PermissionOrgSettingsWrite, matching PermissionUpstreamAccessWrite's
 	// precedent of a dedicated permission per security-relevant
-	// capability. Same restrictive posture as license_policy/governance
-	// (decision 14): write is admin only, read adds auditor and
-	// security_manager — granting an SSRF bypass is not something
-	// reader/publisher should see configured, let alone change. See
-	// the private network allowlist design.
+	// capability. Org-scoped, so only an organization role grants it:
+	// owner writes, auditor reads, and no tenant role sees an SSRF bypass
+	// configured, let alone changes it.
 	PermissionNetworkAllowlistRead  Permission = "network_allowlist:read"
 	PermissionNetworkAllowlistWrite Permission = "network_allowlist:write"
 	// PermissionWorkloadIdentityRead/Write gate an organization's CI
 	// workload-identity trust policies (enterprise/workloadidentity) —
 	// which repo/ref/environment claims from a provider like GitHub
-	// Actions get exchanged for a token, and for which tenant/role. Same
-	// restrictive posture as network_allowlist/license_policy/governance
-	// (decision 14): write is admin only, read adds auditor and
-	// security_manager — a trust policy is functionally "who can self-serve a
-	// role grant," the same weight as granting a token directly. Does
-	// NOT gate the exchange endpoint itself (unauthenticated by
-	// necessity — the whole point is the caller has no kurra credential
-	// yet); that's gated by entitlement.FeatureWorkloadIdentity plus
-	// whether a trust policy actually matches. See
-	// the workload identity design.
+	// Actions get exchanged for a token, and for which tenant/role.
+	// Org-scoped like network_allowlist: owner writes, auditor reads — a
+	// trust policy is functionally "who can self-serve a role grant," the
+	// same weight as granting a token directly. Does NOT gate the exchange
+	// endpoint itself (unauthenticated by necessity — the whole point is
+	// the caller has no kurra credential yet); that's gated by
+	// entitlement.FeatureWorkloadIdentity plus whether a trust policy
+	// actually matches.
 	PermissionWorkloadIdentityRead  Permission = "workload_identity:read"
 	PermissionWorkloadIdentityWrite Permission = "workload_identity:write"
 
-	// Phase 4 (the RBAC model review) — gates
-	// enterprise/customroles' /tenants/:tenant_id/roles admin API (list
-	// vs. create/edit/delete a tenant's own custom role); a separate
-	// concern from entitlement.FeatureCustomRoles, which gates whether
-	// the write half of that API is *licensed*, checked inline in the
-	// handler on top of this permission check (see decision 2 — a
-	// deliberately stronger gate than most enterprise features get, since
-	// an unlicensed tenant creating a working custom role is a real
-	// bypass, not just an inert configuration).
+	// Gates enterprise/customroles' /tenants/:tenant_id/roles admin API
+	// (list vs. create/edit/delete a tenant's own custom role); a separate
+	// concern from entitlement.FeatureCustomRoles, which gates whether the
+	// write half of that API is *licensed*, checked inline in the handler
+	// on top of this permission check — a deliberately stronger gate than
+	// most enterprise features get, since an unlicensed tenant creating a
+	// working custom role is a real bypass, not just an inert
+	// configuration.
 	PermissionRolesRead  Permission = "roles:read"
 	PermissionRolesWrite Permission = "roles:write"
 
