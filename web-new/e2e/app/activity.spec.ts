@@ -7,7 +7,7 @@ const utcLabel = (iso: string) =>
   `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
 import { entitlementsAll } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/organization/activity";
+const BASE = "/dashboard/organization/activity";
 
 // The full toolbar tier (four inline filters, Export inline) needs a 1280px content area; the narrower tiers have their own test.
 test.use({

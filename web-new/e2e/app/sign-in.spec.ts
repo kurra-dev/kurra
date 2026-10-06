@@ -6,7 +6,7 @@ import { mockProviders, mockSignedOut } from "./fixtures/sign-in";
 
 test.use({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
 
-const PATH = "/dashboard-new/sign-in";
+const PATH = "/dashboard/sign-in";
 
 async function theme(page: Page, value: "light" | "dark") {
   await page.addInitScript((v) => {
@@ -99,11 +99,11 @@ test.describe("the page", () => {
   }) => {
     await signedOutPage(
       page,
-      `?next=${encodeURIComponent("/dashboard-new/packages?q=lodash")}`,
+      `?next=${encodeURIComponent("/dashboard/packages?q=lodash")}`,
     );
     await expect(githubLink(page)).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
+      "/oauth/github/login?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash",
     );
     await page.route(
       (url) => url.pathname === "/oauth/github/login",
@@ -116,7 +116,20 @@ test.describe("the page", () => {
     await githubLink(page).click();
     await page.waitForURL("**/oauth/github/login?**");
     expect(new URL(page.url()).searchParams.get("next")).toBe(
-      "/dashboard-new/packages?q=lodash",
+      "/dashboard/packages?q=lodash",
+    );
+  });
+
+  test("a return address under the old base is carried at the current base", async ({
+    page,
+  }) => {
+    await signedOutPage(
+      page,
+      `?next=${encodeURIComponent("/dashboard-new/packages?q=lodash")}`,
+    );
+    await expect(githubLink(page)).toHaveAttribute(
+      "href",
+      "/oauth/github/login?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash",
     );
   });
 
@@ -126,7 +139,7 @@ test.describe("the page", () => {
     await signedOutPage(page);
     await expect(githubLink(page)).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2F",
+      "/oauth/github/login?next=%2Fdashboard%2F",
     );
   });
 
@@ -135,14 +148,14 @@ test.describe("the page", () => {
   }) => {
     for (const bad of [
       "//evil.example",
-      "https://evil.example/dashboard-new/",
-      "/dashboard-new/../oauth/logout",
+      "https://evil.example/dashboard/",
+      "/dashboard/../oauth/logout",
       "/\\evil.example",
     ]) {
       await signedOutPage(page, `?next=${encodeURIComponent(bad)}`);
       await expect(githubLink(page)).toHaveAttribute(
         "href",
-        "/oauth/github/login?next=%2Fdashboard-new%2F",
+        "/oauth/github/login?next=%2Fdashboard%2F",
       );
     }
   });
@@ -200,7 +213,7 @@ test.describe("failures from the callback", () => {
     }) => {
       await signedOutPage(
         page,
-        `?error=${code}&next=${encodeURIComponent("/dashboard-new/packages")}`,
+        `?error=${code}&next=${encodeURIComponent("/dashboard/packages")}`,
       );
       const alert = page.locator(
         '[data-slot="inline-alert"][data-tone="error"]',
@@ -208,7 +221,7 @@ test.describe("failures from the callback", () => {
       await expect(alert).toContainText(title);
       await expect(githubLink(page)).toHaveAttribute(
         "href",
-        "/oauth/github/login?next=%2Fdashboard-new%2Fpackages",
+        "/oauth/github/login?next=%2Fdashboard%2Fpackages",
       );
     });
   }
@@ -230,9 +243,9 @@ test.describe("signed in", () => {
   test("visiting sign-in goes to next", async ({ page }) => {
     await mockApi(page);
     await page.goto(
-      `${PATH}?next=${encodeURIComponent("/dashboard-new/registry/credentials")}`,
+      `${PATH}?next=${encodeURIComponent("/dashboard/registry/credentials")}`,
     );
-    await page.waitForURL("**/dashboard-new/registry/credentials");
+    await page.waitForURL("**/dashboard/registry/credentials");
   });
 
   test("visiting sign-in with no next goes to the home page, Search", async ({
@@ -240,7 +253,7 @@ test.describe("signed in", () => {
   }) => {
     await mockApi(page);
     await page.goto(PATH);
-    await expect(page).toHaveURL(/\/dashboard-new\/packages$/);
+    await expect(page).toHaveURL(/\/dashboard\/packages$/);
   });
 });
 
@@ -250,15 +263,15 @@ test.describe("the signed-out guard", () => {
   }) => {
     await mockSignedOut(page);
     await mockProviders(page);
-    await page.goto("/dashboard-new/packages?q=lodash&ecosystem=npm");
-    await page.waitForURL(/\/dashboard-new\/sign-in\?next=/);
+    await page.goto("/dashboard/packages?q=lodash&ecosystem=npm");
+    await page.waitForURL(/\/dashboard\/sign-in\?next=/);
     expect(new URL(page.url()).searchParams.get("next")).toBe(
-      "/dashboard-new/packages?q=lodash&ecosystem=npm",
+      "/dashboard/packages?q=lodash&ecosystem=npm",
     );
     await expect(githubLink(page)).toHaveAttribute(
       "href",
       "/oauth/github/login?next=" +
-        encodeURIComponent("/dashboard-new/packages?q=lodash&ecosystem=npm"),
+        encodeURIComponent("/dashboard/packages?q=lodash&ecosystem=npm"),
     );
   });
 });

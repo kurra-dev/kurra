@@ -34,7 +34,7 @@ function renderPage(error?: string) {
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
-      <SignIn next="/dashboard-new/" error={error} />
+      <SignIn next="/dashboard/" error={error} />
     </QueryClientProvider>,
     { locale: "en-XA" },
   );

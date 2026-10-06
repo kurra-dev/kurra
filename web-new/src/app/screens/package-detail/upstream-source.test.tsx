@@ -113,11 +113,11 @@ describe("sourcePackageUrl", () => {
 describe("upstream config and label", () => {
   it("links any upstream with a registry id to its mirror, a built-in public registry (no id) to none", () => {
     expect(upstreamConfigUrl(custom)).toBe(
-      `/dashboard-new/registry/mirrors?mirror=${custom.id}`,
+      `/dashboard/registry/mirrors?mirror=${custom.id}`,
     );
     // A mirror pointing at a public host is well-known and keeps its id.
     expect(upstreamConfigUrl({ ...wk("registry-1.docker.io"), id: "m9" })).toBe(
-      "/dashboard-new/registry/mirrors?mirror=m9",
+      "/dashboard/registry/mirrors?mirror=m9",
     );
     expect(upstreamConfigUrl({ ...custom, id: undefined })).toBeUndefined();
     expect(upstreamConfigUrl(wk("x"))).toBeUndefined();
@@ -158,7 +158,7 @@ describe("UpstreamFact and SourceLink", () => {
     });
     expect(a).toHaveAttribute(
       "href",
-      `/dashboard-new/registry/mirrors?mirror=${custom.id}`,
+      `/dashboard/registry/mirrors?mirror=${custom.id}`,
     );
     expect(a).not.toHaveAttribute("target");
     expect(a).toHaveTextContent("Corp mirror (npm.corp.example)");
@@ -172,7 +172,7 @@ describe("UpstreamFact and SourceLink", () => {
     ).toHaveAttribute("href", "https://hub.docker.com/_/left-pad");
     expect(
       screen.getByRole("link", { name: /^Mirror: Docker Hub/ }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/mirrors?mirror=m9");
+    ).toHaveAttribute("href", "/dashboard/registry/mirrors?mirror=m9");
   });
   it("missing: says so, no link", () => {
     fact("npm", undefined);

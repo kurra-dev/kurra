@@ -1,4 +1,4 @@
-// Dev-only sign-in page: /dashboard-new/dev-signin.html on the Vite dev server. Lets you pick a persona
+// Dev-only sign-in page: /dashboard/dev-signin.html on the Vite dev server. Lets you pick a persona
 // before you have a session. Not an input of the production build (only index.html is), so it is never
 // embedded in the Go binary.
 import "@fontsource/geist/400.css";

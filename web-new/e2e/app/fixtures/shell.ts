@@ -241,15 +241,3 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
     },
   );
 }
-
-/** The old console is not served by the dev server: answer its URLs so a full navigation completes. */
-export async function mockOldApp(page: Page) {
-  await page.route(
-    (url) => url.pathname.startsWith("/dashboard/"),
-    (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: `<title>old console</title><p id="old">${new URL(route.request().url()).pathname}${new URL(route.request().url()).search}</p>`,
-      }),
-  );
-}

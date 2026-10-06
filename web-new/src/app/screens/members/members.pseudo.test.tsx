@@ -195,7 +195,7 @@ function renderPage(start: MembersSearch = {}, who: Me = me, locale = "en-XA") {
       <AuthProvider me={who}>
         <Members
           search={start}
-          rolesPath="/dashboard-new/access/rbac/roles"
+          rolesPath="/dashboard/access/rbac/roles"
           tokensPath="/dashboard/access/tokens"
           onSearchChange={() => undefined}
         />
