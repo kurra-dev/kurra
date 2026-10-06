@@ -58,6 +58,7 @@ function stubBackend({ me, tenants = 200 }: Backend) {
             })
           : json({}, tenants);
       }
+      if (p === "/oauth/providers") return json({ data: [{ id: "github" }] });
       if (p === "/api/v1/organizations") {
         return json({ data: [{ id: "o1", name: "Acme Corp" }] });
       }
@@ -155,11 +156,13 @@ describe("router wiring", () => {
     stubBackend({ me: baseMe });
     vi.spyOn(console, "error").mockImplementation(() => {});
     failure.error = new APIError(401, "unauthorized", "gone");
+    window.history.replaceState({}, "", "/dashboard-new/registry/credentials");
     renderAt("/dashboard-new/registry/credentials");
     await h1("You're signed out");
+    window.history.replaceState({}, "", "/");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      expect.stringContaining("/dashboard/?next="),
+      expect.stringContaining("/dashboard-new/sign-in?next="),
     );
   });
 
@@ -207,16 +210,63 @@ describe("router wiring", () => {
     expect(screen.queryByText("Permission needed: governance:read")).toBeNull();
   });
 
-  it("signed out on a page: the existing sign-in redirect, unchanged", async () => {
+  it("signed out on a page: a full navigation to this app's sign-in, keeping the address", async () => {
     stubBackend({ me: 401 });
     const loc = { href: "", pathname: "/", search: "", origin: "http://x" };
     vi.stubGlobal("location", loc);
     renderAt("/dashboard-new/packages?q=lodash");
     await waitFor(() =>
       expect(loc.href).toBe(
-        "/dashboard/?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
+        "/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
       ),
     );
     expect(screen.queryByText("Error 401")).toBeNull();
+  });
+
+  it("the sign-in page, signed out: the bare page with the GitHub link", async () => {
+    stubBackend({ me: 401 });
+    renderAt("/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages");
+    await h1("Sign in to kurra");
+    expect(nav()).toBeNull();
+    expect(
+      await screen.findByRole("link", { name: "Continue with GitHub" }),
+    ).toHaveAttribute(
+      "href",
+      "/oauth/github/login?next=%2Fdashboard-new%2Fpackages",
+    );
+  });
+
+  it("the sign-in page drops a next outside the consoles", async () => {
+    stubBackend({ me: 401 });
+    renderAt("/dashboard-new/sign-in?next=%2F%2Fevil.example");
+    await h1("Sign in to kurra");
+    expect(
+      await screen.findByRole("link", { name: "Continue with GitHub" }),
+    ).toHaveAttribute("href", "/oauth/github/login?next=%2Fdashboard-new%2F");
+  });
+
+  it("the sign-in page, signed in with a next: a full navigation to it", async () => {
+    stubBackend({ me: baseMe });
+    const loc = {
+      href: "",
+      pathname: "/",
+      search: "",
+      origin: "http://x",
+      replace: vi.fn(),
+    };
+    vi.stubGlobal("location", loc);
+    renderAt("/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dx");
+    await waitFor(() =>
+      expect(loc.replace).toHaveBeenCalledWith("/dashboard-new/packages?q=x"),
+    );
+  });
+
+  it("the sign-in page, signed in with no next: on to the app's home", async () => {
+    stubBackend({ me: baseMe });
+    renderAt("/dashboard-new/sign-in");
+    await waitFor(() => expect(nav()).not.toBeNull(), { timeout: 4000 });
+    expect(
+      screen.queryByRole("heading", { name: "Sign in to kurra" }),
+    ).toBeNull();
   });
 });

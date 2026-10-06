@@ -1,3 +1,4 @@
+import { redirect } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { api, APIError, isUnauthorized } from "./api";
@@ -50,8 +51,32 @@ export function requirePermission(
 }
 
 /**
- * Full navigation to the existing sign-in, returning to `routerHref` (router-relative: basepath
- * stripped, search included) afterwards. A full navigation, not a router redirect: sign-in is another app.
+ * The sign-in page's guard: someone who already has a session has nothing to do there. They go to `next`
+ * (already validated by the caller; a full navigation, since it may be the classic console) or, without one,
+ * to the app's home. A failing identity call is not an error here: the page shows its own state.
+ */
+export async function leaveSignInIfSignedIn(
+  queryClient: QueryClient,
+  next: string | undefined,
+): Promise<void> {
+  let me: Me | null = null;
+  try {
+    me = await ensureMe(queryClient);
+  } catch {
+    return;
+  }
+  if (!me) return;
+  if (next !== undefined) {
+    window.location.replace(next);
+    // Never resolves: the page is unloading, so nothing renders meanwhile.
+    return new Promise<never>(() => {});
+  }
+  throw redirect({ to: "/" });
+}
+
+/**
+ * Full navigation to the sign-in page, returning to `routerHref` (router-relative: basepath stripped, search
+ * included) afterwards. A full navigation so no cached identity or half-loaded page survives into sign-in.
  */
 export function leaveToSignIn(routerHref: string): void {
   window.location.href = signInUrl(APP_BASE + routerHref);

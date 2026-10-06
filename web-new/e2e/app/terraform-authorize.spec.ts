@@ -9,6 +9,7 @@ import {
   mockOldApp,
   tenantsByOrg,
 } from "./fixtures/shell";
+import { mockProviders } from "./fixtures/sign-in";
 
 const CHALLENGE = "k".repeat(43);
 const params = {
@@ -334,10 +335,13 @@ test.describe("not signed in", () => {
           json: { error: { code: "unauthorized", message: "no session" } },
         }),
     );
+    await mockProviders(page);
     await page.goto(link());
-    await expect(page.locator("#old")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sign in to kurra" }),
+    ).toBeVisible();
     const url = new URL(page.url());
-    expect(url.pathname).toBe("/dashboard/");
+    expect(url.pathname).toBe("/dashboard-new/sign-in");
     const next = url.searchParams.get("next") ?? "";
     expect(next.startsWith("/dashboard-new/terraform-authorize?")).toBe(true);
     const back = new URL(next, "http://x");

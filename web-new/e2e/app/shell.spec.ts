@@ -9,6 +9,7 @@ import {
   viewerMe,
   type ApiFixture,
 } from "./fixtures/shell";
+import { mockProviders } from "./fixtures/sign-in";
 
 const WIDE = { width: 1440, height: 900 };
 const MID = { width: 900, height: 800 };
@@ -400,9 +401,24 @@ test.describe("account", () => {
         return route.fulfill({ status: 204 });
       },
     );
+    // The session is gone once logout was called, so the sign-in page does not bounce straight back.
+    await page.route(
+      (url) => url.pathname === "/api/v1/me",
+      (route) =>
+        logout
+          ? route.fulfill({
+              status: 401,
+              json: { error: { code: "unauthorized" } },
+            })
+          : route.fallback(),
+    );
+    await mockProviders(page);
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
-    await page.waitForURL("**/dashboard/");
+    await page.waitForURL("**/dashboard-new/sign-in");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sign in to kurra" }),
+    ).toBeVisible();
     expect(logout).not.toBeNull();
     expect(logout!["x-kurra-session"]).toBe("1");
   });
