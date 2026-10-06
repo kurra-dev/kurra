@@ -3,6 +3,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { isOutage, request, unwrap } from "../api";
+import { useAuth } from "../auth";
 import { registriesApi, registryKeys } from "./registries";
 import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
@@ -122,12 +123,40 @@ export function useMyTenantsInOrg(orgId: string) {
   });
 }
 
+/** The organization permission that reads the plan; it comes only from an organization role. */
+export const ENTITLEMENTS_READ = "entitlements:read";
+
+/**
+ * The organization's plan. `null` when the caller can't read it (no organization role): settled at once, nothing is
+ * requested. Null means unknown, not unlicensed, so pages treat it as unlocked and let the server decide.
+ */
 export function useEntitlements(orgId: string) {
-  return useQuery({
-    queryKey: shellKeys.entitlements(orgId),
-    queryFn: () => shellApi.entitlements(orgId),
-    staleTime: 5 * MINUTE,
+  const { me } = useAuth();
+  const readable = me.permissions.includes(ENTITLEMENTS_READ);
+  return useQuery<Entitlements | null>({
+    queryKey: readable
+      ? shellKeys.entitlements(orgId)
+      : [...shellKeys.entitlements(orgId), "unreadable"],
+    queryFn: readable ? () => shellApi.entitlements(orgId) : () => null,
+    initialData: readable ? undefined : null,
+    staleTime: readable ? 5 * MINUTE : Infinity,
   });
+}
+
+/** Known to lack `flag`: false while loading, after a failure and when the plan is unknown (null). */
+export function planLacks(
+  plan: Entitlements | null | undefined,
+  flag: keyof Entitlements,
+): boolean {
+  return plan !== null && plan !== undefined && plan[flag] !== true;
+}
+
+/** May use `flag`: licensed, or the plan is unknown to this caller (the server still decides). */
+export function planAllows(
+  plan: Entitlements | null | undefined,
+  flag: keyof Entitlements,
+): boolean {
+  return plan === null || plan?.[flag] === true;
 }
 
 /** Whether the caller can read a count source: the permission, and (Governance) the entitlement. */

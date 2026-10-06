@@ -5,16 +5,26 @@ import { smallSet, type Pkg } from "./packages";
 
 const now = "2026-09-30T00:00:00Z";
 
+// A tenant admin who also holds the owner organization role. Organization keys come only from the organization role.
+export const ownerOrgKeys = [
+  "entitlements:read",
+  "org_audit:read",
+  "org_memberships:read",
+  "org_memberships:write",
+  "org_settings:read",
+  "org_tenants:read",
+  "organizations:read",
+];
+
 export const adminPermissions = [
   "artifacts:read",
   "credentials:read",
   "governance:read",
   "governance:write",
-  "org_memberships:write",
-  "org_tenants:read",
   "registries:read",
   "tokens:read",
   "users:read",
+  ...ownerOrgKeys,
 ];
 
 export const me = {
@@ -32,7 +42,7 @@ export const me = {
   name: "Ada Lovelace",
 };
 
-// A person with read access to packages only: no Compliance, no Settings or Tenants.
+// A person with read access to packages only and no organization role: no Compliance, no Organization section.
 export const viewerMe = {
   ...me,
   role: "viewer",

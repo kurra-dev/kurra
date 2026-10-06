@@ -80,12 +80,20 @@ export function UnselectedPane({
         <InlineAlert
           tone="warning"
           title={coldStartMessages.bucketTitle}
-          action={{
-            label: coldStartMessages.bucketAction,
-            onClick: go(coldStartLinks.tenant(tenantID)),
-          }}
+          // The tenant's page is under Organization, which needs an organization role.
+          {...(can("org_tenants:read")
+            ? {
+                action: {
+                  label: coldStartMessages.bucketAction,
+                  onClick: go(coldStartLinks.tenant(tenantID)),
+                },
+              }
+            : {})}
         >
           {coldStartMessages.bucketBody}
+          {can("org_tenants:read") ? null : (
+            <> {coldStartMessages.bucketAskOwner}</>
+          )}
         </InlineAlert>
       )}
       <FirstRunEmpty

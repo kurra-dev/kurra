@@ -154,8 +154,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const tenants = useMyTenantsInOrg(me.organization.id);
   const entitlements = useEntitlements(me.organization.id);
 
+  // A plan the caller can't read (no organization role) is null: nothing is marked locked.
   const access = useMemo<NavAccess>(
-    () => ({ permissions: me.permissions, entitlements: entitlements.data }),
+    () => ({
+      permissions: me.permissions,
+      entitlements: entitlements.data ?? undefined,
+    }),
     [me.permissions, entitlements.data],
   );
   const menu = useMenuVisibility();

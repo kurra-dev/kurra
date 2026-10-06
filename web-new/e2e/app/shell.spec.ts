@@ -65,6 +65,7 @@ test.describe("signed-in render", () => {
       "Security advisories": "/dashboard-new/compliance/security",
       Policies: "/dashboard-new/compliance/policies",
       Settings: "/dashboard/organization/settings",
+      "Organization members": "/dashboard-new/organization/members",
       Tenants: "/dashboard/organization/tenants",
       Activity: "/dashboard-new/organization/activity",
       "Usage and plan": "/dashboard/organization/usage",
@@ -123,7 +124,7 @@ test.describe("signed-in render", () => {
 });
 
 test.describe("gating", () => {
-  test("a person without governance:read, org_tenants:read or org_memberships:write does not see them", async ({
+  test("a person without governance:read or an organization role sees neither Compliance nor Organization", async ({
     page,
   }) => {
     await open(page, { me: viewerMe });
@@ -133,12 +134,44 @@ test.describe("gating", () => {
       0,
     );
     await expect(nav.getByRole("link", { name: /^Governance/ })).toHaveCount(0);
-    await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveCount(0);
-    await expect(nav.getByRole("link", { name: /^Tenants/ })).toHaveCount(0);
-    // Usage and plan needs no permission, so Organization is never empty.
+    // Every Organization page needs an organization key, which only an organization role grants.
+    await expect(
+      nav.getByRole("button", { name: "Organization", exact: true }),
+    ).toHaveCount(0);
+    for (const label of [
+      /^Settings/,
+      /^Organization members/,
+      /^Tenants/,
+      /^Activity/,
+      /^Usage and plan/,
+    ])
+      await expect(nav.getByRole("link", { name: label })).toHaveCount(0);
+  });
+
+  test("an organization viewer sees Tenants and Usage and plan only", async ({
+    page,
+  }) => {
+    await open(page, {
+      me: {
+        ...viewerMe,
+        permissions: [
+          ...viewerMe.permissions,
+          "organizations:read",
+          "org_tenants:read",
+          "org_settings:read",
+          "entitlements:read",
+        ],
+      },
+    });
+    const nav = menu(page);
+    await expect(nav.getByRole("link", { name: /^Tenants/ })).toBeVisible();
     await expect(
       nav.getByRole("link", { name: "Usage and plan" }),
     ).toBeVisible();
+    await expect(nav.getByRole("link", { name: /^Activity/ })).toHaveCount(0);
+    await expect(
+      nav.getByRole("link", { name: /^Organization members/ }),
+    ).toHaveCount(0);
   });
 
   test("entitlement-locked destinations stay reachable and draw the lock, with the reason in a tooltip", async ({
@@ -218,6 +251,25 @@ test.describe("network", () => {
     await open(page, { entitlements: entitlementsCore });
     await page.waitForTimeout(500);
     expect(paths.some((p) => p.endsWith("/artifacts/governance"))).toBe(false);
+  });
+
+  test("without an organization role no organization route is requested, and nothing errors", async ({
+    page,
+  }) => {
+    const paths: string[] = [];
+    const errors: string[] = [];
+    page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    page.on("pageerror", (e) => errors.push(e.message));
+    await open(page, { me: viewerMe });
+    await page.waitForTimeout(500);
+    expect(
+      paths.filter(
+        (p) =>
+          p.startsWith("/api/v1/organizations/o1/") &&
+          !p.endsWith("/tenants/mine"),
+      ),
+    ).toEqual([]);
+    expect(errors).toEqual([]);
   });
 
   test("a viewer requests only the sources they may read", async ({ page }) => {

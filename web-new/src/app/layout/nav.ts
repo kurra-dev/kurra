@@ -1,7 +1,8 @@
 // The single table behind the menu, the command palette and the go-to chains. Labels and sub-links are the
 // console's own tabs (web/src/screens/*-layout.tsx); gating mirrors web/ (Compliance needs governance:read,
-// Organization Settings and Tenants use the permissions its landing logic checks); paths are the same as
-// under /dashboard/. Flip `implemented` when a route exists in this app.
+// Organization Settings and Tenants use the permissions its landing logic checks). Every Organization item needs an
+// organization key, which only an organization role grants, so a tenant admin without one sees no Organization
+// section. Paths are the same as under /dashboard/. Flip `implemented` when a route exists in this app.
 //
 // Labels and keywords are message descriptors, resolved with `i18n._` when the menu or palette is built, so
 // callers that memoize the result must depend on the active locale.
@@ -310,6 +311,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
+    id: "organization.members",
+    section: "organization",
+    label: msg({
+      id: "navigation.item-organization-members",
+      message: "Organization members",
+      comment:
+        "Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.",
+    }),
+    path: "/organization/members",
+    implemented: true,
+    permission: "org_memberships:read",
+    keywords: msg({
+      id: "navigation.keywords-organization-members",
+      message: "owner, auditor, viewer, organization roles",
+      comment:
+        "Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.",
+    }),
+  },
+  {
     id: "organization.tenants",
     section: "organization",
     label: msg({
@@ -333,6 +353,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/organization/activity",
     implemented: true,
+    permission: "org_audit:read",
     keywords: msg({
       id: "navigation.keywords-activity",
       message: "audit log, audit, events",
@@ -351,6 +372,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/organization/usage",
     implemented: false,
+    permission: "entitlements:read",
     keywords: msg({
       id: "navigation.keywords-usage",
       message: "limits, requests, cache hits",

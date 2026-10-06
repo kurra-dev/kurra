@@ -22,6 +22,7 @@ const me: Me = {
     "bucket:read",
     "registries:admin",
     "tokens:write",
+    "org_tenants:read",
   ],
   tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
   organization: { id: "o1", name: "Org" },

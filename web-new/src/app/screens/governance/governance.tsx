@@ -13,7 +13,11 @@ import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { useGovernanceOverrides } from "../../lib/queries/governance";
-import { useEntitlements } from "../../lib/queries/shell";
+import {
+  planAllows,
+  planLacks,
+  useEntitlements,
+} from "../../lib/queries/shell";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import {
   GOVERNANCE_ROUTE_KEY,
@@ -46,7 +50,7 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
   const canRead = me.permissions.includes("governance:read");
   const canWrite = me.permissions.includes("governance:write");
   const entitlements = useEntitlements(me.organization.id);
-  const licensed = entitlements.data?.artifact_governance === true;
+  const licensed = planAllows(entitlements.data, "artifact_governance");
   const overrides = useGovernanceOverrides(me.tenant.id, canRead && licensed);
   const [zone] = useTimeZonePreference();
 
@@ -63,7 +67,8 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
   const forbidden = !canRead || listStatus === 403;
   // The routes exist only on a licensed enterprise build: a 404 reads the same as an unlicensed organization.
   const locked =
-    !forbidden && ((entitlements.isSuccess && !licensed) || listStatus === 404);
+    !forbidden &&
+    (planLacks(entitlements.data, "artifact_governance") || listStatus === 404);
 
   let body;
   if (forbidden) {
