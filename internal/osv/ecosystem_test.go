@@ -30,3 +30,32 @@ func TestNormalizeEcosystem(t *testing.T) {
 		})
 	}
 }
+
+func TestResolveSyncEcosystem(t *testing.T) {
+	for name, want := range map[string]string{
+		"npm": "npm", "PyPI": "PyPI", "pypi": "PyPI", "Go": "Go", "go": "Go",
+		"crates.io": "crates.io", "cargo": "crates.io", "MAVEN": "Maven", "nuget": "NuGet",
+	} {
+		got, ok := ResolveSyncEcosystem(name)
+		if !ok || got != want {
+			t.Errorf("ResolveSyncEcosystem(%q) = (%q, %v), want (%q, true)", name, got, ok, want)
+		}
+	}
+	for _, name := range []string{"", "Alpine", "Alpine:v3.17", "docker", "rubygems"} {
+		if got, ok := ResolveSyncEcosystem(name); ok {
+			t.Errorf("ResolveSyncEcosystem(%q) = %q, want unsupported", name, got)
+		}
+	}
+}
+
+func TestSyncEcosystemsResolveToThemselves(t *testing.T) {
+	got := SyncEcosystems()
+	if len(got) != len(osvToKurra) {
+		t.Fatalf("SyncEcosystems() = %v, want one per adapter mapping", got)
+	}
+	for _, eco := range got {
+		if resolved, ok := ResolveSyncEcosystem(eco); !ok || resolved != eco {
+			t.Errorf("ResolveSyncEcosystem(%q) = (%q, %v)", eco, resolved, ok)
+		}
+	}
+}

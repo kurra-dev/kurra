@@ -45,8 +45,11 @@ const (
 	// internal/osv itself, which is OSS-core: this flag gates only the
 	// background fetch/write volume (bandwidth, DB writes with no
 	// per-request trigger), not the underlying data model or Store,
-	// which an unlicensed org can still read from if another org's
-	// proactive sync (or a future OSS ad-hoc path) ever populated it.
+	// which every organization reads from once populated. The synced data
+	// is shared by the whole deployment, so the engine runs only when
+	// DeploymentHasFeature grants this, for the ecosystems the operator
+	// lists in KURRA_OSV_PROACTIVE_ECOSYSTEMS; an organization's own
+	// HasFeature answer does not switch it on.
 	FeatureOSVProactiveSync Feature = "osv_proactive_sync"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
 	// artifacts (enterprise/sbom).
@@ -174,6 +177,26 @@ type Checker interface {
 	HasFeature(ctx context.Context, organizationID string, feature Feature) (bool, error)
 }
 
+// DeploymentChecker is implemented by a Checker that can say whether the
+// deployment as a whole is licensed for a feature, as opposed to one
+// organization in it. Work with one shared effect for every organization
+// (such as proactive OSV sync) checks this, never HasFeature for some
+// organization.
+type DeploymentChecker interface {
+	DeploymentHasFeature(ctx context.Context, feature Feature) (bool, error)
+}
+
+// DeploymentHasFeature reports whether c licenses feature for the whole
+// deployment. A Checker that does not implement DeploymentChecker is
+// treated as unlicensed.
+func DeploymentHasFeature(ctx context.Context, c Checker, feature Feature) (bool, error) {
+	dc, ok := c.(DeploymentChecker)
+	if !ok {
+		return false, nil
+	}
+	return dc.DeploymentHasFeature(ctx, feature)
+}
+
 // Static is the OSS default: there is no license to check, ever.
 // LimitsFor always defers (returns a zero Limits); HasFeature always
 // returns false. Callers can treat entitlement.Checker as never nil —
@@ -188,4 +211,11 @@ func (Static) HasFeature(ctx context.Context, organizationID string, feature Fea
 	return false, nil
 }
 
-var _ Checker = Static{}
+func (Static) DeploymentHasFeature(ctx context.Context, feature Feature) (bool, error) {
+	return false, nil
+}
+
+var (
+	_ Checker           = Static{}
+	_ DeploymentChecker = Static{}
+)

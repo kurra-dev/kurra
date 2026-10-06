@@ -3,9 +3,15 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/osv"
 )
 
 // Config holds all runtime configuration for a kurra instance.
@@ -307,6 +313,15 @@ type Config struct {
 	// unmeasured, same reasoning as AdvisorySweepInterval.
 	OSVQuarantineSweepInterval time.Duration
 
+	// OSVProactiveEcosystems is the set of OSV ecosystems this deployment
+	// syncs proactively, by OSV name (e.g. "npm", "PyPI", "crates.io"),
+	// sorted and deduplicated. KURRA_OSV_PROACTIVE_ECOSYSTEMS, a
+	// comma-separated list taking OSV or kurra ecosystem names in any case;
+	// empty (the default) syncs none. An unsupported name fails Validate.
+	// At startup the enterprise build enables exactly these and disables
+	// every other, and only when the licence covers the whole deployment.
+	OSVProactiveEcosystems []string
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -452,6 +467,45 @@ type Config struct {
 	// testing (an auth wrapper, or dropping it) is still open — see
 	// the SBOM design. Empty (the default) disables it entirely.
 	RiverUIAddr string
+
+	// loadErrs collects values Load could not accept; see Validate.
+	loadErrs []error
+}
+
+// Validate reports every configuration value Load rejected. The server
+// refuses to start on a non-nil result.
+func (c Config) Validate() error {
+	return errors.Join(c.loadErrs...)
+}
+
+// ParseOSVProactiveEcosystems parses a KURRA_OSV_PROACTIVE_ECOSYSTEMS value:
+// comma-separated OSV or kurra ecosystem names, blanks ignored. It returns
+// the OSV names sorted and deduplicated, or an error naming every
+// unsupported entry.
+func ParseOSVProactiveEcosystems(raw string) ([]string, error) {
+	seen := map[string]bool{}
+	var out, unknown []string
+	for _, name := range strings.Split(raw, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		eco, ok := osv.ResolveSyncEcosystem(name)
+		if !ok {
+			unknown = append(unknown, strconv.Quote(name))
+			continue
+		}
+		if !seen[eco] {
+			seen[eco] = true
+			out = append(out, eco)
+		}
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("KURRA_OSV_PROACTIVE_ECOSYSTEMS: unsupported ecosystem %s (supported: %s)",
+			strings.Join(unknown, ", "), strings.Join(osv.SyncEcosystems(), ", "))
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // PublishLimits holds each ecosystem's largest accepted artifact in bytes
@@ -554,7 +608,7 @@ const (
 // Load reads configuration from environment variables, applying defaults
 // suitable for local development.
 func Load() Config {
-	return Config{
+	cfg := Config{
 		Addr:          getEnv("KURRA_ADDR", ":8080"),
 		Environment:   getEnv("KURRA_ENV", "dev"),
 		DatabaseURL:   getEnv("KURRA_DATABASE_URL", "postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable"),
@@ -698,6 +752,13 @@ func Load() Config {
 		MetricsAddr:          getEnv("KURRA_METRICS_ADDR", ""),
 		RiverUIAddr:          getEnv("KURRA_RIVERUI_ADDR", ""),
 	}
+
+	ecosystems, err := ParseOSVProactiveEcosystems(os.Getenv("KURRA_OSV_PROACTIVE_ECOSYSTEMS"))
+	if err != nil {
+		cfg.loadErrs = append(cfg.loadErrs, err)
+	}
+	cfg.OSVProactiveEcosystems = ecosystems
+	return cfg
 }
 
 func getEnv(key, fallback string) string {
