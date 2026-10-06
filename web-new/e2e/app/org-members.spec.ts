@@ -8,9 +8,8 @@ import {
   newWorld,
   tenantAdminMe,
 } from "./fixtures/org-members";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/organization/members";
+const BASE = "/dashboard/organization/members";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -50,13 +49,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockOrgMembers(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Organization members/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/organization\/members$/);
+    await expect(page).toHaveURL(/\/dashboard\/organization\/members$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Organization members" }),
     ).toBeVisible();

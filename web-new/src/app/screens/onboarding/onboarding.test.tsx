@@ -147,7 +147,7 @@ describe("Onboarding with an invitation", () => {
     expect(screen.queryByLabelText(t.orgLabel)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: t.accept }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard-new/"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard/"));
     const sent = posts(fn, "/oauth/github/onboarding/accept-invite");
     expect(sent).toHaveLength(1);
     expect(body(sent[0]!)).toEqual({ token: "tok-1", invite_id: "inv1" });
@@ -239,7 +239,7 @@ describe("Onboarding with an invitation", () => {
     await user.click(await screen.findByRole("button", { name: t.accept }));
     expect(await screen.findByText(t.expiredTitle)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: t.signInAgain }));
-    expect(assign).toHaveBeenCalledWith("/dashboard-new/sign-in");
+    expect(assign).toHaveBeenCalledWith("/dashboard/sign-in");
   });
 
   it("reveals the create form from the secondary action", async () => {
@@ -255,7 +255,7 @@ describe("Onboarding with an invitation", () => {
     expect(screen.getByRole("button", { name: t.accept })).toBeInTheDocument();
     await user.type(screen.getByLabelText(t.orgLabel), "Mine");
     await user.click(screen.getByRole("button", { name: t.createSubmit }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard-new/"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard/"));
     expect(body(posts(fn, "/oauth/github/onboarding")[0]!)).toEqual({
       token: "tok-1",
       org_name: "Mine",
@@ -290,7 +290,7 @@ describe("Onboarding without an invitation", () => {
     const { user } = renderOnboarding();
     await user.type(await screen.findByLabelText(t.orgLabel), "  Acme Corp ");
     await user.click(screen.getByRole("button", { name: t.createSubmit }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard-new/"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard/"));
     expect(body(posts(fn, "/oauth/github/onboarding")[0]!)).toEqual({
       token: "tok-1",
       org_name: "Acme Corp",
@@ -371,7 +371,7 @@ describe("Onboarding with a link that cannot be used", () => {
     expect(await screen.findByText(t.invalidTitle)).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
     await user.click(screen.getByRole("button", { name: t.signInAgain }));
-    expect(assign).toHaveBeenCalledWith("/dashboard-new/sign-in");
+    expect(assign).toHaveBeenCalledWith("/dashboard/sign-in");
   });
 
   it("shows the same state without calling the server when there is no token", async () => {

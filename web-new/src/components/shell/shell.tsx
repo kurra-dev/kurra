@@ -46,7 +46,7 @@ import {
 import { ShellDrawer } from "./shell.drawer";
 import { ShellFooter, ShellNavBody } from "./shell.nav";
 import { ShellRail } from "./shell.rail";
-import { moveFocus } from "./shell.roving";
+import { ROVING_SELECTOR, moveFocus } from "./shell.roving";
 import { ShellTopBar } from "./shell.top-bar";
 import type {
   ShellMode,
@@ -459,9 +459,7 @@ export function Shell({
               data-slot="shell-menu"
               data-density="comfortable"
               className={menuClass}
-              onKeyDown={(e) =>
-                moveFocus(e, e.currentTarget, "a[href],button:not([disabled])")
-              }
+              onKeyDown={(e) => moveFocus(e, e.currentTarget, ROVING_SELECTOR)}
             >
               <ShellNavBody />
               <ShellFooter collapsible />

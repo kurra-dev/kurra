@@ -459,7 +459,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
-			c.Redirect(http.StatusFound, "/dashboard-new/onboarding?token="+url.QueryEscape(token))
+			c.Redirect(http.StatusFound, "/dashboard/onboarding?token="+url.QueryEscape(token))
 			return
 		}
 		if errors.Is(err, ErrSelectOrganizationRequired) {
@@ -470,6 +470,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
+			// The console has no select-organization page yet, so this lands on its not-found page.
 			c.Redirect(http.StatusFound, "/dashboard/select-organization?token="+url.QueryEscape(token))
 			return
 		}
@@ -906,9 +907,8 @@ func randomSlugSuffix() string {
 	return hex.EncodeToString(buf)
 }
 
-// postLoginRedirectPath is where a successful login sends the browser —
-// the reserved path prefix the web UI's static build is served under
-// (see internal/api/spa.go).
+// postLoginRedirectPath is where a successful login sends the browser:
+// the web console (see internal/api/spa.go).
 const postLoginRedirectPath = "/dashboard/"
 
 // signIn creates a session for userID, sets its cookie, and redirects

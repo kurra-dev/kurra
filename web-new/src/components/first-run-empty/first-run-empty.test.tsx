@@ -221,6 +221,29 @@ describe("FirstRunEmpty", () => {
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(3);
   });
 
+  it("a step whose page does not exist yet is unavailable with its reason, and its done state has no link", async () => {
+    const onSelect = vi.fn();
+    const actions = {
+      addUpstream: { onSelect: vi.fn(), doneHref: "#u" },
+      createToken: { onSelect, doneHref: "" },
+    };
+    const unavailable = {
+      "create-token": { reason: "Not available yet" },
+    } as const;
+    const { user, unmount } = renderWithProviders(
+      <Demo progress={P(1, 0, 0)} actions={actions} unavailable={unavailable} />,
+    );
+    const create = screen.getByRole("button", { name: "Create token" });
+    expect(create).toHaveAttribute("aria-disabled", "true");
+    await user.click(create);
+    expect(onSelect).not.toHaveBeenCalled();
+    unmount();
+    renderWithProviders(
+      <Demo progress={P(1, 1, 0)} actions={actions} unavailable={unavailable} />,
+    );
+    expect(screen.queryByRole("link", { name: "View tokens" })).toBeNull();
+  });
+
   it("V8 FRE-03 [unit]: deriveFirstRunView, the info banner and no Skip or Dismiss", () => {
     expect(deriveFirstRunView(P(1, 1, 1), P(1, 1, 1))).toBe("hidden");
     expect(deriveFirstRunView(P(1, 1, 1), P(1, 1, 0))).toBe("compact");

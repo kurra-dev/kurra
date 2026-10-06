@@ -6,11 +6,10 @@ import {
   adminPermissions,
   entitlementsCore,
   me,
-  mockOldApp,
   ownerOrgKeys,
 } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/compliance/governance";
+const BASE = "/dashboard/compliance/governance";
 
 // The full toolbar tier needs a wide content area; narrower tiers are the toolbar's own tests.
 test.use({
@@ -51,7 +50,6 @@ async function openQueue(
   options: Parameters<typeof mockGovernance>[1] = {},
   path = BASE,
 ) {
-  await mockOldApp(page);
   const rec = await mockGovernance(page, options);
   await page.goto(path);
   return rec;
@@ -146,7 +144,7 @@ test.describe("queue", () => {
       detail.getByRole("link", { name: "Open package" }),
     ).toHaveAttribute(
       "href",
-      "/dashboard-new/packages?ecosystem=npm&name=event-stream&version=3.3.6",
+      "/dashboard/packages?ecosystem=npm&name=event-stream&version=3.3.6",
     );
   });
 });

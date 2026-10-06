@@ -375,7 +375,7 @@ describe("queue", () => {
     expect(await screen.findByText(t.emptyQuarantineTitle)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: t.emptyAction })).toHaveAttribute(
       "href",
-      "/dashboard-new/packages",
+      "/dashboard/packages",
     );
   });
 

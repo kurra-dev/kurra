@@ -105,7 +105,7 @@ afterEach(() => {
 describe("router wiring", () => {
   it("unknown address, signed in: the 404 page inside the frame", async () => {
     stubBackend({ me: baseMe });
-    renderAt("/dashboard-new/nope/at/all");
+    renderAt("/dashboard/nope/at/all");
     await h1("Page not found");
     expect(nav()).not.toBeNull();
     expect(screen.getAllByRole("main")).toHaveLength(1);
@@ -113,7 +113,7 @@ describe("router wiring", () => {
 
   it("unknown address, signed out: the bare 404 page, no frame", async () => {
     stubBackend({ me: 401 });
-    renderAt("/dashboard-new/nope");
+    renderAt("/dashboard/nope");
     await h1("Page not found");
     expect(nav()).toBeNull();
     expect(document.querySelector('[data-slot="error-page"]')).toHaveAttribute(
@@ -126,7 +126,7 @@ describe("router wiring", () => {
     stubBackend({ me: baseMe });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     failure.error = new Error("kaboom internal detail");
-    renderAt("/dashboard-new/registry/credentials");
+    renderAt("/dashboard/registry/credentials");
     await h1("Something went wrong");
     expect(nav()).not.toBeNull();
     expect(document.body.textContent).not.toContain("kaboom");
@@ -139,7 +139,7 @@ describe("router wiring", () => {
     stubBackend({ me: baseMe });
     vi.spyOn(console, "error").mockImplementation(() => {});
     failure.error = new APIError(503, "unknown", "down");
-    renderAt("/dashboard-new/registry/credentials");
+    renderAt("/dashboard/registry/credentials");
     await h1("kurra can't reach the server");
     expect(nav()).not.toBeNull();
   });
@@ -148,7 +148,7 @@ describe("router wiring", () => {
     stubBackend({ me: baseMe });
     vi.spyOn(console, "error").mockImplementation(() => {});
     failure.error = new APIError(403, "forbidden", "no");
-    renderAt("/dashboard-new/registry/credentials");
+    renderAt("/dashboard/registry/credentials");
     await h1("You don't have access to this page");
   });
 
@@ -156,13 +156,13 @@ describe("router wiring", () => {
     stubBackend({ me: baseMe });
     vi.spyOn(console, "error").mockImplementation(() => {});
     failure.error = new APIError(401, "unauthorized", "gone");
-    window.history.replaceState({}, "", "/dashboard-new/registry/credentials");
-    renderAt("/dashboard-new/registry/credentials");
+    window.history.replaceState({}, "", "/dashboard/registry/credentials");
+    renderAt("/dashboard/registry/credentials");
     await h1("You're signed out");
     window.history.replaceState({}, "", "/");
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      expect.stringContaining("/dashboard-new/sign-in?next="),
+      expect.stringContaining("/dashboard/sign-in?next="),
     );
   });
 
@@ -170,7 +170,7 @@ describe("router wiring", () => {
     stubBackend({ me: 503 });
     const loc = { href: "", pathname: "/", search: "", origin: "http://x" };
     vi.stubGlobal("location", loc);
-    renderAt("/dashboard-new/packages");
+    renderAt("/dashboard/packages");
     await h1("kurra can't reach the server");
     expect(nav()).toBeNull();
     expect(loc.href).toBe("");
@@ -178,14 +178,14 @@ describe("router wiring", () => {
 
   it("the tenant list failing with 503: the frame gives way to the unavailable page", async () => {
     stubBackend({ me: baseMe, tenants: 503 });
-    renderAt("/dashboard-new/registry/credentials");
+    renderAt("/dashboard/registry/credentials");
     await h1("kurra can't reach the server");
     expect(nav()).toBeNull();
   });
 
   it("a gated page without the permission: 403 inside the frame, naming the area", async () => {
     stubBackend({ me: { ...baseMe, permissions: ["artifacts:read"] } });
-    renderAt("/dashboard-new/compliance/governance");
+    renderAt("/dashboard/compliance/governance");
     await h1("You don't have access to this page");
     expect(nav()).not.toBeNull();
     expect(
@@ -198,7 +198,7 @@ describe("router wiring", () => {
 
   it("a gated page with the permission renders", async () => {
     stubBackend({ me: baseMe });
-    renderAt("/dashboard-new/compliance/governance");
+    renderAt("/dashboard/compliance/governance");
     await waitFor(() =>
       expect(
         screen.queryByRole("heading", {
@@ -214,10 +214,10 @@ describe("router wiring", () => {
     stubBackend({ me: 401 });
     const loc = { href: "", pathname: "/", search: "", origin: "http://x" };
     vi.stubGlobal("location", loc);
-    renderAt("/dashboard-new/packages?q=lodash");
+    renderAt("/dashboard/packages?q=lodash");
     await waitFor(() =>
       expect(loc.href).toBe(
-        "/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
+        "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash",
       ),
     );
     expect(screen.queryByText("Error 401")).toBeNull();
@@ -225,24 +225,24 @@ describe("router wiring", () => {
 
   it("the sign-in page, signed out: the bare page with the GitHub link", async () => {
     stubBackend({ me: 401 });
-    renderAt("/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages");
+    renderAt("/dashboard/sign-in?next=%2Fdashboard%2Fpackages");
     await h1("Sign in to kurra");
     expect(nav()).toBeNull();
     expect(
       await screen.findByRole("link", { name: "Continue with GitHub" }),
     ).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2Fpackages",
+      "/oauth/github/login?next=%2Fdashboard%2Fpackages",
     );
   });
 
   it("the sign-in page drops a next outside the consoles", async () => {
     stubBackend({ me: 401 });
-    renderAt("/dashboard-new/sign-in?next=%2F%2Fevil.example");
+    renderAt("/dashboard/sign-in?next=%2F%2Fevil.example");
     await h1("Sign in to kurra");
     expect(
       await screen.findByRole("link", { name: "Continue with GitHub" }),
-    ).toHaveAttribute("href", "/oauth/github/login?next=%2Fdashboard-new%2F");
+    ).toHaveAttribute("href", "/oauth/github/login?next=%2Fdashboard%2F");
   });
 
   it("the sign-in page, signed in with a next: a full navigation to it", async () => {
@@ -255,15 +255,15 @@ describe("router wiring", () => {
       replace: vi.fn(),
     };
     vi.stubGlobal("location", loc);
-    renderAt("/dashboard-new/sign-in?next=%2Fdashboard-new%2Fpackages%3Fq%3Dx");
+    renderAt("/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dx");
     await waitFor(() =>
-      expect(loc.replace).toHaveBeenCalledWith("/dashboard-new/packages?q=x"),
+      expect(loc.replace).toHaveBeenCalledWith("/dashboard/packages?q=x"),
     );
   });
 
   it("the sign-in page, signed in with no next: on to the app's home", async () => {
     stubBackend({ me: baseMe });
-    renderAt("/dashboard-new/sign-in");
+    renderAt("/dashboard/sign-in");
     await waitFor(() => expect(nav()).not.toBeNull(), { timeout: 4000 });
     expect(
       screen.queryByRole("heading", { name: "Sign in to kurra" }),

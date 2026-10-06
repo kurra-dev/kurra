@@ -198,12 +198,6 @@ env:
   # KURRA_ENV — free-form deployment label surfaced in logs.
   environment: "prod"
 
-  # KURRA_WEB_UI_ENABLED — serves the web console (web/dist, built into
-  # the image) at /dashboard/. Off by default in kurra OSS itself; on by
-  # default here since a self-hosted operator almost always wants the
-  # console (matches deploy/.env.example's own posture).
-  webUIEnabled: true
-
   # KURRA_BASE_URL — this instance's own externally-reachable base URL.
   # Only required if you configure "Sign in with GitHub" (see
   # extraEnv/extraEnvFrom for KURRA_GITHUB_*) or enterprise SSO — both

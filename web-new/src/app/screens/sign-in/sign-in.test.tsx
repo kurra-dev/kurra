@@ -10,12 +10,14 @@ import { SIGN_IN_ERROR_CODES } from "./sign-in.messages";
 // The English copy the tests look for, written out so a wording change shows up here.
 const t = {
   title: "Sign in to kurra",
-  intro: "Access your organization's caching gateway.",
+  intro: "Open your organization's package gateway.",
+  tagline:
+    "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
   button: "Continue with GitHub",
   githubOnly:
-    "kurra signs you in with GitHub. There is no email and password form.",
+    "GitHub is the only way to sign in, and there's no email and password form. If your organization uses SAML or OIDC, you still sign in with GitHub.",
   firstTime:
-    "First time here? Signing in with GitHub creates your account, then you create or join an organization.",
+    "New here? Signing in with GitHub creates your account. With no organization yet, you create or join one next. With one, you go straight in. With several, you pick one.",
   notConfiguredTitle: "Sign-in isn't set up",
   loadFailedTitle: "Couldn't check sign-in options",
   tryAgain: "Try again",
@@ -91,19 +93,76 @@ describe("SignIn", () => {
     expect(screen.getByText(t.githubOnly)).toBeInTheDocument();
     expect(screen.getByText(t.firstTime)).toBeInTheDocument();
     expect(screen.getByText("kurra.dev")).toBeInTheDocument();
-    // Bare canvas: the logo only, no navigation landmark.
-    expect(screen.getByRole("banner")).toHaveTextContent("kurra");
+    // No navigation landmark; the logo shows in the brand region and, on narrow screens, above the form.
+    for (const banner of screen.getAllByRole("banner"))
+      expect(banner).toHaveTextContent("kurra");
     expect(container.querySelector("nav")).toBeNull();
     expect(link.getAttribute("data-slot")).toBe("button");
   });
 
+  it("has a brand region and a sign-in region, brand first, as two sibling regions", async () => {
+    stubApi();
+    const { container } = renderPage();
+    const link = await screen.findByRole("link", { name: t.button });
+    const brand = container.querySelector('[data-slot="sign-in-brand"]')!;
+    const main = screen.getByRole("main");
+    expect(brand.parentElement).toBe(
+      container.querySelector('[data-slot="sign-in"]'),
+    );
+    // Brand region precedes the sign-in region, and the button belongs to the latter.
+    expect(
+      brand.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(brand.contains(link)).toBe(false);
+    expect(main.contains(link)).toBe(true);
+    // Brand region order: logo, tagline, ecosystems, footer.
+    expect(screen.getByRole("complementary", { name: "About kurra" })).toBe(
+      brand,
+    );
+    const parts = [
+      brand.querySelector("header"),
+      screen.getByText(t.tagline),
+      screen.getByRole("list", { name: "Supported package registries" }),
+      screen.getByText("kurra.dev"),
+    ];
+    parts.forEach((part, i) => {
+      expect(brand.contains(part)).toBe(true);
+      if (i > 0)
+        expect(
+          parts[i - 1]!.compareDocumentPosition(part!) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+    });
+    // The brand region folds away below the large breakpoint; the logo then shows above the form.
+    expect(brand.className).toContain("hidden");
+    expect(brand.className).toContain("min-[1024px]:flex");
+    expect(main.parentElement!.querySelector("header")!.className).toContain(
+      "min-[1024px]:hidden",
+    );
+  });
+
+  it("lists every ecosystem as plain, non-interactive text", async () => {
+    stubApi();
+    renderPage();
+    await screen.findByRole("link", { name: t.button });
+    const list = screen.getByRole("list", {
+      name: "Supported package registries",
+    });
+    expect(list.querySelectorAll("li")).toHaveLength(12);
+    for (const name of ["npm", "PyPI", "Docker", "Terraform", "RubyGems"])
+      expect(list).toHaveTextContent(name);
+    expect(
+      list.querySelector("a, button, [tabindex], [role=button]"),
+    ).toBeNull();
+  });
+
   it("links to the GitHub login with the encoded return address", async () => {
     stubApi();
-    renderPage({ next: "/dashboard-new/packages?q=lodash&ecosystem=npm" });
+    renderPage({ next: "/dashboard/packages?q=lodash&ecosystem=npm" });
     const link = await screen.findByRole("link", { name: t.button });
     expect(link).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
+      "/oauth/github/login?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
     );
   });
 
@@ -112,7 +171,7 @@ describe("SignIn", () => {
     renderPage();
     expect(await screen.findByRole("link", { name: t.button })).toHaveAttribute(
       "href",
-      "/oauth/github/login?next=%2Fdashboard-new%2F",
+      "/oauth/github/login?next=%2Fdashboard%2F",
     );
   });
 

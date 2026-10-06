@@ -8,9 +8,8 @@ import {
   SECRET,
   spAuditorMe,
 } from "./fixtures/service-principals";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/access/service-principals";
+const BASE = "/dashboard/access/service-principals";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -50,15 +49,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockServicePrincipals(page, newSpWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation", { name: "Primary" })
       .getByRole("link", { name: /^Service principals/ })
       .click();
-    await expect(page).toHaveURL(
-      /\/dashboard-new\/access\/service-principals$/,
-    );
+    await expect(page).toHaveURL(/\/dashboard\/access\/service-principals$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Service principals" }),
     ).toBeVisible();

@@ -57,8 +57,7 @@ kubectl logs -l app.kubernetes.io/name=kurra | grep "bootstrapped default organi
 ```
 
 Use that token as a bearer token against every other route, or sign in
-to the web console at `<kurra-url>/dashboard/` (`env.webUIEnabled: true`
-by default — see `values.yaml`).
+to the web console at `<kurra-url>/dashboard/` (always served).
 
 ## What's bundled vs. bring-your-own
 

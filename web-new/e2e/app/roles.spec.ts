@@ -1,11 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockOldApp } from "./fixtures/shell";
 import { entitlementsCore } from "./fixtures/shell";
 import { mockRoles, newWorld, readOnlyMe } from "./fixtures/roles";
 
-const BASE = "/dashboard-new/access/rbac/roles";
+const BASE = "/dashboard/access/rbac/roles";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -34,13 +33,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRoles(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Roles/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/access\/rbac\/roles$/);
+    await expect(page).toHaveURL(/\/dashboard\/access\/rbac\/roles$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Roles" }),
     ).toBeVisible();

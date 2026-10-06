@@ -5,7 +5,6 @@ import {
   entitlementsAll,
   entitlementsCore,
   mockApi,
-  mockOldApp,
   viewerMe,
   type ApiFixture,
 } from "./fixtures/shell";
@@ -18,7 +17,7 @@ const NARROW = { width: 390, height: 800 };
 async function open(
   page: Page,
   fixture: ApiFixture = {},
-  path = "/dashboard-new/packages",
+  path = "/dashboard/packages",
   viewport = WIDE,
   theme: "light" | "dark" = "light",
 ) {
@@ -31,7 +30,6 @@ async function open(
     }
   }, theme);
   await mockApi(page, fixture);
-  await mockOldApp(page);
   await page.goto(path);
   await expect(page.locator('[data-slot="shell"]')).toBeVisible();
 }
@@ -55,34 +53,38 @@ test.describe("signed-in render", () => {
       ).toBeVisible();
     }
     const expected: Record<string, string> = {
-      Mirrors: "/dashboard-new/registry/mirrors",
-      Hosted: "/dashboard-new/registry/hosted",
-      "Upstream credentials": "/dashboard-new/registry/credentials",
-      Members: "/dashboard-new/access/users",
-      Tokens: "/dashboard/access/tokens",
-      Permissions: "/dashboard/access/rbac",
-      Roles: "/dashboard-new/access/rbac/roles",
-      Governance: "/dashboard-new/compliance/governance",
-      "Security advisories": "/dashboard-new/compliance/security",
-      Policies: "/dashboard-new/compliance/policies",
-      Settings: "/dashboard/organization/settings",
-      "Organization members": "/dashboard-new/organization/members",
-      Tenants: "/dashboard/organization/tenants",
-      Activity: "/dashboard-new/organization/activity",
-      "Usage and plan": "/dashboard/organization/usage",
+      Mirrors: "/dashboard/registry/mirrors",
+      Hosted: "/dashboard/registry/hosted",
+      "Upstream credentials": "/dashboard/registry/credentials",
+      Members: "/dashboard/access/users",
+      Roles: "/dashboard/access/rbac/roles",
+      Governance: "/dashboard/compliance/governance",
+      "Security advisories": "/dashboard/compliance/security",
+      Policies: "/dashboard/compliance/policies",
+      "Organization members": "/dashboard/organization/members",
+      Activity: "/dashboard/organization/activity",
     };
     for (const [label, href] of Object.entries(expected)) {
       await expect(
         nav.getByRole("link", { name: new RegExp(`^${label}`) }),
       ).toHaveAttribute("href", href);
     }
-    // Registry access, the page that limits who can use a mirror.
-    await expect(
-      nav.getByRole("link", { name: /^Registry access/ }),
-    ).toHaveAttribute("href", "/dashboard/registry/access");
+    // Pages not built yet are entries that are not links: no href, focusable, disabled, named by the label.
+    for (const label of [
+      "Registry access",
+      "Tokens",
+      "Settings",
+      "Tenants",
+      "Usage and plan",
+    ]) {
+      const entry = nav.getByRole("link", { name: new RegExp(`^${label}`) });
+      await expect(entry).toHaveAttribute("aria-disabled", "true");
+      await expect(entry).toHaveAttribute("tabindex", "0");
+      await expect(entry).not.toHaveAttribute("href", /.*/);
+    }
     // Search (current page) and Activity are the router links into the new app.
     const search = nav.getByRole("link", { name: /^Search/ });
-    await expect(search).toHaveAttribute("href", "/dashboard-new/packages");
+    await expect(search).toHaveAttribute("href", "/dashboard/packages");
     await expect(search).toHaveAttribute("aria-current", "page");
   });
 
@@ -91,7 +93,7 @@ test.describe("signed-in render", () => {
   }) => {
     await open(page);
     const nav = menu(page);
-    // Mirrors 4 and Hosted 1 (active registries by kind). Members 24. Credentials 2. Tenants 3.
+    // Mirrors 4 and Hosted 1 (active registries by kind). Members 24. Credentials 2.
     await expect(nav.getByRole("link", { name: /^Mirrors/ })).toContainText(
       "4",
     );
@@ -101,9 +103,6 @@ test.describe("signed-in render", () => {
     ).toContainText("2");
     await expect(nav.getByRole("link", { name: /^Members/ })).toContainText(
       "24",
-    );
-    await expect(nav.getByRole("link", { name: /^Tenants/ })).toContainText(
-      "3",
     );
     // Two quarantine decisions are set; the block decision does not count.
     await expect(
@@ -183,7 +182,6 @@ test.describe("gating", () => {
     for (const [label, reason] of [
       ["Governance", "Governance requires the Enterprise plan."],
       ["Roles", "Custom roles require the Enterprise plan."],
-      ["Registry access", "Registry access requires the Enterprise plan."],
     ] as const) {
       const link = nav.getByRole("link", {
         name: `${label}, requires Enterprise`,
@@ -198,7 +196,7 @@ test.describe("gating", () => {
     // Still a link to the page (which shows the locked state).
     await expect(
       nav.getByRole("link", { name: "Governance, requires Enterprise" }),
-    ).toHaveAttribute("href", "/dashboard-new/compliance/governance");
+    ).toHaveAttribute("href", "/dashboard/compliance/governance");
     // Unlocked items carry no lock.
     await expect(
       nav.getByRole("link", { name: "Members" }),
@@ -286,26 +284,39 @@ test.describe("network", () => {
 });
 
 test.describe("navigation", () => {
-  test("a destination that is not in the new app is a full navigation to the same path under /dashboard/", async ({
+  test("a destination with no page yet is focusable, says why in a tooltip and goes nowhere", async ({
     page,
   }) => {
     await open(page);
-    await menu(page)
-      .getByRole("link", { name: /^Tokens/ })
-      .click();
-    await page.waitForURL("**/dashboard/access/tokens");
-    await expect(page.locator("#old")).toHaveText("/dashboard/access/tokens");
+    const tokens = menu(page).getByRole("link", { name: /^Tokens/ });
+    await tokens.focus();
+    await expect(tokens).toBeFocused();
+    await tokens.hover();
+    await expect(page.getByRole("tooltip")).toHaveText("Not available yet");
+    // Playwright waits for aria-disabled controls to enable; force the click to prove nothing happens.
+    await tokens.click({ force: true });
+    await tokens.press("Enter");
+    await expect(page).toHaveURL(/\/dashboard\/packages$/);
+  });
+
+  test("g then o skips entries with no page and lands on the first real Organization page", async ({
+    page,
+  }) => {
+    await open(page);
+    await page.keyboard.press("g");
+    await page.keyboard.press("o");
+    await page.waitForURL("**/dashboard/organization/members");
   });
 
   test("Search is a router link: no page load", async ({ page }) => {
-    await open(page, {}, "/dashboard-new/packages?q=lodash");
+    await open(page, {}, "/dashboard/packages?q=lodash");
     await page.evaluate(() => {
       (window as unknown as { __kept: boolean }).__kept = true;
     });
     await menu(page)
       .getByRole("link", { name: /^Search/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/packages$/);
+    await expect(page).toHaveURL(/\/dashboard\/packages$/);
     expect(
       await page.evaluate(
         () => (window as unknown as { __kept?: boolean }).__kept,
@@ -317,7 +328,7 @@ test.describe("navigation", () => {
     await open(page);
     await page.keyboard.press("g");
     await page.keyboard.press("r");
-    await page.waitForURL("**/dashboard-new/registry/mirrors");
+    await page.waitForURL("**/dashboard/registry/mirrors");
   });
 });
 
@@ -346,9 +357,10 @@ test.describe("scope switcher", () => {
     await expect(
       tenants.getByRole("option", { name: "platform-team" }),
     ).toHaveAttribute("aria-selected", "true");
-    await expect(
-      pop.getByRole("link", { name: "Manage tenants" }),
-    ).toHaveAttribute("href", "/dashboard/organization/tenants");
+    // The Tenants page is not built yet, so there is nothing to link to.
+    await expect(pop.getByRole("link", { name: "Manage tenants" })).toHaveCount(
+      0,
+    );
   });
 
   test("picking a Tenant re-scopes the session and reloads the same page", async ({
@@ -358,7 +370,7 @@ test.describe("scope switcher", () => {
     await open(
       page,
       { onSwitch: (id) => switched.push(id) },
-      "/dashboard-new/packages?q=x",
+      "/dashboard/packages?q=x",
     );
     await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
     const request = page.waitForRequest(
@@ -370,7 +382,7 @@ test.describe("scope switcher", () => {
     const sent = await request;
     expect(sent.headers()["x-kurra-session"]).toBe("1");
     expect(switched).toEqual(["t2"]);
-    await expect(page).toHaveURL(/\/dashboard-new\/packages\?q=x$/);
+    await expect(page).toHaveURL(/\/dashboard\/packages\?q=x$/);
   });
 
   test("picking another Organization lands in its tenant with the same slug", async ({
@@ -415,7 +427,7 @@ test.describe("account", () => {
     await mockProviders(page);
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
-    await page.waitForURL("**/dashboard-new/sign-in");
+    await page.waitForURL("**/dashboard/sign-in");
     await expect(
       page.getByRole("heading", { level: 1, name: "Sign in to kurra" }),
     ).toBeVisible();
@@ -449,7 +461,7 @@ test.describe("account", () => {
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(
       page.getByRole("menuitem", { name: "Account", exact: true }),
-    ).toHaveAttribute("href", "/dashboard-new/account");
+    ).toHaveAttribute("href", "/dashboard/account");
     await page.getByRole("menuitem", { name: "Switch to dark theme" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     expect(await page.evaluate(() => localStorage.getItem("kurra-theme"))).toBe(
@@ -503,7 +515,7 @@ test.describe("keyboard", () => {
       .getByRole("option", { name: /Governance/ })
       .first()
       .click();
-    await page.waitForURL("**/dashboard-new/compliance/governance");
+    await page.waitForURL("**/dashboard/compliance/governance");
   });
 
   test("the top-bar Search trigger opens the palette; typing offers the Search page for the query", async ({
@@ -516,7 +528,7 @@ test.describe("keyboard", () => {
     ).toBeVisible();
     await page.keyboard.type("lodash");
     await page.getByRole("option", { name: /Search packages for/ }).click();
-    await expect(page).toHaveURL(/\/dashboard-new\/packages\?q=lodash$/);
+    await expect(page).toHaveURL(/\/dashboard\/packages\?q=lodash$/);
     // The real page reads q: its field holds it and the list is filtered to it.
     await expect(
       page.getByRole("searchbox", { name: "Search packages" }),
@@ -562,7 +574,7 @@ test.describe("collapsed rail and drawer", () => {
   });
 
   test("the rail at tablet width", async ({ page }) => {
-    await open(page, {}, "/dashboard-new/packages", MID);
+    await open(page, {}, "/dashboard/packages", MID);
     await page.getByRole("button", { name: "Access" }).click();
     await expect(page.getByRole("link", { name: /^Members/ })).toBeVisible();
   });
@@ -570,7 +582,7 @@ test.describe("collapsed rail and drawer", () => {
   test("a narrow viewport uses the drawer: menu button, focus trap, Escape", async ({
     page,
   }) => {
-    await open(page, {}, "/dashboard-new/packages", NARROW);
+    await open(page, {}, "/dashboard/packages", NARROW);
     await expect(menu(page)).toHaveCount(0);
     const button = page.getByRole("button", { name: "Open menu" });
     await button.click();
@@ -584,7 +596,7 @@ test.describe("collapsed rail and drawer", () => {
   });
 
   test("no horizontal scroll at 320px", async ({ page }) => {
-    await open(page, {}, "/dashboard-new/packages", {
+    await open(page, {}, "/dashboard/packages", {
       width: 320,
       height: 640,
     });
@@ -602,7 +614,7 @@ test.describe("accessibility", () => {
       ["narrow", NARROW],
     ] as const) {
       test(`axe: ${name}, ${theme}`, async ({ page }) => {
-        await open(page, {}, "/dashboard-new/packages", viewport, theme);
+        await open(page, {}, "/dashboard/packages", viewport, theme);
         // Let the counts settle so the amber count is on screen.
         await page.waitForTimeout(300);
         const results = await new AxeBuilder({ page }).analyze();

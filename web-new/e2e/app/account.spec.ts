@@ -6,9 +6,8 @@ import {
   mockAccount,
   tokens as baseTokens,
 } from "./fixtures/account";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/account";
+const BASE = "/dashboard/account";
 
 test.use({
   viewport: { width: 1440, height: 1000 },
@@ -45,11 +44,10 @@ test.describe("page", () => {
     page,
   }) => {
     await mockAccount(page);
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Account", exact: true }).click();
-    await expect(page).toHaveURL(/\/dashboard-new\/account$/);
+    await expect(page).toHaveURL(/\/dashboard\/account$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Account" }),
     ).toBeVisible();

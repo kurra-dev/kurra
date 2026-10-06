@@ -380,12 +380,6 @@ type Config struct {
 	SessionIdleTimeout time.Duration
 	SessionMaxLifetime time.Duration
 
-	// WebUIEnabled gates whether the built web console (web/dist,
-	// go:embed-ed — see internal/api/spa.go) is served at all, under
-	// /dashboard/*. Off by default so this ships dark, matching
-	// internal/githubauth's "only wire up when configured" convention.
-	WebUIEnabled bool
-
 	// TelemetryEnabled gates internal/telemetry.Reporter's background
 	// check-in — general product-usage reporting and (on an enterprise
 	// build with a license loaded) revocation checking, both riding the
@@ -709,8 +703,6 @@ func Load() Config {
 		// organization can override both through its settings.
 		SessionIdleTimeout: getEnvDuration("KURRA_SESSION_IDLE_TIMEOUT", 24*time.Hour),
 		SessionMaxLifetime: getEnvDuration("KURRA_SESSION_MAX_LIFETIME", 30*24*time.Hour),
-
-		WebUIEnabled: getEnvBool("KURRA_WEB_UI_ENABLED"),
 
 		// TelemetryEnabled is the one config flag in this struct that
 		// defaults to true rather than false — see

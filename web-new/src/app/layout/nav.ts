@@ -1,9 +1,10 @@
 // The single table behind the menu, the command palette and the go-to chains. Labels and sub-links are the
-// console's own tabs (web/src/screens/*-layout.tsx). Every sub-link names the read permission its page needs, so a
+// console's own tabs. Every sub-link names the read permission its page needs, so a
 // person never sees a link to a page that would only show them a no-access state (SHL-08; Compliance needs
 // governance:read, Organization Settings and Tenants use the permissions its landing logic checks). Every Organization item needs an
 // organization key, which only an organization role grants, so a tenant admin without one sees no Organization
-// section. Paths are the same as under /dashboard/. Flip `implemented` when a route exists in this app.
+// section. Paths are below the app base. Flip `implemented` when a route exists in this app; until then the
+// item shows in the menu as an entry that is not a link, and stays out of the palette and the go-to chains.
 //
 // Labels and keywords are message descriptors, resolved with `i18n._` when the menu or palette is built, so
 // callers that memoize the result must depend on the active locale.
@@ -20,9 +21,6 @@ import type { IconName } from "@/components/icon";
 import { APP_BASE } from "../lib/paths";
 import type { Entitlements, ShellCounts } from "../lib/types-shell";
 
-/** The existing console, served under the same origin. */
-export const OLD_APP_BASE = "/dashboard";
-
 export const SEARCH_PATH = "/packages";
 export const SEARCH_ID = "search";
 
@@ -33,9 +31,9 @@ export interface NavItem {
   id: string;
   section: ShellSectionId;
   label: MessageDescriptor;
-  /** Path below the app base, identical in both apps. */
+  /** Path below the app base. */
   path: string;
-  /** true: a route exists in this app (router link); false: full navigation to the same path under /dashboard/. */
+  /** true: a route exists in this app (router link); false: the page is not built yet and the item is not a link. */
   implemented: boolean;
   /** Hidden without this permission (SHL-08). */
   permission?: string;
@@ -444,10 +442,31 @@ export function keywordsOf(item: {
     .filter(Boolean);
 }
 
-/** The URL a nav destination links to: this app when implemented, else the same path in the old app. */
-export function hrefFor(item: { path: string; implemented: boolean }): string {
-  return `${item.implemented ? APP_BASE : OLD_APP_BASE}${item.path}`;
+/** The address of a nav destination in this app (what the shell keys it by; it only works once `implemented`). */
+export function hrefFor(item: { path: string }): string {
+  return `${APP_BASE}${item.path}`;
 }
+
+/** The address to link to, or undefined while the destination has no page in this app. */
+export function linkFor(item: {
+  path: string;
+  implemented: boolean;
+}): string | undefined {
+  return item.implemented ? hrefFor(item) : undefined;
+}
+
+/** `linkFor` by nav item id: for a screen that links to a sibling page and must not link to one that does not exist. */
+export function linkForId(id: string): string | undefined {
+  const item = NAV_ITEMS.find((i) => i.id === id);
+  return item ? linkFor(item) : undefined;
+}
+
+const UNAVAILABLE_REASON = msg({
+  id: "navigation.unavailable",
+  message: "Not available yet",
+  comment:
+    "Tooltip on a menu entry that has no page yet. The entry is shown so the menu stays complete, but it cannot be opened.",
+});
 
 export const searchHref = hrefFor(SEARCH_ITEM);
 
@@ -523,6 +542,9 @@ export function buildSections(
         label: labelOf(item.label),
         href: hrefFor(item),
         hidden: !allowed(item.permission, access),
+        ...(item.implemented
+          ? {}
+          : { unavailable: i18n._(UNAVAILABLE_REASON) }),
       };
       if (item.id === "governance") {
         // Amber attention count: only when something is quarantined (the count is manual quarantine decisions).
@@ -547,7 +569,11 @@ export function currentNavId(pathname: string): string | null {
   if (matches(SEARCH_PATH)) return SEARCH_ID;
   let best: NavItem | null = null;
   for (const item of NAV_ITEMS) {
-    if (matches(item.path) && (!best || item.path.length > best.path.length)) {
+    if (
+      item.implemented &&
+      matches(item.path) &&
+      (!best || item.path.length > best.path.length)
+    ) {
       best = item;
     }
   }
@@ -559,12 +585,15 @@ export function itemByHref(href: string): NavItem | undefined {
   return NAV_ITEMS.find((i) => hrefFor(i) === href);
 }
 
-/** The items a person can reach (permission gate applied), in menu order. */
+/** The items a person can open (permission gate applied, page exists), in menu order. */
 export function visibleItems(access: NavAccess): NavItem[] {
   return NAV_SECTIONS.flatMap((section) =>
     allowed(section.permission, access)
       ? NAV_ITEMS.filter(
-          (i) => i.section === section.id && allowed(i.permission, access),
+          (i) =>
+            i.section === section.id &&
+            i.implemented &&
+            allowed(i.permission, access),
         )
       : [],
   );

@@ -237,7 +237,6 @@ import (
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
-	"github.com/kurra-dev/kurra/web"
 	webnew "github.com/kurra-dev/kurra/web-new"
 )
 
@@ -1493,25 +1492,12 @@ func main() {
 		log.Fatalf("build ratelimit.rejections counter: %v", err)
 	}
 
-	// The web console ships dark by default — see config.Config.WebUIEnabled's
-	// doc. web.Dist is
-	// rooted at "dist" (the directory the //go:embed directive names);
-	// api.Deps.WebUI wants it rooted at dist's own contents instead, so
-	// this fs.Sub's the one level down.
-	var webUI fs.FS
-	if cfg.WebUIEnabled {
-		sub, err := fs.Sub(web.Dist, "dist")
-		if err != nil {
-			log.Fatalf("mount web console assets: %v", err)
-		}
-		webUI = sub
-		slog.Info("web console enabled", "path", "/dashboard/")
-	}
-
-	// The new console is always served (no flag); it shares /dashboard/'s session.
-	webNewUI, err := fs.Sub(webnew.Dist, "dist-app")
+	// The web console is always served at /dashboard/. webnew.Dist is rooted
+	// at "dist-app" (the directory the //go:embed directive names);
+	// api.Deps.WebUI wants its contents, so this fs.Sub's one level down.
+	webUI, err := fs.Sub(webnew.Dist, "dist-app")
 	if err != nil {
-		log.Fatalf("mount new web console assets: %v", err)
+		log.Fatalf("mount web console assets: %v", err)
 	}
 
 	deps := api.Deps{
@@ -1589,9 +1575,8 @@ func main() {
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 
 		// Constructed above, shared with newAuditExportExtension.
-		Profile:  profileResolver,
-		WebUI:    webUI,
-		WebNewUI: webNewUI,
+		Profile: profileResolver,
+		WebUI:   webUI,
 
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,

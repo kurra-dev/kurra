@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 
 import { TerraformAuthorize } from "../screens/terraform-authorize";
 
-// /dashboard-new/terraform-authorize?redirect_uri=...&state=...&client_id=...&code_challenge=...&code_challenge_method=...
+// /dashboard/terraform-authorize?redirect_uri=...&state=...&client_id=...&code_challenge=...&code_challenge_method=...
 // Where `terraform login` and `tofu login` send the browser (GET /oauth/terraform/authz redirects here when
 // KURRA_TERRAFORM_LOGIN_NEW_CONSOLE is on). Under `_focused`: signed in, but no app frame. The page checks the
 // parameters itself; the route passes them through as plain strings and decides nothing.

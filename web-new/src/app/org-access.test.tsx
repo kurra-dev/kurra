@@ -221,7 +221,7 @@ afterEach(() => {
 describe("a tenant admin with no organization role", () => {
   it("gets a working frame with no Organization section, and no organization calls", async () => {
     stubBackend(me(TENANT_ADMIN));
-    renderAt("/dashboard-new/packages");
+    renderAt("/dashboard/packages");
     const [menu] = await nav();
     await within(menu!).findByRole("button", { name: /Registry/ });
     expect(
@@ -233,7 +233,7 @@ describe("a tenant admin with no organization role", () => {
 
   it("Activity: the no-access state that says where organization access comes from, and no calls", async () => {
     stubBackend(me(TENANT_ADMIN));
-    renderAt("/dashboard-new/organization/activity");
+    renderAt("/dashboard/organization/activity");
     await heading("You need access to view activity");
     expect(
       screen.getByText(/An organization owner can grant one/),
@@ -243,7 +243,7 @@ describe("a tenant admin with no organization role", () => {
 
   it("Organization members: the no-access state, and no calls", async () => {
     stubBackend(me(TENANT_ADMIN));
-    renderAt("/dashboard-new/organization/members");
+    renderAt("/dashboard/organization/members");
     await heading("You need access to view organization members");
     expect(
       screen.getByText(/Organization access comes from an organization role/),
@@ -253,7 +253,7 @@ describe("a tenant admin with no organization role", () => {
 
   it("Policies at organization level: this tenant's policies with the reason, and no organization calls", async () => {
     stubBackend(me(TENANT_ADMIN));
-    renderAt("/dashboard-new/compliance/policies?level=organization");
+    renderAt("/dashboard/compliance/policies?level=organization");
     expect(
       await screen.findByText(
         /Organization policies need an organization role/,
@@ -269,7 +269,7 @@ describe("a tenant admin with no organization role", () => {
 describe("organization roles", () => {
   it("a viewer sees organization settings read-only", async () => {
     stubBackend(me([...TENANT_ADMIN, ...VIEWER_KEYS]));
-    renderAt("/dashboard-new/compliance/policies?level=organization");
+    renderAt("/dashboard/compliance/policies?level=organization");
     await heading("Ecosystem access");
     expect(screen.getByRole("radio", { name: "Organization" })).toBeChecked();
     const go = screen
@@ -286,7 +286,7 @@ describe("organization roles", () => {
 
   it("a viewer's menu has Tenants and Usage and plan, not Activity or Organization members", async () => {
     stubBackend(me([...TENANT_ADMIN, ...VIEWER_KEYS]));
-    renderAt("/dashboard-new/packages");
+    renderAt("/dashboard/packages");
     const [menu] = await nav();
     await within(menu!).findByRole("link", { name: /^Tenants/ });
     expect(within(menu!).queryByRole("link", { name: /^Activity/ })).toBeNull();
@@ -297,7 +297,7 @@ describe("organization roles", () => {
 
   it("an auditor sees organization activity", async () => {
     stubBackend(me([...TENANT_ADMIN, ...AUDITOR_KEYS]));
-    renderAt("/dashboard-new/organization/activity");
+    renderAt("/dashboard/organization/activity");
     await heading("Activity");
     await waitFor(() =>
       expect(orgCalls()).toContain("/api/v1/organizations/o1/activity"),
@@ -307,12 +307,12 @@ describe("organization roles", () => {
 
   it("an owner reaches Organization members from the menu and sees the roles", async () => {
     stubBackend(me([...TENANT_ADMIN, ...OWNER_KEYS]));
-    renderAt("/dashboard-new/organization/members");
+    renderAt("/dashboard/organization/members");
     await heading("Organization members");
     const [menu] = await nav();
     expect(
       within(menu!).getByRole("link", { name: /^Organization members/ }),
-    ).toHaveAttribute("href", "/dashboard-new/organization/members");
+    ).toHaveAttribute("href", "/dashboard/organization/members");
     expect(await screen.findByText("ada@acme.test")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Grant role" }),

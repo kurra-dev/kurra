@@ -9,9 +9,9 @@ import {
   readOnlyMe,
   reg,
 } from "./fixtures/registries";
-import { entitlementsAll, mockOldApp } from "./fixtures/shell";
+import { entitlementsAll } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/registry/hosted";
+const BASE = "/dashboard/registry/hosted";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -47,13 +47,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRegistries(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Hosted/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/registry\/hosted$/);
+    await expect(page).toHaveURL(/\/dashboard\/registry\/hosted$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Hosted" }),
     ).toBeVisible();
@@ -355,7 +354,9 @@ test.describe("delivery mode", () => {
     const again = formOf(page, "Create hosted registry");
     await again.getByLabel(/^Slug/).fill("web2");
     await control(again).click();
-    await page.getByRole("option", { name: "Redirect to storage", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
     await again.getByRole("button", { name: "Create registry" }).click();
     await expect(page).toHaveURL(/registry=new-1/);
     expect(world.posts[1]!.body).toMatchObject({
@@ -376,12 +377,15 @@ test.describe("delivery mode", () => {
   test("create: storage that can't presign closes Redirect and points at Object storage", async ({
     page,
   }) => {
-    await mockRegistries(page, newWorld({ bucketInfo: { can_presign: false } }));
+    await mockRegistries(
+      page,
+      newWorld({ bucketInfo: { can_presign: false } }),
+    );
     await page.goto(`${BASE}?new=npm`);
     const form = formOf(page, "Create hosted registry");
     await expect(
       form.getByRole("link", { name: "Open object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
     await control(form).click();
     await expect(
       page.getByRole("option", { name: "Redirect to storage", exact: true }),
@@ -396,7 +400,9 @@ test.describe("delivery mode", () => {
     await page.goto(`${BASE}?edit=h-npm`);
     const form = formOf(page, "Edit Internal npm");
     await control(form).click();
-    await page.getByRole("option", { name: "Redirect to storage", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(page).not.toHaveURL(/edit=/);
     expect(world.patches[0]!.body).toEqual({
@@ -432,7 +438,9 @@ test.describe("delivery mode", () => {
     await page.goto(`${BASE}?edit=h-alp`);
     const form = formOf(page, "Edit Alpine hosted");
     await control(form).click();
-    await page.getByRole("option", { name: "Redirect to storage", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(form).toContainText("can't be redirect");
     await expect(control(form)).toHaveAttribute("aria-invalid", "true");
@@ -599,7 +607,7 @@ test.describe("states", () => {
     ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Set up object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
   });
 
   test("no object storage tells someone who can't change it to ask an admin", async ({
@@ -610,7 +618,9 @@ test.describe("states", () => {
     await expect(
       page.getByText("No object storage is configured"),
     ).toBeVisible();
-    await expect(page.getByText(/Ask a tenant admin to set it up/)).toBeVisible();
+    await expect(
+      page.getByText(/Ask a tenant admin to set it up/),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Set up object storage" }),
     ).toHaveCount(0);
@@ -644,9 +654,9 @@ test.describe("states", () => {
   test("a failing server shows an error with retry", async ({ page }) => {
     await mockRegistries(page, newWorld({ listStatus: 500 }));
     await page.goto(BASE);
-    await expect(page.getByText(/Couldn't load hosted registries\./)).toBeVisible(
-      { timeout: 15_000 },
-    );
+    await expect(
+      page.getByText(/Couldn't load hosted registries\./),
+    ).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 });

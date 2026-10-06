@@ -137,7 +137,7 @@ function Harness({
         }
         credentialsHref="/dashboard/registry/credentials"
         settingsHref="/dashboard/organization/settings"
-        storageHref="/dashboard-new/registry/storage"
+        storageHref="/dashboard/registry/storage"
       />
     </AuthProvider>
   );
@@ -164,17 +164,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -337,9 +337,7 @@ describe("Mirrors: search and filters", () => {
     stubRegistriesApi(world());
     renderPage(admin, { eco: "docker" });
     await waitFor(async () => expect(await rowNames()).toEqual(["Docker Hub"]));
-    expect(
-      screen.getAllByText("Ecosystem: Docker").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ecosystem: Docker").length).toBeGreaterThan(0);
   });
 
   it("shows removed mirrors, with their retention, when asked, and fetches that state only", async () => {
@@ -865,7 +863,7 @@ describe("Mirrors: delivery mode", () => {
     );
     expect(
       within(page).getByRole("link", { name: "Open object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
     await user.click(control(page));
     expect(
       await screen.findByRole("option", { name: "Redirect to storage" }),
@@ -992,7 +990,8 @@ describe("Mirrors: delivery mode", () => {
             failure(422, "validation_error", "settings are invalid", [
               {
                 field: "settings.delivery_mode",
-                message: "can't be redirect: the registry's clients can't follow it",
+                message:
+                  "can't be redirect: the registry's clients can't follow it",
               },
             ]),
         }),
@@ -1075,16 +1074,21 @@ describe("Mirrors: no object storage", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Set up object storage" }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/storage");
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
   });
 
   it("tells everyone else to ask an admin, with no link", async () => {
     stubRegistriesApi(world({ bucket: null }));
-    renderPage({ ...admin, permissions: [...admin.permissions, "bucket:read"] });
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read"],
+    });
     expect(
       await screen.findByText("No object storage is configured"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Ask a tenant admin to set it up/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Ask a tenant admin to set it up/),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("link", { name: "Set up object storage" }),
     ).toBeNull();
@@ -1092,7 +1096,10 @@ describe("Mirrors: no object storage", () => {
 
   it("says nothing while the tenant has storage", async () => {
     stubRegistriesApi(world());
-    renderPage({ ...admin, permissions: [...admin.permissions, "bucket:read"] });
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read"],
+    });
     await screen.findByText("Docker Hub");
     expect(screen.queryByText("No object storage is configured")).toBeNull();
   });
@@ -1442,7 +1449,7 @@ describe("Mirrors: remove, restore and purge", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-            "/api/v1/tenants/t1/registries/hub" &&
+              "/api/v1/tenants/t1/registries/hub" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),

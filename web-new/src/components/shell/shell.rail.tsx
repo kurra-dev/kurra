@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 import { useShellInternal } from "./shell.context";
 import { useFlyoutIntent } from "./shell.intent";
-import { moveFocus } from "./shell.roving";
+import { ROVING_SELECTOR, moveFocus } from "./shell.roving";
 import type { VisibleSection } from "./shell.model";
 import { ShellNavLink } from "./shell.nav";
 import type { ShellSectionId } from "./shell.types";
@@ -241,9 +241,7 @@ export function ShellRail() {
       data-slot="shell-rail"
       data-density="comfortable"
       className={railClass}
-      onKeyDown={(e) =>
-        moveFocus(e, e.currentTarget, "a[href],button:not([disabled])")
-      }
+      onKeyDown={(e) => moveFocus(e, e.currentTarget, ROVING_SELECTOR)}
     >
       <RailSearchItem />
       <div aria-hidden="true" className={railRuleClass} />

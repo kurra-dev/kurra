@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockApi, mockOldApp } from "./fixtures/shell";
+import { mockApi } from "./fixtures/shell";
 
 const COUNT_PATHS = [
   /\/tenants\/t1\/registries\?kind=mirror&state=active&limit=200$/,
@@ -26,7 +26,6 @@ async function setup(
     }
   }, theme);
   await mockApi(page);
-  await mockOldApp(page);
 }
 
 test.describe("menu counts", () => {
@@ -39,7 +38,7 @@ test.describe("menu counts", () => {
       if (u.pathname.startsWith("/api/")) seen.push(u.pathname + u.search);
     });
     await setup(page, { width: 1440, height: 900 });
-    await page.goto("/dashboard-new/packages?q=l");
+    await page.goto("/dashboard/packages?q=l");
     await expect(page.getByRole("option", { name: /lodash/ })).toBeVisible();
     await page.getByRole("option", { name: /lodash/ }).click();
     await expect(page).toHaveURL(/name=lodash/);
@@ -67,7 +66,7 @@ test.describe("menu counts", () => {
       seen.push(u.pathname + u.search);
     });
     await setup(page, { width: 390, height: 844 });
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await expect(page.locator('[data-slot="shell"]')).toBeVisible();
     await page.waitForLoadState("networkidle");
     // The mirrors list is the Search page's own (cold-start checklist), so it is not a menu request.
@@ -88,7 +87,7 @@ test.describe("search placeholder", () => {
   for (const theme of ["light", "dark"]) {
     test(`is not clipped at 390px (${theme})`, async ({ page }) => {
       await setup(page, { width: 390, height: 844 }, theme);
-      await page.goto("/dashboard-new/packages");
+      await page.goto("/dashboard/packages");
       const input = page.getByRole("searchbox", { name: "Search packages" });
       await expect(input).toBeVisible();
       await expect.poll(() => input.getAttribute("placeholder")).toBeTruthy();
@@ -114,7 +113,7 @@ test.describe("search placeholder", () => {
       page,
     }) => {
       await setup(page, { width: 1440, height: 900 }, theme);
-      await page.goto("/dashboard-new/packages");
+      await page.goto("/dashboard/packages");
       await expect(
         page.getByRole("searchbox", { name: "Search packages" }),
       ).toHaveAttribute("placeholder", /ecosystem:npm/);

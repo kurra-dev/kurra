@@ -1,10 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockOldApp, viewerMe } from "./fixtures/shell";
+import { viewerMe } from "./fixtures/shell";
 import { mockPolicies, newWorld } from "./fixtures/policies";
 
-const BASE = "/dashboard-new/compliance/policies";
+const BASE = "/dashboard/compliance/policies";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -33,13 +33,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockPolicies(page, newWorld({ org: { osv_block_severity: "high" } }));
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Policies/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/compliance\/policies$/);
+    await expect(page).toHaveURL(/\/dashboard\/compliance\/policies$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Policies" }),
     ).toBeVisible();
@@ -127,7 +126,6 @@ test.describe("editing", () => {
 
   test("leaving with unsaved changes asks first", async ({ page }) => {
     await mockPolicies(page, newWorld());
-    await mockOldApp(page);
     await page.goto(BASE);
     const r = row(page, "eco.pypi");
     await r.getByRole("button", { name: /^Override/ }).click();

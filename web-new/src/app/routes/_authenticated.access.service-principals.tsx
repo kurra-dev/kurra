@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { APP_BASE } from "../lib/paths";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 import {
   ServicePrincipals,
@@ -18,9 +19,7 @@ export const Route = createFileRoute(
 });
 
 const item = NAV_ITEMS.find((i) => i.id === "access.service-principals");
-const listHref = item
-  ? hrefFor(item)
-  : "/dashboard-new/access/service-principals";
+const listHref = item ? hrefFor(item) : `${APP_BASE}/access/service-principals`;
 
 // Opening a principal, a dialog or the create token page pushes a history entry (Back undoes it); closing replaces it.
 // Closing the create token page from its own Cancel, or after creating, must not ask about unsaved changes again.

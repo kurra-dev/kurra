@@ -3324,6 +3324,24 @@ msgstr ""
 msgid "error-pages.reload-page"
 msgstr ""
 
+#. Explains the heading above and what the person can do. An administrator is a person who manages kurra for their organization. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.select-organization-body"
+msgstr ""
+
+#. Browser tab title of the page shown when sign-in finds several organizations and this console cannot yet let the person pick one. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.select-organization-document-title"
+msgstr ""
+
+#. Heading shown after sign-in when the person belongs to more than one organization. An organization is the top-level group that owns teams and settings in kurra.
+#. js-lingui-explicit-id
+#: src/app/screens/error-pages/error-pages.messages.ts
+msgid "error-pages.select-organization-title"
+msgstr ""
+
 #. Explains the unexpected error heading. The reference is a short code shown below this text.
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
@@ -7008,6 +7026,12 @@ msgstr ""
 msgid "navigation.theme-to-light"
 msgstr ""
 
+#. Tooltip on a menu entry that has no page yet. The entry is shown so the menu stays complete, but it cannot be opened.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.unavailable"
+msgstr ""
+
 #. Helper text of the access key ID field.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
@@ -8344,6 +8368,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.load-error"
+msgstr ""
+
+#. Tooltip on the checklist's Create token button while the page for creating tokens does not exist yet. The button cannot be used.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.tokens-unavailable"
 msgstr ""
 
 #. Announced to screen readers after a search finishes with results.
@@ -13937,6 +13967,12 @@ msgstr ""
 msgid "service-principals.turned-on"
 msgstr ""
 
+#. Spoken name of the area beside the sign-in form that describes the product. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.brand-region-label"
+msgstr ""
+
 #. Label of the main button that starts signing in with a GitHub account. GitHub is a product name.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
@@ -13947,6 +13983,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.document-title"
+msgstr ""
+
+#. Spoken name of the list of package ecosystems (npm, PyPI, Maven and so on) kurra works with.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.ecosystems-label"
 msgstr ""
 
 #. Explains that the person declined access on GitHub and can try again. GitHub is a product name.
@@ -14057,7 +14099,7 @@ msgstr ""
 msgid "sign-in.error.signup-disabled.title"
 msgstr ""
 
-#. Note under the sign-in button for new people: what happens the first time they sign in. An organization is the top-level group that owns teams and settings in kurra.
+#. Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in kurra.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.first-time-note"
@@ -14069,13 +14111,13 @@ msgstr ""
 msgid "sign-in.footer"
 msgstr ""
 
-#. Note under the sign-in button explaining the only way to sign in. kurra and GitHub are product names.
+#. Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.github-only-note"
 msgstr ""
 
-#. One sentence under the heading saying what signing in gives access to. A caching gateway is kurra: it sits between builds and package registries.
+#. One sentence under the heading saying what signing in gives access to. The gateway is kurra: it sits between builds and package registries.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.intro"
@@ -14109,6 +14151,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.not-configured.title"
+msgstr ""
+
+#. Short description of the product, shown beside the sign-in form on wide screens. kurra is the product name. A package registry is a service such as npm or PyPI that hosts packages.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.tagline"
 msgstr ""
 
 #. Heading of the sign-in page. kurra is the product name.

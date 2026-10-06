@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { bigSet, mockApi } from "./fixtures/packages";
 
-const BASE = "/dashboard-new/packages";
+const BASE = "/dashboard/packages";
 
 async function theme(page: Page, value: "light" | "dark") {
   await page.addInitScript((v) => {
@@ -47,7 +47,9 @@ test.describe("cold start (empty tenant)", () => {
       page.getByText("No object storage is configured"),
     ).toBeVisible();
     // This person can read storage but not change it: no link, a notice to ask an admin.
-    await expect(page.getByText(/Ask a tenant admin to set it up/)).toBeVisible();
+    await expect(
+      page.getByText(/Ask a tenant admin to set it up/),
+    ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Set up object storage" }),
     ).toHaveCount(0);

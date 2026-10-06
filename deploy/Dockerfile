@@ -1,16 +1,6 @@
-# Builds web/dist so it's always embedded (web/embed.go's //go:embed) —
-# whether it's actually served is still KURRA_WEB_UI_ENABLED-gated at
-# runtime, so this doesn't change the "ships dark by default" posture,
-# it just means the image always carries a real console instead of
-# web/dist's checked-in placeholder.
-FROM node:20 AS webbuild
-WORKDIR /src/web
-COPY web/package.json web/package-lock.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci
-COPY web/ ./
-RUN npm run build
-
-# Same for the new console (web-new/embed.go), always served.
+# Builds the web console (web-new/dist-app) so the image always carries the
+# real console, always served at /dashboard/ (web-new/embed.go's
+# //go:embed), instead of dist-app's checked-in placeholder.
 # Needs web-new's `build:app` npm script (writes web-new/dist-app).
 FROM node:20 AS webnewbuild
 WORKDIR /src/web-new
@@ -31,8 +21,6 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY enterprise ./enterprise
 COPY docs/openapi ./docs/openapi
-COPY web/embed.go ./web/embed.go
-COPY --from=webbuild /src/web/dist ./web/dist
 COPY web-new/embed.go ./web-new/embed.go
 COPY --from=webnewbuild /src/web-new/dist-app ./web-new/dist-app
 # Both empty by default — this is what makes the plain, no-args `docker

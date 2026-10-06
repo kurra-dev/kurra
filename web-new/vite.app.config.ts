@@ -9,6 +9,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 
+import { APP_BASE } from "./src/app/lib/app-base";
+
 // The Lingui macros (`t`, `<Trans>`, ...) compile away in Babel. `stripMessageField: false` keeps the English source
 // in production bundles: with no catalog loaded, a message renders its own English instead of an opaque id.
 const linguiMacro: [string, { stripMessageField: boolean }] = [
@@ -16,12 +18,12 @@ const linguiMacro: [string, { stripMessageField: boolean }] = [
   { stripMessageField: false },
 ];
 
-// The application (src/app), served under /dashboard-new/. Separate from vite.config.ts, which is the
+// The application (src/app), served under APP_BASE (/dashboard/). Separate from vite.config.ts, which is the
 // gallery and visual harness and must keep building unchanged. Build output: dist-app/ (the Go server embeds it).
 const root = path.dirname(fileURLToPath(import.meta.url));
 const appRoot = path.join(root, "src/app");
 
-// Same dev TLS as web/: the session cookie is always Secure, so sign-in needs HTTPS. Falls back to HTTP.
+// Dev TLS: the session cookie is always Secure, so sign-in needs HTTPS. Falls back to HTTP.
 const devTLSDir = path.resolve(root, "../deploy/dev-tls");
 const certFile = path.join(devTLSDir, "cert.pem");
 const keyFile = path.join(devTLSDir, "key.pem");
@@ -36,7 +38,7 @@ const target = process.env.VITE_PROXY_TARGET ?? "https://localhost:8080";
 
 export default defineConfig({
   root: appRoot,
-  base: "/dashboard-new/",
+  base: `${APP_BASE}/`,
   plugins: [
     tanstackRouter({
       target: "react",

@@ -47,7 +47,8 @@ export interface MemberDrawerProps {
   /** The Roles page link for this role, when the roles list could be read. */
   rolePath: string | undefined;
   tokens: TokensState;
-  tokensPath: string;
+  /** The Tokens page; absent while that page is not built, which leaves out the link to it. */
+  tokensPath: string | undefined;
   /** Present on a newer server: the sessions section. */
   sessions?: SessionsState;
   /** The session being ended right now, to disable its button. */
@@ -330,7 +331,7 @@ function TokensList({
 }: {
   t: MembersMessages;
   state: TokensState;
-  tokensPath: string;
+  tokensPath: string | undefined;
   zone: string;
 }) {
   if (state.kind === "needs-permission")
@@ -373,7 +374,7 @@ function TokensList({
       {state.truncated ? (
         <span className="text-small text-fg-muted">{t.tokensMore}</span>
       ) : null}
-      <Link href={tokensPath}>{t.manageTokens}</Link>
+      {tokensPath ? <Link href={tokensPath}>{t.manageTokens}</Link> : null}
     </span>
   );
 }

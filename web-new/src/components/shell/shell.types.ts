@@ -14,6 +14,11 @@ export type ShellNavItemData = {
   /** Governance only (SHL-06). */
   attention?: { count: number } | null;
   hidden?: boolean;
+  /**
+   * A destination that has no page yet: drawn as an entry that is not a link (`aria-disabled`, still focusable), with
+   * this reason in a tooltip. Never a landing target for `g` chords or a scope change.
+   */
+  unavailable?: string;
 };
 export type ShellSectionData = {
   id: ShellSectionId;

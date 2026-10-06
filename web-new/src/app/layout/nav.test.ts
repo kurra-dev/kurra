@@ -9,6 +9,8 @@ import {
   buildSections,
   currentNavId,
   hrefFor,
+  linkFor,
+  linkForId,
   isLocked,
   keywordsOf,
   labelOf,
@@ -130,16 +132,20 @@ describe("nav table", () => {
     ).toEqual(["quarantine", "block", "allow", "manual decision"]);
   });
 
-  it("links to the same path under /dashboard/ until an item is implemented (Activity is)", () => {
+  it("links only to pages that exist: an item that is not implemented has no link", () => {
     const tokens = NAV_ITEMS.find((i) => i.id === "access.tokens");
-    expect(tokens && hrefFor(tokens)).toBe("/dashboard/access/tokens");
+    expect(tokens?.implemented).toBe(false);
+    expect(tokens && linkFor(tokens)).toBeUndefined();
+    expect(linkForId("access.tokens")).toBeUndefined();
+    expect(linkForId("access.members")).toBe("/dashboard/access/users");
+    expect(linkForId("no-such-item")).toBeUndefined();
     const members = NAV_ITEMS.find((i) => i.id === "access.members");
-    expect(members && hrefFor(members)).toBe("/dashboard-new/access/users");
-    expect(hrefFor({ path: "/registry/mirrors", implemented: true })).toBe(
-      "/dashboard-new/registry/mirrors",
+    expect(members && hrefFor(members)).toBe("/dashboard/access/users");
+    expect(hrefFor({ path: "/registry/mirrors" })).toBe(
+      "/dashboard/registry/mirrors",
     );
     // Search and Activity are the destinations in the new app today.
-    expect(searchHref).toBe("/dashboard-new/packages");
+    expect(searchHref).toBe("/dashboard/packages");
     expect(NAV_ITEMS.filter((i) => i.implemented).map((i) => i.id)).toEqual([
       "registry.mirrors",
       "registry.hosted",
@@ -156,8 +162,29 @@ describe("nav table", () => {
     ]);
     const orgMembers = NAV_ITEMS.find((i) => i.id === "organization.members");
     expect(orgMembers && hrefFor(orgMembers)).toBe(
-      "/dashboard-new/organization/members",
+      "/dashboard/organization/members",
     );
+  });
+
+  it("shows an item with no page as unavailable, never current and out of the palette", () => {
+    const sections = buildSections({ permissions: ALL }, {});
+    const items = sections.flatMap((s) => s.items);
+    const unavailable = items.filter((i) => i.unavailable !== undefined);
+    expect(unavailable.map((i) => i.id)).toEqual(
+      NAV_ITEMS.filter((i) => !i.implemented).map((i) => i.id),
+    );
+    for (const item of unavailable)
+      expect(item.unavailable).toBe("Not available yet");
+    expect(
+      items
+        .filter((i) => i.unavailable === undefined)
+        .every((i) => i.href.startsWith("/dashboard/")),
+    ).toBe(true);
+    expect(visibleItems({ permissions: ALL }).map((i) => i.id)).not.toContain(
+      "access.tokens",
+    );
+    expect(currentNavId("/access/tokens")).toBeNull();
+    expect(currentNavId("/access/users")).toBe("access.members");
   });
 
   it("has unique ids and unique paths", () => {
@@ -216,9 +243,7 @@ describe("permission gating (SHL-08)", () => {
       "access.service-principals",
     );
     const item = NAV_ITEMS.find((i) => i.id === "access.service-principals");
-    expect(item && hrefFor(item)).toBe(
-      "/dashboard-new/access/service-principals",
-    );
+    expect(item && hrefFor(item)).toBe("/dashboard/access/service-principals");
   });
 
   it("hides every tenant page whose read key is missing", () => {
@@ -258,7 +283,7 @@ describe("permission gating (SHL-08)", () => {
       "governance",
     );
     expect(visibleItems({ permissions: ALL }).map((i) => i.id)).toContain(
-      "organization.tenants",
+      "organization.members",
     );
   });
 });
@@ -342,9 +367,11 @@ describe("active state", () => {
   it("the item whose path is the longest prefix", () => {
     expect(currentNavId("/access/rbac")).toBeNull();
     expect(currentNavId("/access/rbac/roles/abc")).toBe("access.roles");
-    expect(currentNavId("/organization/tenants/t1")).toBe(
-      "organization.tenants",
+    expect(currentNavId("/organization/members/m1")).toBe(
+      "organization.members",
     );
+    // Tenants has no page yet, so no menu entry is current there.
+    expect(currentNavId("/organization/tenants/t1")).toBeNull();
     expect(currentNavId("/compliance/governance")).toBe("governance");
   });
   it("nothing for a page outside the menu", () => {

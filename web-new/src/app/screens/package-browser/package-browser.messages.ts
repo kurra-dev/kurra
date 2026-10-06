@@ -98,19 +98,19 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
       resultCount: (count, more = false) =>
         more
           ? t({
-            id: "package-browser.result-count-more",
-            message: plural(count, {
-              one: "#+ package",
-              other: "#+ packages",
-            }),
-            comment:
-              "Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.",
-          })
+              id: "package-browser.result-count-more",
+              message: plural(count, {
+                one: "#+ package",
+                other: "#+ packages",
+              }),
+              comment:
+                "Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.",
+            })
           : t({
-            id: "package-browser.result-count",
-            message: plural(count, { one: "# package", other: "# packages" }),
-            comment: "Count of packages above the results.",
-          }),
+              id: "package-browser.result-count",
+              message: plural(count, { one: "# package", other: "# packages" }),
+              comment: "Count of packages above the results.",
+            }),
       countAnnouncement: (count) =>
         t({
           id: "package-browser.count-announcement",
@@ -209,6 +209,7 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
 
 export type ColdStartMessages = {
   loadError: string;
+  tokensUnavailable: string;
 };
 
 export function useColdStartMessages(): ColdStartMessages {
@@ -220,6 +221,12 @@ export function useColdStartMessages(): ColdStartMessages {
         message: "Couldn't check this tenant's setup. Try again.",
         comment:
           "Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.",
+      }),
+      tokensUnavailable: t({
+        id: "package-browser.cold-start.tokens-unavailable",
+        message: "Not available yet",
+        comment:
+          "Tooltip on the checklist's Create token button while the page for creating tokens does not exist yet. The button cannot be used.",
       }),
     }),
     [t],
