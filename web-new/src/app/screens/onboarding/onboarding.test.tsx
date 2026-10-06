@@ -239,7 +239,7 @@ describe("Onboarding with an invitation", () => {
     await user.click(await screen.findByRole("button", { name: t.accept }));
     expect(await screen.findByText(t.expiredTitle)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: t.signInAgain }));
-    expect(assign).toHaveBeenCalledWith("/dashboard/");
+    expect(assign).toHaveBeenCalledWith("/dashboard-new/sign-in");
   });
 
   it("reveals the create form from the secondary action", async () => {
@@ -371,7 +371,7 @@ describe("Onboarding with a link that cannot be used", () => {
     expect(await screen.findByText(t.invalidTitle)).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
     await user.click(screen.getByRole("button", { name: t.signInAgain }));
-    expect(assign).toHaveBeenCalledWith("/dashboard/");
+    expect(assign).toHaveBeenCalledWith("/dashboard-new/sign-in");
   });
 
   it("shows the same state without calling the server when there is no token", async () => {

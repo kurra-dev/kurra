@@ -1,0 +1,244 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { axe, renderWithProviders } from "@/test/render";
+
+import { SignIn } from "./sign-in";
+import { SIGN_IN_ERROR_CODES } from "./sign-in.messages";
+
+// The English copy the tests look for, written out so a wording change shows up here.
+const t = {
+  title: "Sign in to kurra",
+  intro: "Access your organization's caching gateway.",
+  button: "Continue with GitHub",
+  githubOnly:
+    "kurra signs you in with GitHub. There is no email and password form.",
+  firstTime:
+    "First time here? Signing in with GitHub creates your account, then you create or join an organization.",
+  notConfiguredTitle: "Sign-in isn't set up",
+  loadFailedTitle: "Couldn't check sign-in options",
+  tryAgain: "Try again",
+  documentTitle: "Sign in | kurra",
+};
+
+const errorTitles: Record<string, string> = {
+  access_denied: "Sign-in was cancelled",
+  provider_error: "GitHub couldn't finish signing you in",
+  invalid_state: "This sign-in attempt expired",
+  exchange_failed: "Couldn't confirm your GitHub sign-in",
+  identity_failed: "Couldn't read your GitHub account",
+  signup_disabled: "There's no account for this GitHub user",
+  email_required: "kurra needs a verified email",
+  seat_limit: "This organization is full",
+  internal: "Something went wrong",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+type World = {
+  providers?: unknown[] | number;
+  personas?: unknown[] | number;
+};
+
+function stubApi(world: World = { providers: [{ id: "github" }] }) {
+  const fn = vi.fn(async (input: string) => {
+    const p = new URL(input, "http://x").pathname;
+    if (p === "/oauth/providers") {
+      const v = world.providers ?? [];
+      return typeof v === "number" ? json({}, v) : json({ data: v });
+    }
+    if (p === "/oauth/devlogin/personas") {
+      const v = world.personas;
+      if (v === undefined || typeof v === "number") return json({}, v ?? 404);
+      return json({ data: v });
+    }
+    return json({}, 404);
+  });
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+function renderPage(props: { next?: string; error?: string } = {}) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return renderWithProviders(
+    <QueryClientProvider client={client}>
+      <SignIn {...props} />
+    </QueryClientProvider>,
+  );
+}
+
+const realFetch = globalThis.fetch;
+afterEach(() => {
+  vi.stubGlobal("fetch", realFetch);
+});
+
+describe("SignIn", () => {
+  it("shows the logo, heading, supporting text, one primary button and the notes", async () => {
+    stubApi();
+    const { container } = renderPage();
+    const link = await screen.findByRole("link", { name: t.button });
+    expect(
+      screen.getByRole("heading", { level: 1, name: t.title }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(t.intro)).toBeInTheDocument();
+    expect(screen.getByText(t.githubOnly)).toBeInTheDocument();
+    expect(screen.getByText(t.firstTime)).toBeInTheDocument();
+    expect(screen.getByText("kurra.dev")).toBeInTheDocument();
+    // Bare canvas: the logo only, no navigation landmark.
+    expect(screen.getByRole("banner")).toHaveTextContent("kurra");
+    expect(container.querySelector("nav")).toBeNull();
+    expect(link.getAttribute("data-slot")).toBe("button");
+  });
+
+  it("links to the GitHub login with the encoded return address", async () => {
+    stubApi();
+    renderPage({ next: "/dashboard-new/packages?q=lodash&ecosystem=npm" });
+    const link = await screen.findByRole("link", { name: t.button });
+    expect(link).toHaveAttribute(
+      "href",
+      "/oauth/github/login?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
+    );
+  });
+
+  it("returns to this app's home when there is no return address", async () => {
+    stubApi();
+    renderPage();
+    expect(await screen.findByRole("link", { name: t.button })).toHaveAttribute(
+      "href",
+      "/oauth/github/login?next=%2Fdashboard-new%2F",
+    );
+  });
+
+  it("takes focus on the heading and sets the document title", async () => {
+    stubApi();
+    renderPage();
+    await screen.findByRole("link", { name: t.button });
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(document.title).toBe(t.documentTitle);
+  });
+
+  it("shows a loading state while it asks which methods exist, with no button yet", async () => {
+    let release: (r: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            release = resolve;
+          }),
+      ),
+    );
+    renderPage();
+    expect(
+      await screen.findByText("Checking sign-in options"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t.button })).toBeNull();
+    release(json({ data: [{ id: "github" }] }));
+    expect(
+      await screen.findByRole("link", { name: t.button }),
+    ).toBeInTheDocument();
+  });
+
+  it("says sign-in isn't set up, with no button, when no method is configured", async () => {
+    stubApi({ providers: [] });
+    renderPage();
+    expect(await screen.findByText(t.notConfiguredTitle)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: t.button })).toBeNull();
+  });
+
+  it("ignores methods it does not know how to start", async () => {
+    stubApi({
+      providers: [{ id: "somewhere-else", login_url: "//evil.test" }],
+    });
+    renderPage();
+    expect(await screen.findByText(t.notConfiguredTitle)).toBeInTheDocument();
+    expect(document.querySelector("a[href*='evil']")).toBeNull();
+  });
+
+  it("offers a retry when the check itself fails", async () => {
+    const fn = stubApi({ providers: 500 });
+    const { user } = renderPage();
+    expect(await screen.findByText(t.loadFailedTitle)).toBeInTheDocument();
+    fn.mockImplementation(async () => json({ data: [{ id: "github" }] }));
+    await user.click(screen.getByRole("button", { name: t.tryAgain }));
+    expect(
+      await screen.findByRole("link", { name: t.button }),
+    ).toBeInTheDocument();
+  });
+
+  it.each(SIGN_IN_ERROR_CODES)(
+    "maps the %s failure code to its own message",
+    async (code) => {
+      stubApi();
+      renderPage({ error: code });
+      expect(await screen.findByText(errorTitles[code]!)).toBeInTheDocument();
+      // The way forward is still there.
+      expect(
+        await screen.findByRole("link", { name: t.button }),
+      ).toBeInTheDocument();
+    },
+  );
+
+  it("never echoes an unknown or hostile code: it reads as a generic failure", async () => {
+    stubApi();
+    const hostile = "<img src=x onerror=alert(1)> access_denied";
+    const { container } = renderPage({ error: hostile });
+    expect(
+      await screen.findByText(errorTitles["internal"]!),
+    ).toBeInTheDocument();
+    expect(container.innerHTML).not.toContain("onerror");
+    expect(container.textContent).not.toContain("alert(1)");
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  it("shows no development sign-in on a server without persona endpoints", async () => {
+    stubApi({ providers: [{ id: "github" }] });
+    renderPage();
+    await screen.findByRole("link", { name: t.button });
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(2));
+    expect(document.querySelector("[data-slot=sign-in-dev-login]")).toBeNull();
+  });
+
+  it("shows the development sign-in when the server answers the persona endpoints", async () => {
+    stubApi({
+      providers: [{ id: "github" }],
+      personas: [
+        {
+          user_id: "u1",
+          email: "admin@x.test",
+          tenant_id: "t1",
+          tenant_slug: "p",
+          tenant_name: "Platform",
+          org_name: "Acme",
+          role_name: "admin",
+          is_system: true,
+        },
+      ],
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("heading", { name: "Development sign-in" }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no axe violations in any state", async () => {
+    stubApi();
+    const { container } = renderPage({ error: "access_denied" });
+    await screen.findByRole("link", { name: t.button });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("has no axe violations when no method is configured", async () => {
+    stubApi({ providers: [] });
+    const { container } = renderPage();
+    await screen.findByText(t.notConfiguredTitle);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
