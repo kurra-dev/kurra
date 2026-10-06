@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -32,6 +33,8 @@ type AgeVerdict struct {
 // ReleaseTimer looks up an artifact's upstream publish time through the
 // adapter, credential and rate limit of the request being checked.
 type ReleaseTimer interface {
+	// Covered reports whether the adapter states release times at all.
+	Covered() bool
 	// Version names the package version the artifact refers to. ok is false
 	// when the adapter has no release times, or the artifact is not a
 	// versioned package file: the policy does not cover it.
@@ -39,6 +42,52 @@ type ReleaseTimer interface {
 	// ReleaseTimes fetches the publish times of the artifact's package,
 	// keyed by version.
 	ReleaseTimes(ctx context.Context) (map[string]time.Time, error)
+	// ReleaseTimesFor is ReleaseTimes for another version of the same
+	// package, for an upstream that states one version per read.
+	ReleaseTimesFor(ctx context.Context, version string) (map[string]time.Time, error)
+}
+
+// AgeRule decides which versions a metadata document should hide. It is
+// the listing-side half of the policy: AgeChecker refuses a download, the
+// rule keeps a too-new version out of what a resolver sees, so it falls
+// back to an older one instead of failing.
+type AgeRule interface {
+	// Hides reports whether a version published at releasedAt (zero when
+	// unknown) is hidden. It applies the same decision as the download
+	// gate, exemptions and advisory fixes included.
+	Hides(ctx context.Context, version string, releasedAt time.Time) bool
+	// ReleaseTimes resolves publish times for versions a document lists
+	// without them, from the store or upstream. A version it cannot resolve
+	// is absent from the result.
+	ReleaseTimes(ctx context.Context, versions []string) map[string]time.Time
+}
+
+// AgeRuler is implemented by an AgeChecker that can also filter listings.
+// A nil rule means no filtering applies.
+type AgeRuler interface {
+	AgeRule(ctx context.Context, principal auth.Principal, art registry.Artifact, times ReleaseTimer) (AgeRule, error)
+}
+
+// MetadataAgeRule returns the rule for filtering art's package listing, or
+// nil when none applies: no checker, an unlicensed organization, an
+// ecosystem without release times, or no policy. Listing filtering is a
+// convenience over the download gate, which still refuses what a document
+// leaks, so a failure here serves the listing unfiltered.
+func (g *Gateway) MetadataAgeRule(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) AgeRule {
+	ruler, ok := g.Age.(AgeRuler)
+	if !ok {
+		return nil
+	}
+	timer := &adapterReleaseTimer{g: g, principal: principal, art: art, adapter: adapter}
+	if !timer.Covered() {
+		return nil
+	}
+	rule, err := ruler.AgeRule(ctx, principal, art, timer)
+	if err != nil {
+		slog.WarnContext(ctx, "minimum release age: serving the listing unfiltered", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+		return nil
+	}
+	return rule
 }
 
 // AgeChecker enforces a minimum release age on an artifact — the
@@ -96,6 +145,11 @@ type adapterReleaseTimer struct {
 	adapter   registry.Adapter
 }
 
+func (t *adapterReleaseTimer) Covered() bool {
+	_, ok := t.adapter.(registry.ReleaseTimeAdapter)
+	return ok
+}
+
 func (t *adapterReleaseTimer) Version() (string, bool) {
 	ra, ok := t.adapter.(registry.ReleaseTimeAdapter)
 	if !ok {
@@ -107,20 +161,30 @@ func (t *adapterReleaseTimer) Version() (string, bool) {
 // ReleaseTimes spends the same upstream budget a metadata fetch does: the
 // per-upstream backoff window, the rate limit and the tenant's credential.
 func (t *adapterReleaseTimer) ReleaseTimes(ctx context.Context) (map[string]time.Time, error) {
+	return t.times(ctx, t.art)
+}
+
+func (t *adapterReleaseTimer) ReleaseTimesFor(ctx context.Context, version string) (map[string]time.Time, error) {
+	art := t.art
+	art.Version = version
+	return t.times(ctx, art)
+}
+
+func (t *adapterReleaseTimer) times(ctx context.Context, art registry.Artifact) (map[string]time.Time, error) {
 	ra, ok := t.adapter.(registry.ReleaseTimeAdapter)
 	if !ok {
 		return nil, fmt.Errorf("cache: adapter %s has no release times", t.adapter.Name())
 	}
 	ctx = netguard.ContextWithOrgID(ctx, t.principal.OrganizationID)
-	if err := t.g.checkBackoff(t.principal.TenantID, t.art, t.adapter); err != nil {
+	if err := t.g.checkBackoff(t.principal.TenantID, art, t.adapter); err != nil {
 		return nil, err
 	}
-	if err := t.g.WaitUpstream(ctx, t.principal, t.art, t.adapter); err != nil {
+	if err := t.g.WaitUpstream(ctx, t.principal, art, t.adapter); err != nil {
 		return nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
-	cred, err := t.g.ResolveCredential(ctx, t.principal, t.art)
+	cred, err := t.g.ResolveCredential(ctx, t.principal, art)
 	if err != nil {
 		return nil, err
 	}
-	return ra.ReleaseTimes(ctx, t.art, cred)
+	return ra.ReleaseTimes(ctx, art, cred)
 }

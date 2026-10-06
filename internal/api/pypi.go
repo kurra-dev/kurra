@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -320,8 +321,17 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 		return
 	}
 
+	// The page is always rebuilt and sent without the upstream's ETag or
+	// Content-Length, so no validator of the unfiltered page reaches a client.
+	age := newAgeFilter(c.Request.Context(), deps, principal, art, adapter)
 	rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
-		return renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format)
+		out, err := renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, age.Hides)
+		if err != nil && age.Active() {
+			// Serve the page unfiltered rather than fail the listing.
+			slog.WarnContext(c.Request.Context(), "pypi age filter failed", "name", name, "err", err)
+			return renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, nil)
+		}
+		return out, err
 	})
 	if !ok {
 		return
@@ -332,8 +342,9 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 
 // renderPypiMirrorIndex converts an upstream page (body, fetched from
 // pageURL) to format with every file url pointing at the registry's files
-// route. A file on a host that is not http(s) is dropped.
-func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format) ([]byte, error) {
+// route. A file on a host that is not http(s) is dropped, and so is one hides
+// (nil: none) reports true for, given its file name and upload-time.
+func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format, hides func(string, time.Time) bool) ([]byte, error) {
 	page, err := url.Parse(pageURL)
 	if err != nil {
 		return nil, err
@@ -341,6 +352,9 @@ func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name 
 	doc, err := pypiindex.Parse(contentType, body, page, name)
 	if err != nil {
 		return nil, err
+	}
+	if hides != nil {
+		pypireg.FilterIndex(doc, hides)
 	}
 	pypiindex.RewriteFiles(doc, page, func(abs *url.URL) (string, bool) {
 		return pypiMirrorFileURL(registryURL, name, abs)
