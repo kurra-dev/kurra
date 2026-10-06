@@ -13,7 +13,7 @@ per-status pages (`pages.tsx`) compose it.
 | Status | Title                              | Primary      | Secondary | Notes                                                                                         |
 | ------ | ---------------------------------- | ------------ | --------- | --------------------------------------------------------------------------------------------- |
 | 404    | Page not found                     | Go to Search | Go back   |                                                                                               |
-| 401    | You're signed out                  | Sign in      |           | A real link to `/dashboard/?next=<current path>` (`signInUrl`). Never redirects by itself.    |
+| 401    | You're signed out                  | Sign in      |           | A real link to `/dashboard-new/sign-in?next=<current path>` (`signInUrl`). Never redirects by itself.    |
 | 403    | You don't have access to this page | Go to Search | Go back   | Names the area (a `NAV_ITEMS` id) and the permission when the caller has them.                |
 | 500    | Something went wrong               | Reload page  | Go back   | A copyable reference: `<id> <UTC time> <path>`. The real error goes to `console.error` only.  |
 | 503    | kurra can't reach the server       | Try again    |           | Also 502, 504 and a request that got no answer. "Changes you already saved are not affected." |

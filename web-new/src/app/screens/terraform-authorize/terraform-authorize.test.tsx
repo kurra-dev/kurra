@@ -320,7 +320,7 @@ describe("approve", () => {
     });
     const { user } = renderPage();
     await user.click(screen.getByRole("button", { name: t.authorize }));
-    await waitFor(() => expect(location.href).toContain("/dashboard/?next="));
+    await waitFor(() => expect(location.href).toContain("/dashboard-new/sign-in?next="));
     expect(decodeURIComponent(location.href)).toContain(
       "/dashboard-new/terraform-authorize?redirect_uri=x",
     );

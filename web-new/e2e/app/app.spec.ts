@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { mockApi } from "./fixtures/shell";
+import { mockProviders } from "./fixtures/sign-in";
 
 async function mockMe(page: Page, status: 200 | 401) {
   if (status === 200) return mockApi(page);
@@ -20,38 +21,26 @@ test("signed in: / lands on /packages", async ({ page }) => {
   ).toBeAttached();
 });
 
-test("signed out: a full navigation to /dashboard/ with next", async ({
+test("signed out: a full navigation to the sign-in page with next", async ({
   page,
 }) => {
   await mockMe(page, 401);
-  // The old app is not served by this dev server: answer its URL so the navigation completes.
-  await page.route(
-    (url) => url.pathname === "/dashboard/",
-    (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: "<title>sign-in</title>",
-      }),
-  );
+  await mockProviders(page);
 
   await page.goto("/dashboard-new/packages?q=lodash");
-  await page.waitForURL(/\/dashboard\/\?next=/);
+  await page.waitForURL(/\/dashboard-new\/sign-in\?next=/);
   const next = new URL(page.url()).searchParams.get("next");
   expect(next).toBe("/dashboard-new/packages?q=lodash");
+  await expect(
+    page.getByRole("heading", { name: "Sign in to kurra", level: 1 }),
+  ).toBeVisible();
 });
 
 test("signed out at the root: next is the app root", async ({ page }) => {
   await mockMe(page, 401);
-  await page.route(
-    (url) => url.pathname === "/dashboard/",
-    (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: "<title>sign-in</title>",
-      }),
-  );
+  await mockProviders(page);
   await page.goto("/dashboard-new/");
-  await page.waitForURL(/\/dashboard\/\?next=/);
+  await page.waitForURL(/\/dashboard-new\/sign-in\?next=/);
   expect(new URL(page.url()).searchParams.get("next")).toBe("/dashboard-new/");
 });
 

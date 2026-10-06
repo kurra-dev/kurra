@@ -13937,6 +13937,192 @@ msgstr "Service principal {name} turned off"
 msgid "service-principals.turned-on"
 msgstr "Service principal {name} turned on"
 
+#. Label of the main button that starts signing in with a GitHub account. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.continue-with-github"
+msgstr "Continue with GitHub"
+
+#. Browser tab title of the sign-in page. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.document-title"
+msgstr "Sign in | kurra"
+
+#. Explains that the person declined access on GitHub and can try again. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.access-denied.body"
+msgstr "GitHub didn't give kurra access, so you're not signed in. Try again when you're ready."
+
+#. Heading of the message shown when the person declined to let kurra use their GitHub account.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.access-denied.title"
+msgstr "Sign-in was cancelled"
+
+#. Tells the person what to change on their GitHub account so sign-in can work. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.email-required.body"
+msgstr "Add a verified email address to your GitHub account, let kurra read it, then sign in again."
+
+#. Heading of the message shown when the GitHub account has no verified email address that kurra can read.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.email-required.title"
+msgstr "kurra needs a verified email"
+
+#. Tells the person GitHub refused the sign-in and they can retry. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.exchange-failed.body"
+msgstr "GitHub didn't accept the sign-in. Try again."
+
+#. Heading of the message shown when GitHub did not accept the sign-in when kurra checked it. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.exchange-failed.title"
+msgstr "Couldn't confirm your GitHub sign-in"
+
+#. Says the account details could not be fetched and a retry shortly may work. kurra and GitHub are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.identity-failed.body"
+msgstr "kurra couldn't get your account details from GitHub. Try again in a moment."
+
+#. Heading of the message shown when kurra could not get the person's account details from GitHub. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.identity-failed.title"
+msgstr "Couldn't read your GitHub account"
+
+#. Tells the person sign-in failed and to retry. An administrator is a person who manages kurra for their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.internal.body"
+msgstr "kurra couldn't finish signing you in. Try again, and contact your administrator if it continues."
+
+#. Heading of the message shown when sign-in failed for a reason on the server, or for a reason this page does not know.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.internal.title"
+msgstr "Something went wrong"
+
+#. Explains why a sign-in attempt cannot be completed and tells the person to start again on this page.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.invalid-state.body"
+msgstr "The sign-in took too long, or it was started in another tab or browser. Start again from here."
+
+#. Heading of the message shown when the sign-in took too long or was started somewhere else, so it cannot be completed.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.invalid-state.title"
+msgstr "This sign-in attempt expired"
+
+#. Tells the person to retry after a problem reported by GitHub, and whom to ask if it persists. An administrator is a person who manages kurra for their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.provider-error.body"
+msgstr "GitHub reported a problem. Try again, and ask your administrator for help if it keeps happening."
+
+#. Heading of the message shown when GitHub reported a problem during sign-in. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.provider-error.title"
+msgstr "GitHub couldn't finish signing you in"
+
+#. Explains the member limit was reached and whom to ask. An administrator is a person who manages the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.seat-limit.body"
+msgstr "It has reached its member limit. Ask an administrator to free a seat, then try again."
+
+#. Heading of the message shown when the organization the person belongs to has no free member seats.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.seat-limit.title"
+msgstr "This organization is full"
+
+#. Tells the person new accounts are not created automatically here and they need an invitation from an administrator, a person who manages kurra for their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.signup-disabled.body"
+msgstr "This kurra server doesn't allow new sign-ups. Ask an administrator to invite you, then sign in again."
+
+#. Heading of the message shown when the person has no kurra account and this server does not let people create one by themselves.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.signup-disabled.title"
+msgstr "There's no account for this GitHub user"
+
+#. Note under the sign-in button for new people: what happens the first time they sign in. An organization is the top-level group that owns teams and settings in kurra.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.first-time-note"
+msgstr "First time here? Signing in with GitHub creates your account, then you create or join an organization."
+
+#. The product's web address, shown small at the bottom. Not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.footer"
+msgstr "kurra.dev"
+
+#. Note under the sign-in button explaining the only way to sign in. kurra and GitHub are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.github-only-note"
+msgstr "kurra signs you in with GitHub. There is no email and password form."
+
+#. One sentence under the heading saying what signing in gives access to. A caching gateway is kurra: it sits between builds and package registries.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.intro"
+msgstr "Access your organization's caching gateway."
+
+#. Explains the server could not be reached and suggests checking the network. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.load-failed.body"
+msgstr "kurra couldn't reach the server. Check your connection and try again."
+
+#. Heading of the message shown when the page could not ask the server which ways to sign in exist.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.load-failed.title"
+msgstr "Couldn't check sign-in options"
+
+#. Spoken and shown while the page asks the server which ways to sign in are available.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.loading"
+msgstr "Checking sign-in options"
+
+#. Tells the person the server offers no way to sign in and who can fix that. kurra and GitHub are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.not-configured.body"
+msgstr "This kurra server has no sign-in method yet. Ask the person who runs it to set up GitHub sign-in."
+
+#. Heading of the message shown when the server has no way to sign in configured.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.not-configured.title"
+msgstr "Sign-in isn't set up"
+
+#. Heading of the sign-in page. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.title"
+msgstr "Sign in to kurra"
+
+#. Label of the button that repeats the failed check of sign-in options.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.try-again"
+msgstr "Try again"
+
 #. Says when the token is created and where to revoke it. Account and Personal tokens are names of console sections.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
