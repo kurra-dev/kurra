@@ -15,6 +15,49 @@ export async function devLogin(request: APIRequestContext): Promise<void> {
   }
 }
 
+/**
+ * Signs in as a seeded persona (`make dev-personas-seed`), by role name and tenant slug, e.g.
+ * `signInAs(request, { role: "read_only" })`. Tenant defaults to `default`; a user's email local part
+ * (`email: "multi"`) picks between several personas on one role. Needs a -tags devlogin server.
+ */
+export async function signInAs(
+  request: APIRequestContext,
+  {
+    role,
+    tenant = "default",
+    email,
+  }: { role: string; tenant?: string; email?: string },
+): Promise<void> {
+  const list = await request.get("/oauth/devlogin/personas");
+  if (!list.ok()) {
+    throw new Error(
+      `persona list failed (${list.status()}): start the stack with make dev-up`,
+    );
+  }
+  const { data } = (await list.json()) as {
+    data: {
+      user_id: string;
+      tenant_id: string;
+      tenant_slug: string;
+      role_name: string;
+      email: string;
+    }[];
+  };
+  const match = data.find(
+    (p) =>
+      p.role_name === role &&
+      p.tenant_slug === tenant &&
+      (email === undefined || p.email.split("@")[0] === email),
+  );
+  if (!match) {
+    throw new Error(`no persona with role ${role} in tenant ${tenant}`);
+  }
+  const res = await request.post("/oauth/devlogin/switch", {
+    data: { user_id: match.user_id, tenant_id: match.tenant_id },
+  });
+  if (!res.ok()) throw new Error(`persona switch failed (${res.status()})`);
+}
+
 export interface Recorded {
   api: { method: string; url: string; status: number }[];
   consoleErrors: string[];
