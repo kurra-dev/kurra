@@ -1,6 +1,9 @@
 package registries
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // SettingDeliveryMode is how a registry delivers artifact bytes to clients.
 // The same key is a tenant and organization setting, which registries
@@ -109,8 +112,7 @@ var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
 	add(both(NPM, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"package tarballs (<name>/-/<file>.tgz)"},
-		AlwaysProxied:      []string{"package documents"},
-		Warnings:           []string{"Yarn 1 (classic) sends its registry token to the redirect target as well, so storage receives the token and may refuse the download. Keep proxy delivery while yarn 1 clients use this registry; npm, pnpm and Yarn 2 and later do not."},
+		AlwaysProxied:      []string{"package documents", "tarballs requested by Yarn 1 (classic), which would send its registry token to storage"},
 	}))
 	add(both(Maven, "", DeliveryCapability{
 		Redirect:           true,
@@ -312,6 +314,55 @@ func EffectiveDeliveryMode(reg Registry, tenantSettings map[string]any, storeCan
 		d.Reason = "This tenant's storage can't mint presigned URLs, so downloads stream through kurra."
 	}
 	return d
+}
+
+// clientException is a client that is always streamed to on a registry of
+// one ecosystem, whatever the registry's delivery mode.
+type clientException struct {
+	ecosystem string
+	// userAgentPrefix identifies the client by the start of its User-Agent.
+	userAgentPrefix string
+	reason          string
+}
+
+// clientExceptions are the clients a redirect would harm.
+//
+// Yarn 1 (classic) sends its registry token with every request it makes for
+// a registry tarball, the one that follows a redirect to another host
+// included. A presigned URL would reach storage together with the
+// developer's kurra token: storage and any proxy in front of it would log
+// the token, and S3 refuses a request that is authenticated twice (by the
+// URL's signature and by the header). Yarn 2 and later, npm and pnpm drop the
+// header on the other host.
+var clientExceptions = []clientException{
+	{
+		ecosystem:       NPM,
+		userAgentPrefix: "yarn/1.",
+		reason:          "Yarn 1 sends its registry token to a redirect target, so kurra streams to it.",
+	},
+}
+
+// ClientAlwaysStreamed reports whether the client that sent userAgent is
+// always streamed to on a registry of ecosystem, and why.
+func ClientAlwaysStreamed(ecosystem, userAgent string) (string, bool) {
+	for _, e := range clientExceptions {
+		if e.ecosystem == ecosystem && strings.HasPrefix(userAgent, e.userAgentPrefix) {
+			return e.reason, true
+		}
+	}
+	return "", false
+}
+
+// RedirectsRequest is the per-request delivery decision: the registry's
+// effective delivery mode is redirect and the client is not one that is
+// always streamed to. Whether the object is large enough and the store can
+// presign is checked where the object is resolved.
+func RedirectsRequest(reg Registry, tenantSettings map[string]any, userAgent string) bool {
+	if EffectiveDeliveryMode(reg, tenantSettings, true).Effective != DeliveryRedirect {
+		return false
+	}
+	_, streamed := ClientAlwaysStreamed(reg.Ecosystem, userAgent)
+	return !streamed
 }
 
 // deliveryWarning is the warning for configured redirect delivery that isn't

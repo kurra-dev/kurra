@@ -20,8 +20,8 @@
 #   delivery mode: in proxy mode npm 10, npm 11, pnpm and yarn 1 download a
 #     tarball without touching storage; in redirect mode the hosted and the
 #     mirror registry answer 307 to a presigned URL, the clients follow it
-#     with no Authorization header and install the same bytes, except yarn 1,
-#     which sends its token to storage too (the npm capability warns of it)
+#     with no Authorization header and install the same bytes; yarn 1, which
+#     would send its token to storage, is streamed to by kurra instead
 # Hosted versions cannot be deleted, so each run leaves uniquely named
 # packages on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -405,26 +405,23 @@ mx_check "delivery redirect: the hosted tarball's bytes through the redirect are
   dl_sha_is "$DLV_PLAIN_TGZ" "$DLV_PLAIN_SHA"
 mx_check "delivery redirect: the mirror's tarball's bytes through the redirect are the upstream's" \
   dl_sha_is "$DLV_MIRROR_TGZ" "$DLV_MIRROR_SHA"
-# yarn 1 needs always-auth for a private registry and then sends its token
-# to the redirect target too, which the npm capability warns about. The check
-# pins that behaviour: if a yarn 1 release stops doing it, the warning can go.
-dl_leaks_token() {
+# yarn 1 needs always-auth for a private registry and then sends its token to
+# a redirect target too, so kurra streams to it whatever the delivery mode:
+# with the registry on redirect it installs and storage is never contacted.
+dl_yarn1_streamed() {
   mx_delivery "$1" redirect || return 1
   mx_storage_reset
   shift
   dl_loads "$@" || return 1
-  mx_storage_log | jq -e '[.[] | select(.method=="GET" and .authorization)] | length > 0' >/dev/null || {
-    echo "yarn 1 no longer sends Authorization to storage: drop the npm capability's yarn 1 warning"
-    return 1
-  }
+  mx_storage_untouched
 }
 for c in "${DLV_CLIENTS[@]}"; do
   dl_available "$c" || continue
   if [ "$c" = yarn ]; then
-    mx_check "delivery redirect: yarn 1 installs a hosted package from storage but sends its token there too (the documented limitation)" \
-      dl_leaks_token "$REG_A" "$c" "$URL_A" "$PLAIN" "${PLAIN}@1.1.0"
-    mx_check "delivery redirect: yarn 1 installs through the mirror from storage but sends its token there too (the documented limitation)" \
-      dl_leaks_token "$REG_M" "$c" "$URL_M" "$UPSTREAM_PKG" ""
+    mx_check "delivery redirect: yarn 1 installs a hosted package streamed by kurra, storage untouched" \
+      dl_yarn1_streamed "$REG_A" "$c" "$URL_A" "$PLAIN" "${PLAIN}@1.1.0"
+    mx_check "delivery redirect: yarn 1 installs through the mirror streamed by kurra, storage untouched" \
+      dl_yarn1_streamed "$REG_M" "$c" "$URL_M" "$UPSTREAM_PKG" ""
     continue
   fi
   mx_check "delivery redirect: ${c} installs a hosted package from storage (integrity verified, no Authorization)" \

@@ -28,8 +28,9 @@ func registryInContext(c *gin.Context) (registries.Registry, bool) {
 
 // wantsRedirect reports whether this request may be answered with a 307 to
 // storage: a GET of a redirectable route class, on a registry whose effective
-// delivery mode is redirect. The store's ability to presign and the object's
-// size are checked where the object is resolved.
+// delivery mode is redirect, from a client that isn't always streamed to. The
+// store's ability to presign and the object's size are checked where the
+// object is resolved.
 func wantsRedirect(c *gin.Context, deps Deps, principal auth.Principal, class registries.RouteClass) bool {
 	if c.Request.Method != http.MethodGet || class != registries.RouteArtifact {
 		return false
@@ -38,7 +39,7 @@ func wantsRedirect(c *gin.Context, deps Deps, principal auth.Principal, class re
 	if !ok {
 		return false
 	}
-	return registries.EffectiveDeliveryMode(reg, tenantSettings(c.Request.Context(), deps, principal.TenantID), true).Effective == registries.DeliveryRedirect
+	return registries.RedirectsRequest(reg, tenantSettings(c.Request.Context(), deps, principal.TenantID), c.Request.UserAgent())
 }
 
 // tenantSettings is the tenant's effective settings, or nil when they can't

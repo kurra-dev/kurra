@@ -150,3 +150,43 @@ func TestEffectiveDeliveryMode(t *testing.T) {
 		}
 	})
 }
+
+func TestRedirectsRequest_ClientExceptions(t *testing.T) {
+	npmRedirect := Registry{Ecosystem: NPM, Kind: KindMirror, Addressing: AddressingPath,
+		Settings: map[string]any{SettingDeliveryMode: DeliveryRedirect}}
+	cases := []struct {
+		userAgent string
+		redirect  bool
+	}{
+		{"npm/10.8.2 node/v20.18.0 linux x64 workspaces/false", true},
+		{"pnpm/9.15.0 npm/? node/v24.0.0 linux x64", true},
+		{"yarn/4.5.3 npm/? node/v24.0.0 linux x64", true},
+		{"yarn/2.4.3 npm/? node/v20.18.0 linux x64", true},
+		{"", true},
+		{"yarn/1.22.22 npm/? node/v20.18.0 linux x64", false},
+		{"yarn/1.0.0", false},
+	}
+	for _, tc := range cases {
+		if got := RedirectsRequest(npmRedirect, nil, tc.userAgent); got != tc.redirect {
+			t.Errorf("RedirectsRequest(npm, %q) = %v, want %v", tc.userAgent, got, tc.redirect)
+		}
+	}
+	if reason, ok := ClientAlwaysStreamed(NPM, "yarn/1.22.22 npm/? node/v20.18.0 linux x64"); !ok || !strings.Contains(reason, "Yarn 1") {
+		t.Fatalf("ClientAlwaysStreamed(yarn 1) = %q, %v", reason, ok)
+	}
+
+	t.Run("the exception is per ecosystem", func(t *testing.T) {
+		pypi := Registry{Ecosystem: PyPI, Kind: KindMirror, Addressing: AddressingPath,
+			Settings: map[string]any{SettingDeliveryMode: DeliveryRedirect}}
+		if !RedirectsRequest(pypi, nil, "yarn/1.22.22") {
+			t.Fatal("a Yarn 1 User-Agent on a PyPI registry should not change its delivery")
+		}
+	})
+	t.Run("proxy mode stays proxy for every client", func(t *testing.T) {
+		npmProxy := npmRedirect
+		npmProxy.Settings = map[string]any{SettingDeliveryMode: DeliveryProxy}
+		if RedirectsRequest(npmProxy, nil, "npm/10.8.2") {
+			t.Fatal("proxy mode redirected")
+		}
+	})
+}

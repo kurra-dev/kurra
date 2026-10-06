@@ -88,7 +88,7 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 		return
 	}
 
-	if hostedWantsRedirect(ctx, gw, principal, f) {
+	if hostedWantsRedirect(ctx, gw, principal, f, c.Request.UserAgent()) {
 		p, ok, err := gw.PresignKey(ctx, principal, f.Artifact, f.Size, storage.PresignOptions{TTL: gw.Delivery.PresignTTL, ResponseContentType: f.ContentType})
 		switch {
 		case IsBucketNotConfigured(err):
@@ -154,8 +154,9 @@ func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Princip
 	return true
 }
 
-// hostedWantsRedirect reports whether a GET for f may be answered with a 307.
-func hostedWantsRedirect(ctx context.Context, gw *cache.Gateway, principal auth.Principal, f HostedFile) bool {
+// hostedWantsRedirect reports whether a GET for f, from the client that sent
+// userAgent, may be answered with a 307.
+func hostedWantsRedirect(ctx context.Context, gw *cache.Gateway, principal auth.Principal, f HostedFile, userAgent string) bool {
 	if f.Class != registries.RouteArtifact || f.Size < gw.Delivery.RedirectMinBytes || f.Size <= 0 {
 		return false
 	}
@@ -163,7 +164,7 @@ func hostedWantsRedirect(ctx context.Context, gw *cache.Gateway, principal auth.
 	if gw.Settings != nil {
 		settings, _ = gw.Settings.EffectiveSettings(ctx, principal.TenantID)
 	}
-	return registries.EffectiveDeliveryMode(f.Registry, settings, true).Effective == registries.DeliveryRedirect
+	return registries.RedirectsRequest(f.Registry, settings, userAgent)
 }
 
 func hostedFailed(c *gin.Context, h HostedHooks, err error) {
