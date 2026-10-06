@@ -13,7 +13,7 @@ import { Activity } from "./activity";
 const me: Me = {
   user_id: "u1",
   role: "owner",
-  permissions: ["audit:read", "entitlements:read"],
+  permissions: ["org_audit:read", "entitlements:read"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
 };
@@ -31,7 +31,7 @@ const allow = [
   /^resource-\d+$/,
   /^detail \d+$/,
   /^[a-z]{1,2}\d$/,
-  /^audit:read$/,
+  /^org_audit:read$/,
 ];
 
 function stub(opts: { events?: boolean; fail?: boolean } = {}) {

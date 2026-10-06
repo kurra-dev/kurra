@@ -123,9 +123,9 @@ export function ExportDialog({
             >
               {error.forbidden ? (
                 <Trans id="activity.export-forbidden">
-                  Exporting needs the Enterprise plan, the{" "}
-                  <code>audit:read</code> permission and the owner role in this
-                  organization.
+                  Exporting needs the Enterprise plan and the{" "}
+                  <code>org_audit:read</code> permission, which the owner and
+                  auditor roles of this organization include.
                 </Trans>
               ) : (
                 error.reason

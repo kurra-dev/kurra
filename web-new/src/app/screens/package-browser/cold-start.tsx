@@ -38,7 +38,7 @@ export function UnselectedPane({
     tenantID,
     "mirror",
     ["active"],
-    can("upstreams:read"),
+    can("registries:read"),
   );
   const tokens = useTokens(tenantID, can("tokens:read"));
   const bucket = useBucket(tenantID, can("bucket:read"));

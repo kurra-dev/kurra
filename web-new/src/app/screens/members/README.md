@@ -21,7 +21,7 @@ belong to the Organization pages.
 Fields the list returns (`tenantUserResponse`, the whole record):
 
 - `id`, `organization_id`, `email`, `created_at` (the user row's creation, shown as "Added"), `role` (a system role name `admin`,
-  `security_manager`, `member`, `read_only`, `auditor`, or the name of one of the tenant's custom roles; never empty in practice), and
+  `security_manager`, `publisher`, `reader`, `auditor`, or the name of one of the tenant's custom roles; never empty in practice), and
   `last_active_at` (omitted until the member has done anything: the later of their latest browser-session activity and their latest API-token
   use in this tenant).
 - **Newer server** (additive; the page detects them by presence): `status` (`active`: signed in or used a credential; `pending`: neither yet;
@@ -39,9 +39,9 @@ Fields the list returns (`tenantUserResponse`, the whole record):
   and answers `meta.total` (the filtered count). With neither `limit` nor `cursor` it returns the whole list (at most 1000); otherwise the page
   size is `limit` (default 50, at most 200). **`meta.total` is how the page tells a newer server from an older one**, which ignores every one of
   those parameters. The page sends `limit=100` plus the query and the sort (email ascending by default) on every request.
-- `POST /tenants/{t}/users` (`users:write`, audited `tenant.user.create`): a newer server takes `{email, role?}` (default `read_only`), answers
+- `POST /tenants/{t}/users` (`users:write`, audited `tenant.user.create`): a newer server takes `{email, role?}` (default `reader`), answers
   `409` (field `email`) for an email that is already a member, `403 permission_escalation` for a role with permissions the caller lacks and
-  `403 quota_exceeded` at the seat limit. An older server takes `{email}` only, grants `read_only`, and answers `201` for an existing member
+  `403 quota_exceeded` at the seat limit. An older server takes `{email}` only, grants the baseline role, and answers `201` for an existing member
   without changing anything: the page then sets the chosen role with a second `PUT .../role`. Creates no credential and sends nothing. `422` field
   `email` when empty, `400` for a malformed body.
 - `PUT /tenants/{t}/users/{id}/role` (`users:write`, audited `tenant.user.role_update`): body `{role}`; a system role or a custom role of this
@@ -106,8 +106,8 @@ expires_at, created_at}` (a newer server adds `invited_by_email` and `expired`, 
 3. **Add member** (`?new=github` or `?new=email`): a tab for how they are identified, then one identifier and the role. Invite GitHub username
    (creates an invite, which is the only path that gives a way to sign in; kurra sends nothing) or Add by email (creates the member record now,
    sends nothing and doesn't invite them to sign in; an email address is not an invitation). A newer server takes
-   the role in the one create call; an older one creates the `read_only` baseline and a second call sets the chosen role. Role defaults to
-   `read_only`. Server refusals land inline: an existing email on the email field, a role beyond your permissions on the role field (naming the
+   the role in the one create call; an older one creates the baseline role and a second call sets the chosen role. Role defaults to
+   `reader` (`BASELINE_ROLE`, the least privilege). Server refusals land inline: an existing email on the email field, a role beyond your permissions on the role field (naming the
    keys), the seat limit in the dialog.
 4. **Change role** (`?edit=<id>`): the role picker alone, the current role stated. A grouped select for up to 12 roles, a searchable combobox
    beyond (custom roles may be many).

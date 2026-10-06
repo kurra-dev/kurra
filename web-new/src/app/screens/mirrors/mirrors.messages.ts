@@ -43,7 +43,7 @@ export function useMirrorsMessages() {
       noPermissionDescription: t({
         id: "mirrors.no-permission-description",
         message:
-          "Viewing mirrors requires the upstreams:read permission. Ask a tenant admin to give you a role that includes it.",
+          "Viewing mirrors requires the registries:read permission. Ask a tenant admin to give you a role that includes it.",
         comment:
           "Shown when the person lacks the permission to read mirrors. The permission key is shown as written.",
       }),

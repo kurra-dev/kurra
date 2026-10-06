@@ -118,9 +118,9 @@ export function useHostedMessages() {
       noPermissionDescription: t({
         id: "hosted.no-permission-description",
         message:
-          "Viewing hosted registries in this tenant needs the upstreams:read permission, which an administrator of this tenant can grant.",
+          "Viewing hosted registries in this tenant needs the registries:read permission, which an administrator of this tenant can grant.",
         comment:
-          "upstreams:read is a permission key and stays in English. A tenant is a team or business unit.",
+          "registries:read is a permission key and stays in English. A tenant is a team or business unit.",
       }),
       needsAdmin: t({
         id: "hosted.needs-admin",
@@ -689,9 +689,9 @@ export function useHostedMessages() {
       connectUploadNote: t({
         id: "hosted.connect-upload-note",
         message:
-          "This ecosystem has no client publish protocol, so you upload packages through the kurra API. The token needs the write permission for the ecosystem, for example go_modules:write.",
+          "This ecosystem has no client publish protocol, so you upload packages through the kurra API. The token needs the publish permission for the ecosystem, for example go:publish.",
         comment:
-          "go_modules:write is a permission key and stays in English. API is the kurra REST API.",
+          "go:publish is a permission key and stays in English. API is the kurra REST API.",
       }),
       connectStrictNote: t({
         id: "hosted.connect-strict-note",

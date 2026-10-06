@@ -165,6 +165,40 @@ export function useTokenMessages() {
           comment:
             "Body of the error shown when a token would have permissions you don't hold yourself. The permission keys follow. The number is how many.",
         }),
+      // Without tokens:self, the permission POST /me/tokens needs.
+      createNeedsSelf: t({
+        id: "tokens.create-needs-self",
+        message: "Creating a personal token needs the tokens:self permission.",
+        comment:
+          "Reason the Create token button isn't available. tokens:self is a permission key and stays in English.",
+      }),
+      selfMissing: t({
+        id: "tokens.self-missing",
+        message:
+          "Your role doesn’t include the tokens:self permission, so you can’t create personal tokens. You can still revoke the ones you have. A tenant admin can give you a role that includes it.",
+        comment:
+          "Note in the Personal tokens section and on the create token page for someone whose role can't create tokens, for example the Auditor role. tokens:self is a permission key and stays in English.",
+      }),
+      emptyNoSelf: t({
+        id: "tokens.empty-no-self",
+        message:
+          "Personal tokens appear here once your role lets you create them.",
+        comment:
+          "Body of the empty personal tokens table for someone whose role can't create tokens.",
+      }),
+      formNoSelfTitle: t({
+        id: "tokens.form-no-self-title",
+        message: "You can’t create personal tokens",
+        comment:
+          "Title shown on the create personal token page to someone whose role can't create tokens.",
+      }),
+      backToAccount: t({
+        id: "tokens.back-to-account",
+        message: "Back to account",
+        comment:
+          "Button that leaves the create personal token page and returns to the account page.",
+      }),
+
       registryRejected: t({
         id: "tokens.registry-rejected",
         message: "Choose registries that exist in this tenant.",

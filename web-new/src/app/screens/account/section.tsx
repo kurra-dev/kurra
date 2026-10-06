@@ -8,6 +8,8 @@ export type SectionAction = {
   label: string;
   leading?: ReactNode;
   onSelect: () => void;
+  /** Drawn, but not available, with this reason. */
+  unavailableReason?: string;
 };
 
 /**
@@ -62,6 +64,9 @@ export function Section({
             leading={action.leading}
             data-action={action.id}
             onClick={action.onSelect}
+            {...(action.unavailableReason
+              ? { unavailable: { reason: action.unavailableReason } }
+              : {})}
           >
             {action.label}
           </Button>

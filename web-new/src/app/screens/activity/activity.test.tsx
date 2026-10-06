@@ -42,7 +42,7 @@ const localTime = (iso: string) => formatLocalTimestamp(iso);
 const me: Me = {
   user_id: "u1",
   role: "owner",
-  permissions: ["audit:read", "entitlements:read"],
+  permissions: ["org_audit:read", "entitlements:read"],
   tenant: {
     id: "t1",
     name: "platform-team",
@@ -331,10 +331,18 @@ describe("table", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("explains a missing audit:read without calling the API", async () => {
+  it("explains a missing org_audit:read without calling the API", async () => {
     const fn = stubApi();
     renderActivity({}, { ...me, permissions: [] });
     expect(await screen.findByText(t.noPermissionTitle)).toBeInTheDocument();
+    expect(calls(fn, "/activity")).toHaveLength(0);
+  });
+
+  it("needs the organization's audit permission: the tenant's audit:read isn't enough", async () => {
+    const fn = stubApi();
+    renderActivity({}, { ...me, permissions: ["audit:read"] });
+    expect(await screen.findByText(t.noPermissionTitle)).toBeInTheDocument();
+    expect(screen.getByText("org_audit:read")).toBeInTheDocument();
     expect(calls(fn, "/activity")).toHaveLength(0);
   });
 

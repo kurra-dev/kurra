@@ -467,18 +467,20 @@ test.describe("against a newer server", () => {
     expect(mirrorLists.every((u) => u.includes("state=active"))).toBe(true);
   });
 
-  test("a reader without upstreams:read still sees the usage", async ({
+  test("a reader without registries:read still sees the usage", async ({
     page,
   }) => {
     const me = {
       ...readOnlyMe,
-      permissions: readOnlyMe.permissions.filter((p) => p !== "upstreams:read"),
+      permissions: readOnlyMe.permissions.filter(
+        (p) => p !== "registries:read",
+      ),
     };
     await mockCredentials(page, newer(), { me });
     await page.goto(BASE);
     await expect(rowFor(page, "hub-login")).toBeVisible();
-    await expect(ledger(page)).not.toContainText("Requires upstreams:read");
-    // Ids only (no upstreams:read): "Mirror <id>", as plain text.
+    await expect(ledger(page)).not.toContainText("Requires registries:read");
+    // Ids only (no registries:read): "Mirror <id>", as plain text.
     await expect(rowFor(page, "hub-login")).toContainText("Mirror corp");
     await expect(
       rowFor(page, "hub-login").getByRole("link", { name: /^Mirror / }),

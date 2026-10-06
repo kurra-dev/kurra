@@ -831,7 +831,7 @@ export function useActivityMessages() {
       noPermissionDescription: t({
         id: "activity.no-permission-description",
         message:
-          "Organization activity needs the `audit:read` permission and the owner role in this organization, which an organization owner can grant. Your own activity is in your account.",
+          "Organization activity needs the `org_audit:read` permission, which the owner and auditor roles of this organization include. An organization owner can grant one. Your own activity is in your account.",
         comment:
           "Description of the locked state. The permission key is shown in code font.",
       }),

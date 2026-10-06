@@ -23,7 +23,7 @@ const admin: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [
-    "upstreams:read",
+    "registries:read",
     "registries:admin",
     "registries:hard_delete",
     "bucket:read",
@@ -33,7 +33,7 @@ const admin: Me = {
   login: "ada",
   name: "Ada",
 };
-const viewer: Me = { ...admin, permissions: ["upstreams:read"] };
+const viewer: Me = { ...admin, permissions: ["registries:read"] };
 const nobody: Me = { ...admin, permissions: ["artifacts:read"] };
 
 const hosted = (over: Partial<Parameters<typeof reg>[0]> & { id: string }) =>
@@ -363,7 +363,7 @@ describe("Hosted: states", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("says no permission without upstreams:read and fetches nothing", async () => {
+  it("says no permission without registries:read and fetches nothing", async () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(

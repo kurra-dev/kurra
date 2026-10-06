@@ -1,27 +1,22 @@
 // Pure rules for the personal token form: which permissions a token may be given, the starting points, and what
 // happens to a selection when registries are chosen.
 import type { PermissionInfo } from "../../lib/types-roles";
+import { isRegistryScoped } from "../roles/roles-model";
 
 export type PresetId = "pull" | "publish" | "none";
 
 export const DEFAULT_PRESET: PresetId = "pull";
 
-/** Installing or pulling: every `<ecosystem>:pull` key, and Helm's read key. */
+/** The permission the server needs to create a personal token (POST /me/tokens). */
+export const TOKENS_SELF = "tokens:self";
+
+/** Installing or pulling: every registry permission of the pull class. */
 const isPull = (p: PermissionInfo) =>
-  p.registry_scoped === true &&
-  (p.key.endsWith(":pull") || p.key === "helm:read");
+  isRegistryScoped(p) && p.verb_class === "pull";
 
-// The action part of a registry permission that puts something into a registry.
-const PUBLISH_ACTIONS: ReadonlySet<string> = new Set([
-  "publish",
-  "push",
-  "write",
-  "unpublish",
-]);
-
+/** Putting packages into a registry. Delete is its own class and never part of a preset. */
 const isPublish = (p: PermissionInfo) =>
-  p.registry_scoped === true &&
-  PUBLISH_ACTIONS.has(p.key.split(":").pop() ?? "");
+  isRegistryScoped(p) && p.verb_class === "publish";
 
 /**
  * What a token can be given: what the person holds themselves and, once registries are chosen, only permissions that
@@ -33,7 +28,7 @@ export function grantable(
   registryLimited: boolean,
 ): PermissionInfo[] {
   return catalog.filter(
-    (p) => held.has(p.key) && (!registryLimited || p.registry_scoped === true),
+    (p) => held.has(p.key) && (!registryLimited || isRegistryScoped(p)),
   );
 }
 

@@ -23,13 +23,13 @@ import type { CredentialsSearch } from "./credentials-state";
 const admin: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["credentials:read", "credentials:write", "upstreams:read"],
+  permissions: ["credentials:read", "credentials:write", "registries:read"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
   name: "Ada",
 };
-const nobody: Me = { ...admin, permissions: ["upstreams:read"] };
+const nobody: Me = { ...admin, permissions: ["registries:read"] };
 
 // Fixture data, the three type names and the sentence the server returns for a verification (English by design).
 const allow = [

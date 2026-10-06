@@ -19,9 +19,10 @@ import { useAccountMessages } from "./account.messages";
 import { BOUNDED } from "./bounded";
 import { expiryState } from "./expiry";
 import { Section } from "./section";
+import { TOKENS_SELF } from "./token-model";
 import { useTokenMessages } from "./tokens.messages";
 
-/** Personal tokens: list and revoke. Creating one is its own page (`onCreate` opens it). */
+/** Personal tokens: list and revoke. Creating one is its own page (`onCreate` opens it), with tokens:self. */
 export function TokensSection({
   zone,
   onCreate,
@@ -36,6 +37,8 @@ export function TokensSection({
   const toast = useToast();
   const tokens = useMyTokens();
   const revoke = useRevokeMyToken();
+  // Listing and revoking are open to everyone; creating needs tokens:self.
+  const canCreate = me.permissions.includes(TOKENS_SELF);
   const [revoking, setRevoking] = useState<MyToken | null>(null);
   const [revokeError, setRevokeError] = useState<ReactNode>(null);
 
@@ -144,8 +147,12 @@ export function TokensSection({
         label: t.createToken,
         leading: <Icon name="plus" size={16} />,
         onSelect: onCreate,
+        ...(canCreate ? {} : { unavailableReason: access.createNeedsSelf }),
       }}
     >
+      {canCreate ? null : (
+        <InlineAlert tone="info">{access.selfMissing}</InlineAlert>
+      )}
       <Table
         variant="registry"
         aria-label={t.tokensTableLabel}
@@ -167,12 +174,20 @@ export function TokensSection({
           : { status })}
         scroll="self"
         className={BOUNDED}
-        empty={{
-          variant: "no-data",
-          title: t.tokensEmptyTitle,
-          description: t.tokensEmptyDescription,
-          action: { label: t.createToken, onSelect: onCreate },
-        }}
+        empty={
+          canCreate
+            ? {
+                variant: "no-data",
+                title: t.tokensEmptyTitle,
+                description: t.tokensEmptyDescription,
+                action: { label: t.createToken, onSelect: onCreate },
+              }
+            : {
+                variant: "no-data",
+                title: t.tokensEmptyTitle,
+                description: access.emptyNoSelf,
+              }
+        }
       />
 
       {revoking ? (

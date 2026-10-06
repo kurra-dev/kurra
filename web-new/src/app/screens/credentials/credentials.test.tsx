@@ -26,7 +26,7 @@ const SECRET2 = "n3w-Rotated-Value-98765";
 const admin: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["credentials:read", "credentials:write", "upstreams:read"],
+  permissions: ["credentials:read", "credentials:write", "registries:read"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
@@ -34,13 +34,13 @@ const admin: Me = {
 };
 const viewer: Me = {
   ...admin,
-  permissions: ["credentials:read", "upstreams:read"],
+  permissions: ["credentials:read", "registries:read"],
 };
 const blind: Me = {
   ...admin,
   permissions: ["credentials:read", "credentials:write"],
 };
-const nobody: Me = { ...admin, permissions: ["upstreams:read"] };
+const nobody: Me = { ...admin, permissions: ["registries:read"] };
 
 const CREDS = [
   {
@@ -285,14 +285,14 @@ describe("Credentials: list", () => {
     ).toHaveLength(1);
   });
 
-  it("does not ask for the mirrors without upstreams:read, says so in the cell and hides the Use filter", async () => {
+  it("does not ask for the mirrors without registries:read, says so in the cell and hides the Use filter", async () => {
     const fn = stubRegistriesApi(world());
     renderPage(blind);
     const t = await table();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
     expect(
-      within(t).getAllByText("Needs the upstreams:read permission.").length,
+      within(t).getAllByText("Needs the registries:read permission.").length,
     ).toBe(3);
     expect(
       screen.queryByRole("button", { name: /^Mirror use(:|$)/ }),

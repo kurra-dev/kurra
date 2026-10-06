@@ -76,14 +76,14 @@ const USERS = (): TenantUser[] => [
     session_count: 2,
     token_count: 1,
   }),
-  user("u2", "bob@acme.test", "member", {
+  user("u2", "bob@acme.test", "publisher", {
     status: "active",
     last_active_at: RECENT,
     auth_providers: ["sso"],
     session_count: 1,
     token_count: 3,
   }),
-  user("u3", "cy@acme.test", "read_only"),
+  user("u3", "cy@acme.test", "reader"),
 ];
 
 interface World {
@@ -108,7 +108,7 @@ const world = (over: Partial<World> = {}): World => ({
       id: "i1",
       tenant_id: "t1",
       github_login: "octocat",
-      role: "member",
+      role: "publisher",
       invited_by: "u1",
       invited_by_email: "ada@acme.test",
       expires_at: new Date(Date.now() + 10 * 86_400_000).toISOString(),
@@ -119,7 +119,7 @@ const world = (over: Partial<World> = {}): World => ({
       id: "i2",
       tenant_id: "t1",
       github_login: "stale-login",
-      role: "read_only",
+      role: "reader",
       expires_at: "2026-01-01T00:00:00Z",
       expired: true,
       created_at: AT,
@@ -129,7 +129,7 @@ const world = (over: Partial<World> = {}): World => ({
     {
       id: "k1",
       name: "ci-deploy",
-      role: "member",
+      role: "publisher",
       created_at: AT,
       created_by: "u2",
       last_used_at: RECENT,
@@ -164,7 +164,7 @@ function stub(w: World) {
       if (method === "POST") {
         if (w.userPostError) return w.userPostError();
         const b = body();
-        const created = user("u-new", b.email, b.role ?? "read_only");
+        const created = user("u-new", b.email, b.role ?? "reader");
         w.users = [...w.users, created];
         return json(created, 201);
       }
@@ -326,12 +326,12 @@ describe("Members (newer server): list", () => {
   it("sends the search, filters, sort and page size to the server and shows what it returns", async () => {
     const w = world({
       // The server returns bob although he does not match what a client would test: no client filtering happens.
-      users: [user("u2", "bob@acme.test", "member", { status: "active" })],
+      users: [user("u2", "bob@acme.test", "publisher", { status: "active" })],
     });
     const fn = stub(w);
     renderPage({
       q: "zzz",
-      role: "member,auditor",
+      role: "publisher,auditor",
       activity: "recent,never",
       sort: "active",
       dir: "desc",
@@ -341,7 +341,7 @@ describe("Members (newer server): list", () => {
     const p = url!.searchParams;
     expect(p.get("limit")).toBe("100");
     expect(p.get("q")).toBe("zzz");
-    expect(p.getAll("role")).toEqual(["member", "auditor"]);
+    expect(p.getAll("role")).toEqual(["publisher", "auditor"]);
     expect(p.getAll("activity")).toEqual(["active_30d", "never"]);
     expect(p.get("sort")).toBe("last_active_at");
     expect(p.get("dir")).toBe("desc");
@@ -363,7 +363,7 @@ describe("Members (newer server): list", () => {
 
   it("shows Showing N of M and loads the next page with its cursor", async () => {
     const many = Array.from({ length: 5 }, (_, i) =>
-      user(`m${i}`, `p${i}@acme.test`, "member"),
+      user(`m${i}`, `p${i}@acme.test`, "publisher"),
     );
     const fn = stub(world({ users: many, total: 5, pageSize: 2 }));
     const { user: u } = renderPage();
@@ -458,7 +458,7 @@ describe("Members (newer server): drawer", () => {
     renderPage({ member: "u2" });
     const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
     expect(
-      await within(drawer).findByText("ci-deploy (Member)"),
+      await within(drawer).findByText("ci-deploy (Publisher)"),
     ).toBeInTheDocument();
     expect(within(drawer).getByText("3 active tokens")).toBeInTheDocument();
     const tokenCalls = urlsOf(fn, "GET", "/api/v1/tenants/t1/tokens");
@@ -485,7 +485,7 @@ describe("Members (newer server): add", () => {
     await u.click(within(dialog).getByRole("button", { name: "Add member" }));
     await waitFor(() =>
       expect(bodiesOf(fn, "POST", "/api/v1/tenants/t1/users")).toEqual([
-        { email: "new@acme.test", role: "read_only" },
+        { email: "new@acme.test", role: "reader" },
       ]),
     );
     expect(
@@ -596,7 +596,7 @@ describe("Members (newer server): change role and remove", () => {
       name: "Change role for bob@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "Read only" }));
+    await u.click(await screen.findByRole("option", { name: "Reader" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
       (
@@ -624,7 +624,7 @@ describe("Members (newer server): change role and remove", () => {
       name: "Change role for bob@acme.test",
     });
     await u.click(within(dialog).getByRole("combobox", { name: /^Role/ }));
-    await u.click(await screen.findByRole("option", { name: "Read only" }));
+    await u.click(await screen.findByRole("option", { name: "Reader" }));
     await u.click(within(dialog).getByRole("button", { name: "Change role" }));
     expect(
       (

@@ -125,9 +125,10 @@ own text) and Download is the retry. While the entitlement loads the button is b
 
 ## Access
 
-The server needs `audit:read` and the organization owner role. The page checks `audit:read` up front (no request without it)
-and treats a 403 as the same unavailable state with the reason. Like web/, the nav item is not hidden (the owner role is
-not in `/me`).
+The server needs `org_audit:read` (the feed and the export), an organization permission that only an organization role grants
+(owner or auditor); `/me` lists it among the person's permissions. A tenant's own audit trail is `audit:read`, which this page
+doesn't use. The page checks `org_audit:read` up front (no request without it) and treats a 403 as the same unavailable state
+with the reason. Like web/, the nav item is not hidden.
 
 ## States
 

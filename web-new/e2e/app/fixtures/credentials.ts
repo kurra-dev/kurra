@@ -22,13 +22,13 @@ export const adminMe = {
 export const readOnlyMe = {
   ...me,
   role: "auditor",
-  permissions: [...adminPermissions, "upstreams:read", "credentials:read"],
+  permissions: [...adminPermissions, "registries:read", "credentials:read"],
 };
 
 /** No credentials:read at all. */
 export const noAccessMe = {
   ...me,
-  role: "member",
+  role: "publisher",
   permissions: adminPermissions.filter((p) => !p.startsWith("credentials:")),
 };
 

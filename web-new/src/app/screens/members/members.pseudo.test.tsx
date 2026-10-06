@@ -82,7 +82,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
       display_name: "Ada Lovelace",
       login: "ada-gh",
     }),
-    member("u2", "bob@acme.test", "member"),
+    member("u2", "bob@acme.test", "publisher"),
     member("u3", "cy@acme.test", "Deploy bot", {
       status: "pending",
       last_active_at: undefined,
@@ -106,8 +106,8 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
         return json({
           data: [
             role("r-admin", "admin", true),
-            role("r-member", "member", true),
-            role("r-ro", "read_only", true),
+            role("r-publisher", "publisher", true),
+            role("r-reader", "reader", true),
             role("r-bot", "Deploy bot", false),
           ],
         });
@@ -148,7 +148,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
                   id: "i1",
                   tenant_id: "t1",
                   github_login: "octocat",
-                  role: "member",
+                  role: "publisher",
                   invited_by: "u1",
                   invited_by_email: "ada@acme.test",
                   expires_at: new Date(
@@ -161,7 +161,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
                   id: "i2",
                   tenant_id: "t1",
                   github_login: "old-login",
-                  role: "read_only",
+                  role: "reader",
                   expires_at: "2026-01-01T00:00:00Z",
                   expired: true,
                   created_at: AT,
@@ -174,7 +174,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
             {
               id: "k1",
               name: "ci-deploy",
-              role: "member",
+              role: "publisher",
               created_at: AT,
               created_by: "u2",
             },

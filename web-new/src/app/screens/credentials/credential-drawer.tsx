@@ -39,7 +39,7 @@ export interface CredentialDrawerProps {
   usedBy: readonly MirrorUse[] | undefined;
   usageReason: UsageReason;
   mirrorsPath: string;
-  /** This person can open a mirror (upstreams:read): names are links, else plain text. */
+  /** This person can open a mirror (registries:read): names are links, else plain text. */
   canOpenMirrors: boolean;
   /** The active mirrors a check can run against (the ones using it, else every active mirror this person can list). */
   verifyCandidates: readonly VerifyCandidate[];

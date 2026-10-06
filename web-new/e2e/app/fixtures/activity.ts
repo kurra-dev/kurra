@@ -108,7 +108,7 @@ export async function mockActivity(
     me: options.me ?? {
       ...me,
       role: "owner",
-      permissions: [...adminPermissions, "audit:read"],
+      permissions: [...adminPermissions, "org_audit:read"],
     },
     entitlements: options.entitlements,
   });

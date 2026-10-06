@@ -43,7 +43,13 @@ const target = `http://localhost:10000/callback?code=${CODE}&state=state-123`;
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["artifacts:read", "tokens:read", "users:read", "terraform:pull"],
+  permissions: [
+    "artifacts:read",
+    "tokens:read",
+    "tokens:self",
+    "users:read",
+    "terraform:pull",
+  ],
   tenant: {
     id: "t1",
     name: "platform-team",
@@ -647,6 +653,42 @@ describe("what the token is given", () => {
         "You can only give the command line permissions you hold yourself.",
       );
       expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+    });
+  });
+
+  describe("without the tokens:self permission", () => {
+    const noSelf =
+      "Your role doesn’t include the tokens:self permission, which every Terraform CLI login needs, so authorizing will fail. A tenant admin can give you a role that includes it.";
+    const without: Me = {
+      ...me,
+      role: "auditor",
+      permissions: me.permissions.filter((p) => p !== "tokens:self"),
+    };
+
+    it("says so before approving, and leaves Authorize available", () => {
+      stubApi();
+      renderPage({}, without);
+      expect(screen.getByText(noSelf)).toBeInTheDocument();
+      expect(
+        screen.queryByText(/doesn't have the permission this login needs/),
+      ).toBeNull();
+      expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+    });
+
+    it("explains the server's refusal in the same words, not the raw message", async () => {
+      stubApi({
+        authorize: () =>
+          json(
+            { error: { code: "forbidden", message: "insufficient permission" } },
+            403,
+          ),
+      });
+      const { user } = renderPage({}, without);
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      const alert = await findFailure();
+      expect(alert).toHaveTextContent("Can't authorize Terraform CLI");
+      expect(alert).toHaveTextContent(noSelf);
+      expect(alert).not.toHaveTextContent("insufficient permission");
     });
   });
 });

@@ -19,8 +19,8 @@ const admin: Me = {
     "roles:write",
     "users:read",
     "artifacts:read",
-    "upstreams:read",
-    "upstreams:write",
+    "registries:read",
+    "registries:admin",
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
@@ -30,11 +30,42 @@ const admin: Me = {
 const viewer: Me = { ...admin, permissions: ["roles:read"] };
 
 const CATALOG: PermissionInfo[] = [
-  { key: "artifacts:read", description: "Browse cached artifacts" },
-  { key: "upstreams:read", description: "See upstream registries" },
-  { key: "upstreams:write", description: "Change upstream registries" },
-  { key: "tokens:write", description: "Create tokens for others" },
-  { key: "org_settings:write", description: "Organization settings" },
+  {
+    key: "artifacts:read",
+    description: "Browse cached artifacts",
+    verb_class: "read",
+    scope: "tenant",
+  },
+  {
+    key: "registries:read",
+    description: "See registries",
+    verb_class: "read",
+    scope: "tenant",
+  },
+  {
+    key: "registries:admin",
+    description: "Create, change and remove registries",
+    verb_class: "admin",
+    scope: "tenant",
+  },
+  {
+    key: "tokens:read",
+    description: "See the tenant's tokens",
+    verb_class: "read",
+    scope: "tenant",
+  },
+  {
+    key: "tokens:write",
+    description: "Create tokens for others",
+    verb_class: "write",
+    scope: "tenant",
+  },
+  {
+    key: "org_settings:write",
+    description: "Organization settings",
+    verb_class: "write",
+    scope: "org",
+  },
 ];
 
 const at = "2026-03-01T10:00:00Z";
@@ -54,16 +85,16 @@ const ROLES: RoleRecord[] = [
     is_system: true,
     permissions: [
       "artifacts:read",
-      "upstreams:read",
-      "upstreams:write",
+      "registries:read",
+      "registries:admin",
       "tokens:write",
     ],
   }),
   mk({
-    id: "r-member",
-    name: "member",
+    id: "r-publisher",
+    name: "publisher",
     is_system: true,
-    permissions: ["artifacts:read", "upstreams:read"],
+    permissions: ["artifacts:read", "registries:read"],
   }),
   mk({
     id: "r-bot",
@@ -363,11 +394,11 @@ describe("Roles: list and detail", () => {
     stubApi();
     const { user } = renderRoles();
     expect(await option(/Admin/)).toHaveTextContent("System");
-    expect(await option(/Member/)).toBeInTheDocument();
+    expect(await option(/Publisher/)).toBeInTheDocument();
     const search = screen.getByRole("searchbox", {
       name: "Search roles and permissions",
     });
-    await user.type(search, "Member{Enter}");
+    await user.type(search, "Publisher{Enter}");
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
   });
 });
@@ -464,7 +495,7 @@ describe("Roles: create, duplicate, edit", () => {
         name: "Select all shown permissions in Registries and upstream credentials",
       }),
     );
-    expect(within(dialog).getByText(/2 of 4 selected/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/2 of 5 selected/)).toBeInTheDocument();
     await user.click(
       within(dialog).getByRole("button", { name: "Create role" }),
     );
@@ -474,7 +505,7 @@ describe("Roles: create, duplicate, edit", () => {
     );
     expect(calls(fn, "POST", "/api/v1/tenants/t1/roles")[0]).toEqual({
       name: "Release",
-      permissions: ["upstreams:read", "upstreams:write"],
+      permissions: ["registries:admin", "registries:read"],
     });
     expect(
       await screen.findByText("Role Release created", {}, { timeout: 4000 }),
@@ -509,7 +540,7 @@ describe("Roles: create, duplicate, edit", () => {
     await user.click(screen.getByRole("button", { name: "Create role" }));
     const dialog = await formPage(/Create custom role/);
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /upstreams:write/ }),
+      within(dialog).getByRole("checkbox", { name: /tokens:write/ }),
     );
     expect(
       within(dialog).getByText(
@@ -547,21 +578,21 @@ describe("Roles: create, duplicate, edit", () => {
 
   it("duplicate starts from a system role and says what differs from it", async () => {
     const fn = stubApi();
-    const { user } = renderRoles(admin, { role: "r-member" });
+    const { user } = renderRoles(admin, { role: "r-publisher" });
     await user.click(
       await screen.findByRole("button", { name: "Duplicate role" }),
     );
     const dialog = await formPage(/Create custom role/);
     expect(
-      within(dialog).getByText(/No differences from Member\./),
+      within(dialog).getByText(/No differences from Publisher\./),
     ).toBeInTheDocument();
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /upstreams:read/ }),
+      within(dialog).getByRole("checkbox", { name: /registries:read/ }),
     );
     expect(
-      within(dialog).getByText(/1 removed compared with Member\./),
+      within(dialog).getByText(/1 removed compared with Publisher\./),
     ).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/^Name/), "Member plus");
+    await user.type(within(dialog).getByLabelText(/^Name/), "Publisher plus");
     await user.click(
       within(dialog).getByRole("button", { name: "Create role" }),
     );
@@ -569,7 +600,7 @@ describe("Roles: create, duplicate, edit", () => {
       expect(calls(fn, "POST", "/api/v1/tenants/t1/roles")).toHaveLength(1),
     );
     expect(calls(fn, "POST", "/api/v1/tenants/t1/roles")[0]).toEqual({
-      name: "Member plus",
+      name: "Publisher plus",
       permissions: ["artifacts:read"],
     });
   });
@@ -583,7 +614,7 @@ describe("Roles: create, duplicate, edit", () => {
       within(dialog).getByRole("button", { name: "Save role" }),
     ).toHaveAttribute("aria-disabled", "true");
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /upstreams:read/ }),
+      within(dialog).getByRole("checkbox", { name: /registries:read/ }),
     );
     expect(
       within(dialog).getByText(/1 added compared with the saved role\./),
@@ -597,7 +628,7 @@ describe("Roles: create, duplicate, edit", () => {
     expect(calls(fn, "PUT", "/api/v1/tenants/t1/roles/r-bot")[0]).toEqual({
       name: "Deploy bot",
       description: "CI pushes",
-      permissions: ["artifacts:read", "upstreams:read"],
+      permissions: ["artifacts:read", "registries:read"],
     });
     expect(
       await screen.findByText("Role Deploy bot saved", {}, { timeout: 4000 }),
@@ -860,7 +891,7 @@ describe("Roles: permission picker layout", () => {
     expect(group.tagName).toBe("FIELDSET");
     expect(group.querySelector("legend")).toHaveTextContent("0 of 2");
     const first = within(group).getByRole("checkbox", {
-      name: /upstreams:read/,
+      name: /registries:read/,
     });
     expect(first).toBeInTheDocument();
     expect(group.querySelector("code")).toHaveClass("font-semibold");
@@ -871,7 +902,7 @@ describe("Roles: permission picker layout", () => {
     expect(titles).toEqual([
       "Identity and access",
       "Registries and upstream credentials",
-      "Packages and publishing",
+      "Packages and storage",
     ]);
   });
 

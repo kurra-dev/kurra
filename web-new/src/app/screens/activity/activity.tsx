@@ -100,7 +100,8 @@ export function Activity({
     };
   }, [t.documentTitle]);
 
-  const canRead = me.permissions.includes("audit:read");
+  // The org-wide feed; a tenant's own audit trail is audit:read.
+  const canRead = me.permissions.includes("org_audit:read");
   const applied = appliedFilterCount(search);
   const [zone, setZone] = useTimeZonePreference();
   const queryClient = useQueryClient();

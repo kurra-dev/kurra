@@ -14,8 +14,14 @@ import type { AccountSearch } from "./account-state";
 
 const me: Me = {
   user_id: "u1",
-  role: "viewer",
-  permissions: ["artifacts:read", "npm:pull", "npm:publish", "tokens:write"],
+  role: "publisher",
+  permissions: [
+    "artifacts:read",
+    "npm:pull",
+    "npm:publish",
+    "tokens:self",
+    "tokens:write",
+  ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
@@ -25,7 +31,7 @@ const me: Me = {
 
 // Fixture data, and text owned by components that have their own catalogs or are not yet migrated.
 const allow = [
-  /^(Ada Lovelace|ada|u1|viewer|Acme|platform-team|token-1|new-token)$/,
+  /^(Ada Lovelace|ada|u1|publisher|Acme|platform-team|token-1|new-token)$/,
   // Placeholders are browser and system names, which stay as they are; the joining word is translated.
   /^(Chrome|Firefox) \S+ (macOS|Windows)$/,
   /^203\.0\.113\.7$/,
@@ -49,15 +55,19 @@ const allow = [
   /^(npm main|PyPI main|npm|PyPI)$/,
 ];
 
-const CATALOG = [
-  ["artifacts:read", false],
-  ["npm:pull", true],
-  ["npm:publish", true],
-  ["tokens:write", false],
-].map(([key, scoped]) => ({
+const CATALOG = (
+  [
+    ["artifacts:read", "read", "tenant"],
+    ["npm:pull", "pull", "registry"],
+    ["npm:publish", "publish", "registry"],
+    ["tokens:write", "write", "tenant"],
+  ] as const
+).map(([key, verb_class, scope]) => ({
   key,
-  description: `About ${key as string}.`,
-  registry_scoped: scoped,
+  description: `About ${key}.`,
+  verb_class,
+  scope,
+  registry_scoped: scope === "registry",
 }));
 
 const scope = {

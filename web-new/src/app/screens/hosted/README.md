@@ -2,7 +2,7 @@
 
 Route: `routes/_authenticated.registry.hosted.tsx` (search params `tab`, `q`, `eco`, `state`, `sort`, `dir`, `registry`, `edit`, `new`). Nav item
 `registry.hosted` (`implemented: true`), section Registry, entitlement `hosted_registry` (shown locked with "Hosted registry is not included in this plan." on a plan
-without it; the page still opens, because reading and cleaning up stay available), no nav permission (the list needs `upstreams:read`, which the page checks).
+without it; the page still opens, because reading and cleaning up stay available), no nav permission (the list needs `registries:read`, which the page checks).
 
 ## Functional requirements (the model, from the Go code)
 
@@ -19,9 +19,10 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
   Native client publish: npm, PyPI (`/legacy/`), Maven (PUT), NuGet (`/v3/push`), Cargo, RubyGems, Docker/OCI push, OCI Helm push, classic Helm (`POST
   /helm/<slug>/api/charts`). Admin API upload (`POST /api/v1/tenants/{t}/registries/{id}/<kind>`, multipart): `go-modules`, `composer-packages`,
   `terraform-modules`, `terraform-providers`, `apt-packages`, `rpm-packages`, `apk-packages`, `helm-charts`. Auth is a kurra token (Bearer, or Basic with the token as the password;
-  Cargo and RubyGems send it raw) holding the ecosystem's publish permission (`npm:publish`, `pypi:publish`, `maven:publish`, `nuget:publish`, `cargo:publish`,
-  `rubygems:publish`, `oci:push`, `helm:push`, and for the admin uploads `go_modules:write`, `composer_packages:write`, `terraform_modules:write`, `apt_packages:write`,
-  `rpm_packages:write`).
+  Cargo and RubyGems send it raw) holding the ecosystem's publish permission, `<ecosystem>:publish` in every ecosystem (`npm:publish`, `pypi:publish`,
+  `maven:publish`, `nuget:publish`, `cargo:publish`, `rubygems:publish`, `oci:publish`, `helm:publish`, and for the admin uploads `go:publish`, `composer:publish`,
+  `terraform:publish`, `apt:publish`, `rpm:publish`, `apk:publish`). Removing content from a hosted registry is `<ecosystem>:delete` (admin only); restoring and
+  the registry's own lifecycle are `registries:admin`.
 - **Create** (`POST`, `registries:admin`, **and a plan that includes hosted registries**, entitlement `hosted_registry`): `ecosystem`, `kind: "hosted"`, `slug`,
   optional `display_name`, `retention_days` (1 to 3650, default 30), `settings`. A hosted registry takes **no** `upstream_url` or `upstream_credential_id`
   (`422`). `strict_mode` is not accepted at creation: it starts **on**. Without the plan the server answers `403 quota_exceeded` ("creating a hosted registry
@@ -48,7 +49,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
   removes a name so mirrors can serve it again: allowed outright when every version was purged from every hosted registry, else `409 conflict` with a `confirm` detail until
   `confirm=true`; `404` when the name is not in the record; `422` for a bad ecosystem or name. The audit event records `all_versions_purged` and `confirmed`. A reservation
   that covers the name keeps denying it.
-- **Gates**: read `upstreams:read`; create, edit, remove, restore, reservations and previously published names `registries:admin`; purge `registries:hard_delete`; entitlement
+- **Gates**: read `registries:read`; create, edit, remove, restore, reservations and previously published names `registries:admin`; purge `registries:hard_delete`; entitlement
   `hosted_registry` for create, strict mode and adding a reservation (a lapsed plan keeps everything else).
 - **Storage**: the bucket is the tenant's own (`GET /tenants/{t}/bucket`, `bucket:read`, `404` = none configured). Per-registry usage (object or byte counts) is not in
   the API.
@@ -91,7 +92,7 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   reason, so the audit event is the note). The first attempt does not send `confirm`; a `409` turns the same dialog into "Versions may still be hosted" with the button "Release anyway",
   and the same typed name then sends `confirm=true`.
 - **States**: loading skeleton; list failing: the table's error with Try again; one state failing: the rows that loaded stay, with a warning above; empty tenant: **first-use state that explains
-  what a hosted registry is** (kurra is the origin, not a cache; pipelines push, teams install) with Create, or the plan wording when the plan lacks it; no `upstreams:read` or `403`:
+  what a hosted registry is** (kurra is the origin, not a cache; pipelines push, teams install) with Create, or the plan wording when the plan lacks it; no `registries:read` or `403`:
   no-permission with the reason and no request; names tab without `registries:admin`: its own no-permission state (the tab trigger is unavailable with the reason); read-only: everything visible.
 - **Announcements**: the table's count line, the result count after a filter change announced once (politely, per tab), one toast per action.
 
