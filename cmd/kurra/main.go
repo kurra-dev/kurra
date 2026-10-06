@@ -297,10 +297,7 @@ func main() {
 	// built this early specifically to give the license check below a
 	// durable record of every license decision kurra makes, not just a
 	// startup log line an operator may never look at. See
-	// the licensing design's "Defensive mechanisms" section. Originally
-	// constructed much later in this function (see
-	// the session auth design D10 for why it exists at all); moving
-	// it up cost nothing.
+	// the licensing design's "Defensive mechanisms" section.
 	//
 	// Constructed with a nil audit.Store here: there is no database
 	// connection yet at this point in main, so newEntitlementChecker's
@@ -528,9 +525,9 @@ func main() {
 	orgStore := orgpg.New(database)
 	// rbacStore is constructed before tenancyStore/tokenStore below: both
 	// need it to resolve a `role` request field to a role_id (a system
-	// role, or since Phase 4 one of the tenant's own custom roles — see
+	// role, or one of the tenant's own custom roles — see
 	// rbac.Store.ResolveRoleForTenant's doc), on top of backing
-	// permissionResolver's cache — see the RBAC model review.
+	// permissionResolver's cache.
 	//
 	// rbacStore/tokenStore are wrapped in an OpenTelemetry
 	// span (rbac.NewInstrumentedStore/auth.NewInstrumentedTokenStore)
@@ -621,8 +618,7 @@ func main() {
 	// Postgres by default; HA/shared-state across replicas (Valkey-
 	// backed, all three sharing one connection) is an enterprise
 	// capability — see newRateLimitBackends's _oss.go/_enterprise.go
-	// twins, the session auth design D2, and the architecture doc's
-	// "Extending kurra" section.
+	// twins and the architecture doc's "Extending kurra" section.
 	rl := newRateLimitBackends(cfg, database)
 	defer rl.Close()
 	// Wrapped here rather than inside newRateLimitBackends's own
@@ -1410,8 +1406,7 @@ func main() {
 		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(cachedBlocklistChecker)
 	}
 
-	// Phase 4's tenant-custom-role admin API — see
-	// the RBAC model review. No store of its own (CRUDs
+	// The tenant-custom-role admin API. No store of its own (CRUDs
 	// directly against rbacStore, constructed above); nil in the OSS
 	// build, same posture as the checkers above.
 	extendCustomRolesRoutes := newCustomRolesExtension(rbacStore, entitlementChecker)
@@ -1551,7 +1546,7 @@ func main() {
 	}
 
 	// The web console ships dark by default — see config.Config.WebUIEnabled's
-	// doc and the frontend plan §9. web.Dist is
+	// doc. web.Dist is
 	// rooted at "dist" (the directory the //go:embed directive names);
 	// api.Deps.WebUI wants it rooted at dist's own contents instead, so
 	// this fs.Sub's the one level down.
@@ -1607,7 +1602,7 @@ func main() {
 		TerraformAttestationRecorder: terraformAttestationStore,
 
 		// RBAC/PermissionResolver back the fine-grained permission
-		// engine — see the RBAC model review (Phase 2).
+		// engine — see internal/rbac.
 		RBAC:               rbacStore,
 		PermissionResolver: permissionResolver,
 

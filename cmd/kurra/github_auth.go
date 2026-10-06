@@ -30,8 +30,7 @@ import (
 // misconfigured (KURRA_GITHUB_DEFAULT_ROLE not a recognized role,
 // KURRA_GITHUB_DEFAULT_TENANT_ID not an existing tenant — see the
 // GetTenant check below), or sessions is nil — a login can no longer
-// complete without somewhere to create one, see
-// the session auth design D7.
+// complete without somewhere to create one.
 func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger, tp trace.TracerProvider) *githubauth.Handler {
 	defaultTenantID := cfg.GitHubDefaultTenantID
 	// resolveDefaultTenant's "exactly one tenant exists" heuristic is an

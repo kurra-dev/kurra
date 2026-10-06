@@ -15,8 +15,7 @@
 // identity an ID token would otherwise have carried.
 //
 // A login creates a server-side session and hands the browser its
-// cookie, then redirects into the app — see the session auth design
-// D7. Minting a long-lived auth.Token (the "no session, hand the caller
+// cookie, then redirects into the app. Minting a long-lived auth.Token (the "no session, hand the caller
 // their token exactly once" shape internal/api/terraform_oauth.go and
 // enterprise/sso.Handler still use, for non-browser flows that have no
 // browser to hand a cookie to) is a separate, in-app action once signed
@@ -24,7 +23,7 @@
 // /tenants/{tenantID}/tokens — not something a login itself does anymore.
 // The session's lifetime defaults to Config.SessionMaxLifetime/
 // SessionIdleTimeout but can be overridden per organization via its
-// ordinary settings (D9; see session.ResolveLifetimes).
+// ordinary settings (see session.ResolveLifetimes).
 //
 // Unlike enterprise/sso's per-organization, multi-provider Connection,
 // kurra has exactly one GitHub OAuth App per deployment (Config,
@@ -192,8 +191,8 @@ type Config struct {
 	BaseURL string
 
 	// SessionMaxLifetime/SessionIdleTimeout bound the session a
-	// successful login creates — see internal/session.Store.Create and
-	// the session auth design D8. Sourced from
+	// successful login creates — see internal/session.Store.Create.
+	// Sourced from
 	// config.Config.SessionMaxLifetime/SessionIdleTimeout, which already
 	// carry non-zero defaults, so this package applies none of its own.
 	SessionMaxLifetime time.Duration
@@ -220,8 +219,8 @@ type Handler struct {
 	Config  Config
 
 	// Org resolves an organization's settings for signIn's
-	// tenancy.EffectiveSettings lookup — see the session auth design
-	// D9 (an organization can override Config.SessionMaxLifetime/
+	// tenancy.EffectiveSettings lookup (an organization can override
+	// Config.SessionMaxLifetime/
 	// SessionIdleTimeout via its ordinary settings, same as any other
 	// settings key). Required, like Tenancy — cmd/kurra/github_auth.go
 	// always wires a real org.Store, organizations aren't an
@@ -229,14 +228,12 @@ type Handler struct {
 	Org org.Store
 
 	// Sessions creates the browser session a successful login signs
-	// into — see this package's doc comment and
-	// the session auth design D7. Required: cmd/kurra/github_auth.go
+	// into — see this package's doc comment. Required: cmd/kurra/github_auth.go
 	// only wires this Handler up at all once a session.Store exists,
 	// since a login can no longer complete without one.
 	Sessions session.Store
 
-	// Audit records login/logout/session-creation events — see
-	// the session auth design D10. Optional; nil (e.g. a test
+	// Audit records login/logout/session-creation events. Optional; nil (e.g. a test
 	// Handler) just means those events go unrecorded, not an error.
 	Audit *audit.Logger
 
@@ -889,14 +886,12 @@ func randomSlugSuffix() string {
 
 // postLoginRedirectPath is where a successful login sends the browser —
 // the reserved path prefix the web UI's static build is served under
-// (see the frontend plan §5).
+// (see internal/api/spa.go).
 const postLoginRedirectPath = "/dashboard/"
 
 // signIn creates a session for userID, sets its cookie, and redirects
-// the browser into the app — the terminal step of a login ceremony
-// under the session auth design D7, replacing what used to be
-// renderIssuedToken. Unlike that old terminal step, this one has no
-// JSON-vs-HTML content negotiation: CallbackHandler is only ever hit by
+// the browser into the app — the terminal step of a login ceremony. It
+// has no JSON-vs-HTML content negotiation: CallbackHandler is only ever hit by
 // a browser mid-OAuth-redirect, never a programmatic JSON caller.
 // redirectPath, when non-empty (CallbackHandler's validated next
 // cookie), sends the browser back there instead of
@@ -930,10 +925,9 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 	defer span.End()
 
 	// An organization can override the configured session lifetimes via
-	// its ordinary settings (the session auth design D9). A lookup
-	// failure here isn't fatal to the login — it just means this session
-	// falls back to Config's fixed defaults, the same behavior every
-	// session had before D9 existed.
+	// its ordinary settings. A lookup failure here isn't fatal to the
+	// login — it just means this session falls back to Config's fixed
+	// defaults.
 	maxLifetime, idleTimeout := h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout
 	if settings, err := tenancy.EffectiveSettings(ctx, h.Tenancy, h.Org, tenantID); err == nil {
 		maxLifetime, idleTimeout = session.ResolveLifetimes(settings, h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
@@ -952,8 +946,7 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 
 	c.SetSameSite(http.SameSiteLaxMode)
 	// Secure always, no http:// carve-out — unlike oauthStateCookie
-	// above, this cookie carries real session authority. See
-	// the session auth design D3.
+	// above, this cookie carries real session authority.
 	maxAge := int(time.Until(sess.ExpiresAt).Seconds())
 	c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
 

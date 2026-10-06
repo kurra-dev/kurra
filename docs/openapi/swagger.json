@@ -3252,7 +3252,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`.\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=quarantine is a cheap count.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=quarantine is a cheap count.",
                 "produces": [
                     "application/json"
                 ],
@@ -13636,7 +13636,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
                 "produces": [
                     "application/json"
                 ],
@@ -13737,7 +13737,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`. Returns\nevery (ecosystem, name, version) this tenant has evaluated advisories for,\nincluding entries that were allowed rather than blocked or quarantined.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns\nevery (ecosystem, name, version) this tenant has evaluated advisories for,\nincluding entries that were allowed rather than blocked or quarantined.",
                 "produces": [
                     "application/json"
                 ],

@@ -644,14 +644,9 @@ func TestPlatformIntegration(t *testing.T) {
 }
 
 // TestRBACSystemRoles_AssignableThroughStore is the regression test for
-// the exact bug class the RBAC model review's RBAC
-// redesign exists to close (see 3.1, superseded by 1.4): Go-level
-// validation accepting a role name the database then rejected at insert
-// time, because memberships.role/api_tokens.role's `membership_role`
-// enum didn't carry every role name the admin API's own switch statement
-// claimed to accept. security_manager hit this before; auditor is new
-// with this redesign and would have hit it too without the enum
-// expansion in this migration. Every one of the five seeded system
+// Go-level validation accepting a role name the database then rejects at
+// insert time (as happened when a `membership_role` enum lagged the role
+// names the admin API accepted). Every one of the five seeded system
 // roles must round-trip through both CreateToken and AddMembership.
 func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
@@ -730,7 +725,7 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	}
 }
 
-// TestRBACPermissionCatalog_SeededAndBundled checks Phase 1's migration
+// TestRBACPermissionCatalog_SeededAndBundled checks the RBAC migrations
 // actually seeded the permission catalog and every system role's
 // permission bundle — not just that the tables exist.
 func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
@@ -903,8 +898,8 @@ func TestRBACDeletePermissions_AdminOnly(t *testing.T) {
 	}
 }
 
-// TestRBACPermissions_GoConstantsMatchSeededCatalog is decision 15's
-// mechanical drift check: rbac.AllPermissions() (the typed Go constants
+// TestRBACPermissions_GoConstantsMatchSeededCatalog is the mechanical
+// drift check: rbac.AllPermissions() (the typed Go constants
 // in internal/rbac) must name exactly the same set of keys as the
 // migration's seeded permissions table — both directions, so neither a
 // constant with no matching DB row nor a DB row with no matching
@@ -1373,7 +1368,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 		t.Fatalf("a role from a failed CreateRole leaked into the table: err = %v, want ErrNotFound", err)
 	}
 
-	// System roles are immutable (decision 12) — UpdateRole/DeleteRole
+	// System roles are immutable — UpdateRole/DeleteRole
 	// both refuse, at any tier, for either handle.
 	systemAdmin, err := rbacStore.GetSystemRoleByName(ctx, "admin")
 	if err != nil {
@@ -1403,7 +1398,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 		t.Fatalf("PermissionsForRole after UpdateRole = %v, want exactly {npm:publish}", bundle)
 	}
 
-	// DeleteRole while still assigned (role_id FK, RESTRICT — decision 8)
+	// DeleteRole while still assigned (role_id FK, RESTRICT)
 	// must fail with ErrRoleInUse, not a raw 500-shaped error, and must
 	// not have deleted the row. A membership is enough to prove this —
 	// RevokeToken only sets revoked_at (the row, and its role_id FK

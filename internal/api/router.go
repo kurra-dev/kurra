@@ -623,9 +623,8 @@ type Deps struct {
 	GitHubAuth *githubauth.Handler
 
 	// Sessions backs the browser-cookie half of withAdminAuth (see
-	// the session auth design) — nil (the default) means the admin
-	// API accepts bearer tokens only, exactly as before this existed,
-	// and /oauth/logout isn't registered at all. Non-nil once
+	// internal/session) — nil (the default) means the admin API accepts
+	// bearer tokens only, and /oauth/logout isn't registered at all. Non-nil once
 	// cmd/kurra wires a session.Store up; independent of GitHubAuth,
 	// since any login flow (GitHub today, an enterprise SSO callback
 	// later) creates sessions through the same Store.
@@ -642,8 +641,8 @@ type Deps struct {
 	SessionIdleTimeout time.Duration
 
 	// Audit records admin-API security actions — currently just
-	// revokeUserSessionsHandler's "log this user out everywhere" (see
-	// the session auth design D10). Optional; nil just means those
+	// revokeUserSessionsHandler's "log this user out everywhere".
+	// Optional; nil just means those
 	// events go unrecorded, same posture as githubauth.Handler.Audit.
 	Audit *audit.Logger
 	// AuditStore is the durable read side — internal/api/audit_events.go's
@@ -751,8 +750,8 @@ type Deps struct {
 	Profile ProfileResolver
 
 	// PermissionResolver resolves a principal's role to its permission
-	// set at token-verification time — see PermissionResolver's doc and
-	// the RBAC model review. nil (no resolver wired —
+	// set at token-verification time — see PermissionResolver's doc. nil
+	// (no resolver wired —
 	// shouldn't happen outside a test that never exercises an
 	// RBAC-gated route) means every RequirePermission/
 	// RequireAdminPermission check on a route reached through this Deps
@@ -765,11 +764,10 @@ type Deps struct {
 	// createTokenHandler/putTenantUserRoleHandler (and, via the exported
 	// ValidateRoleName, enterprise/sso's createConnectionHandler) to
 	// validate a `role`/`default_role` request field the same way
-	// PermissionResolver resolves one for enforcement, without switching
-	// any of them to a role_id-based wire contract (see
-	// the RBAC model review's "Admin API compatibility
-	// note"). Mandatory since Phase 3's cutover — nil denies every role
-	// name rather than falling back to a hardcoded list; see
+	// PermissionResolver resolves one for enforcement, while the wire
+	// contract keeps taking a role name rather than a role_id. Mandatory —
+	// nil denies every role name rather than falling back to a hardcoded
+	// list; see
 	// ValidateRoleName's doc. cmd/kurra wires a real, Postgres-backed one;
 	// a test exercising any of the above must wire internal/rbac/rbactest's
 	// fixture.
@@ -951,7 +949,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Logout is independent of GitHubAuth — it ends whatever session
 	// exists regardless of which login flow created it (GitHub today, an
 	// enterprise SSO callback later), so it's only gated on Sessions
-	// being configured at all. See the session auth design D7/D8.
+	// being configured at all.
 	if deps.Sessions != nil {
 		engine.POST("/oauth/logout", logoutHandler(deps))
 	}
@@ -963,7 +961,8 @@ func NewRouter(deps Deps) http.Handler {
 		engine.POST("/oauth/devlogin/login", deps.DevLoginHandler)
 	}
 
-	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
+	// Admin API — RBAC-checked, bearer token or session cookie (not an
+	// ecosystem convention).
 	// withAdminAuth/AdminTenantRateLimit are shared at the group level
 	// since every admin route uses them; RequireAdminPermission still
 	// varies per route (GET vs. mutating verbs need a different
@@ -985,8 +984,8 @@ func NewRouter(deps Deps) http.Handler {
 	admin.GET("/storage", getDefaultStorageHandler(deps))
 	// The full permission catalog — see listPermissionsHandler's doc.
 	// Same "no RequireAdminPermission" posture as /me: available to any
-	// authenticated principal, any role, any license tier (decision 9 in
-	// the RBAC model review) — it's non-sensitive, and
+	// authenticated principal, any role, any license tier — it's
+	// non-sensitive, and
 	// the web console needs it even when FeatureCustomRoles isn't
 	// licensed, to render the "these are the permissions you could
 	// compose — upgrade to build your own roles" upsell panel.
@@ -1023,9 +1022,8 @@ func NewRouter(deps Deps) http.Handler {
 	// whether they separately hold audit:read.
 	admin.GET("/me/activity", listMyActivityHandler(deps))
 
-	// Each RequireAdminPermission below uses the permission string 1.4's
-	// audited catalog assigns this route (see
-	// the RBAC model review).
+	// Each RequireAdminPermission below names the catalog permission
+	// (internal/rbac/catalog.go) that gates this route.
 	tenants := admin.Group("/tenants/:tenant_id")
 	tenants.POST("/users", RequireAdminPermission(rbac.PermissionUsersWrite), createTenantUserHandler(deps))
 	tenants.GET("/users", RequireAdminPermission(rbac.PermissionUsersRead), listTenantUsersHandler(deps))

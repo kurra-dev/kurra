@@ -49,7 +49,7 @@ func resolveTenantLimits(settings map[string]any, defaultRPS float64, defaultBur
 // TenantRateLimit returns middleware enforcing a per-tenant RPS+burst and
 // max-concurrency limit, keyed by PrincipalFrom(c).TenantID — it must run
 // after whichever with*Auth middleware set the principal (see
-// auth_middleware.go), the same ordering constraint RequireRole has. Most
+// auth_middleware.go), the same ordering constraint RequirePermission has. Most
 // routes fit this shape; the two exceptions are terraform's archive routes,
 // which authenticate off their own {enc} path value from inside the handler
 // rather than a preceding with*Auth — see checkTenantRateLimit, which they

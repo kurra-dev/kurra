@@ -240,7 +240,7 @@ type DefaultStorageInfo struct {
 } //@name DefaultStorageInfo
 
 // getDefaultStorageHandler reports the deployment's own default blob
-// store — see DefaultStorageInfo's doc. No RequireAdminRole, same
+// store — see DefaultStorageInfo's doc. No RequireAdminPermission, same
 // posture as meHandler: deployment-wide, non-secret config every
 // authenticated principal can see, not a tenant resource gated by role.
 //

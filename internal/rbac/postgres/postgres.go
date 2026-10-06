@@ -313,7 +313,7 @@ func (s *Store) UpdateRole(ctx context.Context, id, name, description string, pe
 
 // DeleteRole deletes a custom role. role_permissions rows cascade
 // (ON DELETE CASCADE); a membership/token still holding this role_id
-// blocks the delete instead (ON DELETE RESTRICT, decision 8) — that
+// blocks the delete instead (ON DELETE RESTRICT) — that
 // foreign_key_violation is translated to rbac.ErrRoleInUse.
 func (s *Store) DeleteRole(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {

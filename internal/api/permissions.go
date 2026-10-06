@@ -284,14 +284,10 @@ func effectivePermissions(subset, ceiling map[string]struct{}) map[string]struct
 //
 // A principal with no resolved set at all (Permissions == nil — no
 // PermissionResolver wired into the with*Auth path that authenticated
-// it) is denied — fail closed. This used to defer to whatever
-// RequireRole/RequireAdminRole check ran alongside it during Phase 2's
-// "run old and new mechanisms side by side" rollout (see
-// the RBAC model review), but Phase 3's cutover deletes
-// those checks entirely — once this is the only enforcement mechanism
-// left, undecidable must not mean allowed. Every deployment and test
+// it) is denied — fail closed: this is the only enforcement mechanism,
+// so undecidable must not mean allowed. Every deployment and test
 // exercising an RBAC-gated route must wire a real (or fake/in-memory)
-// PermissionResolver now; see internal/rbac/rbactest for the shared test
+// PermissionResolver; see internal/rbac/rbactest for the shared test
 // fixture mirroring the seeded system-role catalog.
 //
 // Once a real resolver has populated Permissions (even to a
@@ -305,10 +301,10 @@ func HasPermission(principal auth.Principal, perm rbac.Permission) bool {
 	return ok
 }
 
-// RequirePermission is HasPermission as ecosystem-route middleware —
-// shares RequireRole's c.String-over-APIError posture (see its doc) for
-// the same reason: this must never leak the admin API's structured
-// envelope into an ecosystem protocol response. Admin routes use
+// RequirePermission is HasPermission as ecosystem-route middleware. It
+// answers with a plain c.String, not an APIError: this must never leak
+// the admin API's structured envelope into an ecosystem protocol
+// response. Admin routes use
 // RequireAdminPermission instead.
 func RequirePermission(perm rbac.Permission) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -333,12 +329,11 @@ func RequireAdminPermission(perm rbac.Permission) gin.HandlerFunc {
 	}
 }
 
-// listPermissionsHandler returns the full permission catalog — Phase 4
-// (the RBAC model review). GET /permissions is
-// registered with no RequireAdminPermission (see router.go's comment at
-// the call site) — the catalog itself is non-sensitive and, per decision
-// 9, available regardless of license so the web console can render it
-// even for an unlicensed tenant's upsell panel.
+// listPermissionsHandler returns the full permission catalog. GET
+// /permissions is registered with no RequireAdminPermission (see
+// router.go's comment at the call site) — the catalog itself is
+// non-sensitive and available regardless of license so the web console
+// can render it even for an unlicensed tenant's upsell panel.
 //
 // @Summary		List the permission catalog
 // @Description	Every fine-grained permission a role (a built-in system role, or, once your

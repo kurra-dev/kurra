@@ -24,23 +24,21 @@ import (
 
 // ValidateRoleName resolves a `role`/`default_role` request field
 // against rbacStore, returning the equivalent tenancy.Role and true when
-// it names either a system role or (Phase 4) one of tenantID's own
-// custom roles — see rbac.Store.ResolveRoleForTenant's doc.
+// it names either a system role or one of tenantID's own custom roles —
+// see rbac.Store.ResolveRoleForTenant's doc.
 // createTokenHandler/putTenantUserRoleHandler (below) and
-// enterprise/sso's createConnectionHandler all keep accepting a role
-// *name* exactly as before, not a role_id; it's the Store call
-// underneath, not this signature, that's tenant-aware (task list item 1
-// in the RBAC model review's Phase 4 section) — a
-// system-role-only lookup could never find a tenant's own custom role.
-// Exported (not admin.go-local) so enterprise/sso can share the same
-// resolution and error text rather than keeping its own hardcoded
-// four-role list out of sync with whatever this catalog actually allows
-// — see the RBAC model review's Phase 5 gap list.
+// enterprise/sso's createConnectionHandler all accept a role *name*, not
+// a role_id; it's the Store call underneath, not this signature, that's
+// tenant-aware — a system-role-only lookup could never find a tenant's
+// own custom role. Exported (not admin.go-local) so enterprise/sso can
+// share the same resolution and error text rather than keeping its own
+// hardcoded role list out of sync with whatever this catalog actually
+// allows.
 //
 // A nil rbacStore denies every role name rather than falling back to a
 // hardcoded list or panicking — fail closed, consistent with
-// HasPermission's own no-resolver posture. Since Phase 3's cutover, a
-// real one is mandatory infrastructure in production (cmd/kurra/main.go
+// HasPermission's own no-resolver posture. A real one is mandatory
+// infrastructure in production (cmd/kurra/main.go
 // always wires one), but any test exercising this must still wire a
 // real (fake/in-memory) rbac.Store — see internal/rbac/rbactest.
 //
@@ -760,8 +758,7 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 
 // revokeUserSessionsHandler force-revokes every live browser session
 // belonging to a tenant user — the "log this person out everywhere"
-// action the session auth design D8 calls for (role change,
-// offboarding, suspected compromise). Independent of revokeTokenHandler
+// action for a role change, offboarding or suspected compromise. Independent of revokeTokenHandler
 // above: sessions and API tokens are separate credential types (see
 // internal/session's package doc) — this never touches a user's tokens.
 // Only registered when deps.Sessions is configured — see Deps.Sessions's

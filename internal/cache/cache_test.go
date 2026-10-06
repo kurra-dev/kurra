@@ -1187,7 +1187,7 @@ func TestGatewayFetch_ReputationCheckErrors_FailsSecure(t *testing.T) {
 	}
 }
 
-// --- Gateway.Quota (D6/D7) --------------------------------------------
+// --- Gateway.Quota ----------------------------------------------------
 
 func dockerHubHeaders(remaining int, window time.Duration) http.Header {
 	h := make(http.Header)

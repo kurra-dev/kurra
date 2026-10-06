@@ -141,7 +141,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	if [ -z "$$devToken" ]; then \
 		echo "==> devseed didn't write .dev-admin-token — check: docker compose -f deploy/docker-compose.dev.yml logs devseed" >&2; \
 		echo "    (a preserved volume from before this token file existed has no way to recover the old token;"; \
-		echo "    mint a fresh one against the existing tenant via the admin API instead — see contributing/api.md)"; \
+		echo "    mint a fresh one against the existing tenant via the admin API instead — see docs/openapi)"; \
 		exit 1; \
 	fi; \
 	echo ""; \
