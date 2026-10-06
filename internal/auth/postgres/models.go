@@ -51,6 +51,8 @@ type servicePrincipal struct {
 	UpdatedAt   time.Time  `bun:"updated_at,notnull,default:now()"`
 	DisabledAt  *time.Time `bun:"disabled_at"`
 	DeletedAt   *time.Time `bun:"deleted_at"`
+	// TokenCount is read through liveTokenCountColumn, never written.
+	TokenCount int `bun:"token_count,scanonly"`
 }
 
 type apiTokenPermission struct {

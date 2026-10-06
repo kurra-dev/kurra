@@ -27,17 +27,64 @@ import (
 // when relevant beyond that — for example, an organization-wide event
 // has no single associated tenant.
 type auditEventRow struct {
-	Actor          string    `json:"actor"`
-	Action         string    `json:"action"`
-	Artifact       string    `json:"artifact,omitempty"`
-	Detail         string    `json:"detail,omitempty"`
-	TenantID       string    `json:"tenant_id,omitempty"`
-	OrganizationID string    `json:"organization_id,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
+	Actor          string `json:"actor"`
+	Action         string `json:"action"`
+	Artifact       string `json:"artifact,omitempty"`
+	Detail         string `json:"detail,omitempty"`
+	TenantID       string `json:"tenant_id,omitempty"`
+	OrganizationID string `json:"organization_id,omitempty"`
+	// Metadata is the event's structured context (for example ci_actor and
+	// service_principal_id on a workload identity exchange), without the
+	// request origin (ip, user_agent). Keys vary by action; absent when the
+	// event has none.
+	Metadata  map[string]any `json:"metadata,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
 } //@name AuditEvent
+
+// feedRedactedMetadataKeys are the metadata keys the audit feeds never
+// return: the request origin, available only through the audit export.
+var feedRedactedMetadataKeys = map[string]bool{"ip": true, "user_agent": true}
+
+// toAuditEventRow renders e for the audit feeds.
+func toAuditEventRow(e audit.Event) auditEventRow {
+	return auditEventRow{
+		Actor:          e.Actor,
+		Action:         e.Action,
+		Artifact:       e.Artifact,
+		Detail:         e.Detail,
+		TenantID:       e.TenantID,
+		OrganizationID: e.OrganizationID,
+		Metadata:       feedMetadata(e.Metadata),
+		CreatedAt:      e.CreatedAt,
+	}
+}
+
+// feedMetadata copies m without the redacted keys, nil when nothing is left.
+func feedMetadata(m map[string]any) map[string]any {
+	var out map[string]any
+	for k, v := range m {
+		if feedRedactedMetadataKeys[k] {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]any, len(m))
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func toAuditEventRows(events []audit.Event) []auditEventRow {
+	rows := make([]auditEventRow, len(events))
+	for i, e := range events {
+		rows[i] = toAuditEventRow(e)
+	}
+	return rows
+}
 
 // @Summary		List this tenant's durable audit trail
 // @Description	Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+// @Description	Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
 // @Tags			audit
 // @Produce		json
 // @Security		BearerAuth
@@ -78,21 +125,8 @@ func listAuditEventsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		rows := make([]auditEventRow, len(page.Rows))
-		for i, e := range page.Rows {
-			rows[i] = auditEventRow{
-				Actor:          e.Actor,
-				Action:         e.Action,
-				Artifact:       e.Artifact,
-				Detail:         e.Detail,
-				TenantID:       e.TenantID,
-				OrganizationID: e.OrganizationID,
-				CreatedAt:      e.CreatedAt,
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
+			"data": toAuditEventRows(page.Rows),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -191,6 +225,7 @@ func ParseTenantIDQuery(c *gin.Context) ([]string, bool) {
 // @Description	with no single tenant (organization rename/delete, org settings updates), never a
 // @Description	tenant-scoped event just because that tenant belongs to this organization; see
 // @Description	GET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).
+// @Description	Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
 // @Tags			audit
 // @Produce		json
 // @Security		BearerAuth
@@ -231,21 +266,8 @@ func listOrgAuditEventsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		rows := make([]auditEventRow, len(page.Rows))
-		for i, e := range page.Rows {
-			rows[i] = auditEventRow{
-				Actor:          e.Actor,
-				Action:         e.Action,
-				Artifact:       e.Artifact,
-				Detail:         e.Detail,
-				TenantID:       e.TenantID,
-				OrganizationID: e.OrganizationID,
-				CreatedAt:      e.CreatedAt,
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
+			"data": toAuditEventRows(page.Rows),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -331,7 +353,9 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Description	lists are not split). Organization-scoped events are excluded when any
 // @Description	`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,
 // @Description	id DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`
-// @Description	is true when the server supports repeated filters.
+// @Description	is true when the server supports repeated filters. Each event's `metadata` is its structured
+// @Description	context (for example `ci_actor` and `service_principal_id` of a workload identity exchange),
+// @Description	without the request origin (`ip`, `user_agent`).
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -389,21 +413,8 @@ func listOrgActivityHandler(deps Deps) gin.HandlerFunc {
 		}
 		sort.Strings(actions)
 
-		rows := make([]auditEventRow, len(page.Rows))
-		for i, e := range page.Rows {
-			rows[i] = auditEventRow{
-				Actor:          e.Actor,
-				Action:         e.Action,
-				Artifact:       e.Artifact,
-				Detail:         e.Detail,
-				TenantID:       e.TenantID,
-				OrganizationID: e.OrganizationID,
-				CreatedAt:      e.CreatedAt,
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
+			"data": toAuditEventRows(page.Rows),
 			"meta": orgActivityMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, AvailableActions: actions, MultiFilter: true},
 		})
 	}

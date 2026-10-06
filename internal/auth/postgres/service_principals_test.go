@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -64,6 +65,65 @@ func TestServicePrincipals_CRUD(t *testing.T) {
 	}
 	if _, err := e.tokens.CreateServicePrincipal(e.ctx, e.tenantID, name, "", reader, ""); err != nil {
 		t.Fatalf("a deleted principal's name is free again: %v", err)
+	}
+}
+
+// token_count is the principal's live tokens, on every read of it.
+func TestServicePrincipals_TokenCount(t *testing.T) {
+	e := newScopeEnv(t)
+	reader := e.systemRoleID(t, tenancy.RoleReader)
+	sp, err := e.tokens.CreateServicePrincipal(e.ctx, e.tenantID, "ci", "", reader, "")
+	if err != nil {
+		t.Fatalf("CreateServicePrincipal: %v", err)
+	}
+	if sp.TokenCount != 0 {
+		t.Fatalf("created token_count = %d, want 0", sp.TokenCount)
+	}
+	other, err := e.tokens.CreateServicePrincipal(e.ctx, e.tenantID, "deploy", "", reader, "")
+	if err != nil {
+		t.Fatalf("CreateServicePrincipal: %v", err)
+	}
+
+	future := time.Now().Add(time.Hour)
+	mint := func(id, name string, expiresAt *time.Time) auth.Token {
+		t.Helper()
+		tok, err := e.tokens.CreateServicePrincipalToken(e.ctx, e.tenantID, id, name, expiresAt, pullAll)
+		if err != nil {
+			t.Fatalf("CreateServicePrincipalToken(%s): %v", name, err)
+		}
+		return tok
+	}
+	mint(sp.ID, "never-expires", nil)
+	mint(sp.ID, "expires-later", &future)
+	revoked := mint(sp.ID, "revoked", nil)
+	expired := mint(sp.ID, "expired", &future)
+	mint(other.ID, "other", nil)
+	if err := e.tokens.RevokeServicePrincipalToken(e.ctx, e.tenantID, sp.ID, revoked.ID); err != nil {
+		t.Fatalf("RevokeServicePrincipalToken: %v", err)
+	}
+	if _, err := e.database.NewRaw(`UPDATE api_tokens SET expires_at = now() - interval '1 minute' WHERE id = ?`, expired.ID).Exec(e.ctx); err != nil {
+		t.Fatalf("expire token: %v", err)
+	}
+
+	got, err := e.tokens.GetServicePrincipal(e.ctx, e.tenantID, sp.ID)
+	if err != nil || got.TokenCount != 2 {
+		t.Fatalf("get token_count = %d, %v, want 2 (revoked and expired excluded)", got.TokenCount, err)
+	}
+	page, err := e.tokens.ListServicePrincipals(e.ctx, e.tenantID, auth.ServicePrincipalListFilter{})
+	if err != nil || len(page.Records) != 2 {
+		t.Fatalf("list = %+v, %v", page.Records, err)
+	}
+	counts := map[string]int{}
+	for _, r := range page.Records {
+		counts[r.ID] = r.TokenCount
+	}
+	if counts[sp.ID] != 2 || counts[other.ID] != 1 {
+		t.Fatalf("list token_count = %v, want %s:2 %s:1", counts, sp.ID, other.ID)
+	}
+	disabled := true
+	updated, err := e.tokens.UpdateServicePrincipal(e.ctx, e.tenantID, sp.ID, auth.ServicePrincipalUpdate{Disabled: &disabled})
+	if err != nil || updated.TokenCount != 2 {
+		t.Fatalf("update token_count = %d, %v, want 2", updated.TokenCount, err)
 	}
 }
 
