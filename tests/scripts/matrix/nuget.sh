@@ -28,6 +28,11 @@
 #     nuspec, registration, search; also for a copy cached before) with a
 #     hosted and a mirror source together
 #   limits: an oversize push is 413
+#   delivery mode: dotnet restores a hosted nupkg and a mirrored one without
+#     touching storage in proxy mode; in redirect mode the flat-container
+#     .nupkg answers 307 to a presigned URL (nuspec, registration and
+#     version list stream), dotnet follows it with no Authorization and the
+#     restored package is byte-identical to what was pushed or served upstream
 # Hosted versions stay on the stack, so each run uses uniquely named ids; the
 # isolated stack is removed afterwards.
 set -euo pipefail
@@ -111,7 +116,7 @@ CRED="$(mx_api -X POST -d "{\"name\":\"mx-nuget-cred-${RUNID}\",\"scheme\":\"bas
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 REG_A="$(create_registry "{\"ecosystem\":\"nuget\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
 REG_B="$(create_registry "{\"ecosystem\":\"nuget\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
-create_registry "{\"ecosystem\":\"nuget\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_M}\"}" >/dev/null
+REG_M="$(create_registry "{\"ecosystem\":\"nuget\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_M}\"}")"
 create_registry "{\"ecosystem\":\"nuget\",\"kind\":\"mirror\",\"slug\":\"${SC}\",\"upstream_url\":\"${UPSTREAM_C}\",\"upstream_credential_id\":\"${CRED}\"}" >/dev/null
 
 reserve() { # REGISTRY PREFIX -> HTTP status
@@ -522,5 +527,39 @@ mx_check "with both sources the hosted version is chosen and the public one is r
 BIG_PKG="$(mknupkg "$BIG" 1.0.0 "" blob)"
 mx_check_fails "dotnet nuget push of a ~2 MiB package is rejected with 413 (the stack sets 1 MiB)" '413|Request Entity Too Large' push a hostedA "$BIG_PKG"
 mx_check "the rejected oversize package was not stored (404)" http 404 "$(flat "$URL_A" "$BIG")/index.json"
+
+# ================================================================ delivery mode
+# Hosted registry A (LIB 1.0.0, LIB_SHA) and the mirror (UP 1.0.0, cached by
+# the restores above).
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="$(nupkg_url "$URL_A" "$LIB" 1.0.0)"
+DLV_MIRROR_URL="$(nupkg_url "$URL_M" "$UP" 1.0.0)"
+DLV_UPSTREAM_SHA="$(curl -sf "http://localhost:${FAKE_PORT}/m/flat/$(lc "$UP")/1.0.0/$(lc "$UP").1.0.0.nupkg" | sha256)"
+dl_known() { [ -n "$DLV_UPSTREAM_SHA" ] && [ "$DLV_UPSTREAM_SHA" != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]; }
+mx_check "delivery: the upstream's package hash is known" dl_known
+
+# dl_restore CFG ID VERSION SHA256: a clean restore (each dotnet run is a new
+# container, so its HTTP cache is empty, and a new packages folder) whose
+# restored .nupkg hashes to SHA256.
+dl_restore() {
+  local dir="dl-$RANDOM$RANDOM" got
+  restore_ok "$dir" "$1" "$2" "$3" || return 1
+  got="$(sha256 <"$WORK/${dir}/pkgs/$(lc "$2")/$3/$(lc "$2").$3.nupkg")"
+  [ "$got" = "$4" ] || { echo "the restored package hashes to ${got}, expected ${4}"; return 1; }
+}
+
+mx_check "delivery proxy: dotnet restores a hosted nupkg, storage untouched" mx_dlv_proxy "$REG_A" dl_restore a "$LIB" 1.0.0 "$LIB_SHA"
+mx_check "delivery proxy: dotnet restores through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_restore m "$UP" 1.0.0 "$DLV_UPSTREAM_SHA"
+mx_check "delivery redirect: the hosted nupkg answers 307 to storage" mx_dlv_307 "$REG_A" -u "x:${MX_TOKEN}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's nupkg answers 307 to storage" mx_dlv_307 "$REG_M" -u "x:${MX_TOKEN}" "$DLV_MIRROR_URL"
+dl_streams() {
+  http 200 "$(flat "$URL_A" "$LIB")/index.json" && http 200 "$(flat "$URL_A" "$LIB")/1.0.0/$(lc "$LIB").nuspec" &&
+    http 200 "${URL_A}/v3/registration/$(lc "$LIB")/index.json" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: the version list, nuspec and registration stream (200) and an unauthenticated nupkg GET is 401" dl_streams
+mx_check "delivery redirect: the hosted nupkg's bytes through the redirect are what was pushed" mx_dlv_bytes "$LIB_SHA" -u "x:${MX_TOKEN}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's nupkg bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -u "x:${MX_TOKEN}" "$DLV_MIRROR_URL"
+mx_check "delivery redirect: dotnet restores a hosted nupkg from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_restore a "$LIB" 1.0.0 "$LIB_SHA"
+mx_check "delivery redirect: dotnet restores through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_restore m "$UP" 1.0.0 "$DLV_UPSTREAM_SHA"
 
 mx_finish

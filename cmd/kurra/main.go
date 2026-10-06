@@ -1628,6 +1628,7 @@ func main() {
 		),
 
 		Buckets:                 bucketStore,
+		BucketCache:             bucketResolver,
 		BucketTester:            bucketTester,
 		TenantContent:           catalogStore,
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,

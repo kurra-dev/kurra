@@ -8,10 +8,12 @@
 # PASS/FAIL line per check. Exits non-zero if any check failed.
 #
 # Reaching kurra: one throwaway holder container (kurra-matrix-ns-<run>)
-# runs socat, forwarding localhost:8080/9000 to host.docker.internal.
-# Client containers join its network namespace, so https://localhost:8080
-# validates against the dev-tls cert for real (no verification skipped)
-# and the S3 redirects kurra issues (127.0.0.1:9000) resolve too.
+# runs socat, forwarding localhost:8080 to kurra and localhost:443 to the
+# isolated stack's storage proxy. Client containers join its network
+# namespace, so https://localhost:8080 validates against the dev-tls cert
+# for real (no verification skipped), and a presigned URL for
+# https://storage.local.kurra.dev (which resolves to 127.0.0.1, under the
+# same certificate) reaches storage the way a client network would.
 #
 # Every container is named kurra-matrix-*, labelled kurra-matrix=<run>,
 # and removed on exit, as are the throwaway API token and anything a
@@ -37,6 +39,14 @@ fi
 # holder forwards it); MX_HOST_BASE is the same server seen from the host.
 MX_BASE="https://localhost:8080"
 MX_HOST_BASE="https://localhost:${MX_HOST_API}"
+# The storage proxy of the isolated stack (see stack.sh): the port the
+# holder forwards :443 to, and its request log.
+MX_PORT_STORAGE="${MX_PORT_STORAGE:-19443}"
+MX_STORAGE_ADMIN="http://localhost:${MX_PORT_STORAGE_ADMIN:-19900}"
+MX_STORAGE_HOST="storage.local.kurra.dev"
+# MX_CA_BUNDLE trusts both the dev certificate (kurra, the storage proxy) and
+# the registry listener's, for clients that are handed one CA file.
+MX_CA_BUNDLE="${MX_STATE}/ca-bundle.pem"
 MX_PASS=0
 MX_FAIL=0
 MX_ARGS=()
@@ -120,6 +130,8 @@ mx_init() {
     --add-host host.docker.internal:host-gateway --entrypoint sh alpine/socat -c '
       socat TCP-LISTEN:8080,fork,reuseaddr TCP:host.docker.internal:'"${MX_HOST_API}"' &
       socat TCP-LISTEN:9000,fork,reuseaddr TCP:host.docker.internal:9000 &
+      socat TCP-LISTEN:443,fork,reuseaddr TCP:host.docker.internal:'"${MX_PORT_STORAGE}"' &
+      socat TCP-LISTEN:80,fork,reuseaddr TCP:host.docker.internal:'"${MX_PORT_STORAGE_HTTP:-19080}"' &
       wait' >/dev/null
   local i
   for i in 1 2 3 4 5 6 7 8 9 10; do
@@ -263,4 +275,206 @@ mx_header() {
 # mx_pull IMAGE: pull a client image once, quietly.
 mx_pull() {
   docker image inspect "$1" >/dev/null 2>&1 || docker pull -q "$1" >/dev/null
+}
+
+# ------------------------------------------------------------ delivery mode
+# A registry in redirect delivery mode answers a GET for a large artifact
+# file with a 307 to a presigned URL on storage.local.kurra.dev. These
+# helpers set the mode and check, through the storage proxy's request log,
+# that a client followed the URL and sent storage no Authorization header.
+
+# mx_delivery REGISTRY_ID MODE: set a registry's delivery_mode (proxy or
+# redirect), keeping its other settings.
+mx_delivery() {
+  local reg="$1" mode="$2" settings
+  settings="$(mx_api "/api/v1/tenants/${MX_TENANT_ID}/registries/${reg}" | jq -c --arg m "$mode" '(.settings // {}) + {delivery_mode: $m}')"
+  [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "{\"settings\":${settings}}" \
+    "/api/v1/tenants/${MX_TENANT_ID}/registries/${reg}")" = 200 ]
+}
+
+# mx_registry_id KIND ECOSYSTEM SLUG: the id of a registry of the tenant.
+mx_registry_id() {
+  mx_api "/api/v1/tenants/${MX_TENANT_ID}/registries?limit=200" |
+    jq -r --arg k "$1" --arg e "$2" --arg s "$3" '.data[] | select(.kind==$k and .ecosystem==$e and .slug==$s) | .id'
+}
+
+# mx_storage_reset clears the storage proxy's request log.
+mx_storage_reset() {
+  curl -fsS -o /dev/null -X POST "${MX_STORAGE_ADMIN}/__reset"
+}
+
+# mx_storage_log prints the storage proxy's request log (JSON).
+mx_storage_log() {
+  curl -fsS "${MX_STORAGE_ADMIN}/__requests"
+}
+
+# mx_storage_followed: since the last reset, at least one GET reached storage
+# through the proxy and succeeded, and no request carried Authorization.
+mx_storage_followed() {
+  local log
+  log="$(mx_storage_log)"
+  printf '%s' "$log" | jq -e '[.[] | select(.method=="GET" and (.status==200 or .status==206))] | length > 0' >/dev/null || {
+    echo "no successful GET reached storage: ${log}"
+    return 1
+  }
+  printf '%s' "$log" | jq -e '[.[] | select(.authorization)] | length == 0' >/dev/null || {
+    echo "a request to storage carried an Authorization header: ${log}"
+    return 1
+  }
+}
+
+# mx_storage_untouched: since the last reset, nothing reached storage.
+mx_storage_untouched() {
+  local log
+  log="$(mx_storage_log)"
+  printf '%s' "$log" | jq -e 'length == 0' >/dev/null || {
+    echo "storage was contacted in proxy mode: ${log}"
+    return 1
+  }
+}
+
+# mx_expect_redirect CURL_ARGS... URL: kurra answers 307 to a presigned URL
+# on the storage host (curl does not follow it).
+mx_expect_redirect() {
+  local got
+  got="$(mx_curl -o /dev/null -w '%{http_code} %{redirect_url}' "$@")"
+  case "$got" in
+    "307 https://${MX_STORAGE_HOST}/"*) ;;
+    *)
+      echo "expected a 307 to https://${MX_STORAGE_HOST}/..., got: ${got%%\?*}"
+      return 1
+      ;;
+  esac
+}
+
+# mx_expect_streamed CURL_ARGS... URL: kurra answers 200 itself.
+mx_expect_streamed() {
+  mx_status 200 "$@"
+}
+
+# mx_sha256: the sha256 (hex) of stdin.
+mx_sha256() {
+  if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | awk '{print $1}'
+}
+
+# mx_sha256_url CURL_ARGS... URL: the sha256 of the bytes a client gets from
+# URL, following a redirect (curl drops the credentials on another host).
+mx_sha256_url() {
+  mx_curl -fL "$@" | mx_sha256
+}
+
+# mx_dlv_bytes EXPECTED_SHA256 CURL_ARGS... URL: the bytes a client gets from
+# URL, through the redirect, hash to EXPECTED_SHA256.
+mx_dlv_bytes() {
+  local want="$1" got
+  shift
+  got="$(mx_sha256_url "$@")"
+  [ "$got" = "$want" ] || { echo "bytes of ${*: -1} hash to ${got}, expected ${want}"; return 1; }
+}
+
+# mx_dlv_proxy REG CMD...: set the registry to proxy delivery, clear the
+# storage log, run CMD (a real client fetching an artifact) and require that
+# storage was never contacted.
+mx_dlv_proxy() {
+  local reg="$1"
+  shift
+  mx_delivery "$reg" proxy || { echo "could not set proxy delivery on ${reg}"; return 1; }
+  mx_storage_reset
+  "$@" || return 1
+  mx_storage_untouched
+}
+
+# mx_dlv_redirect REG CMD...: set the registry to redirect delivery, clear the
+# storage log, run CMD (a real client downloading, from an empty client
+# cache) and require that it fetched from storage without kurra credentials.
+mx_dlv_redirect() {
+  local reg="$1"
+  shift
+  mx_delivery "$reg" redirect || { echo "could not set redirect delivery on ${reg}"; return 1; }
+  mx_storage_reset
+  "$@" || return 1
+  mx_storage_followed
+}
+
+# mx_dlv_307 REG CURL_ARGS... URL: set the registry to redirect, then require
+# a 307 to storage for the (authorized) GET of an artifact file.
+mx_dlv_307() {
+  local reg="$1"
+  shift
+  mx_delivery "$reg" redirect || { echo "could not set redirect delivery on ${reg}"; return 1; }
+  mx_expect_redirect "$@"
+}
+
+# mx_bucket_public URL: re-save the isolated stack's tenant bucket (see
+# stack.sh) with URL as its public endpoint; the stack allows http.
+mx_bucket_public() {
+  local body
+  body="$(jq -nc --arg p "$1" '{bucket: "kurra-matrix", region: "us-east-1", auth_mode: "static",
+    endpoint: "http://kurra-matrix-rustfs:9000", public_endpoint: $p, force_path_style: true,
+    access_key_id: "kurra", secret_access_key: "kurra123"}')"
+  [ "$(mx_api -o /dev/null -w '%{http_code}' -X PUT -d "$body" "/api/v1/tenants/${MX_TENANT_ID}/bucket")" = 200 ]
+}
+
+# mx_dlv_downgrade REG CMD...: with the bucket's public endpoint on plain http
+# (a redirect from https kurra to http storage) and the registry in redirect
+# mode, CMD (a real client download) must FAIL; the https endpoint is put back
+# afterwards.
+mx_dlv_downgrade() {
+  local reg="$1" rc
+  shift
+  mx_bucket_public "http://${MX_STORAGE_HOST}" || { echo "could not set an http public endpoint"; return 1; }
+  mx_delivery "$reg" redirect || return 1
+  set +e
+  "$@" >/dev/null 2>&1
+  rc=$?
+  set -e
+  mx_bucket_public "https://${MX_STORAGE_HOST}" || { echo "could not restore the https public endpoint"; return 1; }
+  [ "$rc" -ne 0 ] || { echo "the client followed a redirect from https to http"; return 1; }
+}
+
+# mx_dlv_restore REG...: put registries back to proxy delivery at exit.
+mx_dlv_restore() {
+  local r
+  for r in "$@"; do
+    mx_on_exit "mx_delivery ${r} proxy"
+  done
+}
+
+# mx_dlv_refused REG: the API refuses redirect on a proxy-only registry (422).
+mx_dlv_refused() {
+  local reg="$1" code
+  code="$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d '{"settings":{"delivery_mode":"redirect"}}' \
+    "/api/v1/tenants/${MX_TENANT_ID}/registries/${reg}")"
+  [ "$code" = 422 ] || { echo "redirect on ${reg} answered ${code}, expected 422"; return 1; }
+}
+
+# mx_dlv_tenant_init (top level, not inside a check): remember the tenant's
+# own settings and put them back at exit. mx_dlv_tenant MODE then sets the
+# tenant's delivery_mode, keeping its other settings.
+MX_TENANT_OWN_SETTINGS=""
+mx_dlv_tenant_init() {
+  MX_TENANT_OWN_SETTINGS="$(mx_api "/api/v1/tenants/${MX_TENANT_ID}/settings?include=own" | jq -c '.own')"
+  mx_on_exit "mx_api -o /dev/null -X PUT -d '{\"settings\":${MX_TENANT_OWN_SETTINGS}}' /api/v1/tenants/${MX_TENANT_ID}/settings"
+}
+mx_dlv_tenant() {
+  local body
+  body="$(printf '%s' "$MX_TENANT_OWN_SETTINGS" | jq -c --arg m "$1" '{settings: (. + {delivery_mode: $m})}')"
+  [ "$(mx_api -o /dev/null -w '%{http_code}' -X PUT -d "$body" "/api/v1/tenants/${MX_TENANT_ID}/settings")" = 204 ]
+}
+# mx_dlv_tenant_reset puts the remembered tenant settings back now.
+mx_dlv_tenant_reset() {
+  mx_api -o /dev/null -X PUT -d "{\"settings\":${MX_TENANT_OWN_SETTINGS}}" "/api/v1/tenants/${MX_TENANT_ID}/settings"
+}
+
+# mx_dlv_proxy_only REG CMD...: the registry (an ecosystem that can't
+# redirect) refuses redirect with a 422; with the tenant set to redirect the
+# registry still streams, so CMD works and storage is untouched.
+mx_dlv_proxy_only() {
+  local reg="$1"
+  shift
+  mx_dlv_refused "$reg" || return 1
+  mx_dlv_tenant redirect || { echo "could not set the tenant's delivery mode"; return 1; }
+  mx_storage_reset
+  "$@" || return 1
+  mx_storage_untouched
 }

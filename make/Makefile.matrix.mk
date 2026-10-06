@@ -9,7 +9,7 @@
 # the branch). Nothing here starts, resets or restarts the dev stack.
 # See tests/scripts/matrix/lib.sh and tests/README.md.
 
-MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-helm test-clients-helm-mirror test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer test-clients-rpm test-clients-apt test-clients-apk
+MX_CLIENT_TARGETS := test-clients-smoke test-clients-maven test-clients-nuget test-clients-oci test-clients-helm test-clients-helm-mirror test-clients-terraform test-clients-npm test-clients-pypi test-clients-cargo test-clients-rubygems test-clients-gomod test-clients-composer test-clients-rpm test-clients-apt test-clients-apk test-clients-delivery
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the whole real-client matrix, tear the stack down
@@ -90,3 +90,7 @@ test-clients-apt: ## apt of Debian 12 and 13: hosted upload/signed-by/by-hash/Va
 .PHONY: test-clients-apk
 test-clients-apk: ## apk of Alpine 3.20 and the newest Alpine: hosted upload/tenant-signed index/upgrade/remove/restore/purge, strict mode, mirrors (key, cache, credential, deny), oversize 413
 	./tests/scripts/matrix/apk.sh
+
+.PHONY: test-clients-delivery
+test-clients-delivery: ## npm 10: redirect delivery failure modes: storage unreachable, Host-rewriting proxy, URL and Range after expiry, denylisted version (isolated stack only)
+	./tests/scripts/matrix/delivery.sh

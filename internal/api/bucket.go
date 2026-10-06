@@ -134,6 +134,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "set bucket")
 			return
 		}
+		invalidateBucket(deps, tenantID)
 
 		// Detail omits AccessKeyID/SecretAccessKey/RoleARN: bucket, region,
 		// auth_mode and the changed field names identify what changed
@@ -499,8 +500,17 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "delete bucket")
 			return
 		}
+		invalidateBucket(deps, tenantID)
 		recordBucketAudit(c, deps, tenantID, audit.ActionBucketDelete, "")
 		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+// invalidateBucket makes this replica's request path use a changed bucket
+// config on its next request instead of after its cache expires.
+func invalidateBucket(deps Deps, tenantID string) {
+	if deps.BucketCache != nil {
+		deps.BucketCache.Invalidate(tenantID)
 	}
 }
 

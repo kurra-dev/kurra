@@ -187,13 +187,13 @@ upstream_auths() { curl -sf "http://localhost:$1/__auths"; } # PORT
 mx_check "Helm 4 client" expect_output '^v4\.' helm 4 a version --short
 mx_check "Helm 3 client" expect_output '^v3\.' helm 3 a version --short
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg m "$SM" --arg h "$SH" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg m "$SM" --arg h "$SH" '
     [.data[] | select(.ecosystem == "helm") | {key: .slug, value: .kind}] | from_entries
     | .[$m] == "mirror" and .[$h] == "hosted"' >/dev/null
 }
 mx_check "the classic mirrors and the hosted registry exist through the admin API" registries_listed
 classic_addressing() {
-  mx_api "${T}/registries" | jq -e --arg m "$SM" '.data[] | select(.slug == $m) | .addressing == "path"' >/dev/null
+  mx_api "${T}/registries?limit=200" | jq -e --arg m "$SM" '.data[] | select(.slug == $m) | .addressing == "path"' >/dev/null
 }
 mx_check "a Helm mirror without the oci setting is path-addressed" classic_addressing
 
@@ -362,6 +362,26 @@ wrong_token() { helm 4 w repo add "rw" "$(murl "$SM")" --username x --password n
 mx_check_fails "a wrong token is refused" '401|unauthorized' wrong_token
 mx_check "a mirror takes no ChartMuseum upload (405)" http 405 -X POST "$(murl "$SM")/api/charts"
 mx_check "a mirror takes no delete (405)" http 405 -X DELETE "$(murl "$SM")/api/charts/${CH}/1.1.0"
+
+# ================================================================ delivery mode
+# A classic chart repository is proxy only (Helm sends its credentials again to
+# a redirect target and doesn't check a chart's digest): the API refuses
+# redirect on the mirror, and with the tenant set to redirect the chart, cached
+# by the pulls above, still streams through kurra.
+REG_M="$(mx_registry_id mirror helm "$SM")"
+mx_dlv_tenant_init
+dlv_pull_mirror() {
+  local v="$1" dir="pull/dlv$1$RANDOM"
+  mkdir -p "${WORK}/${dir}"
+  helm "$v" a pull "r${v}/${CH}" --version 1.0.0 -d "/work/${dir}" || return 1
+  [ "$(sha_of "${WORK}/${dir}/${CH}-1.0.0.tgz")" = "$(sha_of "${WORK}/up-plain/${CH}-1.0.0.tgz")" ] ||
+    { echo "the pulled chart differs from the upstream's"; return 1; }
+}
+for V in 4 3; do
+  mx_check "delivery: Helm ${V} pulls through the classic mirror with redirect refused and the tenant set to redirect, storage untouched" \
+    mx_dlv_proxy_only "$REG_M" dlv_pull_mirror "$V"
+done
+mx_dlv_tenant_reset
 
 # ------------------------------------------------------------------- outage
 stale_index() {

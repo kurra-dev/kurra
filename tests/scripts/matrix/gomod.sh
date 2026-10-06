@@ -29,6 +29,11 @@
 #     mirror, cached copies included, and go does not fall through on it;
 #     a mirror refuses an upload
 #   limits: an oversize upload is 413
+#   delivery mode: go (two versions) downloads a hosted module zip and a
+#     mirrored one without touching storage in proxy mode; in redirect mode
+#     the zip answers 307 to a presigned URL (.info, .mod and the lists
+#     stream), go follows it with no Authorization and verifies the zip
+#     against go.sum
 # A removed version can never be uploaded again, so each run leaves uniquely
 # named modules on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -102,7 +107,7 @@ UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 
 # The seeded go-proxy mirror points at the public proxy, which the public-name
 # check would ask on every first upload: point it at the fake for the run.
-SEED_ID="$(mx_api "${T}/registries" | jq -r '.data[] | select(.ecosystem=="go" and .slug=="go-proxy") | .id')"
+SEED_ID="$(mx_api "${T}/registries?limit=200" | jq -r '.data[] | select(.ecosystem=="go" and .slug=="go-proxy") | .id')"
 [ -n "$SEED_ID" ] || fail_setup "no seeded go-proxy mirror"
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "{\"upstream_url\":\"${UPSTREAM_URL}\"}" "${T}/registries/${SEED_ID}")" = 200 ] \
   || fail_setup "could not repoint the seeded go-proxy mirror"
@@ -218,7 +223,7 @@ expect_output() { # REGEX CMD...: CMD must succeed and print a match
 mx_check "go client (golang:latest)" expect_output '^go version go1\.' goc "go version"
 IMG="$GO_OLD" mx_check "go client (golang:1.26)" expect_output '^go version go1\.' goc "go version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
     [.data[] | select(.ecosystem == "go") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$m] == "mirror" and .[$c] == "mirror"' >/dev/null
 }
@@ -459,5 +464,41 @@ big_upload() {
 }
 mx_check "an upload of a ~2 MiB zip is rejected with 413 (the stack sets 1 MiB)" big_upload
 mx_check "the rejected oversize module was not stored (404)" http 404 "${URL_A}/${BIG}/@v/list"
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN v1.0.0; c-basic holds its go.sum) and the mirror
+# (UPN v1.0.0; c-mn holds its go.sum, both cached above). go downloads into
+# an empty module cache and checks the zip against go.sum.
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="${URL_A}/${PLAIN}/@v/v1.0.0.zip"
+DLV_MIRROR_URL="${URL_M}/${UPN}/@v/v1.0.0.zip"
+DLV_UPSTREAM_SHA="$(curl -sfL "http://localhost:${FILES_PORT}/${UPN}/@v/v1.0.0.zip" | sha256)"
+dl_known() { [ -n "$ORIG_SHA" ] && [ -n "$DLV_UPSTREAM_SHA" ] && [ "$DLV_UPSTREAM_SHA" != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]; }
+mx_check "delivery: the reference hashes are known" dl_known
+dl_go() { # IMAGE GOPROXY DIR
+  local cache
+  cache="$(fresh)"
+  IMG="$1" GP="$2" GH="$cache" goc "cd $3 && go mod download" || return 1
+  find "$WORK/gopath/${cache}/pkg/mod/cache/download" -name '*.zip' 2>/dev/null | grep -q . || { echo "no zip was downloaded"; return 1; }
+}
+for dlv_img in "$GO_IMG" "$GO_OLD"; do
+  mx_check "delivery proxy: ${dlv_img} downloads a hosted module zip, storage untouched" mx_dlv_proxy "$REG_A" dl_go "$dlv_img" "$URL_A" c-basic
+  mx_check "delivery proxy: ${dlv_img} downloads through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_go "$dlv_img" "$URL_M" c-mn
+done
+mx_check "delivery redirect: the hosted zip answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's zip answers 307 to storage" mx_dlv_307 "$REG_M" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+dl_streams() {
+  http 200 "${URL_A}/${PLAIN}/@v/v1.0.0.info" && http 200 "${URL_A}/${PLAIN}/@v/v1.0.0.mod" &&
+    http 200 "${URL_A}/${PLAIN}/@v/list" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: .info, .mod and the list stream (200) and an unauthenticated zip GET is 401" dl_streams
+mx_check "delivery redirect: the hosted zip's bytes through the redirect are what was uploaded" mx_dlv_bytes "$ORIG_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's zip bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+for dlv_img in "$GO_IMG" "$GO_OLD"; do
+  mx_check "delivery redirect: ${dlv_img} downloads a hosted module zip from storage (go.sum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_go "$dlv_img" "$URL_A" c-basic
+  mx_check "delivery redirect: ${dlv_img} downloads through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_go "$dlv_img" "$URL_M" c-mn
+done
+mx_check "delivery redirect: go refuses a redirect from https kurra to http storage" \
+  mx_dlv_downgrade "$REG_A" dl_go "$GO_IMG" "$URL_A" c-basic
 
 mx_finish

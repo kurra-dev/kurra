@@ -668,6 +668,10 @@ type Deps struct {
 	// distinct from cache.Gateway.Buckets, the request-path resolver
 	// built on top of it. See internal/bucket.
 	Buckets bucket.Store
+	// BucketCache is the request path's cache of bucket configs, dropped
+	// for a tenant when its bucket is set or deleted. nil: changes apply
+	// once the cache expires.
+	BucketCache interface{ Invalidate(tenantID string) }
 	// BucketTester backs the admin console's "Test connection" action
 	// (internal/api/bucket.go's bucketTestConnectionHandler) — a real
 	// connectivity round trip against the tenant's already-saved bucket
