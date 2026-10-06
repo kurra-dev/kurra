@@ -295,6 +295,10 @@ type Gateway struct {
 	// storage-touching call with ErrBucketNotConfigured. See storageFor.
 	Buckets BucketResolver
 
+	// Delivery configures redirect delivery for callers that serve from
+	// storage without their own settings, such as hosted registries.
+	Delivery DeliveryConfig
+
 	// Settings resolves a tenant's effective settings, used to pick
 	// FetchMode (see ResolveFetchMode) — only consulted by
 	// FetchWithMode/FetchWithAdapterAndMode; Fetch/FetchWithAdapter

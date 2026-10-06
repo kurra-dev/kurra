@@ -114,8 +114,8 @@ func TestFile_RangeAndIfRange(t *testing.T) {
 	if rec = send(router, http.MethodGet, path, map[string]string{"Range": "bytes=100-200"}); rec.Code != http.StatusRequestedRangeNotSatisfiable {
 		t.Fatalf("unsatisfiable range: status = %d, want 416", rec.Code)
 	}
-	// Ranges answer from a temporary copy: nothing is left behind in the
-	// bucket and the object itself is unchanged.
+	// Ranges are cut from ranged storage reads: the object itself is
+	// unchanged.
 	if rec = get(router, path, "cg_test"); rec.Body.String() != fileBody {
 		t.Fatalf("whole file after ranges = %q", rec.Body.String())
 	}

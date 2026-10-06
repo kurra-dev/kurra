@@ -335,6 +335,25 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return out.Body, nil
 }
 
+// GetRange implements storage.RangeGetter with an HTTP Range request.
+func (s *Store) GetRange(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
+	in := &awss3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	}
+	if offset > 0 {
+		in.Range = aws.String(fmt.Sprintf("bytes=%d-", offset))
+	}
+	out, err := s.client.GetObject(ctx, in)
+	if isNotFound(err) {
+		return nil, storage.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("storage/s3: get %s from %d: %w", key, offset, err)
+	}
+	return out.Body, nil
+}
+
 // BucketExists implements storage.BucketChecker — see its doc on why this,
 // not Store.Exists against some probe key, is the real connectivity check
 // for the bucket itself.
@@ -551,4 +570,5 @@ var (
 	_ storage.Presigner     = (*Store)(nil)
 	_ storage.BucketChecker = (*Store)(nil)
 	_ storage.PrefixStore   = (*Store)(nil)
+	_ storage.RangeGetter   = (*Store)(nil)
 )

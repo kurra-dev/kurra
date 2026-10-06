@@ -20,12 +20,9 @@ package apthosted
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +46,8 @@ import (
 )
 
 // aptPublishedEcosystem is the ecosystem name uploaded packages carry in the
-// usage records, distinct from the mirror's "apt".
+// catalog, distinct from the mirror's "apt". Reads are metered under the
+// registry's own ecosystem.
 const aptPublishedEcosystem = "apt-published"
 
 // byHashRetention is how many previously active snapshots of a suite still
@@ -322,43 +320,23 @@ func (h *Handler) serveByHash(c *gin.Context, reg registries.Registry, suite, di
 // strong validator, so a conditional request is answered without reading the
 // object.
 func (h *Handler) serveBlob(c *gin.Context, reg registries.Registry, f aptpackage.IndexFile, contentType string, modTime time.Time) {
-	ctx := c.Request.Context()
-	if api.WriteNotModified(c, `"`+f.SHA256+`"`, modTime) {
-		return
-	}
-	c.Header("Content-Type", contentType)
-	c.Header("Accept-Ranges", "bytes")
-	if c.Request.Method == http.MethodHead {
-		c.Header("Content-Length", strconv.FormatInt(f.Size, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-	store, err := h.Gateway.TenantStorage(ctx, reg.TenantID)
-	if err != nil {
-		h.storageFailed(c, "index", f.Path, err)
-		return
-	}
-	rc, err := store.Get(ctx, aptpackage.IndexKey(reg.ID, f.SHA256))
-	if errors.Is(err, storage.ErrNotFound) {
-		slog.ErrorContext(ctx, "apt hosted index file missing for a snapshot", "registry_id", reg.ID, "file", f.Path)
-		c.String(http.StatusBadGateway, "index file unavailable")
-		return
-	}
-	if err != nil {
-		h.storageFailed(c, "index", f.Path, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-	if c.GetHeader("Range") != "" || c.GetHeader("If-Range") != "" {
-		serveSpooled(c, rc, f.Size, modTime)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(f.Size, 10))
-	c.Status(http.StatusOK)
-	if _, err := io.Copy(c.Writer, rc); err != nil {
-		slog.WarnContext(ctx, "apt index copy interrupted", "file", f.Path, "err", err)
-	}
+	// An index is part of the signed snapshot and is never redirected or
+	// held back by a package block.
+	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
+		Registry: reg, Artifact: registry.Artifact{Ecosystem: aptPublishedEcosystem, Path: f.Path, StorageKey: aptpackage.IndexKey(reg.ID, f.SHA256)},
+		Name: "index", Size: f.Size, ETag: `"` + f.SHA256 + `"`, ModTime: modTime,
+		ContentType: contentType, Class: registries.RouteMetadata,
+	}, api.HostedHooks{
+		OwnBlocklistPolicy: true,
+		Failed: func(err error) {
+			if errors.Is(err, storage.ErrNotFound) {
+				slog.ErrorContext(c.Request.Context(), "apt hosted index file missing for a snapshot", "registry_id", reg.ID, "file", f.Path)
+				c.String(http.StatusBadGateway, "index file unavailable")
+				return
+			}
+			h.storageFailed(c, "index", f.Path, err)
+		},
+	})
 }
 
 // packageArtifact is the gateway artifact of a package file: its key is derived
@@ -399,53 +377,32 @@ func (h *Handler) servePool(c *gin.Context, reg registries.Registry, path string
 
 	// The digest of the bytes is a strong validator: HEAD and conditional
 	// requests are answered from the row without reading the object.
-	if api.WriteNotModified(c, `"`+pkg.SHA256+`"`, pkg.CreatedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/vnd.debian.binary-package")
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
-	art := packageArtifact(reg, pkg)
-	if c.Request.Method == http.MethodHead {
-		present, err := h.Gateway.ExistsDirect(ctx, api.PrincipalFrom(c), art)
-		if err == nil && !present {
-			err = storage.ErrNotFound
-		}
-		if err != nil {
-			h.packageUnavailable(c, file, err)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
+	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
+		Registry: reg, Artifact: packageArtifact(reg, pkg), Name: pkg.Name, Version: pkg.Version,
+		Size: pkg.SizeBytes, ETag: `"` + pkg.SHA256 + `"`, ModTime: pkg.CreatedAt,
+		ContentType: "application/vnd.debian.binary-package", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		OwnBlocklistPolicy: true,
+		Failed:             func(err error) { h.packageUnavailable(c, file, err) },
+		Meter:              func(n int64, redirected bool) { h.meterRead(c, reg, pkg, n, redirected) },
+	})
+}
+
+// meterRead meters a package download through the governance seam, or the
+// usage recorder when there is none, under the registry's ecosystem. bytes
+// are the bytes streamed, or the package's size when the download was
+// redirected to storage. A request that served no bytes is not a download.
+func (h *Handler) meterRead(c *gin.Context, reg registries.Registry, pkg aptpackage.Package, bytes int64, redirected bool) {
+	if bytes <= 0 {
 		return
 	}
-
-	rc, err := h.Gateway.GetDirect(ctx, api.PrincipalFrom(c), art)
-	if err != nil {
-		h.packageUnavailable(c, file, err)
+	ctx := c.Request.Context()
+	if h.Governance != nil {
+		h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: pkg.Name, Version: versionLabel(pkg), Bytes: bytes, Redirected: redirected})
 		return
 	}
-	defer func() { _ = rc.Close() }()
-
-	var n int64
-	if c.GetHeader("Range") != "" || c.GetHeader("If-Range") != "" {
-		// The storage layer streams whole objects, so a range is cut from a
-		// temporary copy.
-		if n = serveSpooled(c, rc, pkg.SizeBytes, pkg.CreatedAt); n < 0 {
-			return
-		}
-	} else {
-		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-		var copyErr error
-		n, copyErr = io.Copy(c.Writer, rc)
-		if copyErr != nil {
-			slog.WarnContext(ctx, "apt hosted package copy interrupted", "package", file, "err", copyErr)
-		}
-	}
-	if err := h.Usage.RecordRequest(ctx, reg.TenantID, aptPublishedEcosystem, n, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, h.Usage, reg, bytes, redirected)
 }
 
 // blockedFlagInterval is how long a flag in the audit log silences the next
@@ -497,31 +454,4 @@ func (h *Handler) packageUnavailable(c *gin.Context, filename string, err error)
 		slog.WarnContext(c.Request.Context(), "apt hosted package read failed", "package", filename, "err", err)
 		c.String(http.StatusBadGateway, "package file unavailable")
 	}
-}
-
-// serveSpooled answers a HEAD or Range request for an object the storage layer
-// can only stream: the object is copied to a temporary file, which
-// http.ServeContent can seek, and the answer is made from it. It returns the
-// bytes written to the client, or -1 when nothing could be answered. want is
-// the object's expected size; a copy of another size is a storage failure.
-func serveSpooled(c *gin.Context, rc io.Reader, want int64, modTime time.Time) int64 {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-apt-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "apt hosted range spool failed", "err", err)
-		c.String(http.StatusBadGateway, "storage unavailable")
-		return -1
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, want+1))
-	if err != nil || n != want {
-		slog.WarnContext(ctx, "apt hosted range spool incomplete", "got", n, "want", want, "err", err)
-		c.String(http.StatusBadGateway, "storage unavailable")
-		return -1
-	}
-	http.ServeContent(c.Writer, c.Request, "", modTime, tmp)
-	return int64(max(c.Writer.Size(), 0))
 }

@@ -20,15 +20,20 @@ type Options struct {
 	// as a 500 otherwise. Authentication and permission checks run before the
 	// handler, in the caller's middleware.
 	Engine func(r *http.Request) (*ociregistry.Engine, error)
+	// Redirect, when set, may answer a blob GET with a redirect instead of
+	// the bytes: it returns the URL to send the client to, and false to
+	// stream. It is asked only for a GET, after the blob is known to exist.
+	Redirect func(r *http.Request, b ociregistry.Blob) (string, bool)
 }
 
 type handler struct {
-	engine func(r *http.Request) (*ociregistry.Engine, error)
+	engine   func(r *http.Request) (*ociregistry.Engine, error)
+	redirect func(r *http.Request, b ociregistry.Blob) (string, bool)
 }
 
 // NewHandler serves the /v2/ API at the root of the host it is mounted on.
 func NewHandler(opts Options) http.Handler {
-	return &handler{engine: opts.Engine}
+	return &handler{engine: opts.Engine, redirect: opts.Redirect}
 }
 
 const apiVersionHeader = "Docker-Distribution-API-Version"
@@ -145,8 +150,16 @@ func (h *handler) blob(w http.ResponseWriter, r *http.Request, eng *ociregistry.
 			return
 		}
 		hd := w.Header()
-		hd.Set("Content-Type", "application/octet-stream")
 		hd.Set("Docker-Content-Digest", b.Digest)
+		if r.Method == http.MethodGet && h.redirect != nil {
+			if url, ok := h.redirect(r, b); ok {
+				hd.Set("Location", url)
+				hd.Set("Cache-Control", "no-store")
+				w.WriteHeader(http.StatusTemporaryRedirect)
+				return
+			}
+		}
+		hd.Set("Content-Type", "application/octet-stream")
 		hd.Set("ETag", `"`+b.Digest+`"`)
 		hd.Set("Accept-Ranges", "bytes")
 		start, length, status := int64(0), b.Size, http.StatusOK

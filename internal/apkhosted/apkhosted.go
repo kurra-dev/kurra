@@ -17,11 +17,8 @@ package apkhosted
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -46,7 +43,8 @@ import (
 )
 
 // apkPublishedEcosystem is the ecosystem name uploaded packages carry in the
-// usage records, distinct from the mirror's "apk".
+// catalog, distinct from the mirror's "apk". Reads are metered under the
+// registry's own ecosystem.
 const apkPublishedEcosystem = "apk-published"
 
 // keyFilePrefix is the repository-relative directory a single registered key
@@ -207,46 +205,25 @@ func (h *Handler) serveIndex(c *gin.Context, reg registries.Registry, ref apkpac
 	if !ok {
 		return
 	}
-	ctx := c.Request.Context()
 	key, sha, size := served(snap)
-	modTime := snapshotTime(snap)
 	c.Header("Cache-Control", "private, no-cache")
-	if api.WriteNotModified(c, `"`+sha+`"`, modTime) {
-		return
-	}
-	c.Header("Content-Type", "application/gzip")
-	c.Header("Accept-Ranges", "bytes")
-	if c.Request.Method == http.MethodHead {
-		c.Header("Content-Length", strconv.FormatInt(size, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-	store, err := h.Gateway.TenantStorage(ctx, reg.TenantID)
-	if err != nil {
-		h.storageFailed(c, "index", ref.String(), err)
-		return
-	}
-	rc, err := store.Get(ctx, key)
-	if errors.Is(err, storage.ErrNotFound) {
-		slog.ErrorContext(ctx, "apk hosted index missing for a snapshot", "registry_id", reg.ID, "repository", ref.String())
-		c.String(http.StatusBadGateway, "index unavailable")
-		return
-	}
-	if err != nil {
-		h.storageFailed(c, "index", ref.String(), err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-	if c.GetHeader("Range") != "" || c.GetHeader("If-Range") != "" {
-		serveSpooled(c, rc, size, modTime)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(size, 10))
-	c.Status(http.StatusOK)
-	if _, err := io.Copy(c.Writer, rc); err != nil {
-		slog.WarnContext(ctx, "apk index copy interrupted", "repository", ref.String(), "err", err)
-	}
+	// An index is part of the signed snapshot and is never redirected or
+	// held back by a package block.
+	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
+		Registry: reg, Artifact: registry.Artifact{Ecosystem: apkPublishedEcosystem, Path: "APKINDEX.tar.gz", StorageKey: key},
+		Name: "index", Size: size, ETag: `"` + sha + `"`, ModTime: snapshotTime(snap),
+		ContentType: "application/gzip", Class: registries.RouteMetadata,
+	}, api.HostedHooks{
+		OwnBlocklistPolicy: true,
+		Failed: func(err error) {
+			if errors.Is(err, storage.ErrNotFound) {
+				slog.ErrorContext(c.Request.Context(), "apk hosted index missing for a snapshot", "registry_id", reg.ID, "repository", ref.String())
+				c.String(http.StatusBadGateway, "index unavailable")
+				return
+			}
+			h.storageFailed(c, "index", ref.String(), err)
+		},
+	})
 }
 
 // serveKeys serves the public keys registered on the registry as PEM, for a
@@ -343,52 +320,31 @@ func (h *Handler) servePackage(c *gin.Context, reg registries.Registry, ref apkp
 	// The digest of the bytes is a strong validator: HEAD and conditional
 	// requests are answered from the row without reading the object.
 	c.Header("Cache-Control", "private, max-age=31536000, immutable")
-	if api.WriteNotModified(c, `"`+pkg.SHA256+`"`, pkg.CreatedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/vnd.apk")
-	c.Header("Accept-Ranges", "bytes")
-	art := packageArtifact(reg, pkg)
-	if c.Request.Method == http.MethodHead {
-		present, err := h.Gateway.ExistsDirect(ctx, api.PrincipalFrom(c), art)
-		if err == nil && !present {
-			err = storage.ErrNotFound
-		}
-		if err != nil {
-			h.packageUnavailable(c, file, err)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
+	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
+		Registry: reg, Artifact: packageArtifact(reg, pkg), Name: pkg.Name, Version: pkg.Version,
+		Size: pkg.SizeBytes, ETag: `"` + pkg.SHA256 + `"`, ModTime: pkg.CreatedAt,
+		ContentType: "application/vnd.apk", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		OwnBlocklistPolicy: true,
+		Failed:             func(err error) { h.packageUnavailable(c, file, err) },
+		Meter:              func(n int64, redirected bool) { h.meterRead(c, reg, pkg, n, redirected) },
+	})
+}
 
-	rc, err := h.Gateway.GetDirect(ctx, api.PrincipalFrom(c), art)
-	if err != nil {
-		h.packageUnavailable(c, file, err)
+// meterRead meters a package download through the governance seam, or the
+// usage recorder when there is none, under the registry's ecosystem. bytes
+// are the bytes streamed, or the package's size when the download was
+// redirected to storage. A request that served no bytes is not a download.
+func (h *Handler) meterRead(c *gin.Context, reg registries.Registry, pkg apkpackage.Package, bytes int64, redirected bool) {
+	if bytes <= 0 {
 		return
 	}
-	defer func() { _ = rc.Close() }()
-
-	var n int64
-	if c.GetHeader("Range") != "" || c.GetHeader("If-Range") != "" {
-		// The storage layer streams whole objects, so a range is cut from a
-		// temporary copy.
-		if n = serveSpooled(c, rc, pkg.SizeBytes, pkg.CreatedAt); n < 0 {
-			return
-		}
-	} else {
-		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-		var copyErr error
-		n, copyErr = io.Copy(c.Writer, rc)
-		if copyErr != nil {
-			slog.WarnContext(ctx, "apk hosted package copy interrupted", "package", file, "err", copyErr)
-		}
+	ctx := c.Request.Context()
+	if h.Governance != nil {
+		h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: pkg.Name, Version: versionLabel(pkg), Bytes: bytes, Redirected: redirected})
+		return
 	}
-	if err := h.Usage.RecordRequest(ctx, reg.TenantID, apkPublishedEcosystem, n, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, h.Usage, reg, bytes, redirected)
 }
 
 // blockedFlagInterval is how long a flag in the audit log silences the next
@@ -440,31 +396,4 @@ func (h *Handler) packageUnavailable(c *gin.Context, filename string, err error)
 		slog.WarnContext(c.Request.Context(), "apk hosted package read failed", "package", filename, "err", err)
 		c.String(http.StatusBadGateway, "package file unavailable")
 	}
-}
-
-// serveSpooled answers a Range request for an object the storage layer can
-// only stream: the object is copied to a temporary file, which
-// http.ServeContent can seek, and the answer is made from it. It returns the
-// bytes written to the client, or -1 when nothing could be answered. want is
-// the object's expected size; a copy of another size is a storage failure.
-func serveSpooled(c *gin.Context, rc io.Reader, want int64, modTime time.Time) int64 {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-apk-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "apk hosted range spool failed", "err", err)
-		c.String(http.StatusBadGateway, "storage unavailable")
-		return -1
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, want+1))
-	if err != nil || n != want {
-		slog.WarnContext(ctx, "apk hosted range spool incomplete", "got", n, "want", want, "err", err)
-		c.String(http.StatusBadGateway, "storage unavailable")
-		return -1
-	}
-	http.ServeContent(c.Writer, c.Request, "", modTime, tmp)
-	return int64(max(c.Writer.Size(), 0))
 }

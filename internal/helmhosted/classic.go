@@ -191,6 +191,12 @@ func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, vers
 		c.String(http.StatusInternalServerError, "chart read failed")
 		return
 	}
+	// A classic chart repository is proxy only (Helm resends credentials to
+	// a redirect target and doesn't check the digest), so the chart always
+	// streams; it still honours the tenant's read policy.
+	if !h.classicReadAllowed(c, reg, name, version) {
+		return
+	}
 	blob, err := eng.StatBlob(ctx, v.Repo, digest)
 	if err != nil {
 		if status, _, known := statusOf(err); known && status == http.StatusNotFound {

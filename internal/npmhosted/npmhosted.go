@@ -9,7 +9,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 
@@ -24,12 +23,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
 // npmPublishedEcosystem is the ecosystem name published tarballs carry in
-// the catalog, usage and provenance records, distinct from the mirror's
-// "npm".
+// the catalog and provenance records, distinct from the mirror's "npm". Reads
+// are metered under the registry's own ecosystem.
 const npmPublishedEcosystem = "npm-published"
 
 // ProvenanceIngester verifies and records a build-provenance bundle for a
@@ -186,16 +186,19 @@ func tarballArtifact(reg registries.Registry, name, version string) registry.Art
 // name is mapped to a version row and only a ready version is served: a
 // removed or purged one is a 404 whatever is still in storage. A miss is a
 // 404; it never reaches an upstream.
+//
+// Responses carry Content-Length, a strong ETag (the tarball's sha256),
+// Last-Modified and Accept-Ranges. HEAD and conditional requests are answered
+// from the version row without reading the content. Delivery (stream, Range,
+// or a 307 to storage in redirect delivery mode) and governance are
+// api.ServeHostedFile's.
 func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, tarball string) {
-	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
-
 	version, ok := npmpackage.VersionFromTarball(name, tarball)
 	if !ok {
 		notFound(c, "tarball not found")
 		return
 	}
-	_, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, name, version)
+	v, err := e.Store.GetVersion(c.Request.Context(), reg.TenantID, reg.ID, name, version)
 	switch {
 	case errors.Is(err, npmpackage.ErrNotFound):
 		notFound(c, "Not found")
@@ -204,20 +207,45 @@ func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, ta
 		lookupFailed(c, name, err)
 		return
 	}
-	rc, err := e.Gateway.GetDirect(ctx, principal, tarballArtifact(reg, name, version))
-	if err != nil {
+	c.Header("Cache-Control", "private")
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: tarballArtifact(reg, name, version), Name: name, Version: v.Version,
+		Size: v.SizeBytes, ETag: `"` + v.ContentDigest + `"`, ModTime: v.CreatedAt,
+		ContentType: "application/octet-stream", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.tarballFailed(c, name, version, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, name, v.Version, n, redirected) },
+	})
+}
+
+// tarballFailed answers a failed read of a tarball's object: a missing object
+// is a 404, a tenant without a bucket its own error, anything else a 502.
+func (e *Handler) tarballFailed(c *gin.Context, name, version string, err error) {
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
 		notFound(c, "tarball not found")
+	case api.IsBucketNotConfigured(err):
+		c.JSON(api.BucketNotConfiguredStatus, gin.H{"error": api.BucketNotConfiguredMessage})
+	default:
+		slog.WarnContext(c.Request.Context(), "npm hosted tarball read failed", "name", name, "version", version, "err", err)
+		c.JSON(http.StatusBadGateway, gin.H{"error": "tarball storage unavailable"})
+	}
+}
+
+// meterRead meters a download through the governance seam, or the usage
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the tarball's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
+	if bytes <= 0 {
 		return
 	}
-	defer func() { _ = rc.Close() }()
-
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "npm published tarball copy interrupted", "name", name, "err", copyErr)
+	ctx := c.Request.Context()
+	if e.Governance != nil {
+		e.reportEvent(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected}, "read")
+		return
 	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, npmPublishedEcosystem, n, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // ServeDistTagsList serves `npm dist-tag ls` (GET

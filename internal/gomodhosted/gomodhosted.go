@@ -13,10 +13,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"time"
 
@@ -39,7 +37,8 @@ import (
 )
 
 // goModulePublishedEcosystem is the ecosystem name uploaded modules carry in
-// the catalog and usage records, distinct from the mirror's "go".
+// the catalog records, distinct from the mirror's "go". Reads are metered under
+// the registry's own ecosystem.
 const goModulePublishedEcosystem = "go-published"
 
 // Cache-Control of every hosted response. The content is a tenant's own, so
@@ -114,23 +113,19 @@ func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 // meterRead meters a read through the governance seam, or the usage recorder
-// when there is none. A request that served no bytes (HEAD, 304) is not a
-// read.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// when there is none, under the registry's ecosystem. bytes are the bytes
+// streamed, or the zip's size when the read was redirected to storage. A
+// request that served no bytes (HEAD, 304) is not a read.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, goModulePublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // ServeUnsupported answers a write method on the GOPROXY routes. The protocol
@@ -254,7 +249,7 @@ func (e *Handler) serveDoc(c *gin.Context, reg registries.Registry, name, versio
 	sum := sha256.Sum256(body)
 	c.Header("Cache-Control", cacheControl)
 	api.ServeBuffered(c, contentType, `"`+hex.EncodeToString(sum[:])+`"`, lastModified, body)
-	e.meterRead(c, reg, name, version, int64(max(c.Writer.Size(), 0)))
+	e.meterRead(c, reg, name, version, int64(max(c.Writer.Size(), 0)), false)
 }
 
 // ServeContent serves the version's .info, .mod or .zip from the hosted
@@ -309,52 +304,19 @@ func zipArtifact(reg registries.Registry, escapedModule, version, digest string)
 
 // serveZip streams the version's zip with Content-Length, a strong ETag (the
 // zip's sha256), Last-Modified and Accept-Ranges. HEAD and conditional
-// requests are answered from the version row; a Range request is answered
-// from a temporary copy, because storage streams whole objects only.
+// requests are answered from the version row. Delivery (stream, Range, or a
+// 307 to storage in redirect delivery mode) and governance are
+// api.ServeHostedFile's.
 func (e *Handler) serveZip(c *gin.Context, reg registries.Registry, escapedModule string, v gomodpackage.Version) {
-	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
-	if api.WriteNotModified(c, `"`+v.ContentDigest+`"`, v.PublishedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/zip")
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", cacheControl)
-	art := zipArtifact(reg, escapedModule, v.Version, v.ContentDigest)
-
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil {
-			e.zipFailed(c, escapedModule, v.Version, err)
-			return
-		}
-		if !present {
-			e.zipFailed(c, escapedModule, v.Version, storage.ErrNotFound)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		e.zipFailed(c, escapedModule, v.Version, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveZipRange(c, reg, escapedModule, v, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "go hosted module zip copy interrupted", "module", escapedModule, "version", v.Version, "err", copyErr)
-	}
-	e.meterRead(c, reg, escapedModule, v.Version, n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: zipArtifact(reg, escapedModule, v.Version, v.ContentDigest), Name: escapedModule, Version: v.Version,
+		Size: v.SizeBytes, ETag: `"` + v.ContentDigest + `"`, ModTime: v.PublishedAt,
+		ContentType: "application/zip", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.zipFailed(c, escapedModule, v.Version, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, escapedModule, v.Version, n, redirected) },
+	})
 }
 
 // zipFailed answers a failed read of a version's zip. Whatever the cause it is
@@ -373,29 +335,4 @@ func (e *Handler) zipFailed(c *gin.Context, escapedModule, version string, err e
 		slog.WarnContext(c.Request.Context(), "go hosted zip read failed", "module", escapedModule, "version", version, "err", err)
 		c.String(http.StatusBadGateway, "module zip unavailable")
 	}
-}
-
-// serveZipRange answers a Range or If-Range request: the zip is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveZipRange(c *gin.Context, reg registries.Registry, escapedModule string, v gomodpackage.Version, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-gomod-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "go hosted range spool failed", "module", escapedModule, "err", err)
-		e.zipFailed(c, escapedModule, v.Version, err)
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, v.SizeBytes+1))
-	if err != nil || n != v.SizeBytes {
-		slog.WarnContext(ctx, "go hosted range spool incomplete", "module", escapedModule, "got", n, "want", v.SizeBytes, "err", err)
-		e.zipFailed(c, escapedModule, v.Version, errors.New("incomplete copy"))
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", v.PublishedAt, tmp)
-	e.meterRead(c, reg, escapedModule, v.Version, int64(max(c.Writer.Size(), 0)))
 }

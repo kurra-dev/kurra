@@ -117,8 +117,12 @@ type Event struct {
 	// Name and Version identify the content for publish, read and delete.
 	Name    string
 	Version string
-	// Bytes is the content size: served bytes for a read.
+	// Bytes is the content size: served bytes for a read, or the object's
+	// size when the read was redirected to storage.
 	Bytes int64
+	// Redirected marks a read answered with a 307 to storage: its bytes
+	// moved between storage and the client, not through kurra.
+	Redirected bool
 	// Action is the audit action of an EventRegistryChange, EventChange or
 	// EventRefused.
 	Action string

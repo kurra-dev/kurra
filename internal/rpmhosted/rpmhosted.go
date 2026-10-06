@@ -15,11 +15,9 @@ package rpmhosted
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -40,7 +38,8 @@ import (
 )
 
 // rpmPublishedEcosystem is the ecosystem name uploaded packages carry in the
-// catalog and usage records, distinct from the mirror's "rpm".
+// catalog records, distinct from the mirror's "rpm". Reads are metered under
+// the registry's own ecosystem.
 const rpmPublishedEcosystem = "rpm-published"
 
 var metadataFileName = regexp.MustCompile(metadataFileRE)
@@ -216,40 +215,52 @@ func (h *Handler) serveMetadata(c *gin.Context, reg registries.Registry, name st
 	if notModified(c, `"`+strings.SplitN(name, "-", 2)[0]+`"`) {
 		return
 	}
+	key := rpmpackage.MetadataKey(reg.ID, name)
 	store, err := h.Gateway.TenantStorage(ctx, reg.TenantID)
 	if err != nil {
-		h.storageFailed(c, "metadata", name, err)
+		h.metadataFailed(c, name, err)
 		return
 	}
-	rc, err := store.Get(ctx, rpmpackage.MetadataKey(reg.ID, name))
+	// The row of a generated document is the snapshot's repomd.xml, which
+	// is not consulted here, so the object's size comes from storage.
+	stater, ok := store.(storage.Stater)
+	if !ok {
+		h.metadataFailed(c, name, errors.New("storage cannot report object sizes"))
+		return
+	}
+	info, err := stater.Stat(ctx, key)
 	if errors.Is(err, storage.ErrNotFound) {
 		c.String(http.StatusNotFound, "no such metadata file")
 		return
 	}
 	if err != nil {
-		h.storageFailed(c, "metadata", name, err)
+		h.metadataFailed(c, name, err)
 		return
 	}
-	defer func() { _ = rc.Close() }()
 	c.Header("Cache-Control", "private, max-age=31536000, immutable")
-	c.Header("Content-Type", "application/gzip")
-	c.Header("Accept-Ranges", "bytes")
-	if c.Request.Method == http.MethodHead || c.GetHeader("Range") != "" {
-		serveSpooled(c, rc, -1, time.Time{})
-		return
-	}
-	c.Status(http.StatusOK)
-	if _, err := io.Copy(c.Writer, rc); err != nil {
-		slog.WarnContext(ctx, "rpm metadata copy interrupted", "file", name, "err", err)
-	}
+	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
+		Registry: reg, Artifact: registry.Artifact{Ecosystem: rpmPublishedEcosystem, Path: name, StorageKey: key},
+		Name: "metadata", Size: info.Size, ETag: `"` + strings.SplitN(name, "-", 2)[0] + `"`,
+		ContentType: "application/gzip", Class: registries.RouteMetadata,
+	}, api.HostedHooks{
+		OwnBlocklistPolicy: true,
+		Failed: func(err error) {
+			if errors.Is(err, storage.ErrNotFound) {
+				c.String(http.StatusNotFound, "no such metadata file")
+				return
+			}
+			h.metadataFailed(c, name, err)
+		},
+	})
 }
 
-func (h *Handler) storageFailed(c *gin.Context, what, name string, err error) {
+// metadataFailed answers a failed read of a generated metadata document.
+func (h *Handler) metadataFailed(c *gin.Context, name string, err error) {
 	if api.IsBucketNotConfigured(err) {
 		c.String(api.BucketNotConfiguredStatus, api.BucketNotConfiguredMessage)
 		return
 	}
-	slog.WarnContext(c.Request.Context(), "rpm hosted storage read failed", "what", what, "file", name, "err", err)
+	slog.WarnContext(c.Request.Context(), "rpm hosted metadata read failed", "file", name, "err", err)
 	c.String(http.StatusBadGateway, "storage unavailable")
 }
 
@@ -284,53 +295,31 @@ func (h *Handler) servePackage(c *gin.Context, reg registries.Registry, filename
 
 	// The digest of the bytes is a strong validator: HEAD and conditional
 	// requests are answered from the row without reading the object.
-	if api.WriteNotModified(c, `"`+pkg.ContentDigest+`"`, pkg.CreatedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/x-rpm")
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
-	art := packageArtifact(reg, pkg)
-	if c.Request.Method == http.MethodHead {
-		present, err := h.Gateway.ExistsDirect(ctx, api.PrincipalFrom(c), art)
-		if err == nil && !present {
-			err = storage.ErrNotFound
-		}
-		if err != nil {
-			h.packageUnavailable(c, filename, err)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
+	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
+		Registry: reg, Artifact: packageArtifact(reg, pkg), Name: pkg.Name, Version: versionLabel(pkg),
+		Size: pkg.SizeBytes, ETag: `"` + pkg.ContentDigest + `"`, ModTime: pkg.CreatedAt,
+		ContentType: "application/x-rpm", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { h.packageUnavailable(c, filename, err) },
+		Meter:  func(n int64, redirected bool) { h.meterRead(c, reg, pkg, n, redirected) },
+	})
+}
+
+// meterRead meters a package download through the governance seam, or the
+// usage recorder when there is none, under the registry's ecosystem. bytes
+// are the bytes streamed, or the package's size when the download was
+// redirected to storage. A request that served no bytes is not a download.
+func (h *Handler) meterRead(c *gin.Context, reg registries.Registry, pkg rpmpackage.Package, bytes int64, redirected bool) {
+	if bytes <= 0 {
 		return
 	}
-
-	rc, err := h.Gateway.GetDirect(ctx, api.PrincipalFrom(c), art)
-	if err != nil {
-		h.packageUnavailable(c, filename, err)
+	ctx := c.Request.Context()
+	if h.Governance != nil {
+		h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: pkg.Name, Version: versionLabel(pkg), Bytes: bytes, Redirected: redirected})
 		return
 	}
-	defer func() { _ = rc.Close() }()
-
-	var n int64
-	if c.GetHeader("Range") != "" || c.GetHeader("If-Range") != "" {
-		// The storage layer streams whole objects, so a range is cut from a
-		// temporary copy.
-		if n = serveSpooled(c, rc, pkg.SizeBytes, pkg.CreatedAt); n < 0 {
-			return
-		}
-	} else {
-		c.Header("Content-Length", strconv.FormatInt(pkg.SizeBytes, 10))
-		var copyErr error
-		n, copyErr = io.Copy(c.Writer, rc)
-		if copyErr != nil {
-			slog.WarnContext(ctx, "rpm hosted package copy interrupted", "package", filename, "err", copyErr)
-		}
-	}
-	if err := h.Usage.RecordRequest(ctx, reg.TenantID, rpmPublishedEcosystem, n, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, h.Usage, reg, bytes, redirected)
 }
 
 // packageUnavailable answers a failed read of a ready package's object: a

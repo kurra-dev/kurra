@@ -89,6 +89,13 @@ type BucketChecker interface {
 	BucketExists(ctx context.Context) error
 }
 
+// RangeGetter is an optional Store extension (feature-detected like
+// Presigner) that opens key from offset to its end, so a Range request
+// reads only the bytes it needs. Absent keys return ErrNotFound.
+type RangeGetter interface {
+	GetRange(ctx context.Context, key string, offset int64) (io.ReadCloser, error)
+}
+
 // ObjectInfo is a stored object's metadata; ETag and LastModified may be empty when a backend has none.
 type ObjectInfo struct {
 	Size         int64
