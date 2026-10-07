@@ -29,7 +29,7 @@ inspector drawer.
 All under `/api/v1/organizations/{org}` (`internal/api/jobs.go`): `GET /job-queues`, `POST /job-queues/{queue}/pause|resume`,
 `GET /job-kinds`, `GET /jobs?queue&state&kind&cursor&limit` (comma lists, newest first), `GET /jobs/{id}`,
 `POST /jobs/{id}/retry|cancel`, `GET /periodic-jobs`, `POST /periodic-jobs/{kind}/runs`. Every response carries
-`meta.scope`: `deployment` (every job) or `organization` (a deployment with several organizations: only the jobs of the
+`meta.scope`: `deployment` (every job; any self-hosted deployment) or `organization` (SaaS: only the jobs of the
 organization's tenants). Queries: `lib/queries/jobs.ts`, all keyed under `["org-jobs", orgID]`, so one invalidation
 refreshes queues, list, periodic jobs and an open job after any write. Types are hand-written in `lib/types-jobs.ts`.
 

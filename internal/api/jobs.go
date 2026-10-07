@@ -182,7 +182,7 @@ func writeJobAdminError(c *gin.Context, err error, context string) {
 	case errors.Is(err, jobadmin.ErrNotFound):
 		WriteError(c, http.StatusNotFound, CodeNotFound, "not found")
 	case errors.Is(err, jobadmin.ErrDeploymentOnly):
-		WriteError(c, http.StatusForbidden, CodeForbidden, "this action affects every organization and is only available in a single-organization deployment")
+		WriteError(c, http.StatusForbidden, CodeForbidden, "this action affects every organization sharing the deployment and is not available to one organization")
 	case errors.Is(err, jobadmin.ErrConflict):
 		WriteError(c, http.StatusConflict, CodeConflict, "the job's current state does not allow this action")
 	case errors.Is(err, jobadmin.ErrInvalidCursor):
@@ -235,8 +235,8 @@ func jobAuditMetadata(j jobadmin.Job) map[string]any {
 // listJobQueuesHandler lists queues with job counts per state.
 //
 // @Summary		List background job queues
-// @Description	Requires `org_jobs:read`. Counts cover every job when meta.scope is "deployment" (a single-organization,
-// @Description	non-SaaS deployment), otherwise only jobs belonging to the organization's tenants.
+// @Description	Requires `org_jobs:read`. Counts cover every job when meta.scope is "deployment" (any self-hosted
+// @Description	deployment), otherwise (SaaS) only jobs belonging to the organization's tenants.
 // @Tags			jobs
 // @Produce		json
 // @Security		BearerAuth
@@ -269,7 +269,7 @@ func listJobQueuesHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Pause a background job queue
 // @Description	Requires `org_jobs:write`. Jobs already running finish; no new jobs start until the queue is resumed.
-// @Description	Only available when the deployment has a single organization.
+// @Description	Not available in the SaaS edition.
 // @Tags			jobs
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
@@ -287,7 +287,7 @@ func pauseJobQueueHandler(deps Deps) gin.HandlerFunc {
 // resumeJobQueueHandler resumes a paused queue.
 //
 // @Summary		Resume a background job queue
-// @Description	Requires `org_jobs:write`. Only available when the deployment has a single organization.
+// @Description	Requires `org_jobs:write`. Not available in the SaaS edition.
 // @Tags			jobs
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
@@ -566,8 +566,8 @@ func listPeriodicJobsHandler(deps Deps) gin.HandlerFunc {
 // runPeriodicJobHandler runs a periodic job now.
 //
 // @Summary		Run a periodic background job now
-// @Description	Requires `org_jobs:write`. Inserts the job immediately; the regular schedule is unchanged. Only
-// @Description	available when the deployment has a single organization.
+// @Description	Requires `org_jobs:write`. Inserts the job immediately; the regular schedule is unchanged. Not
+// @Description	available in the SaaS edition.
 // @Tags			jobs
 // @Produce		json
 // @Security		BearerAuth

@@ -1240,8 +1240,8 @@ func NewRouter(deps Deps) http.Handler {
 	// listOrgActivityHandler's own doc for why this needs a separate
 	// path from /audit-events rather than overloading it.
 	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgActivityHandler(deps))
-	// Background jobs. Deployment-wide jobs and queue-wide actions are
-	// only exposed when the deployment has a single organization.
+	// Background jobs. The SaaS edition hides deployment-wide jobs and
+	// queue-wide actions from each organization.
 	orgs.GET("/job-queues", RequireAdminPermission(rbac.PermissionOrgJobsRead), listJobQueuesHandler(deps))
 	orgs.POST("/job-queues/:queue/pause", RequireAdminPermission(rbac.PermissionOrgJobsWrite), pauseJobQueueHandler(deps))
 	orgs.POST("/job-queues/:queue/resume", RequireAdminPermission(rbac.PermissionOrgJobsWrite), resumeJobQueueHandler(deps))

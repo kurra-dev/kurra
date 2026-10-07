@@ -13,7 +13,7 @@ export const JOB_STATES = [
 ] as const;
 export type JobState = (typeof JOB_STATES)[number];
 
-/** A deployment shows every job; with more than one organization only the organization's tenants' jobs. */
+/** Self-hosted shows every job; SaaS shows an organization only its tenants' jobs. */
 export type JobScope = "deployment" | "organization";
 
 export interface JobQueueCounts {

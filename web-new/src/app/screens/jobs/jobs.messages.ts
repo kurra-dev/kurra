@@ -86,7 +86,7 @@ export function useJobsMessages() {
       scopeNotice: t({
         id: "jobs.scope-notice",
         message:
-          "This deployment has more than one organization, so only jobs that belong to your organization's tenants are shown. System jobs and queue controls are hidden.",
+          "Organizations share this deployment, so only jobs that belong to your organization's tenants are shown. System jobs and queue controls are hidden.",
         comment:
           "Notice shown when the jobs list is limited to the organization's own tenants.",
       }),

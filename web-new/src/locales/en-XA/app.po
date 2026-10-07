@@ -1003,6 +1003,24 @@ msgstr ""
 msgid "account.zone-utc-label"
 msgstr ""
 
+#. Name of an event in the activity feed: kurra's automatic advisory check changed a package version's decision to Allow.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.advisory-quarantine-allow"
+msgstr ""
+
+#. Name of an event in the activity feed: kurra's automatic advisory check blocked a package version because of known advisories.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.advisory-quarantine-block"
+msgstr ""
+
+#. Name of an event in the activity feed: kurra's automatic advisory check quarantined a package version because of known advisories.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.advisory-quarantine-quarantine"
+msgstr ""
+
 #. Name of an event in the activity feed: a request for a package version was refused because it was published more recently than the organization's minimum release age allows, or its publish time is unknown. Repeats of the same request are recorded once.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
