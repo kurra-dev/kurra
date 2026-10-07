@@ -81,12 +81,34 @@ ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
     reference_ids   = EXCLUDED.reference_ids,
     last_blocked_at = GREATEST(b.last_blocked_at, EXCLUDED.last_blocked_at),
     block_count     = b.block_count + EXCLUDED.block_count,
-    status          = CASE WHEN b.status = 'excepted' THEN b.status ELSE 'active' END,
-    resolved_at     = CASE WHEN b.status = 'excepted' THEN b.resolved_at ELSE NULL END`,
+    status          = 'active',
+    resolved_at     = NULL`,
 		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, e.Decision.String(), reasons, refs,
 		at, at, max(count, 1)).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("blockindex: upsert: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool) error {
+	if len(gates) == 0 {
+		return nil
+	}
+	from, to := blockindex.StatusActive, blockindex.StatusExcepted
+	if !excepted {
+		from, to = to, from
+	}
+	q := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
+		Set("status = ?", to).
+		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
+		Where("gate IN (?)", bun.List(gates)).
+		Where("status = ?", from)
+	if version != "" {
+		q = q.Where("version = ?", version)
+	}
+	if _, err := q.Exec(ctx); err != nil {
+		return fmt.Errorf("blockindex: mark excepted: %w", err)
 	}
 	return nil
 }

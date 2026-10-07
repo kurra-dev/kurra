@@ -50,7 +50,7 @@ func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitleme
 	checker := &compositeBlocklistChecker{manualStore: store, autos: autos}
 	buildExtendRoutes := func(invalidate cache.BlocklistInvalidator) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-			artifactgovernance.RegisterAdminRoutes(admin, store, deps.Audit, invalidate)
+			artifactgovernance.RegisterAdminRoutes(admin, store, deps.Audit, invalidate, deps.BlockedArtifacts)
 		}
 	}
 	return checker, buildExtendRoutes
@@ -110,7 +110,7 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 	if err != nil {
 		return policy.Verdict{}, err
 	}
-	if found {
+	if found && !scopedException(override) {
 		var reasons []string
 		if override.Reason != "" {
 			reasons = []string{override.Reason}
@@ -121,8 +121,16 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 		}
 		return verdict, nil
 	}
+	if found {
+		return c.checkAutos(ctx, principal, art, &override)
+	}
+	return c.checkAutos(ctx, principal, art, nil)
+}
 
-	return c.checkAutos(ctx, principal, art)
+// scopedException reports whether o is an allow limited to one gate, which
+// waives only that gate's refusals rather than allowing outright.
+func scopedException(o artifactgovernance.Override) bool {
+	return o.Decision == policy.Allow && o.Scope != "" && o.Scope != artifactgovernance.ScopeAll
 }
 
 // checkAutos evaluates every non-nil entry in c.autos and aggregates
@@ -140,9 +148,12 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 // before this type supported more than one automated checker. Any
 // checker's own error aborts immediately and propagates as-is, same
 // posture the single-auto version had.
-func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+//
+// exception, when set, waives each checker refusal it excepts; a result
+// it turned to allow is reported as a manual decision.
+func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal auth.Principal, art registry.Artifact, exception *artifactgovernance.Override) (policy.Verdict, error) {
 	result := policy.Verdict{Decision: policy.Allow}
-	evaluated := false
+	evaluated, waived := false, false
 
 	for _, auto := range c.autos {
 		if auto == nil {
@@ -153,6 +164,10 @@ func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal au
 		verdict, err := auto.Check(ctx, principal, art)
 		if err != nil {
 			return policy.Verdict{}, err
+		}
+		if exception != nil && exception.Excepts(verdict) {
+			waived = true
+			continue
 		}
 
 		switch {
@@ -172,6 +187,9 @@ func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal au
 		return policy.Verdict{Decision: policy.Allow, Source: policy.SourceAllow}, nil
 	}
 	result.Source = policy.SourceAutomated
+	if waived && result.Decision == policy.Allow {
+		result.Source = policy.SourceManual
+	}
 	return result, nil
 }
 

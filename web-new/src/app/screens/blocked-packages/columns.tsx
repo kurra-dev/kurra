@@ -62,7 +62,10 @@ export function useBlockedColumns(
         priority: 1,
         width: 110,
         cell: (e) => (
-          <Badge className={e.status === "active" ? undefined : "opacity-70"}>
+          <Badge
+            variant={e.status === "excepted" ? "outline" : "neutral"}
+            className={e.status === "active" ? undefined : "opacity-70"}
+          >
             {statusLabel(e.status)}
           </Badge>
         ),

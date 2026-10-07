@@ -77,8 +77,12 @@ type Page struct {
 // Store persists the index.
 type Store interface {
 	// Upsert records e, adding count to the entry's block count and making
-	// a resolved entry active again. An excepted entry stays excepted.
+	// the entry active: a refusal means nothing excepted or resolved it.
 	Upsert(ctx context.Context, e Event, count int64, at time.Time) error
+	// MarkExcepted sets the tenant's entries for ecosystem/name in gates to
+	// excepted (excepted true) or back to active (false). version "" covers
+	// every version. Entries in other statuses are left alone.
+	MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool) error
 	List(ctx context.Context, tenantID string, f Filter) (Page, error)
 	Get(ctx context.Context, tenantID, id string) (Entry, error)
 }

@@ -26,6 +26,10 @@ func (f *fakeBlockedStore) Upsert(context.Context, blockindex.Event, int64, time
 	return nil
 }
 
+func (f *fakeBlockedStore) MarkExcepted(context.Context, string, string, string, string, []string, bool) error {
+	return nil
+}
+
 func (f *fakeBlockedStore) List(_ context.Context, _ string, filter blockindex.Filter) (blockindex.Page, error) {
 	f.filter = filter
 	return f.page, f.err

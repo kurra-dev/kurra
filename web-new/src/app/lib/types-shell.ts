@@ -88,7 +88,17 @@ export interface GovernanceOverride {
   set_by_id?: string;
   set_by_name?: string;
   set_at: string;
+  /** "allow" exceptions only: which checks it covers (absent means all). */
+  scope?: "all" | "advisory" | "license";
+  /** With scope "advisory": the advisories accepted; a later one blocks again. Empty accepts any. */
+  accepted_advisory_ids?: string[];
+  expires_at?: string;
 }
+
+/** An `allow` override: it lets a blocked package through. Kept apart from GovernanceOverride, the queue's block and quarantine rows. */
+export type GovernanceException = Omit<GovernanceOverride, "decision"> & {
+  decision: "allow";
+};
 
 /** `meta` of the governance list. A server without the filtered/paged list sends none of it (or no `meta` at all). */
 export interface GovernanceListMeta {

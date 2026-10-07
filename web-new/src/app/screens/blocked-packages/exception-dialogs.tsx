@@ -1,0 +1,317 @@
+import { useState, type ReactNode } from "react";
+
+import { Checkbox } from "@/components/checkbox";
+import { Chip } from "@/components/chip-scoped-label";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import {
+  CreateEditDialog,
+  CreateEditField,
+  type CreateEditResult,
+  type FormErrors,
+} from "@/components/create-edit-form";
+import { Field, FieldDescription, FieldLabel } from "@/components/field";
+import { InlineAlert } from "@/components/inline-alert";
+import { Radio, RadioGroup } from "@/components/radio";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/select";
+import { Switch } from "@/components/switch";
+import { Textarea } from "@/components/textarea";
+import { useToast } from "@/components/toast";
+
+import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useExceptionWrites } from "../../lib/queries/governance-exceptions";
+import type { BlockedEntry } from "../../lib/types-blocked";
+import type { GovernanceException } from "../../lib/types-shell";
+import { packageIdentity } from "./blocked-logic";
+import { useBlockedMessages } from "./blocked-packages.messages";
+import {
+  EXPIRY_CHOICES,
+  REASON_MAX,
+  buildExceptionBody,
+  effectiveScope,
+  initialForm,
+  narrowScope,
+  validateException,
+  type AppliesTo,
+  type ExceptionExpiry,
+  type ExceptionForm,
+  type ScopeMode,
+} from "./exception-logic";
+
+// Server field names to this form's field names.
+const FIELD_OF: Record<string, string> = {
+  reason: "reason",
+  expires_at: "expires",
+  accepted_advisory_ids: "advisories",
+};
+
+export interface AddExceptionDialogProps {
+  tenantID: string;
+  tenantName: string;
+  entry: BlockedEntry;
+  onClose: () => void;
+}
+
+/** Lets a blocked package through: which versions, which checks, for how long, and why. */
+export function AddExceptionDialog({
+  tenantID,
+  tenantName,
+  entry,
+  onClose,
+}: AddExceptionDialogProps) {
+  const t = useBlockedMessages();
+  const errorCopy = useApiErrorCopy();
+  const { add } = useExceptionWrites(tenantID);
+  const [form, setForm] = useState<ExceptionForm>(() => initialForm(entry));
+  const patch = (p: Partial<ExceptionForm>) => setForm((f) => ({ ...f, ...p }));
+
+  const narrow = narrowScope(entry.gate);
+  const scope = effectiveScope(entry.gate, form.scopeMode);
+  const showAdvisories = scope === "advisory" && entry.reference_ids.length > 0;
+
+  const expiryLabel: Record<ExceptionExpiry, string> = {
+    never: t.expiryNever,
+    "30d": t.expiry30,
+    "90d": t.expiry90,
+    "1y": t.expiry365,
+  };
+
+  const validate = (): FormErrors => {
+    const problems = validateException(entry, form);
+    const errors: Record<string, ReactNode> = {};
+    if (problems.reason)
+      errors.reason =
+        problems.reason === "reason-required"
+          ? t.reasonRequired
+          : t.reasonTooLong(REASON_MAX);
+    if (problems.advisories) errors.advisories = t.noAdvisoriesChosen;
+    return errors;
+  };
+
+  const onSubmit = async (): Promise<CreateEditResult> => {
+    try {
+      await add.mutateAsync(buildExceptionBody(entry, form, new Date()));
+      return { ok: true, message: t.addedToast };
+    } catch (error) {
+      const fields: Record<string, ReactNode> = {};
+      if (error instanceof APIError && error.status === 422)
+        for (const d of error.details ?? []) {
+          const key = FIELD_OF[d.field];
+          if (key && !fields[key]) fields[key] = d.message;
+        }
+      return {
+        ok: false,
+        error: {
+          message: (
+            <>
+              {t.addFailed} {errorCopy(error).reason}
+            </>
+          ),
+          ...(Object.keys(fields).length > 0 ? { fields } : {}),
+        },
+      };
+    }
+  };
+
+  return (
+    <CreateEditDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.addTitle}
+      description={t.addDescription}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      fieldCount={4}
+      submitLabel={t.addSubmit}
+      validate={validate}
+      onSubmit={onSubmit}
+      onSuccess={() => onClose()}
+      size="lg"
+    >
+      <CreateEditField name="appliesTo">
+        <FieldLabel>{t.appliesLabel}</FieldLabel>
+        <RadioGroup
+          aria-label={t.appliesLabel}
+          value={form.appliesTo}
+          onValueChange={(v) => {
+            if (v) patch({ appliesTo: v as AppliesTo });
+          }}
+        >
+          <Radio value="version" disabled={!entry.version}>
+            {t.appliesThisVersion}
+          </Radio>
+          <Radio value="package">{t.appliesEveryVersion(entry.name)}</Radio>
+        </RadioGroup>
+      </CreateEditField>
+
+      {narrow ? (
+        <CreateEditField name="scope">
+          <FieldLabel>{t.scopeLabel}</FieldLabel>
+          <RadioGroup
+            aria-label={t.scopeLabel}
+            value={form.scopeMode}
+            onValueChange={(v) => {
+              if (v) patch({ scopeMode: v as ScopeMode });
+            }}
+          >
+            <Radio value="check">{t.scopeOnlyThis}</Radio>
+            <Radio value="all">{t.scopeAllChecks}</Radio>
+          </RadioGroup>
+        </CreateEditField>
+      ) : null}
+
+      {showAdvisories ? (
+        <CreateEditField name="advisories">
+          <FieldLabel>{t.advisoriesLabel}</FieldLabel>
+          <Switch
+            checked={form.limitAdvisories}
+            onCheckedChange={(on) => patch({ limitAdvisories: on })}
+            description={
+              form.limitAdvisories ? t.acceptOnlyHelp : t.acceptAnyHelp
+            }
+          >
+            {t.acceptOnlyToggle}
+          </Switch>
+          {form.limitAdvisories ? (
+            <div className="grid gap-2 pt-2">
+              {entry.reference_ids.map((id) => (
+                <Checkbox
+                  key={id}
+                  checked={form.advisoryIDs.includes(id)}
+                  onCheckedChange={(on) =>
+                    patch({
+                      advisoryIDs: on
+                        ? [...form.advisoryIDs, id]
+                        : form.advisoryIDs.filter((x) => x !== id),
+                    })
+                  }
+                >
+                  <span className="font-mono">{id}</span>
+                </Checkbox>
+              ))}
+            </div>
+          ) : null}
+        </CreateEditField>
+      ) : null}
+
+      <CreateEditField name="expires">
+        <FieldLabel>{t.expiresLabel}</FieldLabel>
+        <Select
+          value={form.expiry}
+          onValueChange={(v) => {
+            if (v) patch({ expiry: v as ExceptionExpiry });
+          }}
+        >
+          <SelectTrigger />
+          <SelectContent>
+            {EXPIRY_CHOICES.map((c) => (
+              <SelectItem key={c} value={c}>
+                {expiryLabel[c]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FieldDescription>{t.expiresHelp}</FieldDescription>
+      </CreateEditField>
+
+      <CreateEditField name="reason" required>
+        <FieldLabel>{t.reasonLabel}</FieldLabel>
+        <Textarea
+          name="reason"
+          value={form.reason}
+          onValueChange={(v) => patch({ reason: v })}
+          limit={REASON_MAX}
+        />
+        <FieldDescription>{t.reasonHelp}</FieldDescription>
+      </CreateEditField>
+    </CreateEditDialog>
+  );
+}
+
+export interface RemoveExceptionDialogProps {
+  tenantID: string;
+  tenantName: string;
+  entry: BlockedEntry;
+  exception: GovernanceException;
+  onClose: () => void;
+}
+
+/** Removes the exception, so the package is checked (and possibly blocked) again. */
+export function RemoveExceptionDialog({
+  tenantID,
+  tenantName,
+  entry,
+  exception,
+  onClose,
+}: RemoveExceptionDialogProps) {
+  const t = useBlockedMessages();
+  const errorCopy = useApiErrorCopy();
+  const toast = useToast();
+  const { remove } = useExceptionWrites(tenantID);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<ReactNode>(null);
+  const identity = exception.version
+    ? packageIdentity(entry)
+    : t.appliesEveryVersion(entry.name);
+
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.removeTitle}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      effect={t.removeEffect(identity)}
+      consequences={[t.removeConsequenceAudit]}
+      confirmLabel={t.removeConfirm}
+      target={{ kind: "single", name: entry.name }}
+      impact={{
+        tenantCount: 1,
+        cachedItemCount: 0,
+        credentialLastUsedAt: null,
+      }}
+      fields={
+        <Field optional>
+          <FieldLabel>{t.removeReasonLabel}</FieldLabel>
+          <Textarea
+            value={reason}
+            onValueChange={setReason}
+            limit={REASON_MAX}
+          />
+        </Field>
+      }
+      error={
+        error ? (
+          <InlineAlert tone="error" insertion="dynamic">
+            {error}
+          </InlineAlert>
+        ) : null
+      }
+      onError={(e) =>
+        setError(
+          <>
+            {t.removeFailed} {errorCopy(e).reason}
+          </>,
+        )
+      }
+      onConfirm={async () => {
+        setError(null);
+        await remove.mutateAsync({
+          ecosystem: exception.ecosystem,
+          name: exception.name,
+          ...(exception.version ? { version: exception.version } : {}),
+          ...(reason.trim() ? { reason: reason.trim() } : {}),
+        });
+        toast.success(t.removedToast);
+        onClose();
+      }}
+    />
+  );
+}

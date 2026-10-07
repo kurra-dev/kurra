@@ -46,6 +46,27 @@ With no `status` the page shows active blocks only; that default is not counted 
 Emptying the Status filter means "any status", written out as all three values (an empty value would fall back to
 active). Clear all returns to the default view.
 
+## Exceptions
+
+A false positive is let through with an exception, an `allow` override on the governance API
+(`lib/queries/governance-exceptions.ts`; pure logic in `exception-logic.ts`, dialogs in `exception-dialogs.tsx`).
+The drawer footer offers, only with `governance:write`:
+
+- **Add exception** (status active; gates advisory, advisory_unavailable, license, governance): a form with Applies to
+  (this version, or every version; the whole package when the entry has no version), Checks covered (only this check,
+  or all; only "all" for governance and advisory_unavailable), for an advisory exception a switch to accept only the
+  listed advisories (all checked; off accepts any and omits `accepted_advisory_ids`), Expires (never, 30 days, 90 days
+  default, 1 year) and a required reason (at most 1000 characters). `POST .../artifacts/governance`; a 422's `details`
+  show inline on the matching field.
+- **Remove exception** (status excepted): the covering exception is read with
+  `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=` and matched to the entry (its exact version, else
+  the whole-package row) and shown under "Exception" (reason, applies to, checks, accepted advisories, expiry, who and
+  when). Remove asks for an optional reason, then `DELETE .../artifacts/governance` with the exception's own version.
+- Reputation and release age cannot be excepted yet: the footer shows a muted note instead.
+
+The server flips matching entries to excepted (or back to active), so each write only invalidates the blocked-artifacts,
+governance and artifact queries. Excepted rows show an outline "Excepted" badge in the table.
+
 ## Gates
 
 `blocked-packages.messages.ts` names each gate and gives the drawer's one-line explanation: governance (manual

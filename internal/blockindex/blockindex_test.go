@@ -20,6 +20,10 @@ func (f *fakeStore) Upsert(_ context.Context, e Event, count int64, _ time.Time)
 	return nil
 }
 
+func (f *fakeStore) MarkExcepted(context.Context, string, string, string, string, []string, bool) error {
+	return nil
+}
+
 func (f *fakeStore) List(context.Context, string, Filter) (Page, error) { return Page{}, nil }
 func (f *fakeStore) Get(context.Context, string, string) (Entry, error) { return Entry{}, ErrNotFound }
 

@@ -78,7 +78,7 @@ func TestStore_UpsertCountsAndReactivates(t *testing.T) {
 		t.Fatalf("entry = %+v", got)
 	}
 
-	// A resolved entry refused again becomes active; an excepted one stays excepted.
+	// A refusal means nothing resolved or excepted the entry: it is active again.
 	if _, err := database.NewRaw(`UPDATE blocked_artifacts SET status = 'resolved', resolved_at = now() WHERE id = ?`, got.ID).Exec(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -88,14 +88,54 @@ func TestStore_UpsertCountsAndReactivates(t *testing.T) {
 	if again, _ := store.Get(ctx, tenantID, got.ID); again.Status != blockindex.StatusActive || again.ResolvedAt != nil {
 		t.Errorf("after a new refusal: %+v, want active", again)
 	}
-	if _, err := database.NewRaw(`UPDATE blocked_artifacts SET status = 'excepted' WHERE id = ?`, got.ID).Exec(ctx); err != nil {
+}
+
+func TestStore_MarkExcepted(t *testing.T) {
+	store, _, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID := newTenant()
+	at := time.Now()
+	for _, ev := range []blockindex.Event{
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Gate: policy.GateAdvisory, Decision: policy.Block},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "2.0.0", Gate: policy.GateAdvisory, Decision: policy.Block},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Gate: policy.GateMinAge, Decision: policy.Block},
+	} {
+		if err := store.Upsert(ctx, ev, 1, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	statuses := func() map[string]string {
+		page, err := store.List(ctx, tenantID, blockindex.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[string]string{}
+		for _, e := range page.Entries {
+			out[e.Version+"/"+e.Gate] = e.Status
+		}
+		return out
+	}
+
+	if err := store.MarkExcepted(ctx, tenantID, "npm", "pkg", "1.0.0", []string{policy.GateAdvisory}, true); err != nil {
 		t.Fatal(err)
 	}
-	if err := store.Upsert(ctx, e, 1, at.Add(3*time.Minute)); err != nil {
+	got := statuses()
+	if got["1.0.0/advisory"] != "excepted" || got["2.0.0/advisory"] != "active" || got["1.0.0/min_age"] != "active" {
+		t.Fatalf("after a version exception: %v", got)
+	}
+
+	if err := store.MarkExcepted(ctx, tenantID, "npm", "pkg", "", []string{policy.GateAdvisory}, true); err != nil {
 		t.Fatal(err)
 	}
-	if again, _ := store.Get(ctx, tenantID, got.ID); again.Status != blockindex.StatusExcepted {
-		t.Errorf("excepted entry became %q", again.Status)
+	if got := statuses(); got["2.0.0/advisory"] != "excepted" {
+		t.Fatalf("a whole-package exception missed 2.0.0: %v", got)
+	}
+
+	if err := store.MarkExcepted(ctx, tenantID, "npm", "pkg", "", []string{policy.GateAdvisory}, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := statuses(); got["1.0.0/advisory"] != "active" || got["2.0.0/advisory"] != "active" {
+		t.Fatalf("after clearing: %v", got)
 	}
 }
 
