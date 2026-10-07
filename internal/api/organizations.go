@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -103,6 +105,9 @@ func getOrganizationHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// maxOrganizationNameLen is the longest organization name, in characters.
+const maxOrganizationNameLen = 80
+
 type updateOrganizationRequest struct {
 	Name string `json:"name"`
 } //@name UpdateOrganizationRequest
@@ -111,6 +116,7 @@ type updateOrganizationRequest struct {
 //
 // @Summary		Rename an organization
 // @Description	Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
+// @Description	The name is trimmed and must be 1 to 80 characters. The change is audited with the old and new name.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -120,7 +126,7 @@ type updateOrganizationRequest struct {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required, or longer than 80 characters once trimmed"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id} [put]
 func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
@@ -135,13 +141,24 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Name == "" {
+		req.Name = strings.TrimSpace(req.Name)
+		switch {
+		case req.Name == "":
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
 				FieldError{Field: "name", Message: "is required"})
+			return
+		case utf8.RuneCountInString(req.Name) > maxOrganizationNameLen:
+			message := fmt.Sprintf("must be at most %d characters", maxOrganizationNameLen)
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name "+message,
+				FieldError{Field: "name", Message: message})
 			return
 		}
 
 		ctx := c.Request.Context()
+		oldName := ""
+		if before, err := deps.Org.GetOrganization(ctx, orgID); err == nil {
+			oldName = before.Name
+		}
 		organization, err := deps.Org.UpdateOrganization(ctx, orgID, req.Name)
 		if errors.Is(err, org.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "organization not found")
@@ -155,62 +172,12 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationUpdate)
 			event.TenantID = "" // org-scoped, not tenant-scoped
-			event.Detail = fmt.Sprintf("renamed to %q", req.Name)
+			event.Detail = fmt.Sprintf("renamed from %q to %q", oldName, organization.Name)
 			event.OrganizationID = orgID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
 		c.JSON(http.StatusOK, organization)
-	}
-}
-
-// deleteOrganizationHandler soft-deletes org_id and, in the same
-// transaction (see org.Store.DeleteOrganization), every tenant under
-// it — non-destructive, reversible at the data layer even though no
-// restore endpoint exists yet. A bearer token or session against the
-// deleted organization's tenants stops authenticating on its very next
-// use — see internal/auth/postgres and internal/session/postgres's
-// deleted_at-filtered tenant joins.
-//
-// @Summary		Delete an organization
-// @Description	Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
-// @Description	Soft-deletes `org_id` and every tenant under it.
-// @Tags			organizations
-// @Produce		json
-// @Security		BearerAuth
-// @Param			org_id	path	string	true	"Organization ID"
-// @Success		204	"no body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden"
-// @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/organizations/{org_id} [delete]
-func deleteOrganizationHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		orgID := c.Param("org_id")
-		if !RequireOrgPermission(c, orgID, rbac.PermissionOrganizationsWrite) {
-			return
-		}
-
-		ctx := c.Request.Context()
-		err := deps.Org.DeleteOrganization(ctx, orgID)
-		if errors.Is(err, org.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "organization not found")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "delete organization")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionOrganizationDelete)
-			event.TenantID = "" // org-scoped, not tenant-scoped
-			event.OrganizationID = orgID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-		c.AbortWithStatus(http.StatusNoContent)
 	}
 }

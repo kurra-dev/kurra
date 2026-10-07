@@ -26,9 +26,17 @@ export interface Tenant {
   deleted_at?: string;
 }
 
+/** `oss`, `enterprise` (self-hosted with the enterprise code) or `saas` (the hosted service). */
+export type Edition = "oss" | "enterprise" | "saas";
+
 // GET /api/v1/organizations/{org}/entitlements, or the tenant's view GET /api/v1/tenants/{tenant}/entitlements: the
 // same flags and max_upstreams, without the organization's tenant and seat fields.
 export interface Entitlements {
+  /**
+   * The build serving the API: tells a feature that is not licensed from one this edition cannot offer. Organization
+   * route only, and only on a server that sends it (absent means unknown: nothing is hidden for the edition).
+   */
+  edition?: Edition;
   /** Organization route only. */
   max_tenants?: number;
   max_upstreams: number;

@@ -250,7 +250,6 @@ func TestPermissionResolver_OrgRoleCache(t *testing.T) {
 var orgRoutePermissions = map[string]rbac.Permission{
 	"GET /api/v1/organizations/:org_id":                             rbac.PermissionOrganizationsRead,
 	"PUT /api/v1/organizations/:org_id":                             rbac.PermissionOrganizationsWrite,
-	"DELETE /api/v1/organizations/:org_id":                          rbac.PermissionOrganizationsWrite,
 	"GET /api/v1/organizations/:org_id/tenants":                     rbac.PermissionOrgTenantsRead,
 	"POST /api/v1/organizations/:org_id/tenants":                    rbac.PermissionOrgTenantsWrite,
 	"PUT /api/v1/organizations/:org_id/tenants/:tenant_id":          rbac.PermissionOrgTenantsWrite,
@@ -260,6 +259,7 @@ var orgRoutePermissions = map[string]rbac.Permission{
 	"POST /api/v1/organizations/:org_id/tenants/:tenant_id/members": rbac.PermissionOrgTenantsWrite,
 	"GET /api/v1/organizations/:org_id/settings":                    rbac.PermissionOrgSettingsRead,
 	"PUT /api/v1/organizations/:org_id/settings":                    rbac.PermissionOrgSettingsWrite,
+	"PATCH /api/v1/organizations/:org_id/settings":                  rbac.PermissionOrgSettingsWrite,
 	"GET /api/v1/organizations/:org_id/entitlements":                rbac.PermissionEntitlementsRead,
 	"GET /api/v1/organizations/:org_id/audit-events":                rbac.PermissionOrgAuditRead,
 	"GET /api/v1/organizations/:org_id/activity":                    rbac.PermissionOrgAuditRead,
@@ -461,7 +461,8 @@ func TestOrgRoutes_RoleMatrix(t *testing.T) {
 		for _, r := range []struct{ method, path string }{
 			{http.MethodPut, "/api/v1/organizations/o1/settings"},
 			{http.MethodPost, "/api/v1/organizations/o1/memberships"},
-			{http.MethodDelete, "/api/v1/organizations/o1"},
+			{http.MethodPatch, "/api/v1/organizations/o1/settings"},
+			{http.MethodPut, "/api/v1/organizations/o1"},
 		} {
 			if rec := env.call(r.method, r.path); rec.Code != http.StatusForbidden {
 				t.Fatalf("%s %s: status %d, want 403", r.method, r.path, rec.Code)

@@ -61,6 +61,7 @@ test.describe("signed-in render", () => {
       Governance: "/dashboard/compliance/governance",
       "Security advisories": "/dashboard/compliance/security",
       Policies: "/dashboard/compliance/policies",
+      Settings: "/dashboard/organization/settings",
       "Organization members": "/dashboard/organization/members",
       Tenants: "/dashboard/organization/tenants",
       Activity: "/dashboard/organization/activity",
@@ -71,11 +72,7 @@ test.describe("signed-in render", () => {
       ).toHaveAttribute("href", href);
     }
     // Pages not built yet are entries that are not links: no href, focusable, disabled, named by the label.
-    for (const label of [
-      "Tokens",
-      "Settings",
-      "Usage and plan",
-    ]) {
+    for (const label of ["Tokens", "Usage and plan"]) {
       const entry = nav.getByRole("link", { name: new RegExp(`^${label}`) });
       await expect(entry).toHaveAttribute("aria-disabled", "true");
       await expect(entry).toHaveAttribute("tabindex", "0");
@@ -147,7 +144,7 @@ test.describe("gating", () => {
       await expect(nav.getByRole("link", { name: label })).toHaveCount(0);
   });
 
-  test("an organization viewer sees Tenants and Usage and plan only", async ({
+  test("an organization viewer sees Settings, Tenants and Usage and plan only", async ({
     page,
   }) => {
     await open(page, {
@@ -163,6 +160,10 @@ test.describe("gating", () => {
       },
     });
     const nav = menu(page);
+    await expect(nav.getByRole("link", { name: /^Settings/ })).toHaveAttribute(
+      "href",
+      "/dashboard/organization/settings",
+    );
     await expect(nav.getByRole("link", { name: /^Tenants/ })).toBeVisible();
     await expect(
       nav.getByRole("link", { name: "Usage and plan" }),
@@ -298,13 +299,13 @@ test.describe("navigation", () => {
     await expect(page).toHaveURL(/\/dashboard\/packages$/);
   });
 
-  test("g then o skips entries with no page and lands on the first real Organization page", async ({
+  test("g then o lands on the first Organization page, Settings", async ({
     page,
   }) => {
     await open(page);
     await page.keyboard.press("g");
     await page.keyboard.press("o");
-    await page.waitForURL("**/dashboard/organization/members");
+    await page.waitForURL("**/dashboard/organization/settings");
   });
 
   test("Search is a router link: no page load", async ({ page }) => {

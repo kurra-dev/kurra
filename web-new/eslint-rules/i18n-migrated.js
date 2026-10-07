@@ -72,6 +72,8 @@ export const i18nMigrated = [
   "src/app/screens/org-members/**/*.{ts,tsx}",
   "src/app/screens/service-principals/**/*.{ts,tsx}",
   "src/app/screens/tenants/**/*.{ts,tsx}",
+  "src/app/screens/org-settings/**/*.{ts,tsx}",
+  "src/app/lib/queries/org-settings.ts",
   "src/app/lib/queries/members.ts",
   "src/app/lib/queries/org-members.ts",
   "src/app/lib/queries/org-tenants.ts",

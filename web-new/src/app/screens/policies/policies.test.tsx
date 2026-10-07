@@ -90,14 +90,24 @@ function stubApi(world: World = {}) {
       });
     }
     if (p === "/api/v1/organizations/o1/settings") {
-      if (method === "PUT") {
+      if (method === "PUT" || method === "PATCH") {
         if (world.putStatus)
           return json(
             { error: { code: "forbidden", message: "owners only" } },
             world.putStatus,
           );
-        state.org = JSON.parse(String(init?.body)).settings;
-        return new Response(null, { status: 204 });
+        const body = JSON.parse(String(init?.body)).settings;
+        if (method === "PUT") {
+          state.org = body;
+          return new Response(null, { status: 204 });
+        }
+        // PATCH merges: a null value removes the key.
+        const merged: Record<string, unknown> = { ...state.org };
+        for (const [k, v] of Object.entries(body))
+          if (v === null) delete merged[k];
+          else merged[k] = v;
+        state.org = merged;
+        return json(merged);
       }
       return json(state.org);
     }
@@ -144,6 +154,17 @@ function stubApi(world: World = {}) {
   return fn;
 }
 
+/** The settings bodies sent to PATCH /organizations/o1/settings. */
+const orgPatches = (fn: ReturnType<typeof stubApi>) =>
+  fn.mock.calls
+    .filter(
+      ([url, init]) =>
+        new URL(String(url), "http://x").pathname ===
+          "/api/v1/organizations/o1/settings" &&
+        (init as RequestInit | undefined)?.method === "PATCH",
+    )
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)).settings);
+
 const puts = (fn: ReturnType<typeof stubApi>, path: string) =>
   fn.mock.calls
     .filter(
@@ -176,17 +197,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -459,12 +480,10 @@ describe("Policies (organization level)", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Save for all tenants" }),
     );
-    await waitFor(() =>
-      expect(puts(fn, "/api/v1/organizations/o1/settings")).toHaveLength(1),
-    );
-    expect(puts(fn, "/api/v1/organizations/o1/settings")[0]).toEqual({
-      disabled_ecosystems: ["go"],
-    });
+    // Only the changed key is sent, as a PATCH: a save never overwrites what Settings saved.
+    await waitFor(() => expect(orgPatches(fn)).toHaveLength(1));
+    expect(orgPatches(fn)[0]).toEqual({ disabled_ecosystems: ["go"] });
+    expect(puts(fn, "/api/v1/organizations/o1/settings")).toHaveLength(0);
   });
 
   it("falls back to the tenant level without org permissions", async () => {
@@ -495,9 +514,7 @@ describe("Policies (minimum release age)", () => {
     expect(
       within(days).getByText(/Your organization requires at least 7 days/),
     ).toBeTruthy();
-    expect(
-      within(days).getByText(/aren't covered/),
-    ).toBeTruthy();
+    expect(within(days).getByText(/aren't covered/)).toBeTruthy();
     expect(
       within(days).getByText(/package listings, so tools pick an older one/),
     ).toBeTruthy();
@@ -506,9 +523,7 @@ describe("Policies (minimum release age)", () => {
         '[data-slot="settings-inheritance-org-value"]',
       )?.textContent,
     ).toMatch(/npm: 30 days/);
-    expect(row("Unknown age").getAttribute("data-setting-kind")).toBe(
-      "locked",
-    );
+    expect(row("Unknown age").getAttribute("data-setting-kind")).toBe("locked");
     expect(
       within(row("Unknown age")).getByText(/Go and Composer report a time/),
     ).toBeTruthy();
@@ -592,7 +607,9 @@ describe("Policies (minimum release age)", () => {
     const r = row("Longer wait per ecosystem");
     expect(r.getAttribute("data-setting-kind")).toBe("overridden");
     // The organization's own npm row is listed, and can't be removed.
-    expect(within(r).getByRole("textbox", { name: "Days for npm" })).toBeTruthy();
+    expect(
+      within(r).getByRole("textbox", { name: "Days for npm" }),
+    ).toBeTruthy();
     const pypi = within(r).getByRole("textbox", { name: "Days for PyPI" });
     await user.clear(pypi);
     await user.type(pypi, "20");
@@ -658,9 +675,7 @@ describe("Policies (minimum release age)", () => {
     await user.clear(input);
     await user.type(input, "30");
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(
-      await screen.findByText(/must be at least 7 days/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/must be at least 7 days/)).toBeTruthy();
     expect(screen.getByText(/must be at least 30 days/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
   });
@@ -674,7 +689,9 @@ describe("Policies (minimum release age)", () => {
     expect(
       screen.queryByRole("heading", { name: "Minimum release age" }),
     ).toBeNull();
-    expect(screen.getByRole("heading", { name: /npm advisories/ })).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: /npm advisories/ }),
+    ).toBeTruthy();
   });
 
   it("is read-only for a role without settings:write", async () => {
@@ -697,7 +714,9 @@ describe("Policies (minimum release age)", () => {
     const { user } = renderPolicies(admin, { level: "organization" });
     await ready();
     const r = row("Minimum age");
-    expect(within(r).getByText(/Applies to 2 tenants, 1 override/)).toBeTruthy();
+    expect(
+      within(r).getByText(/Applies to 2 tenants, 1 override/),
+    ).toBeTruthy();
     await user.type(within(r).getByRole("textbox"), "14");
     await user.click(
       within(row("Longer wait per ecosystem")).getByRole("button", {
@@ -710,12 +729,11 @@ describe("Policies (minimum release age)", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Save for all tenants" }),
     );
-    await waitFor(() =>
-      expect(puts(fn, "/api/v1/organizations/o1/settings")).toHaveLength(1),
-    );
-    expect(puts(fn, "/api/v1/organizations/o1/settings")[0]).toEqual({
-      keep: 1,
+    await waitFor(() => expect(orgPatches(fn)).toHaveLength(1));
+    // The emptied overrides list is removed (null); `keep` is not sent at all.
+    expect(orgPatches(fn)[0]).toEqual({
       min_age_days: 14,
+      min_age_overrides: null,
     });
   });
 });
