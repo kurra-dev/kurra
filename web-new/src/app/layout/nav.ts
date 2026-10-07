@@ -313,11 +313,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
         "Menu link to the settings that apply to the whole organization.",
     }),
     path: "/organization/settings",
-    implemented: false,
-    permission: "org_memberships:write",
+    implemented: true,
+    permission: "org_settings:read",
     keywords: msg({
       id: "navigation.keywords-settings",
-      message: "sso, network allowlist, workload identity",
+      message:
+        "organization name, rename, token lifetime, workload identity token ttl",
       comment:
         "Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.",
     }),

@@ -46,6 +46,20 @@ export async function mockPolicies(
     async (route) => {
       const req = route.request();
       const p = new URL(req.url()).pathname;
+      if (
+        req.method() === "PATCH" &&
+        p.endsWith("/organizations/o1/settings")
+      ) {
+        // The organization's map is saved as a merge: only the changed keys arrive, null removes one.
+        const body = req.postDataJSON() as { settings: Settings };
+        world.puts.push({ path: p, body });
+        const merged: Settings = { ...world.org };
+        for (const [key, value] of Object.entries(body.settings))
+          if (value === null) delete merged[key];
+          else merged[key] = value;
+        world.org = merged;
+        return route.fulfill({ json: merged });
+      }
       if (req.method() === "PUT") {
         const body = req.postDataJSON() as { settings: Settings };
         world.puts.push({ path: p, body });
