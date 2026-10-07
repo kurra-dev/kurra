@@ -115,7 +115,7 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 	created, err := provisioner.ProvisionOrganization(ctx, tenancy.NewOrganization{
 		Name:       orgName,
 		TenantName: tenantName,
-		TenantSlug: deriveTenantSlug(t.Login),
+		TenantSlug: tenancy.DeriveSlug(t.Login),
 		OwnerEmail: t.Email,
 	})
 	if err != nil {
