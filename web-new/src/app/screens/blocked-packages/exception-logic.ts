@@ -3,7 +3,8 @@ import type { BlockedEntry } from "../../lib/types-blocked";
 
 export const REASON_MAX = 1000;
 
-export type ExceptionScope = "all" | "advisory" | "license";
+export type ExceptionScope =
+  "all" | "advisory" | "license" | "min_age" | "reputation";
 export type ExceptionExpiry = "never" | "30d" | "90d" | "1y";
 export const EXPIRY_CHOICES: readonly ExceptionExpiry[] = [
   "never",
@@ -18,16 +19,34 @@ const GATES_WITH_EXCEPTION = new Set([
   "advisory_unavailable",
   "license",
   "governance",
+  "reputation",
+  "min_age",
 ]);
 
-/** Whether an exception can cover this gate (reputation and release age cannot yet). */
+/** Whether an exception can cover this gate (every gate the server names; a gate this app doesn't know cannot). */
 export const exceptionSupported = (gate: string): boolean =>
   GATES_WITH_EXCEPTION.has(gate);
 
+const GATES_WITH_RECHECK = new Set([
+  "governance",
+  "advisory",
+  "advisory_unavailable",
+  "license",
+  "reputation",
+]);
+
+/** Whether a re-check can run for this gate (release age resolves by itself once `available_at` passes). */
+export const recheckSupported = (gate: string): boolean =>
+  GATES_WITH_RECHECK.has(gate);
+
 /** The narrower scope that matches the gate, or null when only "all" fits it. */
-export function narrowScope(gate: string): "advisory" | "license" | null {
+export function narrowScope(
+  gate: string,
+): "advisory" | "license" | "min_age" | "reputation" | null {
   if (gate === "advisory") return "advisory";
   if (gate === "license") return "license";
+  if (gate === "min_age") return "min_age";
+  if (gate === "reputation") return "reputation";
   return null;
 }
 

@@ -2346,6 +2346,12 @@ msgstr ""
 msgid "blocked-packages.approx-count"
 msgstr ""
 
+#. Note under the release-age date in the drawer: the block ends by itself, nothing to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.available-note"
+msgstr ""
+
 #. An applied filter. The first placeholder is the filter name, the second its value.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -2392,6 +2398,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.col-status"
+msgstr ""
+
+#. Table column in the organization-wide list: the tenant the blocked package belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-tenant"
 msgstr ""
 
 #. Decision on a package version: refused outright.
@@ -2760,10 +2772,34 @@ msgstr ""
 msgid "blocked-packages.exception-scope-license"
 msgstr ""
 
+#. Exception value: it covers only the release-age check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-min-age"
+msgstr ""
+
+#. Form option: the exception covers only the minimum release age check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-only-release-age"
+msgstr ""
+
+#. Form option: the exception covers only the name reputation check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-only-reputation"
+msgstr ""
+
 #. Form option: the exception covers only the check that refused the package.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-scope-only-this"
+msgstr ""
+
+#. Exception value: it covers only the name-reputation check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-reputation"
 msgstr ""
 
 #. Exception label: when it was added.
@@ -2782,6 +2818,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-unsupported"
+msgstr ""
+
+#. Drawer label: the date and time when this version becomes old enough to pass the minimum release age.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-available-at"
 msgstr ""
 
 #. Drawer label: how many pulls were refused.
@@ -3118,6 +3160,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.table-label"
+msgstr ""
+
+#. Drawer link that opens the package's page in the package browser.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.view-package-action"
 msgstr ""
 
 #. Button that opens the dialog to add an upstream credential.
@@ -8397,6 +8445,12 @@ msgstr ""
 msgid "navigation.item-mirrors"
 msgstr ""
 
+#. Menu link to the organization-wide list of package versions that kurra refused in any tenant.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-org-blocked"
+msgstr ""
+
 #. Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -8503,6 +8557,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-mirrors"
+msgstr ""
+
+#. Words people may type in the command palette to find the organization Blocked packages page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-org-blocked"
 msgstr ""
 
 #. Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.
@@ -9511,6 +9571,48 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.via-github-no-organization"
+msgstr ""
+
+#. Description under the heading of the organization blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.description"
+msgstr ""
+
+#. Browser tab title of the organization blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.document-title"
+msgstr ""
+
+#. Description under the title of the organization blocked package drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.drawer-description"
+msgstr ""
+
+#. Filter label: the tenant a blocked package belongs to. Also the start of the applied filter chip.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.filter-tenant"
+msgstr ""
+
+#. Description shown when the person may not see the organization's blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.no-permission-description"
+msgstr ""
+
+#. Title shown when the person may not see the organization's blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.no-permission-title"
+msgstr ""
+
+#. Heading of the organization page that lists package versions refused in any of its tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.page-title"
 msgstr ""
 
 #. Description in the change role dialog.

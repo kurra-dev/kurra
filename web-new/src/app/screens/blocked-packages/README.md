@@ -52,9 +52,10 @@ A false positive is let through with an exception, an `allow` override on the go
 (`lib/queries/governance-exceptions.ts`; pure logic in `exception-logic.ts`, dialogs in `exception-dialogs.tsx`).
 The drawer footer offers, only with `governance:write`:
 
-- **Add exception** (status active; gates advisory, advisory_unavailable, license, governance): a form with Applies to
+- **Add exception** (status active; every gate): a form with Applies to
   (this version, or every version; the whole package when the entry has no version), Checks covered (only this check,
-  or all; only "all" for governance and advisory_unavailable), for an advisory exception a switch to accept only the
+  or all; the narrow scopes are advisory, license, min_age and reputation, so governance and advisory_unavailable only
+  offer "all"; "all" also covers release age and reputation), for an advisory exception a switch to accept only the
   listed advisories (all checked; off accepts any and omits `accepted_advisory_ids`), Expires (never, 30 days, 90 days
   default, 1 year) and a required reason (at most 1000 characters). `POST .../artifacts/governance`; a 422's `details`
   show inline on the matching field.
@@ -62,18 +63,33 @@ The drawer footer offers, only with `governance:write`:
   `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=` and matched to the entry (its exact version, else
   the whole-package row) and shown under "Exception" (reason, applies to, checks, accepted advisories, expiry, who and
   when). Remove asks for an optional reason, then `DELETE .../artifacts/governance` with the exception's own version.
-- Reputation and release age cannot be excepted yet: the footer shows a muted note instead.
+- A gate this app does not know cannot be excepted: the footer shows a muted note instead.
 
 The server flips matching entries to excepted (or back to active), so each write only invalidates the blocked-artifacts,
 governance and artifact queries. Excepted rows show an outline "Excepted" badge in the table.
 
 ## Re-check
 
-"Re-check now" (governance:write; active or excepted entries on the gates exceptions cover) calls
+"Re-check now" (governance:write; active or excepted entries on governance, advisory, advisory_unavailable, license and
+reputation; `recheckSupported`) calls
 `POST .../blocked-artifacts/{id}/recheck`, which re-runs the refusing gate against current advisories, policy and
 overrides and returns the entry with its new status: resolved, excepted or active. A 502 means the advisory data could
 not be read. The same re-check runs hourly (`blockindex.recheck`), and entries resolved more than 30 days ago are pruned
 daily (`blockindex.prune`).
+
+Release-age (min_age) entries have no re-check (the server answers 422): they resolve by themselves, hourly, once their
+`available_at` passes. While active the drawer shows "Clears the release-age policy" with that time and the note
+"Resolves automatically once it clears."
+
+## Drawer link and listings
+
+The drawer's "View package" link opens the package browser (`/packages?ecosystem&name&version`) for the entry's package;
+the browser handles a package that was never cached. The entry JSON carries `tenant_id` (always) and `available_at`.
+Versions refused by the governance, advisory and license gates are also hidden from package listings (such as an npm
+packument), so a blocked version does not show up in a client's version list.
+
+The organization-wide view of the same data is `screens/org-blocked-packages/`; it reuses this screen's columns,
+decision pill, filters' options and `EntryDetail` through `index.ts`.
 
 ## Gates
 

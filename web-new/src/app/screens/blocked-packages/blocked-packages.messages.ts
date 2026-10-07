@@ -229,6 +229,12 @@ export function useBlockedMessages() {
         message: "Package",
         comment: "Table column: the package name and version.",
       }),
+      colTenant: t({
+        id: "blocked-packages.col-tenant",
+        message: "Tenant",
+        comment:
+          "Table column in the organization-wide list: the tenant the blocked package belongs to.",
+      }),
       colGate: t({
         id: "blocked-packages.col-gate",
         message: "Gate",
@@ -422,6 +428,24 @@ export function useBlockedMessages() {
         message: "Resolved",
         comment: "Drawer label: when the block stopped applying.",
       }),
+      factAvailableAt: t({
+        id: "blocked-packages.fact-available-at",
+        message: "Clears the release-age policy",
+        comment:
+          "Drawer label: the date and time when this version becomes old enough to pass the minimum release age.",
+      }),
+      availableNote: t({
+        id: "blocked-packages.available-note",
+        message: "Resolves automatically once it clears.",
+        comment:
+          "Note under the release-age date in the drawer: the block ends by itself, nothing to do.",
+      }),
+      viewPackageAction: t({
+        id: "blocked-packages.view-package-action",
+        message: "View package",
+        comment:
+          "Drawer link that opens the package's page in the package browser.",
+      }),
       reasonsHeading: t({
         id: "blocked-packages.reasons-heading",
         message: "Reasons",
@@ -593,6 +617,16 @@ export function useBlockedMessages() {
         message: "License policy only",
         comment: "Exception value: it covers only the license check.",
       }),
+      exceptionScopeMinAge: t({
+        id: "blocked-packages.exception-scope-min-age",
+        message: "Release age only",
+        comment: "Exception value: it covers only the release-age check.",
+      }),
+      exceptionScopeReputation: t({
+        id: "blocked-packages.exception-scope-reputation",
+        message: "Name reputation only",
+        comment: "Exception value: it covers only the name-reputation check.",
+      }),
 
       // Add exception dialog
       addTitle: t({
@@ -650,6 +684,18 @@ export function useBlockedMessages() {
         message: "Only this check",
         comment:
           "Form option: the exception covers only the check that refused the package.",
+      }),
+      scopeOnlyReleaseAge: t({
+        id: "blocked-packages.exception-scope-only-release-age",
+        message: "Only the release-age check",
+        comment:
+          "Form option: the exception covers only the minimum release age check.",
+      }),
+      scopeOnlyReputation: t({
+        id: "blocked-packages.exception-scope-only-reputation",
+        message: "Only the name-reputation check",
+        comment:
+          "Form option: the exception covers only the name reputation check.",
       }),
       scopeAllChecks: t({
         id: "blocked-packages.exception-scope-all-checks",

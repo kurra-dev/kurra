@@ -29,6 +29,7 @@ import {
   useRecheckBlockedArtifact,
 } from "../../lib/queries/blocked-artifacts";
 import { usePackageExceptions } from "../../lib/queries/governance-exceptions";
+import { searchHref } from "../../layout/nav";
 import { Timestamp } from "../../lib/timestamp";
 import type { BlockedEntry } from "../../lib/types-blocked";
 import type { GovernanceException } from "../../lib/types-shell";
@@ -43,7 +44,11 @@ import {
 } from "./blocked-packages.messages";
 import { BlockDecisionPill } from "./decision-pill";
 import { AddExceptionDialog, RemoveExceptionDialog } from "./exception-dialogs";
-import { exceptionSupported, matchOverride } from "./exception-logic";
+import {
+  exceptionSupported,
+  matchOverride,
+  recheckSupported,
+} from "./exception-logic";
 
 export interface EntryDrawerProps {
   tenantID: string;
@@ -85,7 +90,7 @@ export function EntryDrawer({
   const canRecheck =
     data !== undefined &&
     canWrite &&
-    !unsupported &&
+    recheckSupported(data.gate) &&
     (data.status === "active" || data.status === "excepted");
   const runRecheck = () =>
     recheck.mutate(entryID, {
@@ -149,6 +154,7 @@ export function EntryDrawer({
             <EntryDetail
               entry={data}
               zone={zone}
+              showPackageLink
               exceptionSection={
                 data.status === "excepted" ? (
                   <ExceptionSection
@@ -252,7 +258,11 @@ function ExceptionSection({
               ? t.exceptionScopeAdvisory
               : scope === "license"
                 ? t.exceptionScopeLicense
-                : t.exceptionScopeAll}
+                : scope === "min_age"
+                  ? t.exceptionScopeMinAge
+                  : scope === "reputation"
+                    ? t.exceptionScopeReputation
+                    : t.exceptionScopeAll}
           </DescriptionListItem>
           {scope === "advisory" ? (
             <DescriptionListItem term={t.exceptionAdvisories} mono>
@@ -282,14 +292,28 @@ function ExceptionSection({
   );
 }
 
-function EntryDetail({
+/** The package browser's address for the entry's package (and version), in the current tenant. */
+function packageHref(entry: BlockedEntry): string {
+  const q = new URLSearchParams({
+    ecosystem: entry.ecosystem,
+    name: entry.name,
+  });
+  if (entry.version) q.set("version", entry.version);
+  return `${searchHref}?${q.toString()}`;
+}
+
+/** The facts, reasons and references of one entry; shared by the tenant drawer and the organization one. */
+export function EntryDetail({
   entry,
   zone,
   exceptionSection,
+  showPackageLink = false,
 }: {
   entry: BlockedEntry;
   zone: string;
   exceptionSection?: ReactNode;
+  /** Link to the package in this tenant's browser (only right when the entry is this tenant's). */
+  showPackageLink?: boolean;
 }) {
   const t = useBlockedMessages();
   const stamp = (iso: string | undefined) => (
@@ -337,12 +361,28 @@ function EntryDetail({
             <span className="text-small text-fg-muted">{t.pullsNote}</span>
           </span>
         </DescriptionListItem>
+        {entry.available_at && entry.status === "active" ? (
+          <DescriptionListItem term={t.factAvailableAt}>
+            <span className="grid gap-1">
+              {stamp(entry.available_at)}
+              <span className="text-small text-fg-muted">
+                {t.availableNote}
+              </span>
+            </span>
+          </DescriptionListItem>
+        ) : null}
         {entry.resolved_at ? (
           <DescriptionListItem term={t.factResolvedAt}>
             {stamp(entry.resolved_at)}
           </DescriptionListItem>
         ) : null}
       </DescriptionList>
+
+      {showPackageLink ? (
+        <p>
+          <Link href={packageHref(entry)}>{t.viewPackageAction}</Link>
+        </p>
+      ) : null}
 
       {exceptionSection}
 

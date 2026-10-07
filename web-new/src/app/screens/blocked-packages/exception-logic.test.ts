@@ -10,6 +10,7 @@ import {
   initialForm,
   matchOverride,
   narrowScope,
+  recheckSupported,
   validateException,
 } from "./exception-logic";
 
@@ -26,27 +27,52 @@ const entry = (over: Partial<BlockedEntry> = {}): BlockedEntry => ({
   last_blocked_at: "2026-10-02T00:00:00Z",
   block_count: 1,
   status: "active",
+  tenant_id: "t1",
   ...over,
 });
 
 const NOW = new Date("2026-10-08T00:00:00Z");
 
 describe("exceptionSupported", () => {
-  it("covers the four checks and not reputation or release age", () => {
+  it("covers all six checks and not a gate this app doesn't know", () => {
     expect(
-      ["advisory", "advisory_unavailable", "license", "governance"].every(
-        exceptionSupported,
-      ),
+      [
+        "advisory",
+        "advisory_unavailable",
+        "license",
+        "governance",
+        "reputation",
+        "min_age",
+      ].every(exceptionSupported),
     ).toBe(true);
-    expect(exceptionSupported("reputation")).toBe(false);
-    expect(exceptionSupported("min_age")).toBe(false);
+    expect(exceptionSupported("mystery")).toBe(false);
+  });
+});
+
+describe("recheckSupported", () => {
+  it("covers every check except release age", () => {
+    expect(
+      [
+        "governance",
+        "advisory",
+        "advisory_unavailable",
+        "license",
+        "reputation",
+      ].every(recheckSupported),
+    ).toBe(true);
+    expect(recheckSupported("min_age")).toBe(false);
+    expect(recheckSupported("mystery")).toBe(false);
   });
 });
 
 describe("scope", () => {
-  it("narrows advisory and license only", () => {
+  it("narrows advisory, license, release age and reputation", () => {
     expect(narrowScope("advisory")).toBe("advisory");
     expect(narrowScope("license")).toBe("license");
+    expect(narrowScope("min_age")).toBe("min_age");
+    expect(narrowScope("reputation")).toBe("reputation");
+    expect(effectiveScope("min_age", "check")).toBe("min_age");
+    expect(effectiveScope("reputation", "all")).toBe("all");
     expect(narrowScope("governance")).toBeNull();
     expect(narrowScope("advisory_unavailable")).toBeNull();
   });
