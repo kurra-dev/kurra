@@ -66,6 +66,57 @@ func TestRegistry_KindsQueuesAndPeriodic(t *testing.T) {
 	}
 }
 
+func TestPeriodicInsertOpts_UniquePerInterval(t *testing.T) {
+	if opts := periodicInsertOpts(time.Hour); opts == nil || opts.UniqueOpts.ByPeriod != time.Hour {
+		t.Errorf("opts = %+v, want unique by a one-hour period", opts)
+	}
+	if opts := periodicInsertOpts(time.Millisecond); opts != nil {
+		t.Errorf("sub-second interval opts = %+v, want none (River rejects it)", opts)
+	}
+}
+
+// A second insert of a periodic job inside the same interval window, as a
+// newly elected leader's RunOnStart would make, is skipped.
+func TestPeriodicInsertOpts_DeduplicatesWithinWindow(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := db.ConnectPGX(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	t.Cleanup(pool.Close)
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	reg := NewRegistry()
+	Register(reg, signalWorker[regArgsA]{})
+	client, err := reg.Build(ctx, pool, tracenoop.NewTracerProvider(), nil, Options{})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM river_job WHERE queue = $1`, registryTestQueue)
+	})
+
+	first, err := client.Insert(ctx, regArgsA{}, periodicInsertOpts(time.Hour))
+	if err != nil || first.UniqueSkippedAsDuplicate {
+		t.Fatalf("first insert = %+v, %v", first, err)
+	}
+	second, err := client.Insert(ctx, regArgsA{}, periodicInsertOpts(time.Hour))
+	if err != nil {
+		t.Fatalf("second insert: %v", err)
+	}
+	if !second.UniqueSkippedAsDuplicate || second.Job.ID != first.Job.ID {
+		t.Errorf("second insert = job %d skipped=%v, want job %d skipped", second.Job.ID, second.UniqueSkippedAsDuplicate, first.Job.ID)
+	}
+	if second.Job.Queue != registryTestQueue {
+		t.Errorf("queue = %q, want the args' own queue kept", second.Job.Queue)
+	}
+}
+
 type recordingHandler struct{ kinds []string }
 
 func (h *recordingHandler) HandleError(_ context.Context, job *rivertype.JobRow, _ error) *river.ErrorHandlerResult {
