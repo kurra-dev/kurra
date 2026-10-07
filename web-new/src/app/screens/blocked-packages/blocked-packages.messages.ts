@@ -229,12 +229,6 @@ export function useBlockedMessages() {
         message: "Package",
         comment: "Table column: the package name and version.",
       }),
-      colTenant: t({
-        id: "blocked-packages.col-tenant",
-        message: "Tenant",
-        comment:
-          "Table column in the organization-wide list: the tenant the blocked package belongs to.",
-      }),
       colGate: t({
         id: "blocked-packages.col-gate",
         message: "Gate",
@@ -262,18 +256,23 @@ export function useBlockedMessages() {
       }),
       pullsNote: t({
         id: "blocked-packages.pulls-note",
-        message:
-          "Refused downloads, plus package listings that hid this version (counted at most once a minute).",
+        message: "Downloads of this version that were refused.",
         comment:
-          "Note on the number of blocked pulls: refused downloads and package listings that hid the version, recorded at most once a minute.",
+          "Note under the number of blocked pulls in the drawer: refused downloads of the version.",
       }),
-      approx: (count: string) =>
-        t({
-          id: "blocked-packages.approx-count",
-          message: `About ${{ count }}`,
-          comment:
-            "A number of refused pulls that is approximate. The placeholder is the formatted number.",
-        }),
+      factHiddenCount: t({
+        id: "blocked-packages.fact-hidden-count",
+        message: "Hidden from listings",
+        comment:
+          "Drawer label: how many times a package listing left the refused version out.",
+      }),
+      hiddenNote: t({
+        id: "blocked-packages.hidden-note",
+        message:
+          "Times a package listing left this version out, so clients picked another version.",
+        comment:
+          "Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.",
+      }),
       rowLabel: (name: string, gate: string, decision: string) =>
         t({
           id: "blocked-packages.row-label",
@@ -373,11 +372,6 @@ export function useBlockedMessages() {
         message: "Try again",
         comment: "Button in an error message that loads the data again. Verb.",
       }),
-      closeAction: t({
-        id: "blocked-packages.close-action",
-        message: "Close",
-        comment: "Button that closes the blocked package drawer. Verb.",
-      }),
       factEcosystem: t({
         id: "blocked-packages.fact-ecosystem",
         message: "Ecosystem",
@@ -463,13 +457,6 @@ export function useBlockedMessages() {
         comment:
           "Drawer heading above the list of advisory ids that relate to the block.",
       }),
-      openAdvisory: (id: string) =>
-        t({
-          id: "blocked-packages.open-advisory",
-          message: `Open advisory ${{ id }} on GitHub`,
-          comment:
-            "Accessible name of a link to a GitHub advisory page. The placeholder is the advisory id.",
-        }),
 
       // Re-check
       recheckAction: t({
@@ -506,7 +493,7 @@ export function useBlockedMessages() {
       // Exceptions
       addExceptionAction: t({
         id: "blocked-packages.exception-add-action",
-        message: "Add exception (false positive)",
+        message: "Add exception",
         comment:
           "Drawer button and row menu item that open the form to let a blocked package through. Verb.",
       }),
@@ -824,6 +811,60 @@ export function useBlockedMessages() {
         message: "In 1 year",
         comment: "Form option: the exception expires after one year.",
       }),
+      expiryCustomDays: t({
+        id: "blocked-packages.exception-expiry-custom-days",
+        message: "Custom number of days",
+        comment:
+          "Form option: the person types how many days until the exception expires.",
+      }),
+      expiryCustomDate: t({
+        id: "blocked-packages.exception-expiry-custom-date",
+        message: "Custom date",
+        comment:
+          "Form option: the person picks the date the exception expires.",
+      }),
+      expiryDaysLabel: t({
+        id: "blocked-packages.exception-expiry-days-label",
+        message: "Days until it expires",
+        comment: "Label of the number field for a custom expiry in days.",
+      }),
+      expiryDateLabel: t({
+        id: "blocked-packages.exception-expiry-date-label",
+        message: "Expiry date",
+        comment: "Label of the date field for a custom expiry date.",
+      }),
+      expiryDaysInvalid: (min: number, max: number) =>
+        t({
+          id: "blocked-packages.exception-expiry-days-invalid",
+          message: `Enter a whole number of days from ${min} to ${max}.`,
+          comment:
+            "Form error for a custom expiry in days. The placeholders are the smallest and largest number of days.",
+        }),
+      expiryDateRequired: t({
+        id: "blocked-packages.exception-expiry-date-required",
+        message: "Choose a date.",
+        comment: "Form error when a custom expiry date is not chosen.",
+      }),
+      expiryDatePast: t({
+        id: "blocked-packages.exception-expiry-date-past",
+        message: "Choose today or a later date.",
+        comment:
+          "Form error when the custom expiry date has already passed. The exception lasts through the chosen day.",
+      }),
+      advisoryLinkLabel: (id: string) =>
+        t({
+          id: "blocked-packages.advisory-link-label",
+          message: `Open details for ${{ id }} in a new tab`,
+          comment:
+            "Accessible name of a link to the page about an advisory. The placeholder is the advisory id.",
+        }),
+      advisoryWithSeverity: (title: string, severity: string) =>
+        t({
+          id: "blocked-packages.advisory-with-severity",
+          message: `${{ title }} (${{ severity }})`,
+          comment:
+            "An advisory's title followed by its severity in brackets. The placeholders are the title and the severity.",
+        }),
       expiresHelp: t({
         id: "blocked-packages.exception-expires-help",
         message: "When it expires, the package is checked again.",

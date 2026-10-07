@@ -39,8 +39,6 @@ const PLAIN_CLICK = (event: {
   !event.altKey;
 
 export interface BlockedColumnOptions {
-  /** Adds a Tenant column after Package (the organization-wide list); a tenant's id stands in for an unknown name. */
-  tenantNames?: ReadonlyMap<string, string>;
   /** Opens the entry's drawer (a plain click on the package when `onOpenHref` is absent, and the menu's View details). */
   onOpenEntry: (entry: BlockedEntry) => void;
   /** Makes the package a link to the package browser; a plain click calls this, a modified one follows the href. */
@@ -56,7 +54,6 @@ export interface BlockedColumnOptions {
 export function useBlockedColumns(
   zone: string,
   {
-    tenantNames,
     onOpenEntry,
     onOpenHref,
     canWrite = false,
@@ -67,7 +64,7 @@ export function useBlockedColumns(
 ): readonly TableColumn<BlockedEntry>[] {
   const t = useBlockedMessages();
   return useMemo<readonly TableColumn<BlockedEntry>[]>(() => {
-    const columns: TableColumn<BlockedEntry>[] = [
+    return [
       {
         id: "package",
         header: t.colPackage,
@@ -144,7 +141,7 @@ export function useBlockedColumns(
         priority: 3,
         kind: "numeric",
         width: 140,
-        cell: (e) => t.approx(formatNumber(e.block_count)),
+        cell: (e) => formatNumber(e.block_count),
       },
       {
         id: "actions",
@@ -206,19 +203,9 @@ export function useBlockedColumns(
         },
       },
     ];
-    if (tenantNames)
-      columns.splice(1, 0, {
-        id: "tenant",
-        header: t.colTenant,
-        priority: 2,
-        minWidth: 140,
-        cell: (e) => tenantNames.get(e.tenant_id) ?? e.tenant_id,
-      });
-    return columns;
   }, [
     t,
     zone,
-    tenantNames,
     onOpenEntry,
     onOpenHref,
     canWrite,

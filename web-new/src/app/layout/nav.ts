@@ -400,26 +400,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
-    id: "organization.blocked",
-    section: "organization",
-    label: msg({
-      id: "navigation.item-org-blocked",
-      message: "Blocked packages",
-      comment:
-        "Menu link to the organization-wide list of package versions that kurra refused in any tenant.",
-    }),
-    path: "/organization/blocked",
-    implemented: true,
-    permission: "org_security:read",
-    keywords: msg({
-      id: "navigation.keywords-org-blocked",
-      message:
-        "quarantine, refused, vulnerable, advisory, license, release age",
-      comment:
-        "Words people may type in the command palette to find the organization Blocked packages page. Comma separated. Not shown.",
-    }),
-  },
-  {
     id: "organization.jobs",
     section: "organization",
     label: msg({

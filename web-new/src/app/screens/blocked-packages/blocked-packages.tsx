@@ -183,7 +183,7 @@ export function BlockedPackages({
     });
     if (search.after) onSearchChange({ after: undefined });
   };
-  // Clearing every status means "any", which is written out: an empty value would fall back to active only.
+  // Clearing every status means "any", which is every status.
   const setStatus = (v: readonly string[]) =>
     change({ status: joinList(v.length > 0 ? v : BLOCK_STATUSES) });
   const setList =

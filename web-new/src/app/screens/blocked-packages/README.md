@@ -16,22 +16,22 @@ Page header > toolbar (name search, Status, Gate, Decision and Ecosystem filters
 | Header      | `page-header` (list variant)                                                                   |
 | Filter bar  | `toolbar` (sticky), `ToolbarSearch`, four `ToolbarFilter`s with the shared multi-select        |
 | Entries     | `table` ledger, `pagination` (cursor, page size), `VerdictPill` (`decision-pill.tsx`), `badge` |
-| Drawer      | `drawer` inspector, `description-list`, `link` (external) for GitHub advisory ids              |
+| Drawer      | `drawer` inspector, `description-list`, `link` (external) for advisory ids                     |
 | Unavailable | `empty-state` `no-permission`; empty and filtered-empty through the table's `empty`            |
 
 Columns: Package (ecosystem tile and `name@version`, or `name (file)` when there is no version), Gate, Decision (block is
 the blocked verdict, quarantine the quarantined one, with the gate as its reason), Status (subtle badge), Last blocked,
-Blocked pulls ("About N": refused downloads, plus package listings that hid this version, counted at most once a minute),
-and a last Actions column.
+Blocked pulls (the exact `block_count`: refused downloads of the version), and a last Actions column. The drawer also
+shows "Hidden from listings" (`hidden_count`: times a package listing left the version out, so clients picked another).
 
 The table's `onRowActivate` fires on Enter only, never on a click, so a click needs a real control. The Package cell is
 a link to the package browser (a plain click navigates through the router, a modified one opens a new tab). The row
-menu has View details (opens the drawer), Re-check now, Add exception (false positive), Remove exception (opens the
+menu has View details (opens the drawer), Re-check now, Add exception, Remove exception (opens the
 drawer, which holds the fetched exception) and Block this version. Which items show is `rowActions` in
 `blocked-logic.ts`; Block (an active quarantine only) opens a confirmation with a required reason and POSTs
 `decision: "block"` to `.../artifacts/governance`, omitting the version when the entry has none (then every version is
-blocked). The drawer footer offers the same Block button. The organization list's Package cell opens its read-only
-drawer instead, and its menu has only View details.
+blocked). The drawer footer offers the same Block button; it has no Close button (the drawer's own close, Escape and an
+outside click close it).
 
 ## Data
 
@@ -52,9 +52,8 @@ no-access state on a 403.
 (the open drawer's id). The drawer is URL state, so a link opens it and Back closes it. A filter, search or page-size
 change drops `after`. The search text commits after a pause and replaces the entry.
 
-With no `status` the page shows active blocks only; that default is not counted as an applied filter and has no chip.
-Emptying the Status filter means "any status", written out as all three values (an empty value would fall back to
-active). Clear all returns to the default view.
+With no `status` the page shows every status; that default is not counted as an applied filter and has no chip.
+Emptying the Status filter means "any status", which is the same default. Clear all returns to the default view.
 
 ## Exceptions
 
@@ -67,8 +66,10 @@ The drawer footer offers, only with `governance:write`:
   or all; the narrow scopes are advisory, license, min_age and reputation, so governance and advisory_unavailable only
   offer "all"; "all" also covers release age and reputation), for an advisory exception a switch to accept only the
   listed advisories (all checked; off accepts any and omits `accepted_advisory_ids`), Expires (never, 30 days, 90 days
-  default, 1 year) and a required reason (at most 1000 characters). `POST .../artifacts/governance`; a 422's `details`
-  show inline on the matching field.
+  default, 1 year, a custom number of days from 1 to 3650, or a custom date that must be in the future) and a required
+  reason (at most 1000 characters). Each advisory shows as its id (a new-tab link when the server gave a url) plus its
+  title and severity; the dialog fetches the entry detail for the `references`, and shows bare ids until it loads.
+  `POST .../artifacts/governance`; a 422's `details` show inline on the matching field.
 - **Remove exception** (status excepted): the covering exception is read with
   `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=` and matched to the entry (its exact version, else
   the whole-package row) and shown under "Exception" (reason, applies to, checks, accepted advisories, expiry, who and
@@ -98,12 +99,10 @@ the browser handles a package that was never cached. The entry JSON carries `ten
 Versions refused by the governance, advisory and license gates are also hidden from package listings (such as an npm
 packument), so a blocked version does not show up in a client's version list.
 
-The organization-wide view of the same data is `screens/org-blocked-packages/`; it reuses this screen's columns,
-decision pill, filters' options and `EntryDetail` through `index.ts`.
-
 ## Gates
 
 `blocked-packages.messages.ts` names each gate and gives the drawer's one-line explanation: governance (manual
 decision), advisory, advisory_unavailable (the check failed and the tenant fails closed), license, reputation and
-min_age. A gate the app does not know shows as the server sent it. Pure helpers (`referenceHref`, `packageIdentity`)
-are in `blocked-logic.ts`: only `GHSA-` ids link out (to github.com/advisories, new tab); other ids are plain text.
+min_age. A gate the app does not know shows as the server sent it. Pure helpers (`referenceViews`, `packageIdentity`)
+are in `blocked-logic.ts`: the single-entry response's `references` (id, title, severity, url) describe each reference id;
+a reference with a web url links out in a new tab, one without shows id and title as text.

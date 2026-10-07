@@ -459,6 +459,42 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: a person set a manual Allow decision on a package.",
   }),
+  "artifact.exception.vulnerability": msg({
+    id: "activity.action.artifact-exception-vulnerability",
+    message: "Vulnerability exception added",
+    comment:
+      "Name of an event in the activity feed: a person let a package through the vulnerability advisory check.",
+  }),
+  "artifact.exception.license": msg({
+    id: "activity.action.artifact-exception-license",
+    message: "License exception added",
+    comment:
+      "Name of an event in the activity feed: a person let a package through the license policy check.",
+  }),
+  "artifact.exception.release_age": msg({
+    id: "activity.action.artifact-exception-release-age",
+    message: "Release-age exception added",
+    comment:
+      "Name of an event in the activity feed: a person let a package through the minimum release age check.",
+  }),
+  "artifact.exception.reputation": msg({
+    id: "activity.action.artifact-exception-reputation",
+    message: "Name-reputation exception added",
+    comment:
+      "Name of an event in the activity feed: a person let a package through the name reputation check.",
+  }),
+  "artifact.exception.all": msg({
+    id: "activity.action.artifact-exception-all",
+    message: "Exception added (all checks)",
+    comment:
+      "Name of an event in the activity feed: a person let a package through every automated check.",
+  }),
+  "artifact.exception.removed": msg({
+    id: "activity.action.artifact-exception-removed",
+    message: "Exception removed",
+    comment:
+      "Name of an event in the activity feed: a person removed an exception, so the package is checked again.",
+  }),
   "artifact.quarantine": msg({
     id: "activity.action.artifact-quarantine",
     message: "Manual quarantine set",
@@ -791,6 +827,107 @@ export function useActivityMessages() {
         id: "activity.detail-details",
         message: "Details",
         comment: "Label in the event detail: extra recorded information.",
+      }),
+      metaDecision: t({
+        id: "activity.meta-decision",
+        message: "Decision",
+        comment:
+          "Label in the event detail: the decision recorded for a package, such as allow or block.",
+      }),
+      metaEcosystem: t({
+        id: "activity.meta-ecosystem",
+        message: "Ecosystem",
+        comment:
+          "Label in the event detail: the package ecosystem, such as npm.",
+      }),
+      metaPackage: t({
+        id: "activity.meta-package",
+        message: "Package",
+        comment: "Label in the event detail: the package name.",
+      }),
+      metaAppliesTo: t({
+        id: "activity.meta-applies-to",
+        message: "Applies to",
+        comment:
+          "Label in the event detail: whether an exception covers one version or every version.",
+      }),
+      metaThisVersion: t({
+        id: "activity.meta-this-version",
+        message: "This version",
+        comment: "Value in the event detail: the exception covers one version.",
+      }),
+      metaEveryVersion: t({
+        id: "activity.meta-every-version",
+        message: "Every version",
+        comment:
+          "Value in the event detail: the exception covers every version of the package.",
+      }),
+      metaVersion: t({
+        id: "activity.meta-version",
+        message: "Version",
+        comment: "Label in the event detail: the package version.",
+      }),
+      metaReason: t({
+        id: "activity.meta-reason",
+        message: "Reason",
+        comment: "Label in the event detail: why the person made the change.",
+      }),
+      metaScope: t({
+        id: "activity.meta-scope",
+        message: "Checks covered",
+        comment:
+          "Label in the event detail: which automated checks an exception lets the package through.",
+      }),
+      metaScopeAll: t({
+        id: "activity.meta-scope-all",
+        message: "All automated checks",
+        comment: "Value in the event detail: the exception covers every check.",
+      }),
+      metaScopeAdvisory: t({
+        id: "activity.meta-scope-advisory",
+        message: "Vulnerability advisories",
+        comment:
+          "Value in the event detail: the exception covers the vulnerability advisory check.",
+      }),
+      metaScopeLicense: t({
+        id: "activity.meta-scope-license",
+        message: "License policy",
+        comment:
+          "Value in the event detail: the exception covers the license policy check.",
+      }),
+      metaScopeMinAge: t({
+        id: "activity.meta-scope-min-age",
+        message: "Release age",
+        comment:
+          "Value in the event detail: the exception covers the minimum release age check.",
+      }),
+      metaScopeReputation: t({
+        id: "activity.meta-scope-reputation",
+        message: "Name reputation",
+        comment:
+          "Value in the event detail: the exception covers the name reputation check.",
+      }),
+      metaAcceptedAdvisories: t({
+        id: "activity.meta-accepted-advisories",
+        message: "Accepted advisories",
+        comment:
+          "Label in the event detail: the vulnerability advisories an exception accepts.",
+      }),
+      metaAnyAdvisory: t({
+        id: "activity.meta-any-advisory",
+        message: "Any advisory",
+        comment:
+          "Value in the event detail: the exception accepts every advisory, not a chosen list.",
+      }),
+      metaExpires: t({
+        id: "activity.meta-expires",
+        message: "Expires",
+        comment: "Label in the event detail: when an exception stops applying.",
+      }),
+      metaNever: t({
+        id: "activity.meta-never",
+        message: "Never",
+        comment: "Value in the event detail: the exception does not expire.",
       }),
       copyActor: t({
         id: "activity.copy-actor",

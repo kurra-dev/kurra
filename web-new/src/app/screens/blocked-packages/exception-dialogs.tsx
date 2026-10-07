@@ -3,6 +3,8 @@ import { useState, type ReactNode } from "react";
 import { Checkbox } from "@/components/checkbox";
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DateTimePicker, resolveZone } from "@/components/datetime-picker";
+import { NumberInput } from "@/components/number-input";
 import {
   CreateEditDialog,
   CreateEditField,
@@ -24,12 +26,17 @@ import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useBlockedArtifact } from "../../lib/queries/blocked-artifacts";
 import { useExceptionWrites } from "../../lib/queries/governance-exceptions";
 import type { BlockedEntry } from "../../lib/types-blocked";
 import type { GovernanceException } from "../../lib/types-shell";
-import { packageIdentity } from "./blocked-logic";
+import { useTimeZonePreference } from "../../lib/use-time-zone";
+import { AdvisoryRef } from "./advisory-ref";
+import { packageIdentity, referenceViews } from "./blocked-logic";
 import { useBlockedMessages } from "./blocked-packages.messages";
 import {
+  CUSTOM_DAYS_MAX,
+  CUSTOM_DAYS_MIN,
   EXPIRY_CHOICES,
   REASON_MAX,
   blockReasonProblem,
@@ -75,17 +82,37 @@ export function AddExceptionDialog({
   const narrow = narrowScope(entry.gate);
   const scope = effectiveScope(entry.gate, form.scopeMode);
   const showAdvisories = scope === "advisory" && entry.reference_ids.length > 0;
+  // The row menu opens this with list data only; the detail adds the advisories' titles and links.
+  const detail = useBlockedArtifact(tenantID, entry.id);
+  const refs = referenceViews({
+    reference_ids: entry.reference_ids,
+    references: detail.data?.references ?? entry.references,
+  });
+  const [zone] = useTimeZonePreference();
+  const iana = resolveZone(zone);
 
   const expiryLabel: Record<ExceptionExpiry, string> = {
     never: t.expiryNever,
     "30d": t.expiry30,
     "90d": t.expiry90,
     "1y": t.expiry365,
+    "custom-days": t.expiryCustomDays,
+    "custom-date": t.expiryCustomDate,
   };
 
   const validate = (): FormErrors => {
     const problems = validateException(entry, form);
     const errors: Record<string, ReactNode> = {};
+    if (problems.expires) {
+      const message =
+        problems.expires === "days-invalid"
+          ? t.expiryDaysInvalid(CUSTOM_DAYS_MIN, CUSTOM_DAYS_MAX)
+          : problems.expires === "date-required"
+            ? t.expiryDateRequired
+            : t.expiryDatePast;
+      errors[form.expiry === "custom-days" ? "expiresDays" : "expiresDate"] =
+        message;
+    }
     if (problems.reason)
       errors.reason =
         problems.reason === "reason-required"
@@ -103,7 +130,14 @@ export function AddExceptionDialog({
       const fields: Record<string, ReactNode> = {};
       if (error instanceof APIError && error.status === 422)
         for (const d of error.details ?? []) {
-          const key = FIELD_OF[d.field];
+          const key =
+            d.field === "expires_at"
+              ? form.expiry === "custom-days"
+                ? "expiresDays"
+                : form.expiry === "custom-date"
+                  ? "expiresDate"
+                  : "expires"
+              : FIELD_OF[d.field];
           if (key && !fields[key]) fields[key] = d.message;
         }
       return {
@@ -188,19 +222,19 @@ export function AddExceptionDialog({
           </Switch>
           {form.limitAdvisories ? (
             <div className="grid gap-2 pt-2">
-              {entry.reference_ids.map((id) => (
+              {refs.map((r) => (
                 <Checkbox
-                  key={id}
-                  checked={form.advisoryIDs.includes(id)}
+                  key={r.id}
+                  checked={form.advisoryIDs.includes(r.id)}
                   onCheckedChange={(on) =>
                     patch({
                       advisoryIDs: on
-                        ? [...form.advisoryIDs, id]
-                        : form.advisoryIDs.filter((x) => x !== id),
+                        ? [...form.advisoryIDs, r.id]
+                        : form.advisoryIDs.filter((x) => x !== r.id),
                     })
                   }
                 >
-                  <span className="font-mono">{id}</span>
+                  <AdvisoryRef reference={r} />
                 </Checkbox>
               ))}
             </div>
@@ -227,6 +261,33 @@ export function AddExceptionDialog({
         </Select>
         <FieldDescription>{t.expiresHelp}</FieldDescription>
       </CreateEditField>
+
+      {form.expiry === "custom-days" ? (
+        <CreateEditField name="expiresDays">
+          <FieldLabel>{t.expiryDaysLabel}</FieldLabel>
+          <NumberInput
+            name="expiresDays"
+            value={form.expiryDays}
+            min={CUSTOM_DAYS_MIN}
+            max={CUSTOM_DAYS_MAX}
+            onValueChange={(v) => patch({ expiryDays: v })}
+          />
+        </CreateEditField>
+      ) : null}
+
+      {form.expiry === "custom-date" ? (
+        <CreateEditField name="expiresDate">
+          <FieldLabel>{t.expiryDateLabel}</FieldLabel>
+          <DateTimePicker
+            name="expiresDate"
+            granularity="date"
+            allow="any"
+            timeZone={iana}
+            value={form.expiryDate}
+            onValueChange={(v) => patch({ expiryDate: v })}
+          />
+        </CreateEditField>
+      ) : null}
 
       <CreateEditField name="reason" required>
         <FieldLabel>{t.reasonLabel}</FieldLabel>

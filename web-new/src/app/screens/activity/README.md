@@ -45,7 +45,9 @@ the id when the person is unknown; "System" when empty; "Deployment configuratio
 `service_principal:<id>`, named from the current tenant's principals when the caller holds `service_principals:read`, else the first 8
 characters of the id; a workload identity exchange adds ", run by <CI actor>" from `metadata.ci_actor` and the detail shows it as CI actor.
 `metadata` is the event's structured context, keys varying by action and absent when there are none; the feed never includes the
-request origin (`ip`, `user_agent`). An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
+request origin (`ip`, `user_agent`). The row detail lists the metadata as labelled rows after Details (`metadata.ts`: known
+keys such as decision, applies_to, scope, accepted_advisory_ids and expires_at in words, other keys as recorded; `ci_actor` is
+not repeated). An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
 as recorded), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
 for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Nothing sorts: the
 API is newest-first only. There is no Result or IP column because the API records neither.
