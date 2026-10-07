@@ -162,6 +162,23 @@ const (
 	ActionNetworkAllowlistDelete = "network_allowlist.delete"
 )
 
+// CI workload identity: trust policies and the token exchange. Metadata of
+// a policy event carries its provider, patterns, tenant, service principal,
+// permissions and registry scope; Detail starts with the policy id.
+const (
+	ActionWorkloadIdentityPolicyCreate = "workload_identity.trust_policy.create"
+	// ActionWorkloadIdentityPolicyCreateRefused and ...UpdateRefused carry a
+	// reason code in Detail.
+	ActionWorkloadIdentityPolicyCreateRefused = "workload_identity.trust_policy.create_refused"
+	// ActionWorkloadIdentityPolicyUpdate lists the fields that changed in
+	// Detail and carries the new values in Metadata.
+	ActionWorkloadIdentityPolicyUpdate        = "workload_identity.trust_policy.update"
+	ActionWorkloadIdentityPolicyUpdateRefused = "workload_identity.trust_policy.update_refused"
+	ActionWorkloadIdentityPolicyDelete        = "workload_identity.trust_policy.delete"
+	ActionWorkloadIdentityExchangeSuccess     = "workload_identity.exchange.success"
+	ActionWorkloadIdentityExchangeFailure     = "workload_identity.exchange.failure"
+)
+
 // ActorOperatorConfig is the Actor of a change made by applying the
 // deployment's own configuration (environment set by its operator) rather
 // than by any user, token or background job.

@@ -8958,6 +8958,24 @@ msgstr "Network allowlist"
 msgid "org-settings.section-network-allowlist-description"
 msgstr "Private addresses are blocked by default. List the ranges and hostnames of your own internal registries to allow them."
 
+#. Heading of the section of the Organization settings page where CI jobs are trusted to get short-lived tokens without a stored secret. It is also the label of its link in the section list. CI is continuous integration, the build system that runs jobs for a repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-workload-identity"
+msgstr "Workload identity (CI)"
+
+#. Sentence under the Workload identity heading of the Organization settings page. CI is continuous integration.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-workload-identity-description"
+msgstr "Let CI jobs trade their platform's identity for a short-lived kurra token, with no secret stored in CI."
+
+#. Name of the feature shown in the locked state of the Workload identity section, which says the plan does not include it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-workload-identity-feature"
+msgstr "Workload identity"
+
 #. Accessible name of the list of links that jump to a section of the Organization settings page.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/org-settings.messages.ts
@@ -8969,6 +8987,1194 @@ msgstr "Sections of organization settings"
 #: src/app/screens/org-settings/org-settings.messages.ts
 msgid "org-settings.unsaved-changes"
 msgstr "Unsaved changes"
+
+#. Button that opens the form to add a CI trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.add-action"
+msgstr "Add policy"
+
+#. Description under the title of the form that adds a CI trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.add-description"
+msgstr "Choose which CI jobs are trusted and what the token they get can do. A token is issued only when a job matches a policy."
+
+#. Title of the form that adds a CI trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.add-title"
+msgstr "Add trust policy"
+
+#. Confirmation after a trust policy is added. The placeholder is its repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.added"
+msgstr "Trust policy for {repository} added"
+
+#. The token of a policy reaches every registry of the tenant, including ones added later.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.all-registries"
+msgstr "All registries"
+
+#. Value in the trust policy inspector when a field is empty and so accepts anything.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.any-value"
+msgstr "Any"
+
+#. Explains the numeric ids shown in the trust policy inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.bound-note"
+msgstr "The policy only accepts the repository with these ids, so a repository renamed or recreated under the same name does not inherit it."
+
+#. Small tag on a policy tied to the numeric ids of the repository and its owner, so a renamed repository cannot take its place.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.bound-tag"
+msgstr "Bound to ids"
+
+#. Label of the field that picks the registries a token may reach.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.choose-registries"
+msgstr "Registries"
+
+#. Column header: how many permissions and which registries the token of a policy has.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.col-access"
+msgstr "Can do"
+
+#. Column header of the row action menu.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.col-actions"
+msgstr "Actions"
+
+#. Column header: when a trust policy was added.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.col-created"
+msgstr "Added"
+
+#. Column header: the repository a trust policy names, with its CI provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.col-policy"
+msgstr "Policy"
+
+#. Column header: the service principal and tenant the jobs of a policy act as.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.col-runs-as"
+msgstr "Runs as"
+
+#. Column header: which jobs of the repository a trust policy accepts.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.col-trusts"
+msgstr "Trusts"
+
+#. Name of the environment field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-environment"
+msgstr "environment"
+
+#. Name of the owner id field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-owner-id"
+msgstr "owner id"
+
+#. Name of the service principal field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-principal"
+msgstr "service principal"
+
+#. Name of the provider field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-provider"
+msgstr "provider"
+
+#. Name of the ref field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-ref"
+msgstr "ref"
+
+#. Name of the repository field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-repository"
+msgstr "repository"
+
+#. Name of the repository id field, used inside a sentence about a failed match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.condition-repository-id"
+msgstr "repository id"
+
+#. Error when a new trust policy overlaps an existing one with the same specificity.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.conflict"
+msgstr "Another policy already trusts the same jobs at the same level of detail, so kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or change the other policy."
+
+#. Accessible name of the button that copies the policy id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.copy-id"
+msgstr "Copy policy id"
+
+#. Accessible name of a copy button. The placeholder says what it copies, for example the exchange address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.copy-value"
+msgstr "Copy {what}"
+
+#. Who added a trust policy. The placeholder is their email address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.created-by"
+msgstr "by {who}"
+
+#. Warning in the trust policy inspector when the policy's service principal no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.dead-banner"
+msgstr "The service principal of this policy was deleted, so no job can match it. Edit it to choose another service principal, or delete it."
+
+#. Small tag on a policy whose service principal was deleted, so it matches nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.dead-tag"
+msgstr "Principal deleted"
+
+#. Row action and button: opens the confirmation to delete a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-action"
+msgstr "Delete"
+
+#. Note in the delete confirmation about what a client sees or must do.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-client-impact"
+msgstr "You can add the policy again, but it gets a new id."
+
+#. Button that confirms deleting a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-confirm"
+msgstr "Delete policy"
+
+#. Consequence listed in the delete confirmation of a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-consequence-audit"
+msgstr "The deletion is recorded in the audit trail with what the policy trusted."
+
+#. Consequence listed in the delete confirmation. The placeholder is a length of time such as 15 minutes.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-consequence-issued"
+msgstr "Tokens it already issued keep working until they expire, within {lifetime}. To stop one sooner, revoke it from its service principal."
+
+#. Consequence listed in the delete confirmation of a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-consequence-jobs"
+msgstr "CI jobs that match this policy stop getting kurra tokens. Their builds fail when they ask for one."
+
+#. Consequence listed in the delete confirmation of a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-consequence-other"
+msgstr "A less specific policy of the same repository, if there is one, would apply instead."
+
+#. Effect line of the delete confirmation of a CI trust policy. The placeholder is the policy's repository, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/delete-dialog.tsx
+msgid "org-settings.workload-identity.delete-effect"
+msgstr "This permanently deletes the trust policy for <0>{name}</0>."
+
+#. Error when deleting a trust policy fails. The placeholder is its repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-failed"
+msgstr "Couldn't delete the trust policy for {repository}."
+
+#. Scope tag of the delete confirmation. The placeholder is the organization's name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-scope"
+msgstr "Organization: {organization}"
+
+#. Title of the confirmation that deletes a trust policy. The placeholder is its repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.delete-title"
+msgstr "Delete the trust policy for {repository}?"
+
+#. Confirmation after a trust policy is deleted. The placeholder is its repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.deleted"
+msgstr "Trust policy for {repository} deleted"
+
+#. Shown in place of a service principal's name when it has been deleted.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.deleted-principal"
+msgstr "Deleted service principal"
+
+#. Description under the title of the trust policy inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.drawer-description"
+msgstr "A CI trust policy: which jobs may get a kurra token, and what the token can do."
+
+#. Row action and button: opens the form to change a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.edit-action"
+msgstr "Edit"
+
+#. Description under the title of the form that changes a CI trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.edit-description"
+msgstr "The provider and the tenant can't change. Delete the policy and add another to change them. Tokens already issued keep what they were given until they expire."
+
+#. Title of the form that changes a CI trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.edit-title"
+msgstr "Edit trust policy"
+
+#. Explains the empty list of trust policies for a person who can add one. A service principal is a machine identity that belongs to a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.empty-description"
+msgstr "Until you add one, no CI job can get a kurra token this way. A policy names a repository, a service principal and what its token may do."
+
+#. Explains the empty list of trust policies for a person who cannot add one.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.empty-read-only"
+msgstr "No CI job can get a kurra token this way until an organization owner adds a trust policy."
+
+#. Title of the empty state when the organization has no CI trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.empty-title"
+msgstr "No trust policies yet"
+
+#. Help under the optional environment field. The first placeholder is the claim, the second an example.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.environment-help"
+msgstr "From the token's {claim} claim, such as {example}. Exact match only; empty trusts every environment."
+
+#. Label of the optional environment field. The placeholder is the platform's word for it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.environment-label"
+msgstr "{label} (optional)"
+
+#. Part of what a policy trusts: jobs that target one deployment environment. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.environment-only"
+msgstr "Environment {environment}"
+
+#. Explains the error about permissions the person does not hold. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.escalation-body"
+msgstr "{n, plural, one {The server refused this permission because you don't hold it:} other {The server refused these permissions because you don't hold them:}}"
+
+#. Error on the registries field when the person may not use a chosen registry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.escalation-registries"
+msgstr "You can't give a token a registry you can't use yourself. Choose registries you can use."
+
+#. Title of the error when the policy would give a token permissions the person does not hold themselves.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.escalation-title"
+msgstr "You can't give permissions you don't have"
+
+#. Label in the trust policy inspector: when the policy was added.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-created"
+msgstr "Added"
+
+#. Label in the trust policy inspector: who added the policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-created-by"
+msgstr "Added by"
+
+#. Label in the trust policy inspector: the deployment environment the policy accepts.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-environment"
+msgstr "Environment"
+
+#. Label in the trust policy inspector: the policy's identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-id"
+msgstr "Policy id"
+
+#. Label in the trust policy inspector: the numeric id of the account that owns the repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-owner-id"
+msgstr "Owner id"
+
+#. Label in the trust policy inspector: what the token can do.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-permissions"
+msgstr "Permissions"
+
+#. Label in the trust policy inspector: the machine identity that owns the tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-principal"
+msgstr "Service principal"
+
+#. Label in the trust policy inspector: the CI platform.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-provider"
+msgstr "Provider"
+
+#. Label in the trust policy inspector: the branch or tag the policy accepts.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-ref"
+msgstr "Ref"
+
+#. Label in the trust policy inspector: which registries the token reaches.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-registries"
+msgstr "Registries"
+
+#. Label in the trust policy inspector: the numeric id of the repository the policy is bound to.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-repository-id"
+msgstr "Repository id"
+
+#. Label in the trust policy inspector: the tenant the policy belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.fact-tenant"
+msgstr "Tenant"
+
+#. Name of the feature in the locked state shown when the server says the plan does not include it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.feature-name"
+msgstr "Workload identity"
+
+#. Label of the filter that keeps only the policies of some CI providers.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.filter-provider"
+msgstr "Provider"
+
+#. Label of the filter that keeps only the policies of one tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.filter-tenant"
+msgstr "Tenant"
+
+#. Option of the tenant filter that keeps only the policies of the tenant the person is working in. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.filter-tenant-option"
+msgstr "Only {tenant}"
+
+#. Accessible name of the toolbar that filters trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.filters-label"
+msgstr "Filter trust policies"
+
+#. Error when the server refuses a change to a trust policy for lack of permission.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.forbidden"
+msgstr "You don't have permission to change trust policies here."
+
+#. Explains why the trust policies cannot be shown.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.forbidden-description"
+msgstr "Seeing trust policies needs the workload identity permission on the organization, which owners and auditors hold."
+
+#. Title shown when the server refuses to list trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.forbidden-title"
+msgstr "You can't see trust policies"
+
+#. Accessible name of the spinner shown while the trust policy form loads its choices.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.form-loading"
+msgstr "Loading the form"
+
+#. Error when the policy being changed or deleted is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.gone"
+msgstr "This policy no longer exists. It may have been deleted."
+
+#. Help under the optional numeric id fields of the trust policy form.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ids-help"
+msgstr "The platform's numbers for the repository and its owner. Empty: an exact repository records them on first use."
+
+#. Help under the numeric id fields when editing a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ids-help-edit"
+msgstr "Empty them to unbind. Changing the repository drops the old ids; an exact repository records new ones on first use."
+
+#. Explains workload identity at the top of its section of the Organization settings page. CI is continuous integration, the build system that runs jobs for a repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.intro"
+msgstr "A CI job proves who it is with the token its own platform issues, and kurra trades it for a short-lived kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do."
+
+#. Link next to the sentence about the CI token lifetime. It jumps to the Operational limits section of the same page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.lifetime-link"
+msgstr "Change it under Operational limits"
+
+#. A length of time in minutes. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.lifetime-minutes"
+msgstr "{n, plural, one {# minute} other {# minutes}}"
+
+#. Sentence above the trust policy list about how long a token issued to a CI job lives. The placeholder is a length of time such as 15 minutes.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.lifetime-note"
+msgstr "Tokens issued to CI jobs last {lifetime}."
+
+#. A length of time in seconds. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.lifetime-seconds"
+msgstr "{n, plural, one {# second} other {# seconds}}"
+
+#. Title of the error shown when the trust policies cannot be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.load-error-title"
+msgstr "Couldn't load the trust policies."
+
+#. Button that loads the next page of trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.load-more"
+msgstr "Load more"
+
+#. Reason a trust policy action is not available to a person without the service principals write permission in the current tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.needs-principals"
+msgstr "Needs permission to manage service principals in this tenant."
+
+#. Reason a trust policy action is not available to a person who may only read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.needs-write"
+msgstr "Needs the workload identity write permission, held by owners."
+
+#. Error when Save is pressed on the trust policy form without any change.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.no-changes"
+msgstr "There is nothing to save yet. Change a field first."
+
+#. Title of the empty state when the search or filters leave no trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.no-match-title"
+msgstr "No trust policy matches"
+
+#. Explains why Add policy is not available when the server registered no CI provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.no-providers-description"
+msgstr "This kurra server could not reach any CI platform's token issuer when it started, so no policy can be added. Ask the operator to check the server's network access and logs."
+
+#. Reason Add policy is not available when the server registered no CI provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.no-providers-reason"
+msgstr "No CI provider is available on this server."
+
+#. Title of a note shown when the server lists no CI provider a policy could name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.no-providers-title"
+msgstr "No CI provider is available"
+
+#. Button of the note about a trust policy that is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.not-found-action"
+msgstr "Close"
+
+#. Explains the note about a trust policy that is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.not-found-description"
+msgstr "It may have been deleted. Close this to go back to the list."
+
+#. Title of a note shown when the address names a trust policy that is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.not-found-title"
+msgstr "That trust policy no longer exists"
+
+#. Explains the error about permissions that do not act on a registry. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.not-registry-body"
+msgstr "{n, plural, one {A policy's token can only hold registry permissions. Remove this one:} other {A policy's token can only hold registry permissions. Remove these:}}"
+
+#. Row action: opens the inspector of a trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.open-details"
+msgstr "View details"
+
+#. Explains the error about permissions outside the service principal's role. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.outside-role-body"
+msgstr "{n, plural, one {Remove this permission, or choose a service principal whose role grants it:} other {Remove these permissions, or choose a service principal whose role grants them:}}"
+
+#. Title of the error when permissions go beyond the role of the chosen service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.outside-role-title"
+msgstr "The service principal's role doesn't allow these"
+
+#. Label of the optional field for the numeric id of the account that owns the repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.owner-id-label"
+msgstr "Owner id (optional)"
+
+#. Live hint under a pattern field that is empty: it accepts every value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.pattern-any"
+msgstr "Matches anything."
+
+#. Live hint under a pattern field with no wildcard.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.pattern-exact"
+msgstr "Matches exactly this value."
+
+#. Live hint under a pattern field that contains a wildcard.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.pattern-wildcard"
+msgstr "Matches every value that fits. A pattern is less specific than an exact value."
+
+#. How many permissions the token of a policy holds.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.permission-count"
+msgstr "{n, plural, one {# permission} other {# permissions}}"
+
+#. Explains the permission list of the trust policy form.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.permissions-help"
+msgstr "Only registry permissions that you hold yourself and that the service principal's role grants are offered. Give the CI job the least it needs."
+
+#. Legend of the group of permissions a token of the policy holds.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.permissions-legend"
+msgstr "Permissions of the token"
+
+#. Shown in place of the permission list until a service principal is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.permissions-need-principal"
+msgstr "Choose a service principal to see which permissions its role allows."
+
+#. Error when no permission is chosen for the token.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.permissions-required"
+msgstr "Choose at least one permission."
+
+#. Starting set: no permission chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.preset-none"
+msgstr "Nothing"
+
+#. Starting set: the permissions to download and upload packages.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.preset-publish"
+msgstr "Install, pull and publish"
+
+#. Reason the starting set with publish permissions is not available.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.preset-publish-unavailable"
+msgstr "The service principal's role allows no publishing."
+
+#. Starting set: the permissions to download packages only.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.preset-pull"
+msgstr "Install and pull only"
+
+#. Option of the service principal field for one that is turned off and so cannot be chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principal-disabled"
+msgstr "{name} (turned off)"
+
+#. Help under the service principal field of the trust policy form.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principal-help"
+msgstr "Tokens belong to this service principal. Its role limits what they can hold; turning it off stops the policy."
+
+#. Label of the field that picks the machine identity the jobs run as.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principal-label"
+msgstr "Service principal"
+
+#. Option of the service principal field. The first placeholder is its name, the second its role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principal-option"
+msgstr "{name} ({role})"
+
+#. Placeholder of the service principal field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principal-placeholder"
+msgstr "Choose a service principal"
+
+#. Error when no service principal is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principal-required"
+msgstr "Choose a service principal."
+
+#. Note in the trust policy form when the tenant has no service principal to choose.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principals-empty"
+msgstr "This tenant has no service principal yet. Create one under Access, then come back to add the policy."
+
+#. Error in the trust policy form when the list of service principals cannot be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.principals-load-failed"
+msgstr "Couldn't load the service principals."
+
+#. Error when a pattern field contains brackets or a backslash.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-brackets"
+msgstr "Remove the brackets and backslashes. Only * and ? are wildcards."
+
+#. Error when the environment field contains a wildcard.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-environment-wildcard"
+msgstr "An environment must be exact. Remove the wildcards."
+
+#. Error when an id field is not made of digits.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-not-numeric"
+msgstr "Enter the number the platform shows, digits only."
+
+#. Error when no permission is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-permissions"
+msgstr "Choose at least one permission."
+
+#. Error when no service principal is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-principal"
+msgstr "Choose a service principal."
+
+#. Error when only chosen registries is picked but none is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-registries"
+msgstr "Choose at least one registry, or allow all registries."
+
+#. Error when the repository field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-repository-required"
+msgstr "Enter the repository this policy trusts."
+
+#. Error when the repository field holds nothing but wildcards.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-repository-wildcards"
+msgstr "Name a repository or its owner. A policy of only wildcards would trust every job of the provider."
+
+#. Error when a pattern field contains a space or other blank character.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-spaces"
+msgstr "Remove the spaces."
+
+#. Error when a pattern field is too long.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.problem-too-long"
+msgstr "Use 255 characters or fewer."
+
+#. Chip showing the CI providers the list is narrowed to. The placeholder is their names, separated by commas.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.provider-chip"
+msgstr "Provider: {names}"
+
+#. Help under the CI provider field when editing, where it is read only.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.provider-fixed"
+msgstr "The provider can't change. Delete the policy and add another to use a different one."
+
+#. Help under the CI provider field. The placeholder is the address of the platform's token issuer.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.provider-help"
+msgstr "Tokens from this platform are checked against its issuer, {issuer}."
+
+#. Label of the field that picks the CI platform.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.provider-label"
+msgstr "CI provider"
+
+#. Placeholder of the CI provider field before one is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.provider-placeholder"
+msgstr "Choose a provider"
+
+#. Error when no CI provider is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.provider-required"
+msgstr "Choose a CI provider."
+
+#. Part of what a policy trusts: no ref is named, so every branch and tag counts.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ref-any"
+msgstr "Any branch or tag"
+
+#. Part of what a policy trusts: exactly one ref. The placeholder is the ref, such as refs/heads/main.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ref-exact"
+msgstr "Only {ref}"
+
+#. Help under the optional ref field. The first placeholder is the claim it is read from, the second an example.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ref-help"
+msgstr "From the token's {claim} claim, such as {example}. Empty trusts every ref."
+
+#. Label of the optional ref field. The placeholder is the platform's word for it, such as Ref.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ref-label"
+msgstr "{label} (optional)"
+
+#. Part of what a policy trusts: every ref that fits a pattern with wildcards. The placeholder is the pattern.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.ref-pattern"
+msgstr "Refs matching {ref}"
+
+#. Button that reloads the trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.refresh-action"
+msgstr "Refresh"
+
+#. Legend of the choice between every registry and chosen registries.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.registries-label"
+msgstr "Registries the token can reach"
+
+#. Error when only chosen registries is picked but none is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.registries-required"
+msgstr "Choose at least one registry, or allow all registries."
+
+#. Help under the repository field. The first placeholder is the name of the token claim it is read from, the second an example value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.repository-help"
+msgstr "From the token's {claim} claim, such as {example}. * and ? are wildcards that never cross a /."
+
+#. Help under the repository field before a provider is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.repository-help-no-provider"
+msgstr "Choose a provider first to see what to enter here."
+
+#. Label of the optional field for the numeric id of the repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.repository-id-label"
+msgstr "Repository id (optional)"
+
+#. Small tag next to a repository that contains wildcards, meaning the policy covers every repository that fits.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.repository-pattern-tag"
+msgstr "Pattern"
+
+#. Spoken after the search changes the list. The number is how many policies match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.result-announcement"
+msgstr "{n, plural, =0 {No trust policies match} one {# trust policy matches} other {# trust policies match}}"
+
+#. Hidden heading above the table of CI trust policies, for screen readers.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.results-heading"
+msgstr "Trust policy list"
+
+#. Button that repeats a failed request.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.retry"
+msgstr "Try again"
+
+#. Note in the trust policy form when the role of the service principal cannot be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.role-unknown"
+msgstr "kurra can't read the principal's role, so every registry permission you hold is offered. The server refuses any the role does not grant."
+
+#. Accessible name of a trust policy row. The first placeholder is the repository, the second the CI provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.row-label"
+msgstr "{repository} on {provider}"
+
+#. Error when saving a trust policy fails. The placeholder is the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.save-failed"
+msgstr "Couldn't save the trust policy. {reason}"
+
+#. Confirmation after a trust policy is changed. The placeholder is its repository.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.saved"
+msgstr "Trust policy for {repository} saved"
+
+#. Scope tag at the top of the trust policy form: the tenant the policy belongs to. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.scope"
+msgstr "Tenant: {tenant}"
+
+#. Option: the token reaches every registry of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.scope-all"
+msgstr "All registries of the tenant"
+
+#. Help under the option that gives the token every registry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.scope-all-help"
+msgstr "Includes registries added later."
+
+#. Option: the token reaches only the registries picked below.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.scope-selected"
+msgstr "Only chosen registries"
+
+#. Help under the option that limits the token to chosen registries.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.scope-selected-help"
+msgstr "Later registries are not included."
+
+#. Chip showing the search text that narrows the trust policies. The placeholder is the text typed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.search-chip"
+msgstr "Search: {q}"
+
+#. Accessible name of the search box above the trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.search-label"
+msgstr "Search trust policies"
+
+#. Placeholder in the search box above the trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.search-placeholder"
+msgstr "Search repository, ref, service principal or tenant"
+
+#. Summary above the permission list. The first number is how many are chosen, the second how many are offered.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.selected-summary"
+msgstr "{n} of {total, plural, one {# permission} other {# permissions}} chosen"
+
+#. Warning listing permissions that were chosen but are not allowed for the picked service principal. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.set-aside"
+msgstr "{n, plural, one {# chosen permission is not offered for this service principal and will not be sent:} other {# chosen permissions are not offered for this service principal and will not be sent:}}"
+
+#. The token of a policy reaches only this many chosen registries.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.some-registries"
+msgstr "{n, plural, one {# registry} other {# registries}}"
+
+#. Label of the field that fills the permissions with a common starting set.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.start-from"
+msgstr "Start from"
+
+#. Button that adds the trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.submit-add"
+msgstr "Add policy"
+
+#. Button that saves the changes to the trust policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.submit-save"
+msgstr "Save policy"
+
+#. Reason Edit is not available for a policy of a tenant the person is not working in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.switch-to-edit"
+msgstr "Belongs to another tenant. Switch to that tenant to edit it."
+
+#. Accessible name of the table of CI trust policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.table-label"
+msgstr "Trust policies"
+
+#. Chip showing the list is narrowed to one tenant. The placeholder is the tenant's name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.tenant-chip"
+msgstr "Tenant: {tenant}"
+
+#. Reason the tenant of a new trust policy cannot be chosen. The placeholder is the current tenant's name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.tenant-help"
+msgstr "Always the tenant you are working in, {tenant}. Switch tenant first to add a policy for another."
+
+#. Label of the read only field that shows the tenant of the policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.tenant-label"
+msgstr "Tenant"
+
+#. Note above the trust policy list. A tenant is a team or business unit inside the organization. The placeholder is the name of the tenant the person is working in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.tenant-note"
+msgstr "A policy belongs to the tenant you are working in, {tenant}, and runs as one of its service principals. To add or change a policy for another tenant, switch to that tenant first. This list shows the policies of every tenant."
+
+#. Error when the test of sample job details fails. The placeholder is the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.test-failed"
+msgstr "The test could not run. {reason}"
+
+#. Heading of the panel that checks sample job details against the policies.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.test-heading"
+msgstr "Test this policy"
+
+#. Explains the test panel in the trust policy inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.test-intro"
+msgstr "Enter what a job would present and see which policy would be used. Nothing is issued and nothing is recorded."
+
+#. Button that runs the test of sample job details.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.test-run"
+msgstr "Test"
+
+#. Accessible name of the group of fields that describe the sample job.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.test-sample-label"
+msgstr "Job details to test"
+
+#. Name of a CI provider this server no longer offers, still named by an old policy. The placeholder is the provider's id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.unknown-provider"
+msgstr "{id} (not available on this server)"
+
+#. Name of a registry the person can't see or that no longer exists, shown by the start of its id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.unknown-registry"
+msgstr "Registry {id}"
+
+#. Label: the exact audience the CI job must request its identity token with.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-audience"
+msgstr "Audience"
+
+#. Label: the web address a CI job posts its identity token to.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-exchange"
+msgstr "Exchange address"
+
+#. Heading in the trust policy inspector over the facts a CI job needs to ask for a token.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-heading"
+msgstr "Use it from CI"
+
+#. Explains how a CI job uses a trust policy, in the trust policy inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-intro"
+msgstr "The job asks its CI platform for an identity token with this audience, then sends it to this address with the provider's id. kurra answers with a short-lived token."
+
+#. Label: the address that issues the CI platform's identity tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-issuer"
+msgstr "Issuer"
+
+#. Label: the provider id a CI job sends along with its identity token.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-provider-id"
+msgstr "Provider id to send"
+
+#. Label: an example of the subject claim a CI platform puts in its identity tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-subject"
+msgstr "Subject looks like"
+
+#. Shown in the trust policy inspector when the policy names a provider the server does not list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.use-unavailable"
+msgstr "This server no longer offers this provider, so there is nothing to look up here."
+
+#. Result of the test: the policy can never match because its service principal is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-dead-principal"
+msgstr "This policy does not match: its service principal was deleted."
+
+#. Result of the test: the first thing the sample job gets wrong. The placeholders are the name of the field, what the policy requires and what the sample has.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-no-match"
+msgstr "This policy does not match: it wants {condition} {pattern}, the job has {actual}."
+
+#. Result of the test: the sample job leaves empty a field the policy requires. The placeholders are the name of the field and what the policy requires.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-no-match-empty"
+msgstr "This policy does not match: it wants {condition} {pattern}, and the job has none."
+
+#. Result of the test: nothing accepts the sample job.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-none"
+msgstr "No policy matches these details, so the job would be refused."
+
+#. Heading of the policy that wins when the tested policy does not.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-other"
+msgstr "Another policy would be used"
+
+#. Result of the test: the sample job fits this policy, but another, more specific policy wins.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-shadowed"
+msgstr "This policy matches, but a more specific policy is used instead, so its service principal and permissions apply."
+
+#. Result of the test: the sample job is accepted by this policy.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.verdict-used"
+msgstr "This policy would be used. The job would get a token."
+
+#. Error when the person tries to change a policy of a tenant they are not working in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
+msgid "org-settings.workload-identity.wrong-tenant"
+msgstr "This policy belongs to another tenant. Switch to that tenant to change it."
 
 #. In a result row. The placeholder is a relative time such as 5 minutes ago.
 #. js-lingui-explicit-id

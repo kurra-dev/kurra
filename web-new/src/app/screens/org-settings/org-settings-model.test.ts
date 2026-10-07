@@ -84,6 +84,7 @@ describe("section status", () => {
       ["general", "ready"],
       ["limits", "omitted"],
       ["network-allowlist", "omitted"],
+      ["workload-identity", "omitted"],
     ]);
   });
 });
