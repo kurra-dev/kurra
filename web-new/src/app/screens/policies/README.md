@@ -17,6 +17,7 @@ surfaces only inside Organization > Tenants > tenant settings (`web/src/screens/
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vulnerability enforcement, per source (npm advisories; OSV.dev for Cargo, Go, Maven, NuGet) | `*_enabled`, `*_severity` (quarantine at), `*_block_severity`, `*_block_first_pull`, `*_fail_closed`                | the four severities are a floor (a lower tenant value is raised to the organization's); the booleans: the organization's value wins when set |
 | Ecosystem access                                                                            | `disabled_ecosystems` (list; only ecosystems with one fixed upstream: npm, pypi, nuget, go, cargo, maven, rubygems) | the organization's list replaces the tenant's whole list when present                                                                        |
+| Minimum release age (entitlement `minimum_age`)                                             | `min_age_days`, `min_age_overrides` (ecosystem to days; npm, pypi, maven, nuget, go, cargo, rubygems, composer), `min_age_unknown_action` (`block` default, `allow`), `min_age_security_fix_bypass` (`off` default, `auto`; never `approval`) | all four are a floor the tenant may only tighten (`tenancy/minage.go`): the larger days, per-ecosystem maximum, `block` and `off` win; a looser tenant write is a 422 with per-field messages |
 
 Data and gates the old UI used, all kept:
 
@@ -46,10 +47,21 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
 
 - Page header (list variant) with the description; below it a scope switch (`segmented-control`, "This tenant" or "Organization")
   shown only to people who may read org settings and tenants. The level is in the URL, so a link opens the right scope.
-- **Tenant level**: groups npm advisories, OSV.dev, Ecosystem access. Each row says where its value comes from (Inherited, Overridden,
+- **Tenant level**: groups npm advisories, OSV.dev, Minimum release age, Ecosystem access. Each row says where its value comes from (Inherited, Overridden,
   Set by Organization chips); the organization's value is always written under the row. Override edits a draft; Save changes and
   Discard appear in a sticky bar only while dirty; Reset to inherited applies at once with a toast and Undo.
   Severity is a four-segment control (SEL-01) whose options below the organization's minimum are unavailable with a reason.
+- **Minimum release age** (four rows, one id each: `minage.days|overrides|unknown|bypass`): Minimum age is a number input in days
+  (empty or 0 removes the key; at tenant level its minimum is the organization's days, with the "your organization requires at
+  least X days" note and a validation message below it). Longer wait per ecosystem is one row whose value is the encoded
+  override map: a compact list of ecosystems that have a value plus an "Add an ecosystem" menu, never the other ecosystems
+  (docker, helm, apt, rpm, apk, terraform give no trustworthy publish time); each row's minimum is the larger of the
+  organization's days and its override, and a row the organization sets can't be removed. Unknown age (block or allow) and
+  Security fix bypass (off or automatic, no approval mode) are two-option controls at tenant level, locked when the
+  organization says block or off, and selects with "Not set" at organization level. The tenant's own map is written from
+  the draft but only with what the tenant sets: an ecosystem the organization alone raises is never copied in, and an empty
+  list removes the key. Weakening (lowering or removing days or an override, block to allow, off to automatic) asks for the
+  confirmation. Without `minimum_age` a locked empty state names the feature and plan, as for advisory checks.
 - **Organization level**: the four minimums (Select with "No minimum", which removes the key) and the same ecosystem switches. Each row
   says how many tenants set their own value ("Applies to 3 tenants, 1 override").
 - Risky changes: a change that weakens enforcement on a tenant (source off, fail-closed off, a laxer threshold, an ecosystem allowed
@@ -59,8 +71,8 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
 - Validation is client side where the server would be silent (block below quarantine) or late (below the floor) and always shows the
   server's own message (422 details) in the form's alert, keeping the draft.
 - States: loading spinner, error alert with retry (one retry for 5xx, none for 4xx), no `settings:read` (no-permission empty state),
-  no write permission (the whole form read-only with a reason), no entitlement (locked empty state replaces the vulnerability groups,
-  ecosystem access stays), org values hidden from the role (info alert), tenant raw map unreadable (older server and no `org_tenants:read`: read-only, never writes merged).
+  no write permission (the whole form read-only with a reason), no entitlement (locked empty states replace the vulnerability groups
+  and, for `minimum_age`, the release age group; ecosystem access stays), org values hidden from the role (info alert), tenant raw map unreadable (older server and no `org_tenants:read`: read-only, never writes merged).
 - Dropped from the old page: the placeholder "Roadmap" banner (replaced by real content). Dropped from the old tenant settings: the
   live severity preview strip (the Quarantine and Block rows and their help carry the same meaning; revisit with a `verdict-pill`
   strip if wanted; the pill shows decisions) and the raw JSON editor.
