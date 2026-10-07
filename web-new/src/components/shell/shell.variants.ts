@@ -94,7 +94,7 @@ export const contentInnerClass = "flex min-h-0 w-full flex-1 flex-col";
 
 // --x-panel-pad is the panel's own padding, so a sticky bar inside can bleed to the panel edges.
 export const panelClass =
-  "@container/vp [--x-panel-pad:var(--space-4)] min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface p-4 text-body text-fg-default outline-none @min-[768px]/x-shell:rounded-r-none @min-[768px]/x-shell:border-r-0";
+  "@container/vp [--x-panel-pad:var(--space-10)] @max-[768px]/x-shell:[--x-panel-pad:var(--space-4)] min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface py-4 px-[var(--x-panel-pad)] text-body text-fg-default outline-none @min-[768px]/x-shell:rounded-r-none @min-[768px]/x-shell:border-r-0";
 
 export const flyoutClass = "w-flyout p-2 text-body text-fg-default";
 export const flyoutHeadingClass =

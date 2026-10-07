@@ -1,7 +1,7 @@
 import { test as setup, expect } from "@playwright/test";
 
 // Only ever run under KURRA_E2E_DEVLOGIN=1, against a server started
-// with `make run-devlogin` after `make devlogin-seed` — see
+// with `make run DEVLOGIN=1` after `make devlogin-seed` — see
 // playwright.config.ts's doc. Username/password mirror
 // internal/devlogin/devlogin.go's Username/Password constants exactly;
 // they're intentionally public fixed values, not secrets (see that
@@ -17,7 +17,7 @@ setup("authenticate via the dev-only login endpoint", async ({ request }) => {
   });
   expect(
     response.ok(),
-    `dev login failed (${response.status()}): ${await response.text()} — did you run 'make devlogin-seed' and start the server with 'make run-devlogin' (not 'make run')?`,
+    `dev login failed (${response.status()}): ${await response.text()} — did you run 'make devlogin-seed' and start the server with 'make run DEVLOGIN=1' (not 'make run')?`,
   ).toBeTruthy();
   await request.storageState({ path: authFile });
 });

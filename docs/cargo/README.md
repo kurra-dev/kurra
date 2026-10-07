@@ -460,7 +460,7 @@ changed in the bucket is refused. Redirected bytes are metered as
   public-name guardrail with admin overrides, and release of names.
 - Verified against real `cargo` for hosted registries and mirrors, with and
   without an upstream credential, in the real-client matrix
-  (`make test-clients-cargo`, `tests/scripts/matrix/cargo.sh`): publish,
+  (`make test-clients-run E=cargo`, `tests/scripts/matrix/cargo.sh`): publish,
   `cargo add`, builds with pinned lockfiles on a clean cache, yank and
   `--undo`, a renamed dependency, removal and restore, strict mode and the
   403 on a mirror for a hosted name.

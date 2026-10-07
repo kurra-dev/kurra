@@ -81,11 +81,11 @@ the server redirects those addresses (`internal/api/legacy_dashboard_redirect.go
 to the new one (`LEGACY_APP_BASE` in `src/app/lib/app-base.ts`); both can go once nobody has an old address.
 
 **Switching roles locally.** To see the app as each system role, custom tenant role and tenant, use the dev persona
-switcher (local development only). `make dev-up` and `make dev-up-ee` build kurra with it and seed one user per role, so
+switcher (local development only). `make dev-up` (also with `EDITION=enterprise`) builds kurra with it and seed one user per role, so
 there is nothing extra to run:
 
 ```sh
-make dev-up                    # or make dev-up-ee
+make dev-up                    # or make dev-up EDITION=enterprise
 make webnew-app-dev
 # https://localhost:5174/dashboard/dev-signin.html   pick a persona to sign in (dev server only)
 ```

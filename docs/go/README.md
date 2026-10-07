@@ -496,7 +496,7 @@ Redirected bytes are metered as `bytes_redirected`, streamed bytes as
   public-name guardrail with admin overrides, and release of paths.
 - Verified against the real `go` command (current and 1.26) for hosted
   registries and mirrors, with and without an upstream credential, in the
-  real-client matrix (`make test-clients-gomod`,
+  real-client matrix (`make test-clients-run E=gomod`,
   `tests/scripts/matrix/gomod.sh`): `go get`, `go mod download` and `go run`
   over netrc Basic and `GOAUTH`, pinned downloads on a clean module cache,
   retracted and deprecated modules, removal, restore and purge, strict mode,

@@ -7,7 +7,7 @@ Every Maven URL carries a registry slug: `/maven/<slug>/...`. Every tenant start
 with a mirror of Maven Central whose slug is `maven-central`; hosted registries
 are created through the registries API.
 
-The real clients are exercised by the matrix (`make test-clients-maven`: Maven
+The real clients are exercised by the matrix (`make test-clients-run E=maven`: Maven
 3.9 and Gradle 8 in containers, resolving and deploying through kurra) and by
 the Go tests in `internal/mavenhosted` (Gradle's `maven-publish`, Maven
 resolving a build extension, and with `KURRA_TEST_MAVEN_ONLINE` set Maven's
@@ -68,7 +68,7 @@ the local dev server is plain http, so add a `<mirror>` for it (the
 Self-hosted publish — a tenant's own `mvn deploy`d artifacts, kurra as
 *origin* rather than a mirror — is part of the open-source build, but
 deploys are gated behind `entitlement.FeatureHostedRegistry`. `make
-dev-up-ee` mints a fully-featured local dev license (see
+dev-up EDITION=enterprise` mints a fully-featured local dev license (see
 `make/Makefile.enterprise.mk`). `$KURRA_TOKEN` and the Basic-auth
 convention are unchanged from the read side above.
 

@@ -519,7 +519,7 @@ the removed version is a `403` throughout. Another runs strict mode, the
 public-id guardrail and an override through `dotnet nuget push` (a refusal is a
 `403`, also with `--skip-duplicate`) and shows the tenant's mirror answering
 `NU1101` for an id the tenant hosts while the hosted registry restores it.
-`make test-clients-nuget` runs the real `dotnet` against an isolated stack over
+`make test-clients-run E=nuget` runs the real `dotnet` against an isolated stack over
 TLS, with two hosted registries and two mirrors of a throwaway feed: push and
 restore, registry-prefixed URLs (service index, registration, the assets file,
 the restored package's recorded source and a lock file's content hash),

@@ -389,7 +389,7 @@ manifests are still served by kurra. Redirected bytes are metered as
   (`helm:pull`, `helm:publish`, `helm:delete`), not scoped to a repository or chart name.
 - **The OCI view needs a registry base domain.** Without one only
   path-addressed (classic) registries can be created.
-- The real-client matrix (`make test-clients-helm`) runs Helm 4.3.0 and Helm 3.17.3
+- The real-client matrix (`make test-clients-run E=helm`) runs Helm 4.3.0 and Helm 3.17.3
   through login, push, pull, show, repo add, update, search, pull and template.
   Everything else it checks (removal, restore, strict mode, immutability and
   provenance) runs with Helm 4; `helm install --verify` is not run, because

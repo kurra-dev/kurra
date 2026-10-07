@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Scripted version of tests/nuget/README.md's "Publish flow" section: a
 # package pushed to a hosted NuGet registry and read back. Needs a stack whose
-# license grants the hosted-registry feature (`make dev-up-ee`). The script
+# license grants the hosted-registry feature (`make dev-up EDITION=enterprise`). The script
 # creates a hosted registry for its run and removes it on exit. The real
-# dotnet client is exercised by the matrix (make test-clients-nuget).
+# dotnet client is exercised by the matrix (make test-clients-run E=nuget).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
@@ -23,7 +23,7 @@ echo "0. Creating a hosted NuGet registry (${slug})"
 registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"nuget\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up-ee)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
 hosted="${KURRA_BASE_URL}/nuget/${slug}"
 
 echo "1. Building a real .nupkg (a zip with one .nuspec at its root)"

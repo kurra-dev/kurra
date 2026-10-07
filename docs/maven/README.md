@@ -566,7 +566,7 @@ registry in strict mode and into one whose artifact is public on the tenant's
 mirror, then resolves it from the hosted registry and from the mirror that now
 denies it, and Maven resolves the same artifact from the hosted registry and the
 denying mirror (see [Namespace and trust](#namespace-and-trust)). The client
-matrix (`make test-clients-maven`) runs both clients against an isolated stack
+matrix (`make test-clients-run E=maven`) runs both clients against an isolated stack
 with two hosted registries and two mirrors (one with an upstream credential) of
 a throwaway repository whose jars redirect to a second host: deploys and
 publishes, resolution of releases and snapshots from hosted and mirror

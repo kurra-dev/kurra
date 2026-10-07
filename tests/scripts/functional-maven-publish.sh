@@ -3,9 +3,9 @@
 # release deployed to a hosted Maven registry the way `mvn deploy` does (files,
 # then the artifact-level maven-metadata.xml that commits the version) and read
 # back. Needs a stack whose license grants the hosted-registry feature
-# (`make dev-up-ee`). The script creates a hosted registry for its run and
+# (`make dev-up EDITION=enterprise`). The script creates a hosted registry for its run and
 # removes it on exit. The real Maven and Gradle clients are exercised by the
-# matrix (make test-clients-maven).
+# matrix (make test-clients-run E=maven).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
@@ -25,7 +25,7 @@ echo "0. Creating a hosted Maven registry (${slug})"
 registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"maven\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up-ee)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
 hosted="${KURRA_BASE_URL}/maven/${slug}"
 dir="dev/kurra/publish-test"
 path="${dir}/1.0.0/publish-test-1.0.0.jar"

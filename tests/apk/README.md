@@ -5,7 +5,7 @@ Validates kurra's apk (Alpine repository format) pull-through cache
 and its mirror registries, created through the registries admin API. See
 [docs/apk/README.md](../../docs/apk/README.md) for the full design.
 
-The scripted equivalent is `make test-functional-apk` (real `apk` in an
+The scripted equivalent is `make test-functional E=apk` (real `apk` in an
 `alpine:3.20` container); the curl walkthrough below is the manual check. The
 checks of hosted registries and mirrors with real clients live with the code
 and in the client matrix, see "Real-client checks" below.
@@ -75,7 +75,7 @@ outside kurra and uploads the signature. See `docs/apk/flows.md`.
   made with `openssl` and `abuild-sign`, a package built by Alpine, and a
   mirror (install, cache hit, stale index with the upstream down, untrusted
   upstream key, HEAD 405).
-- `make test-clients-apk` runs the larger scenario against the isolated stack.
+- `make test-clients-run E=apk` runs the larger scenario against the isolated stack.
 
 ## Known simplifications
 

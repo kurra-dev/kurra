@@ -41,7 +41,7 @@ sha256_hex() {
 # `select id from tenants limit 1` used to be here and works on a
 # freshly bootstrapped devseed database (exactly one tenant), but breaks
 # silently — wrong tenant, not an error — the moment a second tenant
-# exists, e.g. a long-lived local `dev-up`/`dev-up-ee` stack that's also
+# exists, e.g. a long-lived local `dev-up`/`dev-up EDITION=enterprise` stack that's also
 # been used for manual testing. Cached in a file for the life of one
 # `make test-functional` run so every script doesn't re-query it.
 kurra_tenant_id() {
@@ -125,7 +125,7 @@ assert_status() {
 }
 
 # kurra_container prints the name of the running kurra container
-# (dev-up's `kurra`, or dev-up-ee's `kurra-ee`).
+# (`make dev-up`'s `kurra`, or `make dev-up EDITION=enterprise`'s `kurra-ee`).
 kurra_container() {
   docker ps --format '{{.Names}}' | grep -E 'kurra(-ee)?-1$' | head -1
 }
