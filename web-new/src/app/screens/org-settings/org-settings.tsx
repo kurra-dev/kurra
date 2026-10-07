@@ -27,6 +27,8 @@ import { Section } from "./section";
 import {
   resolveSections,
   type NavigationBlockerState,
+  type OrgSettingsSearch,
+  type OrgSettingsSearchChange,
   type OrgSettingsSection,
   type ResolvedSection,
 } from "./section-access";
@@ -40,6 +42,9 @@ export interface OrgSettingsProps {
   navigationBlocker?: NavigationBlockerState;
   /** The sections to draw. Defaults to the registry; a test passes its own. */
   sections?: readonly OrgSettingsSection[];
+  /** The URL's search params and how to change them: sections keep their drawers and dialogs there. */
+  search?: OrgSettingsSearch;
+  onSearchChange?: OrgSettingsSearchChange;
 }
 
 /**
@@ -51,6 +56,8 @@ export interface OrgSettingsProps {
 export function OrgSettings({
   navigationBlocker,
   sections = ORG_SETTINGS_SECTIONS,
+  search,
+  onSearchChange,
 }: OrgSettingsProps) {
   const t = useOrgSettingsMessages();
   const { me } = useAuth();
@@ -172,6 +179,8 @@ export function OrgSettings({
               description={i18n._(entry.section.description)}
               navigationBlocker={navigationBlocker}
               report={report}
+              search={search}
+              onSearchChange={onSearchChange}
             />
           ))}
         </div>
@@ -186,12 +195,16 @@ function SectionHost({
   description,
   navigationBlocker,
   report,
+  search,
+  onSearchChange,
 }: {
   entry: ResolvedSection;
   label: string;
   description: string;
   navigationBlocker: NavigationBlockerState | undefined;
   report: (id: string, dirty: boolean) => void;
+  search: OrgSettingsSearch | undefined;
+  onSearchChange: OrgSettingsSearchChange | undefined;
 }) {
   const t = useOrgSettingsMessages();
   const { section, status } = entry;
@@ -221,6 +234,8 @@ function SectionHost({
           sectionId={section.id}
           navigationBlocker={navigationBlocker}
           onDirtyChange={onDirtyChange}
+          search={search}
+          onSearchChange={onSearchChange}
         />
       )}
     </Section>
