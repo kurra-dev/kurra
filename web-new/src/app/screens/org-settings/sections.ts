@@ -11,6 +11,8 @@ import {
   NetworkAllowlist,
 } from "./network-allowlist/network-allowlist";
 import type { OrgSettingsSection } from "./section-access";
+import { Sso } from "./sso/sso";
+import { SSO_READ } from "./sso/sso-model";
 import { WI_READ } from "./workload-identity/workload-identity-model";
 import { WorkloadIdentity } from "./workload-identity/workload-identity";
 
@@ -55,6 +57,28 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     }),
     requires: { permission: ORG_SETTINGS_READ },
     component: Limits,
+  },
+  {
+    id: "sso",
+    label: msg({
+      id: "org-settings.section-sso",
+      message: "Single sign-on",
+      comment:
+        "Heading of the section of the Organization settings page where identity provider connections and the rules that map people to tenants and roles are managed. It is also the label of its link in the section list.",
+    }),
+    description: msg({
+      id: "org-settings.section-sso-description",
+      message:
+        "Let people sign in with your identity provider, and decide which tenants and roles they get from their groups.",
+      comment:
+        "Sentence under the Single sign-on heading of the Organization settings page. A tenant is a team or business unit inside the organization.",
+    }),
+    requires: {
+      permission: SSO_READ,
+      entitlement: "sso",
+      edition: ["enterprise", "saas"],
+    },
+    component: Sso,
   },
   {
     id: "network-allowlist",

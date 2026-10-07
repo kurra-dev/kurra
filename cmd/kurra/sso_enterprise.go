@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
@@ -42,8 +43,15 @@ func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store
 	if sessions == nil {
 		return nil
 	}
+	store := ssopg.New(database)
+	// Client secrets stored in plaintext by earlier versions are sealed now.
+	if n, err := store.SealPlaintextSecrets(context.Background()); err != nil {
+		slog.Error("sealing sso client secrets failed", "error", err)
+	} else if n > 0 {
+		slog.Info("sealed sso client secrets", "count", n)
+	}
 	h := &sso.Handler{
-		Store:              ssopg.New(database),
+		Store:              store,
 		Tenancy:            tenancyStore,
 		Org:                orgStore,
 		Entitlement:        entitlementChecker,

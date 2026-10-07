@@ -1002,24 +1002,55 @@ definitions:
   CreateSsoConnectionRequest:
     properties:
       default_role:
+        description: Default mapping, with default_tenant_id; both or neither.
         type: string
       default_tenant_id:
+        type: string
+      enabled:
+        type: boolean
+      name:
         type: string
       oidc_client_id:
         type: string
       oidc_client_secret:
+        description: Write-only, required for oidc.
         type: string
       oidc_issuer:
         type: string
+      oidc_scopes:
+        items:
+          type: string
+        type: array
       protocol:
         type: string
       saml_idp_cert_pem:
         type: string
       saml_idp_entity_id:
         type: string
+      saml_idp_metadata_xml:
+        description: Fills the saml_idp_* fields not given.
+        type: string
       saml_idp_sso_url:
         type: string
       saml_sp_entity_id:
+        type: string
+    type: object
+  CreateSsoMappingRulesRequest:
+    properties:
+      attribute:
+        description: The OIDC claim or SAML attribute to read, such as groups.
+        type: string
+      match:
+        description: '"exact" (the default).'
+        type: string
+      targets:
+        description: |-
+          The (tenant, role) pairs the value grants; one rule is stored per
+          target.
+        items:
+          $ref: '#/definitions/SsoMappingTarget'
+        type: array
+      value:
         type: string
     type: object
   CreateTenantRequest:
@@ -2926,21 +2957,50 @@ definitions:
     type: object
   SsoConnection:
     properties:
+      acs_url:
+        description: SAML assertion consumer service URL to enter at the identity
+          provider.
+        type: string
+      callback_url:
+        description: OIDC redirect URI to enter at the identity provider.
+        type: string
       created_at:
+        type: string
+      created_by:
         type: string
       default_role:
         $ref: '#/definitions/TenantRole'
       default_tenant_id:
         type: string
+      enabled:
+        type: boolean
+      has_client_secret:
+        type: boolean
       id:
+        type: string
+      login_url:
+        type: string
+      metadata_url:
+        description: SAML service provider metadata document.
+        type: string
+      name:
         type: string
       oidc_client_id:
         type: string
       oidc_issuer:
         type: string
+      oidc_scopes:
+        items:
+          type: string
+        type: array
       organization_id:
         type: string
       protocol:
+        enum:
+        - oidc
+        - saml
+        type: string
+      saml_idp_cert_expires_at:
         type: string
       saml_idp_cert_pem:
         type: string
@@ -2949,6 +3009,141 @@ definitions:
       saml_idp_sso_url:
         type: string
       saml_sp_entity_id:
+        description: The entity id kurra presents; the metadata URL when none was
+          configured.
+        type: string
+      status:
+        enum:
+        - active
+        - disabled
+        type: string
+      updated_at:
+        type: string
+    type: object
+  PreviewSsoMappingRequest:
+    properties:
+      attributes:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        description: 'A sample login: attribute name to the values it holds.'
+        type: object
+    type: object
+  RotateSsoSecretRequest:
+    properties:
+      oidc_client_secret:
+        type: string
+    type: object
+  UpdateSsoConnectionRequest:
+    description: Every field is optional; one left out keeps its value. Send default_tenant_id
+      and default_role both empty to remove the default mapping.
+    properties:
+      default_role:
+        type: string
+      default_tenant_id:
+        type: string
+      enabled:
+        type: boolean
+      name:
+        type: string
+      oidc_client_id:
+        type: string
+      oidc_issuer:
+        type: string
+      oidc_scopes:
+        items:
+          type: string
+        type: array
+      saml_idp_cert_pem:
+        type: string
+      saml_idp_entity_id:
+        type: string
+      saml_idp_metadata_xml:
+        type: string
+      saml_idp_sso_url:
+        type: string
+      saml_sp_entity_id:
+        type: string
+    type: object
+  SsoMappingPreview:
+    properties:
+      access:
+        description: Access is false when the login would be refused.
+        type: boolean
+      grants:
+        items:
+          $ref: '#/definitions/SsoPreviewGrant'
+        type: array
+      matched_rule_ids:
+        description: Every rule that matched, including those whose role lost to
+          a broader role in the same tenant.
+        items:
+          type: string
+        type: array
+      skipped:
+        items:
+          $ref: '#/definitions/SsoPreviewSkipped'
+        type: array
+      used_default:
+        type: boolean
+    type: object
+  SsoMappingRule:
+    properties:
+      attribute:
+        type: string
+      connection_id:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      match:
+        type: string
+      organization_id:
+        type: string
+      role:
+        type: string
+      tenant_id:
+        type: string
+      value:
+        type: string
+    type: object
+  SsoMappingTarget:
+    properties:
+      role:
+        type: string
+      tenant_id:
+        type: string
+    type: object
+  SsoPreviewGrant:
+    properties:
+      role:
+        type: string
+      rule_ids:
+        items:
+          type: string
+        type: array
+      source:
+        enum:
+        - rule
+        - default
+        type: string
+      tenant_id:
+        type: string
+    type: object
+  SsoPreviewSkipped:
+    properties:
+      reason:
+        enum:
+        - tenant_unavailable
+        - role_unavailable
+        type: string
+      role:
+        type: string
+      tenant_id:
         type: string
     type: object
   SubmitProvenanceRequest:
@@ -5285,8 +5480,8 @@ paths:
   /api/v1/organizations/{org_id}/sso-connections:
     get:
       description: |-
-        Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles.
-        Secrets are never included.
+        Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles, and the `sso` entitlement (403 otherwise).
+        Secrets are never included. An organization has a handful of connections: the list is not paged.
       parameters:
       - description: Organization ID
         in: path
@@ -5321,8 +5516,9 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.
-        The client secret is write-only: never echoed back, here or by GET; the response is metadata only.
+        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement (403 otherwise).
+        The client secret is write-only: never echoed back, here or by GET; the response is metadata plus the URLs to enter at the identity provider.
+        The default mapping is optional; without one, a login no rule matches is refused. Setting one requires holding every permission of its role (403 permission_escalation).
       parameters:
       - description: Organization ID
         in: path
@@ -5347,11 +5543,11 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: forbidden
+          description: 'forbidden: not licensed, or permission_escalation'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: bad protocol or default_role'
+          description: 'validation_error: every invalid field named in details'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5365,9 +5561,93 @@ paths:
       - sso
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
+    get:
+      description: Requires the `sso_connections:read` permission on `org_id` and
+        the `sso` entitlement.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SsoConnection'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get an SSO connection
+      tags:
+      - sso
+      - enterprise
+    patch:
+      description: |-
+        Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`.
+        Changing the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateSsoConnectionRequest'
+      consumes:
+      - application/json
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SsoConnection'
+        "403":
+          description: forbidden, permission_escalation
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update an SSO connection
+      tags:
+      - sso
+      - enterprise
     delete:
-      description: Requires the `sso_connections:write` permission on `org_id`, held
-        by the owner organization role.
+      description: Requires the `sso_connections:write` permission on `org_id` and
+        the `sso` entitlement. Its mapping rules go with it; members it provisioned
+        keep their memberships, which then count as granted by hand.
       parameters:
       - description: Organization ID
         in: path
@@ -5395,6 +5675,244 @@ paths:
       security:
       - BearerAuth: []
       summary: Delete an SSO connection
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-preview:
+    post:
+      description: Requires the `sso_connections:read` permission on `org_id` and
+        the `sso` entitlement. Evaluates a sample set of attributes against the connection's
+        rules and default mapping without changing anything, returning the (tenant,
+        role) pairs a person holding those attributes would get. The seat limit is
+        not applied.
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Sample attributes
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/PreviewSsoMappingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SsoMappingPreview'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Preview what a sign-in would receive
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules:
+    get:
+      description: Requires the `sso_connections:read` permission on `org_id` and
+        the `sso` entitlement. At most 200 rules per connection, so not paged. Ordered
+        by attribute, then value.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SsoMappingRule'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a connection's mapping rules
+      tags:
+      - sso
+      - enterprise
+    post:
+      description: |-
+        Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. One request maps one attribute value to one or more (tenant, role) targets and stores one rule per target; they are created together or not at all.
+        Every tenant must belong to this organization and every role must be a system role or one of that tenant's own custom roles (422, field `targets[i].tenant_id` or `targets[i].role`). The caller must hold every permission of each role (403 permission_escalation). A rule for the same attribute, value and tenant already existing is 409. A connection holds at most 200 rules.
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Attribute value and targets
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateSsoMappingRulesRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SsoMappingRule'
+                type: array
+            type: object
+        "403":
+          description: forbidden, permission_escalation
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: a rule already exists'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Map an attribute value to tenants and roles
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules/{rule_id}:
+    delete:
+      description: Requires the `sso_connections:write` permission on `org_id` and
+        the `sso` entitlement. Members already provisioned by the rule lose that access
+        at their next sign-in, when the connection's grants are reconciled; manually
+        granted memberships are never touched.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Rule ID
+        in: path
+        name: rule_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a mapping rule
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/rotate-secret:
+    post:
+      description: Requires the `sso_connections:write` permission on `org_id` and
+        the `sso` entitlement. OIDC connections only. The new secret is write-only
+        and replaces the stored one at once.
+      consumes:
+      - application/json
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: New secret
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/RotateSsoSecretRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SsoConnection'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Rotate an SSO connection's client secret
       tags:
       - sso
       - enterprise
