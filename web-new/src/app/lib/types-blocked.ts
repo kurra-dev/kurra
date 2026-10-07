@@ -36,6 +36,9 @@ export interface BlockedEntry {
   block_count: number;
   status: BlockStatus | (string & {});
   resolved_at?: string;
+  tenant_id: string;
+  /** Release-age blocks only: when the version clears the policy (the block then resolves by itself). */
+  available_at?: string;
 }
 
 export interface BlockedPage {

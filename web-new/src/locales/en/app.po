@@ -2346,6 +2346,12 @@ msgstr "None"
 msgid "blocked-packages.approx-count"
 msgstr "About {count}"
 
+#. Note under the release-age date in the drawer: the block ends by itself, nothing to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.available-note"
+msgstr "Resolves automatically once it clears."
+
 #. An applied filter. The first placeholder is the filter name, the second its value.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -2393,6 +2399,12 @@ msgstr "Package"
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.col-status"
 msgstr "Status"
+
+#. Table column in the organization-wide list: the tenant the blocked package belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-tenant"
+msgstr "Tenant"
 
 #. Decision on a package version: refused outright.
 #. js-lingui-explicit-id
@@ -2760,11 +2772,35 @@ msgstr "Checks covered"
 msgid "blocked-packages.exception-scope-license"
 msgstr "License policy only"
 
+#. Exception value: it covers only the release-age check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-min-age"
+msgstr "Release age only"
+
+#. Form option: the exception covers only the minimum release age check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-only-release-age"
+msgstr "Only the release-age check"
+
+#. Form option: the exception covers only the name reputation check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-only-reputation"
+msgstr "Only the name-reputation check"
+
 #. Form option: the exception covers only the check that refused the package.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-scope-only-this"
 msgstr "Only this check"
+
+#. Exception value: it covers only the name-reputation check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-reputation"
+msgstr "Name reputation only"
 
 #. Exception label: when it was added.
 #. js-lingui-explicit-id
@@ -2783,6 +2819,12 @@ msgstr "Added by"
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-unsupported"
 msgstr "Exceptions aren't available for this check yet."
+
+#. Drawer label: the date and time when this version becomes old enough to pass the minimum release age.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-available-at"
+msgstr "Clears the release-age policy"
 
 #. Drawer label: how many pulls were refused.
 #. js-lingui-explicit-id
@@ -3119,6 +3161,12 @@ msgstr "Resolved"
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.table-label"
 msgstr "Blocked package versions"
+
+#. Drawer link that opens the package's page in the package browser.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.view-package-action"
+msgstr "View package"
 
 #. Button that opens the dialog to add an upstream credential.
 #. js-lingui-explicit-id
@@ -8397,6 +8445,12 @@ msgstr "Members"
 msgid "navigation.item-mirrors"
 msgstr "Mirrors"
 
+#. Menu link to the organization-wide list of package versions that kurra refused in any tenant.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-org-blocked"
+msgstr "Blocked packages"
+
 #. Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -8504,6 +8558,12 @@ msgstr "users, people, invite"
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-mirrors"
 msgstr "upstream, cache, pull-through"
+
+#. Words people may type in the command palette to find the organization Blocked packages page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-org-blocked"
+msgstr "quarantine, refused, vulnerable, advisory, license, release age"
 
 #. Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.
 #. js-lingui-explicit-id
@@ -9512,6 +9572,48 @@ msgstr "via GitHub"
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.via-github-no-organization"
 msgstr "via GitHub, not yet a member of any organization"
+
+#. Description under the heading of the organization blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.description"
+msgstr "Package versions kurra refused to serve in any tenant of this organization. To add an exception or re-check one, open it in that tenant."
+
+#. Browser tab title of the organization blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.document-title"
+msgstr "Blocked packages | kurra"
+
+#. Description under the title of the organization blocked package drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.drawer-description"
+msgstr "Why kurra refused this package version in this tenant. This view is read-only."
+
+#. Filter label: the tenant a blocked package belongs to. Also the start of the applied filter chip.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.filter-tenant"
+msgstr "Tenant"
+
+#. Description shown when the person may not see the organization's blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.no-permission-description"
+msgstr "The organization-wide list is visible to organization owners and auditors. Ask an owner for access."
+
+#. Title shown when the person may not see the organization's blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.no-permission-title"
+msgstr "You need access to view blocked packages"
+
+#. Heading of the organization page that lists package versions refused in any of its tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
+msgid "org-blocked-packages.page-title"
+msgstr "Blocked packages"
 
 #. Description in the change role dialog.
 #. js-lingui-explicit-id

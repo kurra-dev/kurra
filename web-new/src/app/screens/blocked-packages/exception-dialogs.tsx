@@ -160,7 +160,13 @@ export function AddExceptionDialog({
               if (v) patch({ scopeMode: v as ScopeMode });
             }}
           >
-            <Radio value="check">{t.scopeOnlyThis}</Radio>
+            <Radio value="check">
+              {narrow === "min_age"
+                ? t.scopeOnlyReleaseAge
+                : narrow === "reputation"
+                  ? t.scopeOnlyReputation
+                  : t.scopeOnlyThis}
+            </Radio>
             <Radio value="all">{t.scopeAllChecks}</Radio>
           </RadioGroup>
         </CreateEditField>

@@ -19,10 +19,12 @@ import { BlockDecisionPill } from "./decision-pill";
 /** Columns in the order a reviewer reads a row: what, which check, what happened, whether it still holds, when. */
 export function useBlockedColumns(
   zone: string,
+  /** Adds a Tenant column after Package (the organization-wide list); a tenant's id stands in for an unknown name. */
+  tenantNames?: ReadonlyMap<string, string>,
 ): readonly TableColumn<BlockedEntry>[] {
   const t = useBlockedMessages();
-  return useMemo<readonly TableColumn<BlockedEntry>[]>(
-    () => [
+  return useMemo<readonly TableColumn<BlockedEntry>[]>(() => {
+    const columns: TableColumn<BlockedEntry>[] = [
       {
         id: "package",
         header: t.colPackage,
@@ -85,7 +87,15 @@ export function useBlockedColumns(
         width: 140,
         cell: (e) => t.approx(formatNumber(e.block_count)),
       },
-    ],
-    [t, zone],
-  );
+    ];
+    if (tenantNames)
+      columns.splice(1, 0, {
+        id: "tenant",
+        header: t.colTenant,
+        priority: 2,
+        minWidth: 140,
+        cell: (e) => tenantNames.get(e.tenant_id) ?? e.tenant_id,
+      });
+    return columns;
+  }, [t, zone, tenantNames]);
 }

@@ -29,7 +29,7 @@ const text = (v: unknown) =>
     : String(v).trim() || undefined;
 
 /** A filter as an array or a comma string, as a de-duplicated list. */
-const items = (v: unknown): string[] => {
+export const items = (v: unknown): string[] => {
   const raw = Array.isArray(v) ? v.map(String) : (text(v)?.split(",") ?? []);
   return [...new Set(raw.map((x) => x.trim()).filter(Boolean))];
 };

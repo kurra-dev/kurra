@@ -89,7 +89,7 @@ export interface GovernanceOverride {
   set_by_name?: string;
   set_at: string;
   /** "allow" exceptions only: which checks it covers (absent means all). */
-  scope?: "all" | "advisory" | "license";
+  scope?: "all" | "advisory" | "license" | "min_age" | "reputation";
   /** With scope "advisory": the advisories accepted; a later one blocks again. Empty accepts any. */
   accepted_advisory_ids?: string[];
   expires_at?: string;
