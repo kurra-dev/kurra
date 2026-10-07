@@ -23,6 +23,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Tenant deleted",
     comment: "Name of an event in the activity feed.",
   }),
+  "tenant.restore": msg({
+    id: "activity.action.tenant-restore",
+    message: "Tenant restored",
+    comment:
+      "Name of an event in the activity feed: a removed tenant was brought back.",
+  }),
   "tenant.settings.update": msg({
     id: "activity.action.tenant-settings-update",
     message: "Tenant settings updated",

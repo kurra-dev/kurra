@@ -1207,6 +1207,7 @@ func NewRouter(deps Deps) http.Handler {
 	// tenants.PUT("")/tenants.DELETE("") instead.
 	orgs.PUT("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), updateOrgTenantHandler(deps))
 	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
+	orgs.POST("/tenants/:tenant_id/restore", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), restoreOrgTenantHandler(deps))
 	// Every distinct person across the org's tenants, and granting one
 	// of them access to a specific tenant — see listOrgMembersHandler/
 	// grantOrgTenantMemberHandler's docs. Same org_tenants:* permission

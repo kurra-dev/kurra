@@ -4,6 +4,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { APIError, isOutage, request, unwrap } from "../api";
 import { useAuth } from "../auth";
+import { countOrgTenants } from "./org-tenants-api";
 import { registriesApi, registryKeys } from "./registries";
 import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
@@ -317,7 +318,7 @@ export function shellCountQueries(
     tenants: {
       ...base,
       queryKey: ["org-tenants", orgId] as const,
-      queryFn: () => shellApi.orgTenants(orgId),
+      queryFn: () => countOrgTenants(orgId),
       enabled: shown("organization") && can(access, "org_tenants:read"),
     },
   };
@@ -355,6 +356,6 @@ export function useShellCounts(
     members: known(members.data),
     tokens: known(tokens.data),
     governance: governance.data,
-    tenants: tenants.data?.length,
+    tenants: tenants.data,
   };
 }

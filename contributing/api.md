@@ -158,6 +158,35 @@ rules, all enforced by the server rather than the client:
   role change revokes the member's tokens in the tenant that carry permissions
   the new role lacks. The audit events record the revoked counts.
 
+The organization's tenant lifecycle (`/organizations/:org_id/tenants`) follows
+these rules:
+
+- **Names and slugs.** A tenant name is trimmed, required and at most 80
+  characters (`422`, field `name`), on create and on rename. On create `slug`
+  is optional: omitted, the server derives it from the name plus a random
+  suffix; given, it must be lowercase letters, digits and inner hyphens, at
+  most 63 characters (`422`, field `slug`). A slug that a live tenant already
+  uses is `409 conflict` (field `slug`). Slugs are unique among live tenants
+  only.
+- **Own tenant.** `DELETE` of the tenant the caller is currently working in
+  (a session signed in to it, or a token minted in it) is `409 conflict`
+  (field `tenant_id`); a principal with no tenant binding may delete any
+  tenant of its organization.
+- **List.** `GET` carries `member_count`, `registry_count` and `token_count`
+  per tenant and `meta.total`; `include_deleted=true` adds removed tenants
+  with `deleted_at`. A server without them omits the fields, so a client
+  detects support from the response.
+- **Creator access.** `grant_creator` (a system role) on create and restore adds
+  the calling person to the tenant under the escalation and seat-limit rules
+  above; the response echoes `creator_role`. It is all or nothing: on failure
+  no tenant is created (or the restored tenant stays deleted).
+- **Restore.** `POST .../tenants/:tenant_id/restore` brings a soft-deleted
+  tenant back (`404` if unknown or not deleted, `409` if its slug has since
+  been reused, `403 quota_exceeded` past the tenant limit). Deleted rows are
+  kept, so the tenant, registries and artifacts return; access does not: tokens
+  and sessions are revoked and memberships and pending invites removed, so it
+  must be granted again.
+
 A `409` for "still referenced" (deleting an upstream credential that
 registries use) carries one `details` entry per referencing registry
 (`field: "registry_id"`, `message: "<id>"`). The envelope has no other

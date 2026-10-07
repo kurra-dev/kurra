@@ -64,8 +64,29 @@ func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleN
 
 type createTenantRequest struct {
 	Name string `json:"name"`
+	// Slug is optional: omitted, the server derives it from the name.
 	Slug string `json:"slug"`
+	// GrantCreator optionally adds the caller to the new tenant with this
+	// system role. The caller may only grant a role whose permissions they
+	// hold, and the grant counts against the organization's seat limit.
+	GrantCreator string `json:"grant_creator,omitempty"`
 } //@name CreateTenantRequest
+
+// createdTenantResponse is the create response: the tenant, plus the role
+// the creator was given when grant_creator was honoured.
+type createdTenantResponse struct {
+	tenancy.Tenant
+	CreatorRole string `json:"creator_role,omitempty"`
+} //@name CreatedTenant
+
+// orgTenantsMeta is the organization tenant list's pagination metadata.
+// Total is present when the store can count; it is the number of tenants
+// the request lists across all pages.
+type orgTenantsMeta struct {
+	NextCursor string `json:"next_cursor,omitempty"`
+	HasMore    bool   `json:"has_more"`
+	Total      *int   `json:"total,omitempty"`
+} //@name OrgTenantsMeta
 
 type settingsRequest struct {
 	Settings map[string]any `json:"settings"`
@@ -860,7 +881,9 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // @Param			org_id	path	string	true	"Organization ID"
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
+// @Param			include_deleted	query	bool	false	"Also list removed tenants, each carrying `deleted_at` (default false)"
+// @Description	Each tenant carries `member_count` (distinct people with an account in it), `registry_count` (registries that are not removed) and `token_count` (tokens that are neither revoked nor expired), computed in one grouped query. `meta.total` is the number of tenants the request lists across all pages. Older servers omit the counts and `meta.total`.
+// @Success		200	{object}	object{data=[]tenancy.OrgTenant,meta=orgTenantsMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -873,6 +896,27 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		limit, _ := strconv.Atoi(c.Query("limit"))
+		if store := orgTenantStoreOf(deps); store != nil {
+			includeDeleted, _ := strconv.ParseBool(c.Query("include_deleted"))
+			page, err := store.ListOrgTenants(c.Request.Context(), orgID, tenancy.OrgTenantListFilter{
+				Cursor: c.Query("cursor"), Limit: limit, IncludeDeleted: includeDeleted,
+			})
+			if errors.Is(err, pagination.ErrInvalidCursor) {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+				return
+			}
+			if err != nil {
+				WriteInternalError(c, err, "list tenants")
+				return
+			}
+			total := page.Total
+			c.JSON(http.StatusOK, gin.H{
+				"data": page.Records,
+				"meta": orgTenantsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: &total},
+			})
+			return
+		}
+
 		filter := tenancy.TenantListFilter{Cursor: c.Query("cursor"), Limit: limit}
 		page, err := deps.Tenancy.ListTenantsForOrg(c.Request.Context(), orgID, filter)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
@@ -898,14 +942,18 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Create a tenant
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
 // @Description	Creating an organization itself isn't self-serve.
+// @Description	`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that a live tenant already uses is a 409 conflict with a details entry on `slug`.
+// @Description	`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string					true	"Organization ID"
-// @Param			body	body	createTenantRequest	true	"Tenant name/slug"
-// @Success		201	{object}	tenancy.Tenant
+// @Param			body	body	createTenantRequest	true	"Tenant name, optional slug, optional grant_creator"
+// @Success		201	{object}	createdTenantResponse
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden, or quota_exceeded: organization has reached its tenant limit"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden, quota_exceeded (tenant or seat limit), or permission_escalation"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name missing or too long, bad slug, or unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [post]
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
@@ -920,39 +968,44 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-
-		ctx := c.Request.Context()
-		organization, err := deps.Org.GetOrganization(ctx, orgID)
-		if err != nil {
-			WriteInternalError(c, err, "organization lookup")
+		name, ok := validateTenantName(c, req.Name)
+		if !ok {
 			return
 		}
-		limit := organization.MaxTenants
-		if deps.Entitlement != nil {
-			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			if limits.MaxTenants > 0 {
-				limit = limits.MaxTenants
-			}
+		slug := strings.TrimSpace(req.Slug)
+		switch {
+		case slug == "":
+			slug = tenancy.DeriveSlug(name)
+		case !tenancy.ValidSlug(slug):
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "slug is invalid",
+				FieldError{Field: "slug", Message: fmt.Sprintf("must be lowercase letters, digits and hyphens, start and end with a letter or digit, and be at most %d characters", tenancy.MaxSlugLen)})
+			return
 		}
-		if limit > 0 {
-			count, err := deps.Tenancy.CountTenantsForOrg(ctx, orgID)
-			if err != nil {
-				WriteInternalError(c, err, "tenant count")
-				return
-			}
-			if count >= limit {
-				WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("organization has reached its tenant limit (%d)", limit))
-				return
-			}
+		creatorRole, ok := validateCreatorGrant(c, deps, req.GrantCreator)
+		if !ok {
+			return
 		}
 
-		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, req.Name, req.Slug)
+		ctx := c.Request.Context()
+		if !tenantLimitAllows(c, deps, orgID) {
+			return
+		}
+
+		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, name, slug)
+		if errors.Is(err, tenancy.ErrSlugTaken) {
+			writeSlugTaken(c)
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "create tenant")
+			return
+		}
+
+		if creatorRole != "" && !grantCreatorAccess(c, deps, orgID, tenant.ID, creatorRole) {
+			// All or nothing: the tenant does not stay behind without its creator.
+			if err := deps.Tenancy.DeleteTenant(ctx, tenant.ID); err != nil {
+				slog.ErrorContext(ctx, "remove tenant after failed creator grant", "tenant_id", tenant.ID, "error", err)
+			}
 			return
 		}
 
@@ -968,8 +1021,42 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		seedDefaultRegistries(ctx, deps, tenant.ID)
 
-		c.JSON(http.StatusCreated, tenant)
+		c.JSON(http.StatusCreated, createdTenantResponse{Tenant: tenant, CreatorRole: string(creatorRole)})
 	}
+}
+
+// tenantLimitAllows reports whether orgID may have one more live tenant,
+// writing the 403 quota_exceeded (or the 500) itself when not.
+func tenantLimitAllows(c *gin.Context, deps Deps, orgID string) bool {
+	ctx := c.Request.Context()
+	organization, err := deps.Org.GetOrganization(ctx, orgID)
+	if err != nil {
+		WriteInternalError(c, err, "organization lookup")
+		return false
+	}
+	limit := organization.MaxTenants
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return false
+		}
+		if limits.MaxTenants > 0 {
+			limit = limits.MaxTenants
+		}
+	}
+	if limit > 0 {
+		count, err := deps.Tenancy.CountTenantsForOrg(ctx, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "tenant count")
+			return false
+		}
+		if count >= limit {
+			WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("organization has reached its tenant limit (%d)", limit))
+			return false
+		}
+	}
+	return true
 }
 
 // seedDefaultRegistries gives a new tenant its default mirror registries.

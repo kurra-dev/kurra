@@ -1501,6 +1501,12 @@ msgstr "Invite revoked"
 msgid "activity.action.tenant-member-grant"
 msgstr "Member added with a role"
 
+#. Name of an event in the activity feed: a removed tenant was brought back.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-restore"
+msgstr "Tenant restored"
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -14303,6 +14309,30 @@ msgstr "A tenant is a workspace with its own registries, credentials, members an
 msgid "tenants.add-failed"
 msgstr "Couldn't add the tenant."
 
+#. Helper text under the add-me field.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-me-help"
+msgstr "Gives you an account in the new tenant with this role. You can only choose a role whose permissions you hold."
+
+#. Label of the field in the add dialog that adds the person creating the tenant to it with a role.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-me-label"
+msgstr "Add me as"
+
+#. Option of the add-me field: the creator is not added.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-me-none"
+msgstr "Don't add me"
+
+#. Reason shown when creating is refused because the slug is taken.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-slug-taken"
+msgstr "Another tenant already uses that slug. Try again."
+
 #. Button that creates the new tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -14350,6 +14380,12 @@ msgstr "Members"
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.col-name"
 msgstr "Name"
+
+#. Column header: how many registries (mirrors and hosted) the tenant has.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-registries"
+msgstr "Registries"
 
 #. Column header: the slug of the tenant, its short unique identifier that is set once and never changes.
 #. js-lingui-explicit-id
@@ -14429,6 +14465,12 @@ msgstr "Its sessions and API tokens stop working at once, and nobody can sign in
 msgid "tenants.delete-consequence-data"
 msgstr "Its registries, upstream credentials and bucket settings become unreachable. kurra can't restore them."
 
+#. Consequence listed in the delete confirmation on a server that can restore tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-data-restorable"
+msgstr "Its registries, upstream credentials and bucket settings are kept but become unreachable until it is restored."
+
 #. Consequence listed in the delete confirmation. The number is how many people have an account in the tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -14440,6 +14482,12 @@ msgstr "{n, plural, =0 {It has no members, so nobody loses access.} one {# perso
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.delete-consequence-members-unknown"
 msgstr "Everyone with an account in it loses it. Their accounts in other tenants stay."
+
+#. Consequence listed in the delete confirmation on a server that can restore tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-restore"
+msgstr "An organization owner can restore it from the removed tenants. Nobody has access then until it is granted again, and its tokens stay revoked."
 
 #. Consequence listed in the delete confirmation.
 #. js-lingui-explicit-id
@@ -14458,6 +14506,12 @@ msgstr "You're working in this tenant. Switch to another tenant first, then dele
 #: src/app/screens/tenants/delete-dialog.tsx
 msgid "tenants.delete-effect"
 msgstr "This permanently deletes the tenant <0>{name}</0> and removes it from the organization."
+
+#. Effect line of the delete confirmation on a server that can restore tenants. The placeholder is the name of the tenant, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/delete-dialog.tsx
+msgid "tenants.delete-effect-restorable"
+msgstr "This deletes the tenant <0>{name}</0> and removes it from the organization. It can be restored later."
 
 #. First sentence of the error in the delete confirmation. The reason follows it. The placeholder is the name.
 #. js-lingui-explicit-id
@@ -14555,11 +14609,35 @@ msgstr "Members"
 msgid "tenants.fact-name"
 msgstr "Name"
 
+#. Label in the details panel for the number of registries in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-registries"
+msgstr "Registries"
+
+#. Label in the details panel for when the tenant was removed (deleted).
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-removed"
+msgstr "Removed"
+
 #. Label of the tenant's slug in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.fact-slug"
 msgstr "Slug"
+
+#. Name of the toolbar filter that adds removed (deleted) tenants to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.filter-removed"
+msgstr "Removed"
+
+#. Option of the filter that adds removed tenants to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.filter-removed-option"
+msgstr "Show removed tenants"
 
 #. Accessible name of the toolbar that narrows the list. Filter is a verb here.
 #. js-lingui-explicit-id
@@ -14777,6 +14855,30 @@ msgstr "Recorded in the audit log."
 msgid "tenants.refresh-action"
 msgstr "Refresh"
 
+#. Note under the registry count in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.registries-note"
+msgstr "Mirrors and hosted registries that haven't been removed."
+
+#. Banner in the details panel of a removed tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.removed-banner"
+msgstr "This tenant was removed. Restoring it brings back its registries and settings, but not anyone's access: that has to be granted again."
+
+#. Applied-filter chip while removed tenants are listed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.removed-chip"
+msgstr "Showing removed tenants"
+
+#. Tag on a tenant that has been removed (deleted).
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.removed-tag"
+msgstr "Removed"
+
 #. Button and menu item that opens the dialog to rename a tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -14818,6 +14920,60 @@ msgstr "Rename {name}"
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.renamed"
 msgstr "Renamed to {name}"
+
+#. Button and menu item that opens the dialog to restore a removed tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-action"
+msgstr "Restore tenant"
+
+#. Reason shown when restoring is refused because the tenant limit is reached.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-at-limit"
+msgstr "Your organization has reached its tenant limit, so a tenant can't be restored. Delete a tenant, or ask about your plan."
+
+#. Description in the restore dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-description"
+msgstr "The tenant, its registries and its settings come back. Its tokens stay revoked and its members are removed, so nobody has access until you grant it again. It counts toward your tenant limit again."
+
+#. First sentence of the error in the restore dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-failed"
+msgstr "Couldn't restore the tenant."
+
+#. Reason shown when restoring finds nothing to restore.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-gone"
+msgstr "That tenant isn't removed, or no longer exists."
+
+#. Reason shown when restoring is refused because the slug is taken.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-slug-taken"
+msgstr "Another tenant now uses this tenant's slug, so it can't be restored."
+
+#. Button that restores the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-submit"
+msgstr "Restore tenant"
+
+#. Title of the restore dialog. The placeholder is the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-title"
+msgstr "Restore {name}"
+
+#. Notification after restoring a tenant. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restored"
+msgstr "{name} restored"
 
 #. Spoken after the search changes the list. The number is how many tenants match.
 #. js-lingui-explicit-id

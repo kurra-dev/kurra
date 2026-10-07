@@ -255,6 +255,7 @@ var orgRoutePermissions = map[string]rbac.Permission{
 	"POST /api/v1/organizations/:org_id/tenants":                    rbac.PermissionOrgTenantsWrite,
 	"PUT /api/v1/organizations/:org_id/tenants/:tenant_id":          rbac.PermissionOrgTenantsWrite,
 	"DELETE /api/v1/organizations/:org_id/tenants/:tenant_id":       rbac.PermissionOrgTenantsWrite,
+	"POST /api/v1/organizations/:org_id/tenants/:tenant_id/restore": rbac.PermissionOrgTenantsWrite,
 	"GET /api/v1/organizations/:org_id/members":                     rbac.PermissionOrgTenantsRead,
 	"POST /api/v1/organizations/:org_id/tenants/:tenant_id/members": rbac.PermissionOrgTenantsWrite,
 	"GET /api/v1/organizations/:org_id/settings":                    rbac.PermissionOrgSettingsRead,

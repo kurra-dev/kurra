@@ -5,10 +5,13 @@ import {
   applyFilters,
   deriveSlug,
   effectiveSort,
+  grantableRoles,
   grantCandidates,
+  hasServerCounts,
   memberCounts,
   NAME_MAX,
   quotaState,
+  serverDerivesSlug,
   sortRows,
   validateName,
   withMembers,
@@ -173,5 +176,102 @@ describe("validateTenantsSearch", () => {
     expect(bad.sort).toBeUndefined();
     expect(bad.dir).toBeUndefined();
     expect(bad.q).toBeUndefined();
+  });
+
+  it("keeps the restore dialog and only the one value of the removed filter", () => {
+    expect(
+      validateTenantsSearch({ restore: "t9", removed: "show" }),
+    ).toMatchObject({ restore: "t9", removed: "show" });
+    expect(validateTenantsSearch({ removed: "1" }).removed).toBeUndefined();
+  });
+});
+
+describe("a newer server's counts", () => {
+  it("prefers the server's member_count over the derivation from the people list", () => {
+    const rows = withMembers(
+      [
+        tenant("t1", "a", { member_count: 7, registry_count: 3 }),
+        tenant("t2", "b"),
+      ],
+      new Map([
+        ["t1", 1],
+        ["t2", 2],
+      ]),
+    );
+    expect(rows.map((r) => r.members)).toEqual([7, 2]);
+    expect(rows[0]?.registries).toBe(3);
+    expect(rows[1]?.registries).toBeUndefined();
+  });
+
+  it("knows the server counts only when every row carries them", () => {
+    expect(hasServerCounts([])).toBe(false);
+    expect(hasServerCounts([tenant("t1", "a")])).toBe(false);
+    expect(
+      hasServerCounts([
+        tenant("t1", "a", { member_count: 0 }),
+        tenant("t2", "b", { member_count: 2 }),
+      ]),
+    ).toBe(true);
+    expect(
+      hasServerCounts([
+        tenant("t1", "a", { member_count: 0 }),
+        tenant("t2", "b"),
+      ]),
+    ).toBe(false);
+  });
+
+  it("marks a row removed from deleted_at", () => {
+    const [row] = withMembers(
+      [tenant("t1", "a", { deleted_at: "2026-06-01T00:00:00Z" })],
+      undefined,
+    );
+    expect(row?.removed).toBe(true);
+    expect(withMembers([tenant("t2", "b")], undefined)[0]?.removed).toBe(false);
+  });
+
+  it("detects a server that derives the slug from meta.total", () => {
+    expect(serverDerivesSlug(undefined)).toBe(false);
+    expect(serverDerivesSlug(0)).toBe(true);
+    expect(serverDerivesSlug(12)).toBe(true);
+  });
+
+  it("counts the removed filter among the applied filters", () => {
+    expect(appliedFilterCount({ removed: "show" })).toBe(1);
+    expect(appliedFilterCount({ q: "x", removed: "show" })).toBe(2);
+  });
+});
+
+describe("grantableRoles", () => {
+  const role = (name: string, permissions: string[]) => ({
+    id: name,
+    name,
+    is_system: true,
+    permissions,
+    created_at: "",
+    updated_at: "",
+  });
+  const roles = [
+    role("admin", ["a", "b", "c"]),
+    role("reader", ["a"]),
+    role("auditor", ["a", "b"]),
+    { ...role("publisher", ["a", "z"]), is_system: false },
+  ];
+
+  it("offers the system roles whose permissions are all held, in the page's order", () => {
+    expect(grantableRoles(roles, ["a", "b"], "custom")).toEqual([
+      "reader",
+      "auditor",
+    ]);
+    expect(grantableRoles(roles, ["a", "b", "c"], "admin")).toEqual([
+      "admin",
+      "reader",
+      "auditor",
+    ]);
+    expect(grantableRoles(roles, [], "custom")).toEqual([]);
+  });
+
+  it("without the roles list the system admin may pick any role and others none", () => {
+    expect(grantableRoles(undefined, [], "admin")).toHaveLength(5);
+    expect(grantableRoles(undefined, ["a"], "reader")).toEqual([]);
   });
 });
