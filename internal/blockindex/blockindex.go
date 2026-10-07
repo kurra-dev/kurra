@@ -60,10 +60,13 @@ type Entry struct {
 	References     []string
 	FirstBlockedAt time.Time
 	LastBlockedAt  time.Time
-	BlockCount     int64
-	Status         string
-	ResolvedAt     *time.Time
-	AvailableAt    *time.Time
+	// BlockCount counts refused downloads; HiddenCount counts package
+	// listings that left the version out.
+	BlockCount  int64
+	HiddenCount int64
+	Status      string
+	ResolvedAt  *time.Time
+	AvailableAt *time.Time
 }
 
 // Filter narrows List. Empty slices match everything.
@@ -110,8 +113,8 @@ type Store interface {
 	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]RefusedFile, error)
 	// ResolveAged resolves every active entry whose AvailableAt has passed.
 	ResolveAged(ctx context.Context, now time.Time) (int64, error)
-	// TouchListed counts count more refused requests at at against the
-	// package's active entries that listings hide (ListedGates).
+	// TouchListed counts count more listings, at at, that left out the
+	// package's active entries listings hide (ListedGates).
 	TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error
 }
 
@@ -167,8 +170,9 @@ func Recheck(ctx context.Context, store Store, rechecker Rechecker, orgID string
 // between are counted and added on the next write.
 const recordInterval = time.Minute
 
-// Recorder writes refusals to a Store, coalescing repeats of the same
-// entry so client retries cost one write a minute. It never fails the
+// Recorder writes refusals to a Store, coalescing repeats of the same entry
+// so client retries cost one write a minute; Run writes the counts held back
+// in between, so every refused request is counted. It never fails the
 // request that triggered it.
 type Recorder struct {
 	Store  Store
@@ -186,7 +190,13 @@ type key struct {
 type pendingEntry struct {
 	lastWrite time.Time
 	count     int64
+	// event is the latest refusal, written with the held-back count.
+	event   Event
+	listing bool
 }
+
+// FlushInterval is how often Run writes held-back counts.
+const FlushInterval = 15 * time.Second
 
 // NewRecorder builds a Recorder over store.
 func NewRecorder(store Store, logger *slog.Logger) *Recorder {
@@ -198,54 +208,33 @@ func (r *Recorder) Record(ctx context.Context, e Event) {
 	if e.TenantID == "" || e.Decision == policy.Allow {
 		return
 	}
-	k := key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}
-	now := r.now()
-
-	r.mu.Lock()
-	p, ok := r.pending[k]
-	if !ok {
-		p = &pendingEntry{}
-		r.pending[k] = p
-	}
-	p.count++
-	if ok && now.Sub(p.lastWrite) < recordInterval {
-		r.mu.Unlock()
-		return
-	}
-	count := p.count
-	p.count = 0
-	p.lastWrite = now
-	r.evictLocked(now)
-	r.mu.Unlock()
-
-	if err := r.Store.Upsert(context.WithoutCancel(ctx), e, count, now); err != nil && r.Logger != nil {
-		r.Logger.WarnContext(ctx, "blockindex: record refusal", "tenant_id", e.TenantID, "ecosystem", e.Ecosystem,
-			"name", e.Name, "gate", e.Gate, "err", err)
-	}
+	r.add(ctx, key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}, e, false)
 }
 
 // listingGate keys a package's listing requests apart from its per-file
 // refusals in the Recorder's coalescing map.
 const listingGate = "listing"
 
-// RecordListing counts a package listing served with refused versions
-// hidden as a refused request against those versions: a resolver that skips
-// them never downloads, so the refusal would otherwise go uncounted. Writes
-// are coalesced like Record's.
+// RecordListing counts a package listing served with the package's refused
+// versions left out against those versions' entries (Store.TouchListed).
+// Writes are coalesced like Record's.
 func (r *Recorder) RecordListing(ctx context.Context, tenantID, ecosystem, name string) {
 	if tenantID == "" {
 		return
 	}
-	k := key{tenantID, ecosystem, name, "", "", listingGate}
-	now := r.now()
+	r.add(ctx, key{tenantID, ecosystem, name, "", "", listingGate}, Event{TenantID: tenantID, Ecosystem: ecosystem, Name: name}, true)
+}
 
+func (r *Recorder) add(ctx context.Context, k key, e Event, listing bool) {
+	now := r.now()
 	r.mu.Lock()
 	p, ok := r.pending[k]
 	if !ok {
-		p = &pendingEntry{}
+		p = &pendingEntry{listing: listing}
 		r.pending[k] = p
 	}
 	p.count++
+	p.event = e
 	if ok && now.Sub(p.lastWrite) < recordInterval {
 		r.mu.Unlock()
 		return
@@ -256,8 +245,59 @@ func (r *Recorder) RecordListing(ctx context.Context, tenantID, ecosystem, name 
 	r.evictLocked(now)
 	r.mu.Unlock()
 
-	if err := r.Store.TouchListed(context.WithoutCancel(ctx), tenantID, ecosystem, name, count, now); err != nil && r.Logger != nil {
-		r.Logger.WarnContext(ctx, "blockindex: record listing", "tenant_id", tenantID, "ecosystem", ecosystem, "name", name, "err", err)
+	r.write(ctx, e, listing, count, now)
+}
+
+func (r *Recorder) write(ctx context.Context, e Event, listing bool, count int64, at time.Time) {
+	ctx = context.WithoutCancel(ctx)
+	var err error
+	if listing {
+		err = r.Store.TouchListed(ctx, e.TenantID, e.Ecosystem, e.Name, count, at)
+	} else {
+		err = r.Store.Upsert(ctx, e, count, at)
+	}
+	if err != nil && r.Logger != nil {
+		r.Logger.WarnContext(ctx, "blockindex: record refusal", "tenant_id", e.TenantID, "ecosystem", e.Ecosystem,
+			"name", e.Name, "gate", e.Gate, "listing", listing, "err", err)
+	}
+}
+
+// Flush writes every count held back since its entry's last write.
+func (r *Recorder) Flush(ctx context.Context) {
+	type held struct {
+		event   Event
+		listing bool
+		count   int64
+	}
+	now := r.now()
+	var items []held
+	r.mu.Lock()
+	for _, p := range r.pending {
+		if p.count > 0 {
+			items = append(items, held{p.event, p.listing, p.count})
+			p.count = 0
+			p.lastWrite = now
+		}
+	}
+	r.mu.Unlock()
+	for _, it := range items {
+		r.write(ctx, it.event, it.listing, it.count, now)
+	}
+}
+
+// Run flushes held-back counts every FlushInterval until ctx ends, then once
+// more.
+func (r *Recorder) Run(ctx context.Context) {
+	ticker := time.NewTicker(FlushInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			r.Flush(context.WithoutCancel(ctx))
+			return
+		case <-ticker.C:
+			r.Flush(ctx)
+		}
 	}
 }
 

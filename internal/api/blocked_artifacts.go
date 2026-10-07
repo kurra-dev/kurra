@@ -1,15 +1,19 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -34,15 +38,21 @@ type blockedArtifactResponse struct {
 	Version   string `json:"version,omitempty"`
 	Path      string `json:"path,omitempty"`
 	// Gate is the check that refused the artifact.
-	Gate           string     `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age"`
-	Decision       string     `json:"decision" enums:"quarantine,block"`
-	Reasons        []string   `json:"reasons"`
-	ReferenceIDs   []string   `json:"reference_ids"`
-	FirstBlockedAt time.Time  `json:"first_blocked_at"`
-	LastBlockedAt  time.Time  `json:"last_blocked_at"`
-	BlockCount     int64      `json:"block_count"`
-	Status         string     `json:"status" enums:"active,resolved,excepted"`
-	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
+	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age"`
+	Decision     string   `json:"decision" enums:"quarantine,block"`
+	Reasons      []string `json:"reasons"`
+	ReferenceIDs []string `json:"reference_ids"`
+	// References describes each reference id (title, severity and a link),
+	// on the single-entry and re-check routes only.
+	References     []blockedReferenceResponse `json:"references,omitempty"`
+	FirstBlockedAt time.Time                  `json:"first_blocked_at"`
+	LastBlockedAt  time.Time                  `json:"last_blocked_at"`
+	// BlockCount counts refused downloads; HiddenCount counts package
+	// listings that left the version out.
+	BlockCount  int64      `json:"block_count"`
+	HiddenCount int64      `json:"hidden_count"`
+	Status      string     `json:"status" enums:"active,resolved,excepted"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
 	// AvailableAt is when a version refused for its release age clears the
 	// policy; the entry resolves then.
 	AvailableAt *time.Time `json:"available_at,omitempty"`
@@ -57,12 +67,60 @@ type blockedArtifactListResponse struct {
 	} `json:"meta"`
 }
 
+// blockedReferenceResponse is one advisory or rule a refusal matched.
+type blockedReferenceResponse struct {
+	ID       string `json:"id"`
+	Title    string `json:"title,omitempty"`
+	Severity string `json:"severity,omitempty"`
+	// URL is where the advisory is described; absent when none is known.
+	URL string `json:"url,omitempty"`
+}
+
+// referenceDetails describes e's reference ids: npm advisories from the
+// advisory cache, other ecosystems' OSV ids from the OSV store and osv.dev.
+// Lookups are best effort; an id with nothing found is returned bare.
+func referenceDetails(ctx context.Context, deps Deps, e blockindex.Entry) []blockedReferenceResponse {
+	if len(e.References) == 0 {
+		return nil
+	}
+	known := map[string]blockedReferenceResponse{}
+	if e.Ecosystem == advisory.EcosystemNPM && deps.Advisory != nil && deps.Advisory.Store != nil {
+		version := e.Version
+		if version == "" {
+			version, _ = advisory.VersionFromNPMTarballPath(e.Name, path.Base(e.Path))
+		}
+		if entry, ok, err := deps.Advisory.Store.Get(ctx, advisory.EcosystemNPM, e.Name, version); err == nil && ok {
+			for _, a := range advisory.ParseRawAdvisories(entry.Advisories) {
+				known[a.ID.String()] = blockedReferenceResponse{ID: a.ID.String(), Title: a.Title, Severity: a.Severity, URL: a.URL}
+			}
+		}
+	} else if deps.OSV != nil {
+		if records, err := deps.OSV.FindAffecting(ctx, e.Ecosystem, e.Name); err == nil {
+			for _, r := range records {
+				known[r.VulnerabilityID] = blockedReferenceResponse{ID: r.VulnerabilityID, Title: r.Summary}
+			}
+		}
+	}
+	out := make([]blockedReferenceResponse, len(e.References))
+	for i, id := range e.References {
+		ref, ok := known[id]
+		if !ok {
+			ref = blockedReferenceResponse{ID: id}
+		}
+		if ref.URL == "" && e.Ecosystem != advisory.EcosystemNPM {
+			ref.URL = "https://osv.dev/vulnerability/" + url.PathEscape(id)
+		}
+		out[i] = ref
+	}
+	return out
+}
+
 func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 	r := blockedArtifactResponse{
 		ID: e.ID, TenantID: e.TenantID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
 		Gate: e.Gate, Decision: e.Decision, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
-		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
+		BlockCount: e.BlockCount, HiddenCount: e.HiddenCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
 	}
 	if r.Reasons == nil {
 		r.Reasons = []string{}
@@ -288,7 +346,9 @@ func recheckBlockedArtifactHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadGateway, CodeBadGateway, "the check could not be completed; try again later")
 			return
 		}
-		c.JSON(http.StatusOK, toBlockedArtifactResponse(updated))
+		resp := toBlockedArtifactResponse(updated)
+		resp.References = referenceDetails(ctx, deps, updated)
+		c.JSON(http.StatusOK, resp)
 	}
 }
 
@@ -325,6 +385,8 @@ func getBlockedArtifactHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "get blocked artifact")
 			return
 		}
-		c.JSON(http.StatusOK, toBlockedArtifactResponse(e))
+		resp := toBlockedArtifactResponse(e)
+		resp.References = referenceDetails(c.Request.Context(), deps, e)
+		c.JSON(http.StatusOK, resp)
 	}
 }

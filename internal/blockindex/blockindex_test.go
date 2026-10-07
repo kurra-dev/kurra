@@ -211,6 +211,35 @@ func TestRecorder_RecordListing(t *testing.T) {
 	}
 }
 
+// Counts held back between writes are written by Flush, so none are lost.
+func TestRecorder_FlushWritesHeldCounts(t *testing.T) {
+	store := &fakeStore{}
+	r := NewRecorder(store, nil)
+	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	ctx := context.Background()
+	e := Event{TenantID: "t1", Ecosystem: "npm", Name: "multer", Version: "2.2.0", Gate: policy.GateAdvisory, Decision: policy.Quarantine}
+
+	r.Record(ctx, e) // written at once
+	r.Record(ctx, e)
+	r.Record(ctx, e)
+	r.RecordListing(ctx, "t1", "npm", "multer") // written at once
+	r.RecordListing(ctx, "t1", "npm", "multer")
+	r.Flush(ctx)
+	r.Flush(ctx) // nothing left
+
+	var total int64
+	for _, c := range store.calls {
+		total += c.count
+	}
+	if total != 3 || len(store.calls) != 2 {
+		t.Errorf("refusal writes = %+v, want 3 counted over 2 writes", store.calls)
+	}
+	if want := []string{"multer:1", "multer:1"}; !slices.Equal(store.touched, want) {
+		t.Errorf("listing writes = %v, want %v", store.touched, want)
+	}
+}
+
 func TestRecorder_IgnoresAllowAndTenantless(t *testing.T) {
 	store := &fakeStore{}
 	r := NewRecorder(store, nil)
