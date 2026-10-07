@@ -1104,7 +1104,8 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Set organization settings
 // @Description	Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
 // @Description	"delivery_mode" ("proxy" or "redirect") applies to every tenant's registries that set none of their
-// @Description	own, over the tenant's value. Changes are audited with the keys set.
+// @Description	own, over the tenant's value. Changes are audited with the keys set. This replaces the whole map:
+// @Description	use PATCH to change some keys without touching the others.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1131,7 +1132,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
-		if !validateMinAgeSettings(c, deps, "", req.Settings) {
+		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateWorkloadIdentityTTLSetting(c, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -1162,8 +1163,12 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // organization's or tenant's own configured limit applies instead) and
 // every feature flag is false.
 type entitlementsResponse struct {
-	MaxTenants   int `json:"max_tenants"`
-	MaxUpstreams int `json:"max_upstreams"`
+	// Edition is the build serving the API: "oss", "enterprise" (self-hosted
+	// with the enterprise code) or "saas" (kurra's hosted service). It tells
+	// a feature that is not licensed from one this edition cannot offer.
+	Edition      string `json:"edition" enums:"oss,enterprise,saas"`
+	MaxTenants   int    `json:"max_tenants"`
+	MaxUpstreams int    `json:"max_upstreams"`
 	// MaxMembers is the organization's effective seat limit: a license
 	// limit when one is offered, else the organization's own setting. Unlike
 	// the two limits above, 0 means unlimited. MemberCount is the seats in
@@ -1256,7 +1261,7 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		var resp entitlementsResponse
+		resp := entitlementsResponse{Edition: deps.editionName()}
 		if ms := memberStoreOf(deps); ms != nil {
 			maxMembers, err := effectiveMaxMembers(ctx, deps, orgID)
 			if err != nil {

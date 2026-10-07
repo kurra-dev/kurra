@@ -102,6 +102,16 @@ describe("landingAfterSwitch (SHL-16)", () => {
       }),
     ).toBe(base.currentUrl);
   });
+  it("stays on Organization settings when the new scope's role still reads them", () => {
+    expect(
+      landingAfterSwitch({
+        ...base,
+        permissions: ["org_settings:read"],
+        currentId: "organization.settings",
+        currentUrl: "/dashboard/organization/settings",
+      }),
+    ).toBe("/dashboard/organization/settings");
+  });
   it("lands on the section's first sub-link that has a page when the page is gone", () => {
     expect(
       landingAfterSwitch({

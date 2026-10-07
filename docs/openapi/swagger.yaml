@@ -1313,6 +1313,16 @@ definitions:
         type: boolean
       distributed_runtime:
         type: boolean
+      edition:
+        description: |-
+          Edition is the build serving the API: "oss", "enterprise" (self-hosted
+          with the enterprise code) or "saas" (kurra's hosted service). It tells
+          a feature that is not licensed from one this edition cannot offer.
+        enum:
+        - oss
+        - enterprise
+        - saas
+        type: string
       hosted_registry:
         type: boolean
       max_members:
@@ -4177,38 +4187,6 @@ paths:
       tags:
       - organizations
   /api/v1/organizations/{org_id}:
-    delete:
-      description: |-
-        Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
-        Soft-deletes `org_id` and every tenant under it.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "403":
-          description: forbidden
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: not_found
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete an organization
-      tags:
-      - organizations
     get:
       description: Requires the `organizations:read` permission on `org_id`, held
         by the owner, auditor and viewer organization roles.
@@ -4243,8 +4221,9 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `organizations:write` permission on `org_id`, held
-        by the owner organization role.
+      description: |-
+        Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
+        The name is trimmed and must be 1 to 80 characters. The change is audited with the old and new name.
       parameters:
       - description: Organization ID
         in: path
@@ -4277,7 +4256,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: name is required'
+          description: 'validation_error: name is required, or longer than 80 characters
+            once trimmed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5041,11 +5021,66 @@ paths:
       summary: Get organization settings
       tags:
       - organizations
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
+        Merges `settings` into the organization's settings: a key present is set, a key with a null value is
+        removed, a key absent is left untouched. Unlike PUT, writers of different keys cannot overwrite each other.
+        Known keys are validated like PUT; `workload_identity_token_ttl_seconds` must be a whole number from 60 to 3600.
+        Responds with the settings as stored. Changes are audited with the keys set and removed.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Settings to merge; null removes a key
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: an invalid setting value'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Patch organization settings
+      tags:
+      - organizations
     put:
       description: |-
         Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
         "delivery_mode" ("proxy" or "redirect") applies to every tenant's registries that set none of their
-        own, over the tenant's value. Changes are audited with the keys set.
+        own, over the tenant's value. Changes are audited with the keys set. This replaces the whole map:
+        use PATCH to change some keys without touching the others.
       parameters:
       - description: Organization ID
         in: path

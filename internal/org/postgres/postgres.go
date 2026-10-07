@@ -86,6 +86,44 @@ func (s *Store) SetSettings(ctx context.Context, id string, settings map[string]
 	return err
 }
 
+// PatchSettings merges set and remove into the stored settings under a row
+// lock, so concurrent patches of different keys both land.
+func (s *Store) PatchSettings(ctx context.Context, id string, set map[string]any, remove []string) (map[string]any, error) {
+	var merged map[string]any
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		row := new(dbOrganization)
+		err := tx.NewSelect().Model(row).
+			Where("id = ? AND deleted_at IS NULL", id).
+			For("UPDATE").
+			Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return org.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		merged = make(map[string]any, len(row.Settings)+len(set))
+		for k, v := range row.Settings {
+			merged[k] = v
+		}
+		for _, k := range remove {
+			delete(merged, k)
+		}
+		for k, v := range set {
+			merged[k] = v
+		}
+		_, err = tx.NewUpdate().Model((*dbOrganization)(nil)).
+			Set("settings = ?", merged).
+			Where("id = ?", id).
+			Exec(ctx)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return merged, nil
+}
+
 func (s *Store) UpdateOrganization(ctx context.Context, id, name string) (org.Organization, error) {
 	row := &dbOrganization{ID: id, Name: name}
 	res, err := s.db.NewUpdate().Model(row).

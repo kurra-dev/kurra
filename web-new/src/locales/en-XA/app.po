@@ -8316,6 +8316,354 @@ msgstr ""
 msgid "org-members.you"
 msgstr ""
 
+#. Subtitle of the Organization settings page. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.description"
+msgstr ""
+
+#. Button that throws away the changes made in a settings form since it was last saved.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.discard"
+msgstr ""
+
+#. Browser tab title of the Organization settings page. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.document-title"
+msgstr ""
+
+#. Names the self-hosted enterprise edition of kurra, in a sentence such as 'X isn't available on the self-hosted enterprise edition'.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.edition-enterprise"
+msgstr ""
+
+#. Note on the Organization settings page saying a feature can't be used on this edition of kurra. The first placeholder is a feature name, the second names the edition, for example kurra's hosted service.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.edition-note"
+msgstr ""
+
+#. Names the open-source edition of kurra, in a sentence such as 'X isn't available on the open-source edition'.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.edition-oss"
+msgstr ""
+
+#. Names kurra's hosted service, in a sentence such as 'X isn't available on kurra's hosted service'. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.edition-saas"
+msgstr ""
+
+#. Accessible name of the button that copies the organization's identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.copy-id"
+msgstr ""
+
+#. Note under the organization's identifiers pointing to the pages that hold seats, plan limits and tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.facts-note"
+msgstr ""
+
+#. Accessible name of the panel that holds the organization's name and identifiers.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.form-label"
+msgstr ""
+
+#. Error shown when renaming finds the organization gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.gone"
+msgstr ""
+
+#. Title of the error shown when the organization record fails to load. The reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.load-failed"
+msgstr ""
+
+#. Shown while the organization record loads.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.loading"
+msgstr ""
+
+#. Help under the organization name field. It says where the name appears and that renaming is safe.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.name-help"
+msgstr ""
+
+#. Label of the field that holds the organization's name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.name-label"
+msgstr ""
+
+#. Error under the organization name field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.name-required"
+msgstr ""
+
+#. Error under the organization name field when it is too long. The number is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.name-too-long"
+msgstr ""
+
+#. Reason shown on the organization name field when the person cannot change it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.read-only-reason"
+msgstr ""
+
+#. Start of the error shown when renaming fails. The reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.rename-failed"
+msgstr ""
+
+#. Confirmation shown after the organization is renamed. The placeholder is the new name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.renamed"
+msgstr ""
+
+#. Label of the date the organization was created.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.term-created"
+msgstr ""
+
+#. Label of the organization's identifier. ID means identifier. People quote it when they contact support or call the API.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/general/general.messages.ts
+msgid "org-settings.general.term-id"
+msgstr ""
+
+#. Help under the token lifetime ceiling field. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ceiling-help"
+msgstr ""
+
+#. Error under the token lifetime ceiling field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ceiling-invalid"
+msgstr ""
+
+#. Label of the setting that caps how long any API token in the organization may live.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ceiling-label"
+msgstr ""
+
+#. Unit shown inside the token lifetime ceiling field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ceiling-unit"
+msgstr ""
+
+#. Accessible name of the panel that holds the organization's token lifetime and workload identity settings.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.form-label"
+msgstr ""
+
+#. Title of the error shown when the organization's settings fail to load. The reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.load-failed"
+msgstr ""
+
+#. Shown while the organization's settings load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.loading"
+msgstr ""
+
+#. Note under the operational limits saying where package rules live. Compliance and Policies are menu names.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.policies-note"
+msgstr ""
+
+#. Reason shown on a setting the person can read but not change.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.read-only-reason"
+msgstr ""
+
+#. Confirmation shown after the operational limits are saved.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.saved"
+msgstr ""
+
+#. Name of the feature (letting CI jobs sign in with their own identity) that the plan lacks, shown on a locked setting.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ttl-feature"
+msgstr ""
+
+#. Help under the workload identity token lifetime field. The numbers are seconds: the lowest allowed, the highest allowed and the default used when the field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ttl-help"
+msgstr ""
+
+#. Error under the workload identity token lifetime field. The numbers are the lowest and highest allowed seconds.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ttl-invalid"
+msgstr ""
+
+#. Label of the setting for how long a token issued to a CI job through workload identity lives. Workload identity lets a CI job exchange its own identity for a short-lived kurra token.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ttl-label"
+msgstr ""
+
+#. Unit shown inside the workload identity token lifetime field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/limits/limits.messages.ts
+msgid "org-settings.limits.ttl-unit"
+msgstr ""
+
+#. Title of the error shown when a section of the Organization settings page fails to load. The reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.load-failed-title"
+msgstr ""
+
+#. Shown while the organization settings page loads.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.loading"
+msgstr ""
+
+#. Link that opens an email to the sales team.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.locked-action"
+msgstr ""
+
+#. Explains the locked state of a section of the Organization settings page. The placeholder is the name of a feature.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.locked-description"
+msgstr ""
+
+#. Short label saying a feature needs the Enterprise plan. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.locked-license"
+msgstr ""
+
+#. Subject line of the email that the Contact sales link opens. Enterprise is a plan name. The placeholder is a feature name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.locked-mail-subject"
+msgstr ""
+
+#. Title of the locked state of a section of the Organization settings page. The placeholder is the name of a feature, for example Network allowlist.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.locked-title"
+msgstr ""
+
+#. Explains why the Organization settings page is empty and where organization access comes from.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.no-access-description"
+msgstr ""
+
+#. Title of the state shown to a person who may not read organization settings.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.no-access-title"
+msgstr ""
+
+#. Heading of the page that holds settings for the whole organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.page-title"
+msgstr ""
+
+#. Note at the top of the Organization settings page for a person who holds a read-only organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.read-only-note"
+msgstr ""
+
+#. Reason shown on a setting the person can read but not change, because only organization owners can change it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.read-only-reason"
+msgstr ""
+
+#. Button that loads a section of the settings page again.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.retry"
+msgstr ""
+
+#. Button that saves a settings form.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.save"
+msgstr ""
+
+#. Error shown above the Save button when saving a settings form fails. The placeholder is the reason, a full sentence.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.save-failed"
+msgstr ""
+
+#. Heading of the section of the Organization settings page that holds the organization's name and identifiers. It is also the label of its link in the section list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-general"
+msgstr ""
+
+#. Sentence under the General heading of the Organization settings page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-general-description"
+msgstr ""
+
+#. Heading of the section of the Organization settings page that holds limits applying to every tenant, such as the token lifetime ceiling. It is also the label of its link in the section list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-limits"
+msgstr ""
+
+#. Sentence under the Operational limits heading of the Organization settings page. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-limits-description"
+msgstr ""
+
+#. Accessible name of the list of links that jump to a section of the Organization settings page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.sections-label"
+msgstr ""
+
+#. Status text beside the Save button of a settings form that has changes not yet saved.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/org-settings.messages.ts
+msgid "org-settings.unsaved-changes"
+msgstr ""
+
 #. In a result row. The placeholder is a relative time such as 5 minutes ago.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts

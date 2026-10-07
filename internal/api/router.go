@@ -745,6 +745,10 @@ type Deps struct {
 	// capability.
 	Entitlement entitlement.Checker
 
+	// Edition is what this build is: EditionOSS, EditionEnterprise or
+	// EditionSaaS, reported on the entitlements response. Empty means OSS.
+	Edition string
+
 	// OrgMemberships backs the organization membership routes. nil leaves
 	// them unregistered. Org-scoped permissions are resolved from the
 	// memberships by PermissionResolver (WithOrgMemberships), not here.
@@ -1221,6 +1225,7 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.GET("/tenants/mine", listMyTenantsInOrgHandler(deps))
 	orgs.GET("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsRead), getOrgSettingsHandler(deps))
 	orgs.PUT("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), putOrgSettingsHandler(deps))
+	orgs.PATCH("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), patchOrgSettingsHandler(deps))
 	orgs.GET("/entitlements", RequireAdminPermission(rbac.PermissionEntitlementsRead), getEntitlementsHandler(deps))
 	// Organization-scoped audit trail (org rename/delete, org settings
 	// updates — events with no single tenant) — the counterpart to
@@ -1239,7 +1244,6 @@ func NewRouter(deps Deps) http.Handler {
 	// sub-resource above.
 	orgs.GET("", RequireAdminPermission(rbac.PermissionOrganizationsRead), getOrganizationHandler(deps))
 	orgs.PUT("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), updateOrganizationHandler(deps))
-	orgs.DELETE("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), deleteOrganizationHandler(deps))
 	if deps.OrgMemberships != nil {
 		memberships := orgs.Group("/memberships")
 		memberships.GET("", RequireAdminPermission(rbac.PermissionOrgMembershipsRead), listOrgMembershipsHandler(deps))

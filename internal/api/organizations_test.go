@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -125,32 +126,48 @@ func TestUpdateOrganizationHandler(t *testing.T) {
 	})
 }
 
-func TestDeleteOrganizationHandler(t *testing.T) {
-	t.Run("deletes an existing organization", func(t *testing.T) {
-		orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
-		deps := Deps{Org: orgStore}
-
-		c, rec := newOrgAdminRequest(http.MethodDelete, "org1", nil)
+func TestUpdateOrganizationHandler_NameRules(t *testing.T) {
+	rename := func(t *testing.T, name string) (*httptest.ResponseRecorder, *fakeAdminOrgStore, *recordingAuditStore) {
+		t.Helper()
+		orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", Name: "Acme"}}}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Org: orgStore, Audit: auditLogger}
+		c, rec := newOrgAdminRequest(http.MethodPut, "org1", map[string]string{"name": name})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		updateOrganizationHandler(signInAsOrgOwner(c, deps))(c)
+		return rec, orgStore, auditStore
+	}
 
-		deleteOrganizationHandler(signInAsOrgOwner(c, deps))(c)
-
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+	t.Run("trims the name and audits old and new", func(t *testing.T) {
+		rec, store, auditStore := rename(t, "  Acme Corp  ")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if got := store.organizations["org1"].Name; got != "Acme Corp" {
+			t.Fatalf("stored name = %q, want trimmed", got)
+		}
+		if len(auditStore.events) != 1 || auditStore.events[0].Detail != `renamed from "Acme" to "Acme Corp"` {
+			t.Fatalf("audit events = %+v, want one with old and new name", auditStore.events)
 		}
 	})
 
-	t.Run("404s for a nonexistent organization", func(t *testing.T) {
-		orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{}}
-		deps := Deps{Org: orgStore}
+	t.Run("rejects a whitespace-only name on the name field", func(t *testing.T) {
+		rec, store, _ := rename(t, "   ")
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"name"`) {
+			t.Fatalf("status = %d body = %s, want 422 naming name", rec.Code, rec.Body.String())
+		}
+		if store.organizations["org1"].Name != "Acme" {
+			t.Fatalf("name changed despite the rejection")
+		}
+	})
 
-		c, rec := newOrgAdminRequest(http.MethodDelete, "does-not-exist", nil)
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "does-not-exist"})
-
-		deleteOrganizationHandler(signInAsOrgOwner(c, deps))(c)
-
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+	t.Run("accepts 80 characters and rejects 81", func(t *testing.T) {
+		if rec, _, _ := rename(t, strings.Repeat("é", 80)); rec.Code != http.StatusOK {
+			t.Fatalf("80 characters: status = %d, want 200", rec.Code)
+		}
+		rec, _, _ := rename(t, strings.Repeat("é", 81))
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `"name"`) {
+			t.Fatalf("81 characters: status = %d body = %s, want 422 naming name", rec.Code, rec.Body.String())
 		}
 	})
 }
