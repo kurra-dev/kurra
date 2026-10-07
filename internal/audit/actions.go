@@ -28,7 +28,6 @@ const (
 	ActionTenantInviteAccept         = "tenant.invite.accept"
 	ActionTenantInviteDecline        = "tenant.invite.decline"
 	ActionOrganizationUpdate         = "organization.update"
-	ActionOrganizationDelete         = "organization.delete"
 	ActionOrganizationSelfSignup     = "organization.self_signup"
 	ActionOrgMembershipGrant         = "organization.membership.grant"
 	ActionOrgMembershipRemove        = "organization.membership.remove"
