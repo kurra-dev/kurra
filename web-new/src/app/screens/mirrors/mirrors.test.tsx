@@ -17,6 +17,10 @@ import {
   urls,
   type RegistryWorld,
 } from "../registry-common/registries-stub";
+import {
+  NETWORK_ALLOWLIST_SECTION,
+  settingsSectionHref,
+} from "../org-settings";
 import { Mirrors } from "./mirrors";
 import type { MirrorsSearch } from "./mirrors-state";
 
@@ -136,7 +140,7 @@ function Harness({
           })
         }
         credentialsHref="/dashboard/registry/credentials"
-        settingsHref="/dashboard/organization/settings"
+        settingsHref={settingsSectionHref(NETWORK_ALLOWLIST_SECTION)}
         storageHref="/dashboard/registry/storage"
       />
     </AuthProvider>
@@ -654,7 +658,10 @@ describe("Mirrors: add", () => {
       within(dialog).getByRole("link", {
         name: "Manage the network allowlist",
       }),
-    ).toHaveAttribute("href", "/dashboard/organization/settings");
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/organization/settings#network-allowlist",
+    );
     // The dialog stays open with what was typed.
     expect(within(dialog).getByLabelText(/^Slug/)).toHaveValue("internal");
   });

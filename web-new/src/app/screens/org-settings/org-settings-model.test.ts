@@ -83,16 +83,20 @@ describe("section status", () => {
     expect(resolved.map((r) => [r.section.id, r.status])).toEqual([
       ["general", "ready"],
       ["limits", "omitted"],
+      ["network-allowlist", "omitted"],
     ]);
   });
 });
 
 describe("section links", () => {
-  it("links a registered section, and nothing for one that is not registered yet", () => {
+  it("links a registered section, and nothing for one that is not registered", () => {
     expect(settingsSectionHref("limits")).toBe(
       "/dashboard/organization/settings#limits",
     );
-    expect(settingsSectionHref("network-allowlist")).toBeUndefined();
+    expect(settingsSectionHref("network-allowlist")).toBe(
+      "/dashboard/organization/settings#network-allowlist",
+    );
+    expect(settingsSectionHref("not-a-section")).toBeUndefined();
   });
 });
 

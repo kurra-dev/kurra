@@ -6,6 +6,10 @@ import { msg } from "@lingui/core/macro";
 import { linkForId } from "../../layout/nav";
 import { General, ORGANIZATIONS_READ } from "./general/general";
 import { Limits, ORG_SETTINGS_READ } from "./limits/limits";
+import {
+  NETWORK_ALLOWLIST_READ,
+  NetworkAllowlist,
+} from "./network-allowlist/network-allowlist";
 import type { OrgSettingsSection } from "./section-access";
 
 /**
@@ -49,6 +53,28 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     }),
     requires: { permission: ORG_SETTINGS_READ },
     component: Limits,
+  },
+  {
+    id: "network-allowlist",
+    label: msg({
+      id: "org-settings.section-network-allowlist",
+      message: "Network allowlist",
+      comment:
+        "Heading of the section of the Organization settings page that lists the private address ranges and hostnames the organization allows kurra to reach. It is also the label of its link in the section list.",
+    }),
+    description: msg({
+      id: "org-settings.section-network-allowlist-description",
+      message:
+        "Private addresses are blocked by default. List the ranges and hostnames of your own internal registries to allow them.",
+      comment:
+        "Sentence under the Network allowlist heading of the Organization settings page.",
+    }),
+    requires: {
+      permission: NETWORK_ALLOWLIST_READ,
+      entitlement: "private_network_allowlist",
+      edition: ["enterprise"],
+    },
+    component: NetworkAllowlist,
   },
 ];
 
