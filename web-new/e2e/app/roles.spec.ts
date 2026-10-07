@@ -43,7 +43,14 @@ test.describe("page", () => {
       page.getByRole("heading", { level: 1, name: "Roles" }),
     ).toBeVisible();
     await expect(page).toHaveTitle("Roles | kurra");
-    const list = page.getByRole("listbox", { name: "Roles" });
+    // System and custom roles are two lists of their own, one container each.
+    const list = page.locator('[data-slot="role-list"]');
+    await expect(
+      list.getByRole("listbox", { name: "System roles" }),
+    ).toBeVisible();
+    await expect(
+      list.getByRole("listbox", { name: "Custom roles" }),
+    ).toBeVisible();
     await expect(list.getByRole("option")).toHaveCount(7);
     await expect(
       list.getByRole("option", { name: /Deploy bot/ }),

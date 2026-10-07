@@ -122,7 +122,7 @@ describe("Roles under the pseudo-locale", () => {
   it("has no untranslated text in the list and detail", async () => {
     stub();
     const { container } = renderRoles();
-    await screen.findByRole("listbox");
+    await screen.findAllByRole("listbox");
     await waitFor(() =>
       expect(
         document.querySelector('[data-slot="role-detail"]'),
@@ -158,7 +158,7 @@ describe("Roles under the pseudo-locale", () => {
   it("has no untranslated text in the delete confirmation", async () => {
     stub();
     const { container, user } = renderRoles({ role: "r-bot" });
-    await screen.findByRole("listbox");
+    await screen.findAllByRole("listbox");
     const detail = await waitFor(() => {
       const el = container.querySelector('[data-slot="role-detail"]');
       expect(el).not.toBeNull();

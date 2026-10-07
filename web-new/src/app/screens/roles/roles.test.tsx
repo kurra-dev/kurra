@@ -275,17 +275,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -306,8 +306,11 @@ describe("Roles: list and detail", () => {
   it("lists system and custom roles with tags, counts and member totals; the first role is open", async () => {
     stubApi({ members: { admin: 2, "Deploy bot": 1 } });
     renderRoles();
-    const list = await screen.findByRole("listbox", { name: "Roles" });
-    expect(within(list).getAllByRole("option")).toHaveLength(4);
+    // System and custom roles are two lists of their own, one container each.
+    const system = await screen.findByRole("listbox", { name: "System roles" });
+    const custom = await screen.findByRole("listbox", { name: "Custom roles" });
+    expect(within(system).getAllByRole("option")).toHaveLength(2);
+    expect(within(custom).getAllByRole("option")).toHaveLength(2);
     expect(await option(/Admin/)).toHaveAttribute("aria-selected", "true");
     expect(await option(/Deploy bot/)).toHaveTextContent("Custom");
     expect(await option(/Deploy bot/)).toHaveTextContent("1 permission");
