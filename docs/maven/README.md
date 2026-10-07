@@ -572,6 +572,16 @@ and served like any file; with a verifier configured
 The same generic fallback API described in `docs/npm/README.md` is also
 available here.
 
+## Minimum release age
+
+An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+For Maven, the publish time is the `Last-Modified` of the version's `.pom`, which is the deploy time on Maven Central (another
+repository manager may stamp something else). kurra filters the artifact-level `maven-metadata.xml`; the checksums of a filtered
+document are computed from it and its `.asc` is a 404. Only the newest 200 versions are looked up, and older ones stay visible
+(the download check still applies). SNAPSHOT versions are mutable, have no stable publish time, and are not covered. A direct
+request for a too-new version is refused with `451` and a message saying when it becomes available.
+See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
+
 ## Missing features / known gaps
 
 - **Abandoned staged versions.** The reaper deletes an unfinished file claim, but a

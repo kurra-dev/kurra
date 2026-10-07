@@ -305,6 +305,18 @@ definitions:
           than one cached row can share ecosystem/name/version and differ
           only by platform.
         type: string
+      release_age:
+        allOf:
+        - $ref: '#/definitions/ReleaseAgeStatus'
+        description: |-
+          ReleaseAge is how the minimum release age policy treats this version.
+          Omitted entirely for a caller without governance:read, like Reputation.
+      released_at:
+        description: |-
+          ReleasedAt is when the upstream published this version: present for a
+          mirror package whose ecosystem states it, for every caller and without
+          a licence. Omitted otherwise.
+        type: string
       reputation:
         allOf:
         - $ref: '#/definitions/ReputationStatus'
@@ -1082,6 +1094,8 @@ definitions:
         type: integer
       member_count:
         type: integer
+      minimum_age:
+        type: boolean
       osv_proactive_sync:
         type: boolean
       private_network_allowlist:
@@ -2102,6 +2116,27 @@ definitions:
       revoked_at:
         type: string
       tenant_id:
+        type: string
+    type: object
+  ReleaseAgeStatus:
+    properties:
+      available_at:
+        type: string
+      blocked:
+        description: Blocked is true when the policy stops the download.
+        type: boolean
+      policy_days:
+        description: PolicyDays is the effective minimum age; omitted without a policy.
+        type: number
+      reason:
+        type: string
+      state:
+        description: |-
+          State is "allowed", "blocked", "unknown", "no_policy", "locked",
+          "not_applicable" or "error".
+        type: string
+      waived:
+        description: Waived says why a too-new version is allowed anyway.
         type: string
     type: object
   ReputationStatus:

@@ -575,6 +575,15 @@ The namespace rules add `guardrail.probe_unavailable`,
 `guardrail.public_prefix`, `shadow_override.set`, `shadow_override.remove`,
 `ever_hosted.release` and `ever_hosted.record_failed`.
 
+## Minimum release age
+
+An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+For npm, the publish time is the version's entry in `time` in the package document. A version that is too new is removed from
+`versions` and `time`, tags that point at it are dropped, and `latest` moves to the newest remaining stable version, so
+`npm install` resolves to the newest version that is old enough. A direct request for the tarball of a too-new version, including
+one pinned in a lockfile, is refused with `451` and a message saying when it becomes available (`npm ci` fails the same way).
+See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
+
 ## Missing features / known gaps
 
 - Scoped-package `access` controls (`npm access`), owners (`npm owner`) and

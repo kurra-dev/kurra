@@ -443,6 +443,15 @@ way npm/PyPI/Maven have. The generic fallback API (`POST/GET
 still works against a self-published crate today; nothing populates it
 automatically yet.
 
+## Minimum release age
+
+An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+For Cargo, the publish time is the `pubtime` of the sparse-index line. kurra removes the lines of hidden versions from the
+sparse-index files, so `cargo` resolves to the newest version that is old enough. A direct request for a too-new crate is refused
+with `451` and a message saying when it becomes available. A lockfile that pins a hidden version fails at download, for example
+`cargo build --locked`, which is the intended result.
+See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
+
 ## Missing features / known gaps
 
 - A mirror's index files are not served from a time-to-live cache: each
