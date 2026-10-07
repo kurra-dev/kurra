@@ -19,8 +19,23 @@ export interface SectionRequires {
   edition?: readonly Edition[];
 }
 
+/**
+ * The page's URL params: overlays (inspectors, forms, confirmations) of every section live in them, each section's keys
+ * carrying its own prefix. A value is a string or absent.
+ */
+export type OrgSettingsSearch = Readonly<Record<string, string | undefined>>;
+
+/** Merges `patch` into the URL (a key set to undefined is removed). `replace` rewrites the entry instead of pushing. */
+export type OrgSettingsSearchChange = (
+  patch: Readonly<Record<string, string | undefined>>,
+  options?: { replace?: boolean },
+) => void;
+
 /** What a section component receives. */
 export interface OrgSettingsSectionProps {
+  /** The page's URL params, for a section that opens overlays through them. */
+  search: OrgSettingsSearch;
+  onSearchChange: OrgSettingsSearchChange;
   /** The unsaved-changes bridge: sections that save with a form hand it to `SaveForm`. */
   navigationBlocker?: NavigationBlockerState | undefined;
   /** Called whenever the section gains or loses unsaved changes (the page keeps one guard for all sections). */
