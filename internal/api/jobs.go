@@ -192,9 +192,9 @@ func writeJobAdminError(c *gin.Context, err error, context string) {
 	}
 }
 
-// parseJobFilterValues reads a repeatable, comma-separated query param and
-// rejects values outside allowed with a 422.
-func parseJobFilterValues(c *gin.Context, name string, allowed []string) ([]string, bool) {
+// parseListFilterValues reads a repeatable, comma-separated query param and
+// rejects values outside allowed with a 422. A nil allowed accepts any.
+func parseListFilterValues(c *gin.Context, name string, allowed []string) ([]string, bool) {
 	var out []string
 	for _, raw := range c.QueryArray(name) {
 		for v := range strings.SplitSeq(raw, ",") {
@@ -202,7 +202,7 @@ func parseJobFilterValues(c *gin.Context, name string, allowed []string) ([]stri
 			if v == "" || slices.Contains(out, v) {
 				continue
 			}
-			if !slices.Contains(allowed, v) {
+			if allowed != nil && !slices.Contains(allowed, v) {
 				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "unknown "+name,
 					FieldError{Field: name, Message: "unknown value " + strconv.Quote(v)})
 				return nil, false
@@ -354,13 +354,13 @@ func listJobsHandler(deps Deps) gin.HandlerFunc {
 			kindNames = append(kindNames, k.Kind)
 		}
 		filter := jobadmin.ListFilter{Cursor: c.Query("cursor")}
-		if filter.Queues, ok = parseJobFilterValues(c, "queue", deps.Jobs.Queues()); !ok {
+		if filter.Queues, ok = parseListFilterValues(c, "queue", deps.Jobs.Queues()); !ok {
 			return
 		}
-		if filter.States, ok = parseJobFilterValues(c, "state", jobadmin.States); !ok {
+		if filter.States, ok = parseListFilterValues(c, "state", jobadmin.States); !ok {
 			return
 		}
-		if filter.Kinds, ok = parseJobFilterValues(c, "kind", kindNames); !ok {
+		if filter.Kinds, ok = parseListFilterValues(c, "kind", kindNames); !ok {
 			return
 		}
 		if raw := c.Query("limit"); raw != "" {

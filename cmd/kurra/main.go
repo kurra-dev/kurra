@@ -159,6 +159,8 @@ import (
 	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
 	"github.com/kurra-dev/kurra/internal/auth"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
+	"github.com/kurra-dev/kurra/internal/blockindex"
+	blockindexpg "github.com/kurra-dev/kurra/internal/blockindex/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -1217,6 +1219,11 @@ func main() {
 		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(cachedBlocklistChecker)
 	}
 
+	// Every gate refusal is indexed, since a refused pull never reaches the
+	// catalog.
+	blockedArtifacts := blockindexpg.New(database)
+	gateway.Refusals = blockindex.NewRecorder(blockedArtifacts, logger)
+
 	// The tenant-custom-role admin API. No store of its own (CRUDs
 	// directly against rbacStore, constructed above); nil in the OSS
 	// build, same posture as the checkers above.
@@ -1460,11 +1467,12 @@ func main() {
 		RateLimitDefaultConcurrency:     cfg.TenantConcurrencyLimit,
 		RateLimitRejections:             rateLimitRejections,
 
-		Entitlement:    entitlementChecker,
-		Edition:        buildEdition,
-		Jobs:           jobadmin.New(jobClient, jobRegistry, jobqueuePool, buildEdition == api.EditionSaaS),
-		OrgMemberships: orgMembershipStore,
-		UpstreamAccess: upstreamAccessChecker,
+		Entitlement:      entitlementChecker,
+		Edition:          buildEdition,
+		Jobs:             jobadmin.New(jobClient, jobRegistry, jobqueuePool, buildEdition == api.EditionSaaS),
+		BlockedArtifacts: blockedArtifacts,
+		OrgMemberships:   orgMembershipStore,
+		UpstreamAccess:   upstreamAccessChecker,
 
 		TracerProvider: providers.TracerProvider,
 		MeterProvider:  providers.MeterProvider,

@@ -1,0 +1,169 @@
+// Package postgres is the PostgreSQL implementation of blockindex.Store,
+// against the blocked_artifacts table (internal/db/migrations).
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/uptrace/bun"
+
+	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/pagination"
+)
+
+type dbBlockedArtifact struct {
+	bun.BaseModel `bun:"table:blocked_artifacts,alias:b"`
+
+	ID             string          `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID       string          `bun:"tenant_id,notnull,type:uuid"`
+	Ecosystem      string          `bun:"ecosystem,notnull"`
+	Name           string          `bun:"name,notnull"`
+	Version        string          `bun:"version,notnull"`
+	Path           string          `bun:"path,notnull"`
+	Gate           string          `bun:"gate,notnull"`
+	Decision       string          `bun:"decision,notnull"`
+	Reasons        json.RawMessage `bun:"reasons,notnull,type:jsonb"`
+	ReferenceIDs   json.RawMessage `bun:"reference_ids,notnull,type:jsonb"`
+	FirstBlockedAt time.Time       `bun:"first_blocked_at,notnull"`
+	LastBlockedAt  time.Time       `bun:"last_blocked_at,notnull"`
+	BlockCount     int64           `bun:"block_count,notnull"`
+	Status         string          `bun:"status,notnull"`
+	ResolvedAt     *time.Time      `bun:"resolved_at"`
+}
+
+func (r dbBlockedArtifact) toDomain() blockindex.Entry {
+	e := blockindex.Entry{
+		ID: r.ID, TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Path: r.Path,
+		Gate: r.Gate, Decision: r.Decision, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
+		BlockCount: r.BlockCount, Status: r.Status, ResolvedAt: r.ResolvedAt,
+	}
+	_ = json.Unmarshal(r.Reasons, &e.Reasons)
+	_ = json.Unmarshal(r.ReferenceIDs, &e.References)
+	return e
+}
+
+// Store implements blockindex.Store.
+type Store struct {
+	db *bun.DB
+}
+
+// New wraps an already-connected, already-migrated database.
+func New(database *bun.DB) *Store {
+	return &Store{db: database}
+}
+
+var _ blockindex.Store = (*Store)(nil)
+
+func (s *Store) Upsert(ctx context.Context, e blockindex.Event, count int64, at time.Time) error {
+	reasons, err := jsonList(e.Reasons)
+	if err != nil {
+		return err
+	}
+	refs, err := jsonList(e.References)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.NewRaw(`
+INSERT INTO blocked_artifacts AS b
+    (tenant_id, ecosystem, name, version, path, gate, decision, reasons, reference_ids,
+     first_blocked_at, last_blocked_at, block_count)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
+    decision        = EXCLUDED.decision,
+    reasons         = EXCLUDED.reasons,
+    reference_ids   = EXCLUDED.reference_ids,
+    last_blocked_at = GREATEST(b.last_blocked_at, EXCLUDED.last_blocked_at),
+    block_count     = b.block_count + EXCLUDED.block_count,
+    status          = CASE WHEN b.status = 'excepted' THEN b.status ELSE 'active' END,
+    resolved_at     = CASE WHEN b.status = 'excepted' THEN b.resolved_at ELSE NULL END`,
+		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, e.Decision.String(), reasons, refs,
+		at, at, max(count, 1)).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("blockindex: upsert: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) List(ctx context.Context, tenantID string, f blockindex.Filter) (blockindex.Page, error) {
+	limit := pagination.BoundLimit(f.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).Where("b.tenant_id = ?", tenantID)
+	if len(f.Statuses) > 0 {
+		q = q.Where("b.status IN (?)", bun.List(f.Statuses))
+	}
+	if len(f.Gates) > 0 {
+		q = q.Where("b.gate IN (?)", bun.List(f.Gates))
+	}
+	if len(f.Decisions) > 0 {
+		q = q.Where("b.decision IN (?)", bun.List(f.Decisions))
+	}
+	if len(f.Ecosystems) > 0 {
+		q = q.Where("b.ecosystem IN (?)", bun.List(f.Ecosystems))
+	}
+	if f.Q != "" {
+		q = q.Where("b.name ILIKE ?", "%"+escapeLike(f.Q)+"%")
+	}
+	if f.Cursor != "" {
+		fields, id, err := pagination.DecodeUUIDTiebreak(f.Cursor, 2)
+		if err != nil {
+			return blockindex.Page{}, fmt.Errorf("blockindex: %w", err)
+		}
+		at, err := time.Parse(time.RFC3339Nano, fields[0])
+		if err != nil {
+			return blockindex.Page{}, fmt.Errorf("blockindex: %w", pagination.ErrInvalidCursor)
+		}
+		q = q.Where("(b.last_blocked_at, b.id) < (?, ?)", at, id)
+	}
+
+	var rows []dbBlockedArtifact
+	if err := q.OrderExpr("b.last_blocked_at DESC, b.id DESC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return blockindex.Page{}, fmt.Errorf("blockindex: list: %w", err)
+	}
+	var page blockindex.Page
+	if len(rows) > limit {
+		rows = rows[:limit]
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.LastBlockedAt.UTC().Format(time.RFC3339Nano), last.ID)
+	}
+	page.Entries = make([]blockindex.Entry, len(rows))
+	for i, r := range rows {
+		page.Entries[i] = r.toDomain()
+	}
+	return page, nil
+}
+
+func (s *Store) Get(ctx context.Context, tenantID, id string) (blockindex.Entry, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return blockindex.Entry{}, blockindex.ErrNotFound
+	}
+	var row dbBlockedArtifact
+	err := s.db.NewSelect().Model(&row).Where("b.tenant_id = ? AND b.id = ?", tenantID, id).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return blockindex.Entry{}, blockindex.ErrNotFound
+	}
+	if err != nil {
+		return blockindex.Entry{}, fmt.Errorf("blockindex: get: %w", err)
+	}
+	return row.toDomain(), nil
+}
+
+func jsonList(v []string) (json.RawMessage, error) {
+	if v == nil {
+		v = []string{}
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return nil, fmt.Errorf("blockindex: encode: %w", err)
+	}
+	return raw, nil
+}
+
+func escapeLike(s string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
+}

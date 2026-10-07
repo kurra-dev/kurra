@@ -2340,6 +2340,432 @@ msgstr "Low"
 msgid "app-lib-rest.cvss-value-none"
 msgstr "None"
 
+#. A number of refused pulls that is approximate. The placeholder is the formatted number.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.approx-count"
+msgstr "About {count}"
+
+#. An applied filter. The first placeholder is the filter name, the second its value.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.chip"
+msgstr "{label}: {value}"
+
+#. Button that closes the blocked package drawer. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.close-action"
+msgstr "Close"
+
+#. Table column: how many pulls were refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-blocked-pulls"
+msgstr "Blocked pulls"
+
+#. Table column: blocked or quarantined.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-decision"
+msgstr "Decision"
+
+#. Table column: the check that refused the package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-gate"
+msgstr "Gate"
+
+#. Table column: when a pull of the package was last refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-last-blocked"
+msgstr "Last blocked"
+
+#. Table column: the package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-package"
+msgstr "Package"
+
+#. Table column: whether the block still applies.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-status"
+msgstr "Status"
+
+#. Decision on a package version: refused outright.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.decision-block"
+msgstr "Blocked"
+
+#. Decision on a package version: held back until a person reviews it.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.decision-quarantine"
+msgstr "Quarantined"
+
+#. Description under the heading of the blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.description"
+msgstr "Package versions kurra refused to serve, including ones never downloaded because the first pull was stopped."
+
+#. Browser tab title of the blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.document-title"
+msgstr "Blocked packages | kurra"
+
+#. Description under the title of the blocked package drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.drawer-description"
+msgstr "Why kurra refused this package version and how often."
+
+#. Title of the message shown when the drawer fails to load.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.drawer-error-title"
+msgstr "Couldn't load this blocked package"
+
+#. Shown in the drawer when the entry was not found.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.drawer-gone"
+msgstr "This entry no longer exists."
+
+#. Accessible name of the loading placeholder in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.drawer-loading"
+msgstr "Loading blocked package"
+
+#. Description of the empty state of the blocked packages table.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.empty-description"
+msgstr "When a gate refuses a package version, it is listed here, even if it was never downloaded."
+
+#. Title of the empty state when no package was refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.empty-title"
+msgstr "Nothing has been blocked"
+
+#. Title of the message shown when the list fails to load.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.error-title"
+msgstr "Couldn't load blocked packages"
+
+#. Drawer label: how many pulls were refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-blocked-pulls"
+msgstr "Blocked pulls"
+
+#. Drawer label: blocked or quarantined.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-decision"
+msgstr "Decision"
+
+#. Drawer label: the package ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-ecosystem"
+msgstr "Ecosystem"
+
+#. Drawer label: the name of the package file that was pulled.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-file"
+msgstr "File"
+
+#. Drawer label: when a pull was first refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-first-blocked"
+msgstr "First blocked"
+
+#. Drawer label: the check that refused the package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-gate"
+msgstr "Gate"
+
+#. Drawer label: when a pull was last refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-last-blocked"
+msgstr "Last blocked"
+
+#. Drawer label: when the block stopped applying.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-resolved-at"
+msgstr "Resolved"
+
+#. Drawer label: whether the block still applies.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-status"
+msgstr "Status"
+
+#. Drawer label: the package version.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-version"
+msgstr "Version"
+
+#. Filter label: whether the package was blocked or quarantined.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.filter-decision"
+msgstr "Decision"
+
+#. Filter label: the package ecosystem, such as npm or PyPI.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.filter-ecosystem"
+msgstr "Ecosystem"
+
+#. Filter label: the check that refused the package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.filter-gate"
+msgstr "Gate"
+
+#. Filter label: whether a block still applies.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.filter-status"
+msgstr "Status"
+
+#. Accessible name of the filter bar above the blocked packages table.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.filters-label"
+msgstr "Blocked package filters"
+
+#. Name of the check that refused a package: a known vulnerability advisory matches it.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-advisory"
+msgstr "Vulnerability advisory"
+
+#. One-line explanation of the vulnerability advisory check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-advisory-explain"
+msgstr "Known vulnerability advisories match this package version."
+
+#. Name of the check that refused a package: the advisory lookup failed and the tenant refuses packages when it cannot check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-advisory-unavailable"
+msgstr "Advisory check unavailable"
+
+#. One-line explanation of the advisory check unavailable gate, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-advisory-unavailable-explain"
+msgstr "The advisory check could not run, and this tenant refuses packages it cannot check."
+
+#. Name of the check that refused a package: a person decided to block or quarantine it in governance.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-governance"
+msgstr "Manual decision"
+
+#. One-line explanation of the manual decision check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-governance-explain"
+msgstr "A person decided to block or quarantine this package version."
+
+#. Name of the check that refused a package: its license is not allowed by the license policy.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-license"
+msgstr "License policy"
+
+#. One-line explanation of the license policy check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-license-explain"
+msgstr "The license of this package version is not allowed by the license policy."
+
+#. Name of the check that refused a package: it was released more recently than the minimum release age allows.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-min-age"
+msgstr "Release age"
+
+#. One-line explanation of the release age check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-min-age-explain"
+msgstr "This version was released more recently than the minimum release age allows."
+
+#. Name of the check that refused a package: its name looks like a typosquat or has a poor reputation.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-reputation"
+msgstr "Name reputation"
+
+#. One-line explanation of the name reputation check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-reputation-explain"
+msgstr "The package name looks like a typosquat or has a poor reputation."
+
+#. Title shown when filters leave no blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.no-match-title"
+msgstr "No blocked packages match your filters"
+
+#. Description shown when the person may not see blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.no-permission-description"
+msgstr "Blocked packages are visible to people who can read compliance data. Ask an admin of this tenant for access."
+
+#. Title shown when the person may not see blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.no-permission-title"
+msgstr "You need access to view blocked packages"
+
+#. Shown in the drawer when an entry has no reasons.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.no-reasons"
+msgstr "No reason was recorded."
+
+#. Accessible name of a link to a GitHub advisory page. The placeholder is the advisory id.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.open-advisory"
+msgstr "Open advisory {id} on GitHub"
+
+#. Heading of the page that lists package versions kurra refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.page-title"
+msgstr "Blocked packages"
+
+#. Tooltip on the number of blocked pulls: the count is approximate because it is recorded at most once a minute.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.pulls-note"
+msgstr "About this many pulls were refused. Pulls are counted at most once a minute for each package and gate."
+
+#. Accessible name of the paging controls under the table.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.range-label"
+msgstr "Blocked package pages"
+
+#. Drawer heading above the list of reasons the package was refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.reasons-heading"
+msgstr "Reasons"
+
+#. Drawer heading above the list of advisory ids that relate to the block.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.references-heading"
+msgstr "References"
+
+#. Button above the blocked packages list that loads it again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.refresh-action"
+msgstr "Refresh"
+
+#. Announced to screen readers after the list loads.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.result-announcement"
+msgstr "{count, plural, one {# blocked package} other {# blocked packages}}"
+
+#. Announced to screen readers after the list loads, when more can be loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.result-announcement-more"
+msgstr "{count, plural, one {# blocked package, more available} other {# blocked packages, more available}}"
+
+#. Heading, visible only to screen readers, above the table of blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.results-heading"
+msgstr "Blocked package versions"
+
+#. Button in an error message that loads the data again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.retry-action"
+msgstr "Try again"
+
+#. Accessible name of a row: the package, then the decision and the check that made it.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.row-label"
+msgstr "{name}, {decision} by {gate}"
+
+#. Chip naming the tenant that the blocked package belongs to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.scope"
+msgstr "Tenant {tenant}"
+
+#. Applied filter chip for the search text. The placeholder is what was typed.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.search-chip"
+msgstr "Search: {q}"
+
+#. Accessible name of the search field above the list.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.search-label"
+msgstr "Search blocked packages"
+
+#. Placeholder of the search field above the list of blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.search-placeholder"
+msgstr "Search package name"
+
+#. Status of a blocked package version: it is still refused when someone pulls it.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.status-active"
+msgstr "Active"
+
+#. Status of a blocked package version: an exception lets it through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.status-excepted"
+msgstr "Excepted"
+
+#. Status of a blocked package version: the reason no longer applies, so it is served again.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.status-resolved"
+msgstr "Resolved"
+
+#. Accessible name of the table of blocked packages.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.table-label"
+msgstr "Blocked package versions"
+
 #. Button that opens the dialog to add an upstream credential.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -7575,6 +8001,12 @@ msgstr "Activity"
 msgid "navigation.item-advisories"
 msgstr "Security advisories"
 
+#. Menu link to the list of package versions kurra refused to serve, including ones never downloaded.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-blocked"
+msgstr "Blocked packages"
+
 #. Menu link to the stored secrets that kurra uses to sign in to an upstream.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -7682,6 +8114,12 @@ msgstr "audit log, audit, events"
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-advisories"
 msgstr "cve, ghsa, vulnerabilities, osv"
+
+#. Words people may type in the command palette to find the Blocked packages page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-blocked"
+msgstr "refused, quarantine, denied, gate"
 
 #. Words people may type in the command palette to find the Governance page. Comma separated. Not shown.
 #. js-lingui-explicit-id

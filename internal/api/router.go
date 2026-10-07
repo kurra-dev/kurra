@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
@@ -752,6 +753,9 @@ type Deps struct {
 	// Jobs backs the background job routes. nil answers them with 501.
 	Jobs JobAdmin
 
+	// BlockedArtifacts lists artifacts a gate refused. nil lists nothing.
+	BlockedArtifacts blockindex.Store
+
 	// OrgMemberships backs the organization membership routes. nil leaves
 	// them unregistered. Org-scoped permissions are resolved from the
 	// memberships by PermissionResolver (WithOrgMemberships), not here.
@@ -1159,6 +1163,9 @@ func NewRouter(deps Deps) http.Handler {
 	// ungated — raw advisory data has no kurra-side judgment or per-
 	// tenant cost to compute.
 	tenants.GET("/security/advisories", RequireAdminPermission(rbac.PermissionGovernanceRead), listSecurityAdvisoriesHandler(deps))
+	// Every artifact a gate refused, cached or not.
+	tenants.GET("/security/blocked-artifacts", RequireAdminPermission(rbac.PermissionGovernanceRead), listBlockedArtifactsHandler(deps))
+	tenants.GET("/security/blocked-artifacts/:entry_id", RequireAdminPermission(rbac.PermissionGovernanceRead), getBlockedArtifactHandler(deps))
 
 	// Tenant-wide durable audit trail — see internal/api/audit_events.go
 	// and internal/audit. Gated by audit:read, not governance:read: a
