@@ -37,8 +37,7 @@ state (the menu hides the link, a direct visit gets the state) and asks for noth
 
 Not here, on purpose: seats and plan numbers (Usage and plan), vulnerability floors, minimum release age and ecosystem access
 (Compliance, Policies: Settings links nowhere to them but says where they live), delivery mode and session lifetimes (not on
-this page yet), the organization roles (Organization members), tenants (Tenants). There is **no delete organization**: the
-concept and the API route were removed. The organization record has no slug, so none is shown.
+this page yet), the organization roles (Organization members), tenants (Tenants). The organization record has no slug, so none is shown.
 
 ## One map, two pages
 
