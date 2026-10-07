@@ -4,6 +4,12 @@
 # included below. Structure and the self-documenting `help` target are
 # adapted from:
 # https://www.thapaliya.com/en/writings/well-documented-makefiles/
+#
+# Variants of one target are selected with variables, not separate targets:
+#   EDITION=oss|enterprise|saas   which build (Go tags, compose profile)
+#   E=npm,pypi                    which ecosystems a test target runs
+#   DEVLOGIN=1                    the dev-only login build (run, web-e2e)
+#   STACK=isolated                the throwaway test stack (test-full)
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
@@ -11,17 +17,91 @@ SHELL := /usr/bin/env bash
 APP_NAME         := kurra
 BIN_DIR          := bin
 IMAGE            := $(APP_NAME):dev
+
+comma := ,
+space := $(subst ,, )
+
+# --- Editions ---------------------------------------------------------------
+
+EDITION ?= oss
+ifeq ($(filter $(EDITION),oss enterprise saas),)
+$(error EDITION must be oss, enterprise or saas (got "$(EDITION)"))
+endif
+
+GO_TAGS_oss        :=
+GO_TAGS_enterprise := enterprise
+GO_TAGS_saas       := enterprise,saas
+
+# DEVLOGIN adds the dev-only login endpoint (internal/devlogin) to any edition.
+GO_TAGS      = $(GO_TAGS_$(EDITION))$(if $(DEVLOGIN),$(if $(GO_TAGS_$(EDITION)),$(comma))devlogin)
+GO_TAGS_FLAG = $(if $(GO_TAGS),-tags $(GO_TAGS))
+# golangci-lint takes --build-tags where go takes -tags.
+LINT_TAGS_FLAG = $(if $(GO_TAGS),--build-tags $(GO_TAGS))
+
+# Enterprise and SaaS builds need the private enterprise/ submodule.
+EDITION_DEPS = $(if $(filter-out oss,$(EDITION)),submodule-init)
+BIN_NAME     = $(APP_NAME)$(if $(filter-out oss,$(EDITION)),-$(EDITION))
+
+# --- Dev services -----------------------------------------------------------
+
+DEV_COMPOSE := docker compose -f deploy/docker-compose.dev.yml
+
 DEV_DATABASE_URL := postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable
 DEV_S3_ENDPOINT  := http://localhost:9000
 DEV_S3_BUCKET    := kurra-dev
 DEV_S3_ACCESS_KEY_ID     := kurra
 DEV_S3_SECRET_ACCESS_KEY := kurra123
+DEV_VALKEY_ADDR  := localhost:6379
 
-include $(wildcard make/*.mk)
+# STACK=isolated points the live-service tests at `make test-stack-up`'s
+# Postgres and rustfs (own compose project and ports, deploy/docker-compose.test.yml)
+# so they can run beside a dev stack without touching its data. Override the
+# ports when two copies run at once.
+KURRA_TEST_STACK_NAME  ?= kurra-test
+KURRA_TEST_PG_PORT     ?= 25432
+KURRA_TEST_RUSTFS_PORT ?= 29000
+ifeq ($(STACK),isolated)
+DEV_DATABASE_URL := postgres://kurra:kurra@localhost:$(KURRA_TEST_PG_PORT)/kurra?sslmode=disable
+DEV_S3_ENDPOINT  := http://localhost:$(KURRA_TEST_RUSTFS_PORT)
+DEV_VALKEY_ADDR  :=
+endif
+
+# The env that turns on the Postgres/rustfs (and, for enterprise builds,
+# Valkey) backed tests, which self-skip without it.
+TEST_ENV = KURRA_TEST_DATABASE_URL="$(DEV_DATABASE_URL)" \
+	KURRA_TEST_S3_ENDPOINT="$(DEV_S3_ENDPOINT)" KURRA_TEST_S3_BUCKET="$(DEV_S3_BUCKET)" \
+	KURRA_TEST_S3_REGION="us-east-1" \
+	KURRA_TEST_S3_ACCESS_KEY_ID="$(DEV_S3_ACCESS_KEY_ID)" KURRA_TEST_S3_SECRET_ACCESS_KEY="$(DEV_S3_SECRET_ACCESS_KEY)" \
+	$(if $(and $(filter-out oss,$(EDITION)),$(DEV_VALKEY_ADDR)),KURRA_TEST_VALKEY_ADDR="$(DEV_VALKEY_ADDR)")
+
+# --- Per-ecosystem targets --------------------------------------------------
+
+# $(call each-ecosystem,<kind>,<default list>,<script path prefix>,<script suffix>)
+# runs <prefix><name><suffix> for every name in E (comma or space separated),
+# or the default list when E is unset, stopping at the first failure.
+# An unknown name fails up front with the valid ones.
+define each-ecosystem
+@valid="$(2)"; \
+names="$(or $(subst $(comma), ,$(E)),$(2))"; \
+for n in $$names; do \
+	case " $$valid " in *" $$n "*) ;; *) echo "unknown $(1) ecosystem '$$n' — valid: $$valid" >&2; exit 1;; esac; \
+done; \
+for n in $$names; do \
+	echo "==> $(1): $$n"; \
+	$(3)$$n$(4) || exit 1; \
+done
+endef
+
+# enterprise/make/ comes first: it sets the per-edition variables (CI_EXTRA_*,
+# DEV_UP_DEPS_*, RUN_DEPS_*) that make/*.mk reads in prerequisite lists, which
+# make expands as it parses each rule.
 include $(wildcard enterprise/make/*.mk)
+include $(wildcard make/*.mk)
 
 ##@ General
 
+HELP_FILES := Makefile $(wildcard make/*.mk) $(wildcard enterprise/make/*.mk)
+
 .PHONY: help
 help: ## Display this help
-	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(MAKEFILE_LIST)
+	@awk 'BEGIN {FS = ":.*##"; printf "\nUsage:\n  make \033[36m<target>\033[0m [EDITION=oss|enterprise|saas] [E=<ecosystems>] ...\n"} /^[a-zA-Z_0-9-]+:.*?##/ { printf "  \033[36m%-36s\033[0m %s\n", $$1, $$2 } /^##@/ { printf "\n\033[1m%s\033[0m\n", substr($$0, 5) } ' $(HELP_FILES)

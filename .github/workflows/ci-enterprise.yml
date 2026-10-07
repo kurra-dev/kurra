@@ -125,14 +125,14 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Create the dev bucket (test-enterprise-full needs this — see enterprise/make/Makefile.enterprise.mk)
+      - name: Create the dev bucket (test-full EDITION=enterprise needs this — see make/Makefile.test.mk)
         run: |
           docker run --rm --network host \
             -e AWS_ACCESS_KEY_ID=kurra -e AWS_SECRET_ACCESS_KEY=kurra123 \
             amazon/aws-cli:2.36.44 --endpoint-url http://localhost:9000 \
             s3 mb s3://kurra-dev --region us-east-1
 
-      - run: make test-enterprise-full
+      - run: make test-full EDITION=enterprise
 
   security-enterprise:
     needs: fast-checks-enterprise
@@ -191,4 +191,11 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - run: make build-enterprise
+      # `make build` builds the web console the binary embeds first.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web-new/package-lock.json
+
+      - run: make build EDITION=enterprise

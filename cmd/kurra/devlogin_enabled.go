@@ -19,7 +19,7 @@ import (
 
 // newDevLoginExtension wires up the static-credential dev-only login
 // endpoint — see internal/devlogin's package doc. Only exists in a
-// binary built with `-tags devlogin` (make run-devlogin); its twin,
+// binary built with `-tags devlogin` (make run DEVLOGIN=1); its twin,
 // devlogin_disabled.go, is compiled into every other build (make run,
 // make build, every production/SaaS artifact) and does not import
 // internal/devlogin at all, so that package — and the static credential

@@ -260,7 +260,7 @@ type BarProps = Omit<ComponentProps<"div">, "title"> & {
 // header's is, and has no rounded corners that would let content show through). Its layer is the sticky layer; a table
 // keeps its own sticky header inside its own stacking context (see the account page's `isolate`).
 const stuckBarClass =
-  "-mx-[var(--x-panel-pad,0px)] rounded-none pl-[calc(var(--x-panel-pad,0px)+max(var(--space-6),env(safe-area-inset-left)))] pr-[calc(var(--x-panel-pad,0px)+max(var(--space-6),env(safe-area-inset-right)))] @max-cq-sm/vp:pl-[calc(var(--x-panel-pad,0px)+max(var(--space-4),env(safe-area-inset-left)))] @max-cq-sm/vp:pr-[calc(var(--x-panel-pad,0px)+max(var(--space-4),env(safe-area-inset-right)))]";
+  "-mx-[var(--x-panel-pad,0px)] rounded-none px-[var(--x-panel-pad,0px)]";
 
 /** The 48px condensed bar; the sticky wiring lives in `Condensed`. */
 export function CondensedBar({

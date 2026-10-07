@@ -73,7 +73,7 @@ jobs:
     # Fixed image/port/credentials so test-full (make/Makefile.ci.mk)
     # finds Postgres/rustfs with zero env overrides — see the root
     # Makefile's DEV_DATABASE_URL/DEV_S3_*, the same values
-    # deploy/docker-compose.dev.yml's dev-db/dev-rustfs use. rustfs needs
+    # deploy/docker-compose.dev.yml's dev-deps use. rustfs needs
     # no custom command (unlike minio's old `server /data`), so it runs
     # as an ordinary `services:` container; only bucket creation still
     # needs a hand-rolled step below, mirroring docker-compose.dev.yml's
@@ -167,7 +167,7 @@ jobs:
   # HARD RULE for this job, and for anyone extending this file: never
   # pass `-tags enterprise` (deploy/Dockerfile's GO_BUILD_TAGS build-arg)
   # here. The OSS image is the only one this workflow — or any public
-  # registry — ever sees. `make build-enterprise` (run in
+  # registry — ever sees. `make build EDITION=enterprise` (run in
   # ci-enterprise.yml) exists only to prove the enterprise build
   # compiles; it has never been and must never become a published
   # artifact here. If an enterprise-tagged image is ever needed for a

@@ -96,15 +96,15 @@ cargo build
 
 `tests/scripts/functional-cargo.sh` runs this exact sequence (in an
 isolated `mktemp -d` project and `CARGO_HOME`, never touching your real
-`~/.cargo/`) automatically as part of `make test-functional-cargo`,
+`~/.cargo/`) automatically as part of `make test-functional E=cargo`,
 skipping gracefully if `cargo`/`rustc` aren't on `PATH`.
 
-## Publish flow (needs a license with the hosted-registry feature — `make dev-up-ee`)
+## Publish flow (needs a license with the hosted-registry feature — `make dev-up EDITION=enterprise`)
 
 Self-hosted publish — a tenant's own published crates, kurra as *origin*
 rather than a mirror — goes to a **hosted** Cargo registry, which needs the
 organization's license to include the hosted-registry feature. `make dev-up`
-has none; `make dev-up-ee` mints a fully-featured local dev license (see
+has none; `make dev-up EDITION=enterprise` mints a fully-featured local dev license (see
 `make/Makefile.enterprise.mk`). Create a hosted registry first:
 
 ```sh

@@ -1,7 +1,7 @@
 import { cva } from "class-variance-authority";
 
 // Whole literals so Tailwind sees them (CC-30). The header always sits on --bg-surface (G-15).
-export const rootClass = "grid gap-2 px-6 pb-4 pt-6 @max-cq-md/vp:p-4";
+export const rootClass = "grid gap-2 pb-4 pt-6 @max-cq-md/vp:pt-4";
 export const rowClass =
   "flex flex-wrap items-start justify-between gap-4 @max-cq-md/vp:flex-col @max-cq-md/vp:gap-3";
 export const idClass =

@@ -11,11 +11,11 @@ registry is a classic chart repository at `/helm/<slug>/`.
 The real-client matrix drives all of it with Helm 4 and Helm 3 against an
 isolated stack built from the committed tree:
 
-- `make test-clients-helm` (`tests/scripts/matrix/helm.sh`): hosted registries,
+- `make test-clients-run E=helm` (`tests/scripts/matrix/helm.sh`): hosted registries,
   OCI and classic.
-- `make test-clients-helm-mirror` (`tests/scripts/matrix/helm-mirror.sh`):
+- `make test-clients-run E=helm-mirror` (`tests/scripts/matrix/helm-mirror.sh`):
   classic mirrors of an `index.yaml` repository. A Helm OCI mirror shares its
-  handler with the Docker mirror (`make test-clients-oci`).
+  handler with the Docker mirror (`make test-clients-run E=oci`).
 
 ## An OCI mirror by hand
 

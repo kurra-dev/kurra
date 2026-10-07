@@ -27,7 +27,7 @@ The client needs two things the dev stack cannot do for you:
 - **The certificate must be trusted**, with `*.local.kurra.dev` in it:
   `make dev-tls-cert` adds that name, and regenerates a certificate generated
   earlier that lacks it; run `make setup-dev` to trust the new one (or
-  `make dev-tls-reset` to start from scratch), then `make dev-restart`.
+  `make setup-dev RESET=1` to start from scratch), then `make dev-restart`.
   Terraform's registry client has no `-insecure`/skip-verify equivalent, and the
   macOS build ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`: the certificate has to be
   trusted in the keychain itself (`make setup-dev` does that; undo it with
@@ -90,7 +90,7 @@ On the API host: `GET /oauth/terraform/authz`, `POST /oauth/terraform/authorize`
 The archive routes are authenticated by the signed token in the URL, not a
 bearer token: Terraform sends no credentials to `download_url`/`X-Terraform-Get`.
 
-## Publish flow (needs a hosted-registry license: `make dev-up-ee`)
+## Publish flow (needs a hosted-registry license: `make dev-up EDITION=enterprise`)
 
 Create a hosted registry, then upload (`tests/scripts/functional-terraform-publish.sh`
 does all of this with curl):
@@ -134,7 +134,7 @@ it accepts the version. The Go tests cover this end to end with real clients.
   archive or zip. It skips when docker or the images are not available locally,
   and runs against both the in-memory and the Postgres stores
   (`KURRA_TEST_DATABASE_URL`).
-- `tests/scripts/matrix/terraform.sh` (`make test-clients-terraform`) runs the
+- `tests/scripts/matrix/terraform.sh` (`make test-clients-run E=terraform`) runs the
   same clients against the isolated stack built from the committed tree.
 
 ## Known gaps

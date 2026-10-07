@@ -2,7 +2,7 @@
 # Scripted version of tests/nuget/README.md's curl walkthrough against the
 # default mirror registry (slug "nuget-org"): the service index, then a
 # package fetched twice so the second one is served from kurra's cache. The
-# real dotnet client is exercised by the matrix (make test-clients-nuget).
+# real dotnet client is exercised by the matrix (make test-clients-run E=nuget).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
