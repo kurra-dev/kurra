@@ -1,20 +1,31 @@
-import { createFileRoute, useBlocker } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  useBlocker,
+  useNavigate,
+} from "@tanstack/react-router";
 
-import { OrgSettings } from "../screens/org-settings";
+import {
+  OrgSettings,
+  validateOrgSettingsSearch,
+} from "../screens/org-settings";
 import type { NavigationBlockerState } from "../screens/org-settings";
 
 // No route guard: the page shows its own no-access state without org_settings:read, which says where organization
 // access comes from. Sections add, edit and remove inside the page (drawers and dialogs on this one path, with search
-// params of their own), because a pathname change closes every open overlay.
+// params of their own, each prefixed by its section), because a pathname change closes every open overlay.
 export const Route = createFileRoute("/_authenticated/organization/settings")({
+  validateSearch: validateOrgSettingsSearch,
   component: RouteComponent,
 });
 
 // The blocker always blocks: the page lets a navigation with nothing unsaved straight through and asks inline only
-// when a section has unsaved changes.
+// when a section has unsaved changes. Opening an overlay pushes a history entry (Back closes it); typing in a search
+// box and closing an overlay replace it.
 function RouteComponent() {
+  const search = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const blocker = useBlocker({
-    shouldBlockFn: () => true,
+    shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
     withResolver: true,
     enableBeforeUnload: false,
   });
@@ -24,5 +35,16 @@ function RouteComponent() {
       ? { proceed: blocker.proceed, reset: blocker.reset }
       : {}),
   };
-  return <OrgSettings navigationBlocker={navigationBlocker} />;
+  return (
+    <OrgSettings
+      navigationBlocker={navigationBlocker}
+      search={search}
+      onSearchChange={(patch, options) =>
+        void navigate({
+          search: (prev) => ({ ...prev, ...patch }),
+          replace: options?.replace,
+        })
+      }
+    />
+  );
 }

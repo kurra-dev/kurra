@@ -318,7 +318,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: msg({
       id: "navigation.keywords-settings",
       message:
-        "organization name, rename, token lifetime, workload identity token ttl",
+        "organization name, rename, token lifetime, workload identity token ttl, workload identity, ci, github actions, gitlab, oidc, trust policy",
       comment:
         "Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.",
     }),
