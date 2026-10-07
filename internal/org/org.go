@@ -30,10 +30,7 @@ type Organization struct {
 	CreatedAt  time.Time      `json:"created_at"`
 } //@name Organization
 
-// Store persists organizations. GetOrganization and every method below
-// only ever see/affect live (non-soft-deleted) rows — a soft-deleted
-// organization looks exactly like one that never existed, per
-// contributing/api.md's "404 never leaks existence" rule.
+// Store persists organizations. An organization is never deleted.
 type Store interface {
 	CreateOrganization(ctx context.Context, name string) (Organization, error)
 	GetOrganization(ctx context.Context, id string) (Organization, error)
@@ -41,10 +38,6 @@ type Store interface {
 
 	// UpdateOrganization renames id.
 	UpdateOrganization(ctx context.Context, id, name string) (Organization, error)
-	// DeleteOrganization soft-deletes id and, in the same transaction,
-	// every tenant currently under it. No API route calls it any more; it
-	// stays for the store implementations that still provide it.
-	DeleteOrganization(ctx context.Context, id string) error
 }
 
 // SettingsPatcher is the optional Store capability behind PATCH

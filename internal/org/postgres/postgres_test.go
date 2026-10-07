@@ -11,8 +11,8 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 )
 
-// TestOrganizationCRUD exercises org.Store's full lifecycle — update and
-// soft-delete — against a real PostgreSQL database. Skipped unless
+// TestOrganizationCRUD exercises org.Store's full lifecycle — create, get and
+// update — against a real PostgreSQL database. Skipped unless
 // KURRA_TEST_DATABASE_URL is set, same convention as
 // internal/db/integration_test.go.
 func TestOrganizationCRUD(t *testing.T) {
@@ -46,21 +46,11 @@ func TestOrganizationCRUD(t *testing.T) {
 		t.Fatalf("UpdateOrganization: got %+v, want name %q", renamed, "Acme Corp")
 	}
 
-	if err := store.DeleteOrganization(ctx, created.ID); err != nil {
-		t.Fatalf("DeleteOrganization: %v", err)
+	const unknownID = "00000000-0000-0000-0000-000000000000"
+	if _, err := store.GetOrganization(ctx, unknownID); !errors.Is(err, org.ErrNotFound) {
+		t.Fatalf("GetOrganization (unknown): got %v, want org.ErrNotFound", err)
 	}
-
-	// Idempotent-per-not-found: deleting again reports ErrNotFound, same
-	// as credential.Store.DeleteCredential's convention.
-	if err := store.DeleteOrganization(ctx, created.ID); !errors.Is(err, org.ErrNotFound) {
-		t.Fatalf("DeleteOrganization (already deleted): got %v, want org.ErrNotFound", err)
-	}
-
-	// A soft-deleted org looks exactly like one that never existed.
-	if _, err := store.GetOrganization(ctx, created.ID); !errors.Is(err, org.ErrNotFound) {
-		t.Fatalf("GetOrganization (deleted): got %v, want org.ErrNotFound", err)
-	}
-	if _, err := store.UpdateOrganization(ctx, created.ID, "New Name"); !errors.Is(err, org.ErrNotFound) {
-		t.Fatalf("UpdateOrganization (deleted): got %v, want org.ErrNotFound", err)
+	if _, err := store.UpdateOrganization(ctx, unknownID, "New Name"); !errors.Is(err, org.ErrNotFound) {
+		t.Fatalf("UpdateOrganization (unknown): got %v, want org.ErrNotFound", err)
 	}
 }

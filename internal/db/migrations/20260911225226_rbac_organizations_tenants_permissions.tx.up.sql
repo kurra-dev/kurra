@@ -1,5 +1,5 @@
--- Organization/Tenant CRUD — new admin resources (GET/PUT/DELETE on an
--- organization or tenant's own record). Same "one resource, its own
+-- Organization/Tenant CRUD — new admin resources (GET/PUT on an
+-- organization's own record, GET/PUT/DELETE on a tenant's). Same "one resource, its own
 -- resource:action keys" pattern as roles:read/roles:write in
 -- 20260906151123_rbac_roles_permission. Merged before the application
 -- code that checks these keys — safe to run alone since nothing
@@ -7,7 +7,7 @@
 
 INSERT INTO permissions (key, description) VALUES
     ('organizations:read', 'View an organization''s own record (name, slug, max_tenants).'),
-    ('organizations:write', 'Rename or delete an organization.'),
+    ('organizations:write', 'Rename an organization.'),
     ('tenants:read', 'View a tenant''s own record (name, slug, max_upstreams, organization_id).'),
     ('tenants:write', 'Rename a tenant.');
 

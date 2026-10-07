@@ -115,8 +115,8 @@ const (
 	PermissionRolesRead  Permission = "roles:read"
 	PermissionRolesWrite Permission = "roles:write"
 
-	// Organization/Tenant CRUD — gates GET/PUT/DELETE on a whole
-	// organization or tenant record, distinct from org_settings:*/
+	// Organization/Tenant CRUD — gates GET/PUT on an
+	// organization record and GET/PUT/DELETE on a tenant record, distinct from org_settings:*/
 	// settings:* (their settings sub-resource) and org_tenants:write
 	// (creating a tenant within an organization).
 	PermissionOrganizationsRead  Permission = "organizations:read"

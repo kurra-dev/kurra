@@ -50,7 +50,7 @@ func TestStoreRecord(t *testing.T) {
 
 	events := []audit.Event{
 		{TenantID: tenantID, Actor: "user-1", Action: "tenant.update", Artifact: "", Detail: "renamed"},
-		{OrganizationID: orgID, Actor: "user-2", Action: "organization.delete"},
+		{OrganizationID: orgID, Actor: "user-2", Action: "organization.update"},
 		{Actor: "system", Action: systemAction, Detail: "license_id=abc"},
 	}
 	for _, e := range events {
@@ -71,7 +71,7 @@ func TestStoreRecord(t *testing.T) {
 
 	var orgCount int
 	if err := database.NewSelect().Table("audit_events").
-		Where("organization_id = ?", orgID).Where("action = ?", "organization.delete").
+		Where("organization_id = ?", orgID).Where("action = ?", "organization.update").
 		ColumnExpr("count(*)").Scan(ctx, &orgCount); err != nil {
 		t.Fatalf("count by organization_id: %v", err)
 	}

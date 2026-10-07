@@ -85,14 +85,6 @@ func (f *fakeAdminOrgStore) UpdateOrganization(ctx context.Context, id, name str
 	return o, nil
 }
 
-func (f *fakeAdminOrgStore) DeleteOrganization(ctx context.Context, id string) error {
-	if _, ok := f.organizations[id]; !ok {
-		return org.ErrNotFound
-	}
-	delete(f.organizations, id)
-	return nil
-}
-
 // fakeAdminTenancyStore is a minimal tenancy.Store backing
 // createOrgTenantHandler/HostnameQuotaOK's tenant lookups/counts.
 type fakeAdminTenancyStore struct {
