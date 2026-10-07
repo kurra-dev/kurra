@@ -192,8 +192,15 @@ func (s *Store) PruneResolved(ctx context.Context, cutoff time.Time) (int64, err
 }
 
 func (s *Store) List(ctx context.Context, tenantID string, f blockindex.Filter) (blockindex.Page, error) {
+	return s.ListAcross(ctx, []string{tenantID}, f)
+}
+
+func (s *Store) ListAcross(ctx context.Context, tenantIDs []string, f blockindex.Filter) (blockindex.Page, error) {
+	if len(tenantIDs) == 0 {
+		return blockindex.Page{Entries: []blockindex.Entry{}}, nil
+	}
 	limit := pagination.BoundLimit(f.Limit, pagination.DefaultLimit, pagination.MaxLimit)
-	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).Where("b.tenant_id = ?", tenantID)
+	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).Where("b.tenant_id IN (?)", bun.List(tenantIDs))
 	if len(f.Statuses) > 0 {
 		q = q.Where("b.status IN (?)", bun.List(f.Statuses))
 	}

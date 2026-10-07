@@ -94,6 +94,8 @@ type Store interface {
 	// every version. Entries in other statuses are left alone.
 	MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool) error
 	List(ctx context.Context, tenantID string, f Filter) (Page, error)
+	// ListAcross is List over several tenants, such as an organization's.
+	ListAcross(ctx context.Context, tenantIDs []string, f Filter) (Page, error)
 	Get(ctx context.Context, tenantID, id string) (Entry, error)
 	// ListOpen pages every tenant's active and excepted entries in gates,
 	// by id, after the given id ("" starts).

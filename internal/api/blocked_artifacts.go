@@ -13,6 +13,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 var (
@@ -26,6 +28,7 @@ var (
 
 type blockedArtifactResponse struct {
 	ID        string `json:"id"`
+	TenantID  string `json:"tenant_id"`
 	Ecosystem string `json:"ecosystem"`
 	Name      string `json:"name"`
 	Version   string `json:"version,omitempty"`
@@ -56,7 +59,7 @@ type blockedArtifactListResponse struct {
 
 func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 	r := blockedArtifactResponse{
-		ID: e.ID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
+		ID: e.ID, TenantID: e.TenantID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
 		Gate: e.Gate, Decision: e.Decision, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
 		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
@@ -101,54 +104,138 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		f := blockindex.Filter{Q: c.Query("q"), Cursor: c.Query("cursor")}
-		var ok bool
-		if f.Statuses, ok = parseListFilterValues(c, "status", blockedArtifactStatuses); !ok {
+		f, ok := parseBlockedFilter(c)
+		if !ok {
 			return
 		}
-		if f.Gates, ok = parseListFilterValues(c, "gate", blockedArtifactGates); !ok {
-			return
-		}
-		if f.Decisions, ok = parseListFilterValues(c, "decision", blockedArtifactDecisions); !ok {
-			return
-		}
-		if f.Ecosystems, ok = parseListFilterValues(c, "ecosystem", nil); !ok {
-			return
-		}
-		f.Limit = pagination.DefaultLimit
-		if raw := c.Query("limit"); raw != "" {
-			limit, err := strconv.Atoi(raw)
-			if err != nil || limit < 1 {
-				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid limit",
-					FieldError{Field: "limit", Message: "must be a positive integer"})
-				return
-			}
-			f.Limit = min(limit, pagination.MaxLimit)
-		}
-
-		var resp blockedArtifactListResponse
-		resp.Data = []blockedArtifactResponse{}
-		resp.Meta.Limit = f.Limit
-		if deps.BlockedArtifacts == nil {
-			c.JSON(http.StatusOK, resp)
-			return
-		}
-		page, err := deps.BlockedArtifacts.List(c.Request.Context(), tenantID, f)
-		if errors.Is(err, pagination.ErrInvalidCursor) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "list blocked artifacts")
-			return
-		}
-		for _, e := range page.Entries {
-			resp.Data = append(resp.Data, toBlockedArtifactResponse(e))
-		}
-		resp.Meta.HasMore = page.NextCursor != ""
-		resp.Meta.NextCursor = page.NextCursor
-		c.JSON(http.StatusOK, resp)
+		writeBlockedPage(c, deps, []string{tenantID}, f)
 	}
+}
+
+// listOrgBlockedArtifactsHandler lists artifacts a gate refused across the
+// organization's tenants.
+//
+// @Summary		List blocked and quarantined artifacts across an organization
+// @Description	Requires `org_security:read` (owner and auditor organization roles). The tenant route's list across
+// @Description	every tenant of the organization, newest refusal first; each entry names its tenant_id. The same filters
+// @Description	apply, plus tenant (tenant ids, comma-separated or repeated; one outside the organization is a 422).
+// @Tags			security
+// @Produce		json
+// @Security		BearerAuth
+// @Param			org_id		path		string	true	"Organization ID"
+// @Param			tenant		query		string	false	"Tenant IDs"
+// @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
+// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age)
+// @Param			decision	query		string	false	"Decisions"	Enums(quarantine,block)
+// @Param			ecosystem	query		string	false	"Ecosystems"
+// @Param			q			query		string	false	"Substring of the package name"
+// @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
+// @Param			limit		query		int		false	"Page size (default 50, max 200)"
+// @Success		200			{object}	blockedArtifactListResponse
+// @Failure		400			{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		403			{object}	ErrorEnvelope	"forbidden"
+// @Failure		422			{object}	ErrorEnvelope	"validation_error"
+// @Failure		500			{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/security/blocked-artifacts [get]
+func listOrgBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgSecurityRead) {
+			return
+		}
+		tenantIDs, err := orgTenantIDs(c, deps, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "list organization tenants")
+			return
+		}
+		requested, ok := parseListFilterValues(c, "tenant", tenantIDs)
+		if !ok {
+			return
+		}
+		if len(requested) > 0 {
+			tenantIDs = requested
+		}
+		f, ok := parseBlockedFilter(c)
+		if !ok {
+			return
+		}
+		writeBlockedPage(c, deps, tenantIDs, f)
+	}
+}
+
+// orgTenantIDs lists every live tenant id of the organization.
+func orgTenantIDs(c *gin.Context, deps Deps, orgID string) ([]string, error) {
+	if deps.Tenancy == nil {
+		return []string{}, nil
+	}
+	ids := []string{}
+	filter := tenancy.TenantListFilter{Limit: pagination.MaxLimit}
+	for {
+		page, err := deps.Tenancy.ListTenantsForOrg(c.Request.Context(), orgID, filter)
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range page.Records {
+			ids = append(ids, t.ID)
+		}
+		if !page.HasMore {
+			return ids, nil
+		}
+		filter.Cursor = page.NextCursor
+	}
+}
+
+// parseBlockedFilter reads the list filters, writing a 422 for a bad one.
+func parseBlockedFilter(c *gin.Context) (blockindex.Filter, bool) {
+	f := blockindex.Filter{Q: c.Query("q"), Cursor: c.Query("cursor"), Limit: pagination.DefaultLimit}
+	var ok bool
+	if f.Statuses, ok = parseListFilterValues(c, "status", blockedArtifactStatuses); !ok {
+		return f, false
+	}
+	if f.Gates, ok = parseListFilterValues(c, "gate", blockedArtifactGates); !ok {
+		return f, false
+	}
+	if f.Decisions, ok = parseListFilterValues(c, "decision", blockedArtifactDecisions); !ok {
+		return f, false
+	}
+	if f.Ecosystems, ok = parseListFilterValues(c, "ecosystem", nil); !ok {
+		return f, false
+	}
+	if raw := c.Query("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil || limit < 1 {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid limit",
+				FieldError{Field: "limit", Message: "must be a positive integer"})
+			return f, false
+		}
+		f.Limit = min(limit, pagination.MaxLimit)
+	}
+	return f, true
+}
+
+func writeBlockedPage(c *gin.Context, deps Deps, tenantIDs []string, f blockindex.Filter) {
+	var resp blockedArtifactListResponse
+	resp.Data = []blockedArtifactResponse{}
+	resp.Meta.Limit = f.Limit
+	if deps.BlockedArtifacts == nil {
+		c.JSON(http.StatusOK, resp)
+		return
+	}
+	page, err := deps.BlockedArtifacts.ListAcross(c.Request.Context(), tenantIDs, f)
+	if errors.Is(err, pagination.ErrInvalidCursor) {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+		return
+	}
+	if err != nil {
+		WriteInternalError(c, err, "list blocked artifacts")
+		return
+	}
+	for _, e := range page.Entries {
+		resp.Data = append(resp.Data, toBlockedArtifactResponse(e))
+	}
+	resp.Meta.HasMore = page.NextCursor != ""
+	resp.Meta.NextCursor = page.NextCursor
+	c.JSON(http.StatusOK, resp)
 }
 
 // recheckBlockedArtifactHandler re-evaluates one indexed refusal now.

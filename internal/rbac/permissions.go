@@ -71,8 +71,11 @@ const (
 	// PermissionOrgJobsRead/Write gate the background job admin routes:
 	// inspecting queues and jobs, and retrying, cancelling, running or
 	// pausing them.
-	PermissionOrgJobsRead         Permission = "org_jobs:read"
-	PermissionOrgJobsWrite        Permission = "org_jobs:write"
+	PermissionOrgJobsRead  Permission = "org_jobs:read"
+	PermissionOrgJobsWrite Permission = "org_jobs:write"
+	// PermissionOrgSecurityRead gates the organization-wide security views,
+	// such as every tenant's blocked packages.
+	PermissionOrgSecurityRead     Permission = "org_security:read"
 	PermissionOrgMembershipsRead  Permission = "org_memberships:read"
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
 	PermissionSSOConnectionsRead  Permission = "sso_connections:read"
