@@ -32,6 +32,7 @@ export interface Entitlements {
   sbom: boolean;
   custom_roles: boolean;
   typosquat_detection: boolean;
+  minimum_age: boolean;
   advisory_quarantine: boolean;
   osv_proactive_sync: boolean;
   private_registry: boolean;

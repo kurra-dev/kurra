@@ -42,6 +42,11 @@ export function ArtifactFacts({
     <DetailLayoutSidebar aria-label={t.sidebarName}>
       <Section facts title={t.cachedPanel} status={status}>
         <DescriptionList>
+          {a?.released_at ? (
+            <DescriptionListItem term={t.publishedAt}>
+              <Time iso={a.released_at} />
+            </DescriptionListItem>
+          ) : null}
           <DescriptionListItem term={t.cachedAt}>
             <Time iso={a?.cached_at} />
           </DescriptionListItem>

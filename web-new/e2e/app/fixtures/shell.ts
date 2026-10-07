@@ -75,6 +75,7 @@ export const entitlementsAll = {
   sbom: true,
   custom_roles: true,
   typosquat_detection: true,
+  minimum_age: true,
   advisory_quarantine: true,
   osv_proactive_sync: true,
   private_registry: true,

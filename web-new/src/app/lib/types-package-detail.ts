@@ -130,13 +130,39 @@ export interface ReputationEvaluated {
 
 export type ReputationStatus = ReputationNotAvailable | ReputationEvaluated;
 
-// GET .../artifacts/lookup. reputation is absent for a caller without governance:read.
+export type ReleaseAgeState =
+  | "allowed"
+  | "blocked"
+  | "unknown"
+  | "no_policy"
+  | "locked"
+  | "not_applicable"
+  | "error";
+
+export interface ReleaseAge {
+  state: ReleaseAgeState;
+  /** A human sentence from the server. */
+  reason?: string;
+  /** The effective minimum age for this ecosystem. */
+  policy_days?: number;
+  /** When a blocked version clears the policy. */
+  available_at?: string;
+  /** Whether this state stops the download. */
+  blocked: boolean;
+  /** Why a too-new version is allowed anyway. */
+  waived?: string;
+}
+
+// GET .../artifacts/lookup. reputation and release_age are absent for a caller without governance:read.
 export interface ArtifactDetail extends ArtifactSummary {
   checksums: Checksums;
   vulnerabilities: VulnerabilityStatus;
   attestations: AttestationStatus;
   governance: GovernanceStatus;
   reputation?: ReputationStatus;
+  /** When the upstream published this version; present when the ecosystem states it. */
+  released_at?: string;
+  release_age?: ReleaseAge;
 }
 
 export type ArtifactDownload =
@@ -229,6 +255,7 @@ export interface DetailEntitlements {
   artifact_governance: boolean;
   sbom: boolean;
   typosquat_detection: boolean;
+  minimum_age: boolean;
   advisory_quarantine: boolean;
   slsa_provenance: boolean;
 }

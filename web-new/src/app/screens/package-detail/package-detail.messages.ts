@@ -276,6 +276,12 @@ export function usePackageDetailMessages() {
         comment:
           "Heading of the panel with caching facts: when it was cached, last accessed and served.",
       }),
+      publishedAt: t({
+        id: "package-detail.sidebar.published-at",
+        message: "Published",
+        comment:
+          "Label of the time the upstream registry published this version.",
+      }),
       cachedAt: t({
         id: "package-detail.sidebar.cached-at",
         message: "Cached",
@@ -1107,6 +1113,70 @@ export function usePackageDetailMessages() {
             comment:
               "Reason text for a quarantined version with no recorded reason.",
           }),
+      maName: t({
+        id: "package-detail.trust.ma-name",
+        message: "Minimum release age",
+        comment:
+          "Name of the row about the policy that refuses a version until it has been published for a number of days.",
+      }),
+      maAllowed: t({
+        id: "package-detail.trust.ma-allowed",
+        message: "This version is old enough for the policy.",
+        comment:
+          "Shown when a version meets the minimum release age and the server gave no explanation.",
+      }),
+      maWaived: (why: string) =>
+        t({
+          id: "package-detail.trust.ma-waived",
+          message: `Waived: ${{ why }}`,
+          comment:
+            "Shown when a version that is too new is allowed anyway. The placeholder is the reason the server recorded for the waiver.",
+        }),
+      maBlockedFallback: t({
+        id: "package-detail.trust.ma-blocked-fallback",
+        message: "This version is too new for the minimum release age policy.",
+        comment:
+          "Shown when a version is blocked by the minimum release age and the server gave no explanation.",
+      }),
+      maUnknownBlocks: t({
+        id: "package-detail.trust.ma-unknown-blocks",
+        message:
+          "The upstream gave no publish time for this version, and the policy blocks versions of unknown age.",
+        comment:
+          "Shown when the release time is unknown and the policy refuses such versions.",
+      }),
+      maUnknownAllows: t({
+        id: "package-detail.trust.ma-unknown-allows",
+        message:
+          "The upstream gave no publish time for this version. The policy still allows it.",
+        comment:
+          "Shown when the release time is unknown and the policy lets such versions through.",
+      }),
+      maNoPolicy: t({
+        id: "package-detail.trust.ma-no-policy",
+        message: "No minimum release age is configured.",
+        comment:
+          "Shown when the organization has the feature but has set no minimum age.",
+      }),
+      maNotApplicable: t({
+        id: "package-detail.trust.ma-not-applicable",
+        message:
+          "This ecosystem does not publish a trustworthy release time, so the policy cannot apply.",
+        comment:
+          "Shown when the ecosystem has no reliable publish time (for example container images or Debian packages).",
+      }),
+      maBackdatable: t({
+        id: "package-detail.trust.ma-backdatable",
+        message:
+          "The time this registry reports is set by the publisher and can be backdated.",
+        comment:
+          "Extra sentence for Go modules and Composer packages, whose release time is not verified by the registry.",
+      }),
+      maError: t({
+        id: "package-detail.trust.ma-error",
+        message: "The release age is temporarily unavailable.",
+        comment: "Shown when the release age check failed to run.",
+      }),
       repName: t({
         id: "package-detail.trust.rep-name",
         message: "Reputation check",
@@ -1259,6 +1329,12 @@ export function usePackageDetailMessages() {
           "Automatic decisions from advisories require the Enterprise plan.",
         comment:
           "Shown on the advisory check row when the plan doesn't include it. Enterprise is a plan name.",
+      }),
+      lockedMinimumAge: t({
+        id: "package-detail.trust.locked-minimum-age",
+        message: "Minimum release age requires the Enterprise plan.",
+        comment:
+          "Shown on the minimum release age row when the plan doesn't include it. Enterprise is a plan name.",
       }),
       lockedProvenance: t({
         id: "package-detail.trust.locked-provenance",

@@ -17,7 +17,7 @@ import {
   PRICING_HREF,
   usePackageDetailMessages,
 } from "./package-detail.messages";
-import { Section, Time } from "./parts";
+import { DateOnly, Section, Time } from "./parts";
 import type { PackageDetailModel } from "./use-package-detail";
 
 export function DecisionPill({
@@ -153,6 +153,78 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       }
       loading={m.entitlements.isLoading}
     />
+  );
+}
+
+// Registries whose reported release time is set by the publisher.
+const BACKDATABLE = new Set(["go", "composer"]);
+
+function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
+  const t = usePackageDetailMessages();
+  const ra = a.release_age;
+  if (!ra) return null;
+  const blockedPill = (
+    <VerdictPill verdict="blocked" reason={ra.reason ?? t.maBlockedFallback} />
+  );
+  let description: ReactNode;
+  let verdict: ReactNode;
+  switch (ra.state) {
+    case "allowed":
+      description = ra.reason ?? t.maAllowed;
+      verdict = <VerdictPill verdict="allowed" />;
+      break;
+    case "blocked":
+      description = ra.reason ?? t.maBlockedFallback;
+      verdict = blockedPill;
+      break;
+    case "unknown":
+      description = ra.blocked ? t.maUnknownBlocks : t.maUnknownAllows;
+      verdict = ra.blocked ? blockedPill : undefined;
+      break;
+    case "no_policy":
+      description = t.maNoPolicy;
+      break;
+    case "not_applicable":
+      description = t.maNotApplicable;
+      break;
+    case "error":
+      description = t.maError;
+      break;
+    case "locked":
+      description = undefined;
+      break;
+  }
+  const locked =
+    ra.state === "locked" || !m.entitlements.data?.minimum_age
+      ? t.lockedMinimumAge
+      : undefined;
+  return (
+    <LedgerRow
+      id="minimum-age-panel"
+      name={t.maName}
+      kind={t.kindAutomatic}
+      description={description}
+      verdict={verdict}
+      locked={locked}
+      loading={m.entitlements.isLoading}
+    >
+      {ra.state === "allowed" && ra.waived ? (
+        <p className="m-0 text-small text-fg-muted">{t.maWaived(ra.waived)}</p>
+      ) : null}
+      {ra.state === "blocked" && ra.available_at ? (
+        <p className="m-0 text-small text-fg-muted">
+          <Trans
+            id="package-detail.trust.ma-available"
+            comment="Says when a version that is too new clears the minimum release age. The placeholder is a calendar date."
+          >
+            Available from <DateOnly iso={ra.available_at} />.
+          </Trans>
+        </p>
+      ) : null}
+      {ra.state === "not_applicable" && BACKDATABLE.has(a.ecosystem) ? (
+        <p className="m-0 text-small text-fg-muted">{t.maBackdatable}</p>
+      ) : null}
+    </LedgerRow>
   );
 }
 
@@ -320,6 +392,7 @@ export function TrustSection({
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
         <DecisionRow a={a} />
         {a.reputation ? <ReputationRow m={m} a={a} /> : null}
+        {a.release_age ? <MinimumAgeRow m={m} a={a} /> : null}
         {m.isNpm ? <AdvisoryRow m={m} a={a} /> : null}
         {m.isNpmPublished ? <ProvenanceRow m={m} a={a} /> : null}
         {noSignature ? (
