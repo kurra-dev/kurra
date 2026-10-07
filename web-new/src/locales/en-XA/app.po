@@ -16301,7 +16301,7 @@ msgstr ""
 msgid "security-advisories.detail-reasons"
 msgstr ""
 
-#. Refresh list is the name of a button on the same page.
+#. Refresh is the name of a button on the same page.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.detail-reasons-error"

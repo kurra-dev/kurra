@@ -548,8 +548,8 @@ export function useAdvisoriesMessages() {
       detailVerdictError: t({
         id: "security-advisories.detail-reasons-error",
         message:
-          "Couldn't load the reasons for this decision. Select Refresh list to try again.",
-        comment: "Refresh list is the name of a button on the same page.",
+          "Couldn't load the reasons for this decision. Select Refresh to try again.",
+        comment: "Refresh is the name of a button on the same page.",
       }),
       copyCoordinates: t({
         id: "security-advisories.copy-coordinates",
@@ -621,7 +621,7 @@ export function useAdvisoriesMessages() {
       }),
       refreshAction: t({
         id: "security-advisories.refresh-action",
-        message: "Refresh list",
+        message: "Refresh",
         comment: "Button that loads the list again.",
       }),
       singleValueNotice: (filters: string[]) =>

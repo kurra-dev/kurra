@@ -63,7 +63,7 @@ function Row({
       <tr
         data-slot="advisory-row"
         data-open={open ? "true" : undefined}
-        className="min-h-[52px] border-b border-border-default align-top"
+        className="min-h-[52px] border-b border-border-default align-middle"
       >
         <td className="w-10 py-2 pe-1 ps-0">
           <IconButton
