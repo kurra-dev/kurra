@@ -155,6 +155,13 @@ const (
 	ActionOSVSyncDisable = "osv.sync.disable"
 )
 
+// Private-network allowlist entries. Detail names the prefix; Metadata
+// carries entry_id, prefix and description.
+const (
+	ActionNetworkAllowlistCreate = "network_allowlist.create"
+	ActionNetworkAllowlistDelete = "network_allowlist.delete"
+)
+
 // ActorOperatorConfig is the Actor of a change made by applying the
 // deployment's own configuration (environment set by its operator) rather
 // than by any user, token or background job.

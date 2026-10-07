@@ -1795,6 +1795,14 @@ definitions:
       created_at:
         type: string
       created_by:
+        description: |-
+          CreatedBy is the id of the user who added the entry; empty when it
+          was added without an attributed user.
+        type: string
+      created_by_name:
+        description: |-
+          CreatedByName is that user's display name (their email when they
+          have no name); empty without an attributed user.
         type: string
       description:
         type: string
@@ -1804,6 +1812,23 @@ definitions:
         type: string
       prefix:
         type: string
+    type: object
+  NetworkAllowlistList:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/NetworkAllowlistEntry'
+        type: array
+      meta:
+        $ref: '#/definitions/NetworkAllowlistListMeta'
+    type: object
+  NetworkAllowlistListMeta:
+    properties:
+      limit:
+        description: Limit is the most entries one organization may hold.
+        type: integer
+      total:
+        type: integer
     type: object
   NpmAdminRequest:
     properties:
@@ -4865,8 +4890,11 @@ paths:
       - memberships
   /api/v1/organizations/{org_id}/network-allowlist:
     get:
-      description: Requires the `network_allowlist:read` permission on `org_id`, held
-        by the owner and auditor organization roles.
+      description: |-
+        Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.
+        Entries are oldest first (ties by id). An organization holds at most `meta.limit` entries, so the list is
+        returned whole: `meta.total` is the number of entries. Readable whether or not the plan is licensed, so
+        entries added earlier stay visible; they are only enforced while licensed.
       parameters:
       - description: Organization ID
         in: path
@@ -4879,12 +4907,7 @@ paths:
         "200":
           description: OK
           schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/NetworkAllowlistEntry'
-                type: array
-            type: object
+            $ref: '#/definitions/NetworkAllowlistList'
         "403":
           description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
@@ -4901,11 +4924,13 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.
-        prefix is a CIDR (e.g. "10.20.0.0/16") or a
-        hostname pattern (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR
-        must be entirely within a private/loopback/link-local range and can never include
-        the cloud-metadata address.
+        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the
+        organization to be licensed for the private network allowlist (403 otherwise).
+        `prefix` is a CIDR (e.g. "10.20.0.0/16", a bare IP becoming /32 or /128) or a hostname pattern
+        (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR must be entirely within a
+        private, loopback or link-local range (so "0.0.0.0/0" is refused) and can never include a
+        cloud-metadata address. The stored prefix is the canonical form. `description` is at most 200 characters.
+        An organization holds at most 100 entries (403 `quota_exceeded`).
       parameters:
       - description: Organization ID
         in: path
@@ -4930,16 +4955,18 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, or insufficient permission'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed; quota_exceeded: the organization is at its entry limit'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: prefix already allowlisted for this organization'
+          description: 'conflict: prefix already allowlisted for this organization
+            (details name `prefix`)'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: invalid, too broad, or metadata-overlapping
-            prefix'
+            prefix, or an over-long description (details name the field)'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4954,8 +4981,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/network-allowlist/{entry_id}:
     delete:
-      description: Requires the `network_allowlist:write` permission on `org_id`,
-        held by the owner organization role.
+      description: |-
+        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the
+        organization to be licensed for the private network allowlist (403 otherwise).
       parameters:
       - description: Organization ID
         in: path
@@ -4973,7 +5001,8 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch, or insufficient permission'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
