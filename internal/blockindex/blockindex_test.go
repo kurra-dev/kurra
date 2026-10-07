@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -23,6 +24,7 @@ type fakeStore struct {
 	statuss      map[string]string
 	pruned       time.Time
 	agedResolved bool
+	touched      []string
 }
 
 func (f *fakeStore) ListOpen(_ context.Context, _ []string, afterID string, limit int) ([]Entry, error) {
@@ -47,6 +49,11 @@ func (f *fakeStore) ListAcross(context.Context, []string, Filter) (Page, error) 
 
 func (f *fakeStore) ActiveVersions(context.Context, string, string, string) ([]RefusedFile, error) {
 	return nil, nil
+}
+
+func (f *fakeStore) TouchListed(_ context.Context, _, _, name string, count int64, _ time.Time) error {
+	f.touched = append(f.touched, fmt.Sprintf("%s:%d", name, count))
+	return nil
 }
 
 func (f *fakeStore) ResolveAged(context.Context, time.Time) (int64, error) {
@@ -182,6 +189,25 @@ func TestPruneWorker_UsesRetention(t *testing.T) {
 	}
 	if age := time.Since(store.pruned); age < ResolvedRetention || age > ResolvedRetention+time.Minute {
 		t.Fatalf("cutoff %v ago, want %v", age, ResolvedRetention)
+	}
+}
+
+// Listings that hide refused versions count against them, coalesced per
+// package like refusals.
+func TestRecorder_RecordListing(t *testing.T) {
+	store := &fakeStore{}
+	r := NewRecorder(store, nil)
+	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	r.RecordListing(ctx, "t1", "npm", "multer")
+	r.RecordListing(ctx, "t1", "npm", "multer")
+	now = now.Add(recordInterval)
+	r.RecordListing(ctx, "t1", "npm", "multer")
+	r.RecordListing(ctx, "", "npm", "multer")
+	if want := []string{"multer:1", "multer:2"}; !slices.Equal(store.touched, want) {
+		t.Fatalf("touched = %v, want %v", store.touched, want)
 	}
 }
 

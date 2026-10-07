@@ -110,6 +110,9 @@ type Store interface {
 	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]RefusedFile, error)
 	// ResolveAged resolves every active entry whose AvailableAt has passed.
 	ResolveAged(ctx context.Context, now time.Time) (int64, error)
+	// TouchListed counts count more refused requests at at against the
+	// package's active entries that listings hide (ListedGates).
+	TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error
 }
 
 // Recheckers dispatches each entry to the first Rechecker evaluating its gate.
@@ -218,6 +221,43 @@ func (r *Recorder) Record(ctx context.Context, e Event) {
 	if err := r.Store.Upsert(context.WithoutCancel(ctx), e, count, now); err != nil && r.Logger != nil {
 		r.Logger.WarnContext(ctx, "blockindex: record refusal", "tenant_id", e.TenantID, "ecosystem", e.Ecosystem,
 			"name", e.Name, "gate", e.Gate, "err", err)
+	}
+}
+
+// listingGate keys a package's listing requests apart from its per-file
+// refusals in the Recorder's coalescing map.
+const listingGate = "listing"
+
+// RecordListing counts a package listing served with refused versions
+// hidden as a refused request against those versions: a resolver that skips
+// them never downloads, so the refusal would otherwise go uncounted. Writes
+// are coalesced like Record's.
+func (r *Recorder) RecordListing(ctx context.Context, tenantID, ecosystem, name string) {
+	if tenantID == "" {
+		return
+	}
+	k := key{tenantID, ecosystem, name, "", "", listingGate}
+	now := r.now()
+
+	r.mu.Lock()
+	p, ok := r.pending[k]
+	if !ok {
+		p = &pendingEntry{}
+		r.pending[k] = p
+	}
+	p.count++
+	if ok && now.Sub(p.lastWrite) < recordInterval {
+		r.mu.Unlock()
+		return
+	}
+	count := p.count
+	p.count = 0
+	p.lastWrite = now
+	r.evictLocked(now)
+	r.mu.Unlock()
+
+	if err := r.Store.TouchListed(context.WithoutCancel(ctx), tenantID, ecosystem, name, count, now); err != nil && r.Logger != nil {
+		r.Logger.WarnContext(ctx, "blockindex: record listing", "tenant_id", tenantID, "ecosystem", ecosystem, "name", name, "err", err)
 	}
 }
 
