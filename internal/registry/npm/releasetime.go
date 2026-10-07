@@ -16,11 +16,18 @@ import (
 // tarball file name in a.Path (<unscoped-name>-<version>.tgz) with the name
 // prefix and extension stripped, so prereleases and build metadata survive.
 func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {
-	file := path.Base(art.Path)
+	return TarballVersion(art.Name, art.Path)
+}
+
+// TarballVersion recovers the version from an npm tarball path
+// (<unscoped-name>-<version>.tgz; a scoped name drops its "@scope/"). ok is
+// false for anything else, such as a metadata request's empty path.
+func TarballVersion(name, tarballPath string) (string, bool) {
+	file := path.Base(tarballPath)
 	if !strings.HasSuffix(file, ".tgz") {
 		return "", false
 	}
-	unscoped := art.Name
+	unscoped := name
 	if i := strings.LastIndex(unscoped, "/"); i >= 0 {
 		unscoped = unscoped[i+1:]
 	}

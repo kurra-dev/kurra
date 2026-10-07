@@ -223,7 +223,8 @@ type Reader interface {
 	// package/version examined once, not once per tenant that happened to
 	// cache it. Unlike ListVersions, there's no (tenant, name) to scope
 	// to — the result can span the whole ecosystem — hence the same
-	// keyset-paginated shape.
+	// keyset-paginated shape. Rows with no version (ecosystems such as PyPI
+	// and docker that record none) are skipped: there is no version to check.
 	ListDistinctVersions(ctx context.Context, ecosystem string, filter DistinctVersionFilter) (DistinctVersionPage, error)
 	// ListTenantsForVersion keyset-paginates the distinct tenant IDs that
 	// currently have exactly (ecosystem, name, version) cached. It exists

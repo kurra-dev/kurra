@@ -144,18 +144,13 @@ func (s *Store) tenantQuery(tenantID string, filter advisory.TenantAdvisoryFilte
 	q := s.db.NewSelect().
 		Model((*dbAdvisoryCache)(nil)).
 		Where("jsonb_array_length(a.advisories) > 0").
-		// c.version = a.version alone would never match an npm row: npm
-		// never sets registry.Artifact.Version on the wire, so
-		// cached_artifacts.version is "" for every npm tarball (confirmed
-		// against a real cached row) — the real version only lives in
-		// c.path's filename (see advisory.VersionFromNPMTarballPath's
-		// doc). c.path LIKE '%-<version>.tgz' is that same check's SQL
-		// equivalent — safe combined with the exact name match just
-		// above (a same-named package's *other* version can share a
-		// version-string suffix, e.g. "1.0" inside "21.0", but not the
-		// "-1.0.tgz" tail with the hyphen included). Kept alongside the
-		// exact match (not instead of it) so a future ecosystem that
-		// does set a real version column still matches directly.
+		// c.version = a.version matches npm rows the catalog recorded with
+		// their version filled in from the tarball path. c.path LIKE
+		// '%-<version>.tgz' still matches a row recorded without one (see
+		// advisory.VersionFromNPMTarballPath's doc) — safe combined with
+		// the exact name match just above (a same-named package's *other*
+		// version can share a version-string suffix, e.g. "1.0" inside
+		// "21.0", but not the "-1.0.tgz" tail with the hyphen included).
 		Where(`EXISTS (
 			SELECT 1 FROM cached_artifacts c
 			WHERE c.tenant_id = ? AND c.ecosystem = a.ecosystem AND c.name = a.package_name

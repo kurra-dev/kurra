@@ -53,12 +53,9 @@ func listForTenantFixture(t *testing.T) (store *advisorypg.Store, tenantID strin
 	}
 
 	catalog := catalogpg.New(database)
-	// Version is deliberately left empty here, matching real npm traffic
-	// exactly (confirmed against a live cached row): npm never sets
-	// registry.Artifact.Version on the wire, so cached_artifacts.version
-	// is "" for every npm tarball — only Path carries the real version.
-	// ListForTenant's join has to match on that Path suffix, not
-	// cached_artifacts.version — see Store.ListForTenant's doc.
+	// Version is deliberately left empty here, like an npm row recorded
+	// before the catalog filled versions in from the tarball path:
+	// ListForTenant's join must still match it on the path suffix.
 	seedCached = func(ctx context.Context, ecosystem, name, version string) {
 		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Path: name + "-" + version + ".tgz"}
 		storageKey := tenant.ID + "/" + ecosystem + "/" + name + "/" + version
