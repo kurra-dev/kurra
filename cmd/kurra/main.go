@@ -179,6 +179,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	helmhostedpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/jobadmin"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
@@ -672,20 +673,12 @@ func main() {
 	// same advisoryResolver instance (never a second Resolver) and
 	// catalogStore built above.
 	//
-	// Must run AFTER advisoryResolver.OnChange is wired above (see the
-	// comment there) — this is what actually starts the worker goroutines
-	// that can race a later OnChange assignment.
-	stopAdvisorySweep, err := newAdvisorySweepExtension(ctx, jobqueuePool, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval, providers.TracerProvider, logger)
-	if err != nil {
-		log.Fatalf("wire advisory sweep: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopAdvisorySweep(stopCtx); err != nil {
-			slog.Error("advisory sweep job queue client stop timed out", "err", err)
-		}
-	}()
+	// Every job extension registers on jobRegistry; one shared client is
+	// built and started after the last of them. The worker goroutines
+	// that can race an OnChange assignment only start then, which is
+	// after advisoryResolver.OnChange is wired above.
+	jobRegistry := jobqueue.NewRegistry()
+	newAdvisorySweepExtension(jobRegistry, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval)
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
@@ -715,75 +708,25 @@ func main() {
 		apkpackage.NewPurgeHook(apkPackages),
 		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
 	}
-	stopRegistryRetention, err := newRegistryRetentionExtension(ctx, jobqueuePool, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire registry retention: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopRegistryRetention(stopCtx); err != nil {
-			slog.Error("registry retention job queue client stop timed out", "err", err)
-		}
-	}()
+	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)
 
 	// Evicts cached files of mirror registries nobody has fetched for a
 	// while, so a mirror's cache does not grow without bound. A mirror
 	// fetches an evicted file again, so there is no entitlement check.
-	stopMirrorCachePrune, err := newMirrorCachePruneExtension(ctx, jobqueuePool, catalogStore, gateway.TenantStorage,
-		append(aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), apkCachePruneRules(cfg.ApkIndexCacheIdle, cfg.ApkPackageCacheIdle)...), cfg.MirrorCachePruneInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire mirror cache prune: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopMirrorCachePrune(stopCtx); err != nil {
-			slog.Error("mirror cache prune job queue client stop timed out", "err", err)
-		}
-	}()
+	newMirrorCachePruneExtension(jobRegistry, catalogStore, gateway.TenantStorage,
+		append(aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), apkCachePruneRules(cfg.ApkIndexCacheIdle, cfg.ApkPackageCacheIdle)...), cfg.MirrorCachePruneInterval, providers.MeterProvider)
 
 	// Removes pending hosted-npm versions that crashed publishes left
 	// behind. No entitlement check.
-	stopNpmReaper, err := newNpmReaperExtension(ctx, jobqueuePool, npmPackages, gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire npm pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopNpmReaper(stopCtx); err != nil {
-			slog.Error("npm pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newNpmReaperExtension(jobRegistry, npmPackages, gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.MeterProvider)
 
 	// Removes pending hosted-PyPI file rows that crashed uploads left
 	// behind. No entitlement check.
-	stopPyPIReaper, err := newPyPIReaperExtension(ctx, jobqueuePool, pypiPackages, gateway.TenantStorage, auditLogger, cfg.PyPIPendingGrace, cfg.PyPIReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire pypi pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopPyPIReaper(stopCtx); err != nil {
-			slog.Error("pypi pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newPyPIReaperExtension(jobRegistry, pypiPackages, gateway.TenantStorage, auditLogger, cfg.PyPIPendingGrace, cfg.PyPIReaperInterval, providers.MeterProvider)
 
 	// Removes pending hosted-Cargo version rows that crashed publishes left
 	// behind. No entitlement check.
-	stopCargoReaper, err := newCargoReaperExtension(ctx, jobqueuePool, cargoPackages, gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire cargo pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopCargoReaper(stopCtx); err != nil {
-			slog.Error("cargo pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newCargoReaperExtension(jobRegistry, cargoPackages, gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.MeterProvider)
 
 	// The proactive twin of advisoryQuarantineChecker's own compute-on-
 	// miss path: a periodic sweep that re-evaluates every cached
@@ -795,17 +738,7 @@ func main() {
 	// advisoryResolver.OnChange above (unlike newAdvisorySweepExtension):
 	// this sweep evaluates directly against osvStore, with no OnChange
 	// signal of its own to race.
-	stopOSVQuarantineSweep, err := newOSVQuarantineSweepExtension(ctx, jobqueuePool, database, catalogStore, tenancyStore, orgStore, osvStore, entitlementChecker, auditLogger, cfg.OSVQuarantineSweepInterval, providers.TracerProvider, logger)
-	if err != nil {
-		log.Fatalf("wire osv quarantine sweep: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopOSVQuarantineSweep(stopCtx); err != nil {
-			slog.Error("osv quarantine sweep job queue client stop timed out", "err", err)
-		}
-	}()
+	newOSVQuarantineSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, entitlementChecker, auditLogger, cfg.OSVQuarantineSweepInterval, logger)
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
@@ -907,34 +840,14 @@ func main() {
 
 	// Removes pending hosted-Maven file claims that crashed deploys left
 	// behind. No entitlement check.
-	stopMavenReaper, err := newMavenReaperExtension(ctx, jobqueuePool, mavenPackages, gateway.TenantStorage, auditLogger, cfg.MavenPendingGrace, cfg.MavenReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire maven pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopMavenReaper(stopCtx); err != nil {
-			slog.Error("maven pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newMavenReaperExtension(jobRegistry, mavenPackages, gateway.TenantStorage, auditLogger, cfg.MavenPendingGrace, cfg.MavenReaperInterval, providers.MeterProvider)
 	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		mavenHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Removes pending hosted-RubyGems version rows that crashed pushes left
 	// behind. No entitlement check.
-	stopRubyGemsReaper, err := newRubyGemsReaperExtension(ctx, jobqueuePool, rubygemsPackages, gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire rubygems pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopRubyGemsReaper(stopCtx); err != nil {
-			slog.Error("rubygems pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newRubyGemsReaperExtension(jobRegistry, rubygemsPackages, gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.MeterProvider)
 
 	// A tenant's own pushed NuGet packages. Pushes check the
 	// hosted-registry entitlement per request; NuGet's wire protocol unlists
@@ -956,17 +869,7 @@ func main() {
 
 	// Removes pending hosted-NuGet version rows that crashed pushes left
 	// behind. No entitlement check.
-	stopNuGetReaper, err := newNuGetReaperExtension(ctx, jobqueuePool, nugetPackages, gateway.TenantStorage, auditLogger, cfg.NuGetPendingGrace, cfg.NuGetReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire nuget pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopNuGetReaper(stopCtx); err != nil {
-			slog.Error("nuget pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newNuGetReaperExtension(jobRegistry, nugetPackages, gateway.TenantStorage, auditLogger, cfg.NuGetPendingGrace, cfg.NuGetReaperInterval, providers.MeterProvider)
 	extendNuGetRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		nugetHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1037,17 +940,7 @@ func main() {
 
 	// Removes pending hosted-Go version rows that crashed uploads left behind.
 	// No entitlement check.
-	stopGoReaper, err := newGoReaperExtension(ctx, jobqueuePool, gomodPackages, gateway.TenantStorage, auditLogger, cfg.GoPendingGrace, cfg.GoReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire go pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopGoReaper(stopCtx); err != nil {
-			slog.Error("go pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newGoReaperExtension(jobRegistry, gomodPackages, gateway.TenantStorage, auditLogger, cfg.GoPendingGrace, cfg.GoReaperInterval, providers.MeterProvider)
 
 	// The modules and providers of hosted Terraform registries. Uploads check
 	// the hosted-registry entitlement per request. The registry protocols have
@@ -1108,37 +1001,17 @@ func main() {
 
 	// Housekeeping of hosted Docker registries: upload sessions, retention
 	// purges, untagged cleanup and blob collection. No entitlement check.
-	stopOCIGC, err := newOCIGarbageCollectionExtension(ctx, jobqueuePool, ociMeta, ociMeta, gateway.TenantStorage, auditLogger, helmHosted.Purged,
-		cfg.OCIGCInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire oci garbage collection: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopOCIGC(stopCtx); err != nil {
-			slog.Error("oci garbage collection job queue client stop timed out", "err", err)
-		}
-	}()
+	newOCIGarbageCollectionExtension(jobRegistry, ociMeta, ociMeta, gateway.TenantStorage, auditLogger, helmHosted.Purged,
+		cfg.OCIGCInterval, providers.MeterProvider)
 	extendOCIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		ociHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Removes pending hosted-Terraform version rows that crashed uploads left
 	// behind. No entitlement check.
-	stopTerraformReaper, err := newTerraformReaperExtension(ctx, jobqueuePool,
+	newTerraformReaperExtension(jobRegistry,
 		[]terraformreaper.Source{{Kind: "module", Store: terraformModules}, {Kind: "provider", Store: terraformProviders}},
-		gateway.TenantStorage, auditLogger, cfg.TerraformPendingGrace, cfg.TerraformReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire terraform pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopTerraformReaper(stopCtx); err != nil {
-			slog.Error("terraform pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+		gateway.TenantStorage, auditLogger, cfg.TerraformPendingGrace, cfg.TerraformReaperInterval, providers.MeterProvider)
 	extendTerraformRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		terraformHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1166,17 +1039,7 @@ func main() {
 
 	// Removes pending hosted-Composer version rows that crashed uploads left
 	// behind. No entitlement check.
-	stopComposerReaper, err := newComposerReaperExtension(ctx, jobqueuePool, composerPackages, gateway.TenantStorage, auditLogger, cfg.ComposerPendingGrace, cfg.ComposerReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire composer pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopComposerReaper(stopCtx); err != nil {
-			slog.Error("composer pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newComposerReaperExtension(jobRegistry, composerPackages, gateway.TenantStorage, auditLogger, cfg.ComposerPendingGrace, cfg.ComposerReaperInterval, providers.MeterProvider)
 
 	// A tenant's own hosted RPM registries. Uploads and signature
 	// activation check the hosted-registry entitlement per request; reads
@@ -1199,17 +1062,7 @@ func main() {
 
 	// Removes pending hosted-RPM package rows that crashed uploads left
 	// behind. No entitlement check.
-	stopRPMReaper, err := newRPMReaperExtension(ctx, jobqueuePool, rpmPackages, gateway.TenantStorage, auditLogger, cfg.RPMPendingGrace, cfg.RPMReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire rpm pending reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopRPMReaper(stopCtx); err != nil {
-			slog.Error("rpm pending reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newRPMReaperExtension(jobRegistry, rpmPackages, gateway.TenantStorage, auditLogger, cfg.RPMPendingGrace, cfg.RPMReaperInterval, providers.MeterProvider)
 	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		rpmHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1234,17 +1087,7 @@ func main() {
 
 	// Deletes the .deb files of hosted apt registries that no package
 	// references. No entitlement check.
-	stopAptReaper, err := newAptReaperExtension(ctx, jobqueuePool, aptPackages, gateway.TenantStorage, auditLogger, cfg.AptPoolGrace, cfg.AptReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire apt pool reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopAptReaper(stopCtx); err != nil {
-			slog.Error("apt pool reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newAptReaperExtension(jobRegistry, aptPackages, gateway.TenantStorage, auditLogger, cfg.AptPoolGrace, cfg.AptReaperInterval, providers.MeterProvider)
 	extendAptRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		aptHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1269,17 +1112,7 @@ func main() {
 
 	// Deletes the .apk files of hosted apk registries that no package
 	// references. No entitlement check.
-	stopApkReaper, err := newApkReaperExtension(ctx, jobqueuePool, apkPackages, gateway.TenantStorage, auditLogger, cfg.ApkPoolGrace, cfg.ApkReaperInterval, providers.TracerProvider, providers.MeterProvider, logger)
-	if err != nil {
-		log.Fatalf("wire apk pool reaper: %v", err)
-	}
-	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-		defer cancel()
-		if err := stopApkReaper(stopCtx); err != nil {
-			slog.Error("apk pool reaper job queue client stop timed out", "err", err)
-		}
-	}()
+	newApkReaperExtension(jobRegistry, apkPackages, gateway.TenantStorage, auditLogger, cfg.ApkPoolGrace, cfg.ApkReaperInterval, providers.MeterProvider)
 	extendApkRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		apkHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1450,38 +1283,31 @@ func main() {
 	// newSBOMExtension's _oss.go/_enterprise.go twins and
 	// the SBOM design. Needs gateway.Settings (just above) already
 	// set, and must run before deps.ExtendRoutes is composed below.
-	sbomTrigger, stopSBOM, extendSBOMRoutes, err := newSBOMExtension(ctx, database, jobqueuePool, gateway, ociImageStore, registryStore, entitlementChecker, providers.TracerProvider, logger)
-	if err != nil {
-		log.Fatalf("wire sbom generation: %v", err)
-	}
+	sbomTrigger, extendSBOMRoutes := newSBOMExtension(jobRegistry, database, gateway, ociImageStore, registryStore, entitlementChecker, providers.TracerProvider)
 	gateway.Jobs = sbomTrigger
-	if stopSBOM != nil {
-		defer func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-			defer cancel()
-			if err := stopSBOM(stopCtx); err != nil {
-				slog.Error("sbom job queue client stop timed out", "err", err)
-			}
-		}()
-	}
 
 	// The proactive OSV background sync engine is an enterprise-only
 	// capability, configured by the operator (KURRA_OSV_PROACTIVE_ECOSYSTEMS)
-	// and reconciled here at startup — nil stop in the OSS build. See
-	// newOSVIngestExtension's _oss.go/_enterprise.go twins.
-	stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, auditLogger, cfg.OSVProactiveEcosystems, providers.TracerProvider, logger)
+	// and reconciled when the shared job client is built. No-op in the OSS
+	// build. See newOSVIngestExtension's _oss.go/_enterprise.go twins.
+	newOSVIngestExtension(jobRegistry, osvStore, entitlementChecker, auditLogger, cfg.OSVProactiveEcosystems, logger)
+
+	// Last job extension: build the one shared client every extension above
+	// registered on, run the BeforeStart hooks, and start it.
+	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{CompletedJobRetention: cfg.JobsCompletedRetention})
 	if err != nil {
-		log.Fatalf("wire osv ingest: %v", err)
+		log.Fatalf("build job queue client: %v", err)
 	}
-	if stopOSVIngest != nil {
-		defer func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-			defer cancel()
-			if err := stopOSVIngest(stopCtx); err != nil {
-				slog.Error("osv ingest job queue client stop timed out", "err", err)
-			}
-		}()
+	if err := jobClient.Start(ctx); err != nil {
+		log.Fatalf("start job queue client: %v", err)
 	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancel()
+		if err := jobClient.Stop(stopCtx); err != nil {
+			slog.Error("job queue client stop timed out", "err", err)
+		}
+	}()
 
 	// rateLimitRejections backs internal/api's checkTenantRateLimit — see
 	// its doc. Instrument construction only errors on a malformed name/
@@ -1636,6 +1462,7 @@ func main() {
 
 		Entitlement:    entitlementChecker,
 		Edition:        buildEdition,
+		Jobs:           jobadmin.New(jobClient, jobRegistry, jobqueuePool, buildEdition == api.EditionSaaS),
 		OrgMemberships: orgMembershipStore,
 		UpstreamAccess: upstreamAccessChecker,
 

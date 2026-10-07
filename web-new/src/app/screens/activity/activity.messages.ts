@@ -566,6 +566,36 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Workload identity exchange failed",
     comment: "Name of an event in the activity feed.",
   }),
+  "job.retry": msg({
+    id: "activity.action.job-retry",
+    message: "Retried background job",
+    comment:
+      "Name of an event in the activity feed: a background job was queued to run again.",
+  }),
+  "job.cancel": msg({
+    id: "activity.action.job-cancel",
+    message: "Cancelled background job",
+    comment:
+      "Name of an event in the activity feed: a background job was cancelled.",
+  }),
+  "job_queue.pause": msg({
+    id: "activity.action.job-queue-pause",
+    message: "Paused job queue",
+    comment:
+      "Name of an event in the activity feed: workers stopped taking jobs from a background job queue.",
+  }),
+  "job_queue.resume": msg({
+    id: "activity.action.job-queue-resume",
+    message: "Resumed job queue",
+    comment:
+      "Name of an event in the activity feed: workers started taking jobs from a paused queue again.",
+  }),
+  "periodic_job.run": msg({
+    id: "activity.action.periodic-job-run",
+    message: "Ran periodic job",
+    comment:
+      "Name of an event in the activity feed: a scheduled background job was started by hand.",
+  }),
   "saas.billing.checkout.created": msg({
     id: "activity.action.saas-billing-checkout-created",
     message: "Billing checkout started",

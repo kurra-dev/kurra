@@ -171,6 +171,10 @@ type Config struct {
 	// pairs cost nothing beyond a cache read on most ticks.
 	AdvisorySweepInterval time.Duration
 
+	// JobsCompletedRetention is how long completed background jobs stay
+	// listed before the queue prunes them.
+	JobsCompletedRetention time.Duration
+
 	// RegistryRetentionInterval is how often the job that purges removed
 	// registries past their retention period runs
 	// (internal/registries/retention).
@@ -647,6 +651,7 @@ func Load() Config {
 
 		AdvisoryCacheTTL:           getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
 		AdvisorySweepInterval:      getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
+		JobsCompletedRetention:     getEnvDuration("KURRA_JOBS_COMPLETED_RETENTION", 7*24*time.Hour),
 		RegistryRetentionInterval:  getEnvDuration("KURRA_REGISTRY_RETENTION_INTERVAL", time.Hour),
 		MirrorCachePruneInterval:   getEnvDuration("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", 6*time.Hour),
 		AptCacheIdle:               getEnvDuration("KURRA_APT_CACHE_IDLE", 30*24*time.Hour),

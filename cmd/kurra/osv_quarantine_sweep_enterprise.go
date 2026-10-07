@@ -3,16 +3,11 @@
 package main
 
 import (
-	"context"
-	"fmt"
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/uptrace/bun"
-
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/enterprise/advisoryquarantine"
 	advisoryquarantinepg "github.com/kurra-dev/kurra/enterprise/advisoryquarantine/postgres"
@@ -43,18 +38,8 @@ import (
 // harmless (Evaluator carries no state beyond the fields both instances
 // build identically from the same database/tenancyStore/orgStore/
 // entitlementChecker/auditLogger).
-//
-// Builds its own dedicated River client (jobqueue.New) over the same
-// jobqueuePool main.go already opened, rather than sharing the riverui-
-// only client built later in main.go — same reasoning as
-// newAdvisorySweepExtension's/newOSVIngestExtension's doc comments.
-//
-// stop must be called during shutdown to let an in-flight sweep batch
-// finish before the process exits — same shape and caller contract as
-// newAdvisorySweepExtension's own stop return.
 func newOSVQuarantineSweepExtension(
-	ctx context.Context,
-	jobqueuePool *pgxpool.Pool,
+	reg *jobqueue.Registry,
 	database *bun.DB,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
@@ -63,38 +48,18 @@ func newOSVQuarantineSweepExtension(
 	entitlementChecker entitlement.Checker,
 	auditLogger *audit.Logger,
 	interval time.Duration,
-	tp trace.TracerProvider,
 	logger *slog.Logger,
-) (stop func(context.Context) error, err error) {
+) {
 	store := advisoryquarantinepg.New(database)
 	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger}
 
-	workers := river.NewWorkers()
-	river.AddWorker(workers, &advisoryquarantine.SweepWorker{
+	jobqueue.Register(reg, &advisoryquarantine.SweepWorker{
 		Reader:    catalogReader,
 		Tenants:   tenancyStore,
 		OSVStore:  osvStore,
 		Evaluator: evaluator,
 		Logger:    logger,
 	})
-
-	client, err := jobqueue.New(jobqueuePool, workers, nil, tp, logger, nil)
-	if err != nil {
-		return nil, fmt.Errorf("build osv quarantine sweep job queue client: %w", err)
-	}
-
-	client.PeriodicJobs().Add(river.NewPeriodicJob(
-		river.PeriodicInterval(interval),
-		func() (river.JobArgs, *river.InsertOpts) {
-			return advisoryquarantine.SweepArgs{}, nil
-		},
-		nil,
-	))
-
-	if err := client.Start(ctx); err != nil {
-		return nil, fmt.Errorf("start osv quarantine sweep job queue client: %w", err)
-	}
-
-	return client.Stop, nil
+	reg.AddPeriodic(interval, func() river.JobArgs { return advisoryquarantine.SweepArgs{} })
 }

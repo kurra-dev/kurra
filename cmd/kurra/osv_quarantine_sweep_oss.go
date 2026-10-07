@@ -3,18 +3,15 @@
 package main
 
 import (
-	"context"
 	"log/slog"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/uptrace/bun"
-
-	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -27,8 +24,7 @@ import (
 // tagged twin of this file. Every parameter is accepted (matching that
 // twin's signature) and ignored.
 func newOSVQuarantineSweepExtension(
-	ctx context.Context,
-	jobqueuePool *pgxpool.Pool,
+	reg *jobqueue.Registry,
 	database *bun.DB,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
@@ -37,8 +33,6 @@ func newOSVQuarantineSweepExtension(
 	entitlementChecker entitlement.Checker,
 	auditLogger *audit.Logger,
 	interval time.Duration,
-	tp trace.TracerProvider,
 	logger *slog.Logger,
-) (stop func(context.Context) error, err error) {
-	return nil, nil
+) {
 }

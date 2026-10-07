@@ -381,6 +381,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
+    id: "organization.jobs",
+    section: "organization",
+    label: msg({
+      id: "navigation.item-jobs",
+      message: "Background jobs",
+      comment:
+        "Menu link to the page that shows the work kurra does in the background, such as syncing advisories.",
+    }),
+    path: "/organization/jobs",
+    implemented: true,
+    permission: "org_jobs:read",
+    keywords: msg({
+      id: "navigation.keywords-jobs",
+      message: "queue, worker, scheduled, periodic, sync, retry",
+      comment:
+        "Words people may type in the command palette to find the Background jobs page. Comma separated. Not shown.",
+    }),
+  },
+  {
     id: "organization.usage",
     section: "organization",
     label: msg({

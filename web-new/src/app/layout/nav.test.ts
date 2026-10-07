@@ -38,9 +38,11 @@ const AUDITOR_KEYS = [
   "network_allowlist:read",
   "workload_identity:read",
   "org_audit:read",
+  "org_jobs:read",
 ];
 const OWNER_KEYS = [
   ...AUDITOR_KEYS,
+  "org_jobs:write",
   "organizations:write",
   "org_tenants:write",
   "org_settings:write",
@@ -104,6 +106,7 @@ describe("nav table", () => {
           "Organization members",
           "Tenants",
           "Activity",
+          "Background jobs",
           "Usage and plan",
         ],
       ],
@@ -156,6 +159,7 @@ describe("nav table", () => {
       "organization.members",
       "organization.tenants",
       "organization.activity",
+      "organization.jobs",
     ]);
     expect(linkForId("organization.settings")).toBe(
       "/dashboard/organization/settings",
@@ -229,6 +233,7 @@ describe("permission gating (SHL-08)", () => {
       "Organization members",
       "Tenants",
       "Activity",
+      "Background jobs",
       "Usage and plan",
     ]);
     expect(orgItems(OWNER_KEYS)).toEqual([
@@ -236,6 +241,7 @@ describe("permission gating (SHL-08)", () => {
       "Organization members",
       "Tenants",
       "Activity",
+      "Background jobs",
       "Usage and plan",
     ]);
   });

@@ -94,6 +94,8 @@ var catalog = []CatalogEntry{
 	{PermissionProvenanceWrite, ClassWrite, ScopeTenant},
 	{PermissionAuditRead, ClassRead, ScopeTenant},
 	{PermissionOrgAuditRead, ClassRead, ScopeOrg},
+	{PermissionOrgJobsRead, ClassRead, ScopeOrg},
+	{PermissionOrgJobsWrite, ClassWrite, ScopeOrg},
 	{PermissionOrgMembershipsRead, ClassRead, ScopeOrg},
 	{PermissionOrgMembershipsWrite, ClassWrite, ScopeOrg},
 	{PermissionSSOConnectionsRead, ClassRead, ScopeOrg},

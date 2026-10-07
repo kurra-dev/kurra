@@ -67,7 +67,12 @@ const (
 	PermissionAuditRead Permission = "audit:read"
 	// PermissionOrgAuditRead gates the organization's audit trail and
 	// activity feed, and their exports; audit:read covers one tenant's.
-	PermissionOrgAuditRead        Permission = "org_audit:read"
+	PermissionOrgAuditRead Permission = "org_audit:read"
+	// PermissionOrgJobsRead/Write gate the background job admin routes:
+	// inspecting queues and jobs, and retrying, cancelling, running or
+	// pausing them.
+	PermissionOrgJobsRead         Permission = "org_jobs:read"
+	PermissionOrgJobsWrite        Permission = "org_jobs:write"
 	PermissionOrgMembershipsRead  Permission = "org_memberships:read"
 	PermissionOrgMembershipsWrite Permission = "org_memberships:write"
 	PermissionSSOConnectionsRead  Permission = "sso_connections:read"
