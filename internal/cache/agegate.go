@@ -68,6 +68,136 @@ type AgeRuler interface {
 	AgeRule(ctx context.Context, principal auth.Principal, art registry.Artifact, times ReleaseTimer) (AgeRule, error)
 }
 
+// AgeState names how the minimum release age policy treats one artifact, for
+// display.
+type AgeState string
+
+const (
+	// AgeAllowed: within policy (old enough, or waived).
+	AgeAllowed AgeState = "allowed"
+	// AgeBlocked: too new; the download is refused until AvailableAt.
+	AgeBlocked AgeState = "blocked"
+	// AgeUnknown: the upstream gave no publish time; Blocked says whether
+	// that stops the download.
+	AgeUnknown AgeState = "unknown"
+	// AgeNoPolicy: the feature is available but no minimum age is set.
+	AgeNoPolicy AgeState = "no_policy"
+	// AgeLocked: the organization lacks the feature.
+	AgeLocked AgeState = "locked"
+	// AgeNotApplicable: the ecosystem states no trustworthy publish time,
+	// or the file is not a versioned release.
+	AgeNotApplicable AgeState = "not_applicable"
+)
+
+// AgeExplanation is what AgeExplainer reports about one artifact.
+type AgeExplanation struct {
+	State  AgeState
+	Reason string
+	// Blocked is true when the policy stops the download.
+	Blocked bool
+	// PolicyAge is the effective minimum age; zero when there is no policy.
+	PolicyAge   time.Duration
+	ReleasedAt  time.Time
+	AvailableAt time.Time
+	// Waived says why a too-new artifact is allowed anyway.
+	Waived string
+}
+
+// AgeExplainer is implemented by an AgeChecker that can say why it decides
+// as it does, for the package detail screen.
+type AgeExplainer interface {
+	ExplainAge(ctx context.Context, principal auth.Principal, art registry.Artifact, times ReleaseTimer) (AgeExplanation, error)
+}
+
+// ExplainAge reports how the policy treats art. Without a checker that can
+// explain (every OSS build) the feature is simply not available.
+func (g *Gateway) ExplainAge(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (AgeExplanation, error) {
+	explainer, ok := g.Age.(AgeExplainer)
+	if !ok {
+		return AgeExplanation{State: AgeLocked}, nil
+	}
+	return explainer.ExplainAge(ctx, principal, art, &adapterReleaseTimer{g: g, principal: principal, art: art, adapter: adapter})
+}
+
+// Release times read for display are remembered briefly: a publish time never
+// changes, and an upstream that has none is not asked again straight away.
+const (
+	releasedAtTTL        = 24 * time.Hour
+	releasedAtUnknownTTL = 5 * time.Minute
+	releasedAtMemoSize   = 5000
+)
+
+type releasedAtEntry struct {
+	at      time.Time // zero: remembered as unknown
+	expires time.Time
+}
+
+// ReleasedAt reads art's upstream publish time through its adapter, for
+// display. It is not part of the policy, so it needs no licence; ok is false
+// when the adapter states no times, the file is not a versioned release, or
+// the upstream gave none. A lookup that fails is not remembered.
+func (g *Gateway) ReleasedAt(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (at time.Time, ok bool) {
+	ra, covered := adapter.(registry.ReleaseTimeAdapter)
+	if !covered {
+		return time.Time{}, false
+	}
+	key, keyed := ra.ReleaseVersion(art)
+	if !keyed {
+		return time.Time{}, false
+	}
+	memoKey := principal.TenantID + "\x00" + art.RegistryID + "\x00" + art.Ecosystem + "\x00" + art.Name + "\x00" + key
+	if e, found := g.releasedAtGet(memoKey); found {
+		return e.at, !e.at.IsZero()
+	}
+
+	times, err := (&adapterReleaseTimer{g: g, principal: principal, art: art, adapter: adapter}).ReleaseTimes(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "release time lookup failed", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+		return time.Time{}, false
+	}
+	at = times[key]
+	g.releasedAtPut(memoKey, at)
+	return at, !at.IsZero()
+}
+
+func (g *Gateway) releasedAtGet(key string) (releasedAtEntry, bool) {
+	g.releasedAtMu.Lock()
+	defer g.releasedAtMu.Unlock()
+	e, ok := g.releasedAtMemo[key]
+	if !ok || !time.Now().Before(e.expires) {
+		delete(g.releasedAtMemo, key)
+		return releasedAtEntry{}, false
+	}
+	return e, true
+}
+
+func (g *Gateway) releasedAtPut(key string, at time.Time) {
+	g.releasedAtMu.Lock()
+	defer g.releasedAtMu.Unlock()
+	if g.releasedAtMemo == nil {
+		g.releasedAtMemo = make(map[string]releasedAtEntry)
+	}
+	if _, exists := g.releasedAtMemo[key]; !exists && len(g.releasedAtMemo) >= releasedAtMemoSize {
+		now := time.Now()
+		for k, e := range g.releasedAtMemo {
+			if !now.Before(e.expires) {
+				delete(g.releasedAtMemo, k)
+			}
+		}
+		for k := range g.releasedAtMemo {
+			if len(g.releasedAtMemo) < releasedAtMemoSize-releasedAtMemoSize/10 {
+				break
+			}
+			delete(g.releasedAtMemo, k)
+		}
+	}
+	ttl := releasedAtTTL
+	if at.IsZero() {
+		ttl = releasedAtUnknownTTL
+	}
+	g.releasedAtMemo[key] = releasedAtEntry{at: at, expires: time.Now().Add(ttl)}
+}
+
 // MetadataAgeRule returns the rule for filtering art's package listing, or
 // nil when none applies: no checker, an unlicensed organization, an
 // ecosystem without release times, or no policy. Listing filtering is a
