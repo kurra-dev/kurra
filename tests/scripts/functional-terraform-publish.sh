@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Scripted version of tests/terraform/README.md's "Publish flow" section —
 # needs the hosted-registry license (entitlement.FeatureHostedRegistry), so
-# `make dev-up-ee` running, not the unlicensed `make dev-up`. The script
+# `make dev-up EDITION=enterprise` running, not the unlicensed `make dev-up`. The script
 # creates a hosted Terraform registry for its run and removes it on exit.
 #
 # Every request is a plain curl call (this suite's usual -k), so the dev
@@ -38,7 +38,7 @@ echo "0. Creating a hosted Terraform registry (${host})"
 registry_id="$(curl -sk -X POST "${auth[@]}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"terraform\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up-ee and a registry base domain)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise and a registry base domain)" >&2; exit 1; }
 modules_url="${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}/terraform-modules"
 providers_url="${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}/terraform-providers"
 

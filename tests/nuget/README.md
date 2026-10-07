@@ -6,7 +6,7 @@ of nuget.org whose slug is `nuget-org`; a hosted registry has whatever slug it
 was created with.
 
 The real `dotnet` client is exercised by the client matrix
-(`make test-clients-nuget`, `tests/scripts/matrix/nuget.sh`: push with an API
+(`make test-clients-run E=nuget`, `tests/scripts/matrix/nuget.sh`: push with an API
 key, a duplicate, restore with NuGet.Config credentials, a wrong password) and
 by the Go tests in `internal/nugethosted` (`dotnet_client_test.go`: pack, push,
 `--skip-duplicate`, restore by exact version and by a floating version, a
@@ -48,11 +48,11 @@ mkdir -p /tmp/kurra-nuget-test && cd /tmp/kurra-nuget-test
 dotnet new console -o . && dotnet add package Newtonsoft.Json --version 13.0.3 --source kurra
 ```
 
-## Publish flow (`make dev-up-ee`)
+## Publish flow (`make dev-up EDITION=enterprise`)
 
 Hosting a tenant's own packages, with kurra as the *origin* rather than a mirror,
 needs the license's hosted-registry feature. `make dev-up`'s OSS build never has
-it; bring up `make dev-up-ee` instead (it mints a fully-featured local dev
+it; bring up `make dev-up EDITION=enterprise` instead (it mints a fully-featured local dev
 license, see `make/Makefile.enterprise.mk`).
 
 Create a hosted registry. Its slug is permanent:

@@ -18,7 +18,7 @@ image are present locally, never pulled): listing, installing and
 downloading from a hosted registry, `repo_gpgcheck=1` accepting a
 tenant-signed `repomd.xml`, and refusing an unsigned repository. Not
 verified: zypper. dnf4 and `yum` (`rockylinux:9`) run in the client matrix,
-`make test-clients-rpm`.
+`make test-clients-run E=rpm`.
 
 An RPM repository is a registry (`POST .../registries`, ecosystem `rpm`),
 either a mirror of an upstream or hosted; there is no default one, so a
@@ -122,7 +122,7 @@ repo_gpgcheck=0
 
 Hosting a tenant's own RPMs, kurra as *origin*, is gated behind
 `entitlement.FeatureHostedRegistry`. A stack without that license refuses
-registry creation and uploads with 403; `make dev-up-ee` mints a
+registry creation and uploads with 403; `make dev-up EDITION=enterprise` mints a
 fully-featured local dev license (see `make/Makefile.enterprise.mk`).
 
 yum/dnf has no client push protocol, so upload is an admin-API call (curl),

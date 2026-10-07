@@ -417,7 +417,7 @@ ran with Ruby 4.0.6 (RubyGems and Bundler 4.0.16); an install and an update
 through the cached index also run in a `ruby:3.3-slim` container (Bundler 2.5.22),
 which reads the `created_at` field without trouble.
 
-The real-client matrix (`make test-clients-rubygems`,
+The real-client matrix (`make test-clients-run E=rubygems`,
 `tests/scripts/matrix/rubygems.sh`) runs `gem` and Bundler 2.5 in containers
 against the full stack: two hosted registries and two mirrors, with and without
 an upstream credential, covering push, `bundle install` and `bundle lock` with

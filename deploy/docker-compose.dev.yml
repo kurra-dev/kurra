@@ -11,7 +11,7 @@
 # own integration tests.
 #
 # x-kurra-common-env is shared between the "kurra" (OSS) and "kurra-ee"
-# (enterprise, make dev-up-ee) services below via YAML merge (<<:) — same
+# (enterprise, make dev-up EDITION=enterprise) services below via YAML merge (<<:) — same
 # database/TLS config either way, since they're the same stack with a
 # different build. kurra-ee's own block only adds what actually differs
 # (KURRA_LICENSE_FILE).
@@ -111,7 +111,7 @@ services:
   # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
   # — see enterprise/docs/design/dockerhub-ratelimit-ha.md. Not started
   # by `make dev-up` (kurra
-  # itself defaults to in-process/Postgres); `make dev-valkey` starts it
+  # itself defaults to in-process/Postgres); `make dev-deps` starts it
   # standalone.
   valkey:
     profiles: ["enterprise"]
@@ -213,12 +213,12 @@ services:
         required: false
 
   # Enterprise build of the same stack, with a dynamically minted, fully
-  # featured local dev license — `make dev-up-ee`. Not part of default
+  # featured local dev license — `make dev-up EDITION=enterprise`. Not part of default
   # `make dev-up`/`docker compose up` (the `profiles` key below is what
   # excludes it), since it needs enterprise/ checked out and produces a
   # second, separate image. See the licensing design's "Local dev
   # enterprise stack" section and make/Makefile.enterprise.mk's
-  # license-keypair/license-generate/dev-up-ee targets, which drive the
+  # license-keypair/license-generate/dev-up EDITION=enterprise targets, which drive the
   # GO_BUILD_TAGS/GO_LDFLAGS build args and KURRA_LICENSE_FILE below.
   # Same ports as "kurra" — the two are alternatives, not meant to run
   # at once.
@@ -345,7 +345,7 @@ services:
         condition: service_completed_successfully
     restart: "no"
 
-  # The enterprise stack's seeder, started by `make dev-up-ee` with the rest
+  # The enterprise stack's seeder, started by `make dev-up EDITION=enterprise` with the rest
   # of the "enterprise" profile. Also grants the org-level roles, whose table
   # kurra-ee creates when it starts, so it waits for that.
   devpersonas-ee:

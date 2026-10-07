@@ -6,7 +6,7 @@ on the registry hostname listener, not on kurra's main port: see
 
 ## Real-client matrix (recommended)
 
-`make test-clients-oci` runs crane, skopeo, two Docker daemons (classic and
+`make test-clients-run E=oci` runs crane, skopeo, two Docker daemons (classic and
 containerd image store) and the OCI Distribution conformance suite against an
 isolated stack built from the committed tree (`make test-clients-stack-up`):
 three hosted registries and two mirrors created by the script, of a throwaway
@@ -18,7 +18,7 @@ push and pull with the digest unchanged, tag moves and unlisting, HEAD and
 ranged reads, the audit record, isolation between registries, a read-only token,
 oversize pushes, an administrator's removal and restore of an image and of a
 registry, and the mirrors' credential handling, deny list, cache and refused
-pushes. No external registry is contacted. See the `test-clients-oci` row of
+pushes. No external registry is contacted. See the `test-clients-run E=oci` row of
 [../README.md](../README.md) for the full list.
 
 The clients run in containers with `--add-host` and the stack's wildcard

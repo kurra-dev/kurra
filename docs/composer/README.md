@@ -485,7 +485,7 @@ bucket. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
   with an upstream credential installs from a fake repository that records what it
   receives (see the client matrix below); a real private Packagist instance has
   not been tried.
-- **Real-client matrix.** `make test-clients-composer` (see `tests/README.md`)
+- **Real-client matrix.** `make test-clients-run E=composer` (see `tests/README.md`)
   drives Composer 2 against two hosted registries and two mirrors of a throwaway
   repository: install and a pinned lock on a clean cache with the registry prefix
   in `packages.json` and the lock, duplicate uploads, a dev branch moving, strict

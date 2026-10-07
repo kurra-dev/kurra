@@ -4,7 +4,7 @@
 #
 # Each script drives a REAL client (mvn, gradle, dotnet, go, crane,
 # terraform, npm, ...) from a container against the dev stack that
-# `make dev-up` / `make dev-up-ee` already runs, and prints one
+# `make dev-up` / `make dev-up EDITION=enterprise` already runs, and prints one
 # PASS/FAIL line per check. Exits non-zero if any check failed.
 #
 # Reaching kurra: one throwaway holder container (kurra-matrix-ns-<run>)
@@ -55,7 +55,7 @@ MX_TOKEN_ID=""
 
 KURRA_ADMIN_TOKEN="$(cat "$MX_TOKEN_FILE" 2>/dev/null || true)"
 if [ -z "$KURRA_ADMIN_TOKEN" ]; then
-  echo "no admin token at ${MX_TOKEN_FILE}: run 'make test-clients-stack-up' (or MX_STACK=dev with make dev-up-ee)" >&2
+  echo "no admin token at ${MX_TOKEN_FILE}: run 'make test-clients-stack-up' (or MX_STACK=dev with make dev-up EDITION=enterprise)" >&2
   exit 2
 fi
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real `dnf install` of a package a tenant uploaded to their own hosted RPM
 # registry (needs a stack whose license grants the hosted-registry feature:
-# `make dev-up-ee`). The script creates the hosted registry for its run and
+# `make dev-up EDITION=enterprise`). The script creates the hosted registry for its run and
 # removes it on exit. yum/dnf has no push protocol, so the upload is kurra's
 # admin API (curl); everything a package consumer does is the real client.
 # The registry has no tenant signing, so its repodata is unsigned and
@@ -25,7 +25,7 @@ echo "1. Creating a hosted rpm registry (${slug})"
 registry_id="$(curl -sk -H "Authorization: ${bearer}" -H "Content-Type: application/json" \
   -d "{\"ecosystem\":\"rpm\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   -X POST "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up-ee)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
 upload="${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}/rpm-packages"
 
 echo "2. Uploading kurra-test-1.0.0-1.noarch.rpm (admin API)"

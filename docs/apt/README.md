@@ -548,7 +548,7 @@ changed in the bucket is refused. Redirected bytes are metered as
 - **Go tests** in `internal/apthosted`, `internal/api` and
   `internal/registry/apt` cover the handlers against Postgres and, when docker
   and the Debian images are present locally, real apt 2.6 and 3.0.
-- **Real-client matrix.** `make test-clients-apt` (see `tests/README.md`)
+- **Real-client matrix.** `make test-clients-run E=apt` (see `tests/README.md`)
   runs the apt of Debian 12 and Debian 13 against five hosted registries and
   three mirrors of a throwaway signed archive: the signed-by keyring flow
   with the tenant's key, `Acquire-By-Hash`, `Valid-Until` and an expired

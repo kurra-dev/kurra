@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Real `gem push` / `gem yank` and bundler against gems a tenant pushed to a
 # hosted RubyGems registry (needs a stack whose license grants the
-# hosted-registry feature: `make dev-up-ee`). The script creates a hosted
+# hosted-registry feature: `make dev-up EDITION=enterprise`). The script creates a hosted
 # registry for its run and removes it on exit. The gems are built fresh with
 # `gem build` (unique version per run), pushed with the raw API key in
 # GEM_HOST_API_KEY, installed by bundler from a fresh gem path (a hosted
@@ -27,7 +27,7 @@ echo "0. Creating a hosted RubyGems registry (${slug})"
 registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"rubygems\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up-ee)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
 host="https://localhost:8080/rubygems/${slug}"
 
 cat > "${work}/kurra-real-dep.gemspec" <<SPEC
