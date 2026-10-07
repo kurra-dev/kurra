@@ -20718,6 +20718,18 @@
                     "description": "Platform is a human-readable OS/arch label (\"linux_amd64\"). Omitted\nfor every ecosystem but Terraform's provider archives, where more\nthan one cached row can share ecosystem/name/version and differ\nonly by platform.",
                     "type": "string"
                 },
+                "release_age": {
+                    "description": "ReleaseAge is how the minimum release age policy treats this version.\nOmitted entirely for a caller without governance:read, like Reputation.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ReleaseAgeStatus"
+                        }
+                    ]
+                },
+                "released_at": {
+                    "description": "ReleasedAt is when the upstream published this version: present for a\nmirror package whose ecosystem states it, for every caller and without\na licence. Omitted otherwise.",
+                    "type": "string"
+                },
                 "reputation": {
                     "description": "Reputation is omitted entirely (not merely empty) for a caller\nwithout the governance:read permission. Unlike governance, this\nfield discloses more detailed security-detector findings, so it's\ngated more tightly.",
                     "allOf": [
@@ -21710,6 +21722,9 @@
                 },
                 "member_count": {
                     "type": "integer"
+                },
+                "minimum_age": {
+                    "type": "boolean"
                 },
                 "osv_proactive_sync": {
                     "type": "boolean"
@@ -23101,6 +23116,33 @@
                     "type": "string"
                 },
                 "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "ReleaseAgeStatus": {
+            "type": "object",
+            "properties": {
+                "available_at": {
+                    "type": "string"
+                },
+                "blocked": {
+                    "description": "Blocked is true when the policy stops the download.",
+                    "type": "boolean"
+                },
+                "policy_days": {
+                    "description": "PolicyDays is the effective minimum age; omitted without a policy.",
+                    "type": "number"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is \"allowed\", \"blocked\", \"unknown\", \"no_policy\", \"locked\",\n\"not_applicable\" or \"error\".",
+                    "type": "string"
+                },
+                "waived": {
+                    "description": "Waived says why a too-new version is allowed anyway.",
                     "type": "string"
                 }
             }

@@ -393,6 +393,16 @@ duplicate pushes, strict mode, yank and administrator removal with restore, the
 same name in two hosted registries, the `403` on a mirror for a hosted name and
 the oversize push limit.
 
+## Minimum release age
+
+An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+For RubyGems, the publish time is the `created_at` of the compact-index line, and kurra removes the lines of hidden versions from
+the `info/<gem>` files, so `bundle` resolves to the newest version that is old enough. A client that already cached the full
+info file keeps trusting it until the upstream changes that gem's entry, so a version it already saw stays visible to it. The
+download check still applies: a direct request for a too-new gem is refused with `451` and a message saying when it becomes
+available. Gems already installed locally stay usable.
+See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
+
 ## Missing features / known gaps
 
 - `gem install --source https://.../rubygems/<slug>` does not work: the real

@@ -522,6 +522,16 @@ there, and `require-valid` refuses every upload):
 The same generic fallback API described in `docs/npm/README.md` is also
 available here.
 
+## Minimum release age
+
+An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
+For PyPI, kurra filters the project index in both its JSON and HTML forms, and judges each file by its own `upload-time`
+(PEP 700), so `pip` resolves to the newest version whose files are old enough. A direct request for a too-new file is refused
+with `451` and a message saying when it becomes available. An index that states no upload times (a private index that does not
+implement PEP 700, or one that serves HTML only) gives every file an unknown time, so under the default unknown action
+(`block`) the project looks empty to an organization with a policy.
+See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
+
 ## Missing features / known gaps
 
 - The mirror's simple-index proxy goes through
