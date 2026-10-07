@@ -19,8 +19,23 @@ export interface SectionRequires {
   edition?: readonly Edition[];
 }
 
+/**
+ * The page's URL search params as plain strings. A section keeps the state of its drawers and dialogs here, one key per
+ * overlay, every key prefixed with the section's own name (`sso`, `ssoNew`, ...), so sections never collide.
+ */
+export type OrgSettingsSearch = Readonly<Record<string, string | undefined>>;
+
+/** Changes some of the page's search params (an `undefined` value removes one). `replace` swaps the history entry. */
+export type OrgSettingsSearchChange = (
+  patch: Record<string, string | undefined>,
+  options?: { replace?: boolean },
+) => void;
+
 /** What a section component receives. */
 export interface OrgSettingsSectionProps {
+  /** The page's search params. Absent when the page is not routed (a test): a section then keeps its overlay state itself. */
+  search?: OrgSettingsSearch | undefined;
+  onSearchChange?: OrgSettingsSearchChange | undefined;
   /** The unsaved-changes bridge: sections that save with a form hand it to `SaveForm`. */
   navigationBlocker?: NavigationBlockerState | undefined;
   /** Called whenever the section gains or loses unsaved changes (the page keeps one guard for all sections). */
