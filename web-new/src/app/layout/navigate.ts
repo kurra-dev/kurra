@@ -18,10 +18,12 @@ export function isAppHref(href: string): boolean {
 
 /** Navigate to an absolute href: the router for this app's pages, a full navigation for everything else. */
 export function useNavigateToHref() {
-  const router = useRouter();
+  // A screen rendered on its own (tests) has no router: it falls back to a full navigation.
+  const router = useRouter({ warn: false }) as
+    ReturnType<typeof useRouter> | undefined;
   return useCallback(
     (href: string) => {
-      if (!isAppHref(href)) {
+      if (!router || !isAppHref(href)) {
         window.location.assign(href);
         return;
       }
