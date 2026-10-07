@@ -1,0 +1,69 @@
+// The section registry of Organization > Settings. The page draws, orders and guards every section from this list, so a
+// section is added here and nowhere else: one entry, plus the section's own folder next to this file. See ./README.md
+// ("Adding a section") for the contract.
+import { msg } from "@lingui/core/macro";
+
+import { linkForId } from "../../layout/nav";
+import { General, ORGANIZATIONS_READ } from "./general/general";
+import { Limits, ORG_SETTINGS_READ } from "./limits/limits";
+import type { OrgSettingsSection } from "./section-access";
+
+/**
+ * In page order, which is also the order of the section list: who the organization is first, what changes least
+ * and carries least risk, then the operational limits. A section that adds access paths (single sign-on, network
+ * allowlist, workload identity) goes after these.
+ */
+export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
+  {
+    id: "general",
+    label: msg({
+      id: "org-settings.section-general",
+      message: "General",
+      comment:
+        "Heading of the section of the Organization settings page that holds the organization's name and identifiers. It is also the label of its link in the section list.",
+    }),
+    description: msg({
+      id: "org-settings.section-general-description",
+      message:
+        "The organization's name and the identifiers to quote to support.",
+      comment:
+        "Sentence under the General heading of the Organization settings page.",
+    }),
+    requires: { permission: ORGANIZATIONS_READ },
+    component: General,
+  },
+  {
+    id: "limits",
+    label: msg({
+      id: "org-settings.section-limits",
+      message: "Operational limits",
+      comment:
+        "Heading of the section of the Organization settings page that holds limits applying to every tenant, such as the token lifetime ceiling. It is also the label of its link in the section list.",
+    }),
+    description: msg({
+      id: "org-settings.section-limits-description",
+      message:
+        "Limits that apply to every tenant of the organization. A tenant may go below them, never above.",
+      comment:
+        "Sentence under the Operational limits heading of the Organization settings page. A tenant is a team or business unit inside the organization.",
+    }),
+    requires: { permission: ORG_SETTINGS_READ },
+    component: Limits,
+  },
+];
+
+/** The id of the network allowlist section, which the section that holds it registers under this id. */
+export const NETWORK_ALLOWLIST_SECTION = "network-allowlist";
+
+const registered = (id: string) =>
+  ORG_SETTINGS_SECTIONS.some((s) => s.id === id);
+
+/**
+ * The address of a section of this page, or undefined while the page or the section does not exist, so a screen that
+ * links to a section never links to nothing. `settingsSectionHref(NETWORK_ALLOWLIST_SECTION)` is what the mirrors
+ * page links to for the private-network refusal.
+ */
+export function settingsSectionHref(id: string): string | undefined {
+  const page = linkForId("organization.settings");
+  return page !== undefined && registered(id) ? `${page}#${id}` : undefined;
+}

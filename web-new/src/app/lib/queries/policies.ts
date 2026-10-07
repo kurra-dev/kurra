@@ -6,6 +6,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { APIError, request, unwrap } from "../api";
+import {
+  applyPatch,
+  diffSettings,
+  type SettingsPatch,
+} from "../settings-patch";
 import type {
   SettingsMap,
   TenantSettingsView,
@@ -36,6 +41,29 @@ export const policyApi = {
     request<void>("PUT", `/api/v1/organizations/${orgId}/settings`, {
       settings,
     }),
+  /**
+   * Merge `patch` into the organization's settings (a null value removes a key, absent keys are untouched) and answer
+   * the map as stored. A server without PATCH (404 or 405) gets the same change as a fresh read, merge and PUT.
+   */
+  patchOrgSettings: async (
+    orgId: string,
+    patch: SettingsPatch,
+  ): Promise<SettingsMap> => {
+    const path = `/api/v1/organizations/${orgId}/settings`;
+    try {
+      return await request<SettingsMap>("PATCH", path, { settings: patch });
+    } catch (error) {
+      if (
+        !(error instanceof APIError) ||
+        (error.status !== 404 && error.status !== 405)
+      )
+        throw error;
+    }
+    const latest = await request<SettingsMap>("GET", path);
+    const merged = applyPatch(latest ?? {}, patch);
+    await request<void>("PUT", path, { settings: merged });
+    return merged;
+  },
   orgTenants: (orgId: string) =>
     request<{ data: TenantWithSettings[] }>(
       "GET",
@@ -107,14 +135,24 @@ export function usePutTenantPolicy(orgId: string, tenantId: string) {
   });
 }
 
-/** PUT the organization's whole own map (needs org_settings:write and the owner role). */
+/**
+ * Save the organization's own map (needs org_settings:write and the owner role). Only the keys that differ from the map
+ * the page showed are sent, as a PATCH, so a save never overwrites a key another page (Settings) changed meanwhile.
+ */
 export function usePutOrgPolicy(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (settings: SettingsMap) =>
-      policyApi.putOrgSettings(orgId, settings),
-    onSuccess: (_void, settings) => {
-      queryClient.setQueryData(policyKeys.orgSettings(orgId), settings);
+    mutationFn: (settings: SettingsMap) => {
+      const shown = queryClient.getQueryData<SettingsMap>(
+        policyKeys.orgSettings(orgId),
+      );
+      return policyApi.patchOrgSettings(
+        orgId,
+        diffSettings(shown ?? {}, settings),
+      );
+    },
+    onSuccess: (stored) => {
+      queryClient.setQueryData(policyKeys.orgSettings(orgId), stored);
       void queryClient.invalidateQueries({
         queryKey: ["policy-tenant-settings"],
       });

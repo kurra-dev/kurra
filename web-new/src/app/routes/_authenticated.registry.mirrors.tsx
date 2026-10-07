@@ -1,9 +1,13 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
-import { NAV_ITEMS, hrefFor, linkForId } from "../layout/nav";
+import { NAV_ITEMS, hrefFor } from "../layout/nav";
 import { APP_BASE } from "../lib/paths";
 import { Mirrors, validateMirrorsSearch } from "../screens/mirrors";
+import {
+  NETWORK_ALLOWLIST_SECTION,
+  settingsSectionHref,
+} from "../screens/org-settings";
 
 // q, eco, state, sort and dir are the list's. `mirror` (an id) opens that mirror's drawer, `edit` (an id) its Edit form and
 // `new` (an ecosystem) the Add form: all search state on this one path, because a pathname change closes every open overlay
@@ -29,7 +33,8 @@ function RouteComponent() {
     <Mirrors
       search={search}
       credentialsHref={hrefOf("registry.credentials")}
-      settingsHref={linkForId("organization.settings")}
+      // The allowlist's section on the settings page: undefined until that section is registered there.
+      settingsHref={settingsSectionHref(NETWORK_ALLOWLIST_SECTION)}
       storageHref={hrefOf("registry.storage")}
       navigationBlocker={navigationBlocker}
       onSearchChange={(patch, options) => {

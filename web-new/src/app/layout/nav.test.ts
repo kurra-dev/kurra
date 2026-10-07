@@ -152,10 +152,14 @@ describe("nav table", () => {
       "governance",
       "compliance.advisories",
       "compliance.policies",
+      "organization.settings",
       "organization.members",
       "organization.tenants",
       "organization.activity",
     ]);
+    expect(linkForId("organization.settings")).toBe(
+      "/dashboard/organization/settings",
+    );
     const orgMembers = NAV_ITEMS.find((i) => i.id === "organization.members");
     expect(orgMembers && hrefFor(orgMembers)).toBe(
       "/dashboard/organization/members",
@@ -214,8 +218,14 @@ describe("permission gating (SHL-08)", () => {
   });
 
   it("shows each organization role the pages its keys open", () => {
-    expect(orgItems(VIEWER_KEYS)).toEqual(["Tenants", "Usage and plan"]);
+    // org_settings:read is held by every organization role, so each sees the (read-only) Settings page.
+    expect(orgItems(VIEWER_KEYS)).toEqual([
+      "Settings",
+      "Tenants",
+      "Usage and plan",
+    ]);
     expect(orgItems(AUDITOR_KEYS)).toEqual([
+      "Settings",
       "Organization members",
       "Tenants",
       "Activity",
