@@ -14,8 +14,14 @@ export type PoliciesMessages = ReturnType<typeof usePoliciesMessages>;
 /** All copy for the Policies page, in the active locale. */
 export function usePoliciesMessages() {
   const { t } = useLingui();
-  return useMemo(
-    () => ({
+  return useMemo(() => {
+    const daysText = (days: number) =>
+      t({
+        id: "policies.min-age-days-value",
+        message: plural(days, { one: "# day", other: "# days" }),
+        comment: "Value of a minimum age. # is a number of days.",
+      });
+    return {
       pageTitle: t({
         id: "policies.page-title",
         message: "Policies",
@@ -31,7 +37,7 @@ export function usePoliciesMessages() {
       description: t({
         id: "policies.description",
         message:
-          "Set which advisories quarantine or block a package, and which ecosystems this tenant can use. Advisory checks include npm, Go, Cargo, Maven and NuGet. Other ecosystems aren't listed here.",
+          "Set which advisories quarantine or block a package, how long a version must have been published before it can be used, and which ecosystems this tenant can use. Advisory checks include npm, Go, Cargo, Maven and NuGet. Other ecosystems aren't listed here.",
         comment:
           "Page description under the heading. Ecosystem names are product names and stay as written.",
       }),
@@ -56,7 +62,7 @@ export function usePoliciesMessages() {
 
       formTitle: t({
         id: "policies.form-title",
-        message: "Advisory checks and ecosystem access",
+        message: "Advisory checks, release age and ecosystem access",
         comment: "Heading of the settings form.",
       }),
       tenantChip: (name: string) =>
@@ -86,6 +92,222 @@ export function usePoliciesMessages() {
         message: "Ecosystem access",
         comment:
           "Heading of the group of switches that allow or turn off each ecosystem.",
+      }),
+      groupMinAge: t({
+        id: "policies.group-min-age",
+        message: "Minimum release age",
+        comment:
+          "Heading of the group of settings that hold back versions published too recently.",
+      }),
+      minAgeDaysLabel: t({
+        id: "policies.min-age-days-label",
+        message: "Minimum age",
+        comment:
+          "Label of the number of days a version must have been published before it can be used.",
+      }),
+      minAgeDaysHelp: t({
+        id: "policies.min-age-days-help",
+        message:
+          "Hides versions published more recently than this from package listings, so tools pick an older one, and refuses to download them. Leave it empty for no minimum.",
+        comment: "Help text under the minimum age in days, at tenant level.",
+      }),
+      minAgeDaysOrgHelp: t({
+        id: "policies.min-age-days-org-help",
+        message:
+          "Hides versions published more recently than this from package listings, so tools pick an older one, and refuses to download them. A tenant can wait longer but not less. Leave it empty for no minimum.",
+        comment:
+          "Help text under the minimum age in days, at organization level.",
+      }),
+      minAgeCoverage: t({
+        id: "policies.min-age-coverage",
+        message:
+          "Docker, Helm, apt, RPM, Alpine (apk) and Terraform aren't covered, because their registries don't give a publish time kurra can trust.",
+        comment:
+          "Added to the help text of the minimum age. The names are product names and stay as written.",
+      }),
+      minAgeFloorNote: (days: number) =>
+        t({
+          id: "policies.min-age-floor-note",
+          message: plural(days, {
+            one: "Your organization requires at least # day.",
+            other: "Your organization requires at least # days.",
+          }),
+          comment:
+            "Added to the help text of a minimum age, and shown as the reason a shorter wait can't be chosen. # is a number of days.",
+        }),
+      minAgeDaysValue: (days: number) =>
+        days > 0
+          ? daysText(days)
+          : t({
+              id: "policies.min-age-none",
+              message: "No minimum",
+              comment:
+                "Value of a minimum age that isn't set, so new versions are not held back.",
+            }),
+      minAgeDaysUnit: t({
+        id: "policies.min-age-days-unit",
+        message: "days",
+        comment: "Unit shown next to a number of days.",
+      }),
+      minAgeOverridesLabel: t({
+        id: "policies.min-age-overrides-label",
+        message: "Longer wait per ecosystem",
+        comment:
+          "Label of the list that sets a longer minimum age for single ecosystems.",
+      }),
+      minAgeOverridesHelp: t({
+        id: "policies.min-age-overrides-help",
+        message:
+          "Sets a longer wait for one ecosystem. An ecosystem uses the larger of its own days and the minimum age.",
+        comment: "Help text under the per-ecosystem minimum age list.",
+      }),
+      minAgeOverridesNone: t({
+        id: "policies.min-age-overrides-none",
+        message: "None",
+        comment: "Value of the per-ecosystem list when no ecosystem is in it.",
+      }),
+      minAgeOverrideEntry: (eco: string, days: number) => {
+        const wait = daysText(days);
+        return t({
+          id: "policies.min-age-override-entry",
+          message: `${{ eco }}: ${{ wait }}`,
+          comment:
+            "One entry of the per-ecosystem list. The first placeholder is an ecosystem name, the second a number of days such as 14 days.",
+        });
+      },
+      minAgeOverrideDaysLabel: (eco: string) =>
+        t({
+          id: "policies.min-age-override-days-label",
+          message: `Days for ${{ eco }}`,
+          comment:
+            "Accessible name of the number field for one ecosystem's minimum age. The placeholder is an ecosystem name.",
+        }),
+      minAgeOverrideRemove: (eco: string) =>
+        t({
+          id: "policies.min-age-override-remove",
+          message: `Remove ${{ eco }}`,
+          comment:
+            "Accessible name of the button that takes an ecosystem out of the per-ecosystem list. The placeholder is an ecosystem name.",
+        }),
+      minAgeOverrideRemoveBlocked: t({
+        id: "policies.min-age-override-remove-blocked",
+        message:
+          "The organization sets a wait for this ecosystem. A tenant can't remove it.",
+        comment:
+          "Why an ecosystem can't be taken out of the per-ecosystem list.",
+      }),
+      minAgeOverrideAddLabel: t({
+        id: "policies.min-age-override-add-label",
+        message: "Add an ecosystem",
+        comment:
+          "Accessible name and placeholder of the menu that adds an ecosystem to the per-ecosystem list.",
+      }),
+      minAgeUnknownLabel: t({
+        id: "policies.min-age-unknown-label",
+        message: "Unknown age",
+        comment:
+          "Label of the setting for versions whose upstream gives no publish time.",
+      }),
+      minAgeUnknownHelp: t({
+        id: "policies.min-age-unknown-help",
+        message:
+          "What kurra does with a version whose upstream gives no publish time. Go and Composer report a time that the publisher sets, which can be backdated.",
+        comment:
+          "Help text under the unknown age setting. Go and Composer are product names.",
+      }),
+      minAgeActionLabel: (value: string) => {
+        switch (value) {
+          case "block":
+            return t({
+              id: "policies.min-age-action-block",
+              message: "Block",
+              comment:
+                "Option that refuses a version when its age is unknown.",
+            });
+          case "allow":
+            return t({
+              id: "policies.min-age-action-allow",
+              message: "Allow",
+              comment: "Option that lets a version through when its age is unknown.",
+            });
+          default:
+            return t({
+              id: "policies.min-age-not-set",
+              message: "Not set",
+              comment:
+                "Option for an organization that sets no value, so each tenant chooses and the default applies.",
+            });
+        }
+      },
+      minAgeBypassLabel: t({
+        id: "policies.min-age-bypass-label",
+        message: "Security fix bypass",
+        comment:
+          "Label of the setting that lets a version that fixes a known advisory skip the age check.",
+      }),
+      minAgeBypassHelp: t({
+        id: "policies.min-age-bypass-help",
+        message:
+          "When automatic, a version that fixes a known advisory skips the age check.",
+        comment: "Help text under the security fix bypass setting.",
+      }),
+      minAgeBypassValue: (value: string) => {
+        switch (value) {
+          case "off":
+            return t({
+              id: "policies.min-age-bypass-off",
+              message: "Off",
+              comment: "Option that never skips the age check.",
+            });
+          case "auto":
+            return t({
+              id: "policies.min-age-bypass-auto",
+              message: "Automatic",
+              comment:
+                "Option that skips the age check for a version that fixes a known advisory.",
+            });
+          default:
+            return t({
+              id: "policies.min-age-bypass-not-set",
+              message: "Not set",
+              comment:
+                "Option for an organization that sets no value, so each tenant chooses and the default applies.",
+            });
+        }
+      },
+      minAgeBelowFloor: (eco: string | null, floor: number) => {
+        const wait = daysText(floor);
+        return eco === null
+          ? t({
+              id: "policies.min-age-below-floor",
+              message: `The minimum age can't be less than the organization's ${{ wait }}.`,
+              comment:
+                "Error when a tenant's minimum age is below the organization's. The placeholder is a number of days such as 7 days.",
+            })
+          : t({
+              id: "policies.min-age-eco-below-floor",
+              message: `The ${{ eco }} minimum age can't be less than the organization's ${{ wait }}.`,
+              comment:
+                "Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.",
+            });
+      },
+      minAgeLockedTitle: t({
+        id: "policies.min-age-locked-title",
+        message: "Minimum release age isn't in your plan",
+        comment:
+          "Heading of the locked state that replaces the minimum release age settings.",
+      }),
+      minAgeLockedDescription: t({
+        id: "policies.min-age-locked-description",
+        message:
+          "Without it, kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply.",
+        comment: "Body of the locked state for minimum release age.",
+      }),
+      minAgeFeature: t({
+        id: "policies.min-age-feature",
+        message: "Minimum release age",
+        comment:
+          "Name of the locked feature, followed by the plan that includes it.",
       }),
       sourceGroup: (source: SourceId) =>
         source === "npm"
@@ -519,7 +741,6 @@ export function usePoliciesMessages() {
           comment:
             "Chip in the confirmation that says which organization is affected. The placeholder is an organization name.",
         }),
-    }),
-    [t],
-  );
+    };
+  }, [t]);
 }

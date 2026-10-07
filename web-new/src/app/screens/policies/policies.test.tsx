@@ -46,6 +46,9 @@ interface World {
   otherTenantSettings?: SettingsMap;
   orgSettings?: SettingsMap;
   advisoryEntitled?: boolean;
+  minAgeEntitled?: boolean;
+  /** The server's per-field messages for a rejected write. */
+  putDetails?: { field: string; message: string }[];
   tenantsStatus?: number;
   putStatus?: number;
   /** Answer `?include=own` like a current server ({effective, own}); otherwise like an older one (flat merged map). */
@@ -98,7 +101,10 @@ function stubApi(world: World = {}) {
       return json(state.org);
     }
     if (p === "/api/v1/organizations/o1/entitlements")
-      return json({ advisory_quarantine: world.advisoryEntitled ?? true });
+      return json({
+        advisory_quarantine: world.advisoryEntitled ?? true,
+        minimum_age: world.minAgeEntitled ?? true,
+      });
     if (p === "/api/v1/tenants/t1/settings") {
       if (method === "PUT") {
         if (world.putStatus)
@@ -107,7 +113,7 @@ function stubApi(world: World = {}) {
               error: {
                 code: "validation_error",
                 message: "invalid",
-                details: [
+                details: world.putDetails ?? [
                   {
                     field: "x",
                     message:
@@ -468,6 +474,251 @@ describe("Policies (organization level)", () => {
   });
 });
 
+describe("Policies (minimum release age)", () => {
+  const orgPolicy: SettingsMap = {
+    min_age_days: 7,
+    min_age_overrides: { npm: 30 },
+    min_age_unknown_action: "block",
+  };
+  const tenantPuts = (fn: ReturnType<typeof stubApi>) =>
+    puts(fn, "/api/v1/tenants/t1/settings");
+  const ready = () =>
+    screen.findByRole("heading", { name: "Minimum release age" });
+
+  it("shows the group with the organization's values under each row, and its floor", async () => {
+    stubApi({ orgSettings: orgPolicy });
+    renderPolicies();
+    await ready();
+    const days = row("Minimum age");
+    expect(days.getAttribute("data-setting-kind")).toBe("inherited");
+    expect(
+      within(days).getByText(/Your organization requires at least 7 days/),
+    ).toBeTruthy();
+    expect(
+      within(days).getByText(/aren't covered/),
+    ).toBeTruthy();
+    expect(
+      within(days).getByText(/package listings, so tools pick an older one/),
+    ).toBeTruthy();
+    expect(
+      row("Longer wait per ecosystem").querySelector(
+        '[data-slot="settings-inheritance-org-value"]',
+      )?.textContent,
+    ).toMatch(/npm: 30 days/);
+    expect(row("Unknown age").getAttribute("data-setting-kind")).toBe(
+      "locked",
+    );
+    expect(
+      within(row("Unknown age")).getByText(/Go and Composer report a time/),
+    ).toBeTruthy();
+    expect(row("Security fix bypass").getAttribute("data-setting-kind")).toBe(
+      "inherited",
+    );
+  });
+
+  it("saves a longer wait for the tenant without a confirmation and without copying the organization's values", async () => {
+    const fn = stubApi({ orgSettings: orgPolicy, tenantSettings: { keep: 1 } });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Minimum age");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    const input = within(r).getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "14");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({ keep: 1, min_age_days: 14 });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("refuses days below the organization's floor and sends nothing", async () => {
+    const fn = stubApi({ orgSettings: orgPolicy });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Minimum age");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    const input = within(r).getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "3");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText(
+        "The minimum age can't be less than the organization's 7 days.",
+      ),
+    ).toBeTruthy();
+    expect(tenantPuts(fn)).toHaveLength(0);
+  });
+
+  it("asks before the wait is shortened, and sends the shorter value on confirm", async () => {
+    const fn = stubApi({ tenantSettings: { min_age_days: 14, keep: 1 } });
+    const { user } = renderPolicies();
+    await ready();
+    const input = within(row("Minimum age")).getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "7");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Save looser settings?")).toBeTruthy();
+    expect(tenantPuts(fn)).toHaveLength(0);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save looser settings" }),
+    );
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({ min_age_days: 7, keep: 1 });
+  });
+
+  it("asks before the policy is turned off", async () => {
+    const fn = stubApi({ tenantSettings: { min_age_days: 14 } });
+    const { user } = renderPolicies();
+    await ready();
+    await user.clear(within(row("Minimum age")).getByRole("textbox"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save looser settings" }),
+    );
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({});
+  });
+
+  it("edits an ecosystem's own days, and asks before one is removed", async () => {
+    const fn = stubApi({
+      orgSettings: orgPolicy,
+      tenantSettings: { min_age_overrides: { pypi: 10 }, keep: 1 },
+    });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Longer wait per ecosystem");
+    expect(r.getAttribute("data-setting-kind")).toBe("overridden");
+    // The organization's own npm row is listed, and can't be removed.
+    expect(within(r).getByRole("textbox", { name: "Days for npm" })).toBeTruthy();
+    const pypi = within(r).getByRole("textbox", { name: "Days for PyPI" });
+    await user.clear(pypi);
+    await user.type(pypi, "20");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({
+      min_age_overrides: { pypi: 20 },
+      keep: 1,
+    });
+
+    await user.click(within(r).getByRole("button", { name: "Remove PyPI" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save looser settings" }),
+    );
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(2));
+    expect(tenantPuts(fn)[1]).toEqual({ keep: 1 });
+  });
+
+  it("asks before unknown ages are allowed or the security fix bypass is turned on", async () => {
+    const fn = stubApi({ tenantSettings: { keep: 1 } });
+    const { user } = renderPolicies();
+    await ready();
+    const u = row("Unknown age");
+    await user.click(within(u).getByRole("button", { name: /Override/ }));
+    await user.click(within(u).getByRole("radio", { name: "Allow" }));
+    const b = row("Security fix bypass");
+    await user.click(within(b).getByRole("button", { name: /Override/ }));
+    await user.click(within(b).getByRole("radio", { name: "Automatic" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save looser settings" }),
+    );
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({
+      keep: 1,
+      min_age_unknown_action: "allow",
+      min_age_security_fix_bypass: "auto",
+    });
+  });
+
+  it("shows the server's per-field messages when a write is rejected", async () => {
+    stubApi({
+      putStatus: 422,
+      putDetails: [
+        {
+          field: "min_age_days",
+          message: "must be at least 7 days, your organization requires it",
+        },
+        {
+          field: "min_age_overrides.npm",
+          message: "must be at least 30 days, your organization requires it",
+        },
+      ],
+    });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Minimum age");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    const input = within(r).getByRole("textbox");
+    await user.clear(input);
+    await user.type(input, "30");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(
+      await screen.findByText(/must be at least 7 days/),
+    ).toBeTruthy();
+    expect(screen.getByText(/must be at least 30 days/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("is locked, not hidden, without the entitlement", async () => {
+    stubApi({ minAgeEntitled: false });
+    renderPolicies();
+    expect(
+      await screen.findByText("Minimum release age isn't in your plan"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Minimum release age" }),
+    ).toBeNull();
+    expect(screen.getByRole("heading", { name: /npm advisories/ })).toBeTruthy();
+  });
+
+  it("is read-only for a role without settings:write", async () => {
+    stubApi();
+    renderPolicies(viewer);
+    await ready();
+    expect(
+      within(row("Minimum age"))
+        .getByRole("button", { name: /Override/ })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+    expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
+  });
+
+  it("sets the organization's values, with the typed confirmation, and drops an empty list", async () => {
+    const fn = stubApi({
+      orgSettings: { min_age_overrides: { npm: 30 }, keep: 1 },
+      otherTenantSettings: { min_age_days: 3 },
+    });
+    const { user } = renderPolicies(admin, { level: "organization" });
+    await ready();
+    const r = row("Minimum age");
+    expect(within(r).getByText(/Applies to 2 tenants, 1 override/)).toBeTruthy();
+    await user.type(within(r).getByRole("textbox"), "14");
+    await user.click(
+      within(row("Longer wait per ecosystem")).getByRole("button", {
+        name: "Remove npm",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "Acme");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save for all tenants" }),
+    );
+    await waitFor(() =>
+      expect(puts(fn, "/api/v1/organizations/o1/settings")).toHaveLength(1),
+    );
+    expect(puts(fn, "/api/v1/organizations/o1/settings")[0]).toEqual({
+      keep: 1,
+      min_age_days: 14,
+    });
+  });
+});
+
 describe("Policies (pseudo-locale)", () => {
   // Fixture names, plus text that the settings-inheritance component draws with its own messages.
   const allow = [
@@ -478,6 +729,8 @@ describe("Policies (pseudo-locale)", () => {
     /^Inherited from Organization$/,
     /^Override$/,
     /^Applies to \d+ tenants?, \d+ overrides?$/,
+    // Product names in the menu that adds an ecosystem to the minimum age list.
+    /^(PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer)$/,
   ];
   const settled = (container: HTMLElement) =>
     waitFor(() =>

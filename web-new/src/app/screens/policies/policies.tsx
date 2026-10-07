@@ -130,6 +130,7 @@ export function Policies({
     ? (ownMap ?? {})
     : (tenantSettings.data?.effective ?? {});
   const withSources = entitlements.data?.advisory_quarantine ?? true;
+  const withMinAge = entitlements.data?.minimum_age ?? true;
 
   const states = useMemo(
     () =>
@@ -142,10 +143,10 @@ export function Policies({
   const groups: SettingGroup[] = useMemo(
     () =>
       level === "organization"
-        ? organizationGroups(states, withSources, t)
-        : tenantGroups(states, org, withSources, t),
+        ? organizationGroups(states, withSources, withMinAge, t)
+        : tenantGroups(states, org, withSources, withMinAge, t),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [level, states, withSources, t],
+    [level, states, withSources, withMinAge, t],
   );
 
   const labelOf = (id: string) =>
@@ -196,6 +197,8 @@ export function Policies({
         t.belowFloor(t.sourceName(source), field, t.severityLabel(floor)),
       blockBelowQuarantine: (source) =>
         t.blockBelowQuarantine(t.sourceName(source)),
+      minAgeBelowFloor: (eco, floor) =>
+        t.minAgeBelowFloor(eco === null ? null : t.ecosystemName(eco), floor),
     });
     if (!result.ok) return { ok: false, error: result.message };
     const run = persist(putTenant.mutateAsync, result.value);
@@ -280,6 +283,17 @@ export function Policies({
               title={t.advisoryLockedTitle}
               description={t.advisoryLockedDescription}
               feature={t.advisoryFeature}
+              licenseNeed={t.advisoryLicenseNeed}
+            />
+          ) : null}
+          {!withMinAge ? (
+            <EmptyState
+              variant="locked"
+              size="sm"
+              level={2}
+              title={t.minAgeLockedTitle}
+              description={t.minAgeLockedDescription}
+              feature={t.minAgeFeature}
               licenseNeed={t.advisoryLicenseNeed}
             />
           ) : null}

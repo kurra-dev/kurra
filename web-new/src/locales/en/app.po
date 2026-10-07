@@ -9006,6 +9006,12 @@ msgstr "Advisory checks and ecosystem access"
 msgid "policies.group-ecosystems"
 msgstr "Ecosystem access"
 
+#. Heading of the group of settings that hold back versions published too recently.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.group-min-age"
+msgstr "Minimum release age"
+
 #. Heading of the group of settings for the advisory check that uses npm's own advisories. npm is a product name.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -9083,6 +9089,192 @@ msgstr "Tenant {name}"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.looser-title"
 msgstr "Save looser settings?"
+
+#. Option that lets a version through when its age is unknown.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-action-allow"
+msgstr "Allow"
+
+#. Option that refuses a version when its age is unknown.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-action-block"
+msgstr "Block"
+
+#. Error when a tenant's minimum age is below the organization's. The placeholder is a number of days such as 7 days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-below-floor"
+msgstr "{floor, plural, one {The minimum age can't be less than the organization's # day.} other {The minimum age can't be less than the organization's # days.}}"
+
+#. Option that skips the age check for a version that fixes a known advisory.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-bypass-auto"
+msgstr "Automatic"
+
+#. Help text under the security fix bypass setting.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-bypass-help"
+msgstr "When automatic, a version that fixes a known advisory skips the age check."
+
+#. Label of the setting that lets a version that fixes a known advisory skip the age check.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-bypass-label"
+msgstr "Security fix bypass"
+
+#. Option for an organization that sets no value, so each tenant chooses and the default applies.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-bypass-not-set"
+msgstr "Not set"
+
+#. Option that never skips the age check.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-bypass-off"
+msgstr "Off"
+
+#. Added to the help text of the minimum age. The names are product names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-coverage"
+msgstr "Docker, Helm, apt, RPM, Alpine (apk) and Terraform aren't covered, because their registries don't give a publish time kurra can trust."
+
+#. Help text under the minimum age in days, at tenant level.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-help"
+msgstr "Hides versions published more recently than this from package listings, so tools pick an older one, and refuses to download them. Leave it empty for no minimum."
+
+#. Label of the number of days a version must have been published before it can be used.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-label"
+msgstr "Minimum age"
+
+#. Help text under the minimum age in days, at organization level.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-org-help"
+msgstr "Hides versions published more recently than this from package listings, so tools pick an older one, and refuses to download them. A tenant can wait longer but not less. Leave it empty for no minimum."
+
+#. Unit shown next to a number of days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-unit"
+msgstr "days"
+
+#. Value of a minimum age. # is a number of days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-days-value"
+msgstr "{days, plural, one {# day} other {# days}}"
+
+#. Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-eco-below-floor"
+msgstr "{floor, plural, one {The {eco} minimum age can't be less than the organization's # day.} other {The {eco} minimum age can't be less than the organization's # days.}}"
+
+#. Name of the locked feature, followed by the plan that includes it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-feature"
+msgstr "Minimum release age"
+
+#. Added to the help text of a minimum age, and shown as the reason a shorter wait can't be chosen. # is a number of days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-floor-note"
+msgstr "{days, plural, one {Your organization requires at least # day.} other {Your organization requires at least # days.}}"
+
+#. Body of the locked state for minimum release age.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-locked-description"
+msgstr "Without it, kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply."
+
+#. Heading of the locked state that replaces the minimum release age settings.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-locked-title"
+msgstr "Minimum release age isn't in your plan"
+
+#. Value of a minimum age that isn't set, so new versions are not held back.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-none"
+msgstr "No minimum"
+
+#. Option for an organization that sets no value, so each tenant chooses and the default applies.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-not-set"
+msgstr "Not set"
+
+#. Accessible name and placeholder of the menu that adds an ecosystem to the per-ecosystem list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-override-add-label"
+msgstr "Add an ecosystem"
+
+#. Accessible name of the number field for one ecosystem's minimum age. The placeholder is an ecosystem name.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-override-days-label"
+msgstr "Days for {eco}"
+
+#. One entry of the per-ecosystem list. The first placeholder is an ecosystem name, the second a number of days such as 14 days.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-override-entry"
+msgstr "{days, plural, one {{eco}: # day} other {{eco}: # days}}"
+
+#. Accessible name of the button that takes an ecosystem out of the per-ecosystem list. The placeholder is an ecosystem name.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-override-remove"
+msgstr "Remove {eco}"
+
+#. Why an ecosystem can't be taken out of the per-ecosystem list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-override-remove-blocked"
+msgstr "The organization sets a wait for this ecosystem. A tenant can't remove it."
+
+#. Help text under the per-ecosystem minimum age list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-overrides-help"
+msgstr "Sets a longer wait for one ecosystem. An ecosystem uses the larger of its own days and the minimum age."
+
+#. Label of the list that sets a longer minimum age for single ecosystems.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-overrides-label"
+msgstr "Longer wait per ecosystem"
+
+#. Value of the per-ecosystem list when no ecosystem is in it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-overrides-none"
+msgstr "None"
+
+#. Help text under the unknown age setting. Go and Composer are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-unknown-help"
+msgstr "What kurra does with a version whose upstream gives no publish time. Go and Composer report a time that the publisher sets, which can be backdated."
+
+#. Label of the setting for versions whose upstream gives no publish time.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.min-age-unknown-label"
+msgstr "Unknown age"
 
 #. Body shown when the person lacks the read permission. settings:read is a permission key and stays as written.
 #. js-lingui-explicit-id

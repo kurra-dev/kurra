@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MIN_AGE_IDS,
+  OWNED_KEYS,
   applyOrgChanges,
   applyTenantChanges,
+  decodeOverrides,
+  ecoFloor,
   ecoId,
+  encodeOverrides,
   floorMerge,
   orgStates,
+  overridesOf,
   resetTenantSetting,
   settingId,
   tenantStates,
@@ -16,6 +22,8 @@ const m = {
   belowFloor: (source: string, field: string, floor: string) =>
     `${source} ${field} < ${floor}`,
   blockBelowQuarantine: (source: string) => `${source} block below quarantine`,
+  minAgeBelowFloor: (eco: string | null, floor: number) =>
+    `${eco ?? "days"} < ${floor}`,
 };
 
 describe("floorMerge", () => {
@@ -219,5 +227,260 @@ describe("weakens", () => {
       weakens(states, [{ id: settingId("osv", "enabled"), value: true }]),
     ).toBe(false);
     expect(weakens(states, [{ id: ecoId("npm"), value: false }])).toBe(false);
+  });
+});
+
+describe("minimum release age", () => {
+  const org = {
+    min_age_days: 7,
+    min_age_overrides: { npm: 30 },
+    min_age_unknown_action: "block",
+  };
+  const apply = (
+    own: Record<string, unknown>,
+    orgMap: Record<string, unknown>,
+    changes: { id: string; value: string | number | boolean }[],
+  ) => applyTenantChanges(own, orgMap, tenantStates(own, orgMap), changes, m);
+
+  it("owns its four keys", () => {
+    for (const k of [
+      "min_age_days",
+      "min_age_overrides",
+      "min_age_unknown_action",
+      "min_age_security_fix_bypass",
+    ])
+      expect(OWNED_KEYS).toContain(k);
+  });
+
+  it("reads and writes the override list in a stable form, covering only ecosystems that state a time", () => {
+    expect(
+      overridesOf({ pypi: 3, docker: 9, npm: 0, go: -1, cargo: "x" }),
+    ).toEqual({ pypi: 3 });
+    const text = encodeOverrides({ pypi: 10, npm: 30 });
+    expect(text).toBe(encodeOverrides({ npm: 30, pypi: 10 }));
+    expect(decodeOverrides(text)).toEqual({ npm: 30, pypi: 10 });
+    expect(decodeOverrides("not json")).toEqual({});
+    expect(decodeOverrides(encodeOverrides({ npm: 0 }))).toEqual({ npm: 0 });
+    expect(ecoFloor(org, "npm")).toBe(30);
+    expect(ecoFloor(org, "pypi")).toBe(7);
+  });
+
+  it("is inherited with no policy, blocking unknown ages, and no bypass when nothing is set", () => {
+    const s = tenantStates({}, {});
+    expect(s[MIN_AGE_IDS.days]).toEqual({ kind: "inherited", inherited: 0 });
+    expect(s[MIN_AGE_IDS.overrides]).toEqual({
+      kind: "inherited",
+      inherited: "[]",
+    });
+    expect(s[MIN_AGE_IDS.unknown]).toEqual({
+      kind: "inherited",
+      inherited: "block",
+    });
+    expect(s[MIN_AGE_IDS.bypass]).toEqual({
+      kind: "inherited",
+      inherited: "off",
+    });
+  });
+
+  it("merges toward the stricter side: the larger days, per-ecosystem maximum, organization block and off locked", () => {
+    const s = tenantStates(
+      { min_age_days: 14, min_age_overrides: { pypi: 10, npm: 5 } },
+      org,
+    );
+    expect(s[MIN_AGE_IDS.days]).toEqual({
+      kind: "overridden",
+      value: 14,
+      inherited: 7,
+    });
+    expect(s[MIN_AGE_IDS.overrides]).toEqual({
+      kind: "overridden",
+      value: encodeOverrides({ npm: 30, pypi: 10 }),
+      inherited: encodeOverrides({ npm: 30 }),
+    });
+    expect(s[MIN_AGE_IDS.unknown]).toMatchObject({
+      kind: "locked",
+      value: "block",
+    });
+    expect(
+      tenantStates({ min_age_days: 3 }, org)[MIN_AGE_IDS.days],
+    ).toMatchObject({ value: 7, inherited: 7 });
+    expect(
+      tenantStates({}, { min_age_security_fix_bypass: "off" })[
+        MIN_AGE_IDS.bypass
+      ],
+    ).toMatchObject({ kind: "locked", value: "off" });
+  });
+
+  it("treats an organization allow or auto as a default the tenant can tighten or keep", () => {
+    const s = tenantStates(
+      { min_age_unknown_action: "block" },
+      { min_age_unknown_action: "allow", min_age_security_fix_bypass: "auto" },
+    );
+    expect(s[MIN_AGE_IDS.unknown]).toEqual({
+      kind: "overridden",
+      value: "block",
+      inherited: "allow",
+    });
+    expect(s[MIN_AGE_IDS.bypass]).toEqual({
+      kind: "inherited",
+      inherited: "auto",
+    });
+  });
+
+  it("writes the tenant's own days and removes the key on none, keeping other keys", () => {
+    expect(
+      apply({ keep: 1 }, org, [{ id: MIN_AGE_IDS.days, value: 14 }]),
+    ).toEqual({
+      ok: true,
+      value: { keep: 1, min_age_days: 14 },
+    });
+    expect(
+      apply({ min_age_days: 14, keep: 1 }, org, [
+        { id: MIN_AGE_IDS.days, value: 0 },
+      ]),
+    ).toEqual({ ok: true, value: { keep: 1 } });
+  });
+
+  it("refuses days below the organization's floor", () => {
+    expect(apply({}, org, [{ id: MIN_AGE_IDS.days, value: 5 }])).toEqual({
+      ok: false,
+      message: "days < 7",
+    });
+  });
+
+  it("writes only the ecosystems the tenant sets, never the organization's own values", () => {
+    const r = apply({}, org, [
+      {
+        id: MIN_AGE_IDS.overrides,
+        value: encodeOverrides({ npm: 30, pypi: 10 }),
+      },
+    ]);
+    expect(r).toEqual({ ok: true, value: { min_age_overrides: { pypi: 10 } } });
+    expect(
+      apply({ min_age_overrides: { pypi: 10 }, keep: 1 }, org, [
+        { id: MIN_AGE_IDS.overrides, value: encodeOverrides({}) },
+      ]),
+    ).toEqual({ ok: true, value: { keep: 1 } });
+  });
+
+  it("refuses an ecosystem below its floor, the larger of the base days and the organization's override", () => {
+    expect(
+      apply({}, org, [
+        { id: MIN_AGE_IDS.overrides, value: encodeOverrides({ pypi: 5 }) },
+      ]),
+    ).toEqual({ ok: false, message: "pypi < 7" });
+    expect(
+      apply({ min_age_overrides: { npm: 30 } }, org, [
+        { id: MIN_AGE_IDS.overrides, value: encodeOverrides({ npm: 20 }) },
+      ]),
+    ).toEqual({ ok: false, message: "npm < 30" });
+  });
+
+  it("writes the unknown action and the bypass, and a reset removes each key", () => {
+    expect(
+      apply({}, {}, [
+        { id: MIN_AGE_IDS.unknown, value: "allow" },
+        { id: MIN_AGE_IDS.bypass, value: "auto" },
+      ]),
+    ).toEqual({
+      ok: true,
+      value: {
+        min_age_unknown_action: "allow",
+        min_age_security_fix_bypass: "auto",
+      },
+    });
+    expect(
+      resetTenantSetting(
+        { min_age_unknown_action: "allow", min_age_days: 3, x: 1 },
+        MIN_AGE_IDS.unknown,
+      ),
+    ).toEqual({ min_age_days: 3, x: 1 });
+    expect(
+      resetTenantSetting(
+        { min_age_overrides: { npm: 3 }, x: 1 },
+        MIN_AGE_IDS.overrides,
+      ),
+    ).toEqual({ x: 1 });
+  });
+
+  it("flags lowering, removing, allow and auto as weaker, not raising or a stricter value", () => {
+    const own = {
+      min_age_days: 14,
+      min_age_overrides: { npm: 30 },
+    };
+    const states = tenantStates(own, {});
+    const w = (id: string, value: string | number) =>
+      weakens(states, [{ id, value }]);
+    expect(w(MIN_AGE_IDS.days, 7)).toBe(true);
+    expect(w(MIN_AGE_IDS.days, 0)).toBe(true);
+    expect(w(MIN_AGE_IDS.days, 30)).toBe(false);
+    expect(w(MIN_AGE_IDS.overrides, encodeOverrides({ npm: 10 }))).toBe(true);
+    expect(w(MIN_AGE_IDS.overrides, encodeOverrides({}))).toBe(true);
+    expect(w(MIN_AGE_IDS.overrides, encodeOverrides({ npm: 60, go: 1 }))).toBe(
+      false,
+    );
+    expect(w(MIN_AGE_IDS.unknown, "allow")).toBe(true);
+    expect(w(MIN_AGE_IDS.bypass, "auto")).toBe(true);
+    expect(
+      weakens(tenantStates({ min_age_unknown_action: "allow" }, {}), [
+        { id: MIN_AGE_IDS.unknown, value: "block" },
+      ]),
+    ).toBe(false);
+  });
+
+  it("counts tenants that set their own value at organization level", () => {
+    const tenants = [
+      {
+        id: "a",
+        organization_id: "o",
+        name: "a",
+        slug: "a",
+        settings: { min_age_days: 3, min_age_overrides: { go: 2 } },
+      },
+      { id: "b", organization_id: "o", name: "b", slug: "b" },
+    ];
+    const s = orgStates(org, tenants);
+    expect(s[MIN_AGE_IDS.days]).toEqual({
+      kind: "source",
+      value: 7,
+      tenants: { total: 2, overriding: 1 },
+    });
+    expect(s[MIN_AGE_IDS.overrides]).toMatchObject({
+      value: encodeOverrides({ npm: 30 }),
+      tenants: { total: 2, overriding: 1 },
+    });
+    expect(s[MIN_AGE_IDS.unknown]).toMatchObject({ value: "block" });
+    expect(s[MIN_AGE_IDS.bypass]).toMatchObject({ value: "unset" });
+  });
+
+  it("writes the organization's values, dropping empty ones and the unset enums", () => {
+    expect(
+      applyOrgChanges(
+        {
+          min_age_days: 7,
+          min_age_unknown_action: "block",
+          min_age_security_fix_bypass: "auto",
+          keep: 1,
+        },
+        [
+          { id: MIN_AGE_IDS.days, value: 0 },
+          { id: MIN_AGE_IDS.unknown, value: "unset" },
+          { id: MIN_AGE_IDS.bypass, value: "off" },
+          {
+            id: MIN_AGE_IDS.overrides,
+            value: encodeOverrides({ npm: 30, go: 0 }),
+          },
+        ],
+      ),
+    ).toEqual({
+      keep: 1,
+      min_age_security_fix_bypass: "off",
+      min_age_overrides: { npm: 30 },
+    });
+    expect(
+      applyOrgChanges({ min_age_overrides: { npm: 3 } }, [
+        { id: MIN_AGE_IDS.overrides, value: encodeOverrides({}) },
+      ]),
+    ).toEqual({});
   });
 });
