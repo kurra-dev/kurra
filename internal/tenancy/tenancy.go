@@ -269,7 +269,7 @@ type Store interface {
 	// UpdateTenant renames id. Slug is immutable post-creation, same
 	// reasoning as org.Store.UpdateOrganization's.
 	UpdateTenant(ctx context.Context, id, name string) (Tenant, error)
-	// DeleteTenant soft-deletes id. Unlike DeleteOrganization there is no
+	// DeleteTenant soft-deletes id. There is no
 	// further cascade modeled here: users, memberships, tokens,
 	// upstreams, credentials, artifacts, etc. all stay live rows — every
 	// one of them is looked up through tenant_id, so gating access at

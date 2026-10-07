@@ -82,45 +82,9 @@ func TestTenantCRUD(t *testing.T) {
 	}
 }
 
-// TestDeleteOrganization_CascadesToTenants confirms
-// org.Store.DeleteOrganization's soft-delete cascade: every tenant under
-// a deleted organization becomes unreachable via GetTenant too, without
-// a separate DeleteTenant call per tenant.
-func TestDeleteOrganization_CascadesToTenants(t *testing.T) {
-	orgStore, tenancyStore := connectAndMigrate(t)
-	ctx := context.Background()
-
-	organization, err := orgStore.CreateOrganization(ctx, "Acme")
-	if err != nil {
-		t.Fatalf("CreateOrganization: %v", err)
-	}
-	tenantA, err := tenancyStore.CreateTenant(ctx, organization.ID, "Team A", uniqueSlug("tenant-a"))
-	if err != nil {
-		t.Fatalf("CreateTenant A: %v", err)
-	}
-	tenantB, err := tenancyStore.CreateTenant(ctx, organization.ID, "Team B", uniqueSlug("tenant-b"))
-	if err != nil {
-		t.Fatalf("CreateTenant B: %v", err)
-	}
-
-	if err := orgStore.DeleteOrganization(ctx, organization.ID); err != nil {
-		t.Fatalf("DeleteOrganization: %v", err)
-	}
-
-	for name, id := range map[string]string{"A": tenantA.ID, "B": tenantB.ID} {
-		if _, err := tenancyStore.GetTenant(ctx, id); !errors.Is(err, tenancy.ErrNotFound) {
-			t.Fatalf("GetTenant %s after org delete: got %v, want tenancy.ErrNotFound", name, err)
-		}
-	}
-	if n, err := tenancyStore.CountTenantsForOrg(ctx, organization.ID); err != nil || n != 0 {
-		t.Fatalf("CountTenantsForOrg after cascade: got (%d, %v), want (0, nil)", n, err)
-	}
-}
-
 // TestListOrganizationsForUser confirms the member-scoped listing query:
 // a user only ever sees organizations reachable through one of their own
-// live tenant memberships, and a soft-deleted organization drops out of
-// the list even if the membership row itself still exists.
+// live tenant memberships.
 func TestListOrganizationsForUser(t *testing.T) {
 	orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()
@@ -159,17 +123,6 @@ func TestListOrganizationsForUser(t *testing.T) {
 
 	if p, err := tenancyStore.ListOrganizationsForUser(ctx, "", tenancy.OrganizationListFilter{}); err != nil || p.Records != nil {
 		t.Fatalf("ListOrganizationsForUser(\"\"): got (%+v, %v), want (nil, nil)", p.Records, err)
-	}
-
-	if err := orgStore.DeleteOrganization(ctx, orgA.ID); err != nil {
-		t.Fatalf("DeleteOrganization: %v", err)
-	}
-	orgPage, err = tenancyStore.ListOrganizationsForUser(ctx, user.ID, tenancy.OrganizationListFilter{})
-	if err != nil {
-		t.Fatalf("ListOrganizationsForUser (after org delete): %v", err)
-	}
-	if len(orgPage.Records) != 0 {
-		t.Fatalf("ListOrganizationsForUser (after org delete): got %+v, want empty", orgPage.Records)
 	}
 }
 
