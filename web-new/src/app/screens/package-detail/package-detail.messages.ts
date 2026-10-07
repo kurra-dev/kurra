@@ -338,6 +338,19 @@ export function usePackageDetailMessages() {
         message: "Last accessed",
         comment: "Label of the last time a client requested this version.",
       }),
+      timeJustNow: t({
+        id: "package-detail.time.just-now",
+        message: "just now",
+        comment:
+          "A time less than a minute ago, shown on its own or after text such as Last checked.",
+      }),
+      timeExact: (dateTime: string) =>
+        t({
+          id: "package-detail.time.exact",
+          message: `${{ dateTime }} UTC`,
+          comment:
+            "Tooltip on a relative time: the exact moment, written in UTC. The placeholder is a date and time.",
+        }),
       timesServed: t({
         id: "package-detail.sidebar.times-served",
         message: "Times served",

@@ -9708,6 +9708,18 @@ msgstr ""
 msgid "package-detail.state.selection-not-cached-title"
 msgstr ""
 
+#. Tooltip on a relative time: the exact moment, written in UTC. The placeholder is a date and time.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.time.exact"
+msgstr ""
+
+#. A time less than a minute ago, shown on its own or after text such as Last checked.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.time.just-now"
+msgstr ""
+
 #. Result of the advisory check when it didn't quarantine or block.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

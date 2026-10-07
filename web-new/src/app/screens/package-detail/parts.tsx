@@ -16,13 +16,37 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
 import { EMPTY_VALUE, truncateMiddle } from "@/hooks";
 import { useFormat } from "@/lib/i18n";
 
-import { RelativeTime } from "../package-browser/relative-time";
+import { timeAgo } from "../package-browser/time-ago";
 import { usePackageDetailMessages } from "./package-detail.messages";
 
-/** A dated fact: a coarse relative time, the exact UTC instant in the tooltip. */
+const DATE_TIME: Intl.DateTimeFormatOptions = {
+  dateStyle: "medium",
+  timeStyle: "short",
+};
+
+/**
+ * A dated fact: a coarse relative time on its own ("1 hour ago"), so it reads after any label or inside a
+ * sentence; the exact UTC instant is the tooltip.
+ */
 export function Time({ iso }: { iso?: string }) {
+  const format = useFormat();
+  const t = usePackageDetailMessages();
   if (!iso) return <span>{EMPTY_VALUE}</span>;
-  return <RelativeTime iso={iso} />;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return <span>{EMPTY_VALUE}</span>;
+  const ago = timeAgo(iso);
+  return (
+    <time
+      dateTime={iso}
+      title={t.timeExact(
+        format.dateTime(date, { ...DATE_TIME, timeZone: "UTC" }),
+      )}
+    >
+      {ago.unit === "now"
+        ? t.timeJustNow
+        : format.relativeTime(-ago.value, ago.unit)}
+    </time>
+  );
 }
 
 /** A calendar date in UTC (key created and expiry: relative time would misread a future date). */

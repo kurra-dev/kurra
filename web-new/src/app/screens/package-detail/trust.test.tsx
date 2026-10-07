@@ -337,6 +337,25 @@ describe("published date", () => {
     );
     expect(await screen.findByText("Published")).toBeInTheDocument();
   });
+  it("shows each date as a plain relative time, with no label of its own", async () => {
+    const daysAgo = (n: number) =>
+      new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
+    renderWithProviders(
+      <ArtifactFacts
+        artifact={detail({
+          released_at: daysAgo(113),
+          cached_at: daysAgo(5),
+          last_accessed_at: daysAgo(7),
+        })}
+        source={source}
+      />,
+    );
+    expect(await screen.findByText("113 days ago")).toBeInTheDocument();
+    expect(screen.getByText("5 days ago")).toBeInTheDocument();
+    expect(screen.getByText("7 days ago")).toBeInTheDocument();
+    // "Last accessed" is only ever the label of its own row.
+    expect(screen.queryByText(/Last accessed .*ago/)).toBeNull();
+  });
   it("omits it, with no placeholder, when there is none", async () => {
     renderWithProviders(<ArtifactFacts artifact={detail()} source={source} />);
     // "Cached" heads more than one block, so wait on a fact only this list has.
