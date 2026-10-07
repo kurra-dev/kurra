@@ -21,7 +21,11 @@ export interface RoleListProps {
   onCreate?: () => void;
 }
 
-/** The master list: a search, then System roles and Custom roles as two groups with a tag and a one-line summary each. */
+/** The selected id when it is one of `rows`, else nothing: each group is its own list, so it only marks its own row. */
+const selectedIn = (rows: readonly RoleRecord[], id: string | undefined) =>
+  id && rows.some((r) => r.id === id) ? [id] : [];
+
+/** The master list: a search, then System roles and Custom roles as two lists of their own, each with a tag and a one-line summary per row. */
 export function RoleList({
   roles,
   counts,
@@ -86,21 +90,36 @@ export function RoleList({
           action={{ label: t.clearSearch, onSelect: () => onQueryChange("") }}
         />
       ) : (
-        <List
-          aria-label={t.listLabel}
-          selectionMode="single"
-          selected={selectedId ? [selectedId] : []}
-          onSelectedChange={(ids) => {
-            if (ids[0]) onSelect(ids[0]);
-          }}
-        >
+        <>
           {systemShown.length > 0 ? (
-            <ListGroup label={t.systemGroup}>{systemShown.map(row)}</ListGroup>
+            <List
+              aria-label={t.systemGroup}
+              selectionMode="single"
+              selected={selectedIn(systemShown, selectedId)}
+              onSelectedChange={(ids) => {
+                if (ids[0]) onSelect(ids[0]);
+              }}
+            >
+              <ListGroup label={t.systemGroup}>
+                {systemShown.map(row)}
+              </ListGroup>
+            </List>
           ) : null}
           {customShown.length > 0 ? (
-            <ListGroup label={t.customGroup}>{customShown.map(row)}</ListGroup>
+            <List
+              aria-label={t.customGroup}
+              selectionMode="single"
+              selected={selectedIn(customShown, selectedId)}
+              onSelectedChange={(ids) => {
+                if (ids[0]) onSelect(ids[0]);
+              }}
+            >
+              <ListGroup label={t.customGroup}>
+                {customShown.map(row)}
+              </ListGroup>
+            </List>
           ) : null}
-        </List>
+        </>
       )}
       {!searching && custom.length === 0 ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
