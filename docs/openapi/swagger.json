@@ -2002,7 +2002,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles.\nSecrets are never included.",
+                "description": "Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles, and the `sso` entitlement (403 otherwise).\nSecrets are never included. An organization has a handful of connections: the list is not paged.",
                 "produces": [
                     "application/json"
                 ],
@@ -2055,7 +2055,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.\nThe client secret is write-only: never echoed back, here or by GET; the response is metadata only.",
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement (403 otherwise).\nThe client secret is write-only: never echoed back, here or by GET; the response is metadata plus the URLs to enter at the identity provider.\nThe default mapping is optional; without one, a login no rule matches is refused. Setting one requires holding every permission of its role (403 permission_escalation).",
                 "produces": [
                     "application/json"
                 ],
@@ -2096,13 +2096,13 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden",
+                        "description": "forbidden: not licensed, or permission_escalation",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "422": {
-                        "description": "validation_error: bad protocol or default_role",
+                        "description": "validation_error: every invalid field named in details",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2117,13 +2117,48 @@
             }
         },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}": {
+            "get": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement.",
+                "produces": ["application/json"],
+                "tags": ["sso", "enterprise"],
+                "summary": "Get an SSO connection",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true}
+                ],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoConnection"}},
+                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                }
+            },
+            "patch": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`.\nChanging the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.",
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["sso", "enterprise"],
+                "summary": "Update an SSO connection",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
+                    {"description": "Fields to change", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/UpdateSsoConnectionRequest"}}
+                ],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoConnection"}},
+                    "403": {"description": "forbidden, permission_escalation", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                }
+            },
             "delete": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.",
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. Its mapping rules go with it; members it provisioned keep their memberships, which then count as granted by hand.",
                 "produces": [
                     "application/json"
                 ],
@@ -2164,6 +2199,104 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-preview": {
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Evaluates a sample set of attributes against the connection's rules and default mapping without changing anything, returning the (tenant, role) pairs a person holding those attributes would get. The seat limit is not applied.",
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["sso", "enterprise"],
+                "summary": "Preview what a sign-in would receive",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
+                    {"description": "Sample attributes", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/PreviewSsoMappingRequest"}}
+                ],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoMappingPreview"}},
+                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules": {
+            "get": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. At most 200 rules per connection, so not paged. Ordered by attribute, then value.",
+                "produces": ["application/json"],
+                "tags": ["sso", "enterprise"],
+                "summary": "List a connection's mapping rules",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true}
+                ],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/definitions/SsoMappingRule"}}}}},
+                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                }
+            },
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. One request maps one attribute value to one or more (tenant, role) targets and stores one rule per target; they are created together or not at all.\nEvery tenant must belong to this organization and every role must be a system role or one of that tenant's own custom roles (422, field `targets[i].tenant_id` or `targets[i].role`). The caller must hold every permission of each role (403 permission_escalation). A rule for the same attribute, value and tenant already existing is 409. A connection holds at most 200 rules.",
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["sso", "enterprise"],
+                "summary": "Map an attribute value to tenants and roles",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
+                    {"description": "Attribute value and targets", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/CreateSsoMappingRulesRequest"}}
+                ],
+                "responses": {
+                    "201": {"description": "Created", "schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/definitions/SsoMappingRule"}}}}},
+                    "403": {"description": "forbidden, permission_escalation", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "409": {"description": "conflict: a rule already exists", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules/{rule_id}": {
+            "delete": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. Members already provisioned by the rule lose that access at their next sign-in, when the connection's grants are reconciled; manually granted memberships are never touched.",
+                "tags": ["sso", "enterprise"],
+                "summary": "Delete a mapping rule",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Rule ID", "name": "rule_id", "in": "path", "required": true}
+                ],
+                "responses": {
+                    "204": {"description": "no body"},
+                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/rotate-secret": {
+            "post": {
+                "security": [{"BearerAuth": []}],
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. OIDC connections only. The new secret is write-only and replaces the stored one at once.",
+                "consumes": ["application/json"],
+                "produces": ["application/json"],
+                "tags": ["sso", "enterprise"],
+                "summary": "Rotate an SSO connection's client secret",
+                "parameters": [
+                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
+                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
+                    {"description": "New secret", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/RotateSsoSecretRequest"}}
+                ],
+                "responses": {
+                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoConnection"}},
+                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
+                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
                 }
             }
         },
@@ -22534,36 +22667,59 @@
         "CreateSsoConnectionRequest": {
             "type": "object",
             "properties": {
-                "default_role": {
-                    "type": "string"
-                },
-                "default_tenant_id": {
-                    "type": "string"
-                },
-                "oidc_client_id": {
-                    "type": "string"
-                },
-                "oidc_client_secret": {
-                    "type": "string"
-                },
-                "oidc_issuer": {
-                    "type": "string"
-                },
-                "protocol": {
-                    "type": "string"
-                },
-                "saml_idp_cert_pem": {
-                    "type": "string"
-                },
-                "saml_idp_entity_id": {
-                    "type": "string"
-                },
-                "saml_idp_sso_url": {
-                    "type": "string"
-                },
-                "saml_sp_entity_id": {
-                    "type": "string"
-                }
+                "default_role": {"description": "Default mapping, with default_tenant_id; both or neither.", "type": "string"},
+                "default_tenant_id": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "name": {"type": "string"},
+                "oidc_client_id": {"type": "string"},
+                "oidc_client_secret": {"description": "Write-only, required for oidc.", "type": "string"},
+                "oidc_issuer": {"type": "string"},
+                "oidc_scopes": {"type": "array", "items": {"type": "string"}},
+                "protocol": {"type": "string"},
+                "saml_idp_cert_pem": {"type": "string"},
+                "saml_idp_entity_id": {"type": "string"},
+                "saml_idp_metadata_xml": {"description": "Fills the saml_idp_* fields not given.", "type": "string"},
+                "saml_idp_sso_url": {"type": "string"},
+                "saml_sp_entity_id": {"type": "string"}
+            }
+        },
+        "CreateSsoMappingRulesRequest": {
+            "type": "object",
+            "properties": {
+                "attribute": {"description": "The OIDC claim or SAML attribute to read, such as groups.", "type": "string"},
+                "match": {"description": "\"exact\" (the default).", "type": "string"},
+                "targets": {"description": "The (tenant, role) pairs the value grants; one rule is stored per\ntarget.", "type": "array", "items": {"$ref": "#/definitions/SsoMappingTarget"}},
+                "value": {"type": "string"}
+            }
+        },
+        "PreviewSsoMappingRequest": {
+            "type": "object",
+            "properties": {
+                "attributes": {"description": "A sample login: attribute name to the values it holds.", "type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
+            }
+        },
+        "RotateSsoSecretRequest": {
+            "type": "object",
+            "properties": {
+                "oidc_client_secret": {"type": "string"}
+            }
+        },
+        "UpdateSsoConnectionRequest": {
+            "description": "Every field is optional; one left out keeps its value. Send default_tenant_id and default_role both empty to remove the default mapping.",
+            "type": "object",
+            "properties": {
+                "default_role": {"type": "string"},
+                "default_tenant_id": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "name": {"type": "string"},
+                "oidc_client_id": {"type": "string"},
+                "oidc_issuer": {"type": "string"},
+                "oidc_scopes": {"type": "array", "items": {"type": "string"}},
+                "saml_idp_cert_pem": {"type": "string"},
+                "saml_idp_entity_id": {"type": "string"},
+                "saml_idp_metadata_xml": {"type": "string"},
+                "saml_idp_sso_url": {"type": "string"},
+                "saml_sp_entity_id": {"type": "string"}
             }
         },
         "CreateTenantRequest": {
@@ -25043,42 +25199,79 @@
         "SsoConnection": {
             "type": "object",
             "properties": {
-                "created_at": {
-                    "type": "string"
-                },
-                "default_role": {
-                    "$ref": "#/definitions/TenantRole"
-                },
-                "default_tenant_id": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "oidc_client_id": {
-                    "type": "string"
-                },
-                "oidc_issuer": {
-                    "type": "string"
-                },
-                "organization_id": {
-                    "type": "string"
-                },
-                "protocol": {
-                    "type": "string"
-                },
-                "saml_idp_cert_pem": {
-                    "type": "string"
-                },
-                "saml_idp_entity_id": {
-                    "type": "string"
-                },
-                "saml_idp_sso_url": {
-                    "type": "string"
-                },
-                "saml_sp_entity_id": {
-                    "type": "string"
-                }
+                "acs_url": {"description": "SAML assertion consumer service URL to enter at the identity provider.", "type": "string"},
+                "callback_url": {"description": "OIDC redirect URI to enter at the identity provider.", "type": "string"},
+                "created_at": {"type": "string"},
+                "created_by": {"type": "string"},
+                "default_role": {"$ref": "#/definitions/TenantRole"},
+                "default_tenant_id": {"type": "string"},
+                "enabled": {"type": "boolean"},
+                "has_client_secret": {"type": "boolean"},
+                "id": {"type": "string"},
+                "login_url": {"type": "string"},
+                "metadata_url": {"description": "SAML service provider metadata document.", "type": "string"},
+                "name": {"type": "string"},
+                "oidc_client_id": {"type": "string"},
+                "oidc_issuer": {"type": "string"},
+                "oidc_scopes": {"type": "array", "items": {"type": "string"}},
+                "organization_id": {"type": "string"},
+                "protocol": {"type": "string", "enum": ["oidc", "saml"]},
+                "saml_idp_cert_expires_at": {"type": "string"},
+                "saml_idp_cert_pem": {"type": "string"},
+                "saml_idp_entity_id": {"type": "string"},
+                "saml_idp_sso_url": {"type": "string"},
+                "saml_sp_entity_id": {"description": "The entity id kurra presents; the metadata URL when none was configured.", "type": "string"},
+                "status": {"type": "string", "enum": ["active", "disabled"]},
+                "updated_at": {"type": "string"}
+            }
+        },
+        "SsoMappingPreview": {
+            "type": "object",
+            "properties": {
+                "access": {"description": "Access is false when the login would be refused.", "type": "boolean"},
+                "grants": {"type": "array", "items": {"$ref": "#/definitions/SsoPreviewGrant"}},
+                "matched_rule_ids": {"description": "Every rule that matched, including those whose role lost to a broader role in the same tenant.", "type": "array", "items": {"type": "string"}},
+                "skipped": {"type": "array", "items": {"$ref": "#/definitions/SsoPreviewSkipped"}},
+                "used_default": {"type": "boolean"}
+            }
+        },
+        "SsoMappingRule": {
+            "type": "object",
+            "properties": {
+                "attribute": {"type": "string"},
+                "connection_id": {"type": "string"},
+                "created_at": {"type": "string"},
+                "created_by": {"type": "string"},
+                "id": {"type": "string"},
+                "match": {"type": "string"},
+                "organization_id": {"type": "string"},
+                "role": {"type": "string"},
+                "tenant_id": {"type": "string"},
+                "value": {"type": "string"}
+            }
+        },
+        "SsoMappingTarget": {
+            "type": "object",
+            "properties": {
+                "role": {"type": "string"},
+                "tenant_id": {"type": "string"}
+            }
+        },
+        "SsoPreviewGrant": {
+            "type": "object",
+            "properties": {
+                "role": {"type": "string"},
+                "rule_ids": {"type": "array", "items": {"type": "string"}},
+                "source": {"type": "string", "enum": ["rule", "default"]},
+                "tenant_id": {"type": "string"}
+            }
+        },
+        "SsoPreviewSkipped": {
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string", "enum": ["tenant_unavailable", "role_unavailable"]},
+                "role": {"type": "string"},
+                "tenant_id": {"type": "string"}
             }
         },
         "SubmitProvenanceRequest": {
