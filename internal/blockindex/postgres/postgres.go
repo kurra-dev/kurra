@@ -34,6 +34,7 @@ type dbBlockedArtifact struct {
 	FirstBlockedAt time.Time       `bun:"first_blocked_at,notnull"`
 	LastBlockedAt  time.Time       `bun:"last_blocked_at,notnull"`
 	BlockCount     int64           `bun:"block_count,notnull"`
+	HiddenCount    int64           `bun:"hidden_count,notnull"`
 	Status         string          `bun:"status,notnull"`
 	ResolvedAt     *time.Time      `bun:"resolved_at"`
 	AvailableAt    *time.Time      `bun:"available_at"`
@@ -43,7 +44,7 @@ func (r dbBlockedArtifact) toDomain() blockindex.Entry {
 	e := blockindex.Entry{
 		ID: r.ID, TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Path: r.Path,
 		Gate: r.Gate, Decision: r.Decision, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
-		BlockCount: r.BlockCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
+		BlockCount: r.BlockCount, HiddenCount: r.HiddenCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
 	}
 	_ = json.Unmarshal(r.Reasons, &e.Reasons)
 	_ = json.Unmarshal(r.ReferenceIDs, &e.References)
@@ -172,7 +173,7 @@ func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name st
 func (s *Store) TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error {
 	_, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
 		Set("last_blocked_at = GREATEST(last_blocked_at, ?)", at).
-		Set("block_count = block_count + ?", max(count, 1)).
+		Set("hidden_count = hidden_count + ?", max(count, 1)).
 		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
 		Where("status = ?", blockindex.StatusActive).
 		Where("gate IN (?)", bun.List(blockindex.ListedGates)).

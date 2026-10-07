@@ -1222,7 +1222,18 @@ func main() {
 	// Every gate refusal is indexed, since a refused pull never reaches the
 	// catalog.
 	blockedArtifacts := blockindexpg.New(database)
-	gateway.Refusals = blockindex.NewRecorder(blockedArtifacts, logger)
+	refusalRecorder := blockindex.NewRecorder(blockedArtifacts, logger)
+	gateway.Refusals = refusalRecorder
+	recorderCtx, stopRecorder := context.WithCancel(ctx)
+	recorderDone := make(chan struct{})
+	go func() {
+		defer close(recorderDone)
+		refusalRecorder.Run(recorderCtx)
+	}()
+	defer func() {
+		stopRecorder()
+		<-recorderDone
+	}()
 	// The governance and reputation checkers re-evaluate open entries in the
 	// enterprise build; the OSS build only resolves aged entries and prunes.
 	var recheckers blockindex.Recheckers

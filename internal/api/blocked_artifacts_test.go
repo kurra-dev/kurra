@@ -229,6 +229,22 @@ func TestListOrgBlockedArtifacts(t *testing.T) {
 	}
 }
 
+// Without advisory data an npm id stays bare; an OSV-backed ecosystem's ids
+// always link to osv.dev.
+func TestReferenceDetails_Fallbacks(t *testing.T) {
+	npm := referenceDetails(context.Background(), Deps{}, blockindex.Entry{Ecosystem: "npm", Name: "multer", References: []string{"1239936"}})
+	if len(npm) != 1 || npm[0].ID != "1239936" || npm[0].URL != "" {
+		t.Errorf("npm = %+v", npm)
+	}
+	py := referenceDetails(context.Background(), Deps{}, blockindex.Entry{Ecosystem: "pypi", Name: "requests", References: []string{"GHSA-9wx4-h78v-vm56"}})
+	if len(py) != 1 || py[0].URL != "https://osv.dev/vulnerability/GHSA-9wx4-h78v-vm56" {
+		t.Errorf("pypi = %+v", py)
+	}
+	if got := referenceDetails(context.Background(), Deps{}, blockindex.Entry{Ecosystem: "npm"}); got != nil {
+		t.Errorf("no references = %+v, want nil", got)
+	}
+}
+
 func TestBlockedArtifacts_TenantAndNotFound(t *testing.T) {
 	store := &fakeBlockedStore{page: blockindex.Page{Entries: []blockindex.Entry{{ID: "e1"}}}}
 	engine := newBlockedRouter(store)

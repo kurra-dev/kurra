@@ -169,7 +169,8 @@ func TestStore_ActiveVersions(t *testing.T) {
 		t.Fatalf("ActiveVersions = %+v, %v; want only 1.0.0 once", got, err)
 	}
 
-	// A listing that hid them counts against the hidden entries only.
+	// A listing that hid them counts against the hidden entries only, apart
+	// from their refused downloads.
 	later := time.Now().Add(time.Hour)
 	if err := store.TouchListed(ctx, tenantID, "npm", "pkg", 3, later); err != nil {
 		t.Fatal(err)
@@ -181,8 +182,8 @@ func TestStore_ActiveVersions(t *testing.T) {
 	for _, e := range page.Entries {
 		touched := e.LastBlockedAt.Equal(later.Truncate(time.Microsecond))
 		listed := e.Name == "pkg" && e.Status == blockindex.StatusActive && e.Gate != policy.GateMinAge
-		if touched != listed || (listed && e.BlockCount != 4) {
-			t.Errorf("%s@%s %s %s: count %d, last %v", e.Name, e.Version, e.Gate, e.Status, e.BlockCount, e.LastBlockedAt)
+		if touched != listed || (listed && (e.HiddenCount != 3 || e.BlockCount != 1)) {
+			t.Errorf("%s@%s %s %s: blocked %d, hidden %d, last %v", e.Name, e.Version, e.Gate, e.Status, e.BlockCount, e.HiddenCount, e.LastBlockedAt)
 		}
 	}
 }
