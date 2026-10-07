@@ -30,6 +30,7 @@ const entitlements = (on: boolean) => ({
   artifact_governance: on,
   sbom: on,
   typosquat_detection: on,
+  minimum_age: on,
   advisory_quarantine: on,
   slsa_provenance: on,
 });
@@ -150,6 +151,7 @@ const allow = [
   /^Acme/,
   /^Prototype pollution/,
   /^Reported upstream/,
+  /^released 2 days ago/,
   /^GHSA/,
   /^CycloneDX/,
   /^linux\/amd64/,
@@ -205,6 +207,30 @@ describe("package detail under the pseudo-locale", () => {
     await waitFor(() =>
       expect(
         document.querySelector("#advisory-quarantine-panel"),
+      ).toHaveTextContent(/[À-ÿ]/),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a blocked release age and a published date", async () => {
+    const { container } = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versions: [summary({})],
+      lookup: detail({
+        released_at: NOW,
+        release_age: {
+          state: "blocked",
+          blocked: true,
+          reason: "released 2 days ago",
+          available_at: NOW,
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "lodash" });
+    await waitFor(() =>
+      expect(
+        document.querySelector("#minimum-age-panel"),
       ).toHaveTextContent(/[À-ÿ]/),
     );
     expect(untranslatedText(container, { allow })).toEqual([]);

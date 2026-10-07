@@ -205,6 +205,7 @@ const ALL_ENTITLED = {
   artifact_governance: true,
   sbom: true,
   typosquat_detection: true,
+  minimum_age: true,
   advisory_quarantine: true,
   slsa_provenance: true,
 };

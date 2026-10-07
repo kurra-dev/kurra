@@ -8298,6 +8298,12 @@ msgstr "Path"
 msgid "package-detail.sidebar.platform"
 msgstr "Platform"
 
+#. Label of the time the upstream registry published this version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sidebar.published-at"
+msgstr "Published"
+
 #. Label of the time an image tag was last resolved to a manifest.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -8568,6 +8574,12 @@ msgstr "Manual decision"
 msgid "package-detail.trust.locked-advisory"
 msgstr "Automatic decisions from advisories require the Enterprise plan."
 
+#. Shown on the minimum release age row when the plan doesn't include it. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.locked-minimum-age"
+msgstr "Minimum release age requires the Enterprise plan."
+
 #. Shown on the provenance row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -8579,6 +8591,72 @@ msgstr "Provenance verification requires the Enterprise plan."
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-reputation"
 msgstr "Reputation checks require the Enterprise plan."
+
+#. Shown when a version meets the minimum release age and the server gave no explanation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-allowed"
+msgstr "This version is old enough for the policy."
+
+#. Says when a version that is too new clears the minimum release age. The placeholder is a calendar date.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/trust.tsx
+msgid "package-detail.trust.ma-available"
+msgstr "Available from <0/>."
+
+#. Extra sentence for Go modules and Composer packages, whose release time is not verified by the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-backdatable"
+msgstr "The time this registry reports is set by the publisher and can be backdated."
+
+#. Shown when a version is blocked by the minimum release age and the server gave no explanation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-blocked-fallback"
+msgstr "This version is too new for the minimum release age policy."
+
+#. Shown when the release age check failed to run.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-error"
+msgstr "The release age is temporarily unavailable."
+
+#. Name of the row about the policy that refuses a version until it has been published for a number of days.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-name"
+msgstr "Minimum release age"
+
+#. Shown when the organization has the feature but has set no minimum age.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-no-policy"
+msgstr "No minimum release age is configured."
+
+#. Shown when the ecosystem has no reliable publish time (for example container images or Debian packages).
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-not-applicable"
+msgstr "This ecosystem does not publish a trustworthy release time, so the policy cannot apply."
+
+#. Shown when the release time is unknown and the policy lets such versions through.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-unknown-allows"
+msgstr "The upstream gave no publish time for this version. The policy still allows it."
+
+#. Shown when the release time is unknown and the policy refuses such versions.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-unknown-blocks"
+msgstr "The upstream gave no publish time for this version, and the policy blocks versions of unknown age."
+
+#. Shown when a version that is too new is allowed anyway. The placeholder is the reason the server recorded for the waiver.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-waived"
+msgstr "Waived: {why}"
 
 #. Reason text for a blocked version with no recorded reason.
 #. js-lingui-explicit-id

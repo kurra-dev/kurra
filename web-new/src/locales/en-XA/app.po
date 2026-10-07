@@ -8298,6 +8298,12 @@ msgstr ""
 msgid "package-detail.sidebar.platform"
 msgstr ""
 
+#. Label of the time the upstream registry published this version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sidebar.published-at"
+msgstr ""
+
 #. Label of the time an image tag was last resolved to a manifest.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -8568,6 +8574,12 @@ msgstr ""
 msgid "package-detail.trust.locked-advisory"
 msgstr ""
 
+#. Shown on the minimum release age row when the plan doesn't include it. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.locked-minimum-age"
+msgstr ""
+
 #. Shown on the provenance row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -8578,6 +8590,72 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-reputation"
+msgstr ""
+
+#. Shown when a version meets the minimum release age and the server gave no explanation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-allowed"
+msgstr ""
+
+#. Says when a version that is too new clears the minimum release age. The placeholder is a calendar date.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/trust.tsx
+msgid "package-detail.trust.ma-available"
+msgstr ""
+
+#. Extra sentence for Go modules and Composer packages, whose release time is not verified by the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-backdatable"
+msgstr ""
+
+#. Shown when a version is blocked by the minimum release age and the server gave no explanation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-blocked-fallback"
+msgstr ""
+
+#. Shown when the release age check failed to run.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-error"
+msgstr ""
+
+#. Name of the row about the policy that refuses a version until it has been published for a number of days.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-name"
+msgstr ""
+
+#. Shown when the organization has the feature but has set no minimum age.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-no-policy"
+msgstr ""
+
+#. Shown when the ecosystem has no reliable publish time (for example container images or Debian packages).
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-not-applicable"
+msgstr ""
+
+#. Shown when the release time is unknown and the policy lets such versions through.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-unknown-allows"
+msgstr ""
+
+#. Shown when the release time is unknown and the policy refuses such versions.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-unknown-blocks"
+msgstr ""
+
+#. Shown when a version that is too new is allowed anyway. The placeholder is the reason the server recorded for the waiver.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.ma-waived"
 msgstr ""
 
 #. Reason text for a blocked version with no recorded reason.
