@@ -115,6 +115,12 @@ const (
 	// ActionArtifactDownload records a presigned download URL minted for a
 	// cached artifact through the admin API. Detail names the artifact.
 	ActionArtifactDownload = "artifact.download"
+	// ActionArtifactAgeBlocked records a pull refused because the version is
+	// below the minimum release age, or its age is unknown and the policy
+	// blocks unknown. One caller asking again for the same artifact within a
+	// few minutes is recorded once, so a retrying build does not flood the
+	// trail. Detail names the reason; Metadata carries the times.
+	ActionArtifactAgeBlocked = "artifact.age_blocked"
 	// ActionAuthFailure covers every rejected authentication attempt —
 	// an invalid/expired/revoked bearer token or session cookie, a failed
 	// dev-login, a failed GitHub OAuth exchange — PCI-DSS 10.2.4's

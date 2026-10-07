@@ -127,6 +127,9 @@ describe("formatAuditAction", () => {
     expect(formatAuditAction("artifact.download")).toBe(
       "Package download link created",
     );
+    expect(formatAuditAction("artifact.age_blocked")).toBe(
+      "Download refused: below the minimum release age",
+    );
     expect(formatAuditAction("osv.sync.enable")).toBe(
       "Advisory sync turned on",
     );

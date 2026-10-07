@@ -16,7 +16,7 @@ Set under **Compliance → Policies** (organization level and tenant level), or 
 | `min_age_days`                | number of days, `0` or absent for none     | A version must have been published at least this long.                                               |
 | `min_age_overrides`           | `{ "<ecosystem>": days }`                  | A longer minimum for one ecosystem. The effective value is the larger of this and `min_age_days`.    |
 | `min_age_unknown_action`      | `block` (default) or `allow`               | What to do with a version whose publish time the upstream does not state.                            |
-| `min_age_security_fix_bypass` | `off` (default) or `auto`                  | With `auto`, a version that fixes a known advisory skips the age check.                              |
+| `min_age_security_fix_bypass` | `off` (default) or `auto`                  | With `auto`, a version that an advisory names as its fix skips the age check. See below.             |
 
 ### How organization and tenant settings combine
 
@@ -29,6 +29,15 @@ The organization sets a **floor**; a tenant may match it or be stricter, never l
 A tenant write that is looser than the organization's is rejected with a 422 that names the field. If the organization raises its
 floor later, tenants below it are simply raised to it.
 
+### The security-fix bypass
+
+A fresh release is sometimes the one you need: the patch for a vulnerability you are exposed to. With `auto`, a version skips the
+age check when an advisory names exactly that version as its fix, both on download and in listings. The advisory data is kurra's own
+copy of [OSV](https://osv.dev), so the bypass covers **Cargo, Go, Maven, NuGet and PyPI** and nothing else: npm, Composer and
+RubyGems versions are never waived, because kurra has no fixed-version data for them. It also needs OSV advisories to be synced on
+the deployment, and it only waives the release named as the fix, not later ones. A lookup that fails leaves the age check in force.
+The package detail screen shows a waived version as allowed, with the reason.
+
 ## What it does
 
 - **Listings.** Package listings kurra relays hide versions that are too new, and fix what depends on them (`latest` tags, version
@@ -39,6 +48,10 @@ floor later, tenants below it are simply raised to it.
   minimum takes effect at once.
 - **Package detail.** The package detail screen shows when the version was published (for every organization, licensed or not) and,
   in the trust section, how the policy treats it.
+- **Audit trail.** A refused pull is recorded as `artifact.age_blocked`, with the reason and, when known, the publish time and when
+  the version becomes available. The same caller asking again for the same version within ten minutes is recorded once, so a build
+  that retries does not fill the trail; every retry is still refused. Changes to the settings are audited like any other settings
+  change.
 
 ## Where the publish time comes from
 

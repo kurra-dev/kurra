@@ -548,6 +548,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: someone got a temporary link to download a cached package file from the console or the API.",
   }),
+  "artifact.age_blocked": msg({
+    id: "activity.action.artifact-age-blocked",
+    message: "Download refused: below the minimum release age",
+    comment:
+      "Name of an event in the activity feed: a request for a package version was refused because it was published more recently than the organization's minimum release age allows, or its publish time is unknown. Repeats of the same request are recorded once.",
+  }),
   "osv.sync.enable": msg({
     id: "activity.action.osv-sync-enable",
     message: "Advisory sync turned on",

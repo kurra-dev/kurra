@@ -248,8 +248,9 @@ export function usePoliciesMessages() {
       minAgeBypassHelp: t({
         id: "policies.min-age-bypass-help",
         message:
-          "When automatic, a version that fixes a known advisory skips the age check.",
-        comment: "Help text under the security fix bypass setting.",
+          "When automatic, a version that an advisory names as its fix skips the age check. This covers Cargo, Go, Maven, NuGet and PyPI, where kurra holds advisory data from OSV, and nothing else.",
+        comment:
+          "Help text under the security fix bypass setting. OSV is a public vulnerability database; the ecosystem names are product names.",
       }),
       minAgeBypassValue: (value: string) => {
         switch (value) {
