@@ -226,6 +226,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	var ageBlocked *cache.ErrAgeBlocked
 	if errors.As(err, &ageBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by minimum release age", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", ageBlocked.Verdict.Reason)
+		auditAgeBlocked(c, deps, PrincipalFrom(c), art, ageBlocked.Verdict)
 		c.String(http.StatusUnavailableForLegalReasons, ageBlocked.Verdict.Reason+"\n")
 		return false
 	}

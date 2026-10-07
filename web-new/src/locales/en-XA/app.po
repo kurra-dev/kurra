@@ -1003,6 +1003,12 @@ msgstr ""
 msgid "account.zone-utc-label"
 msgstr ""
 
+#. Name of an event in the activity feed: a request for a package version was refused because it was published more recently than the organization's minimum release age allows, or its publish time is unknown. Repeats of the same request are recorded once.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-age-blocked"
+msgstr ""
+
 #. Name of an event in the activity feed: a person set a manual Allow decision on a package.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -10326,7 +10332,7 @@ msgstr ""
 msgid "policies.min-age-bypass-auto"
 msgstr ""
 
-#. Help text under the security fix bypass setting.
+#. Help text under the security fix bypass setting. OSV is a public vulnerability database; the ecosystem names are product names.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-bypass-help"
