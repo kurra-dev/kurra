@@ -85,11 +85,6 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Organization updated",
     comment: "Name of an event in the activity feed.",
   }),
-  "organization.delete": msg({
-    id: "activity.action.organization-delete",
-    message: "Organization deleted",
-    comment: "Name of an event in the activity feed.",
-  }),
   "organization.membership.grant": msg({
     id: "activity.action.organization-membership-grant",
     message: "Organization role granted",
