@@ -96,6 +96,7 @@ var catalog = []CatalogEntry{
 	{PermissionOrgAuditRead, ClassRead, ScopeOrg},
 	{PermissionOrgJobsRead, ClassRead, ScopeOrg},
 	{PermissionOrgJobsWrite, ClassWrite, ScopeOrg},
+	{PermissionOrgSecurityRead, ClassRead, ScopeOrg},
 	{PermissionOrgMembershipsRead, ClassRead, ScopeOrg},
 	{PermissionOrgMembershipsWrite, ClassWrite, ScopeOrg},
 	{PermissionSSOConnectionsRead, ClassRead, ScopeOrg},

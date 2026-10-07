@@ -15,13 +15,16 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 type fakeBlockedStore struct {
-	filter blockindex.Filter
-	page   blockindex.Page
-	err    error
-	active []blockindex.RefusedFile
+	filter    blockindex.Filter
+	page      blockindex.Page
+	err       error
+	active    []blockindex.RefusedFile
+	tenantIDs []string
 }
 
 func (f *fakeBlockedStore) ActiveVersions(context.Context, string, string, string) ([]blockindex.RefusedFile, error) {
@@ -54,8 +57,13 @@ func (f *fakeBlockedStore) SetStatus(_ context.Context, _, id, status string) (b
 
 func (f *fakeBlockedStore) PruneResolved(context.Context, time.Time) (int64, error) { return 0, nil }
 
-func (f *fakeBlockedStore) List(_ context.Context, _ string, filter blockindex.Filter) (blockindex.Page, error) {
+func (f *fakeBlockedStore) List(ctx context.Context, tenantID string, filter blockindex.Filter) (blockindex.Page, error) {
+	return f.ListAcross(ctx, []string{tenantID}, filter)
+}
+
+func (f *fakeBlockedStore) ListAcross(_ context.Context, tenantIDs []string, filter blockindex.Filter) (blockindex.Page, error) {
 	f.filter = filter
+	f.tenantIDs = tenantIDs
 	return f.page, f.err
 }
 
@@ -175,6 +183,45 @@ func TestRecheckBlockedArtifact(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The org list spans the organization's tenants only, and a tenant filter
+// must name one of them.
+func TestListOrgBlockedArtifacts(t *testing.T) {
+	store := &fakeBlockedStore{}
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "o1"},
+		"t2": {ID: "t2", OrganizationID: "o1"},
+		"tx": {ID: "tx", OrganizationID: "other"},
+	}}
+	gin.SetMode(gin.TestMode)
+	engine := gin.New()
+	deps := Deps{BlockedArtifacts: store, Tenancy: tenancyStore}
+	engine.GET("/api/v1/organizations/:org_id/security/blocked-artifacts", func(c *gin.Context) {
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "o1", Permissions: permissionSet(rbac.PermissionOrgSecurityRead)})
+	}, listOrgBlockedArtifactsHandler(deps))
+	get := func(path string) int {
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		return rec.Code
+	}
+
+	if code := get("/api/v1/organizations/o1/security/blocked-artifacts"); code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	slices.Sort(store.tenantIDs)
+	if !slices.Equal(store.tenantIDs, []string{"t1", "t2"}) {
+		t.Errorf("tenants = %v, want the organization's", store.tenantIDs)
+	}
+	if code := get("/api/v1/organizations/o1/security/blocked-artifacts?tenant=t2"); code != http.StatusOK || !slices.Equal(store.tenantIDs, []string{"t2"}) {
+		t.Errorf("tenant filter: status %d, tenants %v", code, store.tenantIDs)
+	}
+	if code := get("/api/v1/organizations/o1/security/blocked-artifacts?tenant=tx"); code != http.StatusUnprocessableEntity {
+		t.Errorf("another organization's tenant: status %d, want 422", code)
+	}
+	if code := get("/api/v1/organizations/other/security/blocked-artifacts"); code != http.StatusForbidden {
+		t.Errorf("another organization: status %d, want 403", code)
 	}
 }
 

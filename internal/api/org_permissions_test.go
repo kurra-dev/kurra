@@ -263,6 +263,7 @@ var orgRoutePermissions = map[string]rbac.Permission{
 	"GET /api/v1/organizations/:org_id/entitlements":                rbac.PermissionEntitlementsRead,
 	"GET /api/v1/organizations/:org_id/audit-events":                rbac.PermissionOrgAuditRead,
 	"GET /api/v1/organizations/:org_id/activity":                    rbac.PermissionOrgAuditRead,
+	"GET /api/v1/organizations/:org_id/security/blocked-artifacts":  rbac.PermissionOrgSecurityRead,
 	"GET /api/v1/organizations/:org_id/job-queues":                  rbac.PermissionOrgJobsRead,
 	"POST /api/v1/organizations/:org_id/job-queues/:queue/pause":    rbac.PermissionOrgJobsWrite,
 	"POST /api/v1/organizations/:org_id/job-queues/:queue/resume":   rbac.PermissionOrgJobsWrite,

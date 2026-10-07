@@ -44,7 +44,7 @@ func TestRoleBundles_MatchPinnedSets(t *testing.T) {
 	viewer := []string{"organizations:read", "org_tenants:read", "org_settings:read", "entitlements:read"}
 	auditor := append(slices.Clone(viewer),
 		"org_memberships:read", "sso_connections:read", "network_allowlist:read",
-		"workload_identity:read", "org_audit:read", "org_jobs:read")
+		"workload_identity:read", "org_audit:read", "org_jobs:read", "org_security:read")
 	for role, want := range map[tenancy.OrgRole][]string{
 		tenancy.OrgRoleViewer:  viewer,
 		tenancy.OrgRoleAuditor: auditor,

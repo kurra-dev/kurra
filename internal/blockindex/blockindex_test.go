@@ -43,6 +43,8 @@ func (f *fakeStore) SetStatus(_ context.Context, _, id, status string) (Entry, e
 	return Entry{ID: id, Status: status}, nil
 }
 
+func (f *fakeStore) ListAcross(context.Context, []string, Filter) (Page, error) { return Page{}, nil }
+
 func (f *fakeStore) ActiveVersions(context.Context, string, string, string) ([]RefusedFile, error) {
 	return nil, nil
 }

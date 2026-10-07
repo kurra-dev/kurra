@@ -1253,6 +1253,8 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgActivityHandler(deps))
 	// Background jobs. The SaaS edition hides deployment-wide jobs and
 	// queue-wide actions from each organization.
+	// Every tenant's blocked and quarantined artifacts.
+	orgs.GET("/security/blocked-artifacts", RequireAdminPermission(rbac.PermissionOrgSecurityRead), listOrgBlockedArtifactsHandler(deps))
 	orgs.GET("/job-queues", RequireAdminPermission(rbac.PermissionOrgJobsRead), listJobQueuesHandler(deps))
 	orgs.POST("/job-queues/:queue/pause", RequireAdminPermission(rbac.PermissionOrgJobsWrite), pauseJobQueueHandler(deps))
 	orgs.POST("/job-queues/:queue/resume", RequireAdminPermission(rbac.PermissionOrgJobsWrite), resumeJobQueueHandler(deps))
