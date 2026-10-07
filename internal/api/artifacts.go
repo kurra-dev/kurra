@@ -174,6 +174,13 @@ type artifactDetail struct {
 	// field discloses more detailed security-detector findings, so it's
 	// gated more tightly.
 	Reputation *reputationStatus `json:"reputation,omitempty"`
+	// ReleasedAt is when the upstream published this version: present for a
+	// mirror package whose ecosystem states it, for every caller and without
+	// a licence. Omitted otherwise.
+	ReleasedAt *time.Time `json:"released_at,omitempty"`
+	// ReleaseAge is how the minimum release age policy treats this version.
+	// Omitted entirely for a caller without governance:read, like Reputation.
+	ReleaseAge *releaseAgeStatus `json:"release_age,omitempty"`
 	// Integrity is set for a chart cached by a classic Helm mirror: whether
 	// its bytes were checked against the digest the upstream's index gave.
 	Integrity *integrityStatus `json:"integrity,omitempty"`
@@ -528,8 +535,17 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		// stays intact for read_only callers; only this compliance-
 		// flavored sub-field is hidden.
 		principal := PrincipalFrom(c)
-		if HasPermission(principal, rbac.PermissionGovernanceRead) {
+		withPolicy := HasPermission(principal, rbac.PermissionGovernanceRead)
+		if withPolicy {
 			detail.Reputation = reputationForDetail(ctx, deps, principal, ecosystem, name, version, path)
+		}
+
+		// The publish date is for everyone; the policy row follows the same
+		// permission as Reputation.
+		status, releasedAt := releaseAgeForDetail(ctx, deps, principal, tenantID, rec, withPolicy)
+		detail.ReleaseAge = status
+		if !releasedAt.IsZero() {
+			detail.ReleasedAt = &releasedAt
 		}
 
 		c.JSON(http.StatusOK, detail)

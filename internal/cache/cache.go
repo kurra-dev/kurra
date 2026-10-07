@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -254,6 +255,10 @@ func (e *ErrUpstreamQuotaExhausted) Error() string {
 type Gateway struct {
 	Registry *registry.Manager
 	Storage  storage.Store
+
+	// releasedAtMemo remembers publish times read for display (ReleasedAt).
+	releasedAtMu   sync.Mutex
+	releasedAtMemo map[string]releasedAtEntry
 
 	// inflight coalesces concurrent misses for the same storage key into
 	// one upstream fetch — see fetch's doc comment.
