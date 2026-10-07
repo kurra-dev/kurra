@@ -48,7 +48,7 @@ export function OrgEntryDrawer({
         <DrawerHeader scope={<Chip>{t.scope(tenantName)}</Chip>}>
           <DrawerTitle>{packageIdentity(entry)}</DrawerTitle>
           <DrawerDescription>{o.drawerDescription}</DrawerDescription>
-          <BlockDecisionPill decision={entry.decision} gate={entry.gate} />
+          <BlockDecisionPill decision={entry.decision} />
         </DrawerHeader>
         <DrawerBody>
           <EntryDetail entry={entry} zone={zone} />

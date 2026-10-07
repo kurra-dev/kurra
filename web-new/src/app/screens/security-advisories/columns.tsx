@@ -95,6 +95,7 @@ export function advisoryColumns(
           fallbackReason={t.fallbackReason(
             t.severityLabel(r.row.worst_severity),
           )}
+          compact
         />
       ),
     },

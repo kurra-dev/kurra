@@ -32,6 +32,8 @@ import { useBlockedMessages } from "./blocked-packages.messages";
 import {
   EXPIRY_CHOICES,
   REASON_MAX,
+  blockReasonProblem,
+  buildBlockBody,
   buildExceptionBody,
   effectiveScope,
   initialForm,
@@ -239,6 +241,108 @@ export function AddExceptionDialog({
     </CreateEditDialog>
   );
 }
+
+export interface BlockDialogProps {
+  tenantID: string;
+  tenantName: string;
+  entry: BlockedEntry;
+  onClose: () => void;
+}
+
+/** Escalates a quarantined package to a block: every pull of the version (or of every version) is refused. */
+export function BlockDialog({
+  tenantID,
+  tenantName,
+  entry,
+  onClose,
+}: BlockDialogProps) {
+  const t = useBlockedMessages();
+  const errorCopy = useApiErrorCopy();
+  const toast = useToast();
+  const { block } = useExceptionWrites(tenantID);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<ReactNode>(null);
+  const [error, setError] = useState<ReactNode>(null);
+
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.blockTitle}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      effect={
+        entry.version
+          ? t.blockEffectVersion(packageIdentity(entry))
+          : t.blockEffectPackage(entry.name)
+      }
+      consequences={[t.blockConsequenceAudit]}
+      confirmLabel={t.blockConfirm}
+      target={{ kind: "single", name: entry.name }}
+      impact={{
+        tenantCount: 1,
+        cachedItemCount: 0,
+        credentialLastUsedAt: null,
+      }}
+      fields={
+        <Field error={reasonError}>
+          <FieldLabel>{t.blockReasonLabel}</FieldLabel>
+          <Textarea
+            value={reason}
+            onValueChange={(v) => {
+              setReason(v);
+              setReasonError(null);
+            }}
+            limit={REASON_MAX}
+          />
+        </Field>
+      }
+      error={
+        error ? (
+          <InlineAlert tone="error" insertion="dynamic">
+            {error}
+          </InlineAlert>
+        ) : null
+      }
+      onError={(e) => {
+        if (e instanceof ReasonProblem) {
+          setReasonError(e.message);
+          return;
+        }
+        const fields =
+          e instanceof APIError && e.status === 422
+            ? (e.details ?? []).filter((d) => d.field === "reason")
+            : [];
+        if (fields.length > 0) {
+          setReasonError(fields[0]?.message);
+          return;
+        }
+        setError(
+          <>
+            {t.blockFailed} {errorCopy(e).reason}
+          </>,
+        );
+      }}
+      onConfirm={async () => {
+        setError(null);
+        const problem = blockReasonProblem(reason);
+        if (problem)
+          throw new ReasonProblem(
+            problem === "reason-required"
+              ? t.reasonRequired
+              : t.reasonTooLong(REASON_MAX),
+          );
+        await block.mutateAsync(buildBlockBody(entry, reason));
+        toast.success(t.blockedToast);
+        onClose();
+      }}
+    />
+  );
+}
+
+/** A reason that fails the form's own check, told apart from a server failure. */
+class ReasonProblem extends Error {}
 
 export interface RemoveExceptionDialogProps {
   tenantID: string;

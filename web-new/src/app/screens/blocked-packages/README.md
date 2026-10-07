@@ -21,7 +21,17 @@ Page header > toolbar (name search, Status, Gate, Decision and Ecosystem filters
 
 Columns: Package (ecosystem tile and `name@version`, or `name (file)` when there is no version), Gate, Decision (block is
 the blocked verdict, quarantine the quarantined one, with the gate as its reason), Status (subtle badge), Last blocked,
-Blocked pulls ("About N": the server records a refused pull at most once a minute per artifact and gate).
+Blocked pulls ("About N": refused downloads, plus package listings that hid this version, counted at most once a minute),
+and a last Actions column.
+
+The table's `onRowActivate` fires on Enter only, never on a click, so a click needs a real control. The Package cell is
+a link to the package browser (a plain click navigates through the router, a modified one opens a new tab). The row
+menu has View details (opens the drawer), Re-check now, Add exception (false positive), Remove exception (opens the
+drawer, which holds the fetched exception) and Block this version. Which items show is `rowActions` in
+`blocked-logic.ts`; Block (an active quarantine only) opens a confirmation with a required reason and POSTs
+`decision: "block"` to `.../artifacts/governance`, omitting the version when the entry has none (then every version is
+blocked). The drawer footer offers the same Block button. The organization list's Package cell opens its read-only
+drawer instead, and its menu has only View details.
 
 ## Data
 

@@ -263,9 +263,9 @@ export function useBlockedMessages() {
       pullsNote: t({
         id: "blocked-packages.pulls-note",
         message:
-          "About this many pulls were refused. Pulls are counted at most once a minute for each package and gate.",
+          "Refused downloads, plus package listings that hid this version (counted at most once a minute).",
         comment:
-          "Tooltip on the number of blocked pulls: the count is approximate because it is recorded at most once a minute.",
+          "Note on the number of blocked pulls: refused downloads and package listings that hid the version, recorded at most once a minute.",
       }),
       approx: (count: string) =>
         t({
@@ -506,9 +506,77 @@ export function useBlockedMessages() {
       // Exceptions
       addExceptionAction: t({
         id: "blocked-packages.exception-add-action",
-        message: "Add exception",
+        message: "Add exception (false positive)",
         comment:
-          "Drawer button that opens the form to let a blocked package through. Verb.",
+          "Drawer button and row menu item that open the form to let a blocked package through. Verb.",
+      }),
+      colActions: t({
+        id: "blocked-packages.col-actions",
+        message: "Actions",
+        comment: "Column header of the row actions menu.",
+      }),
+      viewDetailsAction: t({
+        id: "blocked-packages.view-details-action",
+        message: "View details",
+        comment: "Row menu item that opens the entry's drawer.",
+      }),
+      openPackageLabel: (name: string) =>
+        t({
+          id: "blocked-packages.open-package-label",
+          message: `Open ${{ name }} in the package browser`,
+          comment:
+            "Accessible name of the package link in a row. The placeholder is the package name and version.",
+        }),
+      blockAction: t({
+        id: "blocked-packages.block-action",
+        message: "Block this version",
+        comment:
+          "Drawer button and row menu item that open the confirmation to refuse every pull of a quarantined package. Verb.",
+      }),
+      blockTitle: t({
+        id: "blocked-packages.block-title",
+        message: "Block this version?",
+        comment: "Title of the confirmation that blocks a quarantined package.",
+      }),
+      blockEffectVersion: (identity: string) =>
+        t({
+          id: "blocked-packages.block-effect-version",
+          message: `${identity} is refused on every pull until the block is removed.`,
+          comment:
+            "Effect line of the block confirmation for one version. The placeholder is the package name and version.",
+        }),
+      blockEffectPackage: (name: string) =>
+        t({
+          id: "blocked-packages.block-effect-package",
+          message: `Every version of ${name} is refused on every pull until the block is removed.`,
+          comment:
+            "Effect line of the block confirmation when the entry has no version, so every version is blocked. The placeholder is the package name.",
+        }),
+      blockConsequenceAudit: t({
+        id: "blocked-packages.block-audit",
+        message: "The block is recorded in the audit log.",
+        comment: "Consequence line of the block confirmation.",
+      }),
+      blockConfirm: t({
+        id: "blocked-packages.block-confirm",
+        message: "Block",
+        comment: "Confirm button that blocks the package. Verb.",
+      }),
+      blockReasonLabel: t({
+        id: "blocked-packages.block-reason-label",
+        message: "Reason",
+        comment: "Label of the required reason for blocking the package.",
+      }),
+      blockedToast: t({
+        id: "blocked-packages.block-done",
+        message: "Blocked. Every pull of this version is now refused.",
+        comment: "Toast after a package was blocked.",
+      }),
+      blockFailed: t({
+        id: "blocked-packages.block-failed",
+        message: "Couldn't block the package.",
+        comment:
+          "Start of the error shown in the block confirmation when saving failed. A reason follows.",
       }),
       removeExceptionAction: t({
         id: "blocked-packages.exception-remove-action",

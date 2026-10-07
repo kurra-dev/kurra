@@ -142,9 +142,9 @@ describe("security advisories under the pseudo-locale", () => {
     const { container, user } = renderPage();
     await screen.findByText("express@4.17.1");
     await waitFor(() =>
-      expect(container.querySelector('[data-slot="verdict-reason"]')).not.toBe(
-        null,
-      ),
+      expect(
+        container.querySelector('[data-slot="verdict-pill-label"]'),
+      ).not.toBe(null),
     );
     expect(untranslatedText(container, { allow })).toEqual([]);
 

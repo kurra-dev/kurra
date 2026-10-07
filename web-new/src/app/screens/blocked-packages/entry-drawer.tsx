@@ -19,22 +19,22 @@ import {
 import { InlineAlert } from "@/components/inline-alert";
 import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
-import { useToast } from "@/components/toast";
 import { formatNumber } from "@/lib/i18n";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import {
-  useBlockedArtifact,
-  useRecheckBlockedArtifact,
-} from "../../lib/queries/blocked-artifacts";
+import { useBlockedArtifact } from "../../lib/queries/blocked-artifacts";
 import { usePackageExceptions } from "../../lib/queries/governance-exceptions";
-import { searchHref } from "../../layout/nav";
 import { Timestamp } from "../../lib/timestamp";
 import type { BlockedEntry } from "../../lib/types-blocked";
 import type { GovernanceException } from "../../lib/types-shell";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
-import { packageIdentity, referenceHref } from "./blocked-logic";
+import {
+  packageHref,
+  packageIdentity,
+  referenceHref,
+  rowActions,
+} from "./blocked-logic";
 import {
   decisionLabel,
   gateExplanation,
@@ -43,12 +43,13 @@ import {
   useBlockedMessages,
 } from "./blocked-packages.messages";
 import { BlockDecisionPill } from "./decision-pill";
-import { AddExceptionDialog, RemoveExceptionDialog } from "./exception-dialogs";
 import {
-  exceptionSupported,
-  matchOverride,
-  recheckSupported,
-} from "./exception-logic";
+  AddExceptionDialog,
+  BlockDialog,
+  RemoveExceptionDialog,
+} from "./exception-dialogs";
+import { exceptionSupported, matchOverride } from "./exception-logic";
+import { useRecheckAction } from "./use-recheck";
 
 export interface EntryDrawerProps {
   tenantID: string;
@@ -73,7 +74,7 @@ export function EntryDrawer({
   const apiError = useApiErrorCopy();
   const entry = useBlockedArtifact(tenantID, entryID);
   const data = entry.data;
-  const [dialog, setDialog] = useState<"add" | "remove" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "remove" | "block" | null>(null);
   const exceptions = usePackageExceptions(
     tenantID,
     data?.ecosystem ?? "",
@@ -85,25 +86,10 @@ export function EntryDrawer({
     : undefined;
   const unsupported = data ? !exceptionSupported(data.gate) : false;
   const gone = entry.error instanceof APIError && entry.error.status === 404;
-  const toast = useToast();
-  const recheck = useRecheckBlockedArtifact(tenantID);
-  const canRecheck =
-    data !== undefined &&
-    canWrite &&
-    recheckSupported(data.gate) &&
-    (data.status === "active" || data.status === "excepted");
-  const runRecheck = () =>
-    recheck.mutate(entryID, {
-      onSuccess: (updated) =>
-        toast.success(
-          updated.status === "resolved"
-            ? t.recheckResolvedToast
-            : updated.status === "excepted"
-              ? t.recheckExceptedToast
-              : t.recheckActiveToast,
-        ),
-      onError: () => toast.error(t.recheckFailedToast),
-    });
+  const recheck = useRecheckAction(tenantID);
+  const canRecheck = data !== undefined && rowActions(data, canWrite).recheck;
+  const canBlock = data !== undefined && rowActions(data, canWrite).block;
+  const runRecheck = () => recheck.run(entryID);
 
   return (
     <Drawer
@@ -119,9 +105,7 @@ export function EntryDrawer({
             {data ? packageIdentity(data) : t.pageTitle}
           </DrawerTitle>
           <DrawerDescription>{t.drawerDescription}</DrawerDescription>
-          {data ? (
-            <BlockDecisionPill decision={data.decision} gate={data.gate} />
-          ) : null}
+          {data ? <BlockDecisionPill decision={data.decision} /> : null}
         </DrawerHeader>
         <DrawerBody>
           {entry.isPending ? (
@@ -172,9 +156,14 @@ export function EntryDrawer({
             <Button
               variant="secondary"
               onClick={runRecheck}
-              disabled={recheck.isPending}
+              disabled={recheck.pending}
             >
               {t.recheckAction}
+            </Button>
+          ) : null}
+          {data && canBlock ? (
+            <Button variant="secondary" onClick={() => setDialog("block")}>
+              {t.blockAction}
             </Button>
           ) : null}
           {data && !unsupported && canWrite && data.status === "active" ? (
@@ -198,6 +187,14 @@ export function EntryDrawer({
         </DrawerFooter>
         {data && dialog === "add" ? (
           <AddExceptionDialog
+            tenantID={tenantID}
+            tenantName={tenantName}
+            entry={data}
+            onClose={() => setDialog(null)}
+          />
+        ) : null}
+        {data && dialog === "block" ? (
+          <BlockDialog
             tenantID={tenantID}
             tenantName={tenantName}
             entry={data}
@@ -290,16 +287,6 @@ function ExceptionSection({
       )}
     </section>
   );
-}
-
-/** The package browser's address for the entry's package (and version), in the current tenant. */
-function packageHref(entry: BlockedEntry): string {
-  const q = new URLSearchParams({
-    ecosystem: entry.ecosystem,
-    name: entry.name,
-  });
-  if (entry.version) q.set("version", entry.version);
-  return `${searchHref}?${q.toString()}`;
 }
 
 /** The facts, reasons and references of one entry; shared by the tenant drawer and the organization one. */

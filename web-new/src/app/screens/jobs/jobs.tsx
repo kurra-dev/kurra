@@ -74,7 +74,7 @@ export function Jobs({ search, onSearchChange }: JobsProps) {
   const queryClient = useQueryClient();
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
-  const columns = useJobColumns(iana);
+  const columns = useJobColumns(iana, (j) => onSearchChange({ job: j.id }));
 
   useLayoutEffect(() => {
     const previous = document.title;

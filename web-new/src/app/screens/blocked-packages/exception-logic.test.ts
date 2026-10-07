@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { BlockedEntry } from "../../lib/types-blocked";
 import type { GovernanceException } from "../../lib/types-shell";
 import {
+  blockReasonProblem,
+  buildBlockBody,
   buildExceptionBody,
   effectiveScope,
   exceptionSupported,
@@ -184,6 +186,23 @@ describe("matchOverride", () => {
       decision: "block",
     } as unknown as GovernanceException;
     expect(matchOverride([block], entry())).toBeUndefined();
+  });
+  it("builds the block body, omitting an empty version", () => {
+    expect(buildBlockBody(entry(), "  bad  ")).toEqual({
+      ecosystem: "npm",
+      name: "left-pad",
+      version: "1.0.0",
+      decision: "block",
+      reason: "bad",
+    });
+    expect(buildBlockBody(entry({ version: "" }), "x")).not.toHaveProperty(
+      "version",
+    );
+  });
+  it("checks the block reason", () => {
+    expect(blockReasonProblem("  ")).toBe("reason-required");
+    expect(blockReasonProblem("x".repeat(1001))).toBe("reason-too-long");
+    expect(blockReasonProblem("ok")).toBeUndefined();
   });
   it("matches only a whole-package row for an entry with no version", () => {
     expect(
