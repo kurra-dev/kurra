@@ -161,8 +161,8 @@ func (r *Registry) Build(ctx context.Context, pool *pgxpool.Pool, tp trace.Trace
 	for _, p := range r.periodic {
 		client.PeriodicJobs().Add(river.NewPeriodicJob(
 			river.PeriodicInterval(p.Interval),
-			func() (river.JobArgs, *river.InsertOpts) { return p.Args(), nil },
-			nil,
+			func() (river.JobArgs, *river.InsertOpts) { return p.Args(), periodicInsertOpts(p.Interval) },
+			&river.PeriodicJobOpts{RunOnStart: p.Interval >= RunOnStartInterval},
 		))
 	}
 	r.enqueuer.set(client)
@@ -172,6 +172,22 @@ func (r *Registry) Build(ctx context.Context, pool *pgxpool.Pool, tp trace.Trace
 		}
 	}
 	return client, nil
+}
+
+// RunOnStartInterval is the shortest periodic interval that also runs when a
+// leader is elected. River's schedule lives only in the leader's memory, so
+// without this a job on a long interval never runs on a deployment that
+// restarts more often than the interval.
+const RunOnStartInterval = time.Hour
+
+// periodicInsertOpts makes a periodic job unique per interval window, so
+// leader changes across replicas (each running RunOnStart) insert it at most
+// once per window. A manual run inserts without these and is unaffected.
+func periodicInsertOpts(interval time.Duration) *river.InsertOpts {
+	if interval < time.Second {
+		return nil
+	}
+	return &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: interval}}
 }
 
 func queueOf(args river.JobArgs) string {
