@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 import { EMPTY_VALUE } from "@/hooks";
 
@@ -9,7 +10,10 @@ import { JobStatePill } from "./job-state-pill";
 import { useJobsMessages } from "./jobs.messages";
 
 /** Columns in the order a person scans a job: which, where, how it stands, how many tries, when. */
-export function useJobColumns(zone: string): readonly TableColumn<Job>[] {
+export function useJobColumns(
+  zone: string,
+  onOpen: (job: Job) => void,
+): readonly TableColumn<Job>[] {
   const t = useJobsMessages();
   return useMemo<readonly TableColumn<Job>[]>(
     () => [
@@ -19,7 +23,27 @@ export function useJobColumns(zone: string): readonly TableColumn<Job>[] {
         priority: 1,
         mono: true,
         width: 110,
-        cell: (j) => j.id,
+        cell: (j) => (
+          <Link
+            href={`?job=${encodeURIComponent(j.id)}`}
+            mono
+            onClick={(event) => {
+              // A plain click opens the drawer in place; a modified one (new tab) follows the href.
+              if (
+                event.button !== 0 ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              onOpen(j);
+            }}
+          >
+            {j.id}
+          </Link>
+        ),
       },
       {
         id: "kind",
@@ -73,6 +97,6 @@ export function useJobColumns(zone: string): readonly TableColumn<Job>[] {
           ),
       },
     ],
-    [t, zone],
+    [t, zone, onOpen],
   );
 }

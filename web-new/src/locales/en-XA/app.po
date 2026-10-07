@@ -2352,6 +2352,60 @@ msgstr ""
 msgid "blocked-packages.available-note"
 msgstr ""
 
+#. Drawer button and row menu item that open the confirmation to refuse every pull of a quarantined package. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-action"
+msgstr ""
+
+#. Consequence line of the block confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-audit"
+msgstr ""
+
+#. Confirm button that blocks the package. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-confirm"
+msgstr ""
+
+#. Toast after a package was blocked.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-done"
+msgstr ""
+
+#. Effect line of the block confirmation when the entry has no version, so every version is blocked. The placeholder is the package name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-effect-package"
+msgstr ""
+
+#. Effect line of the block confirmation for one version. The placeholder is the package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-effect-version"
+msgstr ""
+
+#. Start of the error shown in the block confirmation when saving failed. A reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-failed"
+msgstr ""
+
+#. Label of the required reason for blocking the package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-reason-label"
+msgstr ""
+
+#. Title of the confirmation that blocks a quarantined package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.block-title"
+msgstr ""
+
 #. An applied filter. The first placeholder is the filter name, the second its value.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -2362,6 +2416,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.close-action"
+msgstr ""
+
+#. Column header of the row actions menu.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.col-actions"
 msgstr ""
 
 #. Table column: how many pulls were refused.
@@ -2490,7 +2550,7 @@ msgstr ""
 msgid "blocked-packages.exception-accept-only-toggle"
 msgstr ""
 
-#. Drawer button that opens the form to let a blocked package through. Verb.
+#. Drawer button and row menu item that open the form to let a blocked package through. Verb.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-add-action"
@@ -3018,13 +3078,19 @@ msgstr ""
 msgid "blocked-packages.open-advisory"
 msgstr ""
 
+#. Accessible name of the package link in a row. The placeholder is the package name and version.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.open-package-label"
+msgstr ""
+
 #. Heading of the page that lists package versions kurra refused.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.page-title"
 msgstr ""
 
-#. Tooltip on the number of blocked pulls: the count is approximate because it is recorded at most once a minute.
+#. Note on the number of blocked pulls: refused downloads and package listings that hid the version, recorded at most once a minute.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.pulls-note"
@@ -3160,6 +3226,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.table-label"
+msgstr ""
+
+#. Row menu item that opens the entry's drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.view-details-action"
 msgstr ""
 
 #. Drawer link that opens the package's page in the package browser.

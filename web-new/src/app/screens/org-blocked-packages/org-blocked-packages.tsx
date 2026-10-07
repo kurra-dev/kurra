@@ -107,7 +107,10 @@ export function OrgBlockedPackages({
     () => new Map(tenantList.map((x) => [x.id, x.name])),
     [tenantList],
   );
-  const columns = useBlockedColumns(iana, tenantNames);
+  const columns = useBlockedColumns(iana, {
+    tenantNames,
+    onOpenEntry: (e) => onSearchChange({ entry: e.id }),
+  });
 
   // Once the tenants are known, an id that is not one of them is dropped (the server answers 422 for it).
   const filters = resolveOrgBlockedFilters(search);

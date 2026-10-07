@@ -2,7 +2,12 @@ import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { BLOCK_GATES } from "../../lib/types-blocked";
-import { packageIdentity, referenceHref } from "./blocked-logic";
+import {
+  packageHref,
+  packageIdentity,
+  referenceHref,
+  rowActions,
+} from "./blocked-logic";
 import {
   decisionLabel,
   gateExplanation,
@@ -76,5 +81,90 @@ describe("packageIdentity", () => {
       packageIdentity({ name: "requests", path: "requests-2.0.tar.gz" }),
     ).toBe("requests (requests-2.0.tar.gz)");
     expect(packageIdentity({ name: "alpine" })).toBe("alpine");
+  });
+});
+
+describe("packageHref", () => {
+  it("opens the package browser for the package and version", () => {
+    const href = packageHref({
+      ecosystem: "npm",
+      name: "@scope/pkg",
+      version: "1.2.3",
+    });
+    expect(href).toMatch(/\/packages\?/);
+    const q = new URLSearchParams(href.split("?")[1]);
+    expect(q.get("ecosystem")).toBe("npm");
+    expect(q.get("name")).toBe("@scope/pkg");
+    expect(q.get("version")).toBe("1.2.3");
+  });
+
+  it("leaves the version out when the entry has none", () => {
+    const href = packageHref({ ecosystem: "pypi", name: "requests" });
+    expect(new URLSearchParams(href.split("?")[1]).has("version")).toBe(false);
+  });
+});
+
+describe("rowActions", () => {
+  const e = (over: Partial<Parameters<typeof rowActions>[0]> = {}) => ({
+    gate: "advisory",
+    status: "active" as const,
+    decision: "block" as const,
+    ...over,
+  });
+
+  it("offers only View details without write access", () => {
+    expect(rowActions(e({ decision: "quarantine" }), false)).toEqual({
+      view: true,
+      recheck: false,
+      addException: false,
+      block: false,
+      removeException: false,
+    });
+  });
+
+  it("offers re-check, exception and no escalation for an active block", () => {
+    expect(rowActions(e(), true)).toEqual({
+      view: true,
+      recheck: true,
+      addException: true,
+      block: false,
+      removeException: false,
+    });
+  });
+
+  it("offers Block only for an active quarantine", () => {
+    expect(rowActions(e({ decision: "quarantine" }), true).block).toBe(true);
+    expect(
+      rowActions(e({ decision: "quarantine", status: "excepted" }), true).block,
+    ).toBe(false);
+  });
+
+  it("offers Remove exception and re-check, not Add, for an excepted entry", () => {
+    expect(rowActions(e({ status: "excepted" }), true)).toMatchObject({
+      recheck: true,
+      addException: false,
+      removeException: true,
+    });
+  });
+
+  it("offers nothing to change on a resolved entry", () => {
+    expect(rowActions(e({ status: "resolved" }), true)).toEqual({
+      view: true,
+      recheck: false,
+      addException: false,
+      block: false,
+      removeException: false,
+    });
+  });
+
+  it("follows the gate: no re-check for release age, no exception for an unknown gate", () => {
+    expect(rowActions(e({ gate: "min_age" }), true)).toMatchObject({
+      recheck: false,
+      addException: true,
+    });
+    expect(rowActions(e({ gate: "mystery" }), true)).toMatchObject({
+      recheck: false,
+      addException: false,
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -20,6 +20,7 @@ import {
 } from "@/components/toolbar";
 import { useAnnounce } from "@/hooks";
 
+import { useNavigateToHref } from "../../layout/navigate";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
@@ -27,6 +28,7 @@ import {
   blockedKeys,
   useBlockedArtifacts,
 } from "../../lib/queries/blocked-artifacts";
+import type { BlockedEntry } from "../../lib/types-blocked";
 import {
   BLOCK_DECISIONS,
   BLOCK_GATES,
@@ -55,6 +57,8 @@ import {
 import { packageIdentity } from "./blocked-logic";
 import { useBlockedColumns } from "./columns";
 import { EntryDrawer } from "./entry-drawer";
+import { AddExceptionDialog, BlockDialog } from "./exception-dialogs";
+import { useRecheckAction } from "./use-recheck";
 
 export interface BlockedPackagesProps {
   /** The URL's params: filters, search text, `after`, `limit` and the open entry. */
@@ -86,7 +90,22 @@ export function BlockedPackages({
   const queryClient = useQueryClient();
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
-  const columns = useBlockedColumns(iana);
+  const canWrite = me.permissions.includes("governance:write");
+  const openHref = useNavigateToHref();
+  const recheck = useRecheckAction(tenantID);
+  const [rowDialog, setRowDialog] = useState<{
+    kind: "add" | "block";
+    entry: BlockedEntry;
+  } | null>(null);
+  const { run: runRecheck } = recheck;
+  const columns = useBlockedColumns(iana, {
+    onOpenEntry: (e) => onSearchChange({ entry: e.id }),
+    onOpenHref: openHref,
+    canWrite,
+    onRecheck: (e) => runRecheck(e.id),
+    onAddException: (e) => setRowDialog({ kind: "add", entry: e }),
+    onBlock: (e) => setRowDialog({ kind: "block", entry: e }),
+  });
 
   useLayoutEffect(() => {
     const previous = document.title;
@@ -415,8 +434,24 @@ export function BlockedPackages({
               tenantName={me.tenant.name}
               entryID={search.entry}
               zone={iana}
-              canWrite={me.permissions.includes("governance:write")}
+              canWrite={canWrite}
               onClose={() => onSearchChange({ entry: undefined })}
+            />
+          ) : null}
+          {rowDialog?.kind === "add" ? (
+            <AddExceptionDialog
+              tenantID={tenantID}
+              tenantName={me.tenant.name}
+              entry={rowDialog.entry}
+              onClose={() => setRowDialog(null)}
+            />
+          ) : null}
+          {rowDialog?.kind === "block" ? (
+            <BlockDialog
+              tenantID={tenantID}
+              tenantName={me.tenant.name}
+              entry={rowDialog.entry}
+              onClose={() => setRowDialog(null)}
             />
           ) : null}
         </>

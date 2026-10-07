@@ -21,6 +21,15 @@ export interface ExceptionRequest {
   expires_at?: string;
 }
 
+/** A manual block: every pull of the version (every version when `version` is omitted) is refused. */
+export interface BlockRequest {
+  ecosystem: string;
+  name: string;
+  version?: string;
+  decision: "block";
+  reason: string;
+}
+
 const retryOnce = (failureCount: number, error: unknown) =>
   !(error instanceof APIError && error.status < 500) && failureCount < 1;
 
@@ -51,7 +60,7 @@ export function usePackageExceptions(
   });
 }
 
-/** Add and remove an exception; both refresh the blocked list, the open entry and the governance queries. */
+/** Add and remove an exception, and block a package; all refresh the blocked list, the open entry and the governance queries. */
 export function useExceptionWrites(tenantID: string) {
   const queryClient = useQueryClient();
   const refresh = () =>
@@ -76,5 +85,10 @@ export function useExceptionWrites(tenantID: string) {
     }) => detailApi.clearGovernance(tenantID, ref),
     onSuccess: refresh,
   });
-  return { add, remove };
+  const block = useMutation({
+    mutationFn: (body: BlockRequest) =>
+      request<GovernanceException>("POST", base(tenantID), body),
+    onSuccess: refresh,
+  });
+  return { add, remove, block };
 }

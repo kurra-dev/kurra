@@ -1,3 +1,4 @@
+import type { BlockRequest } from "../../lib/queries/governance-exceptions";
 import type { GovernanceException } from "../../lib/types-shell";
 import type { BlockedEntry } from "../../lib/types-blocked";
 
@@ -130,6 +131,29 @@ export function buildExceptionBody(
       : {}),
     ...(expires ? { expires_at: expires } : {}),
   };
+}
+
+/** The POST body that blocks the entry's version; an entry without a version blocks every version. */
+export function buildBlockBody(
+  entry: Pick<BlockedEntry, "ecosystem" | "name" | "version">,
+  reason: string,
+): BlockRequest {
+  return {
+    ecosystem: entry.ecosystem,
+    name: entry.name,
+    ...(entry.version ? { version: entry.version } : {}),
+    decision: "block",
+    reason: reason.trim(),
+  };
+}
+
+/** What is wrong with a block reason, if anything. */
+export function blockReasonProblem(
+  reason: string,
+): "reason-required" | "reason-too-long" | undefined {
+  const r = reason.trim();
+  if (!r) return "reason-required";
+  return r.length > REASON_MAX ? "reason-too-long" : undefined;
 }
 
 export type ExceptionProblem =
