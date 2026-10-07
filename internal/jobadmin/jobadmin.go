@@ -1,9 +1,9 @@
 // Package jobadmin inspects and controls kurra's background jobs for the
 // organization admin API.
 //
-// Most jobs are deployment-wide system jobs with no tenant. They are only
-// shown when the deployment has a single organization and is not the SaaS
-// edition; otherwise an organization sees just the jobs stamped with one of
+// Most jobs are deployment-wide system jobs with no tenant. A self-hosted
+// deployment shows every job; the SaaS edition, where organizations share
+// the deployment, shows an organization only the jobs stamped with one of
 // its own tenants (jobqueue.TenantMetadataKey).
 package jobadmin
 
@@ -50,7 +50,7 @@ var States = []string{
 
 var (
 	ErrNotFound       = errors.New("jobadmin: not found")
-	ErrDeploymentOnly = errors.New("jobadmin: action requires a single-organization deployment")
+	ErrDeploymentOnly = errors.New("jobadmin: action affects every organization sharing the deployment")
 	ErrConflict       = errors.New("jobadmin: job state does not allow this action")
 	ErrInvalidCursor  = errors.New("jobadmin: invalid cursor")
 )
@@ -137,13 +137,7 @@ func New(client *river.Client[pgx.Tx], registry *jobqueue.Registry, pool *pgxpoo
 // View resolves what orgID may see.
 func (s *Service) View(ctx context.Context, orgID string) (View, error) {
 	if !s.multiOrg {
-		var orgs int
-		if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM organizations WHERE deleted_at IS NULL`).Scan(&orgs); err != nil {
-			return View{}, fmt.Errorf("jobadmin: count organizations: %w", err)
-		}
-		if orgs == 1 {
-			return View{Scope: ScopeDeployment}, nil
-		}
+		return View{Scope: ScopeDeployment}, nil
 	}
 	rows, err := s.pool.Query(ctx, `SELECT id::text FROM tenants WHERE organization_id = $1`, orgID)
 	if err != nil {

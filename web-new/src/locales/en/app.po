@@ -1003,6 +1003,24 @@ msgstr "Search time zones"
 msgid "account.zone-utc-label"
 msgstr "UTC"
 
+#. Name of an event in the activity feed: kurra's automatic advisory check changed a package version's decision to Allow.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.advisory-quarantine-allow"
+msgstr "Advisory check allowed"
+
+#. Name of an event in the activity feed: kurra's automatic advisory check blocked a package version because of known advisories.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.advisory-quarantine-block"
+msgstr "Advisory check blocked"
+
+#. Name of an event in the activity feed: kurra's automatic advisory check quarantined a package version because of known advisories.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.advisory-quarantine-quarantine"
+msgstr "Advisory check quarantined"
+
 #. Name of an event in the activity feed: a request for a package version was refused because it was published more recently than the organization's minimum release age allows, or its publish time is unknown. Repeats of the same request are recorded once.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -5707,7 +5725,7 @@ msgstr "Organization: {organization}"
 #. js-lingui-explicit-id
 #: src/app/screens/jobs/jobs.messages.ts
 msgid "jobs.scope-notice"
-msgstr "This deployment has more than one organization, so only jobs that belong to your organization's tenants are shown. System jobs and queue controls are hidden."
+msgstr "Organizations share this deployment, so only jobs that belong to your organization's tenants are shown. System jobs and queue controls are hidden."
 
 #. Button that reveals a stack trace. Verb.
 #. js-lingui-explicit-id
