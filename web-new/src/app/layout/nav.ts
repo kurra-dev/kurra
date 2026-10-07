@@ -285,6 +285,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
+    id: "compliance.blocked",
+    section: "compliance",
+    label: msg({
+      id: "navigation.item-blocked",
+      message: "Blocked packages",
+      comment:
+        "Menu link to the list of package versions kurra refused to serve, including ones never downloaded.",
+    }),
+    path: "/compliance/blocked",
+    implemented: true,
+    permission: "governance:read",
+    keywords: msg({
+      id: "navigation.keywords-blocked",
+      message: "refused, quarantine, denied, gate",
+      comment:
+        "Words people may type in the command palette to find the Blocked packages page. Comma separated. Not shown.",
+    }),
+  },
+  {
     id: "compliance.policies",
     section: "compliance",
     label: msg({

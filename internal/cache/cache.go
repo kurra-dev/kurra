@@ -369,6 +369,11 @@ type Gateway struct {
 	// knob, not a governance bypass.
 	Blocklist BlocklistChecker
 
+	// Refusals optionally indexes every artifact a gate refuses (Blocklist,
+	// Reputation, Age), since a refused pull never reaches Catalog. Nil
+	// records nothing.
+	Refusals RefusalRecorder
+
 	// Reputation optionally gates a not-yet-fetched artifact's name for
 	// typo-squatting/name-abuse risk — see ReputationChecker's doc and
 	// the typosquatting design. Nil by default (no-op); checked before
@@ -949,11 +954,14 @@ func (g *Gateway) checkReputation(ctx context.Context, principal auth.Principal,
 	if err != nil {
 		span.SetAttributes(attribute.String("reputation.decision", policy.Block.String()))
 		span.SetStatus(codes.Error, "reputation check failed")
-		return &ErrReputationBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed: " + err.Error()}}}
+		verdict = policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed: " + err.Error()}}
+		g.recordRefusal(ctx, principal, art, verdict, policy.GateReputation)
+		return &ErrReputationBlocked{Artifact: art, Verdict: verdict}
 	}
 	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
 	if verdict.Decision == policy.Block {
 		span.SetStatus(codes.Error, "blocked")
+		g.recordRefusal(ctx, principal, art, verdict, policy.GateReputation)
 		return &ErrReputationBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil
@@ -982,6 +990,7 @@ func (g *Gateway) checkBlocklist(ctx context.Context, principal auth.Principal, 
 	span.SetAttributes(attribute.String("blocklist.decision", verdict.Decision.String()))
 	if verdict.Decision != policy.Allow {
 		span.SetStatus(codes.Error, "blocked")
+		g.recordRefusal(ctx, principal, art, verdict, policy.GateGovernance)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil

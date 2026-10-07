@@ -1,0 +1,158 @@
+// Package blockindex records artifacts a gate refused for a tenant. A refused
+// pull is stopped before anything is fetched, so it never reaches the
+// catalog; this index is what lets the UI list blocked and quarantined
+// packages and lets later checks act on them.
+package blockindex
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/policy"
+)
+
+// Statuses of an indexed refusal.
+const (
+	StatusActive   = "active"
+	StatusResolved = "resolved"
+	StatusExcepted = "excepted"
+)
+
+// ErrNotFound is returned for an entry outside the tenant or absent.
+var ErrNotFound = errors.New("blockindex: not found")
+
+// Event is one refusal to record.
+type Event struct {
+	TenantID   string
+	Ecosystem  string
+	Name       string
+	Version    string
+	Path       string
+	Gate       string
+	Decision   policy.Decision
+	Reasons    []string
+	References []string
+}
+
+// Entry is an indexed refusal.
+type Entry struct {
+	ID             string
+	TenantID       string
+	Ecosystem      string
+	Name           string
+	Version        string
+	Path           string
+	Gate           string
+	Decision       string
+	Reasons        []string
+	References     []string
+	FirstBlockedAt time.Time
+	LastBlockedAt  time.Time
+	BlockCount     int64
+	Status         string
+	ResolvedAt     *time.Time
+}
+
+// Filter narrows List. Empty slices match everything.
+type Filter struct {
+	Statuses   []string
+	Gates      []string
+	Decisions  []string
+	Ecosystems []string
+	// Q matches a substring of the package name.
+	Q      string
+	Cursor string
+	Limit  int
+}
+
+// Page is one page of List, newest refusal first.
+type Page struct {
+	Entries    []Entry
+	NextCursor string
+}
+
+// Store persists the index.
+type Store interface {
+	// Upsert records e, adding count to the entry's block count and making
+	// a resolved entry active again. An excepted entry stays excepted.
+	Upsert(ctx context.Context, e Event, count int64, at time.Time) error
+	List(ctx context.Context, tenantID string, f Filter) (Page, error)
+	Get(ctx context.Context, tenantID, id string) (Entry, error)
+}
+
+// recordInterval bounds how often one entry is written; refusals in
+// between are counted and added on the next write.
+const recordInterval = time.Minute
+
+// Recorder writes refusals to a Store, coalescing repeats of the same
+// entry so client retries cost one write a minute. It never fails the
+// request that triggered it.
+type Recorder struct {
+	Store  Store
+	Logger *slog.Logger
+
+	mu      sync.Mutex
+	pending map[key]*pendingEntry
+	now     func() time.Time
+}
+
+type key struct {
+	tenantID, ecosystem, name, version, path, gate string
+}
+
+type pendingEntry struct {
+	lastWrite time.Time
+	count     int64
+}
+
+// NewRecorder builds a Recorder over store.
+func NewRecorder(store Store, logger *slog.Logger) *Recorder {
+	return &Recorder{Store: store, Logger: logger, pending: map[key]*pendingEntry{}, now: time.Now}
+}
+
+// Record indexes e, writing at most once per recordInterval per entry.
+func (r *Recorder) Record(ctx context.Context, e Event) {
+	if e.TenantID == "" || e.Decision == policy.Allow {
+		return
+	}
+	k := key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}
+	now := r.now()
+
+	r.mu.Lock()
+	p, ok := r.pending[k]
+	if !ok {
+		p = &pendingEntry{}
+		r.pending[k] = p
+	}
+	p.count++
+	if ok && now.Sub(p.lastWrite) < recordInterval {
+		r.mu.Unlock()
+		return
+	}
+	count := p.count
+	p.count = 0
+	p.lastWrite = now
+	r.evictLocked(now)
+	r.mu.Unlock()
+
+	if err := r.Store.Upsert(context.WithoutCancel(ctx), e, count, now); err != nil && r.Logger != nil {
+		r.Logger.WarnContext(ctx, "blockindex: record refusal", "tenant_id", e.TenantID, "ecosystem", e.Ecosystem,
+			"name", e.Name, "gate", e.Gate, "err", err)
+	}
+}
+
+// evictLocked drops entries idle for longer than recordInterval with
+// nothing left to flush, keeping the map bounded by recent traffic.
+func (r *Recorder) evictLocked(now time.Time) {
+	if len(r.pending) < 1024 {
+		return
+	}
+	for k, p := range r.pending {
+		if p.count == 0 && now.Sub(p.lastWrite) >= recordInterval {
+			delete(r.pending, k)
+		}
+	}
+}

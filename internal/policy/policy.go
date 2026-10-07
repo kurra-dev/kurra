@@ -58,7 +58,23 @@ type Verdict struct {
 	// "" means the caller didn't set one — every Evaluator/Checker other
 	// than that composition leaves it unset.
 	Source string
+	// Gates names the checks that produced a non-allow Decision (the Gate*
+	// constants), so a refusal can be attributed and indexed. Empty when
+	// the checker did not say.
+	Gates []string
+	// References identifies what a check matched, such as advisory ids.
+	References []string
 }
+
+// Gate names, recorded with a refused artifact.
+const (
+	GateGovernance          = "governance"
+	GateAdvisory            = "advisory"
+	GateAdvisoryUnavailable = "advisory_unavailable"
+	GateLicense             = "license"
+	GateReputation          = "reputation"
+	GateMinAge              = "min_age"
+)
 
 // Evaluator decides what to do with an artifact given its scan findings.
 type Evaluator interface {

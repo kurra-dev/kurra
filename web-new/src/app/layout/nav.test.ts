@@ -98,7 +98,10 @@ describe("nav table", () => {
         ["Mirrors", "Hosted", "Upstream credentials", "Object storage"],
       ],
       ["Access", ["Members", "Tokens", "Service principals", "Roles"]],
-      ["Compliance", ["Governance", "Security advisories", "Policies"]],
+      [
+        "Compliance",
+        ["Governance", "Security advisories", "Blocked packages", "Policies"],
+      ],
       [
         "Organization",
         [
@@ -154,6 +157,7 @@ describe("nav table", () => {
       "access.roles",
       "governance",
       "compliance.advisories",
+      "compliance.blocked",
       "compliance.policies",
       "organization.settings",
       "organization.members",

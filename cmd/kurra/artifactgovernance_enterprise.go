@@ -115,7 +115,11 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 		if override.Reason != "" {
 			reasons = []string{override.Reason}
 		}
-		return policy.Verdict{Decision: override.Decision, Reasons: reasons, Source: policy.SourceManual}, nil
+		verdict := policy.Verdict{Decision: override.Decision, Reasons: reasons, Source: policy.SourceManual}
+		if verdict.Decision != policy.Allow {
+			verdict.Gates = []string{policy.GateGovernance}
+		}
+		return verdict, nil
 	}
 
 	return c.checkAutos(ctx, principal, art)
@@ -155,8 +159,12 @@ func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal au
 		case verdict.Decision > result.Decision:
 			result.Decision = verdict.Decision
 			result.Reasons = append([]string(nil), verdict.Reasons...)
+			result.Gates = append([]string(nil), verdict.Gates...)
+			result.References = append([]string(nil), verdict.References...)
 		case verdict.Decision == result.Decision:
 			result.Reasons = append(result.Reasons, verdict.Reasons...)
+			result.Gates = append(result.Gates, verdict.Gates...)
+			result.References = append(result.References, verdict.References...)
 		}
 	}
 
