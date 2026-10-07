@@ -144,7 +144,7 @@ func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escap
 		return
 	}
 	if res.StatusCode == http.StatusOK {
-		if f := newAgeFilter(c.Request.Context(), deps, principal, art, adapter); f.Active() {
+		if f := newListingFilter(c.Request.Context(), deps, principal, art, adapter); f.Active() {
 			var hidden bool
 			res, hidden = goFilterMeta(c, f, art, res)
 			if hidden {
@@ -161,7 +161,7 @@ func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escap
 // (the go command then falls back to the filtered list). The listings carry
 // no times, so they are resolved through f; any failure serves res as it came
 // and leaves the download gate to refuse.
-func goFilterMeta(c *gin.Context, f *ageFilter, art registry.Artifact, res cache.MetadataResponse) (cache.MetadataResponse, bool) {
+func goFilterMeta(c *gin.Context, f *listingFilter, art registry.Artifact, res cache.MetadataResponse) (cache.MetadataResponse, bool) {
 	esc := func(v string) string {
 		if e, err := module.EscapeVersion(v); err == nil {
 			return e

@@ -42,6 +42,10 @@ func (f *fakeStore) SetStatus(_ context.Context, _, id, status string) (Entry, e
 	return Entry{ID: id, Status: status}, nil
 }
 
+func (f *fakeStore) ActiveVersions(context.Context, string, string, string) ([]RefusedFile, error) {
+	return nil, nil
+}
+
 func (f *fakeStore) PruneResolved(_ context.Context, cutoff time.Time) (int64, error) {
 	f.pruned = cutoff
 	return 0, nil

@@ -92,6 +92,15 @@ type Store interface {
 	SetStatus(ctx context.Context, tenantID, id, status string) (Entry, error)
 	// PruneResolved deletes entries resolved before cutoff.
 	PruneResolved(ctx context.Context, cutoff time.Time) (int64, error)
+	// ActiveVersions lists the versions and files of one package a gate
+	// currently refuses for the tenant, for hiding them from listings.
+	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]RefusedFile, error)
+}
+
+// RefusedFile is one actively refused version or file of a package.
+type RefusedFile struct {
+	Version string
+	Path    string
 }
 
 // Rechecker re-evaluates whether an entry's gate still refuses its artifact

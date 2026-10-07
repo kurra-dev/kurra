@@ -323,7 +323,7 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 
 	// The page is always rebuilt and sent without the upstream's ETag or
 	// Content-Length, so no validator of the unfiltered page reaches a client.
-	age := newAgeFilter(c.Request.Context(), deps, principal, art, adapter)
+	age := newListingFilter(c.Request.Context(), deps, principal, art, adapter)
 	rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
 		out, err := renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, age.Hides)
 		if err != nil && age.Active() {

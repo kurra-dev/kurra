@@ -625,7 +625,7 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 		return
 	case http.StatusOK:
 		body := res.Body
-		if f := newAgeFilter(c.Request.Context(), deps, principal, art, adapter); f.Active() {
+		if f := newListingFilter(c.Request.Context(), deps, principal, art, adapter); f.Active() {
 			// A crate with every version too new does not exist yet as far as
 			// cargo can tell: a 404, the sparse index's answer for an unknown
 			// crate, rather than an empty file.
