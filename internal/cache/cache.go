@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/telemetry"
@@ -758,7 +759,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		sha256Hex := hex.EncodeToString(h256.Sum(nil))
 		sha1Hex := hex.EncodeToString(h1.Sum(nil))
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(art), size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}
@@ -813,6 +814,18 @@ type BlobInfo struct {
 	SRI    string // "sha512-<base64>"
 }
 
+// catalogArtifact is art as its catalog row records it: an npm tarball's
+// version lives only in its file name, so it is filled in here rather than
+// on art itself, whose empty Version keeps the storage key unchanged.
+func catalogArtifact(art registry.Artifact) registry.Artifact {
+	if art.Version == "" && art.Ecosystem == "npm" {
+		if v, ok := npm.TarballVersion(art.Name, art.Path); ok {
+			art.Version = v
+		}
+	}
+	return art
+}
+
 // PutBlob streams r to art's key, for content-addressed keys where the key
 // names the bytes. An object already at the key is taken to be the same
 // bytes and left alone, and a failed write never deletes the key, because
@@ -835,7 +848,7 @@ func (g *Gateway) PutBlob(ctx context.Context, principal auth.Principal, art reg
 		}
 	}
 	if g.Catalog != nil {
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, info.Size, info.SHA256, info.SHA1, info.SRI); err != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(art), info.Size, info.SHA256, info.SHA1, info.SRI); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}
@@ -876,7 +889,7 @@ func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, 
 		sha256Hex := hex.EncodeToString(sum256[:])
 		sha1Hex := hex.EncodeToString(sum1[:])
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(sum512[:])
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, art, size, sha256Hex, sha1Hex, sri); err != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(art), size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}

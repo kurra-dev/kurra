@@ -101,6 +101,8 @@ func TestListDistinctVersions_CollapsesAcrossTenants(t *testing.T) {
 	seedCached(t, store, tenantB, ecosystem, "lodash", "4.17.4")
 	seedCached(t, store, tenantA, ecosystem, "lodash", "4.17.21")
 	seedCached(t, store, tenantB, otherEcosystem, "requests", "2.31.0")
+	// A row recorded with no version has nothing to check and is not listed.
+	seedCached(t, store, tenantA, ecosystem, "busboy", "")
 
 	page, err := store.ListDistinctVersions(ctx, ecosystem, catalog.DistinctVersionFilter{})
 	if err != nil {

@@ -257,7 +257,8 @@ func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filt
 	q := s.db.NewSelect().
 		Model((*dbCachedArtifact)(nil)).
 		ColumnExpr("DISTINCT name, version").
-		Where("ecosystem = ?", ecosystem)
+		Where("ecosystem = ?", ecosystem).
+		Where("version <> ''")
 	if filter.Cursor != "" {
 		fields, err := pagination.Decode(filter.Cursor, 2)
 		if err != nil {

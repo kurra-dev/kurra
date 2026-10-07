@@ -13,13 +13,10 @@ const npmTarballSuffix = ".tgz"
 // naming convention strips the scope segment) encodes, given the
 // package's own name.
 //
-// npm never sets registry.Artifact.Version on the wire (see that
-// field's own doc) — the version lives only in the tarball filename, so
-// a cached row's own catalog.Record.Version is empty too (confirmed
-// against a real cached row: cached_artifacts.version is "" for every
-// npm tarball). Anything that needs npm's real per-row version —
-// vulnerabilitiesForDetail (internal/api), Store.ListForTenant's join
-// (advisory/postgres) — has to recover it from Path, not Version.
+// npm never sets registry.Artifact.Version on the wire (see that field's
+// own doc): the version lives only in the tarball filename. The catalog
+// fills a row's version in from the path when it records it, but anything
+// holding just an artifact or path has to recover the version here.
 //
 // Returns ok=false for anything that doesn't match the expected
 // "<unscoped-name>-<version>.tgz" shape (e.g. path is empty — a
