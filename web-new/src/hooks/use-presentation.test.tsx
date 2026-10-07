@@ -72,4 +72,21 @@ describe("usePresentation (R-01)", () => {
     ro.fire(vp, { width: 480 });
     expect(screen.getByRole("button")).toHaveTextContent("popper");
   });
+
+  it("reads the outermost vp: a narrow nested vp (drawer body) does not make a sheet", () => {
+    const { container } = render(
+      <div data-cname="vp" data-testid="page">
+        <div data-cname="vp" data-testid="panel">
+          <Probe />
+        </div>
+      </div>,
+    );
+    const page = container.querySelector('[data-testid="page"]') as Element;
+    const panel = container.querySelector('[data-testid="panel"]') as Element;
+    ro.fire(page, { width: 1440 });
+    ro.fire(panel, { width: 360 });
+    expect(screen.getByRole("button")).toHaveTextContent("popper");
+    ro.fire(page, { width: 400 });
+    expect(screen.getByRole("button")).toHaveTextContent("sheet");
+  });
 });

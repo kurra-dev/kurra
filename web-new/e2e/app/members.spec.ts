@@ -2,6 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  anchoredPopup,
+  openAnchoredAndExpect,
+} from "./fixtures/anchored-popup";
+import {
   mockMembers,
   newWorld,
   noAccessMe,
@@ -293,6 +297,29 @@ test.describe("add, change role, remove", () => {
 });
 
 // A newer server filters, sorts and pages the list, takes the role on create, lists sessions and revokes on removal.
+test.describe("popups inside the dialog", () => {
+  test("the Role select stays anchored and Escape closes only the popup", async ({
+    page,
+  }) => {
+    await mockMembers(page, newWorld());
+    await page.goto(`${BASE}?member=u2`);
+    await drawerFor(page, "bob@acme.test")
+      .getByRole("button", { name: "Change role" })
+      .click();
+    const dialog = page.getByRole("dialog", {
+      name: "Change role for bob@acme.test",
+    });
+    await openAnchoredAndExpect(
+      page,
+      dialog.getByRole("combobox", { name: /^Role/ }),
+      dialog,
+    );
+    await page.keyboard.press("Escape");
+    await expect(anchoredPopup(page)).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  });
+});
+
 test.describe("newer server", () => {
   test("filters and searches on the server and shows the new columns", async ({
     page,
