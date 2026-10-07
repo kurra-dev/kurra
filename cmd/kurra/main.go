@@ -1223,6 +1223,10 @@ func main() {
 	// catalog.
 	blockedArtifacts := blockindexpg.New(database)
 	gateway.Refusals = blockindex.NewRecorder(blockedArtifacts, logger)
+	// The governance checker re-evaluates open entries in the enterprise
+	// build; the OSS build only prunes.
+	blockRechecker, _ := artifactGovernanceChecker.(blockindex.Rechecker)
+	newBlockIndexExtension(jobRegistry, blockedArtifacts, blockRechecker, tenancyStore, logger)
 
 	// The tenant-custom-role admin API. No store of its own (CRUDs
 	// directly against rbacStore, constructed above); nil in the OSS
@@ -1471,6 +1475,7 @@ func main() {
 		Edition:          buildEdition,
 		Jobs:             jobadmin.New(jobClient, jobRegistry, jobqueuePool, buildEdition == api.EditionSaaS),
 		BlockedArtifacts: blockedArtifacts,
+		BlockRechecker:   blockRechecker,
 		OrgMemberships:   orgMembershipStore,
 		UpstreamAccess:   upstreamAccessChecker,
 

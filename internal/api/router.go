@@ -755,6 +755,9 @@ type Deps struct {
 
 	// BlockedArtifacts lists artifacts a gate refused. nil lists nothing.
 	BlockedArtifacts blockindex.Store
+	// BlockRechecker re-evaluates one blocked artifact on request. nil
+	// answers a re-check with 501.
+	BlockRechecker blockindex.Rechecker
 
 	// OrgMemberships backs the organization membership routes. nil leaves
 	// them unregistered. Org-scoped permissions are resolved from the
@@ -1166,6 +1169,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Every artifact a gate refused, cached or not.
 	tenants.GET("/security/blocked-artifacts", RequireAdminPermission(rbac.PermissionGovernanceRead), listBlockedArtifactsHandler(deps))
 	tenants.GET("/security/blocked-artifacts/:entry_id", RequireAdminPermission(rbac.PermissionGovernanceRead), getBlockedArtifactHandler(deps))
+	tenants.POST("/security/blocked-artifacts/:entry_id/recheck", RequireAdminPermission(rbac.PermissionGovernanceWrite), recheckBlockedArtifactHandler(deps))
 
 	// Tenant-wide durable audit trail — see internal/api/audit_events.go
 	// and internal/audit. Gated by audit:read, not governance:read: a

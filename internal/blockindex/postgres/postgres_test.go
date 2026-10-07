@@ -90,6 +90,59 @@ func TestStore_UpsertCountsAndReactivates(t *testing.T) {
 	}
 }
 
+func TestStore_OpenStatusAndPrune(t *testing.T) {
+	store, database, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID := newTenant()
+	for _, gate := range []string{policy.GateAdvisory, policy.GateLicense, policy.GateMinAge} {
+		e := blockindex.Event{TenantID: tenantID, Ecosystem: "npm", Name: "open-" + gate, Version: "1.0.0", Gate: gate, Decision: policy.Block}
+		if err := store.Upsert(ctx, e, 1, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, err := store.List(ctx, tenantID, blockindex.Filter{Gates: []string{policy.GateAdvisory}})
+	if err != nil || len(page.Entries) != 1 {
+		t.Fatalf("List = %+v, %v", page, err)
+	}
+	advisoryID := page.Entries[0].ID
+
+	open, err := store.ListOpen(ctx, []string{policy.GateAdvisory, policy.GateLicense}, "", 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mine int
+	for _, e := range open {
+		if e.TenantID == tenantID {
+			mine++
+		}
+		if e.Gate == policy.GateMinAge {
+			t.Errorf("ListOpen returned a gate it was not asked for: %+v", e)
+		}
+	}
+	if mine != 2 {
+		t.Fatalf("ListOpen found %d of this tenant's entries, want 2", mine)
+	}
+
+	resolved, err := store.SetStatus(ctx, tenantID, advisoryID, blockindex.StatusResolved)
+	if err != nil || resolved.Status != blockindex.StatusResolved || resolved.ResolvedAt == nil {
+		t.Fatalf("SetStatus = %+v, %v", resolved, err)
+	}
+	if _, err := store.SetStatus(ctx, newTenant(), advisoryID, blockindex.StatusActive); !errors.Is(err, blockindex.ErrNotFound) {
+		t.Errorf("another tenant's SetStatus err = %v, want ErrNotFound", err)
+	}
+
+	if _, err := database.NewRaw(`UPDATE blocked_artifacts SET resolved_at = now() - interval '40 days' WHERE id = ?`, advisoryID).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	n, err := store.PruneResolved(ctx, time.Now().Add(-blockindex.ResolvedRetention))
+	if err != nil || n < 1 {
+		t.Fatalf("PruneResolved = %d, %v", n, err)
+	}
+	if _, err := store.Get(ctx, tenantID, advisoryID); !errors.Is(err, blockindex.ErrNotFound) {
+		t.Errorf("pruned entry still present: %v", err)
+	}
+}
+
 func TestStore_MarkExcepted(t *testing.T) {
 	store, _, newTenant := setup(t)
 	ctx := context.Background()

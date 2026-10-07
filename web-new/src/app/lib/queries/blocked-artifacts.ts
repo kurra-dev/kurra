@@ -1,6 +1,11 @@
 // Tenant > Blocked packages queries (internal/api/blocked_artifacts.go). Every key sits under ["blocked-artifacts",
 // tenantID], so one invalidation refreshes the list and an open entry.
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { request } from "../api";
 import type {
@@ -42,6 +47,11 @@ export const blockedApi = {
     ),
   get: (tenantID: string, id: string) =>
     request<BlockedEntry>("GET", `${base(tenantID)}/${encodeURIComponent(id)}`),
+  recheck: (tenantID: string, id: string) =>
+    request<BlockedEntry>(
+      "POST",
+      `${base(tenantID)}/${encodeURIComponent(id)}/recheck`,
+    ),
 };
 
 export const blockedKeys = {
@@ -83,6 +93,16 @@ export function useBlockedArtifacts(
     placeholderData: keepPreviousData,
     enabled,
     ...retryOptions,
+  });
+}
+
+/** Re-runs the gate that refused an entry, then refreshes the list and the entry with its new status. */
+export function useRecheckBlockedArtifact(tenantID: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => blockedApi.recheck(tenantID, id),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: blockedKeys.prefix(tenantID) }),
   });
 }
 

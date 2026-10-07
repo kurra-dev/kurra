@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
@@ -13,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -193,4 +195,70 @@ func (c *compositeBlocklistChecker) checkAutos(ctx context.Context, principal au
 	return result, nil
 }
 
-var _ cache.BlocklistChecker = (*compositeBlocklistChecker)(nil)
+var (
+	_ cache.BlocklistChecker = (*compositeBlocklistChecker)(nil)
+	_ blockindex.Rechecker   = (*compositeBlocklistChecker)(nil)
+)
+
+// freshChecker is an automated checker that can re-evaluate from current
+// data instead of returning a stored verdict.
+type freshChecker interface {
+	Recheck(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
+}
+
+// Gates lists the indexed refusal gates Recheck evaluates.
+func (c *compositeBlocklistChecker) Gates() []string {
+	return []string{policy.GateGovernance, policy.GateAdvisory, policy.GateAdvisoryUnavailable, policy.GateLicense}
+}
+
+// Recheck re-runs the gate that refused e's artifact and reports the status
+// the entry should have: resolved when that gate no longer refuses it,
+// excepted when an allow override covers the refusal, otherwise active.
+func (c *compositeBlocklistChecker) Recheck(ctx context.Context, orgID string, e blockindex.Entry) (string, error) {
+	principal := auth.Principal{TenantID: e.TenantID, OrganizationID: orgID}
+	art := registry.Artifact{Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path}
+
+	override, found, err := c.manualStore.GetOverride(ctx, e.TenantID, art)
+	if err != nil {
+		return "", err
+	}
+
+	refusal := policy.Verdict{Decision: policy.Allow}
+	if e.Gate == policy.GateGovernance {
+		if found && override.Decision != policy.Allow {
+			refusal = policy.Verdict{Decision: override.Decision, Gates: []string{policy.GateGovernance}}
+		}
+	} else {
+		for _, auto := range c.autos {
+			if auto == nil {
+				continue
+			}
+			var v policy.Verdict
+			if fresh, ok := auto.(freshChecker); ok {
+				v, err = fresh.Recheck(ctx, principal, art)
+			} else {
+				v, err = auto.Check(ctx, principal, art)
+			}
+			if err != nil {
+				if e.Gate == policy.GateAdvisoryUnavailable {
+					return "", nil // still unavailable: leave the entry as it is
+				}
+				return "", err
+			}
+			if v.Decision != policy.Allow && slices.Contains(v.Gates, e.Gate) {
+				refusal = v
+				break
+			}
+		}
+	}
+
+	switch {
+	case refusal.Decision == policy.Allow:
+		return blockindex.StatusResolved, nil
+	case e.Gate != policy.GateGovernance && found && override.Decision == policy.Allow &&
+		(!scopedException(override) || override.Excepts(refusal)):
+		return blockindex.StatusExcepted, nil
+	default:
+		return blockindex.StatusActive, nil
+	}
+}

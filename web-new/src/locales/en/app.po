@@ -3000,6 +3000,36 @@ msgstr "Blocked package pages"
 msgid "blocked-packages.reasons-heading"
 msgstr "Reasons"
 
+#. Drawer button that runs the check that blocked this package again, against current advisories and policy. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.recheck-action"
+msgstr "Re-check now"
+
+#. Toast after a re-check found the package is still refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.recheck-active"
+msgstr "Still blocked."
+
+#. Toast after a re-check found the package is still refused but an exception covers it.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.recheck-excepted"
+msgstr "Still refused by the check, but an exception lets it through."
+
+#. Toast when a re-check failed, for example because advisory data could not be read.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.recheck-failed"
+msgstr "The check couldn't be completed. Try again later."
+
+#. Toast after a re-check found the package is no longer refused.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.recheck-resolved"
+msgstr "No longer blocked. The entry is marked resolved."
+
 #. Drawer heading above the list of advisory ids that relate to the block.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts

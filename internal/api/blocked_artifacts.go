@@ -2,7 +2,9 @@ package api
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -143,6 +145,60 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 		resp.Meta.HasMore = page.NextCursor != ""
 		resp.Meta.NextCursor = page.NextCursor
 		c.JSON(http.StatusOK, resp)
+	}
+}
+
+// recheckBlockedArtifactHandler re-evaluates one indexed refusal now.
+//
+// @Summary		Re-check a blocked or quarantined artifact
+// @Description	Requires `governance:write`. Re-runs the gate that refused the artifact against current data
+// @Description	(advisories, policy, overrides) and returns the entry with its new status: resolved when it is no
+// @Description	longer refused, excepted when an exception covers it, otherwise active. The same re-check runs hourly.
+// @Tags			security
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path		string	true	"Tenant ID"
+// @Param			entry_id	path		string	true	"Entry ID"
+// @Success		200			{object}	blockedArtifactResponse
+// @Failure		403			{object}	ErrorEnvelope	"forbidden"
+// @Failure		404			{object}	ErrorEnvelope	"not_found"
+// @Failure		422			{object}	ErrorEnvelope	"validation_error: this gate cannot be re-checked"
+// @Failure		500			{object}	ErrorEnvelope	"internal_error"
+// @Failure		501			{object}	ErrorEnvelope	"not_implemented"
+// @Failure		502			{object}	ErrorEnvelope	"bad_gateway: advisory data could not be read"
+// @Router			/api/v1/tenants/{tenant_id}/security/blocked-artifacts/{entry_id}/recheck [post]
+func recheckBlockedArtifactHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if deps.BlockedArtifacts == nil || deps.BlockRechecker == nil {
+			WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "re-checking blocked artifacts is not available")
+			return
+		}
+		ctx := c.Request.Context()
+		e, err := deps.BlockedArtifacts.Get(ctx, tenantID, c.Param("entry_id"))
+		if errors.Is(err, blockindex.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "blocked artifact not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "get blocked artifact")
+			return
+		}
+		if !slices.Contains(deps.BlockRechecker.Gates(), e.Gate) {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "this gate cannot be re-checked",
+				FieldError{Field: "gate", Message: "not re-checkable"})
+			return
+		}
+		updated, err := blockindex.Recheck(ctx, deps.BlockedArtifacts, deps.BlockRechecker, PrincipalFrom(c).OrganizationID, e)
+		if err != nil {
+			slog.WarnContext(ctx, "recheck blocked artifact", "entry_id", e.ID, "err", err)
+			WriteError(c, http.StatusBadGateway, CodeBadGateway, "the check could not be completed; try again later")
+			return
+		}
+		c.JSON(http.StatusOK, toBlockedArtifactResponse(updated))
 	}
 }
 

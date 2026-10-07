@@ -19,11 +19,15 @@ import {
 import { InlineAlert } from "@/components/inline-alert";
 import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
+import { useToast } from "@/components/toast";
 import { formatNumber } from "@/lib/i18n";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useBlockedArtifact } from "../../lib/queries/blocked-artifacts";
+import {
+  useBlockedArtifact,
+  useRecheckBlockedArtifact,
+} from "../../lib/queries/blocked-artifacts";
 import { usePackageExceptions } from "../../lib/queries/governance-exceptions";
 import { Timestamp } from "../../lib/timestamp";
 import type { BlockedEntry } from "../../lib/types-blocked";
@@ -76,6 +80,25 @@ export function EntryDrawer({
     : undefined;
   const unsupported = data ? !exceptionSupported(data.gate) : false;
   const gone = entry.error instanceof APIError && entry.error.status === 404;
+  const toast = useToast();
+  const recheck = useRecheckBlockedArtifact(tenantID);
+  const canRecheck =
+    data !== undefined &&
+    canWrite &&
+    !unsupported &&
+    (data.status === "active" || data.status === "excepted");
+  const runRecheck = () =>
+    recheck.mutate(entryID, {
+      onSuccess: (updated) =>
+        toast.success(
+          updated.status === "resolved"
+            ? t.recheckResolvedToast
+            : updated.status === "excepted"
+              ? t.recheckExceptedToast
+              : t.recheckActiveToast,
+        ),
+      onError: () => toast.error(t.recheckFailedToast),
+    });
 
   return (
     <Drawer
@@ -139,6 +162,15 @@ export function EntryDrawer({
           ) : null}
         </DrawerBody>
         <DrawerFooter>
+          {canRecheck ? (
+            <Button
+              variant="secondary"
+              onClick={runRecheck}
+              disabled={recheck.isPending}
+            >
+              {t.recheckAction}
+            </Button>
+          ) : null}
           {data && !unsupported && canWrite && data.status === "active" ? (
             <Button onClick={() => setDialog("add")}>
               {t.addExceptionAction}

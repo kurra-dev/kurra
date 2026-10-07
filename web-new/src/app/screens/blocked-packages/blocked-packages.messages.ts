@@ -447,6 +447,38 @@ export function useBlockedMessages() {
             "Accessible name of a link to a GitHub advisory page. The placeholder is the advisory id.",
         }),
 
+      // Re-check
+      recheckAction: t({
+        id: "blocked-packages.recheck-action",
+        message: "Re-check now",
+        comment:
+          "Drawer button that runs the check that blocked this package again, against current advisories and policy. Verb.",
+      }),
+      recheckResolvedToast: t({
+        id: "blocked-packages.recheck-resolved",
+        message: "No longer blocked. The entry is marked resolved.",
+        comment:
+          "Toast after a re-check found the package is no longer refused.",
+      }),
+      recheckActiveToast: t({
+        id: "blocked-packages.recheck-active",
+        message: "Still blocked.",
+        comment: "Toast after a re-check found the package is still refused.",
+      }),
+      recheckExceptedToast: t({
+        id: "blocked-packages.recheck-excepted",
+        message:
+          "Still refused by the check, but an exception lets it through.",
+        comment:
+          "Toast after a re-check found the package is still refused but an exception covers it.",
+      }),
+      recheckFailedToast: t({
+        id: "blocked-packages.recheck-failed",
+        message: "The check couldn't be completed. Try again later.",
+        comment:
+          "Toast when a re-check failed, for example because advisory data could not be read.",
+      }),
+
       // Exceptions
       addExceptionAction: t({
         id: "blocked-packages.exception-add-action",
