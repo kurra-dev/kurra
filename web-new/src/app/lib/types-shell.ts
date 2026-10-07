@@ -16,6 +16,14 @@ export interface Tenant {
   slug: string;
   max_upstreams: number;
   created_at: string;
+  /** Organization tenant list only, and only on a server that counts: people with an account in the tenant. */
+  member_count?: number;
+  /** Registries that are not removed (same list and server as `member_count`). */
+  registry_count?: number;
+  /** Tokens that are neither revoked nor expired (same list and server as `member_count`). */
+  token_count?: number;
+  /** Set on a removed tenant, listed with `include_deleted=true`. */
+  deleted_at?: string;
 }
 
 // GET /api/v1/organizations/{org}/entitlements, or the tenant's view GET /api/v1/tenants/{tenant}/entitlements: the

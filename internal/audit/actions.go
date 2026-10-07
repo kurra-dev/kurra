@@ -15,6 +15,7 @@ package audit
 const (
 	ActionTenantUpdate               = "tenant.update"
 	ActionTenantDelete               = "tenant.delete"
+	ActionTenantRestore              = "tenant.restore"
 	ActionTenantMemberGrant          = "tenant.member.grant"
 	ActionTenantUserCreate           = "tenant.user.create"
 	ActionTenantUserRemove           = "tenant.user.remove"

@@ -1,10 +1,11 @@
 // Pure rules for Organization > Tenants: the slug, the name check, the tenant limit, member counts, filtering and sorting.
 import type { OrgMember } from "../../lib/types-activity";
+import type { RoleRecord } from "../../lib/types-roles";
 import type { Tenant } from "../../lib/types-shell";
 import { SYSTEM_ROLE_ORDER } from "../roles/roles-model";
 import type { SortDir, SortKey, TenantsSearch } from "./tenants-state";
 
-/** The server does not check the name; this is the page's own bound. */
+/** The same bound the server applies (it trims, requires a name and refuses more than 80 characters). */
 export const NAME_MAX = 80;
 const SLUG_BASE_MAX = 40;
 
@@ -32,8 +33,9 @@ function randomSuffix(): string {
 }
 
 /**
- * The slug sent on create. The server stores what it is given and a collision is a 500, so the name is reduced to lower
- * case words joined by "-", cut to 40 characters, and a random suffix is always added.
+ * The slug sent on create to an older server, which stores what it is given (a collision is a 500): the name is reduced to
+ * lower case words joined by "-", cut to 40 characters, and a random suffix is always added. A newer server derives the
+ * slug itself (see `serverDerivesSlug`) and this is not used.
  */
 export function deriveSlug(name: string, suffix: () => string = randomSuffix) {
   let slug = name
@@ -70,9 +72,21 @@ export function quotaState(
 }
 
 export interface TenantRow extends Tenant {
-  /** Accounts in the tenant; undefined when the people list could not be read. */
+  /** Accounts in the tenant: the server's `member_count`, else derived from the people list; undefined when neither is known. */
   members?: number;
+  /** Registries that are not removed; only a newer server counts them. */
+  registries?: number;
+  /** The tenant is removed (listed with "Show removed"). */
+  removed: boolean;
 }
+
+/**
+ * A newer server says how many tenants it lists (`meta.total`) and sends the per-tenant counts, and derives the slug on
+ * create. Its first list response is the only signal the page has, so an unknown (not yet loaded) server is treated as an
+ * older one: it keeps sending a slug, which a newer server accepts and validates.
+ */
+export const serverDerivesSlug = (total: number | undefined): boolean =>
+  total !== undefined;
 
 /** Accounts per tenant id, from the organization's people (one entry per tenant account). */
 export function memberCounts(
@@ -85,13 +99,45 @@ export function memberCounts(
   return counts;
 }
 
+/** The server's own count wins; otherwise the derivation from the people list, when that was readable. */
 export function withMembers(
   tenants: readonly Tenant[],
   counts: ReadonlyMap<string, number> | undefined,
 ): TenantRow[] {
-  return tenants.map((t) =>
-    counts ? { ...t, members: counts.get(t.id) ?? 0 } : { ...t },
-  );
+  return tenants.map((t) => {
+    const members =
+      t.member_count ?? (counts ? (counts.get(t.id) ?? 0) : undefined);
+    return {
+      ...t,
+      removed: t.deleted_at !== undefined,
+      ...(members !== undefined ? { members } : {}),
+      ...(t.registry_count !== undefined
+        ? { registries: t.registry_count }
+        : {}),
+    };
+  });
+}
+
+/** Every row carries the server's counts (an empty list proves nothing, so it is not counted as known). */
+export const hasServerCounts = (tenants: readonly Tenant[]): boolean =>
+  tenants.length > 0 && tenants.every((t) => t.member_count !== undefined);
+
+/**
+ * The system roles the person may add themselves with: those whose permissions they all hold (the server's escalation
+ * rule), in the order the page lists roles. The roles list exists only on some builds, so without it the holder of the
+ * system admin role (exempt from the rule) may pick any, and anyone else none: they can still be given access afterwards.
+ */
+export function grantableRoles(
+  roles: readonly RoleRecord[] | undefined,
+  held: readonly string[],
+  roleName: string,
+): string[] {
+  if (!roles) return roleName === "admin" ? [...GRANT_ROLES] : [];
+  const have = new Set(held);
+  return GRANT_ROLES.filter((name) => {
+    const role = roles.find((r) => r.is_system && r.name === name);
+    return role !== undefined && role.permissions.every((p) => have.has(p));
+  });
 }
 
 /** A person who can be given access to the tenant: an organization member with no account in it yet. */
@@ -115,7 +161,7 @@ export function grantCandidates(
 }
 
 export function appliedFilterCount(search: TenantsSearch): number {
-  return search.q?.trim() ? 1 : 0;
+  return (search.q?.trim() ? 1 : 0) + (search.removed ? 1 : 0);
 }
 
 export function applyFilters(

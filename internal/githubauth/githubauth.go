@@ -870,43 +870,6 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 	return user.ID, invite.TenantID, nil
 }
 
-// deriveTenantSlug builds a slug for a self-signup-created organization's
-// paired tenant from the GitHub login — always suffixed with a short
-// random token, not only on a collision: tenants.slug is unique only
-// among live rows (see the org-tenant-soft-delete migration), and
-// tenancy.Store doesn't translate a unique-violation into a retryable
-// sentinel error today (unlike e.g. internal/upstream's
-// ErrHostnameTaken) — a fixed random suffix keeps a collision
-// astronomically unlikely without adding that plumbing here.
-func deriveTenantSlug(login string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(login) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('-')
-		}
-	}
-	slug := strings.Trim(b.String(), "-")
-	if slug == "" {
-		slug = "org"
-	}
-	if len(slug) > 40 {
-		slug = slug[:40]
-	}
-	return slug + "-" + randomSlugSuffix()
-}
-
-// randomSlugSuffix is a short random hex token — see deriveTenantSlug.
-func randomSlugSuffix() string {
-	buf := make([]byte, 4)
-	if _, err := rand.Read(buf); err != nil {
-		panic(err) // crypto/rand failing is unrecoverable, same as randomToken
-	}
-	return hex.EncodeToString(buf)
-}
-
 // postLoginRedirectPath is where a successful login sends the browser:
 // the web console (see internal/api/spa.go).
 const postLoginRedirectPath = "/dashboard/"

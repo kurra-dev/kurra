@@ -13,6 +13,7 @@ export const ownerOrgKeys = [
   "org_memberships:write",
   "org_settings:read",
   "org_tenants:read",
+  "org_tenants:write",
   "organizations:read",
 ];
 

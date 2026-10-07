@@ -18,6 +18,10 @@ export interface TenantsSearch {
   rename?: string;
   /** The tenant open in the Give access dialog. */
   grant?: string;
+  /** The removed tenant open in the Restore dialog. */
+  restore?: string;
+  /** "show": removed tenants are listed too (a newer server). A word, not a flag: the router would parse `1` as a number. */
+  removed?: "show";
 }
 
 /** Route `validateSearch`: a stale or malformed value is dropped, never thrown on. */
@@ -36,5 +40,7 @@ export function validateTenantsSearch(
     new: text(search.new),
     rename: text(search.rename),
     grant: text(search.grant),
+    restore: text(search.restore),
+    removed: search.removed === "show" ? "show" : undefined,
   };
 }

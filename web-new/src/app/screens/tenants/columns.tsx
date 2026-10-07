@@ -21,6 +21,7 @@ export interface RowGates {
   switch: string | undefined;
   grant: string | undefined;
   delete: string | undefined;
+  restore: string | undefined;
 }
 
 export interface ColumnOptions {
@@ -30,12 +31,15 @@ export interface ColumnOptions {
   currentId: string;
   /** The member counts could not be read: the column says so instead of showing zeros. */
   membersKnown: boolean;
+  /** The server counts registries (a newer server): the column is shown. */
+  showRegistries: boolean;
   gates: (row: TenantRow) => RowGates;
   onOpen: (row: TenantRow) => void;
   onRename: (row: TenantRow) => void;
   onSwitch: (row: TenantRow) => void;
   onGrant: (row: TenantRow) => void;
   onDelete: (row: TenantRow) => void;
+  onRestore: (row: TenantRow) => void;
   onCopySlug: (row: TenantRow) => void;
 }
 
@@ -61,14 +65,34 @@ export function tenantColumns({
   zone,
   currentId,
   membersKnown,
+  showRegistries,
   gates,
   onOpen,
   onRename,
   onSwitch,
   onGrant,
   onDelete,
+  onRestore,
   onCopySlug,
 }: ColumnOptions): readonly TableColumn<TenantRow>[] {
+  // A removed tenant is ghosted: the facts stay readable, the colour steps back.
+  const ghost = (row: TenantRow) => (row.removed ? "text-fg-muted" : undefined);
+  const registries: TableColumn<TenantRow>[] = showRegistries
+    ? [
+        {
+          id: "registries",
+          header: t.colRegistries,
+          priority: 3,
+          width: 120,
+          cell: (row) =>
+            row.registries !== undefined ? (
+              <span className={ghost(row)}>{row.registries}</span>
+            ) : (
+              <span className="text-fg-subtle">{EMPTY_VALUE}</span>
+            ),
+        },
+      ]
+    : [];
   return [
     {
       id: "name",
@@ -92,6 +116,7 @@ export function tenantColumns({
             {row.name}
           </Link>
           {row.id === currentId ? <Badge>{t.currentTag}</Badge> : null}
+          {row.removed ? <Badge>{t.removedTag}</Badge> : null}
         </span>
       ),
     },
@@ -103,7 +128,7 @@ export function tenantColumns({
       minWidth: 160,
       mono: true,
       truncate: "end",
-      cell: (row) => row.slug,
+      cell: (row) => <span className={ghost(row)}>{row.slug}</span>,
     },
     {
       id: "members",
@@ -113,7 +138,7 @@ export function tenantColumns({
       width: 120,
       cell: (row) =>
         membersKnown && row.members !== undefined ? (
-          row.members
+          <span className={ghost(row)}>{row.members}</span>
         ) : (
           <span className="text-fg-subtle">
             {EMPTY_VALUE}
@@ -121,6 +146,7 @@ export function tenantColumns({
           </span>
         ),
     },
+    ...registries,
     {
       id: "created",
       header: t.colCreated,
@@ -128,7 +154,9 @@ export function tenantColumns({
       sortable: true,
       width: 140,
       cell: (row) => (
-        <Timestamp iso={row.created_at} timeZone={zone} format="date-long" />
+        <span className={ghost(row)}>
+          <Timestamp iso={row.created_at} timeZone={zone} format="date-long" />
+        </span>
       ),
     },
     {
@@ -155,36 +183,48 @@ export function tenantColumns({
               >
                 {t.copySlug}
               </DropdownMenuItem>
-              <DropdownMenuItem
-                icon={<Icon name="edit" size={16} />}
-                {...reason(gate.rename)}
-                onSelect={() => onRename(row)}
-              >
-                {t.renameAction}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                icon={<Icon name="tree" size={16} />}
-                {...reason(gate.switch)}
-                onSelect={() => onSwitch(row)}
-              >
-                {t.switchAction}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                icon={<Icon name="key" size={16} />}
-                {...reason(gate.grant)}
-                onSelect={() => onGrant(row)}
-              >
-                {t.grantAction}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="danger"
-                icon={<Icon name="delete" size={16} />}
-                {...reason(gate.delete)}
-                onSelect={() => onDelete(row)}
-              >
-                {t.deleteAction}
-              </DropdownMenuItem>
+              {row.removed ? (
+                <DropdownMenuItem
+                  icon={<Icon name="undo" size={16} />}
+                  {...reason(gate.restore)}
+                  onSelect={() => onRestore(row)}
+                >
+                  {t.restoreAction}
+                </DropdownMenuItem>
+              ) : (
+                <>
+                  <DropdownMenuItem
+                    icon={<Icon name="edit" size={16} />}
+                    {...reason(gate.rename)}
+                    onSelect={() => onRename(row)}
+                  >
+                    {t.renameAction}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    icon={<Icon name="tree" size={16} />}
+                    {...reason(gate.switch)}
+                    onSelect={() => onSwitch(row)}
+                  >
+                    {t.switchAction}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    icon={<Icon name="key" size={16} />}
+                    {...reason(gate.grant)}
+                    onSelect={() => onGrant(row)}
+                  >
+                    {t.grantAction}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="danger"
+                    icon={<Icon name="delete" size={16} />}
+                    {...reason(gate.delete)}
+                    onSelect={() => onDelete(row)}
+                  >
+                    {t.deleteAction}
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         );
