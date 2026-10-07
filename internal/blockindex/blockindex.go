@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -35,7 +36,15 @@ type Event struct {
 	Decision   policy.Decision
 	Reasons    []string
 	References []string
+	// AvailableAt is when a version refused for its release age clears the
+	// policy; nil when unknown or not age-related.
+	AvailableAt *time.Time
 }
+
+// ListedGates are the gates whose refusals hide a version from package
+// listings. Release age has its own listing rule, reputation refuses a whole
+// name, and an unavailable advisory check is transient.
+var ListedGates = []string{policy.GateGovernance, policy.GateAdvisory, policy.GateLicense}
 
 // Entry is an indexed refusal.
 type Entry struct {
@@ -54,6 +63,7 @@ type Entry struct {
 	BlockCount     int64
 	Status         string
 	ResolvedAt     *time.Time
+	AvailableAt    *time.Time
 }
 
 // Filter narrows List. Empty slices match everything.
@@ -92,9 +102,32 @@ type Store interface {
 	SetStatus(ctx context.Context, tenantID, id, status string) (Entry, error)
 	// PruneResolved deletes entries resolved before cutoff.
 	PruneResolved(ctx context.Context, cutoff time.Time) (int64, error)
-	// ActiveVersions lists the versions and files of one package a gate
-	// currently refuses for the tenant, for hiding them from listings.
+	// ActiveVersions lists the versions and files of one package a
+	// ListedGates gate currently refuses for the tenant, for hiding them from
+	// listings.
 	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]RefusedFile, error)
+	// ResolveAged resolves every active entry whose AvailableAt has passed.
+	ResolveAged(ctx context.Context, now time.Time) (int64, error)
+}
+
+// Recheckers dispatches each entry to the first Rechecker evaluating its gate.
+type Recheckers []Rechecker
+
+func (rs Recheckers) Gates() []string {
+	var gates []string
+	for _, r := range rs {
+		gates = append(gates, r.Gates()...)
+	}
+	return gates
+}
+
+func (rs Recheckers) Recheck(ctx context.Context, orgID string, e Entry) (string, error) {
+	for _, r := range rs {
+		if slices.Contains(r.Gates(), e.Gate) {
+			return r.Recheck(ctx, orgID, e)
+		}
+	}
+	return "", nil
 }
 
 // RefusedFile is one actively refused version or file of a package.

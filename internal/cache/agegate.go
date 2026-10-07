@@ -13,7 +13,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -263,7 +262,7 @@ func (g *Gateway) checkAge(ctx context.Context, principal auth.Principal, art re
 	span.SetAttributes(attribute.Bool("age.blocked", verdict.Blocked))
 	if verdict.Blocked {
 		span.SetStatus(codes.Error, "blocked")
-		g.recordRefusal(ctx, principal, art, policy.Verdict{Decision: policy.Block, Reasons: []string{verdict.Reason}}, policy.GateMinAge)
+		g.recordAgeRefusal(ctx, principal, art, verdict)
 		return &ErrAgeBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil

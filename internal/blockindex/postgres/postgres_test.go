@@ -160,9 +160,41 @@ func TestStore_ActiveVersions(t *testing.T) {
 	if err := store.MarkExcepted(ctx, tenantID, "npm", "pkg", "2.0.0", []string{policy.GateAdvisory}, true); err != nil {
 		t.Fatal(err)
 	}
+	// A too-new version is the age rule's to hide, not the index's.
+	if err := store.Upsert(ctx, blockindex.Event{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "3.0.0", Gate: policy.GateMinAge, Decision: policy.Block}, 1, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	got, err := store.ActiveVersions(ctx, tenantID, "npm", "pkg")
 	if err != nil || len(got) != 1 || got[0].Version != "1.0.0" || got[0].Path != "pkg-1.0.0.tgz" {
 		t.Fatalf("ActiveVersions = %+v, %v; want only 1.0.0 once", got, err)
+	}
+}
+
+func TestStore_ResolveAged(t *testing.T) {
+	store, _, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID := newTenant()
+	now := time.Now()
+	past, future := now.Add(-time.Hour), now.Add(time.Hour)
+	for version, at := range map[string]*time.Time{"1.0.0": &past, "2.0.0": &future, "3.0.0": nil} {
+		ev := blockindex.Event{TenantID: tenantID, Ecosystem: "npm", Name: "aged", Version: version, Gate: policy.GateMinAge, Decision: policy.Block, AvailableAt: at}
+		if err := store.Upsert(ctx, ev, 1, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.ResolveAged(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.List(ctx, tenantID, blockindex.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, e := range page.Entries {
+		got[e.Version] = e.Status
+	}
+	if got["1.0.0"] != blockindex.StatusResolved || got["2.0.0"] != blockindex.StatusActive || got["3.0.0"] != blockindex.StatusActive {
+		t.Fatalf("statuses = %v", got)
 	}
 }
 

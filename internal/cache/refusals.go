@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
@@ -18,6 +19,20 @@ type RefusalRecorder interface {
 // recordRefusal indexes verdict's refusal of art under each gate it names,
 // or under fallbackGate when it names none.
 func (g *Gateway) recordRefusal(ctx context.Context, principal auth.Principal, art registry.Artifact, verdict policy.Verdict, fallbackGate string) {
+	g.recordRefusalUntil(ctx, principal, art, verdict, fallbackGate, nil)
+}
+
+// recordAgeRefusal indexes a minimum-release-age refusal with the time the
+// version clears the policy, when known, so the entry can resolve then.
+func (g *Gateway) recordAgeRefusal(ctx context.Context, principal auth.Principal, art registry.Artifact, v AgeVerdict) {
+	var availableAt *time.Time
+	if !v.AvailableAt.IsZero() {
+		availableAt = &v.AvailableAt
+	}
+	g.recordRefusalUntil(ctx, principal, art, policy.Verdict{Decision: policy.Block, Reasons: []string{v.Reason}}, policy.GateMinAge, availableAt)
+}
+
+func (g *Gateway) recordRefusalUntil(ctx context.Context, principal auth.Principal, art registry.Artifact, verdict policy.Verdict, fallbackGate string, availableAt *time.Time) {
 	if g.Refusals == nil || verdict.Decision == policy.Allow {
 		return
 	}
@@ -33,15 +48,16 @@ func (g *Gateway) recordRefusal(ctx context.Context, principal auth.Principal, a
 		}
 		seen[gate] = true
 		g.Refusals.Record(ctx, blockindex.Event{
-			TenantID:   principal.TenantID,
-			Ecosystem:  art.Ecosystem,
-			Name:       art.Name,
-			Version:    art.Version,
-			Path:       art.Path,
-			Gate:       gate,
-			Decision:   verdict.Decision,
-			Reasons:    verdict.Reasons,
-			References: verdict.References,
+			TenantID:    principal.TenantID,
+			Ecosystem:   art.Ecosystem,
+			Name:        art.Name,
+			Version:     art.Version,
+			Path:        art.Path,
+			Gate:        gate,
+			Decision:    verdict.Decision,
+			Reasons:     verdict.Reasons,
+			References:  verdict.References,
+			AvailableAt: availableAt,
 		})
 	}
 }

@@ -28,6 +28,8 @@ func (f *fakeBlockedStore) ActiveVersions(context.Context, string, string, strin
 	return f.active, nil
 }
 
+func (f *fakeBlockedStore) ResolveAged(context.Context, time.Time) (int64, error) { return 0, nil }
+
 func (f *fakeBlockedStore) Upsert(context.Context, blockindex.Event, int64, time.Time) error {
 	return nil
 }

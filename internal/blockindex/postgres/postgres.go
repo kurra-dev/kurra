@@ -36,13 +36,14 @@ type dbBlockedArtifact struct {
 	BlockCount     int64           `bun:"block_count,notnull"`
 	Status         string          `bun:"status,notnull"`
 	ResolvedAt     *time.Time      `bun:"resolved_at"`
+	AvailableAt    *time.Time      `bun:"available_at"`
 }
 
 func (r dbBlockedArtifact) toDomain() blockindex.Entry {
 	e := blockindex.Entry{
 		ID: r.ID, TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Path: r.Path,
 		Gate: r.Gate, Decision: r.Decision, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
-		BlockCount: r.BlockCount, Status: r.Status, ResolvedAt: r.ResolvedAt,
+		BlockCount: r.BlockCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
 	}
 	_ = json.Unmarshal(r.Reasons, &e.Reasons)
 	_ = json.Unmarshal(r.ReferenceIDs, &e.References)
@@ -73,18 +74,19 @@ func (s *Store) Upsert(ctx context.Context, e blockindex.Event, count int64, at 
 	_, err = s.db.NewRaw(`
 INSERT INTO blocked_artifacts AS b
     (tenant_id, ecosystem, name, version, path, gate, decision, reasons, reference_ids,
-     first_blocked_at, last_blocked_at, block_count)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     first_blocked_at, last_blocked_at, block_count, available_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
     decision        = EXCLUDED.decision,
     reasons         = EXCLUDED.reasons,
     reference_ids   = EXCLUDED.reference_ids,
+    available_at    = EXCLUDED.available_at,
     last_blocked_at = GREATEST(b.last_blocked_at, EXCLUDED.last_blocked_at),
     block_count     = b.block_count + EXCLUDED.block_count,
     status          = 'active',
     resolved_at     = NULL`,
 		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, e.Decision.String(), reasons, refs,
-		at, at, max(count, 1)).Exec(ctx)
+		at, at, max(count, 1), e.AvailableAt).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("blockindex: upsert: %w", err)
 	}
@@ -159,11 +161,24 @@ func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name st
 		ColumnExpr("DISTINCT b.version, b.path").
 		Where("b.tenant_id = ? AND b.ecosystem = ? AND b.name = ?", tenantID, ecosystem, name).
 		Where("b.status = ?", blockindex.StatusActive).
+		Where("b.gate IN (?)", bun.List(blockindex.ListedGates)).
 		Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("blockindex: active versions: %w", err)
 	}
 	return rows, nil
+}
+
+func (s *Store) ResolveAged(ctx context.Context, now time.Time) (int64, error) {
+	res, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
+		Set("status = ?", blockindex.StatusResolved).
+		Set("resolved_at = ?", now).
+		Where("status = ? AND available_at IS NOT NULL AND available_at <= ?", blockindex.StatusActive, now).
+		Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("blockindex: resolve aged: %w", err)
+	}
+	return res.RowsAffected()
 }
 
 func (s *Store) PruneResolved(ctx context.Context, cutoff time.Time) (int64, error) {
