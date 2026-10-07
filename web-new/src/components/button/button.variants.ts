@@ -3,7 +3,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 // Hover and active never step the fill of a disabled or unavailable button (CC-30(6)); classes stay literal so Tailwind sees them.
 
 const base =
-  "focus-ring relative inline-flex h-control min-w-btn cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control border border-solid px-pad text-body-medium transition-colors duration-fast ease-std " +
+  "focus-ring relative inline-flex h-control min-w-btn cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control border border-solid px-pad text-body-medium no-underline transition-colors duration-fast ease-std hover:no-underline " +
   "aria-busy:cursor-progress " +
   "aria-disabled:cursor-not-allowed aria-disabled:border-dashed aria-disabled:border-border-disabled aria-disabled:bg-bg-disabled aria-disabled:text-fg-disabled " +
   "disabled:cursor-not-allowed disabled:border-dashed disabled:border-border-disabled disabled:bg-bg-disabled disabled:text-fg-disabled " +
