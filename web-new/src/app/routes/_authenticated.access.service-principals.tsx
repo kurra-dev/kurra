@@ -20,6 +20,10 @@ export const Route = createFileRoute(
 
 const item = NAV_ITEMS.find((i) => i.id === "access.service-principals");
 const listHref = item ? hrefFor(item) : `${APP_BASE}/access/service-principals`;
+const rolesItem = NAV_ITEMS.find((i) => i.id === "access.roles");
+const rolesPath = rolesItem
+  ? hrefFor(rolesItem)
+  : `${APP_BASE}/access/rbac/roles`;
 
 // Opening a principal, a dialog or the create token page pushes a history entry (Back undoes it); closing replaces it.
 // Closing the create token page from its own Cancel, or after creating, must not ask about unsaved changes again.
@@ -31,6 +35,7 @@ function RouteComponent() {
     <ServicePrincipals
       search={search}
       listHref={listHref}
+      rolesPath={rolesPath}
       navigationBlocker={navigationBlocker}
       onSearchChange={(patch, options) => {
         const go = () =>

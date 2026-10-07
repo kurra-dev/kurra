@@ -8,6 +8,7 @@ import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
+import { Icon } from "@/components/icon";
 import { InlineAlert } from "@/components/inline-alert";
 import {
   PageHeaderActions,
@@ -36,9 +37,11 @@ import { expiryState } from "../account/expiry";
 import { Section } from "../account/section";
 import { TokenScopeDetail } from "../account/token-scope-detail";
 import { useTokenMessages } from "../account/tokens.messages";
+import { RoleName } from "./role-name";
 import {
   useRoleName,
   useServicePrincipalsMessages,
+  type ServicePrincipalsMessages,
 } from "./service-principals.messages";
 
 export interface PrincipalDetailProps {
@@ -47,7 +50,8 @@ export interface PrincipalDetailProps {
   tenantName: string;
   zone: string;
   canWrite: boolean;
-  /** The principal's tokens, read by the page so its header and this list agree on whether there are any. */
+  /** The Roles page's address for a role by name; undefined when the roles couldn't be read (plain text then). */
+  roleHref: (role: string) => string | undefined;
   tokens: ReturnType<typeof useServicePrincipalTokens>;
   onCreateToken: () => void;
   onToggle: () => void;
@@ -56,36 +60,26 @@ export interface PrincipalDetailProps {
 export interface DetailActionsProps {
   principal: ServicePrincipal;
   canWrite: boolean;
-  /** The tokens' empty state offers Create token itself, so the header's steps back to secondary (EMP-02). */
-  firstToken?: boolean;
-  onCreateToken: () => void;
+  messages: ServicePrincipalsMessages;
   onEdit: () => void;
   onToggle: () => void;
   onDelete: () => void;
 }
 
-/** The header actions of one principal: Create token first, then Edit, then Turn off or on and Delete. */
-export function DetailActions({
+/**
+ * The header actions of one principal, always at the header's right: Edit, then the overflow with Turn off or on and
+ * Delete. Create token lives in the Tokens section. A function, not a component: the page header finds its parts among
+ * its direct children, so a wrapper component would drop them into the header's body.
+ */
+export function detailActions({
   principal,
   canWrite,
-  firstToken = false,
-  onCreateToken,
+  messages: t,
   onEdit,
   onToggle,
   onDelete,
-}: DetailActionsProps) {
-  const t = useServicePrincipalsMessages();
+}: DetailActionsProps): ReactNode {
   const gate = canWrite ? {} : { unavailable: { reason: t.needsWrite } };
-  const create: PageHeaderAction = {
-    id: "create-token",
-    label: t.createToken,
-    onSelect: onCreateToken,
-    ...(!canWrite
-      ? { unavailable: { reason: t.needsWrite } }
-      : principal.disabled
-        ? { unavailable: { reason: t.createTokenOff } }
-        : {}),
-  };
   const edit: PageHeaderAction = {
     id: "edit",
     label: t.editAction,
@@ -107,39 +101,36 @@ export function DetailActions({
       ...gate,
     },
   ];
-  return firstToken ? (
-    <PageHeaderActions secondary={[create, edit]} overflow={overflow} />
-  ) : (
-    <PageHeaderActions
-      primary={create}
-      secondary={[edit]}
-      overflow={overflow}
-    />
+  return (
+    <PageHeaderActions key="actions" secondary={[edit]} overflow={overflow} />
   );
 }
 
-/** The header's title, status and description for one principal. */
-export function DetailHeading({ principal }: { principal: ServicePrincipal }) {
-  const t = useServicePrincipalsMessages();
-  return (
-    <>
-      <PageHeaderTitle>{principal.name}</PageHeaderTitle>
-      <PageHeaderBadges
-        chips={[
-          principal.disabled ? (
-            <Badge key="status" variant="outline">
-              {t.statusOff}
-            </Badge>
-          ) : (
-            <Badge key="status">{t.statusActive}</Badge>
-          ),
-        ]}
-      />
-      {principal.description ? (
-        <PageHeaderDescription>{principal.description}</PageHeaderDescription>
-      ) : null}
-    </>
-  );
+/** The header's title, status and description for one principal (a function: see `detailActions`). */
+export function detailHeading(
+  principal: ServicePrincipal,
+  t: ServicePrincipalsMessages,
+): ReactNode[] {
+  return [
+    <PageHeaderTitle key="title">{principal.name}</PageHeaderTitle>,
+    <PageHeaderBadges
+      key="badges"
+      chips={[
+        principal.disabled ? (
+          <Badge key="status" variant="outline">
+            {t.statusOff}
+          </Badge>
+        ) : (
+          <Badge key="status">{t.statusActive}</Badge>
+        ),
+      ]}
+    />,
+    principal.description ? (
+      <PageHeaderDescription key="description">
+        {principal.description}
+      </PageHeaderDescription>
+    ) : null,
+  ];
 }
 
 /** One principal: its facts, then its tokens with Revoke. Creating a token is a page of its own. */
@@ -149,6 +140,7 @@ export function PrincipalDetail({
   tenantName,
   zone,
   canWrite,
+  roleHref,
   tokens,
   onCreateToken,
   onToggle,
@@ -197,7 +189,9 @@ export function PrincipalDetail({
       header: account.colCreated,
       priority: 2,
       width: 200,
-      cell: (r) => <Timestamp iso={r.created_at} timeZone={zone} />,
+      cell: (r) => (
+        <Timestamp iso={r.created_at} timeZone={zone} format="datetime-short" />
+      ),
     },
     {
       id: "last-used",
@@ -206,7 +200,11 @@ export function PrincipalDetail({
       width: 200,
       cell: (r) =>
         r.last_used_at ? (
-          <Timestamp iso={r.last_used_at} timeZone={zone} />
+          <Timestamp
+            iso={r.last_used_at}
+            timeZone={zone}
+            format="datetime-short"
+          />
         ) : (
           account.never
         ),
@@ -222,7 +220,11 @@ export function PrincipalDetail({
         // The badge keeps its width; the timestamp truncates, with the full value in its tooltip.
         return (
           <span className="inline-flex min-w-0 items-center gap-2">
-            <Timestamp iso={r.expires_at} timeZone={zone} />
+            <Timestamp
+              iso={r.expires_at}
+              timeZone={zone}
+              format="datetime-short"
+            />
             {state ? (
               <Badge className="shrink-0">
                 {state === "expired" ? account.expired : account.expiresSoon}
@@ -268,7 +270,10 @@ export function PrincipalDetail({
       ) : null}
       <DescriptionList variant="grid">
         <DescriptionListItem term={t.factRole}>
-          {roleName(principal.role)}
+          <RoleName
+            label={roleName(principal.role)}
+            href={roleHref(principal.role)}
+          />
         </DescriptionListItem>
         <DescriptionListItem term={t.factStatus}>
           {principal.disabled ? t.statusOff : t.statusActive}
@@ -297,6 +302,17 @@ export function PrincipalDetail({
         id="tokens"
         title={t.tokensHeading}
         description={t.tokensDescription}
+        action={{
+          id: "create-token",
+          label: t.createToken,
+          leading: <Icon name="plus" size={16} />,
+          onSelect: onCreateToken,
+          ...(!canWrite
+            ? { unavailableReason: t.needsWrite }
+            : principal.disabled
+              ? { unavailableReason: t.createTokenOff }
+              : {}),
+        }}
       >
         <Table
           variant="registry"

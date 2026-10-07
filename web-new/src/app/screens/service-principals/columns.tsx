@@ -11,6 +11,7 @@ import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 
 import { Timestamp } from "../../lib/timestamp";
+import { RoleName } from "./role-name";
 import type { ServicePrincipal } from "../../lib/types-service-principals";
 import type { ServicePrincipalsMessages } from "./service-principals.messages";
 
@@ -18,6 +19,8 @@ export interface ColumnOptions {
   /** The screen's copy: this builder isn't a component, so it can't call the hook. */
   messages: ServicePrincipalsMessages;
   roleName: (name: string) => string;
+  /** The Roles page's address for a role; undefined when it can't be opened. */
+  roleHref: (name: string) => string | undefined;
   zone: string;
   canWrite: boolean;
   onOpen: (row: ServicePrincipal) => void;
@@ -43,6 +46,7 @@ const PLAIN_CLICK = (event: {
 export function servicePrincipalColumns({
   messages: t,
   roleName,
+  roleHref,
   zone,
   canWrite,
   onOpen,
@@ -85,7 +89,9 @@ export function servicePrincipalColumns({
       header: t.colRole,
       priority: 1,
       minWidth: 140,
-      cell: (row) => <Badge>{roleName(row.role)}</Badge>,
+      cell: (row) => (
+        <RoleName label={roleName(row.role)} href={roleHref(row.role)} />
+      ),
     },
     {
       id: "status",
