@@ -789,7 +789,80 @@ describe("Service principals: detail and tokens", () => {
     ).toBeInTheDocument();
     expect(within(tokens).getByText("npm:publish")).toBeInTheDocument();
     expect(within(tokens).getByText("npm:pull")).toBeInTheDocument();
+    // A found registry links to its page; a missing one stays plain text.
+    expect(
+      within(tokens).getByRole("link", { name: "npm-public" }),
+    ).toHaveAttribute("href", "/dashboard/registry/mirrors?mirror=reg-npm");
+    expect(within(tokens).queryByRole("link", { name: "reg-gone" })).toBeNull();
+    // Each permission key is one pill in a list named by its group.
+    const pull = within(tokens).getByRole("list", { name: "Pull packages" });
+    expect(
+      within(pull)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["npm:pull"]);
+    expect(within(pull).queryByRole("button")).toBeNull();
+    const publish = within(tokens).getByRole("list", {
+      name: "Publish packages",
+    });
+    expect(
+      within(publish)
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual(["npm:publish"]);
   });
+
+  it("links the role to the Roles page by id", async () => {
+    stub(world());
+    renderPage(admin, { principal: "sp1" });
+    await screen.findByRole("heading", { level: 1, name: "release" });
+    const link = await screen.findByRole("link", { name: "Publisher" });
+    expect(link).toHaveAttribute(
+      "href",
+      "/dashboard/access/rbac/roles?role=r-publisher",
+    );
+  });
+
+  it("leaves the role as text without roles:read", async () => {
+    stub(world());
+    renderPage(
+      {
+        ...admin,
+        permissions: admin.permissions.filter((p) => p !== "roles:read"),
+      },
+      { principal: "sp1" },
+    );
+    await screen.findByRole("heading", { level: 1, name: "release" });
+    expect(screen.getByText("Publisher")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Publisher" })).toBeNull();
+  });
+
+  it.each([
+    ["with a token", "sp1", "release"],
+    ["without a token", "sp2", "nightly"],
+  ])(
+    "keeps Edit in the header and Create token in the Tokens section, %s",
+    async (_label, id, name) => {
+      stub(world());
+      renderPage(admin, { principal: id });
+      await screen.findByRole("heading", { level: 1, name });
+      const header = document.querySelector(
+        '[data-slot="page-header"]',
+      ) as HTMLElement;
+      expect(
+        within(header).getByRole("button", { name: "Edit" }),
+      ).toBeInTheDocument();
+      expect(
+        within(header).queryByRole("button", { name: /Create token/ }),
+      ).toBeNull();
+      const section = document.querySelector(
+        '[data-slot="account-section-header"]',
+      ) as HTMLElement;
+      expect(
+        within(section).getByRole("button", { name: /Create token/ }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it("says an unrestricted token reaches every registry when expanded", async () => {
     stub(world());

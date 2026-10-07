@@ -26,6 +26,7 @@ import { Table } from "@/components/table";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { APP_BASE } from "../../lib/paths";
 import { TenantName } from "../../lib/tenant-name";
 import { usePermissionCatalog, useTenantRoles } from "../../lib/queries/roles";
 import {
@@ -46,8 +47,8 @@ import {
   TurnOnDialog,
 } from "./principal-dialogs";
 import {
-  DetailActions,
-  DetailHeading,
+  detailActions,
+  detailHeading,
   PrincipalDetail,
 } from "./principal-detail";
 import {
@@ -73,6 +74,8 @@ export interface ServicePrincipalsProps {
   ) => void;
   /** The list's own URL, for the breadcrumb back to it. */
   listHref?: string;
+  /** The Roles page's path, for the link from a role. */
+  rolesPath?: string;
   /** The router's blocker: leaving the create token page with unsaved changes asks first. */
   navigationBlocker?: NavigationBlocker;
 }
@@ -109,6 +112,7 @@ export function ServicePrincipals({
   search,
   onSearchChange,
   listHref = "?",
+  rolesPath = `${APP_BASE}/access/rbac/roles`,
   navigationBlocker,
 }: ServicePrincipalsProps) {
   const t = useServicePrincipalsMessages();
@@ -139,7 +143,7 @@ export function ServicePrincipals({
     search.principal ?? "",
     canRead && search.principal !== undefined,
   );
-  // One principal's tokens: read here so the header knows whether the list's empty state offers Create token.
+  // One principal's tokens: read here so the page holds them across the detail and the create token page.
   const tokens = useServicePrincipalTokens(
     tenantId,
     search.principal ?? "",
@@ -162,6 +166,20 @@ export function ServicePrincipals({
     [tenantRoles.data, catalog.data, me.permissions],
   );
 
+  // A role links to its page on the Roles page by id; without roles:read (or a build without roles) it stays text.
+  const rolesList = useTenantRoles(tenantId, canRead && has("roles:read"));
+  const roleIds = useMemo(
+    () => new Map((rolesList.data ?? []).map((r) => [r.name, r.id])),
+    [rolesList.data],
+  );
+  const roleHref = useMemo(
+    () => (name: string) => {
+      const id = roleIds.get(name);
+      return id ? `${rolesPath}?role=${encodeURIComponent(id)}` : undefined;
+    },
+    [roleIds, rolesPath],
+  );
+
   const [pending, setPending] = useState<Pending | null>(null);
   /** The token just created, until its secret has been shown and dismissed. */
   const [created, setCreated] = useState<MyToken | null>(null);
@@ -171,8 +189,8 @@ export function ServicePrincipals({
     search.form && principal
       ? t.formDocumentTitle(principal.name)
       : principal
-      ? t.detailDocumentTitle(principal.name)
-      : t.documentTitle;
+        ? t.detailDocumentTitle(principal.name)
+        : t.documentTitle;
   useLayoutEffect(() => {
     const previous = document.title;
     document.title = documentTitle;
@@ -210,6 +228,7 @@ export function ServicePrincipals({
       servicePrincipalColumns({
         messages: t,
         roleName,
+        roleHref,
         zone: iana,
         canWrite,
         onOpen: open,
@@ -219,7 +238,7 @@ export function ServicePrincipals({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, iana, canWrite],
+    [t, iana, canWrite, roleHref],
   );
 
   const createAction = {
@@ -244,9 +263,7 @@ export function ServicePrincipals({
     header = (
       <PageHeader variant="list" routeKey={SERVICE_PRINCIPALS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
-        <PageHeaderDescription>
-          {description}
-        </PageHeaderDescription>
+        <PageHeaderDescription>{description}</PageHeaderDescription>
       </PageHeader>
     );
     body = forbidden ? (
@@ -288,31 +305,29 @@ export function ServicePrincipals({
         )}
       >
         <PageHeaderBreadcrumbs items={trail} />
+        {/* Arrays, not fragments or wrapper components: the header files its parts by their direct children. */}
         {principal && search.form ? (
-          <>
-            <PageHeaderTitle>{t.mintTitle(principal.name)}</PageHeaderTitle>
-            <PageHeaderDescription>{t.mintDescription}</PageHeaderDescription>
-          </>
+          [
+            <PageHeaderTitle key="title">
+              {t.mintTitle(principal.name)}
+            </PageHeaderTitle>,
+            <PageHeaderDescription key="description">
+              {t.mintDescription}
+            </PageHeaderDescription>,
+          ]
         ) : principal ? (
-          <>
-            <DetailHeading principal={principal} />
-            <DetailActions
-              principal={principal}
-              canWrite={canWrite}
-              firstToken={
-                canWrite &&
-                !principal.disabled &&
-                tokens.isSuccess &&
-                tokens.data.pages.every((p) => p.data.length === 0)
-              }
-              onCreateToken={() => onSearchChange({ form: "token" })}
-              onEdit={() => onSearchChange({ edit: principal.id })}
-              onToggle={() => toggle(principal)}
-              onDelete={() =>
-                setPending({ kind: "delete", principal: principal })
-              }
-            />
-          </>
+          [
+            ...detailHeading(principal, t),
+            detailActions({
+              principal,
+              canWrite,
+              messages: t,
+              onEdit: () => onSearchChange({ edit: principal.id }),
+              onToggle: () => toggle(principal),
+              onDelete: () =>
+                setPending({ kind: "delete", principal: principal }),
+            }),
+          ]
         ) : (
           <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         )}
@@ -366,6 +381,7 @@ export function ServicePrincipals({
           tenantName={me.tenant.name}
           zone={iana}
           canWrite={canWrite}
+          roleHref={roleHref}
           tokens={tokens}
           onCreateToken={() => onSearchChange({ form: "token" })}
           onToggle={() => toggle(principal)}
@@ -383,9 +399,7 @@ export function ServicePrincipals({
     header = (
       <PageHeader variant="list" routeKey={SERVICE_PRINCIPALS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
-        <PageHeaderDescription>
-          {description}
-        </PageHeaderDescription>
+        <PageHeaderDescription>{description}</PageHeaderDescription>
         {/* The first-use empty state carries its own primary Create: the header's steps back to secondary (EMP-02). */}
         <PageHeaderActions
           {...(firstUse

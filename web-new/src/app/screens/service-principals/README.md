@@ -46,9 +46,12 @@ principal's role"`) or not a registry permission; `403 permission_escalation` fo
 - **Delete** (`confirm-dialog`, typed name): says its tokens are permanently revoked and that trust policies naming it stop
   matching.
 - **Principal page** (`?principal=<id>`, in place of the list): object header with breadcrumbs (Service principals > name),
-  status badge and description; actions Create token (primary, or secondary while the token list is empty), Edit, and an
-  overflow with Turn off or on and Delete. A turned off principal shows a warning with Turn on, and Create token is
-  unavailable with the reason. Facts: role, status, tokens ("3 tokens", the server's `token_count`, so it is exact however
+  status badge and description; header actions Edit and an overflow with Turn off or on and Delete, always at the right.
+  Create token is the Tokens section's own action, in the same place with or without tokens (the empty state carries a
+  primary one too). The header's parts are direct children (arrays, never fragments or wrapper components), or the page
+  header files them as body content. A turned off principal shows a warning with Turn on, and Create token is
+  unavailable with the reason. The role links to its Roles page (`?role=<id>`, with `roles:read`, else text); a token's
+  registries link to their Mirrors or Hosted drawer, and its permission keys are one mono pill each, grouped by verb class. Facts: role, status, tokens ("3 tokens", the server's `token_count`, so it is exact however
   many pages the token list has), created, turned off at, id (copy). Creating or revoking a token refreshes the principal and
   the list as well as its tokens, so both counts follow. Tokens table as on the
   Account page (name, scope, created, last used, expires) with Revoke (`confirm-dialog`, typed when used in the last 24 hours).
