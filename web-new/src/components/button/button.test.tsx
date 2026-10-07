@@ -355,6 +355,17 @@ describe("Button", () => {
     expect(onSubmit).toHaveBeenCalledOnce();
   });
 
+  it("a button that is a link is never underlined, at rest or on hover", () => {
+    renderWithProviders(
+      <Button asChild variant="primary">
+        <a href="/packages">Find a package</a>
+      </Button>,
+    );
+    const a = screen.getByRole("link", { name: "Find a package" });
+    expect(a.className).toContain("no-underline");
+    expect(a.className).toContain("hover:no-underline");
+  });
+
   it("V12 CC-15 CC-17: asChild on an anchor is a link, merges props, forwards ref; type errors", () => {
     const onClick = vi.fn((e: { preventDefault: () => void }) =>
       e.preventDefault(),
