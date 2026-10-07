@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from "react";
+
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import {
@@ -22,8 +24,10 @@ import { formatNumber } from "@/lib/i18n";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useBlockedArtifact } from "../../lib/queries/blocked-artifacts";
+import { usePackageExceptions } from "../../lib/queries/governance-exceptions";
 import { Timestamp } from "../../lib/timestamp";
 import type { BlockedEntry } from "../../lib/types-blocked";
+import type { GovernanceException } from "../../lib/types-shell";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { packageIdentity, referenceHref } from "./blocked-logic";
 import {
@@ -34,12 +38,16 @@ import {
   useBlockedMessages,
 } from "./blocked-packages.messages";
 import { BlockDecisionPill } from "./decision-pill";
+import { AddExceptionDialog, RemoveExceptionDialog } from "./exception-dialogs";
+import { exceptionSupported, matchOverride } from "./exception-logic";
 
 export interface EntryDrawerProps {
   tenantID: string;
   tenantName: string;
   entryID: string;
   zone: string;
+  /** The person may add and remove exceptions (governance:write). */
+  canWrite: boolean;
   onClose: () => void;
 }
 
@@ -49,12 +57,24 @@ export function EntryDrawer({
   tenantName,
   entryID,
   zone,
+  canWrite,
   onClose,
 }: EntryDrawerProps) {
   const t = useBlockedMessages();
   const apiError = useApiErrorCopy();
   const entry = useBlockedArtifact(tenantID, entryID);
   const data = entry.data;
+  const [dialog, setDialog] = useState<"add" | "remove" | null>(null);
+  const exceptions = usePackageExceptions(
+    tenantID,
+    data?.ecosystem ?? "",
+    data?.name ?? "",
+    data?.status === "excepted",
+  );
+  const exception = data
+    ? matchOverride(exceptions.data ?? [], data)
+    : undefined;
+  const unsupported = data ? !exceptionSupported(data.gate) : false;
   const gone = entry.error instanceof APIError && entry.error.status === 404;
 
   return (
@@ -103,20 +123,142 @@ export function EntryDrawer({
               {gone ? t.drawerGone : apiError(entry.error).reason}
             </InlineAlert>
           ) : data ? (
-            <EntryDetail entry={data} zone={zone} />
+            <EntryDetail
+              entry={data}
+              zone={zone}
+              exceptionSection={
+                data.status === "excepted" ? (
+                  <ExceptionSection
+                    query={exceptions}
+                    exception={exception}
+                    zone={zone}
+                  />
+                ) : null
+              }
+            />
           ) : null}
         </DrawerBody>
         <DrawerFooter>
+          {data && !unsupported && canWrite && data.status === "active" ? (
+            <Button onClick={() => setDialog("add")}>
+              {t.addExceptionAction}
+            </Button>
+          ) : null}
+          {data && canWrite && data.status === "excepted" && exception ? (
+            <Button variant="secondary" onClick={() => setDialog("remove")}>
+              {t.removeExceptionAction}
+            </Button>
+          ) : null}
+          {data && unsupported ? (
+            <p className="me-auto text-small text-fg-muted">
+              {t.exceptionUnsupported}
+            </p>
+          ) : null}
           <DrawerClose asChild>
             <Button variant="secondary">{t.closeAction}</Button>
           </DrawerClose>
         </DrawerFooter>
+        {data && dialog === "add" ? (
+          <AddExceptionDialog
+            tenantID={tenantID}
+            tenantName={tenantName}
+            entry={data}
+            onClose={() => setDialog(null)}
+          />
+        ) : null}
+        {data && dialog === "remove" && exception ? (
+          <RemoveExceptionDialog
+            tenantID={tenantID}
+            tenantName={tenantName}
+            entry={data}
+            exception={exception}
+            onClose={() => setDialog(null)}
+          />
+        ) : null}
       </DrawerContent>
     </Drawer>
   );
 }
 
-function EntryDetail({ entry, zone }: { entry: BlockedEntry; zone: string }) {
+function ExceptionSection({
+  query,
+  exception,
+  zone,
+}: {
+  query: { isPending: boolean; isError: boolean };
+  exception: GovernanceException | undefined;
+  zone: string;
+}) {
+  const t = useBlockedMessages();
+  const stamp = (iso: string | undefined) => (
+    <Timestamp iso={iso} timeZone={zone} />
+  );
+  const scope = exception?.scope ?? "all";
+  return (
+    <section aria-labelledby="blocked-exception" className="grid gap-2">
+      <h3 id="blocked-exception" className="text-body-strong">
+        {t.exceptionHeading}
+      </h3>
+      {query.isPending ? (
+        <div role="status" aria-label={t.exceptionLoading}>
+          <Skeleton style={{ width: "60%" }} />
+        </div>
+      ) : query.isError ? (
+        <p className="text-fg-muted">{t.exceptionLoadFailed}</p>
+      ) : exception ? (
+        <DescriptionList variant="stacked">
+          <DescriptionListItem term={t.exceptionReason}>
+            <span className="wrap-anywhere">{exception.reason ?? ""}</span>
+          </DescriptionListItem>
+          <DescriptionListItem term={t.exceptionAppliesTo}>
+            {exception.version
+              ? t.exceptionAppliesVersion(exception.version)
+              : t.exceptionAppliesPackage}
+          </DescriptionListItem>
+          <DescriptionListItem term={t.exceptionScope}>
+            {scope === "advisory"
+              ? t.exceptionScopeAdvisory
+              : scope === "license"
+                ? t.exceptionScopeLicense
+                : t.exceptionScopeAll}
+          </DescriptionListItem>
+          {scope === "advisory" ? (
+            <DescriptionListItem term={t.exceptionAdvisories} mono>
+              {exception.accepted_advisory_ids?.length
+                ? exception.accepted_advisory_ids.join(", ")
+                : t.exceptionAnyAdvisory}
+            </DescriptionListItem>
+          ) : null}
+          <DescriptionListItem term={t.exceptionExpires}>
+            {exception.expires_at
+              ? stamp(exception.expires_at)
+              : t.exceptionNeverExpires}
+          </DescriptionListItem>
+          {exception.set_by_name || exception.set_by_id || exception.set_by ? (
+            <DescriptionListItem term={t.exceptionSetBy}>
+              {exception.set_by_name ?? exception.set_by_id ?? exception.set_by}
+            </DescriptionListItem>
+          ) : null}
+          <DescriptionListItem term={t.exceptionSetAt}>
+            {stamp(exception.set_at)}
+          </DescriptionListItem>
+        </DescriptionList>
+      ) : (
+        <p className="text-fg-muted">{t.exceptionMissing}</p>
+      )}
+    </section>
+  );
+}
+
+function EntryDetail({
+  entry,
+  zone,
+  exceptionSection,
+}: {
+  entry: BlockedEntry;
+  zone: string;
+  exceptionSection?: ReactNode;
+}) {
   const t = useBlockedMessages();
   const stamp = (iso: string | undefined) => (
     <Timestamp iso={iso} timeZone={zone} />
@@ -169,6 +311,8 @@ function EntryDetail({ entry, zone }: { entry: BlockedEntry; zone: string }) {
           </DescriptionListItem>
         ) : null}
       </DescriptionList>
+
+      {exceptionSection}
 
       <section aria-labelledby="blocked-reasons" className="grid gap-2">
         <h3 id="blocked-reasons" className="text-body-strong">

@@ -1,0 +1,80 @@
+// Exceptions (decision "allow") on the governance override API, used by the Blocked packages drawer.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { APIError, request } from "../api";
+import type { GovernanceException } from "../types-shell";
+import { blockedKeys } from "./blocked-artifacts";
+import { detailApi } from "./package-detail";
+import { overridesKey } from "./governance";
+
+const base = (tenantID: string) =>
+  `/api/v1/tenants/${tenantID}/artifacts/governance`;
+
+export interface ExceptionRequest {
+  ecosystem: string;
+  name: string;
+  version?: string;
+  decision: "allow";
+  reason: string;
+  scope: "all" | "advisory" | "license";
+  accepted_advisory_ids?: string[];
+  expires_at?: string;
+}
+
+const retryOnce = (failureCount: number, error: unknown) =>
+  !(error instanceof APIError && error.status < 500) && failureCount < 1;
+
+/** Every exception for one package (all its versions); `enabled` is false until an excepted entry is open. */
+export function usePackageExceptions(
+  tenantID: string,
+  ecosystem: string,
+  name: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [...overridesKey(tenantID), "exceptions", ecosystem, name],
+    queryFn: () => {
+      const q = new URLSearchParams({
+        q: name,
+        decision: "allow",
+        ecosystem,
+        limit: "200",
+      });
+      return request<{ data: GovernanceException[] }>(
+        "GET",
+        `${base(tenantID)}?${q.toString()}`,
+      ).then((r) => r.data);
+    },
+    enabled,
+    retry: retryOnce,
+    retryDelay: 400,
+  });
+}
+
+/** Add and remove an exception; both refresh the blocked list, the open entry and the governance queries. */
+export function useExceptionWrites(tenantID: string) {
+  const queryClient = useQueryClient();
+  const refresh = () =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: blockedKeys.prefix(tenantID),
+      }),
+      queryClient.invalidateQueries({ queryKey: overridesKey(tenantID) }),
+      queryClient.invalidateQueries({ queryKey: ["artifact", tenantID] }),
+    ]);
+  const add = useMutation({
+    mutationFn: (body: ExceptionRequest) =>
+      request<GovernanceException>("POST", base(tenantID), body),
+    onSuccess: refresh,
+  });
+  const remove = useMutation({
+    mutationFn: (ref: {
+      ecosystem: string;
+      name: string;
+      version?: string;
+      reason?: string;
+    }) => detailApi.clearGovernance(tenantID, ref),
+    onSuccess: refresh,
+  });
+  return { add, remove };
+}

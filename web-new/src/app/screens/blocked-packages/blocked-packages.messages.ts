@@ -446,6 +446,306 @@ export function useBlockedMessages() {
           comment:
             "Accessible name of a link to a GitHub advisory page. The placeholder is the advisory id.",
         }),
+
+      // Exceptions
+      addExceptionAction: t({
+        id: "blocked-packages.exception-add-action",
+        message: "Add exception",
+        comment:
+          "Drawer button that opens the form to let a blocked package through. Verb.",
+      }),
+      removeExceptionAction: t({
+        id: "blocked-packages.exception-remove-action",
+        message: "Remove exception",
+        comment:
+          "Drawer button that removes the exception so the package is blocked again. Verb.",
+      }),
+      exceptionUnsupported: t({
+        id: "blocked-packages.exception-unsupported",
+        message: "Exceptions aren't available for this check yet.",
+        comment:
+          "Note in the drawer when the check that refused the package cannot be excepted.",
+      }),
+      exceptionHeading: t({
+        id: "blocked-packages.exception-heading",
+        message: "Exception",
+        comment:
+          "Drawer heading above the exception that lets this package through.",
+      }),
+      exceptionLoading: t({
+        id: "blocked-packages.exception-loading",
+        message: "Loading exception",
+        comment:
+          "Accessible name of the placeholder while the exception loads.",
+      }),
+      exceptionLoadFailed: t({
+        id: "blocked-packages.exception-load-failed",
+        message: "Couldn't load the exception.",
+        comment: "Shown in the drawer when the exception could not be read.",
+      }),
+      exceptionMissing: t({
+        id: "blocked-packages.exception-missing",
+        message: "No exception was found for this package version.",
+        comment:
+          "Shown in the drawer when the entry is excepted but no matching exception was returned.",
+      }),
+      exceptionReason: t({
+        id: "blocked-packages.exception-reason",
+        message: "Reason",
+        comment: "Exception label: why the package was let through.",
+      }),
+      exceptionAppliesTo: t({
+        id: "blocked-packages.exception-applies-to",
+        message: "Applies to",
+        comment: "Exception label: which versions the exception covers.",
+      }),
+      exceptionScope: t({
+        id: "blocked-packages.exception-scope",
+        message: "Checks covered",
+        comment: "Exception label: which automated checks it lets through.",
+      }),
+      exceptionAdvisories: t({
+        id: "blocked-packages.exception-advisories",
+        message: "Accepted advisories",
+        comment: "Exception label: the advisory ids the exception accepts.",
+      }),
+      exceptionAnyAdvisory: t({
+        id: "blocked-packages.exception-any-advisory",
+        message: "Any advisory",
+        comment: "Exception value: every advisory is accepted.",
+      }),
+      exceptionExpires: t({
+        id: "blocked-packages.exception-expires",
+        message: "Expires",
+        comment: "Exception label: when the exception stops applying.",
+      }),
+      exceptionNeverExpires: t({
+        id: "blocked-packages.exception-never-expires",
+        message: "Never",
+        comment: "Exception value: it does not expire.",
+      }),
+      exceptionSetBy: t({
+        id: "blocked-packages.exception-set-by",
+        message: "Added by",
+        comment: "Exception label: the person who added it.",
+      }),
+      exceptionSetAt: t({
+        id: "blocked-packages.exception-set-at",
+        message: "Added",
+        comment: "Exception label: when it was added.",
+      }),
+      exceptionAppliesVersion: (version: string) =>
+        t({
+          id: "blocked-packages.exception-applies-version",
+          message: `Version ${{ version }}`,
+          comment:
+            "Exception value: it covers one version. The placeholder is the version.",
+        }),
+      exceptionAppliesPackage: t({
+        id: "blocked-packages.exception-applies-package",
+        message: "Every version",
+        comment: "Exception value: it covers every version of the package.",
+      }),
+      exceptionScopeAll: t({
+        id: "blocked-packages.exception-scope-all",
+        message: "All automated checks",
+        comment: "Exception value: it covers every automated check.",
+      }),
+      exceptionScopeAdvisory: t({
+        id: "blocked-packages.exception-scope-advisory",
+        message: "Vulnerability advisories only",
+        comment: "Exception value: it covers only the advisory check.",
+      }),
+      exceptionScopeLicense: t({
+        id: "blocked-packages.exception-scope-license",
+        message: "License policy only",
+        comment: "Exception value: it covers only the license check.",
+      }),
+
+      // Add exception dialog
+      addTitle: t({
+        id: "blocked-packages.exception-add-title",
+        message: "Add exception",
+        comment: "Title of the form that lets a blocked package through.",
+      }),
+      addDescription: t({
+        id: "blocked-packages.exception-add-description",
+        message:
+          "Let this package through when you know the check is a false positive. The exception is recorded in the audit log.",
+        comment: "Description under the title of the add exception form.",
+      }),
+      addSubmit: t({
+        id: "blocked-packages.exception-add-submit",
+        message: "Add exception",
+        comment: "Submit button of the add exception form. Verb.",
+      }),
+      addedToast: t({
+        id: "blocked-packages.exception-added",
+        message: "Exception added",
+        comment: "Toast after an exception was added.",
+      }),
+      addFailed: t({
+        id: "blocked-packages.exception-add-failed",
+        message: "Couldn't add the exception.",
+        comment:
+          "Start of the error shown in the add exception form when saving failed. A reason follows.",
+      }),
+      appliesLabel: t({
+        id: "blocked-packages.exception-applies-label",
+        message: "Applies to",
+        comment: "Form label: which versions the exception covers.",
+      }),
+      appliesThisVersion: t({
+        id: "blocked-packages.exception-applies-this-version",
+        message: "This version",
+        comment: "Form option: the exception covers only the blocked version.",
+      }),
+      appliesEveryVersion: (name: string) =>
+        t({
+          id: "blocked-packages.exception-applies-every-version",
+          message: `Every version of ${{ name }}`,
+          comment:
+            "Form option: the exception covers all versions. The placeholder is the package name.",
+        }),
+      scopeLabel: t({
+        id: "blocked-packages.exception-scope-label",
+        message: "Checks covered",
+        comment:
+          "Form label: which automated checks the exception lets through.",
+      }),
+      scopeOnlyThis: t({
+        id: "blocked-packages.exception-scope-only-this",
+        message: "Only this check",
+        comment:
+          "Form option: the exception covers only the check that refused the package.",
+      }),
+      scopeAllChecks: t({
+        id: "blocked-packages.exception-scope-all-checks",
+        message: "All automated checks",
+        comment: "Form option: the exception covers every automated check.",
+      }),
+      acceptOnlyToggle: t({
+        id: "blocked-packages.exception-accept-only-toggle",
+        message: "Accept only these advisories",
+        comment:
+          "Form switch label: limit the exception to the advisories listed below.",
+      }),
+      acceptOnlyHelp: t({
+        id: "blocked-packages.exception-accept-only-help",
+        message: "A new advisory will block this package again.",
+        comment:
+          "Helper text under the switch that limits the exception to the listed advisories.",
+      }),
+      acceptAnyHelp: t({
+        id: "blocked-packages.exception-accept-any-help",
+        message: "Accept any advisory, including ones published later.",
+        comment:
+          "Helper text under the switch when the exception accepts every advisory.",
+      }),
+      advisoriesLabel: t({
+        id: "blocked-packages.exception-advisories-label",
+        message: "Advisories to accept",
+        comment: "Form label of the list of advisory checkboxes.",
+      }),
+      noAdvisoriesChosen: t({
+        id: "blocked-packages.exception-no-advisories",
+        message: "Choose at least one advisory, or accept any advisory.",
+        comment:
+          "Form error when the advisory list is limited but nothing is checked.",
+      }),
+      expiresLabel: t({
+        id: "blocked-packages.exception-expires-label",
+        message: "Expires",
+        comment: "Form label: when the exception stops applying.",
+      }),
+      expiryNever: t({
+        id: "blocked-packages.exception-expiry-never",
+        message: "Never",
+        comment: "Form option: the exception does not expire.",
+      }),
+      expiry30: t({
+        id: "blocked-packages.exception-expiry-30",
+        message: "In 30 days",
+        comment: "Form option: the exception expires after 30 days.",
+      }),
+      expiry90: t({
+        id: "blocked-packages.exception-expiry-90",
+        message: "In 90 days",
+        comment: "Form option: the exception expires after 90 days.",
+      }),
+      expiry365: t({
+        id: "blocked-packages.exception-expiry-365",
+        message: "In 1 year",
+        comment: "Form option: the exception expires after one year.",
+      }),
+      expiresHelp: t({
+        id: "blocked-packages.exception-expires-help",
+        message: "When it expires, the package is checked again.",
+        comment: "Helper text under the expiry select.",
+      }),
+      reasonLabel: t({
+        id: "blocked-packages.exception-reason-label",
+        message: "Reason",
+        comment: "Form label: why the package is being let through.",
+      }),
+      reasonHelp: t({
+        id: "blocked-packages.exception-reason-help",
+        message: "Say why this is safe. It is kept in the audit log.",
+        comment:
+          "Helper text under the reason field of the add exception form.",
+      }),
+      reasonRequired: t({
+        id: "blocked-packages.exception-reason-required",
+        message: "Enter a reason.",
+        comment: "Form error when the reason is empty.",
+      }),
+      reasonTooLong: (max: number) =>
+        t({
+          id: "blocked-packages.exception-reason-too-long",
+          message: `Use ${max} characters or fewer.`,
+          comment:
+            "Form error when the reason is too long. The placeholder is the maximum length.",
+        }),
+
+      // Remove exception dialog
+      removeTitle: t({
+        id: "blocked-packages.exception-remove-title",
+        message: "Remove this exception?",
+        comment: "Title of the confirmation that removes an exception.",
+      }),
+      removeEffect: (identity: string) =>
+        t({
+          id: "blocked-packages.exception-remove-effect",
+          message: `${identity} is checked again and may be blocked.`,
+          comment:
+            "Effect line of the remove exception confirmation. The placeholder is the package name and version.",
+        }),
+      removeConsequenceAudit: t({
+        id: "blocked-packages.exception-remove-audit",
+        message: "The removal is recorded in the audit log.",
+        comment: "Consequence line of the remove exception confirmation.",
+      }),
+      removeConfirm: t({
+        id: "blocked-packages.exception-remove-confirm",
+        message: "Remove exception",
+        comment: "Confirm button that removes the exception. Verb.",
+      }),
+      removeReasonLabel: t({
+        id: "blocked-packages.exception-remove-reason-label",
+        message: "Reason",
+        comment: "Label of the optional reason for removing the exception.",
+      }),
+      removedToast: t({
+        id: "blocked-packages.exception-removed",
+        message: "Exception removed",
+        comment: "Toast after an exception was removed.",
+      }),
+      removeFailed: t({
+        id: "blocked-packages.exception-remove-failed",
+        message: "Couldn't remove the exception.",
+        comment:
+          "Start of the error shown when removing failed. A reason follows.",
+      }),
     }),
     [t],
   );

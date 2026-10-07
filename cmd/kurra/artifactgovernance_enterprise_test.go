@@ -95,6 +95,33 @@ func TestCompositeBlocklistChecker_ManualOverrideWins(t *testing.T) {
 	}
 }
 
+// A scoped exception waives only the gate it names: an advisory exception
+// lets an advisory refusal through but not a license one, and a new
+// advisory outside the accepted list refuses again.
+func TestCompositeBlocklistChecker_ScopedException(t *testing.T) {
+	advisory := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Gates: []string{policy.GateAdvisory}, References: []string{"GHSA-1"}}}
+	license := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+	exception := artifactgovernance.Override{Decision: policy.Allow, Reason: "false positive", Scope: policy.GateAdvisory, AcceptedAdvisoryIDs: []string{"GHSA-1"}}
+	store := &fakeGovernanceStore{found: true, override: exception}
+	checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{advisory, license}}
+
+	verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
+	if err != nil || verdict.Decision != policy.Allow || verdict.Source != policy.SourceManual {
+		t.Fatalf("accepted advisory: %+v, %v; want a manual allow", verdict, err)
+	}
+
+	license.verdict = policy.Verdict{Decision: policy.Block, Gates: []string{policy.GateLicense}, Reasons: []string{"license denied"}}
+	if verdict, _ := checker.Check(context.Background(), testPrincipal(), testArtifact()); verdict.Decision != policy.Block || verdict.Gates[0] != policy.GateLicense {
+		t.Fatalf("license refusal under an advisory exception: %+v, want the license block", verdict)
+	}
+
+	license.verdict = policy.Verdict{Decision: policy.Allow}
+	advisory.verdict.References = []string{"GHSA-1", "GHSA-2"}
+	if verdict, _ := checker.Check(context.Background(), testPrincipal(), testArtifact()); verdict.Decision != policy.Block {
+		t.Fatalf("new advisory under the exception: %+v, want block", verdict)
+	}
+}
+
 func TestCompositeBlocklistChecker_NoOverrideFallsThroughToAuto(t *testing.T) {
 	store := &fakeGovernanceStore{found: false}
 	auto := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"automated"}}}

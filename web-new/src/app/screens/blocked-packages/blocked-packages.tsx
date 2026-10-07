@@ -415,6 +415,7 @@ export function BlockedPackages({
               tenantName={me.tenant.name}
               entryID={search.entry}
               zone={iana}
+              canWrite={me.permissions.includes("governance:write")}
               onClose={() => onSearchChange({ entry: undefined })}
             />
           ) : null}
