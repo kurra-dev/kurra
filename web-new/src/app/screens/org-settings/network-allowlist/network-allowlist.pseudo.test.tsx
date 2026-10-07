@@ -65,6 +65,8 @@ function renderSection() {
         <NetworkAllowlist
           sectionId="network-allowlist"
           onDirtyChange={() => {}}
+          search={{}}
+          onSearchChange={() => {}}
         />
       </AuthProvider>
     </QueryClientProvider>,
