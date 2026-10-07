@@ -406,3 +406,127 @@ test.describe("manage", () => {
     await expect(rowFor(page, "sandbox")).toBeVisible();
   });
 });
+
+test.describe("a newer server", () => {
+  const removedWorld = () =>
+    newWorld({
+      newer: true,
+      registries: { t1: 4, t2: 1 },
+      removed: [record("t9", "legacy", "2025-12-01T10:00:00Z")],
+    });
+
+  test("shows the server's member and registry counts", async ({ page }) => {
+    await mockTenants(page, removedWorld());
+    await page.goto(BASE);
+    await expect(ledger(page).getByRole("row")).toHaveCount(4);
+    // Cells after the name: slug, members, registries, created.
+    await expect(rowFor(page, "data-eng").getByRole("cell").nth(1)).toHaveText(
+      "2",
+    );
+    await expect(
+      rowFor(page, "platform-team").getByRole("cell").nth(2),
+    ).toHaveText("4");
+  });
+
+  test("adds by name and adds the person with a role in the same request", async ({
+    page,
+  }) => {
+    const world = removedWorld();
+    await mockTenants(page, world);
+    await page.goto(BASE);
+    await expect(rowFor(page, "security")).toBeVisible();
+    await page.getByRole("button", { name: "Add tenant" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add tenant" });
+    await dialog.getByRole("textbox", { name: /^Name/ }).fill("QA Staging");
+    await dialog.getByRole("combobox", { name: /Add me as/ }).click();
+    await page.getByRole("option", { name: "Reader" }).click();
+    await dialog.getByRole("button", { name: "Add tenant" }).click();
+    await expect(toast(page, "Tenant QA Staging added")).toBeVisible();
+    expect(world.creates).toEqual([
+      { name: "QA Staging", grant_creator: "reader" },
+    ]);
+  });
+
+  test("lists removed tenants on request and restores one", async ({
+    page,
+  }) => {
+    const world = removedWorld();
+    await mockTenants(page, world);
+    await page.goto(BASE);
+    await expect(ledger(page).getByRole("row")).toHaveCount(4);
+    await expect(rowFor(page, "legacy")).toHaveCount(0);
+
+    await page.goto(`${BASE}?removed=show`);
+    await expect(ledger(page).getByRole("row")).toHaveCount(5);
+    await expect(rowFor(page, "legacy")).toContainText("Removed");
+    await expect(page.getByText("Showing removed tenants")).toBeVisible();
+
+    await (await openMenu(page, "legacy", "Restore tenant")).click();
+    const dialog = page.getByRole("dialog", { name: "Restore legacy" });
+    await expect(dialog).toContainText("nobody has access");
+    await dialog.getByRole("button", { name: "Restore tenant" }).click();
+    await expect(toast(page, "legacy restored")).toBeVisible();
+    expect(world.restores).toEqual([{ id: "t9" }]);
+    await expect(
+      page.getByRole("complementary", { name: "legacy" }),
+    ).toBeVisible();
+  });
+
+  test("a removed tenant's inspector says what a restore brings back", async ({
+    page,
+  }) => {
+    await mockTenants(page, removedWorld());
+    await page.goto(`${BASE}?removed=show&tenant=t9`);
+    const drawer = page.getByRole("complementary", { name: "legacy" });
+    await expect(drawer).toContainText("This tenant was removed");
+    await expect(
+      drawer.getByRole("button", { name: "Restore tenant" }),
+    ).toBeVisible();
+    await expect(
+      drawer.getByRole("button", { name: "Rename tenant" }),
+    ).toHaveCount(0);
+  });
+
+  for (const mode of ["light", "dark"] as const) {
+    test(`has no axe violations with removed tenants shown (${mode})`, async ({
+      page,
+    }) => {
+      await theme(page, mode);
+      await mockTenants(page, removedWorld());
+      await page.goto(`${BASE}?removed=show`);
+      await expect(rowFor(page, "legacy")).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+
+    test(`has no axe violations with the restore dialog open (${mode})`, async ({
+      page,
+    }) => {
+      await theme(page, mode);
+      await mockTenants(page, removedWorld());
+      await page.goto(`${BASE}?removed=show&restore=t9`);
+      await expect(
+        page.getByRole("dialog", { name: "Restore legacy" }),
+      ).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+  }
+});
+
+test.describe("an older server", () => {
+  test("has no removed filter, no registries column and no Add me field", async ({
+    page,
+  }) => {
+    await mockTenants(page, newWorld());
+    await page.goto(BASE);
+    await expect(ledger(page).getByRole("row")).toHaveCount(4);
+    await expect(
+      ledger(page).getByRole("columnheader", { name: "Registries" }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Add tenant" }).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: "Add tenant" })
+        .getByRole("combobox", { name: /Add me as/ }),
+    ).toHaveCount(0);
+  });
+});

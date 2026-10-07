@@ -39,6 +39,7 @@ export interface TenantDrawerProps {
   onSwitch: () => void;
   onGrant: () => void;
   onDelete: () => void;
+  onRestore: () => void;
 }
 
 const reason = (why: string | undefined) =>
@@ -63,6 +64,7 @@ export function TenantDrawer({
   onSwitch,
   onGrant,
   onDelete,
+  onRestore,
 }: TenantDrawerProps) {
   const t = useTenantsMessages();
   return (
@@ -79,7 +81,12 @@ export function TenantDrawer({
           <DrawerDescription>{t.drawerDescription}</DrawerDescription>
         </DrawerHeader>
         <DrawerBody>
-          {noAccount && !isCurrent ? (
+          {tenant.removed ? (
+            <InlineAlert tone="warning" insertion="static">
+              {t.removedBanner}
+            </InlineAlert>
+          ) : null}
+          {noAccount && !isCurrent && !tenant.removed ? (
             <InlineAlert tone="info" insertion="dynamic">
               {t.drawerNoAccount}
             </InlineAlert>
@@ -118,9 +125,25 @@ export function TenantDrawer({
                 </span>
               )}
             </DescriptionListItem>
-            <DescriptionListItem term={t.factCurrent}>
-              {isCurrent ? t.currentYes : t.currentNo}
-            </DescriptionListItem>
+            {tenant.registries !== undefined ? (
+              <DescriptionListItem term={t.factRegistries}>
+                <span className="grid gap-1">
+                  <span>{tenant.registries}</span>
+                  <span className="text-small text-fg-muted">
+                    {t.registriesNote}
+                  </span>
+                </span>
+              </DescriptionListItem>
+            ) : null}
+            {tenant.removed && tenant.deleted_at ? (
+              <DescriptionListItem term={t.factRemoved}>
+                <Timestamp iso={tenant.deleted_at} timeZone={zone} />
+              </DescriptionListItem>
+            ) : (
+              <DescriptionListItem term={t.factCurrent}>
+                {isCurrent ? t.currentYes : t.currentNo}
+              </DescriptionListItem>
+            )}
             {quota ? (
               <DescriptionListItem term={t.factLimit}>
                 {t.tenantsChip(quota.used, quota.max)}
@@ -139,31 +162,43 @@ export function TenantDrawer({
           </DescriptionList>
         </DrawerBody>
         <DrawerFooter>
-          <Button
-            variant="danger"
-            aria-haspopup="dialog"
-            onClick={onDelete}
-            {...reason(gates.delete)}
-          >
-            {t.deleteAction}
-          </Button>
-          <Button
-            aria-haspopup="dialog"
-            onClick={onRename}
-            {...reason(gates.rename)}
-          >
-            {t.renameAction}
-          </Button>
-          <Button
-            aria-haspopup="dialog"
-            onClick={onGrant}
-            {...reason(gates.grant)}
-          >
-            {t.grantAction}
-          </Button>
-          <Button onClick={onSwitch} {...reason(gates.switch)}>
-            {t.switchAction}
-          </Button>
+          {tenant.removed ? (
+            <Button
+              aria-haspopup="dialog"
+              onClick={onRestore}
+              {...reason(gates.restore)}
+            >
+              {t.restoreAction}
+            </Button>
+          ) : (
+            <>
+              <Button
+                variant="danger"
+                aria-haspopup="dialog"
+                onClick={onDelete}
+                {...reason(gates.delete)}
+              >
+                {t.deleteAction}
+              </Button>
+              <Button
+                aria-haspopup="dialog"
+                onClick={onRename}
+                {...reason(gates.rename)}
+              >
+                {t.renameAction}
+              </Button>
+              <Button
+                aria-haspopup="dialog"
+                onClick={onGrant}
+                {...reason(gates.grant)}
+              >
+                {t.grantAction}
+              </Button>
+              <Button onClick={onSwitch} {...reason(gates.switch)}>
+                {t.switchAction}
+              </Button>
+            </>
+          )}
         </DrawerFooter>
       </DrawerContent>
     </Drawer>
