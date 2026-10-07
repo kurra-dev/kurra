@@ -1634,7 +1634,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.",
+                "description": "Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.\nEntries are oldest first (ties by id). An organization holds at most `meta.limit` entries, so the list is\nreturned whole: `meta.total` is the number of entries. Readable whether or not the plan is licensed, so\nentries added earlier stay visible; they are only enforced while licensed.",
                 "produces": [
                     "application/json"
                 ],
@@ -1656,15 +1656,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/NetworkAllowlistEntry"
-                                    }
-                                }
-                            }
+                            "$ref": "#/definitions/NetworkAllowlistList"
                         }
                     },
                     "403": {
@@ -1687,7 +1679,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.\nprefix is a CIDR (e.g. \"10.20.0.0/16\") or a\nhostname pattern (e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR\nmust be entirely within a private/loopback/link-local range and can never include\nthe cloud-metadata address.",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the\norganization to be licensed for the private network allowlist (403 otherwise).\n`prefix` is a CIDR (e.g. \"10.20.0.0/16\", a bare IP becoming /32 or /128) or a hostname pattern\n(e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR must be entirely within a\nprivate, loopback or link-local range (so \"0.0.0.0/0\" is refused) and can never include a\ncloud-metadata address. The stored prefix is the canonical form. `description` is at most 200 characters.\nAn organization holds at most 100 entries (403 `quota_exceeded`).",
                 "produces": [
                     "application/json"
                 ],
@@ -1728,19 +1720,19 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, or insufficient permission",
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed; quota_exceeded: the organization is at its entry limit",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "409": {
-                        "description": "conflict: prefix already allowlisted for this organization",
+                        "description": "conflict: prefix already allowlisted for this organization (details name `prefix`)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "422": {
-                        "description": "validation_error: invalid, too broad, or metadata-overlapping prefix",
+                        "description": "validation_error: invalid, too broad, or metadata-overlapping prefix, or an over-long description (details name the field)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1761,7 +1753,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the\norganization to be licensed for the private network allowlist (403 otherwise).",
                 "produces": [
                     "application/json"
                 ],
@@ -1791,7 +1783,7 @@
                         "description": "no body"
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, or insufficient permission",
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -23569,6 +23561,32 @@
                 }
             }
         },
+        "NetworkAllowlistList": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/NetworkAllowlistEntry"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/NetworkAllowlistListMeta"
+                }
+            }
+        },
+        "NetworkAllowlistListMeta": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "description": "Limit is the most entries one organization may hold.",
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "NetworkAllowlistEntry": {
             "type": "object",
             "properties": {
@@ -23576,6 +23594,11 @@
                     "type": "string"
                 },
                 "created_by": {
+                    "description": "CreatedBy is the id of the user who added the entry; empty when it\nwas added without an attributed user.",
+                    "type": "string"
+                },
+                "created_by_name": {
+                    "description": "CreatedByName is that user's display name (their email when they\nhave no name); empty without an attributed user.",
                     "type": "string"
                 },
                 "description": {
