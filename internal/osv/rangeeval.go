@@ -89,6 +89,39 @@ func Affects(kurraEcosystem, version string, aff Affected) (affected bool, ok bo
 	return false, false
 }
 
+// FixedAt reports whether version is a release aff names as its fix: some
+// evaluable range has a "fixed" event equal to version under kurraEcosystem's
+// own ordering (so PyPI's 1.0 and 1.0.0 are the same release). ok is false
+// when that can't be decided at all, which a caller treats as "not a fix":
+// there is no comparator for the ecosystem, or no range of a type Affects
+// understands. A "fixed" boundary that fails to parse is skipped, not fatal.
+func FixedAt(kurraEcosystem, version string, aff Affected) (fixes bool, ok bool) {
+	cmp, hasComparator := comparators[kurraEcosystem]
+	if !hasComparator || version == "" {
+		return false, false
+	}
+	evaluated := false
+	for _, r := range aff.Ranges {
+		if r.Type == "GIT" {
+			continue
+		}
+		for _, ev := range r.Events {
+			if ev.Fixed == "" {
+				continue
+			}
+			c, err := cmp.Compare(version, ev.Fixed)
+			if err != nil {
+				continue
+			}
+			evaluated = true
+			if c == 0 {
+				return true, true
+			}
+		}
+	}
+	return false, evaluated
+}
+
 // rangeContains walks one Range's Events in order — required sorted
 // ascending by version per OSV's own spec — tracking whether version
 // falls inside the interval most recently opened by an "introduced"

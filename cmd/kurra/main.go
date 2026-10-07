@@ -814,7 +814,7 @@ func main() {
 
 	// Minimum release age is an enterprise-only capability — nil in the
 	// OSS build. See newMinAgeChecker's _oss.go/_enterprise.go twins.
-	gateway.Age = newMinAgeChecker(database, entitlementChecker, gateway.Settings)
+	gateway.Age = newMinAgeChecker(database, entitlementChecker, gateway.Settings, osvStore)
 
 	// SLSA/in-toto build-provenance verification for a tenant's
 	// self-produced artifacts is an enterprise-only capability — nil in

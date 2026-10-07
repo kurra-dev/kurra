@@ -111,3 +111,37 @@ func TestAffects_EmptyAffectedIsUndetermined(t *testing.T) {
 		t.Fatal("an Affected entry with neither Versions nor Ranges can't be determined")
 	}
 }
+
+func TestFixedAt(t *testing.T) {
+	semver := Affected{Ranges: []Range{{Type: "SEMVER", Events: []Event{{Introduced: "0"}, {Fixed: "1.5.0"}}}}}
+	cases := []struct {
+		name      string
+		ecosystem string
+		version   string
+		aff       Affected
+		fixes, ok bool
+	}{
+		{"the fixed version", "cargo", "1.5.0", semver, true, true},
+		{"a version before the fix", "cargo", "1.4.9", semver, false, true},
+		{"a version after the fix is not the fix", "cargo", "1.5.1", semver, false, true},
+		{"go keeps its v prefix", "go", "v1.5.0", Affected{Ranges: []Range{{Type: "SEMVER", Events: []Event{{Introduced: "0"}, {Fixed: "v1.5.0"}}}}}, true, true},
+		{"pypi orders 1.0 and 1.0.0 as one release", "pypi", "1.0", Affected{Ranges: []Range{{Type: "ECOSYSTEM", Events: []Event{{Introduced: "0"}, {Fixed: "1.0.0"}}}}}, true, true},
+		{"the second range's fix counts", "cargo", "2.1.0", Affected{Ranges: []Range{{Type: "SEMVER", Events: []Event{
+			{Introduced: "0"}, {Fixed: "1.5.0"}, {Introduced: "2.0.0"}, {Fixed: "2.1.0"},
+		}}}}, true, true},
+		{"a git range is skipped", "cargo", "1.5.0", Affected{Ranges: []Range{{Type: "GIT", Events: []Event{{Fixed: "1.5.0"}}}}}, false, false},
+		{"no fixed event at all", "cargo", "1.5.0", Affected{Ranges: []Range{{Type: "SEMVER", Events: []Event{{Introduced: "0"}}}}}, false, false},
+		{"an enumerated list names no fix", "cargo", "1.5.0", Affected{Versions: []string{"1.4.0"}}, false, false},
+		{"no comparator for the ecosystem", "npm", "1.5.0", semver, false, false},
+		{"an empty version", "cargo", "", semver, false, false},
+		{"an unparseable boundary is skipped", "cargo", "1.5.0", Affected{Ranges: []Range{{Type: "SEMVER", Events: []Event{{Fixed: "not a version"}}}}}, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			fixes, ok := FixedAt(tc.ecosystem, tc.version, tc.aff)
+			if fixes != tc.fixes || ok != tc.ok {
+				t.Fatalf("FixedAt = (%v, %v), want (%v, %v)", fixes, ok, tc.fixes, tc.ok)
+			}
+		})
+	}
+}
