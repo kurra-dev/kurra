@@ -169,6 +169,20 @@ func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name st
 	return rows, nil
 }
 
+func (s *Store) TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error {
+	_, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
+		Set("last_blocked_at = GREATEST(last_blocked_at, ?)", at).
+		Set("block_count = block_count + ?", max(count, 1)).
+		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
+		Where("status = ?", blockindex.StatusActive).
+		Where("gate IN (?)", bun.List(blockindex.ListedGates)).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("blockindex: touch listed: %w", err)
+	}
+	return nil
+}
+
 func (s *Store) ResolveAged(ctx context.Context, now time.Time) (int64, error) {
 	res, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
 		Set("status = ?", blockindex.StatusResolved).

@@ -34,10 +34,30 @@ func newListingFilter(ctx context.Context, deps Deps, principal auth.Principal, 
 		rule = deps.Gateway.MetadataAgeRule(ctx, principal, art, adapter)
 	}
 	blocked := blockedListingKeys(ctx, deps, principal, art)
+	if len(blocked) > 0 {
+		recordListing(ctx, deps, principal, art)
+	}
 	if rule == nil && len(blocked) == 0 {
 		return nil
 	}
 	return &listingFilter{ctx: ctx, rule: rule, blocked: blocked}
+}
+
+// listingRecorder counts a listing that hid refused versions;
+// *blockindex.Recorder satisfies it.
+type listingRecorder interface {
+	RecordListing(ctx context.Context, tenantID, ecosystem, name string)
+}
+
+// recordListing counts this listing against the package's hidden versions,
+// so a resolver steered away from them still shows as a refused request.
+func recordListing(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact) {
+	if deps.Gateway == nil {
+		return
+	}
+	if r, ok := deps.Gateway.Refusals.(listingRecorder); ok {
+		r.RecordListing(ctx, principal.TenantID, art.Ecosystem, art.Name)
+	}
 }
 
 // blockedListingKeys reads the tenant's actively refused versions of art's

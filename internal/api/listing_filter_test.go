@@ -9,6 +9,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // ageTestRule is a cache.AgeRule for handler tests: it hides any version
@@ -71,6 +73,32 @@ func TestListingFilter_HidesRefusedVersions(t *testing.T) {
 	store.active = nil
 	if newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "pkg"}, nil).Active() {
 		t.Fatal("nothing refused and no rule: no filter")
+	}
+}
+
+type spyListingRecorder struct{ listed []string }
+
+func (s *spyListingRecorder) Record(context.Context, blockindex.Event) {}
+
+func (s *spyListingRecorder) RecordListing(_ context.Context, tenantID, ecosystem, name string) {
+	s.listed = append(s.listed, tenantID+"/"+ecosystem+"/"+name)
+}
+
+// A listing that hides refused versions is counted against them; one that
+// hides nothing is not.
+func TestListingFilter_RecordsListingThatHides(t *testing.T) {
+	spy := &spyListingRecorder{}
+	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
+	gw.Refusals = spy
+	store := &fakeBlockedStore{active: []blockindex.RefusedFile{{Version: "2.2.0"}}}
+	deps := Deps{Gateway: gw, BlockedArtifacts: store}
+	art := registry.Artifact{Ecosystem: "npm", Name: "multer"}
+
+	newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, art, nil)
+	store.active = nil
+	newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, art, nil)
+	if len(spy.listed) != 1 || spy.listed[0] != "t1/npm/multer" {
+		t.Fatalf("listed = %v, want one listing counted", spy.listed)
 	}
 }
 

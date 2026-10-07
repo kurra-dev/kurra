@@ -168,6 +168,23 @@ func TestStore_ActiveVersions(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Version != "1.0.0" || got[0].Path != "pkg-1.0.0.tgz" {
 		t.Fatalf("ActiveVersions = %+v, %v; want only 1.0.0 once", got, err)
 	}
+
+	// A listing that hid them counts against the hidden entries only.
+	later := time.Now().Add(time.Hour)
+	if err := store.TouchListed(ctx, tenantID, "npm", "pkg", 3, later); err != nil {
+		t.Fatal(err)
+	}
+	page, err := store.List(ctx, tenantID, blockindex.Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range page.Entries {
+		touched := e.LastBlockedAt.Equal(later.Truncate(time.Microsecond))
+		listed := e.Name == "pkg" && e.Status == blockindex.StatusActive && e.Gate != policy.GateMinAge
+		if touched != listed || (listed && e.BlockCount != 4) {
+			t.Errorf("%s@%s %s %s: count %d, last %v", e.Name, e.Version, e.Gate, e.Status, e.BlockCount, e.LastBlockedAt)
+		}
+	}
 }
 
 func TestStore_ResolveAged(t *testing.T) {
