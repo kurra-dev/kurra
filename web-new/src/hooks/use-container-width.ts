@@ -4,14 +4,21 @@ import { useCallback, useEffect, useState, type RefCallback } from "react";
 export function findNamedContainer(
   start: Element | null,
   name: string,
+  outermost = false,
 ): Element | null {
+  let found: Element | null = null;
   for (let node: Element | null = start; node; node = node.parentElement) {
     const cs = getComputedStyle(node);
     const names = (cs.containerName ?? "").split(/\s+/);
-    if (names.includes(name) && /inline-size|size/.test(cs.containerType ?? ""))
-      return node;
+    if (
+      names.includes(name) &&
+      /inline-size|size/.test(cs.containerType ?? "")
+    ) {
+      if (!outermost) return node;
+      found = node;
+    }
   }
-  return null;
+  return found;
 }
 
 /** Content-box inline size: the border box less padding and border, the same box the observer reports. */
@@ -49,11 +56,14 @@ export function useContainerWidth(name: string): {
 export function useElementContainerWidth(
   anchor: Element | null,
   name: string,
+  outermost = false,
 ): number | null {
   const [width, setWidth] = useState<number | null>(null);
 
   useEffect(() => {
-    const container = anchor ? findNamedContainer(anchor, name) : null;
+    const container = anchor
+      ? findNamedContainer(anchor, name, outermost)
+      : null;
     if (!container) {
       setWidth(null);
       return;
@@ -69,7 +79,7 @@ export function useElementContainerWidth(
     );
     ro.observe(container);
     return () => ro.disconnect();
-  }, [anchor, name]);
+  }, [anchor, name, outermost]);
 
   return width;
 }
