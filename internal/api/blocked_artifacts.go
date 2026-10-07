@@ -40,6 +40,9 @@ type blockedArtifactResponse struct {
 	BlockCount     int64      `json:"block_count"`
 	Status         string     `json:"status" enums:"active,resolved,excepted"`
 	ResolvedAt     *time.Time `json:"resolved_at,omitempty"`
+	// AvailableAt is when a version refused for its release age clears the
+	// policy; the entry resolves then.
+	AvailableAt *time.Time `json:"available_at,omitempty"`
 }
 
 type blockedArtifactListResponse struct {
@@ -56,7 +59,7 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 		ID: e.ID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
 		Gate: e.Gate, Decision: e.Decision, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
-		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt),
+		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
 	}
 	if r.Reasons == nil {
 		r.Reasons = []string{}

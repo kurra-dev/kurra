@@ -18,10 +18,11 @@ type upsertCall struct {
 }
 
 type fakeStore struct {
-	calls   []upsertCall
-	open    []Entry
-	statuss map[string]string
-	pruned  time.Time
+	calls        []upsertCall
+	open         []Entry
+	statuss      map[string]string
+	pruned       time.Time
+	agedResolved bool
 }
 
 func (f *fakeStore) ListOpen(_ context.Context, _ []string, afterID string, limit int) ([]Entry, error) {
@@ -44,6 +45,11 @@ func (f *fakeStore) SetStatus(_ context.Context, _, id, status string) (Entry, e
 
 func (f *fakeStore) ActiveVersions(context.Context, string, string, string) ([]RefusedFile, error) {
 	return nil, nil
+}
+
+func (f *fakeStore) ResolveAged(context.Context, time.Time) (int64, error) {
+	f.agedResolved = true
+	return 0, nil
 }
 
 func (f *fakeStore) PruneResolved(_ context.Context, cutoff time.Time) (int64, error) {
@@ -130,6 +136,41 @@ func TestRecheckWorker(t *testing.T) {
 	if len(store.statuss) != 2 || store.statuss["e0000"] != StatusResolved || store.statuss["e0201"] != StatusExcepted {
 		t.Fatalf("stored statuses = %v", store.statuss)
 	}
+	if !store.agedResolved {
+		t.Error("aged entries were not resolved")
+	}
+}
+
+// Without a rechecker the job still resolves aged entries.
+func TestRecheckWorker_NoRechecker(t *testing.T) {
+	store := &fakeStore{}
+	if err := (&RecheckWorker{Store: store}).Work(context.Background(), &river.Job[RecheckArgs]{}); err != nil || !store.agedResolved {
+		t.Fatalf("Work = %v, aged resolved = %v", err, store.agedResolved)
+	}
+}
+
+func TestRecheckers_DispatchByGate(t *testing.T) {
+	advisory := &fakeRechecker{statuses: map[string]string{"e": StatusResolved}}
+	rs := Recheckers{advisory, gateRechecker{gate: policy.GateReputation, status: StatusExcepted}}
+	if got := rs.Gates(); len(got) != 2 {
+		t.Fatalf("Gates = %v", got)
+	}
+	if s, _ := rs.Recheck(context.Background(), "o", Entry{ID: "e", Gate: policy.GateReputation}); s != StatusExcepted {
+		t.Errorf("reputation entry = %q", s)
+	}
+	if s, _ := rs.Recheck(context.Background(), "o", Entry{ID: "e", Gate: policy.GateAdvisory}); s != StatusResolved {
+		t.Errorf("advisory entry = %q", s)
+	}
+	if s, _ := rs.Recheck(context.Background(), "o", Entry{ID: "e", Gate: policy.GateMinAge}); s != "" {
+		t.Errorf("unhandled gate = %q, want left alone", s)
+	}
+}
+
+type gateRechecker struct{ gate, status string }
+
+func (g gateRechecker) Gates() []string { return []string{g.gate} }
+func (g gateRechecker) Recheck(context.Context, string, Entry) (string, error) {
+	return g.status, nil
 }
 
 func TestPruneWorker_UsesRetention(t *testing.T) {

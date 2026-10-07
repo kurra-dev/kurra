@@ -745,7 +745,7 @@ func main() {
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
 	// _oss.go/_enterprise.go twins and the typosquatting design.
-	gateway.Reputation = newTyposquatChecker(entitlementChecker)
+	gateway.Reputation = newTyposquatChecker(database, entitlementChecker)
 
 	// Minimum release age is an enterprise-only capability — nil in the
 	// OSS build. See newMinAgeChecker's _oss.go/_enterprise.go twins.
@@ -1223,9 +1223,18 @@ func main() {
 	// catalog.
 	blockedArtifacts := blockindexpg.New(database)
 	gateway.Refusals = blockindex.NewRecorder(blockedArtifacts, logger)
-	// The governance checker re-evaluates open entries in the enterprise
-	// build; the OSS build only prunes.
-	blockRechecker, _ := artifactGovernanceChecker.(blockindex.Rechecker)
+	// The governance and reputation checkers re-evaluate open entries in the
+	// enterprise build; the OSS build only resolves aged entries and prunes.
+	var recheckers blockindex.Recheckers
+	for _, c := range []any{artifactGovernanceChecker, gateway.Reputation} {
+		if rc, ok := c.(blockindex.Rechecker); ok {
+			recheckers = append(recheckers, rc)
+		}
+	}
+	var blockRechecker blockindex.Rechecker
+	if len(recheckers) > 0 {
+		blockRechecker = recheckers
+	}
 	newBlockIndexExtension(jobRegistry, blockedArtifacts, blockRechecker, tenancyStore, logger)
 
 	// The tenant-custom-role admin API. No store of its own (CRUDs

@@ -22,10 +22,11 @@ func (RecheckArgs) Kind() string { return "blockindex.recheck" }
 
 func (RecheckArgs) InsertOpts() river.InsertOpts { return river.InsertOpts{MaxAttempts: 3} }
 
-// RecheckWorker moves each open entry to the status its gate now gives it:
-// resolved when the artifact is no longer refused, excepted when an
-// exception covers it, active otherwise. Entries for an artifact a pull
-// never retries are otherwise never revisited.
+// RecheckWorker resolves entries whose release age has passed, then moves
+// each open entry a Rechecker (optional) evaluates to the status its gate
+// now gives it: resolved when the artifact is no longer refused, excepted
+// when an exception covers it, active otherwise. Entries for an artifact a
+// pull never retries are otherwise never revisited.
 type RecheckWorker struct {
 	river.WorkerDefaults[RecheckArgs]
 
@@ -39,6 +40,9 @@ type RecheckWorker struct {
 func (w *RecheckWorker) Timeout(*river.Job[RecheckArgs]) time.Duration { return 30 * time.Minute }
 
 func (w *RecheckWorker) Work(ctx context.Context, _ *river.Job[RecheckArgs]) error {
+	if _, err := w.Store.ResolveAged(ctx, time.Now()); err != nil {
+		return err
+	}
 	if w.Rechecker == nil {
 		return nil
 	}
