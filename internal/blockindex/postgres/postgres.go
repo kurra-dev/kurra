@@ -113,6 +113,56 @@ func (s *Store) MarkExcepted(ctx context.Context, tenantID, ecosystem, name, ver
 	return nil
 }
 
+func (s *Store) ListOpen(ctx context.Context, gates []string, afterID string, limit int) ([]blockindex.Entry, error) {
+	if len(gates) == 0 {
+		return nil, nil
+	}
+	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).
+		Where("b.status IN (?)", bun.List([]string{blockindex.StatusActive, blockindex.StatusExcepted})).
+		Where("b.gate IN (?)", bun.List(gates))
+	if afterID != "" {
+		q = q.Where("b.id > ?", afterID)
+	}
+	var rows []dbBlockedArtifact
+	if err := q.OrderExpr("b.id ASC").Limit(limit).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("blockindex: list open: %w", err)
+	}
+	out := make([]blockindex.Entry, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
+func (s *Store) SetStatus(ctx context.Context, tenantID, id, status string) (blockindex.Entry, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return blockindex.Entry{}, blockindex.ErrNotFound
+	}
+	var row dbBlockedArtifact
+	err := s.db.NewRaw(`
+UPDATE blocked_artifacts AS b
+SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN now() ELSE NULL END
+WHERE b.tenant_id = ? AND b.id = ?
+RETURNING b.*`, status, status, tenantID, id).Scan(ctx, &row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return blockindex.Entry{}, blockindex.ErrNotFound
+	}
+	if err != nil {
+		return blockindex.Entry{}, fmt.Errorf("blockindex: set status: %w", err)
+	}
+	return row.toDomain(), nil
+}
+
+func (s *Store) PruneResolved(ctx context.Context, cutoff time.Time) (int64, error) {
+	res, err := s.db.NewDelete().Model((*dbBlockedArtifact)(nil)).
+		Where("status = ? AND resolved_at < ?", blockindex.StatusResolved, cutoff).
+		Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("blockindex: prune: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 func (s *Store) List(ctx context.Context, tenantID string, f blockindex.Filter) (blockindex.Page, error) {
 	limit := pagination.BoundLimit(f.Limit, pagination.DefaultLimit, pagination.MaxLimit)
 	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).Where("b.tenant_id = ?", tenantID)

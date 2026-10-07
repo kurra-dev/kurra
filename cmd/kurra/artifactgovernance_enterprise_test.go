@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/enterprise/artifactgovernance"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -119,6 +120,61 @@ func TestCompositeBlocklistChecker_ScopedException(t *testing.T) {
 	advisory.verdict.References = []string{"GHSA-1", "GHSA-2"}
 	if verdict, _ := checker.Check(context.Background(), testPrincipal(), testArtifact()); verdict.Decision != policy.Block {
 		t.Fatalf("new advisory under the exception: %+v, want block", verdict)
+	}
+}
+
+// freshSpyChecker can re-evaluate; Check must not be used when it can.
+type freshSpyChecker struct {
+	spyAutoChecker
+	rechecked bool
+}
+
+func (f *freshSpyChecker) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	panic("Recheck must re-evaluate rather than read a stored verdict")
+}
+
+func (f *freshSpyChecker) Recheck(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	f.rechecked = true
+	return f.verdict, f.err
+}
+
+func TestCompositeBlocklistChecker_Recheck(t *testing.T) {
+	advisoryBlock := policy.Verdict{Decision: policy.Block, Gates: []string{policy.GateAdvisory}, References: []string{"GHSA-1"}}
+	allowAll := artifactgovernance.Override{Decision: policy.Allow, Reason: "r", Scope: artifactgovernance.ScopeAll}
+	cases := []struct {
+		name     string
+		gate     string
+		verdict  policy.Verdict
+		err      error
+		override *artifactgovernance.Override
+		want     string
+	}{
+		{"advisory withdrawn", policy.GateAdvisory, policy.Verdict{Decision: policy.Allow}, nil, nil, blockindex.StatusResolved},
+		{"advisory still refuses", policy.GateAdvisory, advisoryBlock, nil, nil, blockindex.StatusActive},
+		{"covered by an exception", policy.GateAdvisory, advisoryBlock, nil, &allowAll, blockindex.StatusExcepted},
+		{"exception for other advisories", policy.GateAdvisory, advisoryBlock, nil,
+			&artifactgovernance.Override{Decision: policy.Allow, Reason: "r", Scope: policy.GateAdvisory, AcceptedAdvisoryIDs: []string{"GHSA-9"}}, blockindex.StatusActive},
+		{"advisories still unreadable", policy.GateAdvisoryUnavailable, policy.Verdict{}, errors.New("down"), nil, ""},
+		{"advisories readable again", policy.GateAdvisoryUnavailable, advisoryBlock, nil, nil, blockindex.StatusResolved},
+		{"manual block lifted", policy.GateGovernance, policy.Verdict{}, nil, nil, blockindex.StatusResolved},
+		{"manual block kept", policy.GateGovernance, policy.Verdict{}, nil, &artifactgovernance.Override{Decision: policy.Block}, blockindex.StatusActive},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeGovernanceStore{}
+			if tc.override != nil {
+				store.found, store.override = true, *tc.override
+			}
+			auto := &freshSpyChecker{spyAutoChecker: spyAutoChecker{verdict: tc.verdict, err: tc.err}}
+			checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{auto}}
+			got, err := checker.Recheck(context.Background(), "o1", blockindex.Entry{TenantID: "t1", Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Gate: tc.gate})
+			if err != nil || got != tc.want {
+				t.Fatalf("Recheck = %q, %v; want %q", got, err, tc.want)
+			}
+			if tc.gate != policy.GateGovernance && !auto.rechecked {
+				t.Error("automated gate was not re-evaluated")
+			}
+		})
 	}
 }
 

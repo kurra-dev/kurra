@@ -67,6 +67,14 @@ The drawer footer offers, only with `governance:write`:
 The server flips matching entries to excepted (or back to active), so each write only invalidates the blocked-artifacts,
 governance and artifact queries. Excepted rows show an outline "Excepted" badge in the table.
 
+## Re-check
+
+"Re-check now" (governance:write; active or excepted entries on the gates exceptions cover) calls
+`POST .../blocked-artifacts/{id}/recheck`, which re-runs the refusing gate against current advisories, policy and
+overrides and returns the entry with its new status: resolved, excepted or active. A 502 means the advisory data could
+not be read. The same re-check runs hourly (`blockindex.recheck`), and entries resolved more than 30 days ago are pruned
+daily (`blockindex.prune`).
+
 ## Gates
 
 `blocked-packages.messages.ts` names each gate and gives the drawer's one-line explanation: governance (manual

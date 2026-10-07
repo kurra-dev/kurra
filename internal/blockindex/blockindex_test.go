@@ -2,8 +2,12 @@ package blockindex
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
+
+	"github.com/riverqueue/river"
 
 	"github.com/kurra-dev/kurra/internal/policy"
 )
@@ -13,7 +17,35 @@ type upsertCall struct {
 	count int64
 }
 
-type fakeStore struct{ calls []upsertCall }
+type fakeStore struct {
+	calls   []upsertCall
+	open    []Entry
+	statuss map[string]string
+	pruned  time.Time
+}
+
+func (f *fakeStore) ListOpen(_ context.Context, _ []string, afterID string, limit int) ([]Entry, error) {
+	var out []Entry
+	for _, e := range f.open {
+		if e.ID > afterID && len(out) < limit {
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) SetStatus(_ context.Context, _, id, status string) (Entry, error) {
+	if f.statuss == nil {
+		f.statuss = map[string]string{}
+	}
+	f.statuss[id] = status
+	return Entry{ID: id, Status: status}, nil
+}
+
+func (f *fakeStore) PruneResolved(_ context.Context, cutoff time.Time) (int64, error) {
+	f.pruned = cutoff
+	return 0, nil
+}
 
 func (f *fakeStore) Upsert(_ context.Context, e Event, count int64, _ time.Time) error {
 	f.calls = append(f.calls, upsertCall{e, count})
@@ -53,6 +85,56 @@ func TestRecorder_CoalescesRepeatsWithinInterval(t *testing.T) {
 	r.Record(ctx, other)
 	if len(store.calls) != 3 {
 		t.Fatalf("a different gate is its own entry: calls = %+v", store.calls)
+	}
+}
+
+type fakeRechecker struct {
+	statuses map[string]string
+	err      map[string]error
+	orgs     []string
+}
+
+func (f *fakeRechecker) Recheck(_ context.Context, orgID string, e Entry) (string, error) {
+	f.orgs = append(f.orgs, orgID)
+	return f.statuses[e.ID], f.err[e.ID]
+}
+
+func (f *fakeRechecker) Gates() []string { return []string{policy.GateAdvisory} }
+
+// The re-check job pages every open entry, stores changed statuses, keeps
+// going past a failed entry, and resolves each tenant's organization once.
+func TestRecheckWorker(t *testing.T) {
+	store := &fakeStore{}
+	for i := range recheckPageSize + 2 {
+		store.open = append(store.open, Entry{ID: fmt.Sprintf("e%04d", i), TenantID: "t1", Status: StatusActive})
+	}
+	rechecker := &fakeRechecker{
+		statuses: map[string]string{"e0000": StatusResolved, "e0201": StatusExcepted, "e0002": StatusActive},
+		err:      map[string]error{"e0001": errors.New("advisories unavailable")},
+	}
+	lookups := 0
+	w := &RecheckWorker{Store: store, Rechecker: rechecker, OrgOf: func(context.Context, string) (string, error) {
+		lookups++
+		return "o1", nil
+	}}
+	if err := w.Work(context.Background(), &river.Job[RecheckArgs]{}); err != nil {
+		t.Fatalf("Work: %v", err)
+	}
+	if len(rechecker.orgs) != recheckPageSize+2 || lookups != 1 {
+		t.Fatalf("rechecked %d entries with %d org lookups", len(rechecker.orgs), lookups)
+	}
+	if len(store.statuss) != 2 || store.statuss["e0000"] != StatusResolved || store.statuss["e0201"] != StatusExcepted {
+		t.Fatalf("stored statuses = %v", store.statuss)
+	}
+}
+
+func TestPruneWorker_UsesRetention(t *testing.T) {
+	store := &fakeStore{}
+	if err := (&PruneWorker{Store: store}).Work(context.Background(), &river.Job[PruneArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if age := time.Since(store.pruned); age < ResolvedRetention || age > ResolvedRetention+time.Minute {
+		t.Fatalf("cutoff %v ago, want %v", age, ResolvedRetention)
 	}
 }
 

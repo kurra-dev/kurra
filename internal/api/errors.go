@@ -20,6 +20,9 @@ const (
 	CodeValidationError = "validation_error"
 	CodeRateLimited     = "rate_limited"
 	CodeInternalError   = "internal_error"
+	// CodeBadGateway is a 502 when data kurra depends on from an upstream
+	// (a registry, an advisory source) failed or timed out.
+	CodeBadGateway = "bad_gateway"
 	// CodeNotImplemented is a 501 for an operation this deployment's
 	// configuration cannot perform (e.g. a storage backend without the
 	// capability it needs).

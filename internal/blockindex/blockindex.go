@@ -85,6 +85,35 @@ type Store interface {
 	MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool) error
 	List(ctx context.Context, tenantID string, f Filter) (Page, error)
 	Get(ctx context.Context, tenantID, id string) (Entry, error)
+	// ListOpen pages every tenant's active and excepted entries in gates,
+	// by id, after the given id ("" starts).
+	ListOpen(ctx context.Context, gates []string, afterID string, limit int) ([]Entry, error)
+	// SetStatus moves an entry to status; resolved stamps resolved_at.
+	SetStatus(ctx context.Context, tenantID, id, status string) (Entry, error)
+	// PruneResolved deletes entries resolved before cutoff.
+	PruneResolved(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
+// Rechecker re-evaluates whether an entry's gate still refuses its artifact
+// and whether an exception covers it, returning the status the entry should
+// have, or "" when it can't tell (the entry is left as it is).
+type Rechecker interface {
+	Recheck(ctx context.Context, orgID string, e Entry) (status string, err error)
+	// Gates lists the gates Recheck can evaluate.
+	Gates() []string
+}
+
+// Recheck re-evaluates e and stores its new status, returning the entry as
+// it now stands.
+func Recheck(ctx context.Context, store Store, rechecker Rechecker, orgID string, e Entry) (Entry, error) {
+	status, err := rechecker.Recheck(ctx, orgID, e)
+	if err != nil {
+		return e, err
+	}
+	if status == "" || status == e.Status {
+		return e, nil
+	}
+	return store.SetStatus(ctx, e.TenantID, e.ID, status)
 }
 
 // recordInterval bounds how often one entry is written; refusals in

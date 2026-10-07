@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -29,6 +30,22 @@ func (f *fakeBlockedStore) Upsert(context.Context, blockindex.Event, int64, time
 func (f *fakeBlockedStore) MarkExcepted(context.Context, string, string, string, string, []string, bool) error {
 	return nil
 }
+
+func (f *fakeBlockedStore) ListOpen(context.Context, []string, string, int) ([]blockindex.Entry, error) {
+	return nil, nil
+}
+
+func (f *fakeBlockedStore) SetStatus(_ context.Context, _, id, status string) (blockindex.Entry, error) {
+	for i, e := range f.page.Entries {
+		if e.ID == id {
+			f.page.Entries[i].Status = status
+			return f.page.Entries[i], nil
+		}
+	}
+	return blockindex.Entry{}, blockindex.ErrNotFound
+}
+
+func (f *fakeBlockedStore) PruneResolved(context.Context, time.Time) (int64, error) { return 0, nil }
 
 func (f *fakeBlockedStore) List(_ context.Context, _ string, filter blockindex.Filter) (blockindex.Page, error) {
 	f.filter = filter
@@ -97,6 +114,60 @@ func TestListBlockedArtifacts(t *testing.T) {
 	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/blocked-artifacts?cursor=x", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("bad cursor: status %d, want 400", rec.Code)
+	}
+}
+
+type stubRechecker struct {
+	status string
+	err    error
+}
+
+func (s stubRechecker) Recheck(context.Context, string, blockindex.Entry) (string, error) {
+	return s.status, s.err
+}
+
+func (stubRechecker) Gates() []string { return []string{"advisory"} }
+
+func TestRecheckBlockedArtifact(t *testing.T) {
+	cases := []struct {
+		name      string
+		rechecker blockindex.Rechecker
+		entry     string
+		want      int
+		status    string
+	}{
+		{"resolved", stubRechecker{status: blockindex.StatusResolved}, "e1", http.StatusOK, blockindex.StatusResolved},
+		{"unchanged", stubRechecker{}, "e1", http.StatusOK, blockindex.StatusActive},
+		{"advisories unreadable", stubRechecker{err: errors.New("down")}, "e1", http.StatusBadGateway, ""},
+		{"gate not re-checkable", stubRechecker{}, "e2", http.StatusUnprocessableEntity, ""},
+		{"unknown entry", stubRechecker{}, "nope", http.StatusNotFound, ""},
+		{"no rechecker", nil, "e1", http.StatusNotImplemented, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &fakeBlockedStore{page: blockindex.Page{Entries: []blockindex.Entry{
+				{ID: "e1", Gate: "advisory", Status: blockindex.StatusActive},
+				{ID: "e2", Gate: "min_age", Status: blockindex.StatusActive},
+			}}}
+			gin.SetMode(gin.TestMode)
+			engine := gin.New()
+			deps := Deps{BlockedArtifacts: store, BlockRechecker: tc.rechecker}
+			engine.POST("/api/v1/tenants/:tenant_id/security/blocked-artifacts/:entry_id/recheck", func(c *gin.Context) {
+				c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1"})
+			}, recheckBlockedArtifactHandler(deps))
+
+			rec := httptest.NewRecorder()
+			engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/security/blocked-artifacts/"+tc.entry+"/recheck", nil))
+			if rec.Code != tc.want {
+				t.Fatalf("status %d, want %d: %s", rec.Code, tc.want, rec.Body.String())
+			}
+			if tc.status != "" {
+				var body blockedArtifactResponse
+				if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Status != tc.status {
+					t.Errorf("body status = %q, want %q", body.Status, tc.status)
+				}
+			}
+		})
 	}
 }
 
