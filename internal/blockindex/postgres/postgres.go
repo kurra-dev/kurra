@@ -153,6 +153,19 @@ RETURNING b.*`, status, status, tenantID, id).Scan(ctx, &row)
 	return row.toDomain(), nil
 }
 
+func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]blockindex.RefusedFile, error) {
+	var rows []blockindex.RefusedFile
+	err := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).
+		ColumnExpr("DISTINCT b.version, b.path").
+		Where("b.tenant_id = ? AND b.ecosystem = ? AND b.name = ?", tenantID, ecosystem, name).
+		Where("b.status = ?", blockindex.StatusActive).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("blockindex: active versions: %w", err)
+	}
+	return rows, nil
+}
+
 func (s *Store) PruneResolved(ctx context.Context, cutoff time.Time) (int64, error) {
 	res, err := s.db.NewDelete().Model((*dbBlockedArtifact)(nil)).
 		Where("status = ? AND resolved_at < ?", blockindex.StatusResolved, cutoff).

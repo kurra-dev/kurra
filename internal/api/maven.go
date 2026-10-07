@@ -513,7 +513,7 @@ func mavenAgeRewrite(c *gin.Context, deps Deps, principal auth.Principal, reg re
 		return res
 	}
 	docArt.Name = strings.Join(dirs[:len(dirs)-1], ".") + ":" + dirs[len(dirs)-1]
-	f := newAgeFilter(ctx, deps, principal, docArt, adapter)
+	f := newListingFilter(ctx, deps, principal, docArt, adapter)
 	if !f.Active() {
 		return res
 	}

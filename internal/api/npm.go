@@ -496,7 +496,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 	// older one; the download gate still enforces the policy. Only the body is
 	// relayed, so no upstream validator or length can go stale.
 	if version == "" {
-		if af := newAgeFilter(c.Request.Context(), deps, principal, art, adapter); af.Active() {
+		if af := newListingFilter(c.Request.Context(), deps, principal, art, adapter); af.Active() {
 			filtered, changed, ferr := npm.FilterPackument(rewritten, af.Times, af.Hides)
 			if ferr != nil {
 				slog.WarnContext(c.Request.Context(), "npm age filter failed; serving unfiltered", "name", name, "err", ferr)

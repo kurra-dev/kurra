@@ -375,7 +375,7 @@ func rubygemsMirrorIndex(c *gin.Context, deps Deps, kind, name string) {
 		if body, ok = rubygemsFilterIndex(c, deps, principal, reg, body); !ok {
 			return
 		}
-	} else if af := newAgeFilter(c.Request.Context(), deps, principal, art, adapter); af.Active() {
+	} else if af := newListingFilter(c.Request.Context(), deps, principal, art, adapter); af.Active() {
 		// Hiding too-new versions changes the document, so serveRubyGemsIndex
 		// answers ETag, Repr-Digest, length and Range for the filtered body.
 		// Bundler checks its assembled file against those, not against the

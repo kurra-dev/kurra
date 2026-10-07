@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -44,16 +45,38 @@ func (c ageTestChecker) AgeRule(context.Context, auth.Principal, registry.Artifa
 	return c.rule, nil
 }
 
-func TestAgeFilter_NilIsPassThrough(t *testing.T) {
-	var f *ageFilter
+func TestListingFilter_NilIsPassThrough(t *testing.T) {
+	var f *listingFilter
 	if f.Active() || f.Hides("1.0.0", time.Time{}) || f.Times([]string{"1.0.0"}) != nil {
 		t.Fatal("a nil filter must change nothing")
 	}
 }
 
-func TestAgeFilter_AppliesTheRule(t *testing.T) {
+// Refused versions and files are hidden even with no age rule, and Times is
+// not needed for them.
+func TestListingFilter_HidesRefusedVersions(t *testing.T) {
+	store := &fakeBlockedStore{active: []blockindex.RefusedFile{{Version: "2.0.0", Path: "pkg-2.0.0.tgz"}, {Path: "dir/requests-2.31.0.tar.gz"}}}
+	deps := Deps{BlockedArtifacts: store}
+	f := newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "pkg"}, nil)
+	if !f.Active() {
+		t.Fatal("refused versions make the filter active")
+	}
+	if !f.Hides("2.0.0", time.Time{}) || !f.Hides("requests-2.31.0.tar.gz", time.Time{}) || f.Hides("1.0.0", time.Time{}) {
+		t.Fatal("Hides must hide exactly the refused versions and files")
+	}
+	if f.Times([]string{"1.0.0"}) != nil {
+		t.Fatal("without an age rule there are no times to resolve")
+	}
+
+	store.active = nil
+	if newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "pkg"}, nil).Active() {
+		t.Fatal("nothing refused and no rule: no filter")
+	}
+}
+
+func TestListingFilter_AppliesTheRule(t *testing.T) {
 	cutoff := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	f := &ageFilter{ctx: context.Background(), rule: ageTestRule{cutoff: cutoff, times: map[string]time.Time{"1.0.0": cutoff.Add(-time.Hour)}}}
+	f := &listingFilter{ctx: context.Background(), rule: ageTestRule{cutoff: cutoff, times: map[string]time.Time{"1.0.0": cutoff.Add(-time.Hour)}}}
 	if !f.Active() {
 		t.Fatal("a filter with a rule is active")
 	}

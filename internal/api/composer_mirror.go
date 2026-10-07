@@ -245,7 +245,7 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter *composerregistry.Adapte
 // or on a filter error, the document is returned as it came. The served ETag
 // is derived from the bytes sent, so a changed listing revalidates cleanly.
 func composerAgeFilterP2(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) []byte {
-	f := newAgeFilter(c.Request.Context(), deps, principal, art, adapter)
+	f := newListingFilter(c.Request.Context(), deps, principal, art, adapter)
 	if !f.Active() {
 		return body
 	}

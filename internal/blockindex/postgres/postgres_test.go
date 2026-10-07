@@ -143,6 +143,29 @@ func TestStore_OpenStatusAndPrune(t *testing.T) {
 	}
 }
 
+func TestStore_ActiveVersions(t *testing.T) {
+	store, _, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID := newTenant()
+	for _, ev := range []blockindex.Event{
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Block},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateLicense, Decision: policy.Block},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "2.0.0", Path: "pkg-2.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Quarantine},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "other", Version: "1.0.0", Gate: policy.GateAdvisory, Decision: policy.Block},
+	} {
+		if err := store.Upsert(ctx, ev, 1, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.MarkExcepted(ctx, tenantID, "npm", "pkg", "2.0.0", []string{policy.GateAdvisory}, true); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.ActiveVersions(ctx, tenantID, "npm", "pkg")
+	if err != nil || len(got) != 1 || got[0].Version != "1.0.0" || got[0].Path != "pkg-1.0.0.tgz" {
+		t.Fatalf("ActiveVersions = %+v, %v; want only 1.0.0 once", got, err)
+	}
+}
+
 func TestStore_MarkExcepted(t *testing.T) {
 	store, _, newTenant := setup(t)
 	ctx := context.Background()

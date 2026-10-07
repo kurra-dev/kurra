@@ -21,6 +21,11 @@ type fakeBlockedStore struct {
 	filter blockindex.Filter
 	page   blockindex.Page
 	err    error
+	active []blockindex.RefusedFile
+}
+
+func (f *fakeBlockedStore) ActiveVersions(context.Context, string, string, string) ([]blockindex.RefusedFile, error) {
+	return f.active, nil
 }
 
 func (f *fakeBlockedStore) Upsert(context.Context, blockindex.Event, int64, time.Time) error {
