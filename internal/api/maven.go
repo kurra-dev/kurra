@@ -1,6 +1,11 @@
 package api
 
 import (
+	"crypto/md5"
+	"crypto/sha1"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -402,7 +407,10 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 	switch res.StatusCode {
 	case http.StatusOK:
 		setStaleHeaders(c, res)
-		c.Data(http.StatusOK, res.ContentType, res.Body)
+		// Only the body, content type and stale headers are relayed, so no
+		// upstream validator outlives a rewritten document.
+		res = mavenAgeRewrite(c, deps, principal, reg, adapter, path, res)
+		c.Data(res.StatusCode, res.ContentType, res.Body)
 	case http.StatusNotFound, http.StatusGone:
 		c.Data(res.StatusCode, res.ContentType, res.Body)
 	case http.StatusUnauthorized, http.StatusForbidden:
@@ -412,6 +420,124 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 		slog.WarnContext(c.Request.Context(), "maven upstream metadata unusable", "path", path, "status", res.StatusCode)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 	}
+}
+
+// mavenAgeResolveCap bounds how many versions of one artifact have their
+// publish times resolved (one upstream HEAD each): the newest ones in
+// document order. Older versions stay listed; the download gate still
+// refuses any file that is too new.
+const mavenAgeResolveCap = 200
+
+// mavenSplitMetadata splits a path ending in maven-metadata.xml or one of its
+// checksum or signature siblings into the document's own path and the
+// sibling's suffix ("" for the document itself). base is "" for any other
+// path.
+func mavenSplitMetadata(path string) (base, suffix string) {
+	dir, file := "", path
+	if i := strings.LastIndex(path, "/"); i >= 0 {
+		dir, file = path[:i+1], path[i+1:]
+	}
+	switch {
+	case file == "maven-metadata.xml":
+		return path, ""
+	case strings.HasPrefix(file, "maven-metadata.xml."):
+		return dir + "maven-metadata.xml", strings.TrimPrefix(file, "maven-metadata.xml.")
+	}
+	return "", ""
+}
+
+// mavenChecksum is the hex digest of body under a Maven checksum suffix.
+func mavenChecksum(suffix string, body []byte) (string, bool) {
+	var sum []byte
+	switch suffix {
+	case "sha1":
+		s := sha1.Sum(body)
+		sum = s[:]
+	case "md5":
+		s := md5.Sum(body)
+		sum = s[:]
+	case "sha256":
+		s := sha256.Sum256(body)
+		sum = s[:]
+	case "sha512":
+		s := sha512.Sum512(body)
+		sum = s[:]
+	default:
+		return "", false
+	}
+	return hex.EncodeToString(sum), true
+}
+
+// mavenAgeRewrite hides too-new versions from an artifact-level
+// maven-metadata.xml (the group-level plugin list and snapshot metadata are
+// never changed). A checksum sibling of a document that gets rewritten is
+// computed from the rewritten body, because Maven and Gradle verify it
+// against the document they received: the upstream's would not match. A
+// signature (.asc) of a rewritten document cannot be valid, so it is a 404.
+// Any other case, and any failure, serves res as it came.
+func mavenAgeRewrite(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *mavenreg.Adapter, path string, res cache.MetadataResponse) cache.MetadataResponse {
+	base, suffix := mavenSplitMetadata(path)
+	if base == "" {
+		return res
+	}
+	ctx := c.Request.Context()
+	docArt := mavenMirrorArtifact(reg, base)
+	doc := res
+	if suffix != "" {
+		var err error
+		doc, err = deps.Gateway.FetchMetadataLiveThrottled(ctx, principal, docArt, adapter)
+		if err != nil || doc.StatusCode != http.StatusOK {
+			return res
+		}
+	}
+	versions := mavenreg.MetadataVersions(doc.Body)
+	if len(versions) == 0 {
+		return res
+	}
+	dirs := strings.Split(base, "/")
+	dirs = dirs[:len(dirs)-1]
+	if len(dirs) < 2 {
+		return res
+	}
+	docArt.Name = strings.Join(dirs[:len(dirs)-1], ".") + ":" + dirs[len(dirs)-1]
+	f := newAgeFilter(ctx, deps, principal, docArt, adapter)
+	if !f.Active() {
+		return res
+	}
+
+	// SNAPSHOT versions are outside the policy: never hidden, never resolved.
+	candidates := make([]string, 0, mavenAgeResolveCap)
+	for i := len(versions) - 1; i >= 0 && len(candidates) < mavenAgeResolveCap; i-- {
+		if !strings.HasSuffix(versions[i], "-SNAPSHOT") {
+			candidates = append(candidates, versions[i])
+		}
+	}
+	times := f.Times(candidates)
+	if ctx.Err() != nil {
+		slog.WarnContext(ctx, "maven metadata not age-filtered: request ended", "name", docArt.Name)
+		return res
+	}
+	resolved := make(map[string]bool, len(candidates))
+	for _, v := range candidates {
+		resolved[v] = true
+	}
+	body, changed := mavenreg.FilterMetadata(doc.Body, func(v string) bool {
+		return resolved[v] && f.Hides(v, times[v])
+	})
+	if !changed {
+		return res
+	}
+	if suffix == "" {
+		res.Body = body
+		return res
+	}
+	sum, ok := mavenChecksum(suffix, body)
+	if !ok {
+		return cache.MetadataResponse{StatusCode: http.StatusNotFound, Body: []byte("not found"), ContentType: "text/plain; charset=utf-8"}
+	}
+	res.Body = []byte(sum)
+	res.ContentType = "text/plain; charset=utf-8"
+	return res
 }
 
 // mavenMetadataFailed answers a metadata fetch that produced no response: a
