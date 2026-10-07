@@ -31,6 +31,7 @@ import {
   useCreateOrgTenant,
   useGrantTenantAccess,
   useRenameOrgTenant,
+  useRestoreOrgTenant,
 } from "../../lib/queries/org-tenants";
 import type { Tenant } from "../../lib/types-shell";
 import {
@@ -49,27 +50,76 @@ const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 const nameProblem = (t: TenantsMessages, p: "required" | "too-long") =>
   p === "required" ? t.nameRequired : t.nameTooLong(NAME_MAX);
 
+const NO_ROLE = "none";
+
+/** "Add me as": the person's own account in the tenant, offered only with the roles they may grant (a newer server). */
+function AddMeField({
+  roles,
+  value,
+  onChange,
+}: {
+  roles: readonly string[];
+  value: string;
+  onChange: (role: string) => void;
+}) {
+  const t = useTenantsMessages();
+  return (
+    <CreateEditField name="creator">
+      <FieldLabel>{t.addMeLabel}</FieldLabel>
+      <Select
+        name="creator"
+        value={value}
+        onValueChange={(v) => {
+          if (v) onChange(v);
+        }}
+      >
+        <SelectTrigger />
+        <SelectContent>
+          <SelectItem value={NO_ROLE}>{t.addMeNone}</SelectItem>
+          {roles.map((r) => (
+            <SelectItem key={r} value={r}>
+              {t.roleName(r)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <FieldDescription>{t.addMeHelp}</FieldDescription>
+    </CreateEditField>
+  );
+}
+
 export interface AddTenantDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   orgId: string;
   orgName: string;
+  /** The server derives the slug (a newer server); otherwise this page derives and sends one. */
+  serverDerivesSlug: boolean;
+  /** The roles the person may add themselves with; empty hides the field (an older server, or roles not readable). */
+  grantable: readonly string[];
   /** The new tenant, after the dialog has closed. */
   onCreated: (created: Tenant) => void;
 }
 
-/** Add: the name alone. The slug is derived (the server derives nothing), and the new tenant starts empty. */
+/**
+ * Add: the name, and on a newer server the person's own role in it. A newer server derives the slug; for an older one this
+ * page derives it (it stores what it is given). The new tenant starts empty unless the person chose a role.
+ */
 export function AddTenantDialog({
   open,
   onOpenChange,
   orgId,
   orgName,
+  serverDerivesSlug,
+  grantable,
   onCreated,
 }: AddTenantDialogProps) {
   const t = useTenantsMessages();
   const errorCopy = useApiErrorCopy();
   const create = useCreateOrgTenant(orgId);
   const created = useRef<Tenant | null>(null);
+  const [role, setRole] = useState(NO_ROLE);
+  const withRole = grantable.length > 0;
 
   const validate = (values: FormData): FormErrors => {
     const problem = validateName(text(values.get("name")));
@@ -79,7 +129,11 @@ export function AddTenantDialog({
   const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
     const name = text(values.get("name")).trim();
     try {
-      const row = await create.mutateAsync({ name, slug: deriveSlug(name) });
+      const row = await create.mutateAsync({
+        name,
+        ...(serverDerivesSlug ? {} : { slug: deriveSlug(name) }),
+        ...(withRole && role !== NO_ROLE ? { grant_creator: role } : {}),
+      });
       created.current = row;
       return { ok: true, message: t.added(row.name) };
     } catch (error) {
@@ -91,8 +145,28 @@ export function AddTenantDialog({
       if (error instanceof APIError && error.code === "quota_exceeded")
         return {
           ok: false,
-          error: { message: failed(t.limitReachedServer) },
+          error: {
+            message: failed(
+              error.message.includes("member limit")
+                ? errorCopy(error).reason
+                : t.limitReachedServer,
+            ),
+          },
         };
+      if (error instanceof APIError && error.status === 409)
+        return { ok: false, error: { message: failed(t.addSlugTaken) } };
+      if (error instanceof APIError && error.status === 422) {
+        const field = error.details?.[0]?.field;
+        return {
+          ok: false,
+          error: {
+            message: failed(errorCopy(error).reason),
+            ...(field === "name"
+              ? { fields: { name: nameProblem(t, "required") } }
+              : {}),
+          },
+        };
+      }
       return {
         ok: false,
         error: { message: failed(errorCopy(error).reason) },
@@ -107,7 +181,7 @@ export function AddTenantDialog({
       title={t.addTitle}
       description={t.addDescription}
       scope={<Chip>{t.scope(orgName)}</Chip>}
-      fieldCount={1}
+      fieldCount={withRole ? 2 : 1}
       submitLabel={t.addSubmit}
       validate={validate}
       onSubmit={onSubmit}
@@ -121,6 +195,89 @@ export function AddTenantDialog({
         <TextInput name="name" autoComplete="off" inputMode="text" />
         <FieldDescription>{t.nameHelp}</FieldDescription>
       </CreateEditField>
+      {withRole ? (
+        <AddMeField roles={grantable} value={role} onChange={setRole} />
+      ) : null}
+    </CreateEditDialog>
+  );
+}
+
+export interface RestoreTenantDialogProps {
+  tenant: Tenant;
+  orgId: string;
+  orgName: string;
+  grantable: readonly string[];
+  onClose: () => void;
+  onRestored: (restored: Tenant) => void;
+}
+
+/** Restore: brings a removed tenant back with no access (tokens stay revoked, members are removed); optionally adds the person. */
+export function RestoreTenantDialog({
+  tenant,
+  orgId,
+  orgName,
+  grantable,
+  onClose,
+  onRestored,
+}: RestoreTenantDialogProps) {
+  const t = useTenantsMessages();
+  const errorCopy = useApiErrorCopy();
+  const restore = useRestoreOrgTenant(orgId);
+  const done = useRef<Tenant | null>(null);
+  const [role, setRole] = useState(NO_ROLE);
+  const withRole = grantable.length > 0;
+
+  const onSubmit = async (): Promise<CreateEditResult> => {
+    try {
+      const row = await restore.mutateAsync({
+        tenantId: tenant.id,
+        ...(withRole && role !== NO_ROLE ? { grantCreator: role } : {}),
+      });
+      done.current = row;
+      return { ok: true, message: t.restored(row.name) };
+    } catch (error) {
+      const reason =
+        error instanceof APIError && error.status === 404
+          ? t.restoreGone
+          : error instanceof APIError && error.status === 409
+            ? t.restoreSlugTaken
+            : error instanceof APIError && error.code === "quota_exceeded"
+              ? t.restoreAtLimit
+              : errorCopy(error).reason;
+      return {
+        ok: false,
+        error: {
+          message: (
+            <>
+              {t.restoreFailed} {reason}
+            </>
+          ),
+        },
+      };
+    }
+  };
+
+  return (
+    <CreateEditDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.restoreTitle(tenant.name)}
+      description={t.restoreDescription}
+      scope={<Chip>{t.scope(orgName)}</Chip>}
+      fieldCount={withRole ? 1 : 0}
+      submitLabel={t.restoreSubmit}
+      validate={() => ({})}
+      onSubmit={onSubmit}
+      onSuccess={() => {
+        if (done.current) onRestored(done.current);
+      }}
+      size="lg"
+    >
+      {withRole ? (
+        <AddMeField roles={grantable} value={role} onChange={setRole} />
+      ) : null}
     </CreateEditDialog>
   );
 }

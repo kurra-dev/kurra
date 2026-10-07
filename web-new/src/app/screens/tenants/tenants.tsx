@@ -25,6 +25,7 @@ import { useToast } from "@/components/toast";
 import {
   Toolbar,
   ToolbarAction,
+  ToolbarFilter,
   ToolbarSearch,
   type AppliedFilter,
 } from "@/components/toolbar";
@@ -36,6 +37,7 @@ import { useAuth } from "../../lib/auth";
 import { APP_BASE } from "../../lib/paths";
 import { useOrgMembers } from "../../lib/queries/activity";
 import { useOrgTenantsLedger } from "../../lib/queries/org-tenants";
+import { useTenantRoles } from "../../lib/queries/roles";
 import {
   shellApi,
   useEntitlements,
@@ -44,7 +46,8 @@ import {
 } from "../../lib/queries/shell";
 import { OrganizationName } from "../../lib/tenant-name";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
-import { useQueryText } from "../registry-common/use-query-text";
+import { FilterMulti } from "../activity/filters";
+import { asList, useQueryText } from "../registry-common/use-query-text";
 import { tenantColumns, type RowGates } from "./columns";
 import { DeleteTenantDialog } from "./delete-dialog";
 import { TenantDrawer } from "./tenant-drawer";
@@ -52,14 +55,18 @@ import {
   AddTenantDialog,
   GrantAccessDialog,
   RenameTenantDialog,
+  RestoreTenantDialog,
 } from "./tenant-dialogs";
 import {
   appliedFilterCount,
   applyFilters,
   effectiveSort,
+  grantableRoles,
   grantCandidates,
+  hasServerCounts,
   memberCounts,
   quotaState,
+  serverDerivesSlug,
   sortRows,
   withMembers,
   type TenantRow,
@@ -109,6 +116,12 @@ export function Tenants({
   const iana = resolveZone(zone);
 
   const tenants = useOrgTenantsLedger(orgId, canRead);
+  // A newer server says how many tenants it lists, counts per tenant, derives the slug and restores removed tenants.
+  const newer = serverDerivesSlug(tenants.data?.total);
+  const showRemoved = search.removed === "show" && newer;
+  // The removed tenants are a second read, so toggling the filter never blanks the live list.
+  const withRemoved = useOrgTenantsLedger(orgId, canRead && showRemoved, true);
+  const listing = showRemoved && withRemoved.isSuccess ? withRemoved : tenants;
   const people = useOrgMembers(orgId, canRead);
   const mine = useMyTenantsInOrg(orgId);
   const organizations = useMyOrganizations();
@@ -137,20 +150,46 @@ export function Tenants({
     () => (people.isSuccess ? memberCounts(people.data) : undefined),
     [people.isSuccess, people.data],
   );
+  const listed = listing.data?.tenants;
   const rows = useMemo(
-    () => withMembers(tenants.data ?? [], counts),
-    [tenants.data, counts],
+    () => withMembers(listed ?? [], counts),
+    [listed, counts],
   );
-  const membersKnown = counts !== undefined;
+  const serverCounts = hasServerCounts(listed ?? []);
+  const membersKnown = serverCounts || counts !== undefined;
+  // The people list still matters for Give access, but a failed read only hides member counts on an older server.
   const peopleFailed = people.isError;
+  const showRegistries = serverCounts;
+  // "Add me as" needs a person (not a machine token), a newer server and the roles the person may grant.
+  const canAddSelf = canWrite && newer && Boolean(me.user_id);
+  const rolesWanted = canAddSelf && has("roles:read");
+  const roles = useTenantRoles(me.tenant.id, rolesWanted);
+  const grantable = useMemo(
+    () =>
+      !canAddSelf || (rolesWanted && roles.isPending)
+        ? []
+        : grantableRoles(roles.data, me.permissions, me.role),
+    [
+      canAddSelf,
+      rolesWanted,
+      roles.isPending,
+      roles.data,
+      me.permissions,
+      me.role,
+    ],
+  );
   const accountIds = useMemo(
     () => (mine.isSuccess ? new Set(mine.data.map((x) => x.id)) : undefined),
     [mine.isSuccess, mine.data],
   );
 
+  // Removed tenants do not count toward the limit: use the live list's own count.
+  const liveCount = tenants.data
+    ? (tenants.data.total ?? tenants.data.tenants.length)
+    : 0;
   const quota = tenants.isSuccess
     ? quotaState(
-        rows.length,
+        liveCount,
         entitlements.data?.max_tenants,
         organizations.data?.find((o) => o.id === orgId)?.max_tenants,
       )
@@ -168,7 +207,7 @@ export function Tenants({
   );
   const clearAll = () => {
     setText("");
-    onSearchChange({ q: undefined });
+    onSearchChange({ q: undefined, removed: undefined });
   };
 
   const [deleting, setDeleting] = useState<TenantRow | null>(null);
@@ -181,6 +220,7 @@ export function Tenants({
       new: undefined,
       rename: undefined,
       grant: undefined,
+      restore: undefined,
     });
   const onAdd = () =>
     onSearchChange({
@@ -189,6 +229,7 @@ export function Tenants({
       tenant: undefined,
       rename: undefined,
       grant: undefined,
+      restore: undefined,
     });
   const onCloseOverlay = () =>
     onSearchChange(
@@ -197,10 +238,11 @@ export function Tenants({
         new: undefined,
         rename: undefined,
         grant: undefined,
+        restore: undefined,
       },
       { replace: true },
     );
-  const onCloseDialog = (key: "rename" | "grant") =>
+  const onCloseDialog = (key: "rename" | "grant" | "restore") =>
     onSearchChange({ [key]: undefined }, { replace: true });
 
   const onSwitch = async (row: TenantRow) => {
@@ -248,18 +290,37 @@ export function Tenants({
         : isCurrent
           ? t.deleteCurrent
           : undefined,
+      restore: !canWrite
+        ? t.needsWrite
+        : quota?.full
+          ? t.atLimit(quota.max)
+          : undefined,
     };
   };
 
-  const chips: AppliedFilter[] = search.q?.trim()
-    ? [
-        {
-          id: "q",
-          label: t.searchChip(search.q.trim()),
-          onRemove: clearAll,
-        },
-      ]
-    : [];
+  const chips: AppliedFilter[] = [
+    ...(search.q?.trim()
+      ? [
+          {
+            id: "q",
+            label: t.searchChip(search.q.trim()),
+            onRemove: () => {
+              setText("");
+              onSearchChange({ q: undefined });
+            },
+          },
+        ]
+      : []),
+    ...(showRemoved
+      ? [
+          {
+            id: "removed",
+            label: t.removedChip,
+            onRemove: () => onSearchChange({ removed: undefined }),
+          },
+        ]
+      : []),
+  ];
 
   // Announce the count once per distinct result (never on the first load: the table says it itself).
   const lastCount = useRef<string | null>(null);
@@ -281,12 +342,14 @@ export function Tenants({
         zone: iana,
         currentId,
         membersKnown,
+        showRegistries,
         gates: gatesFor,
         onOpen: (row) => onOpen(row.id),
         onRename: (row) => onSearchChange({ rename: row.id }),
         onSwitch: (row) => void onSwitch(row),
         onGrant: (row) => onSearchChange({ grant: row.id }),
         onDelete: setDeleting,
+        onRestore: (row) => onSearchChange({ restore: row.id }),
         onCopySlug: (row) => void copySlug(row),
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
@@ -296,6 +359,8 @@ export function Tenants({
       iana,
       currentId,
       membersKnown,
+      showRegistries,
+      quota?.full,
       canWrite,
       accountIds,
       people.data,
@@ -309,12 +374,15 @@ export function Tenants({
   const selected = find(search.tenant);
   const renaming = find(search.rename);
   const granting = find(search.grant);
+  const restoring = find(search.restore);
   const creating = search.new !== undefined;
-  const wanted = search.tenant ?? search.rename ?? search.grant;
+  const wanted =
+    search.tenant ?? search.rename ?? search.grant ?? search.restore;
   const missing =
     wanted !== undefined &&
-    tenants.isSuccess &&
-    !tenants.isFetching &&
+    listing.isSuccess &&
+    !listing.isFetching &&
+    !(showRemoved && withRemoved.isFetching) &&
     !find(wanted);
 
   const addUnavailable = !canWrite
@@ -375,6 +443,29 @@ export function Tenants({
             query={text}
             onQueryChange={setText}
           />
+          {newer ? (
+            <ToolbarFilter
+              id="removed"
+              priority={2}
+              label={t.filterRemoved}
+              value={showRemoved ? ["show"] : []}
+              onValueChange={(v) =>
+                onSearchChange({
+                  removed: asList(v).includes("show") ? "show" : undefined,
+                })
+              }
+            >
+              {({ value, onValueChange }) => (
+                <FilterMulti
+                  badge={false}
+                  label={t.filterRemoved}
+                  options={[{ value: "show", label: t.filterRemovedOption }]}
+                  value={asList(value)}
+                  onValueChange={onValueChange}
+                />
+              )}
+            </ToolbarFilter>
+          ) : null}
           <ToolbarAction
             priority={1}
             action={{
@@ -384,13 +475,19 @@ export function Tenants({
               leading: <Icon name="retry" size={16} />,
               onSelect: () => {
                 void tenants.refetch();
+                if (showRemoved) void withRemoved.refetch();
                 void people.refetch();
               },
             }}
           />
         </Toolbar>
 
-        {peopleFailed && status === "ready" ? (
+        {showRemoved && withRemoved.isError && status === "ready" ? (
+          <InlineAlert tone="warning" insertion="dynamic">
+            <b>{t.loadErrorTitle}</b> {errorCopy(withRemoved.error).reason}
+          </InlineAlert>
+        ) : null}
+        {peopleFailed && !serverCounts && status === "ready" ? (
           <InlineAlert tone="warning" insertion="dynamic">
             {t.peopleUnavailable}
           </InlineAlert>
@@ -440,7 +537,10 @@ export function Tenants({
                 },
               }
             : { status })}
-          refreshing={tenants.isFetching && !tenants.isPending}
+          refreshing={
+            (tenants.isFetching && !tenants.isPending) ||
+            (showRemoved && withRemoved.isFetching)
+          }
           scroll="self"
           className="max-h-[36rem] isolate"
           empty={empty}
@@ -495,6 +595,8 @@ export function Tenants({
           }}
           orgId={orgId}
           orgName={orgName}
+          serverDerivesSlug={newer}
+          grantable={grantable}
           onCreated={(created) => {
             justCreated.current = true;
             onSearchChange({ tenant: created.id, new: undefined });
@@ -509,6 +611,20 @@ export function Tenants({
           orgName={orgName}
           onClose={() => onCloseDialog("rename")}
           onSaved={() => onCloseDialog("rename")}
+        />
+      ) : null}
+
+      {!forbidden && canWrite && restoring?.removed ? (
+        <RestoreTenantDialog
+          key={restoring.id}
+          tenant={restoring}
+          orgId={orgId}
+          orgName={orgName}
+          grantable={grantable}
+          onClose={() => onCloseDialog("restore")}
+          onRestored={(restored) =>
+            onSearchChange({ restore: undefined, tenant: restored.id })
+          }
         />
       ) : null}
 
@@ -540,6 +656,7 @@ export function Tenants({
           onSwitch={() => void onSwitch(selected)}
           onGrant={() => onSearchChange({ grant: selected.id })}
           onDelete={() => setDeleting(selected)}
+          onRestore={() => onSearchChange({ restore: selected.id })}
         />
       ) : null}
 
@@ -549,6 +666,7 @@ export function Tenants({
           orgId={orgId}
           orgName={orgName}
           members={membersKnown ? deleting.members : undefined}
+          restorable={newer}
           onClose={() => setDeleting(null)}
           onDone={() => {
             if (search.tenant === deleting.id) onCloseOverlay();

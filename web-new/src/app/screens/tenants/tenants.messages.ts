@@ -681,6 +681,155 @@ export function useTenantsMessages() {
         message: "That tenant was already deleted.",
         comment: "Reason shown when deleting finds the tenant already gone.",
       }),
+      deleteConsequenceDataRestorable: t({
+        id: "tenants.delete-consequence-data-restorable",
+        message:
+          "Its registries, upstream credentials and bucket settings are kept but become unreachable until it is restored.",
+        comment:
+          "Consequence listed in the delete confirmation on a server that can restore tenants.",
+      }),
+      deleteConsequenceRestore: t({
+        id: "tenants.delete-consequence-restore",
+        message:
+          "An organization owner can restore it from the removed tenants. Nobody has access then until it is granted again, and its tokens stay revoked.",
+        comment:
+          "Consequence listed in the delete confirmation on a server that can restore tenants.",
+      }),
+
+      // Counts (a newer server).
+      colRegistries: t({
+        id: "tenants.col-registries",
+        message: "Registries",
+        comment:
+          "Column header: how many registries (mirrors and hosted) the tenant has.",
+      }),
+      factRegistries: t({
+        id: "tenants.fact-registries",
+        message: "Registries",
+        comment:
+          "Label in the details panel for the number of registries in the tenant.",
+      }),
+      registriesNote: t({
+        id: "tenants.registries-note",
+        message: "Mirrors and hosted registries that haven't been removed.",
+        comment: "Note under the registry count in the details panel.",
+      }),
+
+      // Removed tenants (a newer server).
+      filterRemoved: t({
+        id: "tenants.filter-removed",
+        message: "Removed",
+        comment:
+          "Name of the toolbar filter that adds removed (deleted) tenants to the list.",
+      }),
+      filterRemovedOption: t({
+        id: "tenants.filter-removed-option",
+        message: "Show removed tenants",
+        comment: "Option of the filter that adds removed tenants to the list.",
+      }),
+      removedChip: t({
+        id: "tenants.removed-chip",
+        message: "Showing removed tenants",
+        comment: "Applied-filter chip while removed tenants are listed.",
+      }),
+      removedTag: t({
+        id: "tenants.removed-tag",
+        message: "Removed",
+        comment: "Tag on a tenant that has been removed (deleted).",
+      }),
+      factRemoved: t({
+        id: "tenants.fact-removed",
+        message: "Removed",
+        comment:
+          "Label in the details panel for when the tenant was removed (deleted).",
+      }),
+      removedBanner: t({
+        id: "tenants.removed-banner",
+        message:
+          "This tenant was removed. Restoring it brings back its registries and settings, but not anyone's access: that has to be granted again.",
+        comment: "Banner in the details panel of a removed tenant.",
+      }),
+      restoreAction: t({
+        id: "tenants.restore-action",
+        message: "Restore tenant",
+        comment:
+          "Button and menu item that opens the dialog to restore a removed tenant.",
+      }),
+      restoreTitle: (name: string) =>
+        t({
+          id: "tenants.restore-title",
+          message: `Restore ${{ name }}`,
+          comment:
+            "Title of the restore dialog. The placeholder is the name of the tenant.",
+        }),
+      restoreDescription: t({
+        id: "tenants.restore-description",
+        message:
+          "The tenant, its registries and its settings come back. Its tokens stay revoked and its members are removed, so nobody has access until you grant it again. It counts toward your tenant limit again.",
+        comment: "Description in the restore dialog.",
+      }),
+      restoreSubmit: t({
+        id: "tenants.restore-submit",
+        message: "Restore tenant",
+        comment: "Button that restores the tenant.",
+      }),
+      restoreFailed: t({
+        id: "tenants.restore-failed",
+        message: "Couldn't restore the tenant.",
+        comment:
+          "First sentence of the error in the restore dialog. The reason follows it.",
+      }),
+      restored: (name: string) =>
+        t({
+          id: "tenants.restored",
+          message: `${{ name }} restored`,
+          comment:
+            "Notification after restoring a tenant. The placeholder is the name.",
+        }),
+      restoreSlugTaken: t({
+        id: "tenants.restore-slug-taken",
+        message:
+          "Another tenant now uses this tenant's slug, so it can't be restored.",
+        comment:
+          "Reason shown when restoring is refused because the slug is taken.",
+      }),
+      restoreGone: t({
+        id: "tenants.restore-gone",
+        message: "That tenant isn't removed, or no longer exists.",
+        comment: "Reason shown when restoring finds nothing to restore.",
+      }),
+      restoreAtLimit: t({
+        id: "tenants.restore-at-limit",
+        message:
+          "Your organization has reached its tenant limit, so a tenant can't be restored. Delete a tenant, or ask about your plan.",
+        comment:
+          "Reason shown when restoring is refused because the tenant limit is reached.",
+      }),
+
+      // Add me (a newer server).
+      addMeLabel: t({
+        id: "tenants.add-me-label",
+        message: "Add me as",
+        comment:
+          "Label of the field in the add dialog that adds the person creating the tenant to it with a role.",
+      }),
+      addMeNone: t({
+        id: "tenants.add-me-none",
+        message: "Don't add me",
+        comment: "Option of the add-me field: the creator is not added.",
+      }),
+      addMeHelp: t({
+        id: "tenants.add-me-help",
+        message:
+          "Gives you an account in the new tenant with this role. You can only choose a role whose permissions you hold.",
+        comment: "Helper text under the add-me field.",
+      }),
+      addSlugTaken: t({
+        id: "tenants.add-slug-taken",
+        message: "Another tenant already uses that slug. Try again.",
+        comment:
+          "Reason shown when creating is refused because the slug is taken.",
+      }),
     }),
     [t, format, roles],
   );

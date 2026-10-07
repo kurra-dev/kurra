@@ -18,20 +18,24 @@ export interface DeleteTenantDialogProps {
   orgName: string;
   /** Accounts in the tenant; undefined when the people list could not be read. */
   members: number | undefined;
+  /** The server can restore a removed tenant (a newer server): the confirmation says so instead of "can't be restored". */
+  restorable?: boolean;
   onClose: () => void;
   onDone: () => void;
 }
 
 /**
- * Delete is a soft delete the server never refuses: the tenant leaves every list, its sessions and tokens stop
- * authenticating and nothing can bring it back. A typed confirmation that says so. The tenant the person is working in
- * never reaches this dialog (the action is unavailable), so a delete here can't end their own session.
+ * Delete is a soft delete: the tenant leaves every list and its sessions and tokens stop authenticating. An older server
+ * cannot bring it back; a newer one can restore the tenant (without anyone's access). A typed confirmation that says
+ * which. The tenant the person is working in never reaches this dialog (the action is unavailable, and a newer server
+ * refuses with 409 as well), so a delete here can't end their own session.
  */
 export function DeleteTenantDialog({
   tenant,
   orgId,
   orgName,
   members,
+  restorable = false,
   onClose,
   onDone,
 }: DeleteTenantDialogProps) {
@@ -51,21 +55,35 @@ export function DeleteTenantDialog({
       title={t.deleteTitle(name)}
       scope={<Chip>{t.scope(orgName)}</Chip>}
       effect={
-        <Trans
-          id="tenants.delete-effect"
-          comment="Effect line of the delete confirmation. The placeholder is the name of the tenant, shown in bold."
-        >
-          This permanently deletes the tenant{" "}
-          <ConfirmName className="font-semibold">{name}</ConfirmName> and
-          removes it from the organization.
-        </Trans>
+        restorable ? (
+          <Trans
+            id="tenants.delete-effect-restorable"
+            comment="Effect line of the delete confirmation on a server that can restore tenants. The placeholder is the name of the tenant, shown in bold."
+          >
+            This deletes the tenant{" "}
+            <ConfirmName className="font-semibold">{name}</ConfirmName> and
+            removes it from the organization. It can be restored later.
+          </Trans>
+        ) : (
+          <Trans
+            id="tenants.delete-effect"
+            comment="Effect line of the delete confirmation. The placeholder is the name of the tenant, shown in bold."
+          >
+            This permanently deletes the tenant{" "}
+            <ConfirmName className="font-semibold">{name}</ConfirmName> and
+            removes it from the organization.
+          </Trans>
+        )
       }
       consequences={[
         t.deleteConsequenceAccess,
         members === undefined
           ? t.deleteConsequenceMembersUnknown
           : t.deleteConsequenceMembers(members),
-        t.deleteConsequenceData,
+        restorable
+          ? t.deleteConsequenceDataRestorable
+          : t.deleteConsequenceData,
+        ...(restorable ? [t.deleteConsequenceRestore] : []),
         t.deleteConsequenceSlug,
         t.recordedInAudit,
       ]}
@@ -92,7 +110,10 @@ export function DeleteTenantDialog({
             {t.deleteFailed(name)}{" "}
             {e instanceof APIError && e.status === 404
               ? t.deleteGone
-              : errorCopy(e).reason}
+              : // The server's refusal of the tenant the person is working in reads the same as this page's own guard.
+                e instanceof APIError && e.status === 409
+                ? t.deleteCurrent
+                : errorCopy(e).reason}
           </>,
         );
       }}
