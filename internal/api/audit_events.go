@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -26,17 +27,64 @@ import (
 // when relevant beyond that — for example, an organization-wide event
 // has no single associated tenant.
 type auditEventRow struct {
-	Actor          string    `json:"actor"`
-	Action         string    `json:"action"`
-	Artifact       string    `json:"artifact,omitempty"`
-	Detail         string    `json:"detail,omitempty"`
-	TenantID       string    `json:"tenant_id,omitempty"`
-	OrganizationID string    `json:"organization_id,omitempty"`
-	CreatedAt      time.Time `json:"created_at"`
+	Actor          string `json:"actor"`
+	Action         string `json:"action"`
+	Artifact       string `json:"artifact,omitempty"`
+	Detail         string `json:"detail,omitempty"`
+	TenantID       string `json:"tenant_id,omitempty"`
+	OrganizationID string `json:"organization_id,omitempty"`
+	// Metadata is the event's structured context (for example ci_actor and
+	// service_principal_id on a workload identity exchange), without the
+	// request origin (ip, user_agent). Keys vary by action; absent when the
+	// event has none.
+	Metadata  map[string]any `json:"metadata,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
 } //@name AuditEvent
+
+// feedRedactedMetadataKeys are the metadata keys the audit feeds never
+// return: the request origin, available only through the audit export.
+var feedRedactedMetadataKeys = map[string]bool{"ip": true, "user_agent": true}
+
+// toAuditEventRow renders e for the audit feeds.
+func toAuditEventRow(e audit.Event) auditEventRow {
+	return auditEventRow{
+		Actor:          e.Actor,
+		Action:         e.Action,
+		Artifact:       e.Artifact,
+		Detail:         e.Detail,
+		TenantID:       e.TenantID,
+		OrganizationID: e.OrganizationID,
+		Metadata:       feedMetadata(e.Metadata),
+		CreatedAt:      e.CreatedAt,
+	}
+}
+
+// feedMetadata copies m without the redacted keys, nil when nothing is left.
+func feedMetadata(m map[string]any) map[string]any {
+	var out map[string]any
+	for k, v := range m {
+		if feedRedactedMetadataKeys[k] {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]any, len(m))
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func toAuditEventRows(events []audit.Event) []auditEventRow {
+	rows := make([]auditEventRow, len(events))
+	for i, e := range events {
+		rows[i] = toAuditEventRow(e)
+	}
+	return rows
+}
 
 // @Summary		List this tenant's durable audit trail
 // @Description	Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+// @Description	Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
 // @Tags			audit
 // @Produce		json
 // @Security		BearerAuth
@@ -77,21 +125,8 @@ func listAuditEventsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		rows := make([]auditEventRow, len(page.Rows))
-		for i, e := range page.Rows {
-			rows[i] = auditEventRow{
-				Actor:          e.Actor,
-				Action:         e.Action,
-				Artifact:       e.Artifact,
-				Detail:         e.Detail,
-				TenantID:       e.TenantID,
-				OrganizationID: e.OrganizationID,
-				CreatedAt:      e.CreatedAt,
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
+			"data": toAuditEventRows(page.Rows),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -185,12 +220,12 @@ func ParseTenantIDQuery(c *gin.Context) ([]string, bool) {
 }
 
 // @Summary		List an organization's durable, organization-scoped audit trail
-// @Description	Requires the `owner` organization role on `org_id`, a compliance-sensitive
-// @Description	surface, with the same restrictive posture as the tenant-scoped equivalent's
-// @Description	audit:read requirement. Only returns events with no single tenant (organization
-// @Description	rename/delete, org settings updates), never a tenant-scoped event just because
-// @Description	that tenant belongs to this organization; see GET .../tenants/{tenant_id}/audit-events
-// @Description	for those. Newest first (created_at DESC).
+// @Description	Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+// @Description	organization roles; a tenant's `audit:read` does not grant it. Only returns events
+// @Description	with no single tenant (organization rename/delete, org settings updates), never a
+// @Description	tenant-scoped event just because that tenant belongs to this organization; see
+// @Description	GET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).
+// @Description	Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
 // @Tags			audit
 // @Produce		json
 // @Security		BearerAuth
@@ -202,13 +237,13 @@ func ParseTenantIDQuery(c *gin.Context) ([]string, bool) {
 // @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=paginationMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, or a malformed from/to"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, or insufficient organization role"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, or insufficient permission"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/audit-events [get]
 func listOrgAuditEventsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgAuditRead) {
 			return
 		}
 		if deps.AuditStore == nil {
@@ -231,21 +266,8 @@ func listOrgAuditEventsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		rows := make([]auditEventRow, len(page.Rows))
-		for i, e := range page.Rows {
-			rows[i] = auditEventRow{
-				Actor:          e.Actor,
-				Action:         e.Action,
-				Artifact:       e.Artifact,
-				Detail:         e.Detail,
-				TenantID:       e.TenantID,
-				OrganizationID: e.OrganizationID,
-				CreatedAt:      e.CreatedAt,
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
+			"data": toAuditEventRows(page.Rows),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -321,8 +343,8 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 }
 
 // @Summary		List an organization's aggregate activity feed
-// @Description	Requires the `owner` organization role on `org_id` (same requirement as
-// @Description	GET .../audit-events). Returns every tenant-scoped event across every live
+// @Description	Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+// @Description	organization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live
 // @Description	tenant of the organization, plus the organization's own organization-scoped
 // @Description	events: the "everything relevant to this organization" view that
 // @Description	GET .../audit-events deliberately doesn't provide. Optionally narrowed to
@@ -331,7 +353,9 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Description	lists are not split). Organization-scoped events are excluded when any
 // @Description	`tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,
 // @Description	id DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`
-// @Description	is true when the server supports repeated filters.
+// @Description	is true when the server supports repeated filters. Each event's `metadata` is its structured
+// @Description	context (for example `ci_actor` and `service_principal_id` of a workload identity exchange),
+// @Description	without the request origin (`ip`, `user_agent`).
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -345,13 +369,13 @@ func resolveOrgActivityScope(c *gin.Context, deps Deps, orgID string) (tenantIDs
 // @Param			to			query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]auditEventRow,meta=orgActivityMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, a malformed from/to, or an unknown `tenant_id`"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, insufficient organization role, or `tenant_id` belongs to another organization"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: organization mismatch, insufficient permission, or `tenant_id` belongs to another organization"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/activity [get]
 func listOrgActivityHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgAuditRead) {
 			return
 		}
 		if deps.AuditStore == nil {
@@ -389,21 +413,8 @@ func listOrgActivityHandler(deps Deps) gin.HandlerFunc {
 		}
 		sort.Strings(actions)
 
-		rows := make([]auditEventRow, len(page.Rows))
-		for i, e := range page.Rows {
-			rows[i] = auditEventRow{
-				Actor:          e.Actor,
-				Action:         e.Action,
-				Artifact:       e.Artifact,
-				Detail:         e.Detail,
-				TenantID:       e.TenantID,
-				OrganizationID: e.OrganizationID,
-				CreatedAt:      e.CreatedAt,
-			}
-		}
-
 		c.JSON(http.StatusOK, gin.H{
-			"data": rows,
+			"data": toAuditEventRows(page.Rows),
 			"meta": orgActivityMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, AvailableActions: actions, MultiFilter: true},
 		})
 	}

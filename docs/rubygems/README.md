@@ -109,7 +109,8 @@ failed lookup is a 502 on every route.
   at once, and the name, version and platform can never be pushed again. There is
   no unyank: the route does not exist. A second yank of the version is a 422
   (`The version ... has already been yanked.`), an unknown gem or version a 404,
-  and a token without `rubygems:publish` a 403. See [Removal](#removal).
+  and a token without `rubygems:delete` (which `rubygems:publish` does not
+  imply) a 403. See [Removal](#removal).
 - The compact index is built from the stored rows on every read. `versions`
   carries a `created_at` header and, per gem, its versions (removed ones with a
   `-` prefix) and the md5 of its `info` document. Each `info` line ends with the
@@ -140,9 +141,10 @@ failed lookup is a 502 on every route.
   operation, the outcome and the reason: `hosted.publish` and `hosted.delete` for
   the successes and `hosted.refused` for each refusal (missing permission, license,
   invalid gem, a version that exists, was removed or is being pushed, an unknown
-  version, an unsupported operation). The `rubygems:publish` permission is checked
-  in the handler, so a refused attempt is recorded too; a mirror answers 403 for a
-  token without it and 405 for one with it.
+  version, an unsupported operation). The `rubygems:publish` permission (or
+  `rubygems:delete` for a yank) is checked in the handler, so a refused attempt
+  is recorded too; a mirror answers 403 for a token without the permission the
+  request needs and 405 for one with it.
 - No build provenance hook (`gem push` uploads a bare `.gem`).
 - Only runtime dependencies are indexed, and `required_rubygems_version` is not.
 - An empty registry has no compact index to use: Bundler falls back to the legacy
@@ -171,8 +173,8 @@ purge.
 
 | Call | Permission | Effect |
 | --- | --- | --- |
-| `DELETE .../{name}/{version}[?platform=]` | `registries:admin` | Removes one published version, as `gem yank` does. |
-| `DELETE .../{name}` | `registries:admin` | Removes every published version of the gem, on every platform. |
+| `DELETE .../{name}/{version}[?platform=]` | `rubygems:delete` | Removes one published version, as `gem yank` does. |
+| `DELETE .../{name}` | `rubygems:delete` | Removes every published version of the gem, on every platform. |
 | `POST .../{name}/{version}/restore[?platform=]` | `registries:admin` | Restores a removed version. |
 | `POST .../{name}/{version}/purge[?platform=]`, `POST .../{name}/purge` | `registries:hard_delete` | Deletes the content of removed versions for good. |
 
@@ -341,6 +343,37 @@ publishes nothing. Each reap is audited (`hosted.pending_reaped`).
   A pending version is neither listed nor downloadable.
 - Purging a registry deletes its gem and version rows (a purge hook) along with
   everything under its storage prefix.
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how gem
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/rubygems/<slug>/gems/<file>.gem` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or pushed (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** the compact index (`versions`, `names`,
+  `info/<gem>`), the legacy specs routes, every `HEAD`, small gems, and
+  everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against
+  the info checksum, stored and then redirected like a hit. In `direct` mode the
+  miss streams to the client.
+- An unauthenticated request is `401` and a reserved or ever-hosted gem is
+  `403`, never a redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: the compact index still comes from kurra and carries each version's
+`checksum:` (sha256), which Bundler checks against the downloaded gem, so a gem
+changed in the bucket is refused. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
 
 ## Current features
 

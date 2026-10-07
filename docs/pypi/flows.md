@@ -93,3 +93,23 @@ sequenceDiagram
 ```
 
 A miss anywhere in the hosted flows is a 404; pypi.org is never contacted.
+
+## Redirect delivery
+
+With delivery mode `redirect`, a wheel or sdist `GET` on a mirror or hosted
+registry is answered with a `307` instead of the bytes. Index pages,
+`.metadata` and `HEAD` requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Pip as pip / uv
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Pip->>CG: GET /pypi/team/files/my-package/my_package-1.0-py3-none-any.whl (Basic)
+    CG->>CG: authenticate, governance, cached or published, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Pip: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Pip->>S: GET presigned URL (no Authorization)
+    S-->>Pip: 200 file bytes
+    Pip->>Pip: check the hash from the index
+```

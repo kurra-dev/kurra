@@ -14,11 +14,11 @@ guard as `_authenticated` (and `AuthProvider`) and no `AppLayout`; any later she
    `ports` 10000 to 10010.
 2. The CLI opens `GET /oauth/terraform/authz?redirect_uri&state&client_id&code_challenge&code_challenge_method` in the browser.
    The server validates it (below) and redirects to this page with the same five parameters, rebuilt from the validated
-   values. The redirect always targets this console: `/dashboard-new/terraform-authorize`.
+   values. The redirect always targets this console: `/dashboard/terraform-authorize`.
 3. This page asks the person. Approve: `POST /oauth/terraform/authorize` (session cookie plus the `X-Kurra-Session` header)
    with the five parameters, plus the lifetime and, for a login that names no registry, the registries chosen on the page. The
    server validates again, checks the signed-in person's tenant owns the registry when the client id names one, checks the person
-   holds `terraform:pull` themselves, and answers `{ redirect_uri }`: the CLI's callback with `code` and `state` added. The code is
+   holds `tokens:self` (a login mints a personal token) and `terraform:pull` themselves, and answers `{ redirect_uri }`: the CLI's callback with `code` and `state` added. The code is
    an HMAC-signed, five minute, single use value carrying the person's tenant, role, user id, the callback, the client id, the PKCE
    challenge, the registries and the lifetime. It is minted at approval, not when the page loads.
 4. The browser goes to that callback. The CLI calls `POST /oauth/terraform/token` with the code and its PKCE verifier. Only then
@@ -58,7 +58,8 @@ way out, "Open kurra" (the console home). A valid request shows, in this order:
   signed-in person's role: the token holds one permission whatever the role. It still doesn't list the token name or where the
   result is sent.
 - When the person lacks `terraform:pull`, a warning before approving says authorizing will fail and who to ask. Authorize stays
-  available (it is not disabled), and the server's refusal is explained if they go ahead.
+  available (it is not disabled), and the server's refusal is explained if they go ahead. Lacking `tokens:self` (auditor, security
+  manager) gets its own warning, which takes precedence, and the server's 403 `forbidden` is explained in the same words.
 - Choices, each with a default so approving without touching them is the safe path: **Registries** (only for a login that names no
   registry; none chosen means all; a login for a registry host is limited to that registry, so the page doesn't offer it) and
   **Days until expiry** (the default from `GET /me` `token_lifetime`, at most its `max_days`; "Never expires" only while there is no
@@ -76,6 +77,7 @@ way out, "Open kurra" (the console home). A valid request shows, in this order:
 | 401 on authorize                                      | Full navigation to sign-in with `next` set to this exact address, parameters included                                                                                                               | nothing (the CLI keeps waiting)  |
 | 422 on a lifetime or registry                         | The error on that field, in kurra's wording; the page stays and the person can change it and try again                                                                                              | nothing                          |
 | 403 `permission_escalation` (lacks `terraform:pull`)  | Alert "Can't authorize Terraform CLI" saying the person can only give permissions they hold; can retry                                                                                              | nothing                          |
+| 403 `forbidden` without `tokens:self`                 | Alert "Can't authorize Terraform CLI" saying the role lacks `tokens:self` and a tenant admin can grant it; can retry                                                                                | nothing                          |
 | 400, or 422 on anything else                          | The "can't be used" page with "kurra refused the request"; no retry                                                                                                                                 | nothing                          |
 | 403 (signed in to another tenant than the registry's) | Alert showing the server's own sentence (it is written for a person); can retry, and the tenant chooser is there                                                                                    | nothing                          |
 | 404, 5xx, network                                     | Alert with the shared `useApiErrorCopy` wording; can retry                                                                                                                                          | nothing                          |
@@ -87,7 +89,7 @@ A code the CLI collects after five minutes, or twice, is refused by the token en
 ## Not signed in, and tenants
 
 Cold load of the deep link: the `_focused` guard calls `GET /me`; on failure it does a full navigation to
-`/dashboard/?next=<this address>` (the classic console's sign-in, same session cookie), and the full query string survives
+`/dashboard/sign-in?next=<this address>` (this app's sign-in page), and the full query string survives
 because `next` carries the whole path and search. After sign-in the person lands back on the page.
 
 A person who belongs to several tenants of the organization gets a "Tenant for the token" chooser (`GET

@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -149,7 +150,7 @@ func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 
 	reg := registry.NewManager()
 	reg.Register(npm.New())
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry:           reg,

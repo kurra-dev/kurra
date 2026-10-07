@@ -45,6 +45,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -62,10 +63,13 @@ const (
 	mirrorSlug = "epel"
 	// privateMirrorSlug is a mirror whose upstream needs a Basic credential.
 	privateMirrorSlug = "vendor"
-	tokenMember       = "cg_member" // a member of the env's tenant
+	tokenMember       = "cg_member" // a publisher in the env's tenant
 	tokenAdmin        = "cg_admin"  // an administrator of the env's tenant
-	tokenReader       = "cg_reader" // a read-only member of the env's tenant
-	tokenOther        = "cg_other"  // a member of a second tenant that has its own "corp" registry
+	tokenReader       = "cg_reader" // a reader in the env's tenant
+	tokenOther        = "cg_other"  // a publisher in a second tenant that has its own "corp" registry
+	// tokenDeleter holds rpm:pull and rpm:delete in the env's tenant, not
+	// rpm:publish or registries:admin.
+	tokenDeleter = "cg_deleter"
 )
 
 type fakeTokenStore struct {
@@ -252,21 +256,27 @@ func newEnv(t *testing.T) *env {
 	e.store = rpmpackagepg.New(database)
 	e.keys = signingkeyspg.New(database)
 	manager := registry.NewManager()
-	e.gateway = cache.New(manager, e.blobs)
+	e.gateway = cache.New(manager, storagetest.Shared{Store: e.blobs})
 	e.gateway.UpstreamCredentials = credentials
 	e.audits = &recordingAudit{}
 	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,
 		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database)}
+	roles := rbactest.NewStore()
+	deleter, err := roles.CreateRole(ctx, tenant.ID, "deleter", "", []string{"rpm:pull", "rpm:delete"})
+	if err != nil {
+		t.Fatalf("CreateRole: %v", err)
+	}
 	e.deps = api.Deps{
 		Registry: manager,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			tokenMember: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-			tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
-			tokenOther:  {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+			tokenOther:   {TenantID: other.ID, OrganizationID: organization.ID, UserID: "user-other", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenDeleter: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 		}},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(regStore, registries.WithResolverTTL(0)),
 		Registries:           regStore,
 		BaseURL:              "https://kurra.example.com",
@@ -318,7 +328,7 @@ func serve(router http.Handler, req *http.Request) *httptest.ResponseRecorder {
 	return rec
 }
 
-// upload posts an rpm to a registry of the env's tenant as the member.
+// upload posts an rpm to a registry of the env's tenant as the publisher.
 func (e *env) upload(t *testing.T, reg registries.Registry, rpmBytes []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	return serve(e.router, uploadRequest(t, tokenMember, e.uploadPath(reg.TenantID, reg.ID), rpmBytes))

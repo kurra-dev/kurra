@@ -58,13 +58,14 @@ type adminRequest struct {
 // registerRemovalRoutes registers the admin-API endpoints that remove,
 // restore and purge a hosted RPM package, next to the upload. None of them
 // checks the license: a lapsed organization can still remove, restore and
-// purge what it uploaded. Removal and restore need registries:admin, purge
-// registries:hard_delete.
+// purge what it uploaded. Removal needs rpm:delete, restore registries:admin,
+// purge registries:hard_delete.
 func (h *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionRPMDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	packages.POST("/remove", remove, h.removeHandler(regs))
-	packages.POST("/restore", remove, h.restoreHandler(regs))
+	packages.POST("/restore", restore, h.restoreHandler(regs))
 	packages.POST("/purge", purge, h.purgeHandler(regs))
 }
 
@@ -125,13 +126,7 @@ func writeAdminError(c *gin.Context, err error, what string) {
 }
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the caller supplied before it reaches the audit line.
@@ -203,7 +198,7 @@ func (h *Handler) regenerateAfterChange(ctx context.Context, reg registries.Regi
 const removedByAdmin = "removed by an administrator"
 
 // @Summary		Remove an RPM package from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the package
+// @Description	Requires the `rpm:delete` permission on `tenant_id`. Soft-removes the package
 // @Description	named by `name`, `version`, `release` and `arch`; `epoch` defaults to 0 and must
 // @Description	match the stored one. The `.rpm` answers 404 at once, the next repodata snapshot
 // @Description	leaves the package out, a removed package never reaches a mirror, and the same

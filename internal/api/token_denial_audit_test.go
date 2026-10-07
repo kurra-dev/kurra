@@ -126,13 +126,13 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 	}
 
 	t.Run("a permission the caller does not hold", func(t *testing.T) {
-		store, rec := post(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull", "oci:push"}})
+		store, rec := post(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull", "oci:publish"}})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
 		events := eventsOf(store, audit.ActionTokenCreateRefused)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=permissions_not_held") || !strings.Contains(events[0].Detail, "oci:push") {
-			t.Fatalf("events = %+v, want one naming the reason and oci:push", events)
+		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=permissions_not_held") || !strings.Contains(events[0].Detail, "oci:publish") {
+			t.Fatalf("events = %+v, want one naming the reason and oci:publish", events)
 		}
 		if strings.Contains(events[0].Detail, "npm:pull") {
 			t.Errorf("detail %q names a permission that was held", events[0].Detail)
@@ -142,7 +142,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 	t.Run("a bearer token without tokens:write", func(t *testing.T) {
 		caller := memberCaller()
 		caller.TokenID = "tok-parent"
-		caller.Permissions = keys("npm:pull")
+		caller.Permissions = keys("npm:pull", "tokens:self")
 		store, rec := post(t, caller, map[string]any{"permissions": []string{"npm:pull"}})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
@@ -161,7 +161,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 		caller.TokenID = "tok-parent"
 		caller.RegistryScope = auth.RegistryScopeSelected
 		caller.RegistryIDs = keys(regB)
-		caller.Permissions = keys("npm:pull", "tokens:write")
+		caller.Permissions = keys("npm:pull", "tokens:self", "tokens:write")
 		store, rec := post(t, caller, map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regA}})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)

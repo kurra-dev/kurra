@@ -158,7 +158,11 @@ func (e *helmMirrorEnv) do(method, slug, path string, header map[string]string) 
 
 func (e *helmMirrorEnv) storedKeys(reg registries.Registry) []string {
 	e.t.Helper()
-	ps, ok := e.deps.Gateway.Storage.(storage.PrefixStore)
+	store, err := e.deps.Gateway.TenantStorage(e.t.Context(), reg.TenantID)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	ps, ok := store.(storage.PrefixStore)
 	if !ok {
 		e.t.Fatal("storage does not list prefixes")
 	}
@@ -175,7 +179,11 @@ func (e *helmMirrorEnv) storedKeys(reg registries.Registry) []string {
 
 func (e *helmMirrorEnv) sidecar(reg registries.Registry, name, version string) (helmSidecar, bool) {
 	e.t.Helper()
-	rc, err := e.deps.Gateway.Storage.Get(e.t.Context(), helmSidecarKey(reg.ID, name, version))
+	store, err := e.deps.Gateway.TenantStorage(e.t.Context(), reg.TenantID)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	rc, err := store.Get(e.t.Context(), helmSidecarKey(reg.ID, name, version))
 	if err != nil {
 		return helmSidecar{}, false
 	}
@@ -588,7 +596,7 @@ func TestHelmMirror_ReservedChartsAreHiddenAndRefusedButEverHostedOnesAreNot(t *
 	}
 }
 
-// Reads need helm:read; a mirror takes no writes; another tenant's slug is
+// Reads need helm:pull; a mirror takes no writes; another tenant's slug is
 // not found.
 func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 	e := newHelmMirrorEnv(t, newHelmMirrorDeps(t), nil)
@@ -597,7 +605,7 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 		e.repo.files["/stable/nginx-1.0.0.tgz"] = []byte("x")
 	})
 
-	for _, perm := range []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmPush} {
+	for _, perm := range []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmPublish} {
 		denied := *e
 		denied.deps = withPermissions(t, e.deps, perm)
 		denied.rebuild(e.reg)
@@ -612,7 +620,7 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 	}
 
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodPost, "/api/charts"}, {http.MethodDelete, "/api/charts/nginx/1.0.0"},
+		{http.MethodPost, "/api/charts"},
 		{http.MethodPut, "/index.yaml"}, {http.MethodDelete, helmChartPath("nginx", "1.0.0")},
 	} {
 		rec := e.do(tc.method, "up", tc.path, nil)
@@ -620,9 +628,14 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 			t.Errorf("%s %s = %d %v", tc.method, tc.path, rec.Code, rec.Header())
 		}
 	}
+	// The publisher token lacks helm:delete, so the ChartMuseum delete is a 403
+	// before the 405.
+	if rec := e.do(http.MethodDelete, "up", "/api/charts/nginx/1.0.0", nil); rec.Code != http.StatusForbidden {
+		t.Errorf("DELETE /api/charts/nginx/1.0.0 = %d, want 403", rec.Code)
+	}
 
 	other := *e
-	other.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
+	other.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	other.rebuild(e.reg)
 	for _, path := range []string{"/index.yaml", helmChartPath("nginx", "1.0.0")} {
 		if rec := other.get("up", path); rec.Code != http.StatusNotFound {
@@ -700,7 +713,7 @@ func TestHelmMirror_ArtifactDetailReportsAnUncheckedChart(t *testing.T) {
 		c, _ := gin.CreateTestContext(w)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=helm&name="+name+"&version="+version+"&path="+path, nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 		lookupArtifactHandler(e.deps)(c)
 		if w.Code != http.StatusOK {
 			t.Fatalf("lookup %s = %d %s", name, w.Code, w.Body)

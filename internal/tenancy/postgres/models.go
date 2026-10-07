@@ -41,16 +41,17 @@ func (t dbTenant) toDomain() tenancy.Tenant {
 // — just enough to scan ListOrganizationsForUser's joined query result
 // without importing that package's private row model (same
 // cross-table-mirror pattern as dbHostnameClaim in
-// internal/upstream/postgres).
+// internal/upstream/postgres). ProvisionOrganization inserts through it
+// too, with the same column defaults as internal/org/postgres.
 type dbOrganizationRef struct {
 	bun.BaseModel `bun:"table:organizations,alias:o"`
 
-	ID         string         `bun:"id,pk"`
-	Name       string         `bun:"name"`
-	MaxTenants int            `bun:"max_tenants"`
-	MaxMembers int            `bun:"max_members"`
+	ID         string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	Name       string         `bun:"name,notnull"`
+	MaxTenants int            `bun:"max_tenants,notnull"`
+	MaxMembers int            `bun:"max_members,notnull"`
 	Settings   map[string]any `bun:"settings,type:jsonb"`
-	CreatedAt  time.Time      `bun:"created_at"`
+	CreatedAt  time.Time      `bun:"created_at,notnull,default:now()"`
 	DeletedAt  *time.Time     `bun:"deleted_at"`
 }
 
@@ -79,12 +80,11 @@ func (u dbUser) toDomain() tenancy.User {
 }
 
 // dbMembership carries no Role field: the legacy `role`
-// membership_role-enum column was dropped by
-// the RBAC model review's Phase 3 cutover migration.
-// RoleID (the roles table FK) is the only role a row carries now —
-// AddMembership resolves and sets it on every insert/update via
-// rbac.Store.ResolveRoleForTenant (Phase 4 — a system role or one of the
-// tenant's own custom roles); GetMembership resolves the display role
+// membership_role-enum column was dropped by the
+// 20260906130000_rbac_role_id_cutover migration. RoleID (the roles table
+// FK) is the only role a row carries — AddMembership resolves and sets it
+// on every insert/update via rbac.Store.ResolveRoleForTenant (a system
+// role or one of the tenant's own custom roles); GetMembership resolves the display role
 // name from it via roleNameByID, not a stored enum value.
 type dbMembership struct {
 	bun.BaseModel `bun:"table:memberships,alias:m"`

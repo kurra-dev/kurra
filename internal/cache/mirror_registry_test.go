@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 func hubMirrorArtifact(registryID, credentialID string) registry.Artifact {
@@ -30,7 +31,7 @@ func newHubGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter, *memQuota
 	}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	quota := newMemQuota()
 	gw.Quota = quota
 	return gw, adapter, quota
@@ -102,7 +103,7 @@ func TestFetchWithAdapterMode_DirectSkipsTheGateAndCacheFirstKeepsIt(t *testing.
 	adapter := &fakeAdapter{name: "docker", body: "layer"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{{Severity: scan.SeverityCritical}}}}
 	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
 	principal := auth.Principal{TenantID: "t1"}

@@ -271,7 +271,7 @@ func TestRegistryResolutionAndAuth(t *testing.T) {
 		router := e.router()
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
 
-		// A read-only member reads; no token or a wrong one is 401.
+		// A reader reads; no token or a wrong one is 401.
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), tokenReader), http.StatusOK)
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), ""), http.StatusUnauthorized)
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "nope"), http.StatusUnauthorized)

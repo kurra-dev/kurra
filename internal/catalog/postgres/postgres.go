@@ -336,14 +336,38 @@ func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, vers
 	return page, nil
 }
 
+// Get implements catalog.Reader. Two mirrors of one ecosystem can cache the
+// same file under different keys, so more than one match is ErrAmbiguous
+// rather than an arbitrary pick.
 func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (catalog.Record, error) {
-	row := new(dbCachedArtifact)
-	err := s.db.NewSelect().Model(row).
+	var rows []dbCachedArtifact
+	err := s.db.NewSelect().Model(&rows).
 		Where("tenant_id = ?", tenantID).
 		Where("ecosystem = ?", ecosystem).
 		Where("name = ?", name).
 		Where("version = ?", version).
 		Where("path = ?", path).
+		Limit(2).
+		Scan(ctx)
+	if err != nil {
+		return catalog.Record{}, err
+	}
+	switch len(rows) {
+	case 0:
+		return catalog.Record{}, catalog.ErrNotFound
+	case 1:
+		return rows[0].toDomain(), nil
+	}
+	return catalog.Record{}, catalog.ErrAmbiguous
+}
+
+// GetByKey implements catalog.KeyReader.
+func (s *Store) GetByKey(ctx context.Context, tenantID, storageKey string) (catalog.Record, error) {
+	row := new(dbCachedArtifact)
+	err := s.db.NewSelect().Model(row).
+		Where("tenant_id = ?", tenantID).
+		Where("storage_key = ?", storageKey).
+		Limit(1).
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return catalog.Record{}, catalog.ErrNotFound
@@ -353,6 +377,8 @@ func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, pat
 	}
 	return row.toDomain(), nil
 }
+
+var _ catalog.KeyReader = (*Store)(nil)
 
 // HasPrefix implements catalog.PrefixChecker. starts_with, not LIKE, so a
 // package name's underscores and percent signs are not wildcards.
@@ -364,6 +390,15 @@ func (s *Store) HasPrefix(ctx context.Context, tenantID, prefix string) (bool, e
 }
 
 var _ catalog.PrefixChecker = (*Store)(nil)
+
+// HasAny implements catalog.ContentChecker.
+func (s *Store) HasAny(ctx context.Context, tenantID string) (bool, error) {
+	return s.db.NewSelect().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Exists(ctx)
+}
+
+var _ catalog.ContentChecker = (*Store)(nil)
 
 // applyListFilter ANDs every set field of filter onto q except
 // size/download bounds — shared by List, ListPackages, and ListVersions so

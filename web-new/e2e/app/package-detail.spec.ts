@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { mockDetailApi, type World } from "./fixtures/package-detail";
 
-const BASE = "/dashboard-new/packages";
+const BASE = "/dashboard/packages";
 const SHA_A = "sha256:" + "a".repeat(64);
 // The fixtures' busybox row is addressed by this digest (fixtures/package-detail.ts sha("b")).
 const SHA_B = ("b".repeat(64) + "0123456789abcdef".repeat(4)).slice(0, 64);
@@ -633,7 +633,9 @@ test.describe("upstream provenance", () => {
     );
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
-    await expect(pane(page).getByText("npm Registry (registry.npmjs.org)")).toBeVisible();
+    await expect(
+      pane(page).getByText("npm Registry (registry.npmjs.org)"),
+    ).toBeVisible();
   });
 
   test("custom upstream (a mirror): its configured name and host, linking to its mirror", async ({
@@ -655,7 +657,7 @@ test.describe("upstream provenance", () => {
     await expect(link).toHaveText("Corp mirror (npm.corp.example)");
     await expect(link).toHaveAttribute(
       "href",
-      "/dashboard-new/registry/mirrors?mirror=up-corp",
+      "/dashboard/registry/mirrors?mirror=up-corp",
     );
     await expect(link).not.toHaveAttribute("target", "_blank");
     // No public package page to link back to.
@@ -677,8 +679,7 @@ test.describe("upstream provenance", () => {
   test("Docker Hub image links to hub.docker.com", async ({ page }) => {
     await open(
       page,
-      "ecosystem=docker&name=library/busybox&path=manifests/sha256:" +
-        SHA_B,
+      "ecosystem=docker&name=library/busybox&path=manifests/sha256:" + SHA_B,
     );
     await expect(
       pane(page)
@@ -706,7 +707,10 @@ test.describe("per-row downloads", () => {
     ];
     for (const file of files) {
       await expect(
-        platforms.getByRole("button", { name: `Download ${file}`, exact: true }),
+        platforms.getByRole("button", {
+          name: `Download ${file}`,
+          exact: true,
+        }),
       ).toBeVisible();
     }
     // Keyboard operable: focus the second row's button and press Enter.

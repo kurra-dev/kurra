@@ -118,9 +118,8 @@ func WithBasicAuth(tokens auth.TokenStore, resolver *PermissionResolver) gin.Han
 // ecosystem protocol response.
 //
 // Both paths resolve to the same auth.Principal shape and are set under
-// the same context key — see the session auth design D5:
-// RequireAdminRole/SameTenant/etc. downstream need zero changes to
-// support either.
+// the same context key, so RequireAdminPermission/SameAdminTenant/etc.
+// downstream need zero changes to support either.
 func withAdminAuth(tokens auth.TokenStore, sessions session.Store, resolver *PermissionResolver) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if token, ok := bearerToken(c.Request); ok && token != "" {
@@ -157,7 +156,7 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store, resolver *Per
 
 		// A cookie is sent automatically by the browser on any
 		// cross-site request; a bearer token above isn't, so it needs
-		// no equivalent check. See the session auth design D4.
+		// no equivalent check. See session.CSRFHeaderName.
 		if isStateChangingMethod(c.Request.Method) && c.GetHeader(session.CSRFHeaderName) == "" {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "missing "+session.CSRFHeaderName+" header on a state-changing session request")
 			return

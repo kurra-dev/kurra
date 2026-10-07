@@ -14,10 +14,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"path"
 	"regexp"
 	"strconv"
@@ -41,7 +39,8 @@ import (
 )
 
 // composerPublishedEcosystem is the ecosystem name uploaded packages carry in
-// the catalog and usage records, distinct from the mirror's "composer".
+// the catalog records, distinct from the mirror's "composer". Reads are
+// metered under the registry's own ecosystem.
 const composerPublishedEcosystem = "composer-published"
 
 // Cache-Control of every hosted response. The content is a tenant's own, so no
@@ -105,13 +104,7 @@ func lookupFailed(c *gin.Context, what string, err error) {
 }
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // report records ev through the governance seam. An audit failure is logged:
@@ -129,23 +122,19 @@ func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 // meterRead meters a read through the governance seam, or the usage recorder
-// when there is none. A request that served no bytes (HEAD, 304) is not a
-// read.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// when there is none, under the registry's ecosystem. bytes are the bytes
+// streamed, or the zip's size when the read was redirected to storage. A
+// request that served no bytes (HEAD, 304) is not a read.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, composerPublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // ServeUnsupported answers a write method on a repository route. The
@@ -189,7 +178,7 @@ func (e *Handler) ServePath(c *gin.Context, reg registries.Registry, repoRelativ
 func (e *Handler) serveDoc(c *gin.Context, reg registries.Registry, name string, etag string, lastModified time.Time, body []byte) {
 	c.Header("Cache-Control", cacheControl)
 	api.ServeBuffered(c, "application/json", `"`+etag+`"`, lastModified, body)
-	e.meterRead(c, reg, name, "", int64(max(c.Writer.Size(), 0)))
+	e.meterRead(c, reg, name, "", int64(max(c.Writer.Size(), 0)), false)
 }
 
 // bodyETag is the ETag of a document whose bytes are all there is to hash.
@@ -372,7 +361,7 @@ func (e *Handler) serveP2(c *gin.Context, reg registries.Registry, repoRelativeP
 		return
 	}
 	api.ServeBuffered(c, "application/json", etag, pkg.UpdatedAt, body)
-	e.meterRead(c, reg, vendor+"/"+name, "", int64(max(c.Writer.Size(), 0)))
+	e.meterRead(c, reg, vendor+"/"+name, "", int64(max(c.Writer.Size(), 0)), false)
 }
 
 // entryOf is the p2 entry of v: the package's own composer.json with the
@@ -456,52 +445,19 @@ func withinRetention(reg registries.Registry, v composerpackage.Version, now tim
 
 // serveZip streams the version's zip with Content-Length, a strong ETag (the
 // zip's sha256), Last-Modified and Accept-Ranges. HEAD and conditional
-// requests are answered from the version row; a Range request is answered
-// from a temporary copy, because storage streams whole objects only.
+// requests are answered from the version row. Delivery (stream, Range, or a
+// 307 to storage in redirect delivery mode) and governance are
+// api.ServeHostedFile's.
 func (e *Handler) serveZip(c *gin.Context, reg registries.Registry, name string, v composerpackage.Version) {
-	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
 	c.Header("Cache-Control", cacheControl)
-	if api.WriteNotModified(c, `"`+v.ContentDigest+`"`, v.PublishedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/zip")
-	c.Header("Accept-Ranges", "bytes")
-	art := zipArtifact(reg, name, v.Version, v.ContentDigest)
-
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil {
-			e.zipFailed(c, name, v.Version, err)
-			return
-		}
-		if !present {
-			e.zipFailed(c, name, v.Version, storage.ErrNotFound)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		e.zipFailed(c, name, v.Version, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveZipRange(c, reg, name, v, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "composer hosted zip copy interrupted", "package", name, "version", v.Version, "err", copyErr)
-	}
-	e.meterRead(c, reg, name, v.Version, n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: zipArtifact(reg, name, v.Version, v.ContentDigest), Name: name, Version: v.Version,
+		Size: v.SizeBytes, ETag: `"` + v.ContentDigest + `"`, ModTime: v.PublishedAt,
+		ContentType: "application/zip", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.zipFailed(c, name, v.Version, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, name, v.Version, n, redirected) },
+	})
 }
 
 // zipFailed answers a failed read of a version's zip. Whatever the cause it is
@@ -520,29 +476,4 @@ func (e *Handler) zipFailed(c *gin.Context, name, version string, err error) {
 		slog.WarnContext(c.Request.Context(), "composer hosted zip read failed", "package", name, "version", version, "err", err)
 		c.String(http.StatusBadGateway, "package zip unavailable")
 	}
-}
-
-// serveZipRange answers a Range or If-Range request: the zip is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveZipRange(c *gin.Context, reg registries.Registry, name string, v composerpackage.Version, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-composer-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "composer hosted range spool failed", "package", name, "err", err)
-		e.zipFailed(c, name, v.Version, err)
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, v.SizeBytes+1))
-	if err != nil || n != v.SizeBytes {
-		slog.WarnContext(ctx, "composer hosted range spool incomplete", "package", name, "got", n, "want", v.SizeBytes, "err", err)
-		e.zipFailed(c, name, v.Version, errors.New("incomplete copy"))
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", v.PublishedAt, tmp)
-	e.meterRead(c, reg, name, v.Version, int64(max(c.Writer.Size(), 0)))
 }

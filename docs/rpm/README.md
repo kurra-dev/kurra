@@ -42,8 +42,8 @@ yum and dnf have no client push protocol (a repository is the output of
 `createrepo` beside a directory of `.rpm` files), so uploads are an admin
 API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/rpm-packages`,
-multipart field `rpm`, permission `rpm_packages:write` (`admin` and
-`member`). See [api.md](api.md).
+multipart field `rpm`, permission `rpm:publish` (`admin` and
+`publisher`). See [api.md](api.md).
 
 - **Validation.** The file is streamed to a temporary file (bounded by
   `KURRA_RPM_MAX_UPLOAD_BYTES`, 1 GiB by default, 413 past it) while its
@@ -394,7 +394,7 @@ the call is a `404` when the stored epoch is another one. Version and release
 are compared in their canonical form (`1.02` and `1.2` are one version, as
 `rpmvercmp` sees them).
 
-- `POST .../remove` (`registries:admin`) soft-removes the package.
+- `POST .../remove` (`rpm:delete`) soft-removes the package.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the package again and
   clears its removed tombstone. After the retention period, once the package is
@@ -467,6 +467,37 @@ installable again, a purged one fails for good, and under tenant signing the
 install fails on the missing file until the new snapshot is signed. These run
 as Go tests in `internal/rpmhosted` when docker and the image are present
 locally.
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how package
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of an `.rpm` or `.drpm` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or uploaded (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** everything under `repodata/`
+  (`repomd.xml`, its signature and key, the generated metadata), every `HEAD`,
+  small packages, and everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a denied package is `403`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: `repomd.xml` and the repodata it names still come from kurra and
+carry each package's checksum, which dnf checks after the download. When dnf
+verifies the signature of `repomd.xml` (the tenant's on a hosted registry, the
+upstream's on a mirror), a package changed in the bucket is refused. Redirected bytes are
+metered as `bytes_redirected`, streamed bytes as `bytes_served`.
 
 ## Known gaps
 

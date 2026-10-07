@@ -205,7 +205,7 @@ func TestStorage_NoBucket(t *testing.T) {
 		router := e.router()
 		e.gateway.Buckets = noBucket{}
 		rec := put(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0.jar"), tokenA, []byte("jar"))
-		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("deploy without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, get(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0.jar")), http.StatusNotFound)

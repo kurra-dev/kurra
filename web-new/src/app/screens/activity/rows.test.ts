@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { OrgActivityEvent } from "../../lib/types-activity";
 import { actionOptions, actorNames, userOptions } from "./filter-options";
 import { formatAuditAction } from "./format";
-import { toRows } from "./rows";
+import { actorText, toRows } from "./rows";
 
 // Event names are resolved through the active language, so one has to be active.
 beforeAll(() => {
@@ -42,7 +42,102 @@ describe("toRows", () => {
   });
 });
 
+describe("actors", () => {
+  const words = {
+    systemActor: "System",
+    operatorActor: "Deployment configuration",
+    principalActor: (name: string) => `Service principal ${name}`,
+    principalViaCi: (p: string, ci: string) => `${p}, run by ${ci}`,
+  };
+  const text = (
+    extra: Partial<OrgActivityEvent>,
+    principals = new Map<string, string>(),
+  ) => {
+    const [row] = toRows(
+      [ev(extra)],
+      new Map([["u1", "ada@x.test"]]),
+      new Map(),
+      principals,
+    );
+    return row ? actorText(row, words) : "";
+  };
+  const SP = "1a2b3c4d-0000-4000-8000-000000000001";
+
+  it("names a person by email, an unknown one by id, and nobody as System", () => {
+    expect(text({})).toBe("ada@x.test");
+    expect(text({ actor: "u9" })).toBe("u9");
+    expect(text({ actor: "" })).toBe("System");
+  });
+
+  it("names the deployment's configuration", () => {
+    expect(text({ actor: "operator:config", action: "osv.sync.enable" })).toBe(
+      "Deployment configuration",
+    );
+  });
+
+  it("names a service principal by name when known, else by the start of its id", () => {
+    expect(
+      text({ actor: `service_principal:${SP}` }, new Map([[SP, "deploy"]])),
+    ).toBe("Service principal deploy");
+    expect(text({ actor: `service_principal:${SP}` })).toBe(
+      "Service principal 1a2b3c4d",
+    );
+  });
+
+  it("adds the CI actor of a workload identity exchange, from the metadata", () => {
+    expect(
+      text(
+        {
+          actor: `service_principal:${SP}`,
+          action: "workload_identity.exchange.success",
+          metadata: { ci_actor: "octocat" },
+        },
+        new Map([[SP, "deploy"]]),
+      ),
+    ).toBe("Service principal deploy, run by octocat");
+    // An event without metadata names only the principal.
+    expect(
+      text({
+        actor: `service_principal:${SP}`,
+        action: "workload_identity.exchange.success",
+      }),
+    ).toBe("Service principal 1a2b3c4d");
+    // Another action of a principal never shows a CI actor.
+    expect(
+      text({
+        actor: `service_principal:${SP}`,
+        action: "hosted.publish",
+        metadata: { ci_actor: "octocat" },
+      }),
+    ).toBe("Service principal 1a2b3c4d");
+  });
+});
+
 describe("formatAuditAction", () => {
+  it("names the service principal, download, advisory sync and refused trust policy events", () => {
+    expect(formatAuditAction("service_principal.create")).toBe(
+      "Service principal created",
+    );
+    expect(formatAuditAction("service_principal.update")).toBe(
+      "Service principal updated",
+    );
+    expect(formatAuditAction("service_principal.delete")).toBe(
+      "Service principal deleted",
+    );
+    expect(formatAuditAction("artifact.download")).toBe(
+      "Package download link created",
+    );
+    expect(formatAuditAction("osv.sync.enable")).toBe(
+      "Advisory sync turned on",
+    );
+    expect(formatAuditAction("osv.sync.disable")).toBe(
+      "Advisory sync turned off",
+    );
+    expect(
+      formatAuditAction("workload_identity.trust_policy.create_refused"),
+    ).toBe("Workload identity trust policy refused");
+  });
+
   it("names the actions kurra records in plain words", () => {
     expect(formatAuditAction("tenant.member.grant")).toBe(
       "Member added with a role",

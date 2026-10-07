@@ -27,9 +27,8 @@ import (
 
 // newRateLimitBackends: in-process/Postgres by default, or Valkey-shared
 // across every HA replica if KURRA_VALKEY_ADDR is set — see
-// the Docker Hub rate-limit design and the session auth design
-// D2 in enterprise/. One Valkey client (one connection pool) backs the
-// upstream limiter, the tenant limiter, Docker Hub quota tracking, and
+// enterprise/docs/design/dockerhub-ratelimit-ha.md. One Valkey client
+// (one connection pool) backs the upstream limiter, the tenant limiter, Docker Hub quota tracking, and
 // the session store, kept out of each other's way by
 // enterpriseratelimit.Prefixed (rate limiting) and distinct key prefixes
 // (quota, sessions). Read directly from the environment rather than

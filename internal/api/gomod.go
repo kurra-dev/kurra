@@ -117,6 +117,7 @@ func goUnsupported(deps Deps) gin.HandlerFunc {
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			module	path	string	true	"Module path + @latest, @v/list, or @v/{version}.{info,mod,zip}; or sumdb/{name}/{request}"
 // @Success		200	{object}	object	"module .info JSON, a newline-separated version list, .mod text, .zip bytes, or a checksum database response"
+// @Failure		307	"a module .zip GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
 // @Failure		403	{string}	string	"module path reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry, module or version, or a malformed @v path"
 // @Failure		502	{string}	string	"upstream or storage unavailable, or the upstream credential could not be resolved"

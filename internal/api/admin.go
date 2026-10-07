@@ -24,23 +24,21 @@ import (
 
 // ValidateRoleName resolves a `role`/`default_role` request field
 // against rbacStore, returning the equivalent tenancy.Role and true when
-// it names either a system role or (Phase 4) one of tenantID's own
-// custom roles — see rbac.Store.ResolveRoleForTenant's doc.
+// it names either a system role or one of tenantID's own custom roles —
+// see rbac.Store.ResolveRoleForTenant's doc.
 // createTokenHandler/putTenantUserRoleHandler (below) and
-// enterprise/sso's createConnectionHandler all keep accepting a role
-// *name* exactly as before, not a role_id; it's the Store call
-// underneath, not this signature, that's tenant-aware (task list item 1
-// in the RBAC model review's Phase 4 section) — a
-// system-role-only lookup could never find a tenant's own custom role.
-// Exported (not admin.go-local) so enterprise/sso can share the same
-// resolution and error text rather than keeping its own hardcoded
-// four-role list out of sync with whatever this catalog actually allows
-// — see the RBAC model review's Phase 5 gap list.
+// enterprise/sso's createConnectionHandler all accept a role *name*, not
+// a role_id; it's the Store call underneath, not this signature, that's
+// tenant-aware — a system-role-only lookup could never find a tenant's
+// own custom role. Exported (not admin.go-local) so enterprise/sso can
+// share the same resolution and error text rather than keeping its own
+// hardcoded role list out of sync with whatever this catalog actually
+// allows.
 //
 // A nil rbacStore denies every role name rather than falling back to a
 // hardcoded list or panicking — fail closed, consistent with
-// HasPermission's own no-resolver posture. Since Phase 3's cutover, a
-// real one is mandatory infrastructure in production (cmd/kurra/main.go
+// HasPermission's own no-resolver posture. A real one is mandatory
+// infrastructure in production (cmd/kurra/main.go
 // always wires one), but any test exercising this must still wire a
 // real (fake/in-memory) rbac.Store — see internal/rbac/rbactest.
 //
@@ -50,8 +48,8 @@ import (
 // rather than naming only the five fixed roles as if they were still the
 // only valid values.
 const (
-	RoleValidationMessage      = "role must be a system role (admin, security_manager, member, read_only, auditor) or one of this tenant's own custom roles"
-	RoleValidationFieldMessage = "must be admin, security_manager, member, read_only, auditor, or an existing custom role for this tenant"
+	RoleValidationMessage      = "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
+	RoleValidationFieldMessage = "must be admin, security_manager, publisher, reader, auditor, or an existing custom role for this tenant"
 )
 
 func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleName string) (tenancy.Role, bool) {
@@ -66,8 +64,29 @@ func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleN
 
 type createTenantRequest struct {
 	Name string `json:"name"`
+	// Slug is optional: omitted, the server derives it from the name.
 	Slug string `json:"slug"`
+	// GrantCreator optionally adds the caller to the new tenant with this
+	// system role. The caller may only grant a role whose permissions they
+	// hold, and the grant counts against the organization's seat limit.
+	GrantCreator string `json:"grant_creator,omitempty"`
 } //@name CreateTenantRequest
+
+// createdTenantResponse is the create response: the tenant, plus the role
+// the creator was given when grant_creator was honoured.
+type createdTenantResponse struct {
+	tenancy.Tenant
+	CreatorRole string `json:"creator_role,omitempty"`
+} //@name CreatedTenant
+
+// orgTenantsMeta is the organization tenant list's pagination metadata.
+// Total is present when the store can count; it is the number of tenants
+// the request lists across all pages.
+type orgTenantsMeta struct {
+	NextCursor string `json:"next_cursor,omitempty"`
+	HasMore    bool   `json:"has_more"`
+	Total      *int   `json:"total,omitempty"`
+} //@name OrgTenantsMeta
 
 type settingsRequest struct {
 	Settings map[string]any `json:"settings"`
@@ -100,7 +119,7 @@ type createTokenRequest struct {
 type createTenantUserRequest struct {
 	Email string `json:"email"`
 	// Role is the role to grant in the tenant: a system role or one of the
-	// tenant's own custom roles. Defaults to read_only.
+	// tenant's own custom roles. Defaults to reader.
 	Role string `json:"role,omitempty"`
 } //@name CreateTenantUserRequest
 
@@ -113,7 +132,10 @@ type createTenantUserRequest struct {
 // @Description	The token holds the permissions of `role`, or only the `permissions` requested
 // @Description	when given, each of which the caller must hold itself (403 permission_escalation
 // @Description	otherwise); its owner's own
-// @Description	permissions still bound it at every request. `registry_ids` limits it to
+// @Description	permissions still bound it at every request. A role never carries an org-scoped
+// @Description	permission; one listed in `permissions` must be held through the caller's
+// @Description	organization role, and is kept only while the owner's organization role grants it.
+// @Description	`registry_ids` limits it to
 // @Description	those registries (registry permissions only); empty means every registry
 // @Description	of the tenant. Lifetime works as on POST /api/v1/me/tokens.
 // @Tags			tokens
@@ -138,6 +160,13 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 		var req createTokenRequest
 		if err := c.ShouldBindJSON(&req); err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		// The bootstrap token is recognised by its name; nothing else may
+		// carry it.
+		if req.Name == auth.BootstrapTokenName {
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is reserved",
+				FieldError{Field: "name", Message: "is reserved"})
 			return
 		}
 		ctx := c.Request.Context()
@@ -226,7 +255,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 
 // createTenantUserHandler creates a tenancy.User scoped to the caller's
 // organization (or reuses one that already exists there for this email —
-// see tenancy.User's doc) and grants it a baseline RoleReadOnly
+// see tenancy.User's doc) and grants it a baseline RoleReader
 // membership under tenantID — the piece that was missing for
 // admin-minted tokens to ever be attributed to a real person: without
 // this, every token minted via createTokenHandler above (and,
@@ -240,7 +269,7 @@ func createTokenHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Create a tenant user
 // @Description	Requires the `users:write` permission on `tenant_id`. Grants `role` (default
-// @Description	`read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does
+// @Description	`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does
 // @Description	not itself create a token or send an invitation: pair with POST .../tokens'
 // @Description	`user_id` to mint one for them.
 // @Description	Behaviour change: an email that is already a member of the tenant is now a 409
@@ -294,7 +323,7 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
-			if _, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, tenancy.RoleReadOnly); err != nil {
+			if _, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, tenancy.RoleReader); err != nil {
 				WriteInternalError(c, err, "grant baseline membership")
 				return
 			}
@@ -704,7 +733,7 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 // Plaintext is never included — see auth.Token's doc.
 //
 // @Summary		List API tokens
-// @Description	Requires the `read_only` role on `tenant_id`. Plaintext is never included; only the
+// @Description	Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the
 // @Description	hash is ever stored, and it isn't returned either.
 // @Tags			tokens
 // @Produce		json
@@ -750,8 +779,7 @@ func listTokensHandler(deps Deps) gin.HandlerFunc {
 
 // revokeUserSessionsHandler force-revokes every live browser session
 // belonging to a tenant user — the "log this person out everywhere"
-// action the session auth design D8 calls for (role change,
-// offboarding, suspected compromise). Independent of revokeTokenHandler
+// action for a role change, offboarding or suspected compromise. Independent of revokeTokenHandler
 // above: sessions and API tokens are separate credential types (see
 // internal/session's package doc) — this never touches a user's tokens.
 // Only registered when deps.Sessions is configured — see Deps.Sessions's
@@ -815,7 +843,7 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 // tenantUsageHandler returns the tenant's usage counters.
 //
 // @Summary		Get tenant usage
-// @Description	Requires the `read_only` role on `tenant_id`.
+// @Description	Requires the `usage:read` permission on `tenant_id`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -846,25 +874,49 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 // tenant management screen.
 //
 // @Summary		List an organization's tenants
-// @Description	Requires the `read_only` role on `org_id`.
+// @Description	Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Param			cursor	query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
+// @Param			include_deleted	query	bool	false	"Also list removed tenants, each carrying `deleted_at` (default false)"
+// @Description	Each tenant carries `member_count` (distinct people with an account in it), `registry_count` (registries that are not removed) and `token_count` (tokens that are neither revoked nor expired), computed in one grouped query. `meta.total` is the number of tenants the request lists across all pages. Older servers omit the counts and `meta.total`.
+// @Success		200	{object}	object{data=[]tenancy.OrgTenant,meta=orgTenantsMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [get]
 func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsRead) {
 			return
 		}
 
 		limit, _ := strconv.Atoi(c.Query("limit"))
+		if store := orgTenantStoreOf(deps); store != nil {
+			includeDeleted, _ := strconv.ParseBool(c.Query("include_deleted"))
+			page, err := store.ListOrgTenants(c.Request.Context(), orgID, tenancy.OrgTenantListFilter{
+				Cursor: c.Query("cursor"), Limit: limit, IncludeDeleted: includeDeleted,
+			})
+			if errors.Is(err, pagination.ErrInvalidCursor) {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
+				return
+			}
+			if err != nil {
+				WriteInternalError(c, err, "list tenants")
+				return
+			}
+			total := page.Total
+			c.JSON(http.StatusOK, gin.H{
+				"data": page.Records,
+				"meta": orgTenantsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: &total},
+			})
+			return
+		}
+
 		filter := tenancy.TenantListFilter{Cursor: c.Query("cursor"), Limit: limit}
 		page, err := deps.Tenancy.ListTenantsForOrg(c.Request.Context(), orgID, filter)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
@@ -888,22 +940,26 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // as tenant creation not being self-serve before organizations existed.
 //
 // @Summary		Create a tenant
-// @Description	Requires the `admin` role on `org_id`. Creating an organization itself isn't
-// @Description	self-serve.
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	Creating an organization itself isn't self-serve.
+// @Description	`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that a live tenant already uses is a 409 conflict with a details entry on `slug`.
+// @Description	`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string					true	"Organization ID"
-// @Param			body	body	createTenantRequest	true	"Tenant name/slug"
-// @Success		201	{object}	tenancy.Tenant
+// @Param			body	body	createTenantRequest	true	"Tenant name, optional slug, optional grant_creator"
+// @Success		201	{object}	createdTenantResponse
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"quota_exceeded: organization has reached its tenant limit"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden, quota_exceeded (tenant or seat limit), or permission_escalation"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name missing or too long, bad slug, or unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants [post]
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
 			return
 		}
 
@@ -912,39 +968,44 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-
-		ctx := c.Request.Context()
-		organization, err := deps.Org.GetOrganization(ctx, orgID)
-		if err != nil {
-			WriteInternalError(c, err, "organization lookup")
+		name, ok := validateTenantName(c, req.Name)
+		if !ok {
 			return
 		}
-		limit := organization.MaxTenants
-		if deps.Entitlement != nil {
-			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			if limits.MaxTenants > 0 {
-				limit = limits.MaxTenants
-			}
+		slug := strings.TrimSpace(req.Slug)
+		switch {
+		case slug == "":
+			slug = tenancy.DeriveSlug(name)
+		case !tenancy.ValidSlug(slug):
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "slug is invalid",
+				FieldError{Field: "slug", Message: fmt.Sprintf("must be lowercase letters, digits and hyphens, start and end with a letter or digit, and be at most %d characters", tenancy.MaxSlugLen)})
+			return
 		}
-		if limit > 0 {
-			count, err := deps.Tenancy.CountTenantsForOrg(ctx, orgID)
-			if err != nil {
-				WriteInternalError(c, err, "tenant count")
-				return
-			}
-			if count >= limit {
-				WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("organization has reached its tenant limit (%d)", limit))
-				return
-			}
+		creatorRole, ok := validateCreatorGrant(c, deps, req.GrantCreator)
+		if !ok {
+			return
 		}
 
-		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, req.Name, req.Slug)
+		ctx := c.Request.Context()
+		if !tenantLimitAllows(c, deps, orgID) {
+			return
+		}
+
+		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, name, slug)
+		if errors.Is(err, tenancy.ErrSlugTaken) {
+			writeSlugTaken(c)
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "create tenant")
+			return
+		}
+
+		if creatorRole != "" && !grantCreatorAccess(c, deps, orgID, tenant.ID, creatorRole) {
+			// All or nothing: the tenant does not stay behind without its creator.
+			if err := deps.Tenancy.DeleteTenant(ctx, tenant.ID); err != nil {
+				slog.ErrorContext(ctx, "remove tenant after failed creator grant", "tenant_id", tenant.ID, "error", err)
+			}
 			return
 		}
 
@@ -960,8 +1021,42 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		seedDefaultRegistries(ctx, deps, tenant.ID)
 
-		c.JSON(http.StatusCreated, tenant)
+		c.JSON(http.StatusCreated, createdTenantResponse{Tenant: tenant, CreatorRole: string(creatorRole)})
 	}
+}
+
+// tenantLimitAllows reports whether orgID may have one more live tenant,
+// writing the 403 quota_exceeded (or the 500) itself when not.
+func tenantLimitAllows(c *gin.Context, deps Deps, orgID string) bool {
+	ctx := c.Request.Context()
+	organization, err := deps.Org.GetOrganization(ctx, orgID)
+	if err != nil {
+		WriteInternalError(c, err, "organization lookup")
+		return false
+	}
+	limit := organization.MaxTenants
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return false
+		}
+		if limits.MaxTenants > 0 {
+			limit = limits.MaxTenants
+		}
+	}
+	if limit > 0 {
+		count, err := deps.Tenancy.CountTenantsForOrg(ctx, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "tenant count")
+			return false
+		}
+		if count >= limit {
+			WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("organization has reached its tenant limit (%d)", limit))
+			return false
+		}
+	}
+	return true
 }
 
 // seedDefaultRegistries gives a new tenant its default mirror registries.
@@ -979,18 +1074,19 @@ func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
 // getOrgSettingsHandler returns the organization's own settings.
 //
 // @Summary		Get organization settings
-// @Description	Requires the `read_only` role on `org_id`.
+// @Description	Requires the `org_settings:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	map[string]interface{}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [get]
 func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgSettingsRead) {
 			return
 		}
 
@@ -1006,7 +1102,9 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // putOrgSettingsHandler sets the organization's own settings.
 //
 // @Summary		Set organization settings
-// @Description	Requires the `admin` role on `org_id`.
+// @Description	Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
+// @Description	"delivery_mode" ("proxy" or "redirect") applies to every tenant's registries that set none of their
+// @Description	own, over the tenant's value. Changes are audited with the keys set.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -1014,12 +1112,14 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body	body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: an invalid setting value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [put]
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleOwner) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgSettingsWrite) {
 			return
 		}
 
@@ -1028,7 +1128,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) {
+		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
 		if !validateMinAgeSettings(c, deps, "", req.Settings) {
@@ -1042,6 +1142,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)
+			event.Detail = settingsAuditDetail(req.Settings)
 			// Org-scoped, not tenant-scoped — clear the caller's current
 			// tenant context newAuditEvent defaults in, same "empty means
 			// N/A" convention as every other org-scoped event.
@@ -1068,8 +1169,14 @@ type entitlementsResponse struct {
 	// the two limits above, 0 means unlimited. MemberCount is the seats in
 	// use (distinct members across the organization's tenants plus live
 	// invites). Both are absent on a server without member limits.
-	MaxMembers              *int `json:"max_members,omitempty"`
-	MemberCount             *int `json:"member_count,omitempty"`
+	MaxMembers  *int `json:"max_members,omitempty"`
+	MemberCount *int `json:"member_count,omitempty"`
+	planFeatures
+} //@name Entitlements
+
+// planFeatures are the feature flags of an organization's plan, all false
+// on a deployment with no licensing configured.
+type planFeatures struct {
 	SSO                     bool `json:"sso"`
 	AdvancedRBAC            bool `json:"advanced_rbac"`
 	SBOM                    bool `json:"sbom"`
@@ -1086,28 +1193,65 @@ type entitlementsResponse struct {
 	WorkloadIdentity        bool `json:"workload_identity"`
 	HostedRegistry          bool `json:"hosted_registry"`
 	MinimumAge              bool `json:"minimum_age"`
-} //@name Entitlements
+}
+
+// loadPlanFeatures reads organizationID's feature flags; all false without
+// an entitlement checker.
+func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organizationID string) (planFeatures, error) {
+	var f planFeatures
+	if checker == nil {
+		return f, nil
+	}
+	for _, flag := range []struct {
+		feature entitlement.Feature
+		dst     *bool
+	}{
+		{entitlement.FeatureSSO, &f.SSO},
+		{entitlement.FeatureAdvancedRBAC, &f.AdvancedRBAC},
+		{entitlement.FeatureSBOM, &f.SBOM},
+		{entitlement.FeatureArtifactGovernance, &f.ArtifactGovernance},
+		{entitlement.FeatureCustomRoles, &f.CustomRoles},
+		{entitlement.FeatureTyposquatDetection, &f.TyposquatDetection},
+		{entitlement.FeatureAdvisoryQuarantine, &f.AdvisoryQuarantine},
+		{entitlement.FeatureOSVProactiveSync, &f.OSVProactiveSync},
+		{entitlement.FeaturePrivateRegistry, &f.PrivateRegistry},
+		{entitlement.FeatureDistributedRuntime, &f.DistributedRuntime},
+		{entitlement.FeatureSLSAProvenance, &f.SLSAProvenance},
+		{entitlement.FeaturePrivateNetworkAllowlist, &f.PrivateNetworkAllowlist},
+		{entitlement.FeatureAuditExport, &f.AuditExport},
+		{entitlement.FeatureWorkloadIdentity, &f.WorkloadIdentity},
+		{entitlement.FeatureHostedRegistry, &f.HostedRegistry},
+		{entitlement.FeatureMinimumAge, &f.MinimumAge},
+	} {
+		on, err := checker.HasFeature(ctx, organizationID, flag.feature)
+		if err != nil {
+			return planFeatures{}, err
+		}
+		*flag.dst = on
+	}
+	return f, nil
+}
 
 // getEntitlementsHandler returns what organizationID is currently
 // licensed for — what drives the web console's locked/upsell rendering
-// on the Org RBAC, SSO, and package-detail/Governance panels (see
-// OrgAccessChecker's doc and the functional design §3.5's "licensed"
-// toggle).
+// on the Org RBAC, SSO, and package-detail/Governance panels.
 //
 // @Summary		Get an organization's entitlements
-// @Description	Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)
-// @Description	limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
+// @Description	Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+// @Description	`max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use
+// @Description	(members plus live invites).
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
 // @Success		200	{object}	entitlementsResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/entitlements [get]
 func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		orgID := c.Param("org_id")
-		if !sameOrg(c, deps, orgID, tenancy.OrgRoleViewer) {
+		if !RequireOrgPermission(c, orgID, rbac.PermissionEntitlementsRead) {
 			return
 		}
 
@@ -1135,119 +1279,77 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 			}
 			resp.MaxTenants = limits.MaxTenants
 			resp.MaxUpstreams = limits.MaxUpstreams
-
-			sso, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSSO)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.SSO = sso
-
-			advancedRBAC, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvancedRBAC)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.AdvancedRBAC = advancedRBAC
-
-			sbom, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSBOM)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.SBOM = sbom
-
-			artifactGovernance, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureArtifactGovernance)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.ArtifactGovernance = artifactGovernance
-
-			customRoles, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureCustomRoles)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.CustomRoles = customRoles
-
-			typosquatDetection, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureTyposquatDetection)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.TyposquatDetection = typosquatDetection
-
-			advisoryQuarantine, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvisoryQuarantine)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.AdvisoryQuarantine = advisoryQuarantine
-
-			osvProactiveSync, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureOSVProactiveSync)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.OSVProactiveSync = osvProactiveSync
-
-			privateRegistry, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeaturePrivateRegistry)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.PrivateRegistry = privateRegistry
-
-			distributedRuntime, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureDistributedRuntime)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.DistributedRuntime = distributedRuntime
-
-			slsaProvenance, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureSLSAProvenance)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.SLSAProvenance = slsaProvenance
-
-			privateNetworkAllowlist, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeaturePrivateNetworkAllowlist)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.PrivateNetworkAllowlist = privateNetworkAllowlist
-
-			auditExport, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAuditExport)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.AuditExport = auditExport
-
-			workloadIdentity, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureWorkloadIdentity)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.WorkloadIdentity = workloadIdentity
-
-			hostedRegistry, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureHostedRegistry)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.HostedRegistry = hostedRegistry
-
-			minimumAge, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureMinimumAge)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.MinimumAge = minimumAge
 		}
+		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return
+		}
+		resp.planFeatures = features
+		c.JSON(http.StatusOK, resp)
+	}
+}
+
+// tenantEntitlementsResponse is the part of the organization's plan a
+// tenant screen needs, without organization-wide limits or usage.
+type tenantEntitlementsResponse struct {
+	// MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
+	// override (the tenant's own limit applies).
+	MaxUpstreams int `json:"max_upstreams"`
+	planFeatures
+} //@name TenantEntitlements
+
+// getTenantEntitlementsHandler returns the plan of tenant_id's organization
+// as a tenant member sees it.
+//
+// @Summary		Get a tenant's view of its organization's plan
+// @Description	Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
+// @Description	member without an organization role can still see what the plan locks. Returns the plan's
+// @Description	feature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.
+// @Description	Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
+// @Description	only by the organization route to holders of an organization role.
+// @Tags			tenants
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	tenantEntitlementsResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch, or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/entitlements [get]
+func getTenantEntitlementsHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ctx := c.Request.Context()
+		tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return
+		}
+		orgID := tenant.OrganizationID
+
+		var resp tenantEntitlementsResponse
+		if deps.Entitlement != nil {
+			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
+			if err != nil {
+				WriteInternalError(c, err, "entitlement lookup")
+				return
+			}
+			resp.MaxUpstreams = limits.MaxUpstreams
+		}
+		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "entitlement lookup")
+			return
+		}
+		resp.planFeatures = features
 		c.JSON(http.StatusOK, resp)
 	}
 }
@@ -1261,7 +1363,7 @@ type tenantSettingsWithOwn struct {
 // getTenantSettingsHandler returns the tenant's effective settings.
 //
 // @Summary		Get tenant settings
-// @Description	Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
+// @Description	Requires the `settings:read` permission on `tenant_id`. Returns the *effective* settings:
 // @Description	the tenant's own settings merged with the organization's, with the
 // @Description	organization's value winning per key on conflict. With `include=own` the
 // @Description	response is instead `{"effective": {...}, "own": {...}}`, where `own` is the
@@ -1318,8 +1420,10 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // putTenantSettingsHandler sets the tenant's own settings.
 //
 // @Summary		Set tenant settings
-// @Description	Requires the `admin` role on `tenant_id`. Sets the tenant's own settings, not the
-// @Description	organization-merged view GET returns.
+// @Description	Requires the `settings:write` permission on `tenant_id`. Sets the tenant's own settings, not the
+// @Description	organization-merged view GET returns. "delivery_mode" ("proxy" or "redirect") is the delivery mode
+// @Description	registries without one of their own inherit; an organization's value wins over the tenant's.
+// @Description	Changes are audited with the keys set.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -1327,6 +1431,7 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body		body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: an invalid setting value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/settings [put]
 func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
@@ -1344,7 +1449,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
 			return
 		}
-		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) {
+		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
 		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) {
@@ -1359,6 +1464,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantSettingsUpdate)
 			event.TenantID = tenantID
+			event.Detail = settingsAuditDetail(req.Settings)
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}

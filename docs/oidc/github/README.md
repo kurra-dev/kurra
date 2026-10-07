@@ -111,7 +111,7 @@ secret**.
 | `KURRA_GITHUB_CLIENT_SECRET` | yes | From step 3. Treat like any other credential: not logged, not echoed by any API. |
 | `KURRA_GITHUB_DEFAULT_TENANT_ID` | one of this or `_ALLOW_SIGNUP` | Fixed-tenant mode: from step 2. Left unset in a single-tenant OSS deployment, it auto-resolves to the one seeded tenant. See `cmd/kurra/github_auth.go`'s `resolveDefaultTenant`. Set explicitly, it must reference a tenant that actually exists: a stale value (e.g. after a dev-DB reset) disables the whole feature at startup rather than failing per-login; see Troubleshooting. |
 | `KURRA_GITHUB_ALLOW_SIGNUP` | one of this or `_DEFAULT_TENANT_ID` | Self-signup mode: `true` sends a brand-new GitHub account to the onboarding screen to create its own org/tenant instead. Ignored if `_DEFAULT_TENANT_ID` is also set (explicitly or auto-resolved): a pure self-signup deployment must leave `_DEFAULT_TENANT_ID` unset. |
-| `KURRA_GITHUB_DEFAULT_ROLE` | no (default `member`) | One of `admin`, `security_manager`, `member`, `read_only`: see `tenancy.Role`. Only applied on the fixed-tenant path; self-signup always makes the creator `admin` of their own new org, regardless of this value. An unrecognized value disables the feature entirely (logged at startup), rather than silently falling back to a default. |
+| `KURRA_GITHUB_DEFAULT_ROLE` | no (default `reader`) | One of `admin`, `security_manager`, `publisher`, `reader`: see `tenancy.Role`. Only applied on the fixed-tenant path; self-signup always makes the creator `admin` of their own new org, regardless of this value. An unrecognized value disables the feature entirely (logged at startup), rather than silently falling back to a default. |
 
 `KURRA_GITHUB_CLIENT_ID`/`_CLIENT_SECRET` plus one of
 `_DEFAULT_TENANT_ID`/`_ALLOW_SIGNUP` have to be set for the feature to
@@ -127,9 +127,8 @@ For local dev, `make run` reads a gitignored `.env` file if one exists:
 copy [`.env.example`](../../../.env.example) at the repo root to `.env`
 and set the vars there instead of exporting them by hand each time.
 
-The web console also needs `KURRA_WEB_UI_ENABLED=true` (serving the SPA
-at `/dashboard/*` from the Go binary itself) for a browser to land
-anywhere after signing in. See Troubleshooting if it's off.
+The web console is always served at `/dashboard/*` from the Go binary
+itself, so a browser has somewhere to land after signing in.
 
 ### 5. Try it
 
@@ -159,10 +158,10 @@ See [flows.md](flows.md) for the full sequence of each, and
   kurra's bootstrap mints a fresh random tenant UUID every time, and a
   `.env` pinned to the old one goes stale silently until the next
   restart.
-- **Signed in, but the browser lands on a 404 instead of the console**:
-  `KURRA_WEB_UI_ENABLED` is off (or unset), so `/dashboard/*` isn't
-  registered at all. The session cookie is still valid at this point;
-  it's only the SPA fallback that's missing.
+- **A member of several organizations lands on a "not found" page after
+  signing in**: the console has no select-organization page yet, so
+  `/dashboard/select-organization` shows its not-found page. No session
+  exists at that point; only the signed `token` in the address.
 - **"invalid or missing oauth state"**: the `kurra_github_oauth_state`
   cookie wasn't sent back on the callback. Usually a client blocking
   third-party/short-lived cookies, or the callback landing on a

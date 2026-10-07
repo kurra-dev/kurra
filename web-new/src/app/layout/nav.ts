@@ -1,7 +1,10 @@
 // The single table behind the menu, the command palette and the go-to chains. Labels and sub-links are the
-// console's own tabs (web/src/screens/*-layout.tsx); gating mirrors web/ (Compliance needs governance:read,
-// Organization Settings and Tenants use the permissions its landing logic checks); paths are the same as
-// under /dashboard/. Flip `implemented` when a route exists in this app.
+// console's own tabs. Every sub-link names the read permission its page needs, so a
+// person never sees a link to a page that would only show them a no-access state (SHL-08; Compliance needs
+// governance:read, Organization Settings and Tenants use the permissions its landing logic checks). Every Organization item needs an
+// organization key, which only an organization role grants, so a tenant admin without one sees no Organization
+// section. Paths are below the app base. Flip `implemented` when a route exists in this app; until then the
+// item shows in the menu as an entry that is not a link, and stays out of the palette and the go-to chains.
 //
 // Labels and keywords are message descriptors, resolved with `i18n._` when the menu or palette is built, so
 // callers that memoize the result must depend on the active locale.
@@ -18,9 +21,6 @@ import type { IconName } from "@/components/icon";
 import { APP_BASE } from "../lib/paths";
 import type { Entitlements, ShellCounts } from "../lib/types-shell";
 
-/** The existing console, served under the same origin. */
-export const OLD_APP_BASE = "/dashboard";
-
 export const SEARCH_PATH = "/packages";
 export const SEARCH_ID = "search";
 
@@ -31,9 +31,9 @@ export interface NavItem {
   id: string;
   section: ShellSectionId;
   label: MessageDescriptor;
-  /** Path below the app base, identical in both apps. */
+  /** Path below the app base. */
   path: string;
-  /** true: a route exists in this app (router link); false: full navigation to the same path under /dashboard/. */
+  /** true: a route exists in this app (router link); false: the page is not built yet and the item is not a link. */
   implemented: boolean;
   /** Hidden without this permission (SHL-08). */
   permission?: string;
@@ -69,7 +69,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       id: "navigation.section-access",
       message: "Access",
       comment:
-        "Name of the menu section that holds members, tokens, permissions and roles.",
+        "Name of the menu section that holds members, tokens, service principals and roles.",
     }),
     icon: "section-access",
   },
@@ -108,6 +108,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/mirrors",
     implemented: true,
+    permission: "registries:read",
     count: "mirrors",
     keywords: msg({
       id: "navigation.keywords-mirrors",
@@ -127,6 +128,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/hosted",
     implemented: true,
+    permission: "registries:read",
     entitlement: "hosted_registry",
     count: "hosted",
     keywords: msg({
@@ -147,20 +149,27 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/registry/credentials",
     implemented: true,
+    permission: "credentials:read",
     count: "credentials",
   },
   {
-    id: "registry.access",
+    id: "registry.storage",
     section: "registry",
     label: msg({
-      id: "navigation.item-registry-access",
-      message: "Registry access",
+      id: "navigation.item-storage",
+      message: "Object storage",
       comment:
-        "Menu link to the page that limits who can use a mirror, by token and by network address.",
+        "Menu link to the page where the tenant's S3-compatible bucket is set up. kurra keeps cached and published packages there.",
     }),
-    path: "/registry/access",
-    implemented: false,
-    entitlement: "advanced_rbac",
+    path: "/registry/storage",
+    implemented: true,
+    permission: "bucket:read",
+    keywords: msg({
+      id: "navigation.keywords-storage",
+      message: "bucket, s3, presigned, redirect, delivery",
+      comment:
+        "Words people may type in the command palette to find the Object storage page. Comma separated. Not shown.",
+    }),
   },
   {
     id: "access.members",
@@ -173,6 +182,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/access/users",
     implemented: true,
+    permission: "users:read",
     count: "members",
     keywords: msg({
       id: "navigation.keywords-members",
@@ -192,24 +202,26 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/access/tokens",
     implemented: false,
+    permission: "tokens:read",
     count: "tokens",
   },
   {
-    id: "access.permissions",
+    id: "access.service-principals",
     section: "access",
     label: msg({
-      id: "navigation.item-permissions",
-      message: "Permissions",
+      id: "navigation.item-service-principals",
+      message: "Service principals",
       comment:
-        "Menu link to the page that shows which permissions each role has.",
+        "Menu link to the tenant's machine identities, which own tokens for CI jobs and other automation.",
     }),
-    path: "/access/rbac",
-    implemented: false,
+    path: "/access/service-principals",
+    implemented: true,
+    permission: "service_principals:read",
     keywords: msg({
-      id: "navigation.keywords-permissions",
-      message: "rbac, roles",
+      id: "navigation.keywords-service-principals",
+      message: "machine identity, automation, CI, bot",
       comment:
-        "Words people may type in the command palette to find the Permissions page. Comma separated. Not shown.",
+        "Words people may type in the command palette to find the Service principals page. Comma separated. Not shown.",
     }),
   },
   {
@@ -223,6 +235,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/access/rbac/roles",
     implemented: true,
+    permission: "roles:read",
     entitlement: "custom_roles",
     keywords: msg({
       id: "navigation.keywords-roles",
@@ -310,6 +323,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
+    id: "organization.members",
+    section: "organization",
+    label: msg({
+      id: "navigation.item-organization-members",
+      message: "Organization members",
+      comment:
+        "Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.",
+    }),
+    path: "/organization/members",
+    implemented: true,
+    permission: "org_memberships:read",
+    keywords: msg({
+      id: "navigation.keywords-organization-members",
+      message: "owner, auditor, viewer, organization roles",
+      comment:
+        "Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.",
+    }),
+  },
+  {
     id: "organization.tenants",
     section: "organization",
     label: msg({
@@ -318,9 +350,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
       comment: "Menu link to the list of tenants in the organization.",
     }),
     path: "/organization/tenants",
-    implemented: false,
+    implemented: true,
     permission: "org_tenants:read",
     count: "tenants",
+    keywords: msg({
+      id: "navigation.keywords-tenants",
+      message: "workspaces, teams, environments, switch",
+      comment:
+        "Words people may type in the command palette to find the Tenants page. Comma separated. Not shown.",
+    }),
   },
   {
     id: "organization.activity",
@@ -333,6 +371,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/organization/activity",
     implemented: true,
+    permission: "org_audit:read",
     keywords: msg({
       id: "navigation.keywords-activity",
       message: "audit log, audit, events",
@@ -351,6 +390,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
     path: "/organization/usage",
     implemented: false,
+    permission: "entitlements:read",
     keywords: msg({
       id: "navigation.keywords-usage",
       message: "limits, requests, cache hits",
@@ -394,10 +434,31 @@ export function keywordsOf(item: {
     .filter(Boolean);
 }
 
-/** The URL a nav destination links to: this app when implemented, else the same path in the old app. */
-export function hrefFor(item: { path: string; implemented: boolean }): string {
-  return `${item.implemented ? APP_BASE : OLD_APP_BASE}${item.path}`;
+/** The address of a nav destination in this app (what the shell keys it by; it only works once `implemented`). */
+export function hrefFor(item: { path: string }): string {
+  return `${APP_BASE}${item.path}`;
 }
+
+/** The address to link to, or undefined while the destination has no page in this app. */
+export function linkFor(item: {
+  path: string;
+  implemented: boolean;
+}): string | undefined {
+  return item.implemented ? hrefFor(item) : undefined;
+}
+
+/** `linkFor` by nav item id: for a screen that links to a sibling page and must not link to one that does not exist. */
+export function linkForId(id: string): string | undefined {
+  const item = NAV_ITEMS.find((i) => i.id === id);
+  return item ? linkFor(item) : undefined;
+}
+
+const UNAVAILABLE_REASON = msg({
+  id: "navigation.unavailable",
+  message: "Not available yet",
+  comment:
+    "Tooltip on a menu entry that has no page yet. The entry is shown so the menu stays complete, but it cannot be opened.",
+});
 
 export const searchHref = hrefFor(SEARCH_ITEM);
 
@@ -411,12 +472,6 @@ const allowed = (permission: string | undefined, access: NavAccess) =>
   permission === undefined || access.permissions.includes(permission);
 
 const LOCKED_REASONS: Partial<Record<keyof Entitlements, MessageDescriptor>> = {
-  advanced_rbac: msg({
-    id: "navigation.locked-registry-access",
-    message: "Registry access requires the Enterprise plan.",
-    comment:
-      "Tooltip on a locked menu link. The page limits who can use a mirror.",
-  }),
   artifact_governance: msg({
     id: "navigation.locked-governance",
     message: "Governance requires the Enterprise plan.",
@@ -473,6 +528,9 @@ export function buildSections(
         label: labelOf(item.label),
         href: hrefFor(item),
         hidden: !allowed(item.permission, access),
+        ...(item.implemented
+          ? {}
+          : { unavailable: i18n._(UNAVAILABLE_REASON) }),
       };
       if (item.id === "governance") {
         // Amber attention count: only when something is quarantined (the count is manual quarantine decisions).
@@ -497,7 +555,11 @@ export function currentNavId(pathname: string): string | null {
   if (matches(SEARCH_PATH)) return SEARCH_ID;
   let best: NavItem | null = null;
   for (const item of NAV_ITEMS) {
-    if (matches(item.path) && (!best || item.path.length > best.path.length)) {
+    if (
+      item.implemented &&
+      matches(item.path) &&
+      (!best || item.path.length > best.path.length)
+    ) {
       best = item;
     }
   }
@@ -509,12 +571,15 @@ export function itemByHref(href: string): NavItem | undefined {
   return NAV_ITEMS.find((i) => hrefFor(i) === href);
 }
 
-/** The items a person can reach (permission gate applied), in menu order. */
+/** The items a person can open (permission gate applied, page exists), in menu order. */
 export function visibleItems(access: NavAccess): NavItem[] {
   return NAV_SECTIONS.flatMap((section) =>
     allowed(section.permission, access)
       ? NAV_ITEMS.filter(
-          (i) => i.section === section.id && allowed(i.permission, access),
+          (i) =>
+            i.section === section.id &&
+            i.implemented &&
+            allowed(i.permission, access),
         )
       : [],
   );

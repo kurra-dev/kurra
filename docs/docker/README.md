@@ -72,8 +72,8 @@ never reused: image references in manifests and lock files carry it.
   challenge and the token endpoint are on the registry's own host (see
   [auth.md](auth.md)). docker stores the credential per host and strips any
   path from a login address, which is why a registry needs a host of its own.
-- **Permissions**: `oci:pull` for reads of either kind of registry, `oci:push`
-  for pushes. Both are checked per request against the registry the host
+- **Permissions**: `oci:pull` for reads of either kind of registry, `oci:publish`
+  for pushes and `oci:delete` for deleting content. All are checked per request against the registry the host
   resolved to; a token of another tenant is refused on every route.
 - **Hosted-registry license**: publishing to a hosted registry (starting an
   upload, uploading, putting a manifest) needs the hosted-registry feature;
@@ -81,8 +81,8 @@ never reused: image references in manifests and lock files carry it.
   session never do, so an organization whose license lapses keeps serving and
   can still remove what it pushed.
 - **Deleting content**: `DELETE` of a manifest by digest or tag and of a blob
-  follows the Distribution spec (`202`), needs `oci:push` and is per
-  repository. A digest removes the manifest (see
+  follows the Distribution spec (`202`), needs `oci:delete` (which
+  `oci:publish` does not imply) and is per repository. A digest removes the manifest (see
   [Removing and collecting hosted content](#removing-and-collecting-hosted-content)),
   a tag only the tag. A blob a manifest of the repository still names cannot
   be deleted (`409` `DENIED`), so an image that can be pulled never loses a
@@ -345,6 +345,38 @@ credential budget or a setting.
   listings) and every other upstream failure is `502` `UNAVAILABLE`.
 - **Not gated by the license.** Mirrors, and creating or reading them, never
   need the hosted-registry feature.
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how blob
+bytes reach clients, for mirrors and hosted registries alike. The default is
+`proxy`: kurra streams every blob, with `Range` support. See
+[Delivery mode](../delivery-mode.md) for the setting, inheritance from the tenant
+and the `delivery` object in registry responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/v2/{repo}/blobs/{digest}` for a blob of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published (hosted) is a
+  `307` to a short-lived presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** manifests and tags, `tags/list`, referrers,
+  every `HEAD`, blobs under the minimum size, and every blob when the
+  tenant's store cannot presign.
+- **Mirror misses:** a blob miss in `cache_first` mode (the default) is stored
+  first and then redirected like a hit. In `direct` mode the miss streams to the
+  client while it is stored; later pulls redirect.
+- Authentication and the mirror's deny list are checked before a URL is minted: an
+  unauthenticated request is `401` and a refused repository is `403`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: an OCI client checks each blob against the digest in the manifest it
+pulled, so a blob changed in the bucket is refused. Manifests are still served by
+kurra. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
 
 ## Missing features / known gaps
 

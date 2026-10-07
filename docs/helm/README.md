@@ -99,7 +99,7 @@ URL is the one place a path appears.
   A `Chart.yaml` dependency may name the repository by this URL or by the alias
   of a `helm repo add` (`@alias`); `helm dependency update` takes the
   credentials from the matching `helm repo add`. A client without the
-  permission gets `403` with `helm:read` named, on the repository and on the
+  permission gets `403` with `helm:pull` named, on the repository and on the
   registry hostname alike.
 - **Upload without OCI**: `POST /helm/<slug>/api/charts` (the ChartMuseum
   API, `chart` and optional `prov` form files, `201 {"saved": true}`) and the
@@ -155,7 +155,8 @@ leaves a registry, and it is a soft delete:
   provenance makes two). A removed version answers `404` at once on
   `index.yaml`, on the chart and provenance downloads and on every `helm pull
   oci://`, by tag and by digest. Unlike a Docker registry, deleting a tag
-  removes the version, because there is nothing else to unlist it with.
+  removes the version, because there is nothing else to unlist it with. All
+  three need `helm:delete`, which `helm:publish` does not imply.
 - A removal writes a **version tombstone** on the chart name and the canonical
   version. The version cannot be published again, under any repository, until an
   administrator **restores** it
@@ -243,7 +244,7 @@ of two shapes, chosen when it is created. Each mirror has its own upstream URL
 (`upstream_credential_id`); a credential that is named but cannot be resolved
 fails the request (`502`) instead of fetching anonymously. Mirrors never share
 cache entries, and what a mirror caches lives under its own storage prefix, so
-removing the registry removes the cache. Reads need `helm:read`, and a mirror
+removing the registry removes the cache. Reads need `helm:pull`, and a mirror
 accepts no writes. Kurra creates no Helm mirror by default; there is no single
 public upstream. Only pull-through reads ever reach the upstream.
 
@@ -347,12 +348,45 @@ helm install web upstream/web
   checked and a `warning` when they were cached without a check. The console and
   the artifact lists do not show it.
 
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how bytes
+reach clients. The default is `proxy`: kurra streams everything. See
+[Delivery mode](../delivery-mode.md) for the setting, inheritance from the tenant
+and the `delivery` object in registry responses.
+
+**OCI registries** (hosted or mirror, addressed by hostname) can redirect:
+
+- **Redirected:** with `redirect`, a `GET` of `/v2/{repo}/blobs/{digest}` for a
+  blob of at least `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published
+  (hosted) is a `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** manifests and tags, `tags/list`,
+  referrers, every `HEAD`, small blobs, and everything when the store cannot
+  presign. A mirror miss in `direct` fetch mode streams too.
+- The classic repository of the same registry (below) is never redirected.
+
+**Classic chart repositories** (path-addressed, `/helm/<slug>/`) are proxy only,
+hosted and mirror alike: `index.yaml`, charts and `.prov` files always stream
+through kurra. Helm sends its credentials again to a redirect target on the same
+host and another port, and does not check a chart's digest, so a redirect would
+leak the credential to storage and leave the chart unchecked. Setting
+`delivery_mode` to `redirect` on such a registry is refused with `422`
+`validation_error` on the field `settings.delivery_mode`.
+
+Clients of a redirecting OCI registry must reach the bucket's public endpoint
+over https (see [Object storage](../storage.md)), and a corporate egress
+allowlist must allow that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: an OCI client checks a blob against the digest in the manifest, and
+manifests are still served by kurra. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
+
 ## Missing features / known gaps
 
 - **No SLSA/in-toto build provenance ingestion.** A chart pushed alongside an
   attestation lands as an ordinary extra manifest, unexamined.
 - **No per-repository RBAC.** Reading and pushing are tenant-wide permissions
-  (`helm:read`, `helm:push`), not scoped to a repository or chart name.
+  (`helm:pull`, `helm:publish`, `helm:delete`), not scoped to a repository or chart name.
 - **The OCI view needs a registry base domain.** Without one only
   path-addressed (classic) registries can be created.
 - The real-client matrix (`make test-clients-helm`) runs Helm 4.3.0 and Helm 3.17.3

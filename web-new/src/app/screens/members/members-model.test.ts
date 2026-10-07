@@ -4,6 +4,7 @@ import type { TenantUser } from "../../lib/types-members";
 import {
   activityBucket,
   applyFilters,
+  BASELINE_ROLE,
   effectiveSort,
   isSoleAdmin,
   normalizeLogin,
@@ -31,8 +32,8 @@ const u = (
 });
 const USERS = [
   u("1", "ada@x.test", "admin", "2026-03-30T00:00:00Z"),
-  u("2", "bob@x.test", "member", "2025-12-01T00:00:00Z"),
-  u("3", "cy@x.test", "read_only"),
+  u("2", "bob@x.test", "publisher", "2025-12-01T00:00:00Z"),
+  u("3", "cy@x.test", "reader"),
 ];
 
 describe("activity", () => {
@@ -50,12 +51,12 @@ describe("filters and sort", () => {
       "2",
     ]);
     expect(
-      applyFilters(USERS, { role: "admin,member" }, NOW).map((x) => x.id),
+      applyFilters(USERS, { role: "admin,publisher" }, NOW).map((x) => x.id),
     ).toEqual(["1", "2"]);
     expect(
       applyFilters(USERS, { activity: "never,stale" }, NOW).map((x) => x.id),
     ).toEqual(["2", "3"]);
-    expect(applyFilters(USERS, { q: "read_only" }, NOW)).toHaveLength(1);
+    expect(applyFilters(USERS, { q: "reader" }, NOW)).toHaveLength(1);
   });
   it("sorts by email, role, last active and added, newest activity first by default", () => {
     expect(sortMembers(USERS, "member", "desc").map((x) => x.id)).toEqual([
@@ -95,8 +96,8 @@ describe("roles", () => {
     expect(names).toEqual([
       "admin",
       "security_manager",
-      "member",
-      "read_only",
+      "publisher",
+      "reader",
       "auditor",
       "Zed",
     ]);
@@ -111,9 +112,13 @@ describe("roles", () => {
   it("lists the roles present on the members", () => {
     expect(rolesPresent(USERS).map((r) => r.name)).toEqual([
       "admin",
-      "member",
-      "read_only",
+      "publisher",
+      "reader",
     ]);
+  });
+  it("gives a member added by email the reader role, the least privilege", () => {
+    expect(BASELINE_ROLE).toBe("reader");
+    expect(roleOptions(undefined).map((o) => o.name)).toContain(BASELINE_ROLE);
   });
   it("knows the only admin only once every page was read", () => {
     expect(isSoleAdmin(USERS, USERS[0]!, true)).toBe(true);

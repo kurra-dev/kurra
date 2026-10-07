@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { bigSet, mockApi } from "./fixtures/packages";
 
-const BASE = "/dashboard-new/packages";
+const BASE = "/dashboard/packages";
 
 async function theme(page: Page, value: "light" | "dark") {
   await page.addInitScript((v) => {
@@ -40,12 +40,21 @@ test.describe("cold start (empty tenant)", () => {
     await expect(page.getByText("Get started")).toBeVisible();
     await expect(
       page.locator("[data-slot=first-run-progress]", {
-        hasText: "0 of 3 done",
+        hasText: "0 of 3 steps done",
       }),
     ).toBeVisible();
-    await expect(page.getByText("No object storage connected")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Add upstream" }),
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
+    // This person can read storage but not change it: no link, a notice to ask an admin.
+    await expect(
+      page.getByText(/Ask a tenant admin to set it up/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Set up object storage" }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Create mirror" }),
     ).toBeVisible();
     // Facet toggles are noise while setup is required.
     await expect(
@@ -62,7 +71,7 @@ test.describe("cold start (empty tenant)", () => {
     await page.goto(BASE);
     await expect(
       page.locator("[data-slot=first-run-progress]", {
-        hasText: "2 of 3 done",
+        hasText: "2 of 3 steps done",
       }),
     ).toBeVisible();
   });

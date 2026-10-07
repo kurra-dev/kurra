@@ -7,7 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // SameAdminTenant reports whether the principal belongs to tenantID, writing a
@@ -21,30 +21,20 @@ func SameAdminTenant(c *gin.Context, tenantID string) bool {
 	return true
 }
 
-// sameOrg reports whether the principal may act on organizationID at
-// role min, writing a 403 and returning false if not. When deps.OrgAccess
-// is nil (the OSS default), this is exactly today's behavior: any admin
-// token for a tenant within the organization can act on it — min is
-// ignored, since there's no org-level role system to check it against.
-// A real OrgAccessChecker (see Deps.OrgAccess's doc) is an
-// enterprise-only capability. Admin-API-only (every caller is in
-// admin.go), so this uses the APIError envelope directly.
-func sameOrg(c *gin.Context, deps Deps, organizationID string, min tenancy.OrgRole) bool {
+// RequireOrgPermission reports whether the principal belongs to
+// organizationID and holds perm, writing a 403 and returning false if not.
+// Org-scoped permissions come only from the principal's role in its own
+// organization, so a tenant role never suffices. Every org-scoped admin
+// handler calls this, including the enterprise ones outside this package,
+// on top of its route's RequireAdminPermission.
+func RequireOrgPermission(c *gin.Context, organizationID string, perm rbac.Permission) bool {
 	principal := PrincipalFrom(c)
-	if principal.OrganizationID != organizationID {
+	if organizationID == "" || principal.OrganizationID != organizationID {
 		WriteError(c, http.StatusForbidden, CodeForbidden, "organization mismatch")
 		return false
 	}
-	if deps.OrgAccess == nil {
-		return true
-	}
-	ok, err := deps.OrgAccess.CanActOnOrg(c.Request.Context(), principal, organizationID, min)
-	if err != nil {
-		WriteInternalError(c, err, "organization access check")
-		return false
-	}
-	if !ok {
-		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient organization role")
+	if !HasPermission(principal, perm) {
+		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 		return false
 	}
 	return true

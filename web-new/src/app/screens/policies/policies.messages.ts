@@ -82,9 +82,9 @@ export function usePoliciesMessages() {
       comparisonCaption: (name: string) =>
         t({
           id: "policies.comparison-caption",
-          message: `Effective settings for ${{ name }}`,
+          message: `Effective settings for the ${{ name }} tenant`,
           comment:
-            "Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name.",
+            "Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name, followed by the word tenant.",
         }),
 
       groupEcosystems: t({
@@ -551,9 +551,9 @@ export function usePoliciesMessages() {
       readOnlyOrgNoWrite: t({
         id: "policies.read-only-org-no-write",
         message:
-          "Changing organization settings needs the org_settings:write permission.",
+          "Changing organization settings needs the org_settings:write permission, which only the owner organization role includes.",
         comment:
-          "Why the form can't be edited. org_settings:write is a permission key and stays as written.",
+          "Why the form can't be edited. org_settings:write is a permission key and stays as written. Owner is the name of an organization role.",
       }),
       readOnlyNoRaw: t({
         id: "policies.read-only-no-raw",
@@ -564,9 +564,16 @@ export function usePoliciesMessages() {
       orgUnreadable: t({
         id: "policies.org-unreadable",
         message:
-          "Your role can't view organization settings, so minimums aren't shown. They still apply when you save.",
+          "Organization minimums aren't shown, because viewing them needs an organization role. They still apply when you save. An organization owner can grant you a role.",
         comment:
-          "Information shown above the form when the person can't read the organization's settings.",
+          "Information shown above the form when the person can't read the organization's settings. An organization role (owner, auditor or viewer) is separate from the role in a tenant.",
+      }),
+      orgLevelUnavailable: t({
+        id: "policies.org-level-unavailable",
+        message:
+          "Organization policies need an organization role, so this tenant's policies are shown instead. An organization owner can grant you a role.",
+        comment:
+          "Information shown when a link asked for the organization's policies and the person has no organization role. An organization role (owner, auditor or viewer) is separate from the role in a tenant.",
       }),
       advisoryLockedTitle: t({
         id: "policies.advisory-locked-title",

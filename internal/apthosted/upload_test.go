@@ -113,7 +113,7 @@ func TestUpload_Authorization(t *testing.T) {
 		req.Header.Del("Authorization")
 		requireStatus(t, serve(e.router, req), http.StatusUnauthorized)
 	})
-	t.Run("read only member lacks the permission", func(t *testing.T) {
+	t.Run("reader lacks the permission", func(t *testing.T) {
 		requireStatus(t, serve(e.router, uploadRequest(t, tokenReader, path, uploadForm{data: d, suite: "stable"})), http.StatusForbidden)
 	})
 	t.Run("another tenant cannot upload to this registry", func(t *testing.T) {

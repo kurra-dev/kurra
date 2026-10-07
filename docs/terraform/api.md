@@ -17,7 +17,7 @@ host. The upload routes and the login endpoints are on the API host.
 |---|---|---|---|
 | `GET`, `HEAD` | `/terraform/providers/v1/{namespace}/{type}/versions` | Bearer, tenant of the registry | Hosted: the published versions with their protocols and platforms, with a strong `ETag` and `304` on `If-None-Match`. Mirror: live-proxied from the mirror's upstream, served stale when it is down, `GET` only; `403` for a namespace a hosted registry reserves. |
 | `GET`, `HEAD` | `/terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}` | Bearer, tenant of the registry | Hosted: the platform's file name, `shasum`, the three download URLs and the signing key, `Cache-Control: no-store`. Mirror: live-proxied, `GET` only, `download_url`, `shasums_url` and `shasums_signature_url` rewritten to signed archive URLs. |
-| `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{token}` | signed token | The platform zip. Hosted: served from the registry's storage with `ETag`, `Range` and conditional requests. Mirror: cache-through. |
+| `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{token}` | signed token | The platform zip. Hosted: served from the registry's storage with `ETag`, `Range` and conditional requests. Mirror: cache-through. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the zip is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 | `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{token}` | signed token | `SHA256SUMS`. Hosted: exactly as uploaded, with `ETag`, `Range` and conditional requests. Mirror: cache-through, `GET` only. |
 | `GET`, `HEAD` | `/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{token}` | signed token | The binary detached signature of `SHA256SUMS`. Same as `SHA256SUMS`. |
 
@@ -27,7 +27,11 @@ host. The upload routes and the login endpoints are on the API host.
 |---|---|---|---|
 | `GET`, `HEAD` | `/terraform/modules/v1/{namespace}/{name}/{system}/versions` | Bearer, tenant of the registry | Hosted: published versions in semantic version order, with a strong `ETag` and `304` on `If-None-Match`. Mirror: live-proxied, `GET` only. |
 | `GET`, `HEAD` | `/terraform/modules/v1/{namespace}/{name}/{system}/{version}/download` | Bearer, tenant of the registry | `204` with the source in `X-Terraform-Get`. Hosted: always a root-relative archive URL with `archive=tar.gz` and `checksum=sha256:<digest>`. Mirror: always `204`, rewritten (with `archive=` and the upstream's `checksum=`) only if the source is a plain `http(s)` archive, otherwise passed through or, with `module_passthrough: block`, a `502`. |
-| `GET`, `HEAD` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{token}` | signed token | The module archive, with `Content-Length`. Hosted: also `ETag` (the content's sha256), `Last-Modified`, `Accept-Ranges`, `Range`/`If-Range` and conditional requests. |
+| `GET`, `HEAD` | `/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{token}` | signed token | The module archive, with `Content-Length`. Hosted: also `ETag` (the content's sha256), `Last-Modified`, `Accept-Ranges`, `Range`/`If-Range` and conditional requests. `GET` is `307` to a presigned storage URL under the same conditions as a provider zip; otherwise streamed. |
+
+`SHA256SUMS` and its signature, the version lists, the discovery document and
+every `HEAD` are always streamed. A redirect needs a valid download token: an
+invalid one is `401`, never a redirect. See [README.md](README.md#delivery-mode).
 
 A mirror answers in the same shape: `404` for a document the upstream does not
 have, `403` for a reserved namespace, and `502` when the upstream is unavailable,
@@ -46,8 +50,8 @@ kind of file, or for an item other than the one the URL names is `401`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` missing the permission, not licensed, or strict mode is on and no reservation of the registry covers the namespace, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform_modules:write`. |
-| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers` | Multipart `namespace`, `type`, `version`, `protocols`, `shasums`, `shasums_sig` and one `package` per platform. `201` with `{ok, namespace, type, version, platforms, warnings}`; the same errors as modules, with `400` for a checksum or signature that does not verify. Needs `terraform_modules:write` too: one permission gates all Terraform uploads. |
+| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` missing the permission, not licensed, or strict mode is on and no reservation of the registry covers the namespace, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform:publish`. |
+| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers` | Multipart `namespace`, `type`, `version`, `protocols`, `shasums`, `shasums_sig` and one `package` per platform. `201` with `{ok, namespace, type, version, platforms, warnings}`; the same errors as modules, with `400` for a checksum or signature that does not verify. Needs `terraform:publish` too: one permission gates all Terraform uploads. |
 
 Every upload attempt, refused ones included, is audited. See
 [Audit](README.md#audit).
@@ -80,10 +84,10 @@ license-gated, and each is audited.
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `.../terraform-modules/remove` | Remove one version (any spelling) or, with no `version`, every published version of a module: `404` on every route at once, tombstoned for good. Body `{"namespace", "name", "system", "version", "reason"}`. `registries:admin`. `200` with `{name, state, versions}`; `400`, `403`, `404`, `409` (a mirror), `422`. The objects are kept until purged. |
+| `POST` | `.../terraform-modules/remove` | Remove one version (any spelling) or, with no `version`, every published version of a module: `404` on every route at once, tombstoned for good. Body `{"namespace", "name", "system", "version", "reason"}`. `terraform:delete`. `200` with `{name, state, versions}`; `400`, `403`, `404`, `409` (a mirror), `422`. The objects are kept until purged. |
 | `POST` | `.../terraform-modules/restore` | Bring a removed version back within the registry's `retention_days` and clear its tombstone. `version` required. `registries:admin`. `409` when the version is not removed, past retention or purged. |
 | `POST` | `.../terraform-modules/purge` | Delete the objects of a removed version (every removed version when no `version`); a permanent purged tombstone stays. `registries:hard_delete`; repeatable; allowed on a removed registry. `409` while a version is still published. |
-| `POST` | `.../terraform-providers/remove` | As for modules, with `{"namespace", "type", "version", "reason"}`. A version is removed with every platform. |
+| `POST` | `.../terraform-providers/remove` | As for modules (`terraform:delete`), with `{"namespace", "type", "version", "reason"}`. A version is removed with every platform. |
 | `POST` | `.../terraform-providers/restore` | As for modules. |
 | `POST` | `.../terraform-providers/purge` | As for modules; deletes the zips, `SHA256SUMS` and signature no other version references. |
 

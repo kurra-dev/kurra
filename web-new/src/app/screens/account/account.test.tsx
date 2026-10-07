@@ -71,19 +71,22 @@ const t = {
   activityEmptyForPeriodAction: "Show last 30 days",
   copyResource: "Copy resource",
 };
+const selfMissing =
+  "Your role doesn’t include the tokens:self permission, so you can’t create personal tokens. You can still revoke the ones you have. A tenant admin can give you a role that includes it.";
 const lifetimeMessages = {
   aboveCeiling: (max: number) => `Enter at most ${max} days.`,
 };
 
 const me: Me = {
   user_id: "u1",
-  role: "viewer",
-  // The page needs no permission at all. These are what a token could be given.
+  role: "publisher",
+  // tokens:self lets the person create a token; the rest are what a token could be given.
   permissions: [
     "artifacts:read",
     "npm:pull",
     "npm:publish",
     "oci:pull",
+    "tokens:self",
     "tokens:write",
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
@@ -92,19 +95,23 @@ const me: Me = {
   name: "Ada Lovelace",
 };
 
-// GET /permissions: every key, with whether it acts on one registry.
-const CATALOG: PermissionInfo[] = [
-  ["artifacts:read", false],
-  ["npm:pull", true],
-  ["npm:publish", true],
-  ["oci:pull", true],
-  ["oci:push", true],
-  ["tokens:write", false],
-  ["users:read", false],
-].map(([key, scoped]) => ({
-  key: key as string,
-  description: `About ${key as string}.`,
-  registry_scoped: scoped as boolean,
+// GET /permissions: every key, with its verb class and what it acts on.
+const CATALOG: PermissionInfo[] = (
+  [
+    ["artifacts:read", "read", "tenant"],
+    ["npm:pull", "pull", "registry"],
+    ["npm:publish", "publish", "registry"],
+    ["oci:pull", "pull", "registry"],
+    ["oci:publish", "publish", "registry"],
+    ["tokens:write", "write", "tenant"],
+    ["users:read", "read", "tenant"],
+  ] as const
+).map(([key, verb_class, scope]) => ({
+  key,
+  description: `About ${key}.`,
+  verb_class,
+  scope,
+  registry_scoped: scope === "registry",
 }));
 
 const REGISTRIES = [
@@ -373,7 +380,7 @@ describe("Account: identity and sections", () => {
       0,
     );
     expect(within(profile).getAllByText("ada").length).toBeGreaterThan(0);
-    expect(within(profile).getByText("viewer")).toBeInTheDocument();
+    expect(within(profile).getByText("publisher")).toBeInTheDocument();
     expect(within(profile).getByText("Acme")).toBeInTheDocument();
     expect(within(profile).getByText("platform-team")).toBeInTheDocument();
     expect(
@@ -392,6 +399,41 @@ describe("Account: identity and sections", () => {
         expect.stringMatching(/^#/),
       );
     }
+  });
+
+  it("names your organization role beside the organization, and your tenant role beside the tenant", async () => {
+    stubApi();
+    renderAccount({ ...me, org_role: "auditor" });
+    const profile = screen.getByRole("region", { name: t.profileLabel });
+    const value = (term: string) =>
+      within(profile).getByText(term, { selector: "dt" }).nextElementSibling;
+    expect(value("Organization role")).toHaveTextContent("Auditor");
+    expect(value("Tenant role")).toHaveTextContent("publisher");
+    const terms = within(profile)
+      .getAllByRole("term")
+      .map((el) => el.textContent);
+    expect(terms.indexOf("Organization role")).toBe(
+      terms.indexOf("Organization") + 1,
+    );
+    expect(terms.indexOf("Tenant role")).toBe(
+      terms.indexOf("Current tenant") + 1,
+    );
+  });
+
+  it("says None without an organization role, and leaves the row out when the server doesn't send it", async () => {
+    stubApi();
+    const { unmount } = renderAccount({ ...me, org_role: null });
+    let profile = screen.getByRole("region", { name: t.profileLabel });
+    expect(
+      within(profile).getByText("Organization role", { selector: "dt" })
+        .nextElementSibling,
+    ).toHaveTextContent(/^None$/);
+    unmount();
+    renderAccount();
+    profile = screen.getByRole("region", { name: t.profileLabel });
+    expect(
+      within(profile).queryByText("Organization role", { selector: "dt" }),
+    ).not.toBeInTheDocument();
   });
 
   it("has no axe violations once everything has loaded", async () => {
@@ -545,6 +587,76 @@ describe("Account: personal tokens", () => {
     expect(await screen.findByText(t.tokensEmptyTitle)).toBeInTheDocument();
   });
 
+  describe("without tokens:self", () => {
+    // An auditor or security manager: no tokens:self, so no personal tokens can be created.
+    const auditor: Me = {
+      ...me,
+      role: "auditor",
+      permissions: ["artifacts:read", "audit:read", "tokens:read"],
+    };
+
+    it("says why Create token isn't available, in visible text and on the button", async () => {
+      stubApi({ tokens: [token("1")] });
+      const { user } = renderAccount(auditor);
+      const tokens = section(t.sectionTokens);
+      await within(tokens).findByText("token-1");
+      expect(within(tokens).getByText(selfMissing)).toBeInTheDocument();
+      const create = within(tokens).getByRole("button", {
+        name: t.createToken,
+      });
+      expect(create).toHaveAttribute("aria-disabled", "true");
+      expect(create).toHaveAccessibleDescription(
+        "Creating a personal token needs the tokens:self permission.",
+      );
+      await user.click(create);
+      expect(screen.queryByRole("heading", { name: t.formTitle })).toBeNull();
+    });
+
+    it("still revokes an existing token", async () => {
+      const fetchMock = stubApi({ tokens: [token("1")] });
+      const { user } = renderAccount(auditor);
+      await screen.findByText("token-1");
+      await user.click(
+        screen.getByRole("button", { name: t.revokeName("token-1") }),
+      );
+      const dialog = await screen.findByRole("alertdialog", {
+        name: t.revokeTokenTitle,
+      });
+      await user.click(
+        within(dialog).getByRole("button", { name: t.revokeTokenConfirm }),
+      );
+      await waitFor(() =>
+        expect(calls(fetchMock, "DELETE", "/api/v1/me/tokens/1")).toHaveLength(
+          1,
+        ),
+      );
+    });
+
+    it("has an empty state that offers no Create action", async () => {
+      stubApi();
+      renderAccount(auditor);
+      const tokens = section(t.sectionTokens);
+      expect(
+        await within(tokens).findByText(
+          "Personal tokens appear here once your role lets you create them.",
+        ),
+      ).toBeInTheDocument();
+      // Only the unavailable header button is left.
+      const creates = within(tokens).getAllByRole("button", {
+        name: t.createToken,
+      });
+      expect(creates).toHaveLength(1);
+      expect(creates[0]).toHaveAttribute("aria-disabled", "true");
+    });
+
+    it("has no axe violations", async () => {
+      stubApi({ tokens: [token("1")] });
+      const { container } = renderAccount(auditor);
+      await screen.findByText("token-1");
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
   it("revokes after a confirmation, and reports it", async () => {
     const fetchMock = stubApi({ tokens: [token("1"), token("2")] });
     const { user } = renderAccount();
@@ -670,7 +782,7 @@ describe("Account: create token page", () => {
     expect(perm("npm:publish")).not.toBeChecked();
     expect(perm("tokens:write")).not.toBeChecked();
     // Not held, so not offered at all.
-    expect(screen.queryByRole("checkbox", { name: "oci:push" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "oci:publish" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: "users:read" })).toBeNull();
   });
 
@@ -733,11 +845,29 @@ describe("Account: create token page", () => {
 
   it("says when you hold no permission a token could have", async () => {
     stubApi();
-    renderAccount({ ...me, permissions: [] }, { form: "token" });
+    renderAccount({ ...me, permissions: ["tokens:self"] }, { form: "token" });
     expect(
       await screen.findByText(
         "Your account has no permissions that a token can have.",
       ),
+    ).toBeInTheDocument();
+  });
+
+  it("without tokens:self, explains instead of drawing the form and loads no catalog", async () => {
+    const fetchMock = stubApi();
+    const { user } = renderAccount(
+      { ...me, permissions: me.permissions.filter((p) => p !== "tokens:self") },
+      { form: "token" },
+    );
+    expect(
+      await screen.findByText("You can’t create personal tokens"),
+    ).toBeInTheDocument();
+    expect(screen.getByText(selfMissing)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /^name/i })).toBeNull();
+    expect(calls(fetchMock, "GET", "/api/v1/permissions")).toHaveLength(0);
+    await user.click(screen.getByRole("button", { name: "Back to account" }));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: t.pageTitle }),
     ).toBeInTheDocument();
   });
 

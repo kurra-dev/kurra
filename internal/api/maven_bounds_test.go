@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -28,9 +29,9 @@ func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 	}
 	deps := Deps{
 		Registry: reg,
-		Gateway:  cache.New(reg, memstore.New()),
+		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{
-			TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember),
+			TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher),
 		}},
 		PermissionResolver:    NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                 &fakeOCIUsageStore{},

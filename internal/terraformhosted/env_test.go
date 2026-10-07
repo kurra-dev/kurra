@@ -44,6 +44,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
@@ -490,14 +491,17 @@ const (
 	hostedSlug  = "acme"
 	otherSlug   = "second"
 	mirrorSlug  = "terraform-public"
-	tokenOwner  = "cg_test"  // a member of tenant t1
-	tokenOther  = "cg_other" // a member of tenant t2
-	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenOwner  = "cg_test"  // a publisher in tenant t1
+	tokenOther  = "cg_other" // a publisher in tenant t2
+	tokenReader = "cg_read"  // a reader in tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 
 	// tokenOtherAdmin is an administrator of tenant t2, which owns no
 	// registries of t1.
 	tokenOtherAdmin = "cg_other_admin"
+	// tokenDeleter holds terraform:pull and terraform:delete in tokenAdmin's
+	// tenant, not terraform:publish or registries:admin.
+	tokenDeleter = "cg_deleter"
 )
 
 // env is the wiring of the hosted Terraform tests: tenant t1 with a hosted
@@ -579,9 +583,9 @@ func newEnv(t *testing.T) *env {
 	e.second = e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
 	e.mirror = e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "public", UpstreamURL: "https://registry.terraform.io"})
 	e.build(t, map[string]auth.Principal{
-		tokenOwner:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenOwner:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 
 		tokenOtherAdmin: {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -617,7 +621,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 		e.upstreamHits.Add(1)
 		return nil, errors.New("no upstream in tests")
 	})}})
-	e.gateway = cache.New(reg, e.blobs)
+	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
 
 	e.handler = &terraformhosted.Handler{
 		Store: e.modules, Providers: e.providers, SigningKeys: e.keys,
@@ -626,11 +630,21 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 		// trust wiring comes with enableNamespace.
 		Reservations: e.reservations,
 	}
+	roles := rbactest.NewStore()
+	if admin, ok := principals[tokenAdmin]; ok {
+		role, err := roles.CreateRole(context.Background(), admin.TenantID, "deleter", "", []string{"terraform:pull", "terraform:delete"})
+		if err != nil {
+			t.Fatalf("CreateRole: %v", err)
+		}
+		deleter := admin
+		deleter.UserID, deleter.Role, deleter.RoleID = "user-deleter", tenancy.RolePublisher, role.ID
+		principals[tokenDeleter] = deleter
+	}
 	e.deps = api.Deps{
 		Registry:             reg,
 		Gateway:              e.gateway,
 		Tokens:               &fakeTokenStore{principals: principals},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     resolver,
 		Registries:           lookup,
 		BaseURL:              "https://console.example.com",
@@ -764,11 +778,11 @@ func newPostgresEnv(t *testing.T) *env {
 		}
 	}
 	e.build(t, map[string]auth.Principal{
-		tokenOwner:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		tokenOwner:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-		// A member of a tenant that owns no registries.
-		tokenOther:      {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		// A publisher in a tenant that owns no registries.
+		tokenOther:      {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		tokenOtherAdmin: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}, registries.NewResolver(regStore, registries.WithResolverTTL(0)), regStore)
 	return e

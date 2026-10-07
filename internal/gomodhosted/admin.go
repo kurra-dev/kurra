@@ -49,13 +49,14 @@ type adminRequest struct {
 // registerAdminRoutes registers the admin-API endpoints that remove, restore
 // and purge hosted Go content, next to the upload route. None of them checks
 // the license: a lapsed organization can still remove, restore and purge what
-// it uploaded. Removal and restore need registries:admin, purge
+// it uploaded. Removal needs go:delete, restore registries:admin, purge
 // registries:hard_delete.
 func (e *Handler) registerAdminRoutes(modules *gin.RouterGroup, regs RegistryLookup) {
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionGoDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	modules.POST("/remove", remove, e.removeHandler(regs))
-	modules.POST("/restore", remove, e.restoreHandler(regs))
+	modules.POST("/restore", restore, e.restoreHandler(regs))
 	modules.POST("/purge", purge, e.purgeHandler(regs))
 }
 
@@ -136,7 +137,7 @@ func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context,
 const removedByAdmin = "removed by an administrator"
 
 // @Summary		Remove a Go module version from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+// @Description	Requires the `go:delete` permission on `tenant_id`. Soft-removes one version
 // @Description	(any spelling of the release) or, when `version` is empty, every published version
 // @Description	of the module. The version leaves `@v/list`, `@latest` and the version files at
 // @Description	once, answers 404 on every route and never reaches a mirror, and a permanent

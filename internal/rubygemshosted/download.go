@@ -2,11 +2,8 @@ package rubygemshosted
 
 import (
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -25,13 +22,11 @@ import (
 //
 // Responses carry Content-Length, a strong ETag (the gem's sha256, the
 // index's checksum), Last-Modified and Accept-Ranges. HEAD and conditional
-// requests are answered from the version row without reading the content. A
-// Range request is answered from a temporary copy of the object, because the
-// storage layer streams whole objects only; a plain GET streams straight
-// through.
+// requests are answered from the version row without reading the content.
+// Delivery (stream, Range, or a 307 to storage in redirect delivery mode) and
+// governance are api.ServeHostedFile's.
 func (e *Handler) ServeGemFile(c *gin.Context, reg registries.Registry, filename string) {
 	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
 
 	nv, err := e.Store.GetByFilename(ctx, reg.TenantID, reg.ID, filename)
 	switch {
@@ -42,47 +37,15 @@ func (e *Handler) ServeGemFile(c *gin.Context, reg registries.Registry, filename
 		lookupFailed(c, "download "+filename, err)
 		return
 	}
-	if api.WriteNotModified(c, `"`+nv.ContentDigest+`"`, nv.CreatedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/octet-stream")
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
-	art := gemArtifact(reg, nv.Name, nv.Version)
-
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil {
-			e.storageFailed(c, filename, err)
-			return
-		}
-		if !present {
-			e.storageFailed(c, filename, storage.ErrNotFound)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(nv.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		e.storageFailed(c, filename, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveRange(c, reg, nv, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(nv.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "rubygems pushed gem copy interrupted", "filename", filename, "err", copyErr)
-	}
-	e.meterRead(c, reg, nv.Name, versionToken(nv.Version), n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: gemArtifact(reg, nv.Name, nv.Version), Name: nv.Name, Version: versionToken(nv.Version),
+		Size: nv.SizeBytes, ETag: `"` + nv.ContentDigest + `"`, ModTime: nv.CreatedAt,
+		ContentType: "application/octet-stream", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.storageFailed(c, filename, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, nv.Name, versionToken(nv.Version), n, redirected) },
+	})
 }
 
 // storageFailed answers a failed read of a gem's object: a missing object is
@@ -100,31 +63,6 @@ func (e *Handler) storageFailed(c *gin.Context, filename string, err error) {
 		slog.WarnContext(c.Request.Context(), "rubygems hosted gem read failed", "filename", filename, "err", err)
 		c.String(http.StatusBadGateway, "gem storage unavailable")
 	}
-}
-
-// serveRange answers a Range or If-Range request: the object is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, nv rubygemspackage.NamedVersion, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-rubygems-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "rubygems hosted range spool failed", "name", nv.Name, "err", err)
-		c.String(http.StatusBadGateway, "gem storage unavailable")
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, nv.SizeBytes+1))
-	if err != nil || n != nv.SizeBytes {
-		slog.WarnContext(ctx, "rubygems hosted range spool incomplete", "name", nv.Name, "got", n, "want", nv.SizeBytes, "err", err)
-		c.String(http.StatusBadGateway, "gem storage unavailable")
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", nv.CreatedAt, tmp)
-	e.meterRead(c, reg, nv.Name, versionToken(nv.Version), int64(max(c.Writer.Size(), 0)))
 }
 
 // gemArtifact is the gateway artifact for a pushed .gem: its key is derived

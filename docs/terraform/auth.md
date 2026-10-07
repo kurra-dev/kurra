@@ -27,11 +27,16 @@ registry protocols' `{"errors": [...]}` body. A write method on a protocol route
 needs the same token and is `405`, audited on a hosted registry.
 
 Publishing is different: the upload routes live on the API host, are admin-API
-routes (`withAdminAuth`), and need the `terraform_modules:write` permission and
+routes (`withAdminAuth`), and need the `terraform:publish` permission and
 the hosted-registry license. The permission is checked inside the handler, after
 the registry is found, so a refused attempt is audited with the registry it named. kurra holds no private signing key, so there is no
 permission for signing: the tenant signs a provider's `SHA256SUMS` itself and
 kurra verifies the signature against a key registered on the registry.
+
+Removing a module or provider version (`terraform-modules/remove`,
+`terraform-providers/remove`) needs `terraform:delete`. `terraform:publish`
+does not imply it. Restore stays `registries:admin` and purge
+`registries:hard_delete`.
 
 ## Archive downloads: a signed token in the URL, not a bearer token
 

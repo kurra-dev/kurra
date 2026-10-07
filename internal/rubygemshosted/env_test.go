@@ -45,6 +45,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -428,8 +429,8 @@ const (
 	mirrorID    = "reg-mirror"
 	mirrorSlug  = "rubygems"
 	otherSlug   = "second"
-	tokenOther  = "cg_other" // a member of tenant t2
-	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenOther  = "cg_other" // a publisher in tenant t2
+	tokenReader = "cg_read"  // a reader in tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
 	publicBase  = "https://kurra.example.com"
 )
@@ -484,7 +485,7 @@ func newEnv(t *testing.T) *env {
 
 	reg := registry.NewManager()
 	reg.Register(&rubygems.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
-	e.gateway = cache.New(reg, e.blobs)
+	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: "reg-second", TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
@@ -502,9 +503,9 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		}},
 		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
@@ -568,11 +569,11 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-		// A member of a tenant that owns no registries.
-		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		// A publisher in a tenant that owns no registries.
+		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}}
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
 	e.deps.Registries = regStore
@@ -650,7 +651,7 @@ func get(router http.Handler, path string) *httptest.ResponseRecorder {
 	return request(router, http.MethodGet, path, "cg_test", nil, nil)
 }
 
-// push posts gem to the registry at prefix with the member token.
+// push posts gem to the registry at prefix with the publisher token.
 func push(router http.Handler, prefix string, gem []byte) *httptest.ResponseRecorder {
 	return request(router, http.MethodPost, prefix+"/api/v1/gems", "cg_test", gem, nil)
 }

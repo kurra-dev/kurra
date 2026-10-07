@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -26,8 +27,8 @@ type RegistryLookup interface {
 }
 
 // RegisterRoutes registers the admin-API endpoints for the packages of a
-// hosted NuGet registry. The nuget:publish check is in the handlers, so a
-// refused attempt is audited with the registry it named.
+// hosted NuGet registry. The deprecation routes check nuget:publish in the
+// handlers, so a refused attempt is audited with the registry it named.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
@@ -170,7 +171,7 @@ func (e *Handler) setDeprecation(regs RegistryLookup, deprecate bool) gin.Handle
 		}
 		id, version := c.Param("id"), c.Param("version")
 		w := &writeCall{h: e, c: c, reg: reg, principal: api.PrincipalFrom(c), op: op, name: id, version: version, admin: true}
-		if !w.requirePublishPermission() {
+		if !w.requirePermission(rbac.PermissionNuGetPublish) {
 			return
 		}
 

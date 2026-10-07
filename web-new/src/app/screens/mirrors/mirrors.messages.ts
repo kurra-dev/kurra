@@ -25,14 +25,6 @@ export function useMirrorsMessages() {
         comment:
           "Browser tab title of the Mirrors page. Keep the vertical bar.",
       }),
-      description: (tenant: string) =>
-        t({
-          id: "mirrors.description",
-          message: `Mirrors in ${tenant} fetch packages from an upstream the first time something asks for them, and keep a copy. Clients use the mirror's address, not the upstream's.`,
-          comment:
-            "Description under the Mirrors heading. The placeholder is the tenant name. The upstream is the external registry a mirror fetches from.",
-        }),
-
       // Gates.
       noPermissionTitle: t({
         id: "mirrors.no-permission-title",
@@ -43,7 +35,7 @@ export function useMirrorsMessages() {
       noPermissionDescription: t({
         id: "mirrors.no-permission-description",
         message:
-          "Viewing mirrors requires the upstreams:read permission. Ask a tenant admin to give you a role that includes it.",
+          "Viewing mirrors requires the registries:read permission. Ask a tenant admin to give you a role that includes it.",
         comment:
           "Shown when the person lacks the permission to read mirrors. The permission key is shown as written.",
       }),

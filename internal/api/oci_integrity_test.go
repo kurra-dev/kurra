@@ -8,6 +8,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 func ociDigestOf(body string) string { return "sha256:" + sha256Hex(body) }
@@ -18,7 +19,7 @@ func getOCIDigestAddressed(t *testing.T, kind, digest, upstreamBody string) (*ht
 	t.Helper()
 	deps, upstreams, _ := newOCITestDeps(t)
 	store := memstore.New()
-	deps.Gateway = cache.New(deps.Registry, store)
+	deps.Gateway = cache.New(deps.Registry, storagetest.Shared{Store: store})
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: upstreamBody})
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 
@@ -42,7 +43,7 @@ func TestOCITagManifest_DigestMismatchNotStored(t *testing.T) {
 
 	deps, upstreams, _ := newOCITestDeps(t)
 	store := memstore.New()
-	deps.Gateway = cache.New(deps.Registry, store)
+	deps.Gateway = cache.New(deps.Registry, storagetest.Shared{Store: store})
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(srv.URL, "http://")}
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)

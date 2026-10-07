@@ -6,8 +6,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
+import type { NavigationBlocker } from "@/components/create-edit-form";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
@@ -18,6 +20,7 @@ import {
   PageHeaderDescription,
   PageHeaderTitle,
 } from "@/components/page-header";
+import { StickyScope } from "@/components/sticky-regions";
 import { Table, type TableSort } from "@/components/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/tabs";
 import { useToast } from "@/components/toast";
@@ -33,25 +36,33 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
-import { OLD_APP_BASE } from "../../layout/nav";
-import { useBucket } from "../../lib/queries/packages";
+import { TenantName } from "../../lib/tenant-name";
 import {
   useRegistries,
   useRestoreRegistry,
 } from "../../lib/queries/registries";
 import { useEntitlements } from "../../lib/queries/shell";
+import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import type { Registry, RegistryState } from "../../lib/types-registries";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { chosenLabel, type FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
 import { ecosystemName } from "../package-detail/ecosystem";
-import { CreateRegistryDialog } from "../registry-common/create-dialog";
-import { EditRegistryDialog } from "../registry-common/edit-dialog";
+import { copyFor, useCreateMessages } from "../registry-common/create-copy";
+import { CreateRegistryForm } from "../registry-common/create-form";
+import { useEditMessages } from "../registry-common/edit-copy";
+import { EditRegistryForm } from "../registry-common/edit-form";
+import {
+  createFieldCount,
+  editFieldCount,
+  usesPage,
+} from "../registry-common/form-fields";
 import {
   PurgeRegistryDialog,
   RemoveRegistryDialog,
 } from "../registry-common/lifecycle-dialogs";
 import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
+import { StorageBanner } from "../registry-common/storage-banner";
 import { PERM, clientUrl } from "../registry-common/registry-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { hostedColumns } from "./columns";
@@ -80,19 +91,32 @@ export interface HostedProps {
     patch: Partial<HostedSearch>,
     options?: { replace?: boolean },
   ) => void;
+  /** Where the tenant's object storage is set up. */
+  storageHref: string;
+  /** The router's blocker for the Edit page's unsaved-changes guard. */
+  navigationBlocker?: NavigationBlocker;
 }
 
 /**
  * Registry > Hosted: the registries this tenant publishes to (kurra is the origin) and the ever-hosted names its mirrors
  * refuse to serve. Two sections as tabs so only one self-scrolling ledger is on screen. Creating needs registries:admin and a
- * plan that includes hosted registries; reading, removing, restoring and releasing stay available when the plan lapses. See
+ * plan that includes hosted registries; reading, removing, restoring and releasing stay available when the plan lapses. Add
+ * is a dialog; Edit is a dialog, or a page that replaces the list when the registry has six or more controls (CEF-01). See
  * ./README.md.
  */
-export function Hosted({ search, onSearchChange }: HostedProps) {
+export function Hosted({
+  search,
+  onSearchChange,
+  storageHref,
+  navigationBlocker,
+}: HostedProps) {
   const common = useRegistryCommonMessages();
+  const createCopy = copyFor(useCreateMessages(), "hosted");
+  const editCopy = useEditMessages();
   const t = useHostedMessages();
   const apiError = useApiErrorCopy();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();
   const has = (p: string) => me.permissions.includes(p);
@@ -112,7 +136,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
     canRead,
   );
   const entitlements = useEntitlements(me.organization.id);
-  const bucket = useBucket(tenantId, has("bucket:read"));
+  const bucket = useTenantBucket(tenantId, has("bucket:read"));
   const restore = useRestoreRegistry(tenantId);
   const [removing, setRemoving] = useState<Registry | null>(null);
   const [purging, setPurging] = useState<Registry | null>(null);
@@ -124,17 +148,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
   const licensed = entitlements.data?.hosted_registry;
   const locked = licensed === false;
   const bucketName = bucket.data?.bucket;
-  const noBucket =
-    bucket.error instanceof APIError && bucket.error.status === 404;
-
-  // Before the header's own effect checks the title.
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  const noBucket = storageStateOf(bucket) === "none";
 
   const stateOptions: FilterOption[] = useMemo(
     () =>
@@ -302,6 +316,32 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
   const editing = search.edit
     ? data.rows.find((r) => r.id === search.edit && r.state === "active")
     : undefined;
+  // Six or more controls make the Edit form a page that replaces the list (CEF-01). Add has five: always a dialog.
+  const createPage =
+    !forbidden &&
+    canAdmin &&
+    creating &&
+    usesPage(createFieldCount("hosted"));
+  const editPage =
+    !forbidden && canAdmin && !!editing && usesPage(editFieldCount(editing));
+  const formHeading = createPage
+    ? createCopy.title
+    : editPage && editing
+      ? editCopy.title(editing.display_name)
+      : undefined;
+
+  // Before the header's own effect checks the title.
+  const documentTitle = formHeading
+    ? common.formDocumentTitle(formHeading)
+    : t.documentTitle;
+  useLayoutEffect(() => {
+    const previous = document.title;
+    document.title = documentTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, [documentTitle]);
+
   const settled = !data.isPending && !data.isFetching;
   const missing =
     selectedId !== undefined &&
@@ -479,17 +519,7 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
           </InlineAlert>
         ) : null}
         {noBucket ? (
-          <InlineAlert
-            tone="warning"
-            insertion="static"
-            title={t.storageNoBucketTitle}
-            action={{
-              label: t.storageLink,
-              href: `${OLD_APP_BASE}/organization/tenants/${tenantId}`,
-            }}
-          >
-            {t.storageNoBucketDescription}
-          </InlineAlert>
+          <StorageBanner canWrite={has("bucket:write")} href={storageHref} />
         ) : (
           <p className="m-0 max-w-prose text-small text-fg-muted">
             {bucketName ? t.storageDescription(bucketName) : t.storageUnknown}
@@ -522,12 +552,71 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
     );
   }
 
+  const createForm =
+    !forbidden && canAdmin ? (
+      <CreateRegistryForm
+        kind="hosted"
+        open={creating}
+        onOpenChange={(open) => {
+          if (open) return;
+          // A successful create has already moved to the new registry's drawer: closing must not undo that.
+          if (justCreated.current) justCreated.current = false;
+          else onCloseOverlay();
+        }}
+        choice={search.new}
+        onChoiceChange={(id) => onSearchChange({ new: id }, { replace: true })}
+        tenantId={tenantId}
+        tenantName={me.tenant.name}
+        licensed={licensed}
+        storageHref={storageHref}
+        navigationBlocker={navigationBlocker}
+        onCreated={(created) => {
+          justCreated.current = true;
+          onSearchChange({ registry: created.id, new: undefined });
+        }}
+      />
+    ) : null;
+
+  const editForm =
+    !forbidden && canAdmin && editing ? (
+      <EditRegistryForm
+        registry={editing}
+        tenantId={tenantId}
+        tenantName={me.tenant.name}
+        licensed={licensed}
+        storageHref={storageHref}
+        navigationBlocker={navigationBlocker}
+        onClose={onCloseEdit}
+        onSaved={onCloseEdit}
+      />
+    ) : null;
+
+  if (formHeading)
+    return (
+      <div data-slot="hosted" className="flex min-w-0 flex-col gap-4">
+        <PageHeader variant="object" routeKey={t.routeKey}>
+          <PageHeaderTitle>{formHeading}</PageHeaderTitle>
+          <PageHeaderDescription>
+            {createPage ? createCopy.description : editCopy.description}
+          </PageHeaderDescription>
+        </PageHeader>
+        <StickyScope>{createPage ? createForm : editForm}</StickyScope>
+      </div>
+    );
+
   return (
     <div data-slot="hosted" className="flex min-w-0 flex-col gap-4">
       <PageHeader variant="list" routeKey={t.routeKey}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="hosted.description"
+            comment="Page description. The placeholder is a tenant name, shown emphasized. A tenant is a team or business unit with its own registries."
+          >
+            Hosted registries are registries kurra owns. Teams in the{" "}
+            <TenantName>{tenant}</TenantName> tenant publish packages to them,
+            and kurra stores and serves the packages.
+          </Trans>
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-use empty state carries its own primary Create: the header's steps back to secondary.
@@ -540,40 +629,8 @@ export function Hosted({ search, onSearchChange }: HostedProps) {
       </PageHeader>
       {body}
 
-      {!forbidden && canAdmin ? (
-        <CreateRegistryDialog
-          kind="hosted"
-          open={creating}
-          onOpenChange={(open) => {
-            if (open) return;
-            // A successful create has already moved to the new registry's drawer: closing must not undo that.
-            if (justCreated.current) justCreated.current = false;
-            else onCloseOverlay();
-          }}
-          choice={search.new}
-          onChoiceChange={(id) =>
-            onSearchChange({ new: id }, { replace: true })
-          }
-          tenantId={tenantId}
-          tenantName={me.tenant.name}
-          licensed={licensed}
-          onCreated={(created) => {
-            justCreated.current = true;
-            onSearchChange({ registry: created.id, new: undefined });
-          }}
-        />
-      ) : null}
-
-      {!forbidden && canAdmin && editing ? (
-        <EditRegistryDialog
-          registry={editing}
-          tenantId={tenantId}
-          tenantName={me.tenant.name}
-          licensed={licensed}
-          onClose={onCloseEdit}
-          onSaved={onCloseEdit}
-        />
-      ) : null}
+      {createForm}
+      {editForm}
 
       {!forbidden && selected && !creating && tab === "registries" ? (
         <HostedDrawer

@@ -1,11 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockOldApp } from "./fixtures/shell";
 import { entitlementsCore } from "./fixtures/shell";
 import { mockRoles, newWorld, readOnlyMe } from "./fixtures/roles";
 
-const BASE = "/dashboard-new/access/rbac/roles";
+const BASE = "/dashboard/access/rbac/roles";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -34,13 +33,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRoles(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Roles/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/access\/rbac\/roles$/);
+    await expect(page).toHaveURL(/\/dashboard\/access\/rbac\/roles$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Roles" }),
     ).toBeVisible();
@@ -50,9 +48,9 @@ test.describe("page", () => {
     await expect(
       list.getByRole("option", { name: /Deploy bot/ }),
     ).toContainText("Custom");
-    await expect(list.getByRole("option", { name: /^member/ })).toContainText(
-      "2 members",
-    );
+    await expect(
+      list.getByRole("option", { name: /^publisher/ }),
+    ).toContainText("2 members");
     // The first role is open: its permissions are grouped by resource, and it is read-only.
     await expect(
       detail(page).getByRole("heading", { name: /^admin/ }),
@@ -111,10 +109,10 @@ test.describe("create, edit, delete", () => {
   }) => {
     const world = newWorld();
     await mockRoles(page, world);
-    await page.goto(`${BASE}?role=r-member`);
+    await page.goto(`${BASE}?role=r-publisher`);
     await page.getByRole("button", { name: "Duplicate" }).click();
-    await expect(page.getByText(/Compared with member/)).toBeVisible();
-    await page.getByLabel(/^Name/).fill("Member plus");
+    await expect(page.getByText(/Compared with publisher/)).toBeVisible();
+    await page.getByLabel(/^Name/).fill("Publisher plus");
     await page
       .getByRole("button", {
         name: "Select every Identity & access permission shown",
@@ -124,23 +122,23 @@ test.describe("create, edit, delete", () => {
     await expect(page.getByText("Unsaved changes")).toBeVisible();
     await page.getByRole("button", { name: "Create role" }).click();
     await expect(
-      page.getByText("Created role Member plus", { exact: true }),
+      page.getByText("Created role Publisher plus", { exact: true }),
     ).toBeVisible();
     expect(world.posts).toEqual([
       {
-        name: "Member plus",
+        name: "Publisher plus",
         permissions: [
           "artifacts:read",
           "oci_images:read",
+          "registries:read",
           "tokens:read",
           "tokens:write",
-          "upstreams:read",
         ],
       },
     ]);
     await expect(page).toHaveURL(/role=c-new/);
     await expect(
-      detail(page).getByRole("heading", { name: /^Member plus/ }),
+      detail(page).getByRole("heading", { name: /^Publisher plus/ }),
     ).toBeVisible();
   });
 
@@ -168,7 +166,7 @@ test.describe("create, edit, delete", () => {
     await expect(
       page.getByRole("button", { name: "Save changes" }),
     ).toHaveAttribute("aria-disabled", "true");
-    await page.getByRole("checkbox", { name: /upstreams:read/ }).click();
+    await page.getByRole("checkbox", { name: /registries:read/ }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
     await expect(
       page.getByRole("alertdialog").or(page.getByRole("dialog")),
@@ -183,7 +181,7 @@ test.describe("create, edit, delete", () => {
       id: "c-bot",
       body: {
         name: "Deploy bot",
-        permissions: ["artifacts:read", "oci_images:read", "upstreams:read"],
+        permissions: ["artifacts:read", "oci_images:read", "registries:read"],
       },
     });
   });
@@ -221,7 +219,7 @@ test.describe("newer server: counts and error mapping", () => {
   }) => {
     const world = newWorld({
       serverCounts: {
-        member: { members: 2, tokens: 0 },
+        publisher: { members: 2, tokens: 0 },
         "Deploy bot": { members: 0, tokens: 3 },
       },
     });
@@ -247,9 +245,9 @@ test.describe("newer server: counts and error mapping", () => {
   }) => {
     await mockRoles(page, newWorld());
     await page.goto(`${BASE}?role=c-bot`);
-    await expect(page.getByRole("option", { name: /^member/ })).toContainText(
-      "2 members",
-    );
+    await expect(
+      page.getByRole("option", { name: /^publisher/ }),
+    ).toContainText("2 members");
     await expect(
       detail(page).getByText(/Tokens that use this role are not counted/),
     ).toBeVisible();

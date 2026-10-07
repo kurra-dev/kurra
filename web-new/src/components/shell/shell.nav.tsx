@@ -26,6 +26,7 @@ import {
   searchLinkClass,
   sectionClass,
   subLinkClass,
+  unavailableLinkClass,
   collapseControlClass,
 } from "./shell.variants";
 
@@ -85,6 +86,26 @@ export function ShellNavLink({
 }) {
   // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing part name in an error
   const ctx = useShellInternal("NavLink");
+  if (item.unavailable !== undefined) {
+    // No page behind it yet: focusable and described, but not a link and never current.
+    return (
+      <Tooltip kind="explanation">
+        <TooltipTrigger asChild>
+          <span
+            role="link"
+            tabIndex={0}
+            aria-disabled="true"
+            data-slot="shell-nav-link"
+            data-unavailable=""
+            className={cn(unavailableLinkClass, flyout && flyoutLinkClass)}
+          >
+            {item.label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="right">{item.unavailable}</TooltipContent>
+      </Tooltip>
+    );
+  }
   const isCurrent = ctx.current?.itemId === item.id;
   const attention = item.attention ?? null;
   const overflow =

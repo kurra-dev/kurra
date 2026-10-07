@@ -145,7 +145,7 @@ func TestListOrganizationsForUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RoleMember); err != nil {
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RolePublisher); err != nil {
 		t.Fatalf("AddMembership: %v", err)
 	}
 
@@ -251,7 +251,7 @@ func TestListOrgMembers(t *testing.T) {
 	if _, err := tenancyStore.AddMembership(ctx, userA.ID, tenantA1.ID, tenancy.RoleAdmin); err != nil {
 		t.Fatalf("AddMembership A1: %v", err)
 	}
-	if _, err := tenancyStore.AddMembership(ctx, userA.ID, tenantA2.ID, tenancy.RoleMember); err != nil {
+	if _, err := tenancyStore.AddMembership(ctx, userA.ID, tenantA2.ID, tenancy.RolePublisher); err != nil {
 		t.Fatalf("AddMembership A2: %v", err)
 	}
 	// A User row created but never given any membership — must still
@@ -267,7 +267,7 @@ func TestListOrgMembers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateUser B: %v", err)
 	}
-	if _, err := tenancyStore.AddMembership(ctx, userB.ID, tenantB.ID, tenancy.RoleMember); err != nil {
+	if _, err := tenancyStore.AddMembership(ctx, userB.ID, tenantB.ID, tenancy.RolePublisher); err != nil {
 		t.Fatalf("AddMembership B: %v", err)
 	}
 
@@ -302,8 +302,8 @@ func TestListOrgMembers(t *testing.T) {
 	if byTenant[tenantA1.ID].Role != tenancy.RoleAdmin {
 		t.Fatalf("ListOrgMembers: tenantA1 role = %q, want admin", byTenant[tenantA1.ID].Role)
 	}
-	if byTenant[tenantA2.ID].Role != tenancy.RoleMember {
-		t.Fatalf("ListOrgMembers: tenantA2 role = %q, want member", byTenant[tenantA2.ID].Role)
+	if byTenant[tenantA2.ID].Role != tenancy.RolePublisher {
+		t.Fatalf("ListOrgMembers: tenantA2 role = %q, want publisher", byTenant[tenantA2.ID].Role)
 	}
 
 	if members, err := tenancyStore.ListOrgMembers(ctx, orgB.ID); err != nil || len(members) != 1 || len(members[0].Tenants) != 1 || members[0].Tenants[0].UserID != userB.ID {
@@ -386,7 +386,7 @@ func TestListUsers_Pagination(t *testing.T) {
 		// is organization-scoped now, not reachable through tenant_id
 		// directly) — a bare CreateUser with no membership wouldn't show
 		// up in this tenant's page at all.
-		if _, err := tenancyStore.AddMembership(ctx, u.ID, tenant.ID, tenancy.RoleMember); err != nil {
+		if _, err := tenancyStore.AddMembership(ctx, u.ID, tenant.ID, tenancy.RolePublisher); err != nil {
 			t.Fatalf("AddMembership %d: %v", i, err)
 		}
 		created[i] = u.ID
@@ -458,13 +458,13 @@ func TestCreateInvite_DuplicatePending(t *testing.T) {
 	}
 
 	login := uniqueSlug("octocat")
-	if _, err := tenancyStore.CreateInvite(ctx, tenantA.ID, login, tenancy.RoleMember, ""); err != nil {
+	if _, err := tenancyStore.CreateInvite(ctx, tenantA.ID, login, tenancy.RolePublisher, ""); err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
-	if _, err := tenancyStore.CreateInvite(ctx, tenantA.ID, strings.ToUpper(login), tenancy.RoleMember, ""); !errors.Is(err, tenancy.ErrInviteAlreadyPending) {
+	if _, err := tenancyStore.CreateInvite(ctx, tenantA.ID, strings.ToUpper(login), tenancy.RolePublisher, ""); !errors.Is(err, tenancy.ErrInviteAlreadyPending) {
 		t.Fatalf("CreateInvite (case-insensitive duplicate): got %v, want tenancy.ErrInviteAlreadyPending", err)
 	}
-	if _, err := tenancyStore.CreateInvite(ctx, tenantB.ID, login, tenancy.RoleMember, ""); err != nil {
+	if _, err := tenancyStore.CreateInvite(ctx, tenantB.ID, login, tenancy.RolePublisher, ""); err != nil {
 		t.Fatalf("CreateInvite (same login, different tenant): got %v, want nil", err)
 	}
 }
@@ -492,12 +492,12 @@ func TestInvite_ListFindRevoke(t *testing.T) {
 	}
 
 	login := uniqueSlug("octocat")
-	invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleMember, inviter.ID)
+	invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RolePublisher, inviter.ID)
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
-	if invite.Role != tenancy.RoleMember || invite.GitHubLogin != login || invite.InvitedBy != inviter.ID {
-		t.Fatalf("CreateInvite: got %+v, want role=member login=%s invited_by=%s", invite, login, inviter.ID)
+	if invite.Role != tenancy.RolePublisher || invite.GitHubLogin != login || invite.InvitedBy != inviter.ID {
+		t.Fatalf("CreateInvite: got %+v, want role=publisher login=%s invited_by=%s", invite, login, inviter.ID)
 	}
 
 	if page, err := tenancyStore.ListInvites(ctx, tenant.ID); err != nil || len(page) != 1 || page[0].ID != invite.ID {
@@ -508,8 +508,8 @@ func TestInvite_ListFindRevoke(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FindPendingInviteByLogin (case-insensitive): %v", err)
 	}
-	if found.ID != invite.ID || found.Role != tenancy.RoleMember {
-		t.Fatalf("FindPendingInviteByLogin: got %+v, want id=%s role=member", found, invite.ID)
+	if found.ID != invite.ID || found.Role != tenancy.RolePublisher {
+		t.Fatalf("FindPendingInviteByLogin: got %+v, want id=%s role=publisher", found, invite.ID)
 	}
 
 	if err := tenancyStore.RevokeInvite(ctx, tenant.ID, invite.ID); err != nil {
@@ -548,7 +548,7 @@ func TestFindPendingInviteByLogin_Expired(t *testing.T) {
 	}
 
 	login := uniqueSlug("octocat")
-	invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleMember, "")
+	invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RolePublisher, "")
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
@@ -592,7 +592,7 @@ func TestListPendingInvitesByLogin(t *testing.T) {
 		if err != nil {
 			t.Fatalf("CreateTenant: %v", err)
 		}
-		invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RoleMember, "")
+		invite, err := tenancyStore.CreateInvite(ctx, tenant.ID, login, tenancy.RolePublisher, "")
 		if err != nil {
 			t.Fatalf("CreateInvite: %v", err)
 		}
@@ -606,8 +606,8 @@ func TestListPendingInvitesByLogin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListPendingInvitesByLogin: %v", err)
 	}
-	if len(got) != 2 || got[0].ID != ids[0] || got[1].ID != ids[2] || got[0].Role != tenancy.RoleMember {
-		t.Fatalf("got %+v, want invites %s then %s as member", got, ids[0], ids[2])
+	if len(got) != 2 || got[0].ID != ids[0] || got[1].ID != ids[2] || got[0].Role != tenancy.RolePublisher {
+		t.Fatalf("got %+v, want invites %s then %s as publisher", got, ids[0], ids[2])
 	}
 
 	none, err := tenancyStore.ListPendingInvitesByLogin(ctx, uniqueSlug("nobody"))

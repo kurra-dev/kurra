@@ -55,6 +55,15 @@ func (r *Resolver) ResolveStore(ctx context.Context, tenantID string) (storage.S
 	return store, true, nil
 }
 
+// Invalidate drops tenantID's cached bucket row, so a change made through
+// this replica applies to its next request. Other replicas pick it up
+// within resolverCacheTTL.
+func (r *Resolver) Invalidate(tenantID string) {
+	r.mu.Lock()
+	delete(r.entries, tenantID)
+	r.mu.Unlock()
+}
+
 // getBucket never fails: a lookup error falls back to "not found", same
 // as if the tenant genuinely had no bucket row — cache.Gateway.storageFor
 // treats both the same way (a hard error, once Buckets is configured at

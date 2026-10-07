@@ -42,7 +42,7 @@ const localTime = (iso: string) => formatLocalTimestamp(iso);
 const me: Me = {
   user_id: "u1",
   role: "owner",
-  permissions: ["audit:read", "entitlements:read"],
+  permissions: ["org_audit:read", "entitlements:read"],
   tenant: {
     id: "t1",
     name: "platform-team",
@@ -177,6 +177,21 @@ function stubApi(world: World = {}) {
         },
       });
     }
+    if (p === "/api/v1/tenants/t1/service-principals")
+      return json({
+        data: [
+          {
+            id: "5a5a5a5a-0000-4000-8000-000000000001",
+            tenant_id: "t1",
+            name: "deploy",
+            role: "publisher",
+            disabled: false,
+            created_at: "2026-09-01T00:00:00Z",
+            updated_at: "2026-09-01T00:00:00Z",
+          },
+        ],
+        meta: { has_more: false },
+      });
     if (p.endsWith("/members")) return json({ data: members });
     if (p.endsWith("/tenants")) return json({ data: tenants });
     if (p.endsWith("/entitlements"))
@@ -268,10 +283,90 @@ describe("table", () => {
     ).toHaveAttribute("datetime", "2026-09-29T10:01:00.000Z");
   });
 
+  it("names service principals, the deployment's configuration and the new actions", async () => {
+    const sp = "service_principal:5a5a5a5a-0000-4000-8000-000000000001";
+    const fn = stubApi({
+      events: [
+        event(0, { actor: sp, action: "service_principal.create" }),
+        event(1, {
+          actor: "operator:config",
+          action: "osv.sync.enable",
+          tenant_id: undefined,
+        }),
+      ],
+    });
+    renderActivity(
+      {},
+      {
+        ...me,
+        permissions: [...me.permissions, "service_principals:read"],
+      },
+    );
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    expect(
+      await within(table).findByText("Service principal deploy"),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByText("Service principal created"),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByText("Deployment configuration"),
+    ).toBeInTheDocument();
+    expect(
+      within(table).getByText("Advisory sync turned on"),
+    ).toBeInTheDocument();
+    expect(calls(fn, "/service-principals")).toHaveLength(1);
+  });
+
+  it("without service_principals:read, names a principal by the start of its id and reads no principals", async () => {
+    const fn = stubApi({
+      events: [
+        event(0, {
+          actor: "service_principal:5a5a5a5a-0000-4000-8000-000000000001",
+          action: "workload_identity.exchange.success",
+        }),
+      ],
+    });
+    renderActivity();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    expect(
+      await within(table).findByText("Service principal 5a5a5a5a"),
+    ).toBeInTheDocument();
+    expect(calls(fn, "/service-principals")).toHaveLength(0);
+  });
+
+  it("names the CI actor of a workload identity exchange from the event's metadata, in the row and its detail", async () => {
+    stubApi({
+      events: [
+        event(0, {
+          actor: "service_principal:5a5a5a5a-0000-4000-8000-000000000001",
+          action: "workload_identity.exchange.success",
+          metadata: {
+            ci_actor: "octocat",
+            service_principal_id: "5a5a5a5a-0000-4000-8000-000000000001",
+            provider: "github",
+          },
+        }),
+      ],
+    });
+    const { user } = renderActivity();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    expect(
+      await within(table).findByText(
+        "Service principal 5a5a5a5a, run by octocat",
+      ),
+    ).toBeInTheDocument();
+    await user.click(
+      within(table).getByRole("button", { name: /^Show details for/ }),
+    );
+    const term = await screen.findByText("CI actor", { selector: "dt" });
+    expect(term.nextElementSibling).toHaveTextContent(/^octocat$/);
+  });
+
   it("shows a busy table while the first page loads", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise(() => { })),
+      vi.fn(() => new Promise(() => {})),
     );
     renderActivity();
     const table = await screen.findByRole("table", { name: t.tableLabel });
@@ -331,10 +426,18 @@ describe("table", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("explains a missing audit:read without calling the API", async () => {
+  it("explains a missing org_audit:read without calling the API", async () => {
     const fn = stubApi();
     renderActivity({}, { ...me, permissions: [] });
     expect(await screen.findByText(t.noPermissionTitle)).toBeInTheDocument();
+    expect(calls(fn, "/activity")).toHaveLength(0);
+  });
+
+  it("needs the organization's audit permission: the tenant's audit:read isn't enough", async () => {
+    const fn = stubApi();
+    renderActivity({}, { ...me, permissions: ["audit:read"] });
+    expect(await screen.findByText(t.noPermissionTitle)).toBeInTheDocument();
+    expect(screen.getByText("org_audit:read")).toBeInTheDocument();
     expect(calls(fn, "/activity")).toHaveLength(0);
   });
 

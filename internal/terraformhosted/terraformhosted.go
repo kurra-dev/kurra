@@ -16,13 +16,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"sort"
-	"strconv"
 	"time"
 
 	"github.com/Masterminds/semver/v3"
@@ -44,8 +41,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// The ecosystem names uploaded modules and providers carry in the catalog and
-// usage records, distinct from the mirror's "terraform".
+// The ecosystem names uploaded modules and providers carry in the catalog,
+// distinct from the mirror's "terraform". Reads are metered under the
+// registry's own ecosystem.
 const (
 	moduleEcosystem   = "terraform-modules-published"
 	providerEcosystem = "terraform-providers-published"
@@ -235,7 +233,7 @@ func (e *Handler) ModuleArchive(c *gin.Context, reg registries.Registry, tok tfr
 		return
 	}
 	e.serveBlob(c, reg, blob{
-		art: moduleArtifact(reg, tok.Namespace, tok.Name, tok.System, v.Version, v.ContentDigest), ecosystem: moduleEcosystem,
+		art:         moduleArtifact(reg, tok.Namespace, tok.Name, tok.System, v.Version, v.ContentDigest),
 		contentType: "application/gzip", digest: v.ContentDigest, size: v.SizeBytes, publishedAt: v.PublishedAt,
 		name: terraformpackage.ModuleName(tok.Namespace, tok.Name, tok.System), version: v.Version,
 	})
@@ -244,7 +242,6 @@ func (e *Handler) ModuleArchive(c *gin.Context, reg registries.Registry, tok tfr
 // blob is a stored object a download route serves.
 type blob struct {
 	art                 registry.Artifact
-	ecosystem           string
 	contentType, digest string
 	size                int64
 	publishedAt         time.Time
@@ -252,61 +249,24 @@ type blob struct {
 	name, version string
 }
 
-// errMissingObject is the failure of a HEAD that found no object for a ready
-// version.
-var errMissingObject = errors.New("terraformhosted: object missing")
-
 // serveBlob serves an object the registry holds. Responses carry a strong
 // ETag (the object's sha256, which never changes for a version),
 // Last-Modified, Accept-Ranges and Content-Length. HEAD and conditional
 // requests are answered from the version row, HEAD after checking the object
-// is in storage. A Range request is answered from a temporary copy, because
-// the storage layer streams whole objects only; a plain GET streams straight
-// through. A ready row whose object is missing is damage, not an absent item:
-// it is a 502, because a 404 would read as "this release does not exist".
+// is in storage. Delivery (stream, Range, or a 307 to storage in redirect
+// delivery mode) and governance are api.ServeHostedFile's. A ready row whose
+// object is missing is damage, not an absent item: it is a 502, because a 404
+// would read as "this release does not exist".
 func (e *Handler) serveBlob(c *gin.Context, reg registries.Registry, b blob) {
-	ctx := c.Request.Context()
-	principal := auth.Principal{TenantID: reg.TenantID}
-
-	if api.WriteNotModified(c, `"`+b.digest+`"`, b.publishedAt) {
-		return
-	}
-	c.Header("Content-Type", b.contentType)
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
-
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, b.art)
-		if err == nil && !present {
-			err = errMissingObject
-		}
-		if err != nil {
-			e.storageFailed(c, b, err)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(b.size, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, b.art)
-	if err != nil {
-		e.storageFailed(c, b, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveRange(c, reg, b, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(b.size, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "terraform hosted download interrupted", "name", b.name, "version", b.version, "err", copyErr)
-	}
-	e.meterRead(c, reg, b.ecosystem, b.name, b.version, n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: b.art, Name: b.name, Version: b.version,
+		Size: b.size, ETag: `"` + b.digest + `"`, ModTime: b.publishedAt,
+		ContentType: b.contentType, Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.storageFailed(c, b, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, b.name, b.version, n, redirected) },
+	})
 }
 
 // storageFailed answers a failed read of an object: a tenant without a bucket
@@ -319,7 +279,7 @@ func (e *Handler) storageFailed(c *gin.Context, b blob, err error) {
 		c.AbortWithStatusJSON(api.BucketNotConfiguredStatus, gin.H{"errors": []string{api.BucketNotConfiguredMessage}})
 		return
 	}
-	if errors.Is(err, storage.ErrNotFound) || errors.Is(err, errMissingObject) {
+	if errors.Is(err, storage.ErrNotFound) {
 		slog.ErrorContext(c.Request.Context(), "terraform hosted object missing for a ready version", "name", b.name, "version", b.version)
 	} else {
 		slog.WarnContext(c.Request.Context(), "terraform hosted object read failed", "name", b.name, "version", b.version, "err", err)
@@ -331,28 +291,6 @@ func (e *Handler) storageFailed(c *gin.Context, b blob, err error) {
 func dropValidators(c *gin.Context) {
 	c.Writer.Header().Del("ETag")
 	c.Writer.Header().Del("Last-Modified")
-}
-
-// serveRange answers a Range or If-Range request: the object is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, b blob, rc io.Reader) {
-	tmp, err := os.CreateTemp("", "kurra-terraform-range-*")
-	if err != nil {
-		e.storageFailed(c, b, err)
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, b.size+1))
-	if err != nil || n != b.size {
-		e.storageFailed(c, b, fmt.Errorf("range spool: copied %d of %d bytes: %v", n, b.size, err))
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", b.publishedAt, tmp)
-	e.meterRead(c, reg, b.ecosystem, b.name, b.version, int64(max(c.Writer.Size(), 0)))
 }
 
 // serveSmall serves a small stored file (SHA256SUMS or its signature) through
@@ -377,6 +315,6 @@ func (e *Handler) serveSmall(c *gin.Context, reg registries.Registry, b blob, li
 	c.Header("Cache-Control", "private")
 	api.ServeBuffered(c, b.contentType, `"`+b.digest+`"`, b.publishedAt, body)
 	if c.Writer.Status() == http.StatusOK || c.Writer.Status() == http.StatusPartialContent {
-		e.meterRead(c, reg, b.ecosystem, b.name, b.version, int64(max(c.Writer.Size(), 0)))
+		e.meterRead(c, reg, b.name, b.version, int64(max(c.Writer.Size(), 0)), false)
 	}
 }

@@ -152,6 +152,12 @@ definitions:
         description: |-
           Scope is the permission subset and registry restriction the token
           was minted with. Populated by creation and ListTokens.
+      service_principal_id:
+        description: |-
+          ServicePrincipalID is the service principal that owns the token.
+          Absent for a token of a user or an unattributed one; a token never
+          has both this and CreatedBy.
+        type: string
       tenant_id:
         type: string
     type: object
@@ -327,6 +333,12 @@ definitions:
           gated more tightly.
       size_bytes:
         type: integer
+      storage_key:
+        description: |-
+          StorageKey is the object's key in the tenant's bucket. It identifies
+          one cached file when two mirrors of an ecosystem cached the same
+          path: pass it as storage_key to lookup and download.
+        type: string
       upstream:
         allOf:
         - $ref: '#/definitions/ArtifactUpstream'
@@ -458,6 +470,12 @@ definitions:
         type: string
       size_bytes:
         type: integer
+      storage_key:
+        description: |-
+          StorageKey is the object's key in the tenant's bucket. It identifies
+          one cached file when two mirrors of an ecosystem cached the same
+          path: pass it as storage_key to lookup and download.
+        type: string
       upstream:
         allOf:
         - $ref: '#/definitions/ArtifactUpstream'
@@ -525,6 +543,14 @@ definitions:
         type: string
       detail:
         type: string
+      metadata:
+        additionalProperties: {}
+        description: |-
+          Metadata is the event's structured context (for example ci_actor and
+          service_principal_id on a workload identity exchange), without the
+          request origin (ip, user_agent). Keys vary by action; absent when the
+          event has none.
+        type: object
       organization_id:
         type: string
       tenant_id:
@@ -597,6 +623,11 @@ definitions:
         description: 'auth_mode "assume_role" only: paste as the bucket''s own bucket
           policy'
         type: string
+      can_presign:
+        description: |-
+          CanPresign reports whether this storage can mint presigned URLs, which
+          a registry's redirect delivery mode needs.
+        type: boolean
       created_at:
         type: string
       endpoint:
@@ -611,12 +642,21 @@ definitions:
         type: string
       force_path_style:
         type: boolean
+      has_content:
+        description: |-
+          HasContent reports whether the tenant has stored anything. Once it
+          has, the bucket name can't change and the config can't be deleted:
+          switching a tenant to a different bucket isn't supported.
+        type: boolean
       public_endpoint:
         description: |-
-          PublicEndpoint is the endpoint presigned URLs are signed against,
-          when clients reach the bucket at a different address than kurra
-          does (e.g. kurra at http://rustfs:9000, a desktop at
-          http://localhost:9000). Blank means Endpoint. Never dialed by kurra.
+          PublicEndpoint is the address presigned URLs are signed for, when
+          clients reach the bucket at a different address than kurra does (kurra
+          at http://rustfs.kurra.svc.cluster.local:9000, clients at
+          https://storage.example.com through an ingress that keeps the Host
+          header and path). Applies to both auth modes; blank means Endpoint (AWS's
+          regional endpoint when that is blank too). kurra dials it only for the
+          connection test's public-endpoint check.
         type: string
       region:
         type: string
@@ -641,11 +681,75 @@ definitions:
     - AuthModeStatic
   BucketConnectionTestResult:
     properties:
-      ok:
+      can_presign:
+        description: CanPresign reports whether this storage can mint presigned URLs.
         type: boolean
+      ok:
+        description: |-
+          OK and Reason are the endpoint check: kurra reached the bucket through
+          its endpoint, read it, and the bucket's ownership marker is this
+          tenant's.
+        type: boolean
+      public_endpoint:
+        allOf:
+        - $ref: '#/definitions/BucketPublicEndpointCheck'
+        description: PublicEndpoint is the public-endpoint check.
       reason:
         type: string
     type: object
+  BucketPublicEndpointCheck:
+    properties:
+      curl_command:
+        description: |-
+          CurlCommand fetches ProbeURL and prints the HTTP status; 200 means
+          storage is reachable from where it runs.
+        type: string
+      host:
+        description: Host is the host presigned URLs are signed for.
+        type: string
+      message:
+        description: Message explains Status in a sentence.
+        type: string
+      probe_expires_at:
+        type: string
+      probe_url:
+        description: |-
+          ProbeURL is a presigned GET of a small object in the bucket, valid
+          until ProbeExpiresAt; it answers 200 from any network that can reach
+          storage. A bearer URL: share it only with whoever runs the check.
+        type: string
+      status:
+        allOf:
+        - $ref: '#/definitions/BucketPublicEndpointStatus'
+        description: |-
+          Status is ok, signature_mismatch, access_denied, tls_error, dns_error,
+          timeout, unreachable, error, not_checked (the endpoint check failed
+          first) or cannot_presign.
+    type: object
+  BucketPublicEndpointStatus:
+    enum:
+    - ok
+    - signature_mismatch
+    - access_denied
+    - tls_error
+    - dns_error
+    - timeout
+    - unreachable
+    - error
+    - not_checked
+    - cannot_presign
+    type: string
+    x-enum-varnames:
+    - PublicOK
+    - PublicSignatureMismatch
+    - PublicAccessDenied
+    - PublicTLSError
+    - PublicDNSError
+    - PublicTimeout
+    - PublicUnreachable
+    - PublicError
+    - PublicNotChecked
+    - PublicCannotPresign
   CargoAdminResult:
     properties:
       name:
@@ -834,6 +938,17 @@ definitions:
           makes its index also list cached versions the upstream no longer
           lists, and "chart_hosts", a list of other hosts the upstream's index may
           point chart downloads at; both changes are audited.
+
+          Every registry accepts "delivery_mode": "proxy" (artifact bytes stream
+          through kurra) or "redirect" (a GET for a large artifact file — a blob,
+          wheel, tarball, jar, crate, zip, package — answers 307 to a short-lived
+          presigned URL on the tenant's storage; metadata, checksums, HEAD and
+          small files still stream). Without it the registry inherits the
+          tenant's (or organization's) delivery_mode, else proxy. Redirect is
+          refused for registries whose clients can't follow it (apk, classic
+          Helm), and is used only when the tenant's storage can presign;
+          delivery_capability and delivery on the response say what applies.
+          Changes are audited.
         type: object
       slug:
         type: string
@@ -844,6 +959,45 @@ definitions:
         description: UpstreamURL is required for a mirror and not allowed for a hosted
           registry.
         type: string
+    type: object
+  CreateServicePrincipalRequest:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      role:
+        description: |-
+          Role is the ceiling of every token of the principal: publisher,
+          reader, or a custom role holding only registry permissions.
+        type: string
+    type: object
+  CreateServicePrincipalTokenRequest:
+    properties:
+      expires_in_days:
+        description: ExpiresInDays and NeverExpires work as on POST /me/tokens.
+        type: number
+      name:
+        type: string
+      never_expires:
+        type: boolean
+      permissions:
+        description: |-
+          Permissions the token holds: registry permissions only, each within
+          the principal's role and held by the caller.
+        items:
+          type: string
+        type: array
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        allOf:
+        - $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+        description: |-
+          RegistryScope is "all" (every registry of the tenant, including later
+          ones) or "selected" (only registry_ids).
     type: object
   CreateSsoConnectionRequest:
     properties:
@@ -870,9 +1024,16 @@ definitions:
     type: object
   CreateTenantRequest:
     properties:
+      grant_creator:
+        description: |-
+          GrantCreator optionally adds the caller to the new tenant with this
+          system role. The caller may only grant a role whose permissions they
+          hold, and the grant counts against the organization's seat limit.
+        type: string
       name:
         type: string
       slug:
+        description: 'Slug is optional: omitted, the server derives it from the name.'
         type: string
     type: object
   CreateTenantUserRequest:
@@ -882,7 +1043,7 @@ definitions:
       role:
         description: |-
           Role is the role to grant in the tenant: a system role or one of the
-          tenant's own custom roles. Defaults to read_only.
+          tenant's own custom roles. Defaults to reader.
         type: string
     type: object
   CreateTokenRequest:
@@ -942,10 +1103,27 @@ definitions:
     properties:
       environment:
         type: string
+      permissions:
+        description: |-
+          Permissions every minted token holds: registry permissions only,
+          each held by the caller and granted by the service principal's role.
+        items:
+          type: string
+        type: array
       provider:
         type: string
       ref:
         type: string
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        allOf:
+        - $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+        description: |-
+          RegistryScope is "all" (every registry of the tenant, including later
+          ones) or "selected" (only registry_ids).
       repository:
         type: string
       repository_id:
@@ -955,9 +1133,33 @@ definitions:
         type: string
       repository_owner_id:
         type: string
-      role:
+      service_principal_id:
+        description: |-
+          ServicePrincipalID owns every token the policy mints; a service
+          principal of tenant_id.
         type: string
       tenant_id:
+        description: TenantID must be the caller's current tenant.
+        type: string
+    type: object
+  CreatedTenant:
+    properties:
+      created_at:
+        type: string
+      creator_role:
+        type: string
+      id:
+        type: string
+      max_upstreams:
+        type: integer
+      name:
+        type: string
+      organization_id:
+        type: string
+      settings:
+        additionalProperties: {}
+        type: object
+      slug:
         type: string
     type: object
   CustomRole:
@@ -1000,18 +1202,51 @@ definitions:
           type: string
         type: array
     type: object
-  DefaultStorageInfo:
+  DeliveryCapabilities:
     properties:
-      bucket:
+      data:
+        items:
+          $ref: '#/definitions/DeliveryCapabilityEntry'
+        type: array
+    type: object
+  DeliveryCapability:
+    properties:
+      always_proxied:
+        description: AlwaysProxied describes what never redirects, even in redirect
+          mode.
+        items:
+          type: string
+        type: array
+      proxy_only_reason:
         type: string
-      endpoint:
-        description: empty means real AWS, not a custom/rustfs endpoint
+      redirect:
+        description: |-
+          Redirect reports whether redirect is possible at all. False means
+          proxy only, for the reason in ProxyOnlyReason.
+        type: boolean
+      redirectable_routes:
+        description: |-
+          RedirectableRoutes describes the routes that redirect in redirect
+          mode; every other route of the registry always streams.
+        items:
+          type: string
+        type: array
+      warnings:
+        description: Warnings are what an admin should know before choosing redirect.
+        items:
+          type: string
+        type: array
+    type: object
+  DeliveryCapabilityEntry:
+    properties:
+      addressing:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing'
+      capability:
+        $ref: '#/definitions/DeliveryCapability'
+      ecosystem:
         type: string
       kind:
-        description: 'always "s3": kurra has no other storage backend'
-        type: string
-      region:
-        type: string
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind'
     type: object
   DockerImageAdminResult:
     properties:
@@ -1354,6 +1589,18 @@ definitions:
         type: string
       name:
         type: string
+      org_role:
+        description: |-
+          OrgRole is the caller's role in its organization: null when it has
+          none, and always null for an unattributed token or a service
+          principal. The org-scoped permissions it grants are already in
+          permissions.
+        enum:
+        - owner
+        - auditor
+        - viewer
+        type: string
+        x-nullable: true
       organization:
         $ref: '#/definitions/MeOrganization'
       permissions:
@@ -1369,6 +1616,11 @@ definitions:
           type: string
         type: array
       role:
+        type: string
+      service_principal_id:
+        description: |-
+          ServicePrincipalID is set when the caller is a service principal's
+          token; user_id is then empty.
         type: string
       tenant:
         $ref: '#/definitions/MeTenant'
@@ -1517,6 +1769,12 @@ definitions:
         description: |-
           Scope is the permission subset and registry restriction the token
           was minted with. Populated by creation and ListTokens.
+      service_principal_id:
+        description: |-
+          ServicePrincipalID is the service principal that owns the token.
+          Absent for a token of a user or an unattributed one; a token never
+          has both this and CreatedBy.
+        type: string
       tenant_id:
         type: string
       tenant_name:
@@ -1788,6 +2046,46 @@ definitions:
     - OrgRoleOwner
     - OrgRoleAuditor
     - OrgRoleViewer
+  OrgTenant:
+    properties:
+      created_at:
+        type: string
+      deleted_at:
+        type: string
+      id:
+        type: string
+      max_upstreams:
+        type: integer
+      member_count:
+        description: MemberCount is the number of distinct people with an account
+          in the tenant.
+        type: integer
+      name:
+        type: string
+      organization_id:
+        type: string
+      registry_count:
+        description: RegistryCount is the number of registries that are not removed.
+        type: integer
+      settings:
+        additionalProperties: {}
+        type: object
+      slug:
+        type: string
+      token_count:
+        description: TokenCount is the number of tokens that are neither revoked nor
+          expired.
+        type: integer
+    type: object
+  OrgTenantsMeta:
+    properties:
+      has_more:
+        type: boolean
+      next_cursor:
+        type: string
+      total:
+        type: integer
+    type: object
   Organization:
     properties:
       created_at:
@@ -1860,10 +2158,30 @@ definitions:
         type: string
       registry_scoped:
         description: |-
-          RegistryScoped is true when the permission only ever acts on one
-          registry, so a token limited to chosen registries may hold it. Set
-          by the API from RegistryScopedPermissions, not stored.
+          RegistryScoped is true when scope is registry: a token limited to
+          chosen registries may hold the permission.
         type: boolean
+      scope:
+        description: |-
+          Scope is what the permission acts on: one registry, the tenant, or the
+          organization. An org permission comes only from an organization role,
+          never from a tenant role.
+        enum:
+        - registry
+        - tenant
+        - org
+        type: string
+      verb_class:
+        description: VerbClass is the kind of action the permission grants.
+        enum:
+        - pull
+        - publish
+        - delete
+        - read
+        - write
+        - action
+        - admin
+        type: string
     type: object
   ProvenanceBuilder:
     properties:
@@ -2027,6 +2345,20 @@ definitions:
           DeletedAt is when the registry was removed; set while removed or
           purged, cleared by a restore.
         type: string
+      delivery:
+        allOf:
+        - $ref: '#/definitions/RegistryDelivery'
+        description: |-
+          Delivery is how the registry delivers artifact bytes: its configured
+          delivery_mode (its own, inherited from the tenant, or the proxy
+          default) and the mode actually used. Computed on every response and
+          never stored. Read only.
+      delivery_capability:
+        allOf:
+        - $ref: '#/definitions/DeliveryCapability'
+        description: |-
+          DeliveryCapability is what the redirect delivery mode can do for this
+          ecosystem and kind. Read only.
       display_name:
         type: string
       ecosystem:
@@ -2084,6 +2416,25 @@ definitions:
         items:
           type: string
         type: array
+    type: object
+  RegistryDelivery:
+    properties:
+      effective:
+        description: |-
+          Effective is what is used: Mode, unless that is redirect and the
+          registry or its storage can't, in which case proxy.
+        type: string
+      mode:
+        description: |-
+          Mode is the configured mode: the registry's own, else the tenant's,
+          else proxy.
+        type: string
+      reason:
+        description: Reason explains an Effective that differs from Mode.
+        type: string
+      source:
+        description: 'Source says where Mode came from: registry, tenant or default.'
+        type: string
     type: object
   RegistrySigningKey:
     properties:
@@ -2207,6 +2558,14 @@ definitions:
         items:
           $ref: '#/definitions/GuardrailWarning'
         type: array
+    type: object
+  RestoreTenantRequest:
+    properties:
+      grant_creator:
+        description: |-
+          GrantCreator optionally adds the caller to the restored tenant with
+          this system role, under the same rules as on create.
+        type: string
     type: object
   RubyGemsAdminResult:
     properties:
@@ -2366,6 +2725,42 @@ definitions:
       token:
         type: string
     type: object
+  ServicePrincipal:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        description: |-
+          CreatedBy is the user who created the principal; absent once that
+          user is gone, or for one created by an unattributed token.
+        type: string
+      description:
+        type: string
+      disabled:
+        description: |-
+          Disabled principals keep their tokens, but none of them authenticates
+          until the principal is enabled again.
+        type: boolean
+      disabled_at:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      role:
+        allOf:
+        - $ref: '#/definitions/TenantRole'
+        description: Role is the ceiling every token of the principal is bounded by.
+      tenant_id:
+        type: string
+      token_count:
+        description: |-
+          TokenCount is the principal's live tokens: neither revoked nor
+          expired. Disabling the principal does not change it.
+        type: integer
+      updated_at:
+        type: string
+    type: object
   SetArtifactGovernanceOverrideRequest:
     properties:
       decision:
@@ -2386,8 +2781,8 @@ definitions:
         description: AuthModeStatic
         type: string
       allow_private_endpoint:
-        description: AuthModeStatic; org owner only — permit endpoint to resolve to
-          a private (RFC1918) address
+        description: AuthModeStatic; needs network_allowlist:write (an org owner)
+          — permit endpoint to resolve to a private (RFC1918) address
         type: boolean
       auth_mode:
         $ref: '#/definitions/BucketAuthMode'
@@ -2401,8 +2796,8 @@ definitions:
         description: AuthModeStatic; required by most self-hosted S3-compatible backends
         type: boolean
       public_endpoint:
-        description: AuthModeStatic; host presigned URLs are signed against when clients
-          reach the bucket differently than kurra does; blank = endpoint
+        description: both auth modes; the address presigned URLs are signed for when
+          clients reach storage at a different address than kurra does; blank = endpoint
         type: string
       region:
         type: string
@@ -2560,6 +2955,46 @@ definitions:
       slug:
         type: string
     type: object
+  TenantEntitlements:
+    properties:
+      advanced_rbac:
+        type: boolean
+      advisory_quarantine:
+        type: boolean
+      artifact_governance:
+        type: boolean
+      audit_export:
+        type: boolean
+      custom_roles:
+        type: boolean
+      distributed_runtime:
+        type: boolean
+      hosted_registry:
+        type: boolean
+      max_upstreams:
+        description: |-
+          MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
+          override (the tenant's own limit applies).
+        type: integer
+      minimum_age:
+        type: boolean
+      osv_proactive_sync:
+        type: boolean
+      private_network_allowlist:
+        type: boolean
+      private_registry:
+        type: boolean
+      sbom:
+        type: boolean
+      slsa_provenance:
+        type: boolean
+      sso:
+        type: boolean
+      typosquat_detection:
+        type: boolean
+      workload_identity:
+        type: boolean
+    type: object
   TenantMembership:
     properties:
       created_at:
@@ -2575,15 +3010,15 @@ definitions:
     enum:
     - admin
     - security_manager
-    - member
-    - read_only
+    - publisher
+    - reader
     - auditor
     type: string
     x-enum-varnames:
     - RoleAdmin
     - RoleSecurityManager
-    - RoleMember
-    - RoleReadOnly
+    - RolePublisher
+    - RoleReader
     - RoleAuditor
   TenantUser:
     properties:
@@ -2770,6 +3205,17 @@ definitions:
         description: UpstreamURL changes a mirror's upstream.
         type: string
     type: object
+  UpdateServicePrincipalRequest:
+    properties:
+      description:
+        type: string
+      disabled:
+        type: boolean
+      name:
+        type: string
+      role:
+        type: string
+    type: object
   UpdateTenantRequest:
     properties:
       name:
@@ -2857,7 +3303,13 @@ definitions:
     type: object
   UsageCounters:
     properties:
+      bytes_redirected:
+        description: |-
+          BytesRedirected are bytes clients downloaded from the tenant's storage
+          after kurra redirected them there.
+        type: integer
       bytes_served:
+        description: BytesServed are bytes kurra streamed to clients.
         type: integer
       cache_hit_count:
         type: integer
@@ -2931,7 +3383,18 @@ definitions:
     properties:
       expires_at:
         type: string
-      role:
+      permissions:
+        items:
+          type: string
+        type: array
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+      service_principal_id:
+        description: ServicePrincipalID owns the token.
         type: string
       tenant_id:
         type: string
@@ -2950,17 +3413,32 @@ definitions:
         type: string
       organization_id:
         type: string
+      permissions:
+        items:
+          type: string
+        type: array
       provider:
         type: string
       ref:
         type: string
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
       repository:
         type: string
       repository_id:
         type: string
       repository_owner_id:
         type: string
-      role:
+      service_principal_deleted:
+        description: |-
+          ServicePrincipalDeleted is true once the service principal has been
+          deleted; the policy then never matches and can only be deleted.
+        type: boolean
+      service_principal_id:
         type: string
       tenant_id:
         type: string
@@ -3074,7 +3552,8 @@ info:
     Tokens are minted through the API itself: `POST
     /api/v1/tenants/{tenant_id}/tokens` (needs the `tokens:write` permission) for a
     tenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token
-    any authenticated principal can create for themselves. The very first token
+    a principal holding the `tokens:self` permission can create for themselves (a
+    bearer token also needs `tokens:write`). The very first token
     comes from the server: a fresh deployment prints a one-time admin token on
     startup. A token carries its tenant and role with it. There is no separate
     tenant selector on the request.
@@ -3129,9 +3608,9 @@ info:
     - **Timestamps are RFC 3339 UTC** in `created_at` / `updated_at`
       (`"2026-09-01T12:00:00Z"`).
     - **IDs are opaque strings.** Don't parse them structurally.
-    - **Enums are lowercase `snake_case` strings** on the wire (`read_only`,
-      `security_manager`, `bearer`). Permission keys are the one deliberate
-      exception, shaped `resource:action` (`upstreams:write`, `oci_images:read`).
+    - **Enums are lowercase `snake_case` strings** on the wire (`security_manager`,
+      `bearer`). Permission keys are the one deliberate
+      exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).
     - **Secrets are write-only.** A credential's secret is accepted on create and
       update and never appears in any response, including the response to the call
       that just set it.
@@ -3146,11 +3625,11 @@ info:
     {
       "error": {
         "code": "validation_error",
-        "message": "role must be admin, security_manager, member, or read_only",
+        "message": "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles",
         "details": [
           {
             "field": "role",
-            "message": "must be one of: admin, security_manager, member, read_only"
+            "message": "must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
           }
         ]
       }
@@ -3226,13 +3705,33 @@ paths:
       summary: Terraform service discovery (registry hostname)
       tags:
       - terraform
+  /api/v1/delivery-capabilities:
+    get:
+      description: |-
+        Any authenticated principal. For every ecosystem, kind and addressing (helm has a classic, path-addressed
+        form and an OCI, hostname-addressed one): whether a registry can use delivery_mode "redirect", which
+        routes redirect, what always streams through kurra, and the warnings to read before choosing redirect.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/DeliveryCapabilities'
+      security:
+      - BearerAuth: []
+      summary: List delivery capabilities
+      tags:
+      - registries
   /api/v1/me:
     get:
       description: |-
         Works for any authenticated principal, any role: a bearer token or a
         session cookie alike. Resolves the tenant's display name/slug and the
         organization's display name inline, so a caller doesn't need a second
-        request just to get them.
+        request just to get them. `org_role` is the caller's organization role (`owner`,
+        `auditor` or `viewer`): null without one, and for an unattributed token or a
+        service principal.
       produces:
       - application/json
       responses:
@@ -3255,7 +3754,8 @@ paths:
         Available to any authenticated principal, any role: never anyone
         else's activity, regardless of whether the caller separately holds the
         `audit:read` permission. Aggregates across every tenant of the caller's
-        own organization where they have an account. Newest first.
+        own organization where they have an account. Newest first. Events carry no
+        `metadata`: it can name other members (a role change's target, for example).
       parameters:
       - description: Page size (default 50, max 200)
         in: query
@@ -3442,6 +3942,11 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: 'forbidden: the caller is not a user (a service principal or
+            unattributed token)'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -3465,6 +3970,11 @@ paths:
                   $ref: '#/definitions/MySession'
                 type: array
             type: object
+        "403":
+          description: 'forbidden: the caller is not a user (a service principal or
+            unattributed token)'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -3491,7 +4001,8 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: can''t log out your own current session here'
+          description: 'forbidden: can''t log out your own current session here, or
+            the caller is not a user'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -3540,10 +4051,12 @@ paths:
       consumes:
       - application/json
       description: |-
-        Available to any authenticated principal, any role: always attributed
+        Requires the `tokens:self` permission. Always attributed
         to the caller. The token holds only the `permissions` requested, each of
         which the caller must hold itself (403 permission_escalation otherwise),
-        and its owner's own permissions still bound it at every request. With
+        and its owner's own permissions still bound it at every request. An org-scoped
+        permission is held only through the caller's organization role, and the token
+        keeps it only while its owner's organization role grants it. With
         `registry_ids` it reaches only those registries and may hold only
         registry permissions; without, every registry of the tenant. A token
         authenticated by a bearer token (not a session) needs tokens:write to
@@ -3572,7 +4085,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'permission_escalation: a permission or registry the caller
-            does not hold; forbidden: a bearer token without tokens:write'
+            does not hold; forbidden: no tokens:self, or a bearer token without tokens:write'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -3665,8 +4178,9 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}:
     delete:
-      description: Requires the `admin` role on `org_id`. Soft-deletes `org_id` and
-        every tenant under it.
+      description: |-
+        Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
+        Soft-deletes `org_id` and every tenant under it.
       parameters:
       - description: Organization ID
         in: path
@@ -3678,6 +4192,10 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -3692,7 +4210,8 @@ paths:
       tags:
       - organizations
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: Requires the `organizations:read` permission on `org_id`, held
+        by the owner, auditor and viewer organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -3706,6 +4225,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Organization'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -3720,7 +4243,8 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `organizations:write` permission on `org_id`, held
+        by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -3744,6 +4268,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -3764,8 +4292,8 @@ paths:
   /api/v1/organizations/{org_id}/activity:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id` (same requirement as
-        GET .../audit-events). Returns every tenant-scoped event across every live
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+        organization roles (same requirement as GET .../audit-events). Returns every tenant-scoped event across every live
         tenant of the organization, plus the organization's own organization-scoped
         events: the "everything relevant to this organization" view that
         GET .../audit-events deliberately doesn't provide. Optionally narrowed to
@@ -3774,7 +4302,9 @@ paths:
         lists are not split). Organization-scoped events are excluded when any
         `tenant_id` is set (they belong to no single tenant). Ordered created_at DESC,
         id DESC; `meta.next_cursor` is a (created_at, id) keyset cursor. `meta.multi_filter`
-        is true when the server supports repeated filters.
+        is true when the server supports repeated filters. Each event's `metadata` is its structured
+        context (for example `ci_actor` and `service_principal_id` of a workload identity exchange),
+        without the request origin (`ip`, `user_agent`).
       parameters:
       - description: Organization ID
         in: path
@@ -3838,8 +4368,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient organization
-            role, or `tenant_id` belongs to another organization'
+          description: 'forbidden: organization mismatch, insufficient permission,
+            or `tenant_id` belongs to another organization'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -3854,8 +4384,8 @@ paths:
   /api/v1/organizations/{org_id}/activity/export:
     get:
       description: |-
-        Requires the `owner` role on `org_id` and a license that includes audit trail
-        export for the organization, the same gate as /audit-events/export.
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor organization
+        roles, and a license that includes audit trail export for the organization, the same gate as /audit-events/export.
         Every tenant-scoped event across every live tenant of the organization,
         plus organization-level events, optionally narrowed to one tenant
         (`tenant_id`, which excludes organization-level rows) or one identity
@@ -3915,8 +4445,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient organization
-            role, `tenant_id` belongs to another organization, or not licensed'
+          description: 'forbidden: organization mismatch, insufficient permission,
+            `tenant_id` belongs to another organization, or not licensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -3928,12 +4458,12 @@ paths:
   /api/v1/organizations/{org_id}/audit-events:
     get:
       description: |-
-        Requires the `owner` organization role on `org_id`, a compliance-sensitive
-        surface, with the same restrictive posture as the tenant-scoped equivalent's
-        audit:read requirement. Only returns events with no single tenant (organization
-        rename/delete, org settings updates), never a tenant-scoped event just because
-        that tenant belongs to this organization; see GET .../tenants/{tenant_id}/audit-events
-        for those. Newest first (created_at DESC).
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor
+        organization roles; a tenant's `audit:read` does not grant it. Only returns events
+        with no single tenant (organization rename/delete, org settings updates), never a
+        tenant-scoped event just because that tenant belongs to this organization; see
+        GET .../tenants/{tenant_id}/audit-events for those. Newest first (created_at DESC).
+        Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
       parameters:
       - description: Organization ID
         in: path
@@ -3979,8 +4509,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -3995,8 +4524,8 @@ paths:
   /api/v1/organizations/{org_id}/audit-events/export:
     get:
       description: |-
-        Requires the `owner` role on `org_id` (same posture as the paginated list endpoint)
-        and a license that includes audit trail export for the organization. Only
+        Requires the `org_audit:read` permission on `org_id`, held by the owner and auditor organization
+        roles (same as the paginated list endpoint), and a license that includes audit trail export for the organization. Only
         organization-level events with no single tenant; see
         GET .../tenants/{tenant_id}/audit-events/export for tenant-scoped events. As with
         the tenant export, the downloaded file is not the authoritative record. This
@@ -4035,8 +4564,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient organization
-            role, or not licensed'
+          description: 'forbidden: organization mismatch, insufficient permission,
+            or not licensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -4048,10 +4577,8 @@ paths:
   /api/v1/organizations/{org_id}/billing/checkout:
     post:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes advanced
-        org-level roles (otherwise any member of the organization), plus the
-        `billing:write` permission. Returns a Stripe-hosted checkout URL to redirect the
-        browser to.
+        Requires the `billing:write` permission on `org_id`, held by the owner organization role.
+        Returns a Stripe-hosted checkout URL to redirect the browser to.
       parameters:
       - description: Organization ID
         in: path
@@ -4095,10 +4622,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/billing/plans:
     get:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes advanced
-        org-level roles (otherwise any member of the organization), plus the
-        `billing:read` permission.
+      description: Requires the `billing:read` permission on `org_id`, held by the
+        owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4130,10 +4655,8 @@ paths:
   /api/v1/organizations/{org_id}/billing/subscription:
     get:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes advanced
-        org-level roles (otherwise any member of the organization), plus the `billing:read`
-        permission. An organization with no subscription at all reports `plan_id` "": its
-        free tier.
+        Requires the `billing:read` permission on `org_id`, held by the owner organization role.
+        An organization with no subscription at all reports `plan_id` "": its free tier.
       parameters:
       - description: Organization ID
         in: path
@@ -4164,8 +4687,9 @@ paths:
   /api/v1/organizations/{org_id}/entitlements:
     get:
       description: |-
-        Requires the `read_only` role on `org_id`. `max_members` is the effective member (seat)
-        limit, 0 meaning unlimited, and `member_count` the seats in use (members plus live invites).
+        Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        `max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use
+        (members plus live invites).
       parameters:
       - description: Organization ID
         in: path
@@ -4179,6 +4703,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/Entitlements'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4191,8 +4719,8 @@ paths:
   /api/v1/organizations/{org_id}/members:
     get:
       description: |-
-        Requires the `read_only` role on `org_id`. One entry per distinct email across every
-        tenant in the organization, each carrying the tenants/roles they already hold.
+        Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        One entry per distinct email across every tenant in the organization, each carrying the tenants/roles they already hold.
       parameters:
       - description: Organization ID
         in: path
@@ -4211,6 +4739,10 @@ paths:
                   $ref: '#/definitions/OrgMember'
                 type: array
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4222,9 +4754,8 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}/memberships:
     get:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any member of the organization.
+      description: Requires the `org_memberships:read` permission on `org_id`, held
+        by the owner and auditor organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4243,27 +4774,31 @@ paths:
                   $ref: '#/definitions/OrgMembership'
                 type: array
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: List org memberships
+      summary: List organization memberships
       tags:
       - memberships
-      - enterprise
     post:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any member of the organization.
+        Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.
+        The `auditor` and `viewer` roles need the advanced RBAC entitlement. While the organization
+        has no owner, the bootstrap admin token may add its first owner.
       parameters:
       - description: Organization ID
         in: path
         name: org_id
         required: true
         type: string
-      - description: User ID/role
+      - description: User ID and role
         in: body
         name: body
         required: true
@@ -4272,6 +4807,10 @@ paths:
       produces:
       - application/json
       responses:
+        "200":
+          description: role of an existing membership changed
+          schema:
+            $ref: '#/definitions/OrgMembership'
         "201":
           description: Created
           schema:
@@ -4280,8 +4819,17 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: not an owner, role not licensed, or the organization
+            already has an owner'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: would demote the last owner'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: bad role'
+          description: 'validation_error: bad role or user'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4290,15 +4838,14 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Add an org membership
+      summary: Grant an organization role
       tags:
       - memberships
-      - enterprise
   /api/v1/organizations/{org_id}/memberships/{user_id}:
     delete:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any member of the organization.
+        Requires the `org_memberships:write` permission on `org_id`, held by the owner organization role.
+        The last owner cannot be removed.
       parameters:
       - description: Organization ID
         in: path
@@ -4315,21 +4862,31 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: would remove the last owner'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Remove an org membership
+      summary: Remove an organization membership
       tags:
       - memberships
-      - enterprise
   /api/v1/organizations/{org_id}/network-allowlist:
     get:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any admin token for a tenant in the org.
+      description: Requires the `network_allowlist:read` permission on `org_id`, held
+        by the owner and auditor organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4349,8 +4906,7 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4365,8 +4921,7 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any admin token for a tenant in the org.
+        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.
         prefix is a CIDR (e.g. "10.20.0.0/16") or a
         hostname pattern (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR
         must be entirely within a private/loopback/link-local range and can never include
@@ -4395,8 +4950,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -4420,9 +4974,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/network-allowlist/{entry_id}:
     delete:
-      description: |-
-        Requires the `owner` role on `org_id` if the organization's plan includes
-        advanced org-level roles, otherwise any admin token for a tenant in the org.
+      description: Requires the `network_allowlist:write` permission on `org_id`,
+        held by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4440,8 +4993,7 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch, or insufficient organization
-            role'
+          description: 'forbidden: organization mismatch, or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -4458,89 +5010,10 @@ paths:
       tags:
       - network-allowlist
       - enterprise
-  /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/disable:
-    post:
-      description: |-
-        Requires the `admin` role on `org_id`, and a license that includes proactive OSV
-        sync. Stops the hourly background sync from doing further work for this
-        ecosystem; vulnerability data already imported is left in place, not purged.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: OSV ecosystem directory name
-        in: path
-        name: ecosystem
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "403":
-          description: 'forbidden: not licensed or wrong org'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Disable proactive OSV sync for an ecosystem
-      tags:
-      - osv-sync
-      - enterprise
-  /api/v1/organizations/{org_id}/osv/ecosystems/{ecosystem}/enable:
-    post:
-      description: |-
-        Requires the `admin` role on `org_id`, and a license that includes proactive OSV
-        sync. ecosystem is OSV's own directory name (e.g. "npm", "PyPI"), not kurra's
-        ecosystem name. Idempotent: enabling an already-enabled ecosystem is a no-op, it
-        does not re-trigger the initial sync. Triggers a one-time full-archive import;
-        an hourly background sync picks this ecosystem up automatically from then on.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: OSV ecosystem directory name
-        in: path
-        name: ecosystem
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "202":
-          description: 'no body: bootstrap enqueued'
-        "204":
-          description: 'no body: already enabled'
-        "400":
-          description: 'bad_request: ecosystem has no kurra adapter'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed or wrong org'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Enable proactive OSV sync for an ecosystem
-      tags:
-      - osv-sync
-      - enterprise
   /api/v1/organizations/{org_id}/settings:
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: Requires the `org_settings:read` permission on `org_id`, held by
+        the owner, auditor and viewer organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -4555,6 +5028,10 @@ paths:
           schema:
             additionalProperties: true
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4565,7 +5042,10 @@ paths:
       tags:
       - organizations
     put:
-      description: Requires the `admin` role on `org_id`.
+      description: |-
+        Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.
+        "delivery_mode" ("proxy" or "redirect") applies to every tenant's registries that set none of their
+        own, over the tenant's value. Changes are audited with the keys set.
       parameters:
       - description: Organization ID
         in: path
@@ -4587,6 +5067,14 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: an invalid setting value'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4598,7 +5086,9 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}/sso-connections:
     get:
-      description: Requires the `admin` role on `org_id`. Secrets are never included.
+      description: |-
+        Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles.
+        Secrets are never included.
       parameters:
       - description: Organization ID
         in: path
@@ -4617,6 +5107,10 @@ paths:
                   $ref: '#/definitions/SsoConnection'
                 type: array
             type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4629,8 +5123,8 @@ paths:
       - enterprise
     post:
       description: |-
-        Requires the `admin` role on `org_id`. The client secret is write-only: never
-        echoed back, here or by GET; the response is metadata only.
+        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role.
+        The client secret is write-only: never echoed back, here or by GET; the response is metadata only.
       parameters:
       - description: Organization ID
         in: path
@@ -4654,6 +5148,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad protocol or default_role'
           schema:
@@ -4670,7 +5168,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `sso_connections:write` permission on `org_id`, held
+        by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4687,6 +5186,10 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -4699,7 +5202,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/tenants:
     get:
-      description: Requires the `read_only` role on `org_id`.
+      description: |-
+        Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        Each tenant carries `member_count` (distinct people with an account in it), `registry_count` (registries that are not removed) and `token_count` (tokens that are neither revoked nor expired), computed in one grouped query. `meta.total` is the number of tenants the request lists across all pages. Older servers omit the counts and `meta.total`.
       parameters:
       - description: Organization ID
         in: path
@@ -4714,6 +5219,11 @@ paths:
         in: query
         name: limit
         type: integer
+      - description: Also list removed tenants, each carrying `deleted_at` (default
+          false)
+        in: query
+        name: include_deleted
+        type: boolean
       produces:
       - application/json
       responses:
@@ -4723,13 +5233,17 @@ paths:
             properties:
               data:
                 items:
-                  $ref: '#/definitions/Tenant'
+                  $ref: '#/definitions/OrgTenant'
                 type: array
               meta:
-                $ref: '#/definitions/PaginationMeta'
+                $ref: '#/definitions/OrgTenantsMeta'
             type: object
         "400":
           description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4743,15 +5257,17 @@ paths:
       - tenants
     post:
       description: |-
-        Requires the `admin` role on `org_id`. Creating an organization itself isn't
-        self-serve.
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        Creating an organization itself isn't self-serve.
+        `name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that a live tenant already uses is a 409 conflict with a details entry on `slug`.
+        `grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
       parameters:
       - description: Organization ID
         in: path
         name: org_id
         required: true
         type: string
-      - description: Tenant name/slug
+      - description: Tenant name, optional slug, optional grant_creator
         in: body
         name: body
         required: true
@@ -4763,13 +5279,22 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/Tenant'
+            $ref: '#/definitions/CreatedTenant'
         "400":
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'quota_exceeded: organization has reached its tenant limit'
+          description: forbidden, quota_exceeded (tenant or seat limit), or permission_escalation
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: slug already in use'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: name missing or too long, bad slug, or unknown
+            grant_creator role'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4783,7 +5308,10 @@ paths:
       - tenants
   /api/v1/organizations/{org_id}/tenants/{tenant_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: |-
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        A soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`. Tokens and sessions of the tenant stop authenticating at once.
+        A caller cannot delete the tenant it is currently working in: a session signed in to it, or a token minted in it, gets 409 conflict (details name `tenant_id`) and must switch to another tenant first. A principal without a tenant binding is not restricted.
       parameters:
       - description: Organization ID
         in: path
@@ -4800,9 +5328,17 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: `tenant_id` is the caller''s current tenant'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4815,7 +5351,8 @@ paths:
       tags:
       - tenants
     put:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `org_tenants:write` permission on `org_id`, held by
+        the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -4844,13 +5381,18 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: name is required'
+          description: 'validation_error: name is required, or longer than 80 characters
+            once trimmed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -4865,9 +5407,9 @@ paths:
   /api/v1/organizations/{org_id}/tenants/{tenant_id}/members:
     post:
       description: |-
-        Requires the `admin` role on `org_id`. Creates an account for email within the
-        organization if one doesn't already exist, then grants them role access to
-        `tenant_id`, or updates their existing access, if they already have some.
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        Creates an account for email within the organization if one doesn't already exist, then grants
+        them role access to `tenant_id`, or updates their existing access, if they already have some.
       parameters:
       - description: Organization ID
         in: path
@@ -4896,6 +5438,10 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: `tenant_id` not found, or belongs to a different
             organization'
@@ -4912,6 +5458,62 @@ paths:
       security:
       - BearerAuth: []
       summary: Grant an org member access to a tenant
+      tags:
+      - tenants
+  /api/v1/organizations/{org_id}/tenants/{tenant_id}/restore:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        Brings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept indefinitely: there is no retention limit yet, so any removed tenant can be restored.
+        Access is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).
+        Restoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict (details on `slug`) when another live tenant has since taken the slug.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        type: string
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Optional grant_creator
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/RestoreTenantRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/CreatedTenant'
+        "403":
+          description: forbidden, quota_exceeded, or permission_escalation
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: slug now used by another tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown grant_creator role'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Restore a deleted tenant
       tags:
       - tenants
   /api/v1/organizations/{org_id}/tenants/mine:
@@ -4968,8 +5570,14 @@ paths:
       description: |-
         No kurra credential required — that's the point. The presented token is verified
         against the named provider's own issuer/audience/signature, matched against this
-        organization's configured trust policies (most-specific match wins), and exchanged
-        for a short-lived token scoped to the matched tenant/role. Requires
+        organization's configured trust policies (most-specific match wins; a policy whose
+        service principal is deleted never matches), and exchanged for a short-lived token
+        owned by the policy's service principal, holding exactly the policy's permissions and
+        registry scope. Like every token of that principal, it is bounded by the principal's
+        live role and stops working when the principal is disabled or deleted. The lifetime is
+        the organization's workload-identity token TTL. Refused (403, audited) when the
+        principal is disabled or deleted, its role no longer grants a permission of the policy,
+        or a selected-registries policy has no registry left. Requires
         entitlement.FeatureWorkloadIdentity to be licensed for this organization.
       parameters:
       - description: Organization ID
@@ -4999,7 +5607,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: unlicensed, or no trust policy matched'
+          description: 'forbidden: unlicensed, no trust policy matched, or the matched
+            policy''s service principal cannot hold the token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5012,7 +5621,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies:
     get:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `workload_identity:read` permission on `org_id`, held
+        by the owner and auditor organization roles.
       parameters:
       - description: Organization ID
         in: path
@@ -5032,7 +5642,8 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: organization mismatch or unlicensed'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5046,11 +5657,23 @@ paths:
       - workload-identity
       - enterprise
     post:
+      consumes:
+      - application/json
       description: |-
-        Requires the `admin` role on `org_id`. tenant_id must belong to this organization.
+        Requires the `workload_identity:write` permission on `org_id` (owner organization role)
+        and `service_principals:write` in `tenant_id`, which must be the caller's current
+        tenant: an owner manages another tenant's policies by switching to it.
+        A matching workload gets a token owned by `service_principal_id` (a service principal
+        of the tenant) holding exactly `permissions` and the registry scope. `permissions`:
+        registry permissions only, each held by the caller (403 permission_escalation
+        otherwise) and granted by the principal's role (422 otherwise). `registry_scope`:
+        `all`, or `selected` with `registry_ids` of the tenant that the caller may use.
+        `role` is no longer accepted (422).
         repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
         crosses a "/"); environment is exact-match only. A policy that would tie an existing
         one's specificity score while still able to match overlapping claims is rejected.
+        Every refusal after the organization checks is audited as
+        `workload_identity.trust_policy.create_refused`.
       parameters:
       - description: Organization ID
         in: path
@@ -5071,17 +5694,25 @@ paths:
           schema:
             $ref: '#/definitions/WorkloadIdentityTrustPolicy'
         "400":
-          description: 'bad_request: malformed body, unknown provider/role, or tenant_id
-            not in this organization'
+          description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch or unlicensed'
+          description: 'forbidden: organization or tenant mismatch, insufficient permission
+            or unlicensed; permission_escalation: a permission or registry the caller
+            does not hold'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
           description: 'conflict: identical or ambiguously-overlapping policy already
             exists'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: role sent, unknown provider, unknown service
+            principal, a permission that is not a registry permission or that the
+            principal''s role does not grant, bad registry scope or unknown registry,
+            bad repository ids'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5096,7 +5727,8 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
     delete:
-      description: Requires the `admin` role on `org_id`.
+      description: Requires the `workload_identity:write` permission on `org_id`,
+        held by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -5114,7 +5746,8 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch or unlicensed'
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -5137,6 +5770,12 @@ paths:
         Every fine-grained permission a role (a built-in system role, or, once your
         organization is licensed for custom roles, a custom role) can be built from.
         Available to any authenticated principal, any role, any license tier.
+        Each entry carries its verb_class (pull, publish, delete, read, write, action,
+        admin) and scope (registry: acts on one registry; tenant: within the tenant;
+        org: across the organization, granted only by an organization role (owner,
+        auditor, viewer), never by a tenant role, system or custom). registry_scoped
+        is scope == registry: only those permissions may be held by a token limited
+        to chosen registries.
       produces:
       - application/json
       responses:
@@ -5158,25 +5797,9 @@ paths:
       summary: List the permission catalog
       tags:
       - permissions
-  /api/v1/storage:
-    get:
-      description: 'No secrets: bucket/endpoint/region only. Every authenticated principal
-        can see this, any role; it''s deployment-wide config, not a tenant resource.'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/DefaultStorageInfo'
-      security:
-      - BearerAuth: []
-      summary: Get the deployment's default blob store
-      tags:
-      - storage
   /api/v1/tenants/{tenant_id}:
     get:
-      description: Requires the `read_only` role.
+      description: Requires the `tenants:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -5233,7 +5856,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: name is required'
+          description: 'validation_error: name is required, or longer than 80 characters
+            once trimmed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5247,8 +5871,8 @@ paths:
       - tenants
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
-      description: Requires the `read_only` role on `tenant_id`. One row per (ecosystem,
-        name), not per version. See version_count. Cursor-paginated.
+      description: Requires the `artifacts:read` permission on `tenant_id`. One row
+        per (ecosystem, name), not per version. See version_count. Cursor-paginated.
       parameters:
       - description: Tenant ID
         in: path
@@ -5387,11 +6011,13 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/artifacts/download:
     get:
-      description: Requires the `read_only` role on `tenant_id`. Uses the same ecosystem/name/version/path
+      description: 'Requires the `artifacts:read` permission and the ecosystem''s
+        pull permission (for example `npm:pull`) on `tenant_id`. Each URL minted is
+        recorded in the audit trail as `artifact.download`. Uses the same ecosystem/name/version/path
         query parameters as GET .../artifacts/lookup. status "not_available" (still
-        a 200 response, with a reason) means this tenant's storage backend can't currently
-        mint a presigned URL, for example no S3-compatible bucket configured, or the
-        blob has since been evicted from storage.
+        a 200 response, with a reason) means no URL can be offered: governance blocks
+        the artifact, the storage can''t mint presigned URLs, or the object has since
+        been evicted. A tenant without storage gets 424.'
       parameters:
       - description: Tenant ID
         in: path
@@ -5418,6 +6044,11 @@ paths:
         name: path
         required: true
         type: string
+      - description: The file's storage_key, to pick one when two registries cached
+          the same path
+        in: query
+        name: storage_key
+        type: string
       produces:
       - application/json
       responses:
@@ -5429,8 +6060,21 @@ paths:
           description: 'bad_request: missing ecosystem/name/path'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: the caller lacks the ecosystem''s pull permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: more than one registry cached this artifact; pass
+            storage_key'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5499,7 +6143,7 @@ paths:
       - enterprise
     get:
       description: |-
-        Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).
         With no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.
         Filters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
         sort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1&decision=quarantine is a cheap count.
@@ -5674,9 +6318,9 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/lookup:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. ecosystem, name,
-        version and path are query parameters rather than path segments, since an
-        artifact''s name or path can itself contain "/" (scoped npm package names,
+      description: 'Requires the `artifacts:read` permission on `tenant_id`. ecosystem,
+        name, version and path are query parameters rather than path segments, since
+        an artifact''s name or path can itself contain "/" (scoped npm package names,
         Maven groupId:artifactId, or an arbitrary upstream path). version is optional:
         it''s already encoded in path for npm and PyPI, and doesn''t apply at all
         to Docker/Helm images (which are addressed by a manifest or blob digest instead).
@@ -5708,6 +6352,11 @@ paths:
         name: path
         required: true
         type: string
+      - description: The file's storage_key, to pick one when two registries cached
+          the same path
+        in: query
+        name: storage_key
+        type: string
       produces:
       - application/json
       responses:
@@ -5723,6 +6372,11 @@ paths:
           description: not_found
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: more than one registry cached this artifact; pass
+            storage_key'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -5734,8 +6388,8 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/artifacts/provenance:
     get:
-      description: Requires the `read_only` role on `tenant_id`. Most recent first,
-        optionally narrowed by ecosystem/name.
+      description: Requires the `provenance:read` permission on `tenant_id`. Most
+        recent first, optionally narrowed by ecosystem/name.
       parameters:
       - description: Tenant ID
         in: path
@@ -5836,8 +6490,8 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/artifacts/versions:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s version selector: most-recently-cached first. Cursor-paginated.
+      description: 'Requires the `artifacts:read` permission on `tenant_id`. Backs
+        a package detail page''s version selector: most-recently-cached first. Cursor-paginated.
         Accepts the same platform/path/sha/size/downloads/cached/accessed filters
         as the package list endpoint, narrowing which of this one package''s versions
         come back.'
@@ -5894,8 +6548,9 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/audit-events:
     get:
-      description: Requires the audit:read permission, granted only to the `admin`,
-        `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+      description: |-
+        Requires the audit:read permission, granted only to the `admin`, `security_manager`, and `auditor` roles. Newest first (created_at DESC).
+        Each event's `metadata` is its structured context, without the request origin (`ip`, `user_agent`).
       parameters:
       - description: Tenant ID
         in: path
@@ -6003,7 +6658,9 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/bucket:
     delete:
-      description: Requires the `admin` role on `tenant_id`.
+      description: |-
+        Requires the `bucket:write` permission on `tenant_id`. Refused (409) while the tenant has stored content:
+        switching a tenant to a different bucket isn't supported. Refusals are audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -6016,7 +6673,11 @@ paths:
         "204":
           description: no body
         "404":
-          description: 'not_found: bucket not configured'
+          description: 'bucket_not_configured: this tenant has no storage configured'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the tenant has stored content'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6029,7 +6690,11 @@ paths:
       tags:
       - storage
     get:
-      description: Requires the `read_only` role on `tenant_id`.
+      description: |-
+        Requires the `bucket:read` permission on `tenant_id`. can_presign reports whether this storage can mint
+        presigned URLs (needed by the redirect delivery mode); has_content whether the tenant has stored anything,
+        which freezes the bucket name. A tenant without storage gets 404 with code bucket_not_configured: nothing
+        can be fetched, published or downloaded until an admin configures it.
       parameters:
       - description: Tenant ID
         in: path
@@ -6044,7 +6709,7 @@ paths:
           schema:
             $ref: '#/definitions/Bucket'
         "404":
-          description: 'not_found: bucket not configured'
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6058,12 +6723,22 @@ paths:
       - storage
     put:
       description: |-
-        Requires the `admin` role on `tenant_id`. auth_mode "assume_role" (real AWS, cross-account
-        STS) returns the IAM trust policy and bucket policy documents the tenant pastes
-        into their own AWS account. auth_mode "static" (any S3-compatible endpoint,
-        e.g. MinIO/RustFS/real AWS, with a long-lived access key) requires this deployment
-        to allow tenant-managed buckets, and auth_mode "assume_role" requires this
-        deployment to have an AWS role it can assume on the tenant's behalf.
+        Requires the `bucket:write` permission on `tenant_id`. Every tenant must configure its own bucket before
+        anything can be fetched, published or downloaded. auth_mode "assume_role" (real AWS, cross-account STS)
+        returns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and
+        requires this deployment to have an AWS role it can assume. auth_mode "static" reaches any S3-compatible
+        endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the private-network
+        allowlist feature and the `network_allowlist:write` permission, held by the owner organization role.
+
+        public_endpoint is the address presigned URLs are signed for, when clients reach storage at a different
+        address than kurra does. It must be https (unless the deployment allows http), have no path, query or
+        fragment, and not be kurra's own host or a subdomain of it. The proxy in front of it must pass the Host header
+        and path through unchanged.
+
+        One bucket belongs to one tenant: a bucket another tenant uses is refused (409). Once the tenant has stored
+        content, the bucket name can't change (409), and a change to the endpoint, region, auth mode or credentials is
+        accepted only if kurra can read the bucket's ownership marker through the new settings and it names this
+        tenant (409 otherwise). public_endpoint and force_path_style stay editable. Refusals are audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -6087,6 +6762,11 @@ paths:
           description: 'bad_request: malformed body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: another tenant uses this bucket, or the change would
+            point the tenant at a different bucket'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing/invalid fields for the given auth_mode'
           schema:
@@ -6103,11 +6783,13 @@ paths:
   /api/v1/tenants/{tenant_id}/bucket/test-connection:
     post:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Performs a real connectivity check (STS
-        AssumeRole + a cheap S3 call for auth_mode assume_role; a direct S3 call for
-        auth_mode static) against the tenant's already-saved bucket config, never
-        client-supplied values. A connectivity failure is reported as ok:false with a
-        reason, not an HTTP error status.
+        Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.
+        The endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for
+        assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The
+        public-endpoint check presigns a GET of that marker for the public endpoint and fetches it from kurra,
+        reporting the S3 error (signature_mismatch, access_denied) or network failure (tls_error, dns_error, timeout,
+        unreachable). unreachable is normal when the public address is only reachable from client networks: run the
+        returned curl command from one. Failures are reported in the body, not as an HTTP error status.
       parameters:
       - description: Tenant ID
         in: path
@@ -6122,8 +6804,7 @@ paths:
           schema:
             $ref: '#/definitions/BucketConnectionTestResult'
         "404":
-          description: 'not_found: no bucket configured, or this deployment has no
-            bucket-testing capability configured'
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6135,6 +6816,44 @@ paths:
       summary: Test the tenant's configured S3-compatible bucket
       tags:
       - storage
+  /api/v1/tenants/{tenant_id}/entitlements:
+    get:
+      description: |-
+        Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
+        member without an organization role can still see what the plan locks. Returns the plan's
+        feature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.
+        Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
+        only by the organization route to holders of an organization role.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TenantEntitlements'
+        "403":
+          description: 'forbidden: tenant mismatch, or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a tenant's view of its organization's plan
+      tags:
+      - tenants
   /api/v1/tenants/{tenant_id}/ever-hosted:
     delete:
       description: |-
@@ -6253,7 +6972,7 @@ paths:
   /api/v1/tenants/{tenant_id}/invites:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Live (not yet accepted) invites
+        Requires the `users:read` permission on `tenant_id`. Live (not yet accepted) invites
         only: an invite stops appearing here as soon as it's accepted. Expired invites are
         still listed (`expired: true`) so they can be revoked; `invited_by_email` names the
         inviter when they still exist.
@@ -6475,12 +7194,13 @@ paths:
       - enterprise
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s Chart metadata card: chart/app version, description, dependencies,
-        and maintainers, extracted from the chart config blob''s own JSON body, recorded
-        the first time kurra downloaded that config blob from upstream. found is false
-        (not 404) for a config digest kurra has never downloaded, downloaded before
-        this was recorded, or that isn''t a Helm chart config at all.'
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s Chart metadata card: chart/app version, description,
+        dependencies, and maintainers, extracted from the chart config blob''s own
+        JSON body, recorded the first time kurra downloaded that config blob from
+        upstream. found is false (not 404) for a config digest kurra has never downloaded,
+        downloaded before this was recorded, or that isn''t a Helm chart config at
+        all.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6529,11 +7249,12 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/history:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s Layers panel: the per-layer "created by" command extracted
-        from the image config blob''s own "history" array, recorded the first time
-        kurra downloaded that config blob from upstream. Empty (not 404) for a config
-        digest kurra has never downloaded, or downloaded before this was recorded.'
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s Layers panel: the per-layer "created by" command
+        extracted from the image config blob''s own "history" array, recorded the
+        first time kurra downloaded that config blob from upstream. Empty (not 404)
+        for a config digest kurra has never downloaded, or downloaded before this
+        was recorded.'
       parameters:
       - description: Tenant ID
         in: path
@@ -6582,9 +7303,9 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/manifest:
     get:
-      description: 'Requires the `read_only` role on `tenant_id`. Backs a package
-        detail page''s Layers panel: the config/layer/child-manifest breakdown of
-        one manifest digest, recorded the last time kurra actually saw that manifest''s
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s Layers panel: the config/layer/child-manifest breakdown
+        of one manifest digest, recorded the last time kurra actually saw that manifest''s
         bytes (a tag-addressed pull, a digest-addressed pull, or a push). Empty (not
         404) for a digest kurra has never seen.'
       parameters:
@@ -6635,8 +7356,8 @@ paths:
       - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/tags:
     get:
-      description: Requires the `read_only` role on `tenant_id`. Returns the tag a
-        user actually pulled for a docker/helm repository, not the raw manifest/blob
+      description: Requires the `oci_images:read` permission on `tenant_id`. Returns
+        the tag a user actually pulled for a docker/helm repository, not the raw manifest/blob
         digests the /artifacts/versions endpoint returns for every other ecosystem.
         Most-recently-resolved first. Empty (not 404) for a repo that's only ever
         been pulled by explicit digest, or for any non-OCI ecosystem.
@@ -6694,8 +7415,8 @@ paths:
   /api/v1/tenants/{tenant_id}/registries:
     get:
       description: |-
-        Requires the `upstreams:read` permission on `tenant_id`, the permission that gates
-        listing a tenant's upstreams. Lists active registries unless `state` says otherwise.
+        Requires the `registries:read` permission on `tenant_id`. Lists active registries
+        unless `state` says otherwise.
       parameters:
       - description: Tenant ID
         in: path
@@ -6861,7 +7582,7 @@ paths:
       tags:
       - registries
     get:
-      description: Requires the `upstreams:read` permission on `tenant_id`.
+      description: Requires the `registries:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -7251,7 +7972,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the
+        Requires the `apk:delete` permission on `tenant_id`. Soft-removes the
         packages named by `name` and `version` (as written, revision included) in every
         architecture. They leave every repository that listed them, so the next `APKINDEX`
         has an index without them, and their `.apk` files answer 404 at once. A removed
@@ -7320,7 +8041,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
+        Requires the `apk:publish` permission on `tenant_id`, and a license that includes hosted
         registries. Lists the already published package (name, version and `arch`, which
         is `noarch` or the architecture it is built for) in each named repository of
         `branch`: a promotion. A noarch package goes into the repository of every accepted
@@ -7381,7 +8102,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `admin` role on `tenant_id`. Stops listing the package (name, version
+        Requires the `apk:delete` permission on `tenant_id`. Stops listing the package (name, version
         and `arch`) in each named repository of `branch`, so the next index lacks it and its
         file answers 404 there. The package and its file stay, and it stays listed in the
         other repositories; use the remove call to take it out of the registry. A package
@@ -7901,7 +8622,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the
+        Requires the `apt:delete` permission on `tenant_id`. Soft-removes the
         package named by `name`, `version` (as written, with its epoch) and `arch`. The
         package leaves every suite that listed it, so the next `Release` snapshot has
         an index without it, and its `.deb` answers 404 at once. A removed package never
@@ -8207,7 +8928,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}:
     delete:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes every published
+        Requires the `cargo:delete` permission on `tenant_id`. Soft-removes every published
         version of the crate as removing each one would. The crate keeps its name in the
         registry, so new versions can be published at once; the removed versions can never be
         published again. Not gated on the hosted-registry license.
@@ -8258,7 +8979,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}/{version}:
     delete:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version
+        Requires the `cargo:delete` permission on `tenant_id`. Soft-removes the version
         (any spelling of it): its download answers 404 at once and never reaches a mirror,
         and its line stays in the sparse index marked yanked, so resolvers stop selecting it.
         A permanent tombstone stops the same version being published again. The content is
@@ -8489,7 +9210,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `composer_packages:write` permission on `tenant_id`, and a license
+        Requires the `composer:publish` permission on `tenant_id`, and a license
         that includes hosted registries for the organization. Every attempt, refused
         ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
         "v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
@@ -8542,8 +9263,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the composer_packages:write permission,
-            not licensed, or strict mode is on and no reservation covers the vendor'
+          description: 'forbidden: missing the composer:publish permission, not licensed,
+            or strict mode is on and no reservation covers the vendor'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -8568,7 +9289,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages/{vendor}/{name}/abandoned:
     delete:
       description: |-
-        Requires the `composer_packages:write` permission on `tenant_id`. Clears
+        Requires the `composer:publish` permission on `tenant_id`. Clears
         Composer's abandoned flag and its replacement; clearing a flag that is not set
         changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
       parameters:
@@ -8600,7 +9321,7 @@ paths:
           schema:
             $ref: '#/definitions/ComposerAbandonResponse'
         "403":
-          description: 'forbidden: tenant mismatch or missing the composer_packages:write
+          description: 'forbidden: tenant mismatch or missing the composer:publish
             permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
@@ -8621,7 +9342,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `composer_packages:write` permission on `tenant_id`. Sets Composer's
+        Requires the `composer:publish` permission on `tenant_id`. Sets Composer's
         abandoned flag on the package: every version entry in its p2 documents carries
         `abandoned` (true, or the replacement package's name) and Composer warns anyone who
         installs it. https://getcomposer.org/doc/04-schema.md#abandoned
@@ -8666,7 +9387,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or missing the composer_packages:write
+          description: 'forbidden: tenant mismatch or missing the composer:publish
             permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
@@ -8755,7 +9476,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+        Requires the `composer:delete` permission on `tenant_id`. Soft-removes one version
         (any spelling of it) or, when `version` is empty, every published version of the
         package. The version leaves the package's p2 documents and its zip answers 404 at
         once, and a removed version never reaches a mirror. Composer has no protocol
@@ -8962,7 +9683,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the manifest
+        Requires the `oci:delete` permission on `tenant_id`. Soft-removes the manifest
         `reference` (a digest or a tag) names, with every tag that points at it, or every
         manifest of the repository when `reference` is empty. The image answers 404 at once
         by tag and by digest, leaves tag listings and referrers, and the layers only it names
@@ -9101,7 +9822,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `go_modules:write` permission on `tenant_id`, and a license that
+        Requires the `go:publish` permission on `tenant_id`, and a license that
         includes hosted registries for the organization. Every attempt, refused ones
         included, is audited. Multipart form: "module" (the module path,
         unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
@@ -9168,7 +9889,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the go_modules:write permission, not licensed,
+          description: 'forbidden: missing the go:publish permission, not licensed,
             or strict mode is on and no reservation covers the path'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
@@ -9263,7 +9984,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+        Requires the `go:delete` permission on `tenant_id`. Soft-removes one version
         (any spelling of the release) or, when `version` is empty, every published version
         of the module. The version leaves `@v/list`, `@latest` and the version files at
         once, answers 404 on every route and never reaches a mirror, and a permanent
@@ -9393,7 +10114,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/helm-charts:
     get:
       description: |-
-        Requires the `helm:read` permission on `tenant_id`. Lists the live chart versions: the
+        Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the
         ones the repository index lists and `helm pull` can fetch. Removed versions are not listed.
       parameters:
       - description: Tenant ID
@@ -9442,7 +10163,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `helm:push` permission on `tenant_id` and a license that includes hosted
+        Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted
         registries. A multipart form with the chart archive in `chart` and an optional
         provenance file in `prov`. The chart name must be a valid OCI repository name
         (lowercase, else 422); a chart name lives in one repository of the registry, fixed by
@@ -9593,7 +10314,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the chart
+        Requires the `helm:delete` permission on `tenant_id`. Soft-removes the chart
         version: it answers 404 at once on the repository index, on download and on
         `helm pull oci://`, with every manifest the version was pushed as. The version is
         tombstoned for good, so it cannot be published again (not under another repository
@@ -9726,98 +10447,10 @@ paths:
       summary: Restore a removed chart version
       tags:
       - registries
-  /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action}:
-    post:
-      description: |-
-        The last path segment is the version followed by the action, for example
-        `1.0.0:promote`. None of the actions is gated on the hosted-registry license,
-        and every attempt is audited, a refused one included.
-
-        `:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
-        staged version available to readers, whatever principal deployed it, for
-        publishers that never upload maven-metadata.xml (curl, custom tooling). The
-        version must have no file still being written, and the registry's signature
-        policy applies: a signature that does not verify, or a missing or unverified one
-        when the registry requires signatures, answers 400 and the version stays staged.
-        A version that is already available is returned unchanged. For a snapshot, every
-        staged build is promoted.
-
-        `:restore` requires the `registries:admin` permission. Returns a removed release
-        to the available state within the registry's `retention_days` of its removal and
-        clears its removal tombstone. After the retention period, or after a purge, it
-        answers 409. A client that cached the 404 of the removal keeps it until its
-        update interval passes or it runs with `-U`.
-
-        `:purge` requires the `registries:hard_delete` permission. Irreversible: marks a
-        removed release purged, keeps a permanent purged tombstone so the version can
-        never be deployed again, and deletes its content from storage unless another
-        version of the registry still uses the same bytes. The release must be removed
-        first (409 otherwise). Purging a purged release repeats the delete, so a purge
-        that failed part-way can be retried. Allowed on a removed registry.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Registry ID
-        in: path
-        name: registry_id
-        required: true
-        type: string
-      - description: Maven groupId
-        in: path
-        name: group_id
-        required: true
-        type: string
-      - description: Maven artifactId
-        in: path
-        name: artifact_id
-        required: true
-        type: string
-      - description: Version followed by :promote, :restore or :purge
-        in: path
-        name: version_action
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/MavenVersionResponse'
-        "400":
-          description: 'bad_request: the registry''s signature policy refuses the
-            version'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: tenant mismatch or insufficient permission'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: 'not_found: registry, version or action'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: the registry is a mirror, the version is removed,
-            not removed, past retention or purged, or files are still being written'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Promote, restore or purge a version of a hosted Maven registry
-      tags:
-      - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version}:
     delete:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Removes the version at
+        Requires the `maven:delete` permission on `tenant_id`. Removes the version at
         once: every file answers 404 and the version leaves maven-metadata.xml; it never
         falls through to a mirror. A removed release also gets a permanent tombstone, so
         the same version can never be deployed again, and its content is kept in storage
@@ -9880,6 +10513,93 @@ paths:
       security:
       - BearerAuth: []
       summary: Remove a version from a hosted Maven registry
+      tags:
+      - publish
+    post:
+      description: |-
+        The last path segment is the version followed by the action, for example
+        `1.0.0:promote`. None of the actions is gated on the hosted-registry license,
+        and every attempt is audited, a refused one included.
+
+        `:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
+        staged version available to readers, whatever principal deployed it, for
+        publishers that never upload maven-metadata.xml (curl, custom tooling). The
+        version must have no file still being written, and the registry's signature
+        policy applies: a signature that does not verify, or a missing or unverified one
+        when the registry requires signatures, answers 400 and the version stays staged.
+        A version that is already available is returned unchanged. For a snapshot, every
+        staged build is promoted.
+
+        `:restore` requires the `registries:admin` permission. Returns a removed release
+        to the available state within the registry's `retention_days` of its removal and
+        clears its removal tombstone. After the retention period, or after a purge, it
+        answers 409. A client that cached the 404 of the removal keeps it until its
+        update interval passes or it runs with `-U`.
+
+        `:purge` requires the `registries:hard_delete` permission. Irreversible: marks a
+        removed release purged, keeps a permanent purged tombstone so the version can
+        never be deployed again, and deletes its content from storage unless another
+        version of the registry still uses the same bytes. The release must be removed
+        first (409 otherwise). Purging a purged release repeats the delete, so a purge
+        that failed part-way can be retried. Allowed on a removed registry.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      - description: Maven groupId
+        in: path
+        name: group_id
+        required: true
+        type: string
+      - description: Maven artifactId
+        in: path
+        name: artifact_id
+        required: true
+        type: string
+      - description: Version followed by :promote, :restore or :purge, e.g. 1.0.0:promote
+        in: path
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/MavenVersionResponse'
+        "400":
+          description: 'bad_request: the registry''s signature policy refuses the
+            version'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: registry, version or action'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the registry is a mirror, the version is removed,
+            not removed, past retention or purged, or files are still being written'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Promote, restore or purge a version of a hosted Maven registry
       tags:
       - publish
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/npm/purge:
@@ -9952,7 +10672,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version (any
+        Requires the `npm:delete` permission on `tenant_id`. Soft-removes one version (any
         spelling of the release) or, when `version` is empty, every version of the package.
         The version leaves the packument and its dist-tags at once, its tarball and
         `/{pkg}/{version}` answer 404, and a permanent tombstone stops the same name and
@@ -10268,7 +10988,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+        Requires the `nuget:delete` permission on `tenant_id`. Soft-removes one version
         (any spelling of it, listed or unlisted) or, when `version` is empty, every
         published version of the package. The version leaves the flat container, registration
         and search, and its .nupkg and .nuspec answer 404 at once; a removed version never
@@ -10451,7 +11171,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}:
     delete:
       description: |-
-        Requires the `pypi:publish` permission on `tenant_id`. Soft-removes every active
+        Requires the `pypi:delete` permission on `tenant_id`. Soft-removes every active
         release of the project as removing each one would: the files leave the index at once,
         the file routes answer 404 and each version is tombstoned. The index still answers
         200 with no files, so the name stays with the registry. Content is kept until purged.
@@ -10499,7 +11219,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}:
     delete:
       description: |-
-        Requires the `pypi:publish` permission on `tenant_id`. Soft-removes the release
+        Requires the `pypi:delete` permission on `tenant_id`. Soft-removes the release
         (any spelling of the version): its files leave the index at once, the file routes
         answer 404, and a permanent tombstone stops the same version being uploaded again.
         The content is kept in storage. twine upload's own protocol has no delete operation,
@@ -10674,7 +11394,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/{version}/unyank:
     post:
       description: |-
-        Requires the `pypi:publish` permission on `tenant_id`. Clears PEP 592's yank flag
+        Requires the `pypi:delete` permission on `tenant_id`. Clears PEP 592's yank flag
         and its reason; unyanking a release that is not yanked changes nothing.
         Not gated on the hosted-registry license.
       parameters:
@@ -10731,8 +11451,8 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `pypi:publish` permission on `tenant_id`, the permission that governs
-        uploading and removing. Sets PEP 592's yank flag on the release (any spelling of
+        Requires the `pypi:delete` permission on `tenant_id`, the permission that governs
+        removing. Sets PEP 592's yank flag on the release (any spelling of
         the version): the index lists its files with `yanked` (the reason, or true), pip
         and uv skip it unless an exact `==` pin selects it, and the files stay downloadable.
         It is not a removal: nothing is tombstoned or purged and the flag is reversible.
@@ -10803,7 +11523,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}/files/{filename}:
     delete:
       description: |-
-        Requires the `pypi:publish` permission on `tenant_id`. Soft-removes one ready file:
+        Requires the `pypi:delete` permission on `tenant_id`. Soft-removes one ready file:
         it leaves the index at once and its file, `.metadata` and provenance routes answer 404.
         The release and its other files stay. The filename is recorded for good: PyPI never
         reuses a filename, so uploading it again is refused, even with identical content.
@@ -11385,7 +12105,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the package
+        Requires the `rpm:delete` permission on `tenant_id`. Soft-removes the package
         named by `name`, `version`, `release` and `arch`; `epoch` defaults to 0 and must
         match the stored one. The `.rpm` answers 404 at once, the next repodata snapshot
         leaves the package out, a removed package never reaches a mirror, and the same
@@ -11619,7 +12339,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}:
     delete:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes every
+        Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes every
         published version of the gem, on every platform, as removing each one would. The gem
         keeps its name in the registry, so new versions can be pushed at once; the removed
         versions can never be pushed again. Not gated on the hosted-registry license.
@@ -11670,7 +12390,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}/{version}:
     delete:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes the version
+        Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes the version
         (any spelling of it) as `gem yank` does: it leaves the info document, is marked
         with a "-" in `versions`, and its `.gem` answers 404 at once and never reaches a
         mirror. A permanent tombstone stops the same name, version and platform being
@@ -12086,7 +12806,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+        Requires the `terraform:publish` permission on `tenant_id`, and a license
         that includes hosted registries for the organization. Every attempt, refused
         ones included, is audited. Multipart form: "namespace", "name", "system"
         (the module's target provider, such as "aws"), "version" (a semantic version, with
@@ -12147,8 +12867,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the terraform_modules:write permission,
-            not licensed, or strict mode is on and no reservation covers the namespace'
+          description: 'forbidden: missing the terraform:publish permission, not licensed,
+            or strict mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12241,7 +12961,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+        Requires the `terraform:delete` permission on `tenant_id`. Soft-removes one version
         (any spelling of it) or, when `version` is empty, every published version of the
         module. The version leaves the version list and its download and archive answer 404
         at once, including links already issued; a removed version never reaches a mirror.
@@ -12373,7 +13093,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+        Requires the `terraform:publish` permission on `tenant_id`, and a license
         that includes hosted registries for the organization. Every attempt, refused
         ones included, is audited. Multipart form: "namespace", "type" (for example
         "random" for terraform-provider-random), "version" (a semantic version, with or
@@ -12447,8 +13167,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the terraform_modules:write permission,
-            not licensed, or strict mode is on and no reservation covers the namespace'
+          description: 'forbidden: missing the terraform:publish permission, not licensed,
+            or strict mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12541,7 +13261,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Soft-removes one version
+        Requires the `terraform:delete` permission on `tenant_id`. Soft-removes one version
         with every platform it holds (any spelling of the version) or, when `version` is
         empty, every published version of the provider. The version leaves the version
         list and its download metadata, zips, SHA256SUMS and signature answer 404 at once,
@@ -12670,7 +13390,7 @@ paths:
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/tombstones:
     get:
       description: |-
-        Requires the `upstreams:read` permission on `tenant_id`, like reading the registry. A
+        Requires the `registries:read` permission on `tenant_id`, like reading the registry. A
         tombstone is the permanent record that a name and version were removed: the registry
         refuses to publish that version again. `name_key` and `version_key` are the
         ecosystem's canonical forms (for example PyPI `1.0` and `1.0.0` are both `1`), so
@@ -12838,7 +13558,7 @@ paths:
       description: |-
         Requires the `roles:write` permission and a license that includes custom roles.
         Refused (409) for a system role (always immutable) or a custom role still
-        assigned to a membership or token.
+        assigned to a membership, token or service principal.
       parameters:
       - description: Tenant ID
         in: path
@@ -12982,7 +13702,7 @@ paths:
   /api/v1/tenants/{tenant_id}/sbom:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. digest is a manifest digest (docker or
+        Requires the `sbom:read` permission on `tenant_id`. digest is a manifest digest (docker or
         helm only). status "not_available" (a 200, not a 404) means generation was never
         triggered for this artifact at all.
       parameters:
@@ -13030,7 +13750,7 @@ paths:
   /api/v1/tenants/{tenant_id}/sbom/download:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Same query convention as GET /sbom.
+        Requires the `sbom:read` permission on `tenant_id`. Same query convention as GET /sbom.
         status "not_available" covers both "not ready yet" and "this tenant's storage
         backend doesn't support presigned downloads".
       parameters:
@@ -13063,6 +13783,10 @@ paths:
             $ref: '#/definitions/SbomDownloadResponse'
         "400":
           description: 'bad_request: missing ecosystem/name/digest'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "424":
+          description: 'bucket_not_configured: this tenant has no storage configured'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -13130,7 +13854,7 @@ paths:
   /api/v1/tenants/{tenant_id}/security/advisories:
     get:
       description: |-
-        Requires the `security_manager` or `admin` role on `tenant_id`, the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
         The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
       parameters:
       - description: Tenant ID
@@ -13201,7 +13925,7 @@ paths:
   /api/v1/tenants/{tenant_id}/security/advisory-quarantine:
     get:
       description: |-
-        Requires the `security_manager` role (or the `admin` role) on `tenant_id`. Returns
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns
         every (ecosystem, name, version) this tenant has evaluated advisories for,
         including entries that were allowed rather than blocked or quarantined.
       parameters:
@@ -13232,6 +13956,451 @@ paths:
       tags:
       - advisory-quarantine
       - enterprise
+  /api/v1/tenants/{tenant_id}/service-principals:
+    get:
+      description: Requires `service_principals:read`. Oldest first; deleted principals
+        are not listed.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/ServicePrincipal'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List service principals
+      tags:
+      - service-principals
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires `service_principals:write`. A service principal is a tenant-owned machine
+        identity: its tokens belong to it, not to a person, so they keep working when the
+        member who created it leaves. `role` is the ceiling of every token it holds, checked
+        at each request: `publisher`, `reader`, or a custom role holding only registry
+        permissions (422 otherwise, including for admin, auditor and security_manager). The
+        caller must hold every registry permission of the role (403 permission_escalation).
+        `name` is unique within the tenant, ignoring case.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Name, optional description and the ceiling role
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateServicePrincipalRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ServicePrincipal'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: no service_principals:write; permission_escalation:
+            the role holds a registry permission the caller does not'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the name is already used'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: missing or too long name, too long description,
+            or a role that cannot bound a service principal'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Create a service principal
+      tags:
+      - service-principals
+  /api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}:
+    delete:
+      description: |-
+        Requires `service_principals:write`. Revokes every token of the principal in the
+        same transaction; the audit event records how many. Its name becomes free again.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Service principal ID
+        in: path
+        name: service_principal_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete a service principal
+      tags:
+      - service-principals
+    get:
+      description: Requires `service_principals:read`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Service principal ID
+        in: path
+        name: service_principal_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ServicePrincipal'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a service principal
+      tags:
+      - service-principals
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Requires `service_principals:write`. Changes only the fields sent. A new `role`
+        follows the same rules as on create and bounds the principal's existing tokens
+        from their next request. `disabled: true` stops every token of the principal from
+        authenticating until it is set back to false.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Service principal ID
+        in: path
+        name: service_principal_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateServicePrincipalRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ServicePrincipal'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: no service_principals:write; permission_escalation:
+            the role holds a registry permission the caller does not'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the name is already used'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: no field to change, bad name or description,
+            or a role that cannot bound a service principal'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Update a service principal
+      tags:
+      - service-principals
+  /api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens:
+    get:
+      description: |-
+        Requires `service_principals:read`. Live (unrevoked, unexpired) tokens only; plaintext
+        is never included.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Service principal ID
+        in: path
+        name: service_principal_id
+        required: true
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/ApiToken'
+                type: array
+              meta:
+                $ref: '#/definitions/PaginationMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a service principal's tokens
+      tags:
+      - service-principals
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires `service_principals:write`. The plaintext token is returned exactly once.
+        `permissions` is required: registry permissions only, each held by the caller
+        (403 permission_escalation otherwise) and granted by the principal's role (422
+        otherwise). `registry_scope` is required: `all`, or `selected` with `registry_ids`.
+        Lifetime works as on POST /api/v1/me/tokens. At every request the token is bounded
+        by the principal's live role and stops working when the principal is disabled or
+        deleted. It can never mint tokens, nor act on /me, organization or admin routes.
+        Every refusal is audited as `token.create_refused`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Service principal ID
+        in: path
+        name: service_principal_id
+        required: true
+        type: string
+      - description: Token name, permissions, registry scope and lifetime
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateServicePrincipalTokenRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/ApiToken'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: no service_principals:write; permission_escalation:
+            a permission or registry the caller does not hold'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the service principal is disabled'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: missing name, permissions or registry_scope;
+            a permission that is not a registry permission or that the principal''s
+            role does not grant; unknown registry; invalid lifetime'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Mint a service principal token
+      tags:
+      - service-principals
+  /api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens/{token_id}:
+    delete:
+      description: Requires `service_principals:write`. 404 for a token that is not
+        the principal's.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Service principal ID
+        in: path
+        name: service_principal_id
+        required: true
+        type: string
+      - description: Token ID
+        in: path
+        name: token_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Revoke a service principal token
+      tags:
+      - service-principals
   /api/v1/tenants/{tenant_id}/sessions:
     post:
       description: |-
@@ -13281,7 +14450,7 @@ paths:
   /api/v1/tenants/{tenant_id}/settings:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Returns the *effective* settings:
+        Requires the `settings:read` permission on `tenant_id`. Returns the *effective* settings:
         the tenant's own settings merged with the organization's, with the
         organization's value winning per key on conflict. With `include=own` the
         response is instead `{"effective": {...}, "own": {...}}`, where `own` is the
@@ -13319,8 +14488,10 @@ paths:
       - tenants
     put:
       description: |-
-        Requires the `admin` role on `tenant_id`. Sets the tenant's own settings, not the
-        organization-merged view GET returns.
+        Requires the `settings:write` permission on `tenant_id`. Sets the tenant's own settings, not the
+        organization-merged view GET returns. "delivery_mode" ("proxy" or "redirect") is the delivery mode
+        registries without one of their own inherit; an organization's value wins over the tenant's.
+        Changes are audited with the keys set.
       parameters:
       - description: Tenant ID
         in: path
@@ -13340,6 +14511,10 @@ paths:
           description: no body
         "400":
           description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: an invalid setting value'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -13495,7 +14670,7 @@ paths:
   /api/v1/tenants/{tenant_id}/tokens:
     get:
       description: |-
-        Requires the `read_only` role on `tenant_id`. Plaintext is never included; only the
+        Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the
         hash is ever stored, and it isn't returned either.
       parameters:
       - description: Tenant ID
@@ -13556,7 +14731,10 @@ paths:
         The token holds the permissions of `role`, or only the `permissions` requested
         when given, each of which the caller must hold itself (403 permission_escalation
         otherwise); its owner's own
-        permissions still bound it at every request. `registry_ids` limits it to
+        permissions still bound it at every request. A role never carries an org-scoped
+        permission; one listed in `permissions` must be held through the caller's
+        organization role, and is kept only while the owner's organization role grants it.
+        `registry_ids` limits it to
         those registries (registry permissions only); empty means every registry
         of the tenant. Lifetime works as on POST /api/v1/me/tokens.
       parameters:
@@ -13967,7 +15145,7 @@ paths:
       - upstream-credentials
   /api/v1/tenants/{tenant_id}/usage:
     get:
-      description: Requires the `read_only` role on `tenant_id`.
+      description: Requires the `usage:read` permission on `tenant_id`.
       parameters:
       - description: Tenant ID
         in: path
@@ -14081,7 +15259,7 @@ paths:
     post:
       description: |-
         Requires the `users:write` permission on `tenant_id`. Grants `role` (default
-        `read_only`) under `tenant_id` immediately; PUT .../role changes it later. Does
+        `reader`) under `tenant_id` immediately; PUT .../role changes it later. Does
         not itself create a token or send an invitation: pair with POST .../tokens'
         `user_id` to mint one for them.
         Behaviour change: an email that is already a member of the tenant is now a 409
@@ -14692,7 +15870,7 @@ paths:
   /cargo/{slug}/api/v1/crates/{crate}/{version}/unyank:
     put:
       description: |-
-        Clears a version's yanked flag. Needs the cargo:publish permission and is not
+        Clears a version's yanked flag. Needs the cargo:delete permission and is not
         gated by the license. A version an administrator removed answers 404.
         https://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank
       parameters:
@@ -14717,7 +15895,7 @@ paths:
           schema:
             type: object
         "403":
-          description: '{errors: [{detail}]}: missing the cargo:publish permission'
+          description: '{errors: [{detail}]}: missing the cargo:delete permission'
           schema:
             type: object
         "404":
@@ -14739,7 +15917,7 @@ paths:
         Marks a version yanked: it stays downloadable and listed in the index with
         yanked set, so existing lockfiles keep building and new resolution skips it.
         Reversible with unyank, never removed or purged, and not gated by the license.
-        Needs the cargo:publish permission. Yanking a yanked version answers ok. A version
+        Needs the cargo:delete permission. Yanking a yanked version answers ok. A version
         an administrator removed answers 404.
         https://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank
       parameters:
@@ -14764,7 +15942,7 @@ paths:
           schema:
             type: object
         "403":
-          description: '{errors: [{detail}]}: missing the cargo:publish permission'
+          description: '{errors: [{detail}]}: missing the cargo:delete permission'
           schema:
             type: object
         "404":
@@ -15077,6 +16255,9 @@ paths:
             .zip bytes, or a checksum database response
           schema:
             type: object
+        "307":
+          description: 'a module .zip GET on a registry whose delivery mode is redirect:
+            Location is a short-lived presigned storage URL (Cache-Control no-store)'
         "403":
           description: module path reserved by a hosted registry
           schema:
@@ -15133,6 +16314,9 @@ paths:
             .zip bytes, or a checksum database response
           schema:
             type: object
+        "307":
+          description: 'a module .zip GET on a registry whose delivery mode is redirect:
+            Location is a short-lived presigned storage URL (Cache-Control no-store)'
         "403":
           description: module path reserved by a hosted registry
           schema:
@@ -15168,7 +16352,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `helm:push` permission and a license that includes hosted registries.
+        Requires the `helm:publish` permission and a license that includes hosted registries.
         A multipart form with the chart archive in `chart` and an optional `.prov` file in
         `prov`. The chart name must be a valid OCI repository name (lowercase), else 422; a
         chart name lives in one repository of the registry, fixed by its first push. A
@@ -15231,7 +16415,7 @@ paths:
   /helm/{slug}/api/charts/{name}/{version}:
     delete:
       description: |-
-        Requires the `helm:push` permission. Removes the chart version as an administrator's
+        Requires the `helm:delete` permission. Removes the chart version as an administrator's
         removal does (see the admin API): it answers 404 at once, can be restored within the
         registry's retention, and cannot be published again until restored. Allowed whatever
         the license state.
@@ -15280,7 +16464,7 @@ paths:
   /helm/{slug}/charts/{name}/{file}:
     get:
       description: |-
-        Requires the `helm:read` permission. Streams the chart archive of a live version,
+        Requires the `helm:pull` permission. Streams the chart archive of a live version,
         or its provenance file when the file name ends in `.tgz.prov`; a removed version,
         or a provenance file the version has none of, is a 404. The file name is
         `{name}-{version}.tgz`, the URL the index entries carry.
@@ -15333,7 +16517,7 @@ paths:
   /helm/{slug}/index.yaml:
     get:
       description: |-
-        Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,
+        Requires the `helm:pull` permission. Served under `/helm/{slug}/` of the API host,
         with HTTP Basic (any user name, a token as the password) or a bearer token. It
         lists the live chart versions of a hosted Helm registry, whether they were pushed with
         `helm push` or uploaded; a removed version is absent at once. Use it with
@@ -15613,11 +16797,11 @@ paths:
     delete:
       description: |-
         DELETE /{pkg}/-rev/{rev}: unpublish the whole package at the current
-        revision (needs the npm:unpublish permission; 409 on a stale revision).
+        revision (needs the npm:delete permission; 409 on a stale revision).
         Unpublishing is a soft removal: nothing is served at once, tarballs are
         kept until purged, and the same versions can never be published again.
         DELETE .../-/{file}/-rev/{rev}: acknowledge a removed version's tarball (needs
-        npm:unpublish; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
+        npm:delete; removes nothing). DELETE /-/package/{pkg}/dist-tags/{tag}:
         npm dist-tag rm.
       parameters:
       - description: Registry slug
@@ -15768,7 +16952,7 @@ paths:
         deprecate (a packument with no attachment whose versions carry the
         "deprecated" field; "_rev" is required and must be current).
         PUT /{pkg}/-rev/{rev}: npm unpublish of one version (the packument minus
-        exactly that version, at the current revision; needs the npm:unpublish
+        exactly that version, at the current revision; needs the npm:delete
         permission). The same shape carrying only maintainers (npm owner) or
         users (npm star) answers 501 and changes nothing.
         PUT /-/package/{pkg}/dist-tags/{tag}: npm dist-tag add, body is the target
@@ -15794,7 +16978,7 @@ paths:
           schema:
             type: object
         "403":
-          description: missing npm:publish (or npm:unpublish) permission, the license
+          description: missing npm:publish (or npm:delete) permission, the license
             does not include hosted registries, or strict mode is on and no reservation
             of the registry covers the name (JSON error)
           schema:
@@ -16105,7 +17289,7 @@ paths:
         and autocomplete. The id and version are matched as NuGet matches them, so
         the client's spelling does not matter. Unlisting a version that is unlisted
         answers 204 and changes nothing. It is not a removal: it is reversible with a
-        relist and nothing is deleted or purged. Needs the nuget:publish permission and
+        relist and nothing is deleted or purged. Needs the nuget:delete permission and
         is not gated by the license; a mirror answers 405. Every attempt is audited.
         https://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package
       parameters:
@@ -16130,7 +17314,7 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the nuget:publish permission
+          description: missing the nuget:delete permission
           schema:
             type: string
         "404":
@@ -16149,7 +17333,7 @@ paths:
     post:
       description: |-
         Lists a version again. Succeeds when the version is already listed. Needs the
-        nuget:publish permission and is not gated by the license; a mirror answers
+        nuget:delete permission and is not gated by the license; a mirror answers
         405. Every attempt is audited.
         https://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package
       parameters:
@@ -16174,7 +17358,7 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the nuget:publish permission
+          description: missing the nuget:delete permission
           schema:
             type: string
         "404":
@@ -16612,6 +17796,19 @@ paths:
       summary: Log out
       tags:
       - auth
+  /oauth/providers:
+    get:
+      description: The browser sign-in methods configured on this deployment. Public.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{data: [{id, name, login_url}]}'
+          schema:
+            type: object
+      summary: List sign-in providers
+      tags:
+      - auth
   /oauth/terraform/authorize:
     post:
       consumes:
@@ -16641,6 +17838,12 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "401":
           description: no session or bearer token
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: no tokens:self, a bearer token without tokens:write,
+            or a principal with no user; permission_escalation: terraform:pull not
+            held'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       summary: Terraform CLI authorize
@@ -17454,7 +18657,7 @@ paths:
       description: |-
         Removes a version, as yank does on rubygems.org: it leaves the info document,
         is marked with a "-" in versions and its .gem answers 404 at once. There is no
-        unyank, and the version can never be pushed again. Needs the rubygems:publish
+        unyank, and the version can never be pushed again. Needs the rubygems:delete
         permission and is not gated by the license. Parameters come from the query or a
         form body; a second yank of the version answers 422.
         https://guides.rubygems.org/rubygems-org-api/
@@ -17488,7 +18691,7 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the rubygems:publish permission
+          description: missing the rubygems:delete permission
           schema:
             type: string
         "404":
@@ -17811,15 +19014,22 @@ paths:
       - terraform
   /terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc}:
     get:
-      description: |-
-        enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+      description: Authenticated by the signed URL in enc, issued by the module download
+        endpoint.
       parameters:
       - description: Namespace
         in: path
         name: namespace
+        required: true
+        type: string
+      - description: Module name
+        in: path
+        name: name
+        required: true
+        type: string
+      - description: Module target system
+        in: path
+        name: system
         required: true
         type: string
       - description: Version
@@ -17837,6 +19047,9 @@ paths:
           description: OK
           schema:
             type: file
+        "307":
+          description: 'a GET on a registry whose delivery mode is redirect: Location
+            is a short-lived presigned storage URL (Cache-Control no-store)'
         "401":
           description: invalid or expired archive token
           schema:
@@ -17850,7 +19063,7 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a module archive of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/{namespace}/{type}/{version}/download/{os}/{arch}:
@@ -17952,16 +19165,17 @@ paths:
     get:
       description: |-
         enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+        endpoint for exactly this registry, address and version. It carries its own
+        tenant identity, so this endpoint is authenticated by that signed URL rather
+        than a bearer token like its siblings. The shasums, signature and module archive
+        routes are served by the same handler (see openapi_terraform_doc.go).
       parameters:
       - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type, or module name
+      - description: Provider type
         in: path
         name: type
         required: true
@@ -17969,6 +19183,16 @@ paths:
       - description: Version
         in: path
         name: version
+        required: true
+        type: string
+      - description: Operating system
+        in: path
+        name: os
+        required: true
+        type: string
+      - description: Architecture
+        in: path
+        name: arch
         required: true
         type: string
       - description: Signed upstream download URL
@@ -17981,6 +19205,9 @@ paths:
           description: OK
           schema:
             type: file
+        "307":
+          description: 'a GET on a registry whose delivery mode is redirect: Location
+            is a short-lived presigned storage URL (Cache-Control no-store)'
         "401":
           description: invalid or expired archive token
           schema:
@@ -17994,23 +19221,21 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a provider zip of a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc}:
     get:
       description: |-
-        enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+        Authenticated by the signed URL in enc, like the provider zip route. Always streamed through kurra,
+        whatever the registry's delivery mode.
       parameters:
       - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type, or module name
+      - description: Provider type
         in: path
         name: type
         required: true
@@ -18043,23 +19268,21 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a provider's SHA256SUMS from a Terraform mirror
       tags:
       - terraform
   /terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc}:
     get:
       description: |-
-        enc is a signed, short-lived download URL issued by the download-metadata
-        endpoint (or the module download endpoint) for exactly this registry, address
-        and version. It carries its own tenant identity, so this endpoint is
-        authenticated by that signed URL rather than a bearer token like its siblings.
+        Authenticated by the signed URL in enc, like the provider zip route. Always streamed through kurra,
+        whatever the registry's delivery mode.
       parameters:
       - description: Namespace
         in: path
         name: namespace
         required: true
         type: string
-      - description: Provider type, or module name
+      - description: Provider type
         in: path
         name: type
         required: true
@@ -18092,7 +19315,7 @@ paths:
             could not be resolved'
           schema:
             type: object
-      summary: Fetch a file of a Terraform mirror
+      summary: Fetch a provider's SHA256SUMS signature from a Terraform mirror
       tags:
       - terraform
   /v2/:
@@ -18118,7 +19341,7 @@ paths:
         Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
         Removes the repository's link to the blob; other repositories keep theirs. Refused
         with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-        the manifest first. Needs `oci:push` (Docker) or `helm:push` (Helm) but not the
+        the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm) but not the
         hosted-registry license.
       parameters:
       - description: Repository name (may contain slashes)
@@ -18148,9 +19371,9 @@ paths:
     get:
       description: |-
         Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
-        never on kurra's own primary host. A mirror may 307-redirect to a presigned storage
-        URL instead of streaming the blob directly; a hosted registry streams it and honors
-        `Range`.
+        never on kurra's own primary host. A registry whose delivery mode is redirect answers
+        a GET for a cached blob of at least the minimum redirect size with a 307 to a short-lived
+        presigned storage URL; otherwise the blob streams through kurra. HEAD never redirects.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -18168,7 +19391,8 @@ paths:
           schema:
             type: file
         "307":
-          description: redirect to a presigned storage URL
+          description: 'delivery mode redirect: Location is a short-lived presigned
+            storage URL (Cache-Control no-store)'
         "404":
           description: blob not found
           schema:
@@ -18263,8 +19487,8 @@ paths:
         administrator can restore it within the registry's retention period. On a Docker
         registry a tag removes only the tag; on a Helm registry a tag removes the chart version
         (Helm has no other way to remove), with every manifest it was pushed as, and the version
-        cannot be published again until an administrator restores it. Needs `oci:push` (Docker)
-        or `helm:push` (Helm) but not the hosted-registry license. A mirror answers 405
+        cannot be published again until an administrator restores it. Needs `oci:delete` (Docker)
+        or `helm:delete` (Helm) but not the hosted-registry license. A mirror answers 405
         `UNSUPPORTED`.
       parameters:
       - description: Repository name (may contain slashes)
@@ -18293,7 +19517,7 @@ paths:
       description: |-
         Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
         never on kurra's own primary host. Needs the `oci:pull` permission on a Docker
-        registry and `helm:read` on a Helm one (`oci:pull` grants nothing there).
+        registry and `helm:pull` on a Helm one (`oci:pull` grants nothing there).
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -18322,7 +19546,7 @@ paths:
     put:
       description: |-
         Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
-        host. A hosted registry needs the `oci:push` permission (Docker) or `helm:push` (Helm)
+        host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm)
         and the hosted-registry license; every blob and child manifest the manifest names
         must already be in the repository. A hosted Helm registry accepts only Helm charts:
         the chart name must be the last component of the repository, the tag must be the
@@ -18461,6 +19685,9 @@ tags:
   name: users
 - description: Tenant-scoped API token issuance and revocation.
   name: tokens
+- description: Tenant-owned machine identities whose tokens belong to no person, bounded
+    by a registry-only role.
+  name: service-principals
 - description: Upstream mirror and APT upstream configuration.
   name: upstreams
 - description: Upstream credentials used to authenticate kurra's outbound fetches.
@@ -18503,8 +19730,6 @@ tags:
 - description: 'Self-hosted publish endpoints for ecosystems that need one: Go modules,
     Maven, PyPI and Terraform.'
   name: publish
-- description: Proactive, per-ecosystem OSV advisory sync.
-  name: osv-sync
 - description: Bulk export of audit-trail and activity-feed data.
   name: audit-export
 - description: Control-plane operations that exist only in the enterprise build and
@@ -18583,6 +19808,7 @@ x-tagGroups:
   - tenants
   - users
   - tokens
+  - service-principals
   - upstreams
   - credentials
   - storage
@@ -18604,7 +19830,6 @@ x-tagGroups:
   - access-control
   - billing
   - publish
-  - osv-sync
   - audit-export
 - name: Package ecosystem endpoints
   tags:

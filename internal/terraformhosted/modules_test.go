@@ -449,7 +449,7 @@ func TestModule_AuthAndTenants(t *testing.T) {
 		// A token of another tenant is valid for kurra but not for this registry.
 		requireStatus(t, e.get(e.hosted, path, tokenOther), http.StatusForbidden)
 		requireStatus(t, e.get(e.hosted, downloadPath(nsAcme, modVPC, sysAWS, "1.0.0"), tokenOther), http.StatusForbidden)
-		// A read-only member of the tenant can read.
+		// A reader in the tenant can read.
 		requireStatus(t, e.get(e.hosted, path, tokenReader), http.StatusOK)
 
 		// Unknown hosts are 404, whichever token is sent.
@@ -466,10 +466,10 @@ func TestModule_UploadRouteAuthAndRegistryChecks(t *testing.T) {
 
 		requireStatus(t, e.post(t, "cg_nonsense", e.moduleUploadPath(e.hosted.ID), fields, files), http.StatusUnauthorized)
 		if rec := e.post(t, tokenReader, e.moduleUploadPath(e.hosted.ID), fields, files); rec.Code != http.StatusForbidden {
-			t.Errorf("a read-only member uploading: status = %d, want 403", rec.Code)
+			t.Errorf("a reader uploading: status = %d, want 403", rec.Code)
 		}
 		if rec := e.post(t, tokenOther, e.moduleUploadPath(e.hosted.ID), fields, files); rec.Code == http.StatusCreated {
-			t.Errorf("another tenant's member uploaded to this tenant's registry")
+			t.Errorf("another tenant's publisher uploaded to this tenant's registry")
 		}
 		// A mirror cannot be uploaded to; an unknown registry is a 404.
 		requireStatus(t, e.post(t, tokenOwner, e.moduleUploadPath(e.mirror.ID), fields, files), http.StatusConflict)

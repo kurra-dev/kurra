@@ -114,8 +114,8 @@ The RSA signing keys of a registry are rows of the shared `registry_signing_keys
 table with `key_type` `rsa`: the label is the key name, the public key is stored as
 PKIX PEM, and kurra holds no private key.
 
-The permission `apk_packages:write` is a row of `permissions`, granted to the
-`admin` and `member` roles.
+The permission `apk:publish` is a row of `permissions`, granted to the
+`admin` and `publisher` roles. `apk:delete` is a row too, granted to `admin` only.
 
 ## Mirrors
 

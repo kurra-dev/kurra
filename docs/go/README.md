@@ -73,7 +73,7 @@ pushing a version-control tag, and `proxy.golang.org` only mirrors), so
 uploading is an admin API route: `POST
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules`, a multipart
 form with `module`, `version` and the module source `zip`. The upload needs
-the `go_modules:write` permission and the hosted-registry license (`403`
+the `go:publish` permission and the hosted-registry license (`403`
 otherwise); a mirror is `409` and an unknown registry `404`.
 
 What an upload must satisfy:
@@ -174,7 +174,7 @@ are one) and, for a removal, an optional `reason`:
 
 | Route | Permission | What it does |
 |---|---|---|
-| `POST .../remove` | `registries:admin` | Soft-removes the version, or every published version of the module when `version` is empty. |
+| `POST .../remove` | `go:delete` | Soft-removes the version, or every published version of the module when `version` is empty. |
 | `POST .../restore` | `registries:admin` | Brings a removed version back; `version` is required. |
 | `POST .../purge` | `registries:hard_delete` | Deletes the content of one removed version, or of every removed version of the module when `version` is empty. |
 
@@ -447,6 +447,40 @@ limited per database host, and served stale when the database is unreachable.
 Any other name, or a request outside the protocol, is a `404`. A lookup of a
 refused module path is a `403`. A hosted registry answers `404` to every
 checksum database request, so the client asks the next proxy or the database.
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how module
+zips reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of `/go/<slug>/<module>/@v/<version>.zip` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or uploaded (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `.info`, `.mod`, `@v/list`, `@latest`,
+  checksum database requests, every `HEAD`, small zips, and everything when the
+  tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved module path is `403`,
+  never a redirect.
+
+The bucket's public endpoint must use **https**: the `go` command refuses a
+redirect from https to http, and the registry's capability warns about it. Clients
+must reach that host, and a corporate egress allowlist must allow it. If clients
+cannot reach the bucket, keep `proxy`.
+
+Integrity: on a mirror, the `go` command checks the zip against the checksum
+database (served by kurra) or its `go.sum`, so a zip changed in the bucket is
+refused. A hosted module is not in the public checksum database, so there is no
+checksum to verify a redirected zip against and its integrity rests on trusting
+the bucket; a project's own `go.sum` still pins it after the first download.
+Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
 
 ## Current features
 

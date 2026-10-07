@@ -1,15 +1,11 @@
 import { useMemo } from "react";
 
 import { FirstRunEmpty } from "@/components/first-run-empty";
-import { InlineAlert } from "@/components/inline-alert";
 
-import { APIError } from "../../lib/api";
-import {
-  useBucket,
-  useHasCachedArtifacts,
-  useTokens,
-} from "../../lib/queries/packages";
+import { useHasCachedArtifacts, useTokens } from "../../lib/queries/packages";
 import { useRegistries } from "../../lib/queries/registries";
+import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
+import { StorageBanner } from "../registry-common/storage-banner";
 import { buildClients } from "./clients";
 import { coldStartLinks } from "./links";
 import { useColdStartMessages } from "./package-browser.messages";
@@ -38,10 +34,11 @@ export function UnselectedPane({
     tenantID,
     "mirror",
     ["active"],
-    can("upstreams:read"),
+    can("registries:read"),
   );
   const tokens = useTokens(tenantID, can("tokens:read"));
-  const bucket = useBucket(tenantID, can("bucket:read"));
+  const bucket = useTenantBucket(tenantID, can("bucket:read"));
+  const tokensHref = coldStartLinks.tokens;
   const endpoint = window.location.origin;
   const clients = useMemo(() => buildClients(endpoint), [endpoint]);
 
@@ -54,8 +51,7 @@ export function UnselectedPane({
     cached.isError ||
     (mirrors.failed.length > 0 && !mirrors.forbidden) ||
     tokens.isError;
-  const noBucket =
-    bucket.error instanceof APIError && bucket.error.status === 404;
+  const noBucket = storageStateOf(bucket) === "none";
 
   const status = failed
     ? ({
@@ -77,16 +73,10 @@ export function UnselectedPane({
       className="mx-auto flex w-full max-w-[var(--x-first-run-panel-w,760px)] flex-col gap-4"
     >
       {noBucket && (
-        <InlineAlert
-          tone="warning"
-          title={coldStartMessages.bucketTitle}
-          action={{
-            label: coldStartMessages.bucketAction,
-            onClick: go(coldStartLinks.tenant(tenantID)),
-          }}
-        >
-          {coldStartMessages.bucketBody}
-        </InlineAlert>
+        <StorageBanner
+          canWrite={can("bucket:write")}
+          href={coldStartLinks.storage}
+        />
       )}
       <FirstRunEmpty
         {...status}
@@ -112,10 +102,17 @@ export function UnselectedPane({
             doneHref: coldStartLinks.upstreams,
           },
           createToken: {
-            onSelect: go(coldStartLinks.tokens),
-            doneHref: coldStartLinks.tokens,
+            onSelect: tokensHref ? go(tokensHref) : () => undefined,
+            doneHref: tokensHref ?? "",
           },
         }}
+        unavailable={
+          tokensHref
+            ? undefined
+            : {
+                "create-token": { reason: coldStartMessages.tokensUnavailable },
+              }
+        }
       />
     </div>
   );

@@ -35,7 +35,7 @@ func TestGetOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodGet, "org1", nil)
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		getOrganizationHandler(deps)(c)
+		getOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -53,7 +53,7 @@ func TestGetOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodGet, "org1", nil)
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})
 
-		getOrganizationHandler(deps)(c)
+		getOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
@@ -64,7 +64,7 @@ func TestGetOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodGet, "does-not-exist", nil)
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "does-not-exist"})
 
-		getOrganizationHandler(deps)(c)
+		getOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -82,7 +82,7 @@ func TestUpdateOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodPut, "org1", map[string]string{"name": "Acme Corp"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		updateOrganizationHandler(deps)(c)
+		updateOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -103,7 +103,7 @@ func TestUpdateOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodPut, "org1", map[string]string{"name": ""})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		updateOrganizationHandler(deps)(c)
+		updateOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
@@ -117,7 +117,7 @@ func TestUpdateOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodPut, "does-not-exist", map[string]string{"name": "New Name"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "does-not-exist"})
 
-		updateOrganizationHandler(deps)(c)
+		updateOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
@@ -133,7 +133,7 @@ func TestDeleteOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodDelete, "org1", nil)
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
 
-		deleteOrganizationHandler(deps)(c)
+		deleteOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNoContent {
 			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
@@ -147,7 +147,7 @@ func TestDeleteOrganizationHandler(t *testing.T) {
 		c, rec := newOrgAdminRequest(http.MethodDelete, "does-not-exist", nil)
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "does-not-exist"})
 
-		deleteOrganizationHandler(deps)(c)
+		deleteOrganizationHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())

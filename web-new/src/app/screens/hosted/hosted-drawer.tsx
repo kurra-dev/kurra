@@ -20,6 +20,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Timestamp } from "../../lib/timestamp";
 import type { Registry } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
+import { DeliveryFact } from "../registry-common/delivery-fact";
 import {
   clientUrl,
   daysToRestore,
@@ -165,6 +166,7 @@ export function HostedDrawer({
               <DescriptionListItem term={t.factRetention}>
                 {t.retentionValue(registry.retention_days)}
               </DescriptionListItem>
+              <DeliveryFact registry={registry} />
               <DescriptionListItem term={t.factStorage} mono>
                 {t.storagePrefix(bucket, registry.id)}
               </DescriptionListItem>

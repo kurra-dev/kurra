@@ -2,13 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import { mockRegistries } from "./fixtures/account";
-import {
-  adminPermissions,
-  me,
-  mockApi,
-  mockOldApp,
-  tenantsByOrg,
-} from "./fixtures/shell";
+import { adminPermissions, me, mockApi, tenantsByOrg } from "./fixtures/shell";
+import { mockProviders } from "./fixtures/sign-in";
 
 const CHALLENGE = "k".repeat(43);
 const params = {
@@ -18,7 +13,7 @@ const params = {
   code_challenge: CHALLENGE,
   code_challenge_method: "S256",
 };
-const PATH = "/dashboard-new/terraform-authorize";
+const PATH = "/dashboard/terraform-authorize";
 const link = (over: Partial<typeof params> = {}) =>
   `${PATH}?${new URLSearchParams({ ...params, ...over }).toString()}`;
 
@@ -72,17 +67,16 @@ async function theme(page: Page, value: "light" | "dark") {
   }, value);
 }
 
-// The person holds terraform:pull, and the tenant caps token lifetimes at 90 days (30 by default).
+// The person holds terraform:pull and tokens:self, and the tenant caps token lifetimes at 90 days (30 by default).
 const holder = {
   ...me,
-  permissions: [...adminPermissions, "terraform:pull"],
+  permissions: [...adminPermissions, "terraform:pull", "tokens:self"],
   token_lifetime: { default_days: 30, max_days: 90 },
 };
 
 async function setup(page: Page, fixture: Parameters<typeof mockApi>[1] = {}) {
   await mockApi(page, { me: holder, ...fixture });
   await mockRegistries(page);
-  await mockOldApp(page);
 }
 
 test.describe("consent", () => {
@@ -185,7 +179,9 @@ test.describe("approve", () => {
   test("says before approving that the permission is missing, and leaves Authorize available", async ({
     page,
   }) => {
-    await setup(page, { me: { ...holder, permissions: adminPermissions } });
+    await setup(page, {
+      me: { ...holder, permissions: [...adminPermissions, "tokens:self"] },
+    });
     await page.goto(link());
     await expect(
       page.getByText(/doesn't have the permission this login needs/),
@@ -323,7 +319,6 @@ test.describe("not signed in", () => {
   test("goes to sign-in and keeps the whole request to come back to", async ({
     page,
   }) => {
-    await mockOldApp(page);
     await page.route(
       (url) => url.pathname === "/api/v1/me",
       (route) =>
@@ -332,12 +327,15 @@ test.describe("not signed in", () => {
           json: { error: { code: "unauthorized", message: "no session" } },
         }),
     );
+    await mockProviders(page);
     await page.goto(link());
-    await expect(page.locator("#old")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Sign in to kurra" }),
+    ).toBeVisible();
     const url = new URL(page.url());
-    expect(url.pathname).toBe("/dashboard/");
+    expect(url.pathname).toBe("/dashboard/sign-in");
     const next = url.searchParams.get("next") ?? "";
-    expect(next.startsWith("/dashboard-new/terraform-authorize?")).toBe(true);
+    expect(next.startsWith("/dashboard/terraform-authorize?")).toBe(true);
     const back = new URL(next, "http://x");
     for (const [key, value] of Object.entries(params)) {
       expect(back.searchParams.get(key)).toBe(value);

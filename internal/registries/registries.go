@@ -162,7 +162,32 @@ type Registry struct {
 	// Warnings are conditions an admin should know about, computed from the
 	// other fields on every response and never stored. Read only.
 	Warnings []string `json:"warnings,omitempty"`
+	// Delivery is how the registry delivers artifact bytes: its configured
+	// delivery_mode (its own, inherited from the tenant, or the proxy
+	// default) and the mode actually used. Computed on every response and
+	// never stored. Read only.
+	Delivery *EffectiveDelivery `json:"delivery,omitempty"`
+	// DeliveryCapability is what the redirect delivery mode can do for this
+	// ecosystem and kind. Read only.
+	DeliveryCapability *DeliveryCapability `json:"delivery_capability,omitempty"`
+
+	// Environment is what a response needs beyond the registry's own fields
+	// to compute its read-only parts. The API fills it in; nil leaves those
+	// parts out. Never stored or serialised itself.
+	Environment *Environment `json:"-"`
 } //@name Registry
+
+// Environment is the tenant state a registry response is computed against.
+type Environment struct {
+	// StorageConfigured is false while the tenant has no bucket: the
+	// registry can't fetch, serve or publish anything.
+	StorageConfigured bool
+	// CanPresign reports whether the tenant's storage mints presigned URLs.
+	CanPresign bool
+	// TenantSettings are the tenant's effective settings (organization
+	// values merged in), for the inherited delivery_mode.
+	TenantSettings map[string]any
+}
 
 // StoragePrefix is the key prefix under which a registry keeps all of its
 // objects in its tenant's bucket. Deleting a registry's content is a delete

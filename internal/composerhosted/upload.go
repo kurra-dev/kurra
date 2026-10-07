@@ -59,7 +59,7 @@ func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	packages := admin.Group("/tenants/:tenant_id/registries/:registry_id/composer-packages")
-	// The composer_packages:write check is in the handlers, so a refused
+	// The composer:publish check is in the handlers, so a refused
 	// attempt is audited with the registry it named.
 	packages.POST("", e.uploadHandler(regs))
 	packages.PUT("/:vendor/:name/abandoned", e.abandonHandler(regs))
@@ -271,7 +271,7 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved 
 }
 
 // @Summary		Upload a Composer package to a hosted registry
-// @Description	Requires the `composer_packages:write` permission on `tenant_id`, and a license
+// @Description	Requires the `composer:publish` permission on `tenant_id`, and a license
 // @Description	that includes hosted registries for the organization. Every attempt, refused
 // @Description	ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
 // @Description	"v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
@@ -301,7 +301,7 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved 
 // @Param			zip				formData	file	true	"Package zip"
 // @Success		201	{object}	UploadResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid version or zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer_packages:write permission, not licensed, or strict mode is on and no reservation covers the vendor"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer:publish permission, not licensed, or strict mode is on and no reservation covers the vendor"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: release already published or removed, upload in progress, the registry is a mirror, or the name is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	api.ErrorEnvelope	"package zip too large"
@@ -315,8 +315,8 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		principal := api.PrincipalFrom(c)
 		u := &uploadCall{h: e, c: c, reg: reg, principal: principal, operation: "upload"}
-		if !api.HasPermission(principal, rbac.PermissionComposerPackagesWrite) {
-			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionComposerPackagesWrite)+" permission")
+		if !api.HasPermission(principal, rbac.PermissionComposerPublish) {
+			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionComposerPublish)+" permission")
 			return
 		}
 		licensed, err := e.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
@@ -419,7 +419,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			u.conflict("the upload took too long and was abandoned; nothing was published, run it again")
 			return
 		case api.IsBucketNotConfigured(err):
-			u.refuse(api.BucketNotConfiguredStatus, api.CodeConflict, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
+			u.refuse(api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 			return
 		default:
 			slog.WarnContext(c.Request.Context(), "composer package upload failed", "package", name, "version", up.version, "err", err)

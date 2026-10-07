@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -25,9 +26,10 @@ func helmAuthToken(r *http.Request) (string, bool) {
 // by the registry's kind: a hosted registry answers from what was pushed to it,
 // a classic mirror (a mirror without its own hostname) from its upstream's index
 // and charts, and an OCI mirror has no classic repository (404). Reads need the
-// helm:read permission; the writes (ChartMuseum-style upload and delete) check
-// helm:push in their handler, so a refused attempt is audited, and a classic
-// mirror answers them with a 405. Errors are plain text, which Helm prints.
+// helm:pull permission; the writes (ChartMuseum-style upload and delete) check
+// helm:publish or helm:delete in their handler, so a refused attempt is
+// audited, and a classic mirror answers them with a 405. Errors are plain
+// text, which Helm prints.
 // Nothing is registered without Deps.RegistryResolver.
 func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 	if deps.RegistryResolver == nil {
@@ -73,7 +75,7 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 	})
 
 	g.POST("/api/charts", func(c *gin.Context) {
-		if helmRefuseMirrorWrite(c) {
+		if helmRefuseMirrorWrite(c, rbac.PermissionHelmPublish) {
 			return
 		}
 		if h, ok := helmHostedFor(c, deps); ok {
@@ -81,7 +83,7 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 		}
 	})
 	g.DELETE("/api/charts/:name/:version", func(c *gin.Context) {
-		if helmRefuseMirrorWrite(c) {
+		if helmRefuseMirrorWrite(c, rbac.PermissionHelmDelete) {
 			return
 		}
 		if h, ok := helmHostedFor(c, deps); ok {
@@ -139,10 +141,15 @@ func helmHostedAvailable(c *gin.Context, deps Deps) bool {
 
 // helmRefuseMirrorWrite answers a ChartMuseum-style upload or delete to a
 // classic mirror with a 405 and reports whether it did: a mirror is a
-// read-only copy of its upstream.
-func helmRefuseMirrorWrite(c *gin.Context) bool {
+// read-only copy of its upstream. A principal without perm gets a 403 first,
+// so it cannot tell a mirror from a hosted registry.
+func helmRefuseMirrorWrite(c *gin.Context, perm rbac.Permission) bool {
 	if !helmClassicMirror(RegistryFrom(c)) {
 		return false
+	}
+	if !HasPermission(PrincipalFrom(c), perm) {
+		c.String(http.StatusForbidden, "this token lacks the "+string(perm)+" permission")
+		return true
 	}
 	helmMethodNotAllowed("GET, HEAD")(c)
 	return true

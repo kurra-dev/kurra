@@ -101,14 +101,6 @@ export function useHostedMessages() {
           "Browser tab title of the hosted registries page. kurra is the product name.",
       }),
       routeKey: "registry/hosted",
-      description: (tenant: string) =>
-        t({
-          id: "hosted.description",
-          message: `Hosted registries are registries kurra owns. Teams in ${{ tenant }} publish packages to them, and kurra stores and serves the packages.`,
-          comment:
-            "Page description. The placeholder is a tenant name. A tenant is a team or business unit with its own registries.",
-        }),
-
       // Permission and plan gates.
       noPermissionTitle: t({
         id: "hosted.no-permission-title",
@@ -118,9 +110,9 @@ export function useHostedMessages() {
       noPermissionDescription: t({
         id: "hosted.no-permission-description",
         message:
-          "Viewing hosted registries in this tenant needs the upstreams:read permission, which an administrator of this tenant can grant.",
+          "Viewing hosted registries in this tenant needs the registries:read permission, which an administrator of this tenant can grant.",
         comment:
-          "upstreams:read is a permission key and stays in English. A tenant is a team or business unit.",
+          "registries:read is a permission key and stays in English. A tenant is a team or business unit.",
       }),
       needsAdmin: t({
         id: "hosted.needs-admin",
@@ -375,25 +367,6 @@ export function useHostedMessages() {
           comment:
             "The placeholder is the name of an object storage bucket. A prefix is the start of the storage path.",
         }),
-      storageNoBucketTitle: t({
-        id: "hosted.storage-no-bucket-title",
-        message: "No storage bucket of its own",
-        comment:
-          "Title of a warning: this tenant has not configured its own object storage bucket.",
-      }),
-      storageNoBucketDescription: t({
-        id: "hosted.storage-no-bucket-description",
-        message:
-          "This tenant has no storage bucket of its own. Published packages go to the default bucket when the deployment has one.",
-        comment:
-          "The default bucket is the shared bucket a self-hosted install uses when a tenant has none of its own.",
-      }),
-      storageLink: t({
-        id: "hosted.storage-link",
-        message: "Configure tenant bucket",
-        comment:
-          "Link to the page where the tenant's storage bucket is set up.",
-      }),
       storageUnknown: t({
         id: "hosted.storage-unknown",
         message:
@@ -689,9 +662,9 @@ export function useHostedMessages() {
       connectUploadNote: t({
         id: "hosted.connect-upload-note",
         message:
-          "This ecosystem has no client publish protocol, so you upload packages through the kurra API. The token needs the write permission for the ecosystem, for example go_modules:write.",
+          "This ecosystem has no client publish protocol, so you upload packages through the kurra API. The token needs the publish permission for the ecosystem, for example go:publish.",
         comment:
-          "go_modules:write is a permission key and stays in English. API is the kurra REST API.",
+          "go:publish is a permission key and stays in English. API is the kurra REST API.",
       }),
       connectStrictNote: t({
         id: "hosted.connect-strict-note",

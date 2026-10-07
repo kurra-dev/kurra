@@ -25,8 +25,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -373,13 +373,25 @@ func (f *fakeOCITokenStore) ListTokens(ctx context.Context, tenantID string, fil
 // into a single richer slice, so the tests already asserting on calls
 // don't need to change shape too.
 type fakeOCIUsageStore struct {
-	calls []string
-	hits  []bool
+	calls      []string
+	hits       []bool
+	sizes      []int64
+	redirected []bool
 }
 
 func (f *fakeOCIUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
 	f.calls = append(f.calls, ecosystem)
 	f.hits = append(f.hits, hit)
+	f.sizes = append(f.sizes, bytes)
+	f.redirected = append(f.redirected, false)
+	return nil
+}
+
+func (f *fakeOCIUsageStore) RecordRedirect(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
+	f.calls = append(f.calls, ecosystem)
+	f.hits = append(f.hits, hit)
+	f.sizes = append(f.sizes, bytes)
+	f.redirected = append(f.redirected, true)
 	return nil
 }
 
@@ -451,6 +463,8 @@ type ociTestUpstream struct {
 	TenantID     string
 	UpstreamHost string // the real registry, e.g. "registry-1.docker.io"
 	Ecosystem    string // "docker" or "helm"
+	// Settings are the mirror registry's settings, e.g. its delivery_mode.
+	Settings map[string]any
 }
 
 // ociTestMirrors holds the mirrors the OCI tests serve, keyed by hostname.
@@ -471,10 +485,10 @@ func newOCITestDeps(t *testing.T) (Deps, *ociTestMirrors, *fakeOCIUsageStore) {
 
 	deps := Deps{
 		Registry: reg,
-		Gateway:  cache.New(reg, store),
+		Gateway:  cache.New(reg, storagetest.Shared{Store: store}),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                usageStore,
@@ -506,6 +520,7 @@ func ociTestHostRouter(deps Deps, mirrors *ociTestMirrors) http.Handler {
 		reg := registries.Registry{
 			ID: up.ID, TenantID: up.TenantID, Ecosystem: ecosystem, Kind: registries.KindMirror,
 			Slug: "mirror", Hostname: host, UpstreamURL: ociUpstreamScheme(up.UpstreamHost) + "://" + up.UpstreamHost,
+			Settings: up.Settings,
 		}
 		handler.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))
 	})
@@ -1158,7 +1173,7 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 // it, a unit-level assertion since fakeOCIAdapter never dials the network.
 func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
@@ -1230,7 +1245,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=docker&name=library%2Falpine&path=manifests%2Fsha256%3A"+sha256Hex(manifestBody), nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 	lookupArtifactHandler(deps)(c)
 
 	if w.Code != http.StatusOK {
@@ -1244,72 +1259,11 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 
 // --- presigning (blob GET redirect, blob push) -----------------------------
 
-// presigningMemStore is a minimal in-memory storage.Store + storage.Presigner
-// for tests, standing in for a tenant's own S3-backed bucket without a real
-// AWS dependency.
-type presigningMemStore struct {
-	data map[string][]byte
-}
-
-func newPresigningMemStore() *presigningMemStore {
-	return &presigningMemStore{data: make(map[string][]byte)}
-}
-
-func (m *presigningMemStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
-	b, err := io.ReadAll(r)
-	if err != nil {
-		return 0, err
-	}
-	m.data[key] = b
-	return int64(len(b)), nil
-}
-
-func (m *presigningMemStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
-	b, ok := m.data[key]
-	if !ok {
-		return nil, storage.ErrNotFound
-	}
-	return io.NopCloser(bytes.NewReader(b)), nil
-}
-
-func (m *presigningMemStore) Exists(ctx context.Context, key string) (bool, error) {
-	_, ok := m.data[key]
-	return ok, nil
-}
-
-func (m *presigningMemStore) Delete(ctx context.Context, key string) error {
-	delete(m.data, key)
-	return nil
-}
-
-func (m *presigningMemStore) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	return "https://tenant-bucket.test/get/" + key, nil
-}
-
-func (m *presigningMemStore) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
-	return "https://tenant-bucket.test/put/" + key, nil
-}
-
-var (
-	_ storage.Store     = (*presigningMemStore)(nil)
-	_ storage.Presigner = (*presigningMemStore)(nil)
-)
-
-// fakeOCIBucketResolver always resolves to the same store for every
-// tenant — enough to exercise Gateway.PresignGet/PresignPut's plumbing
-// through the OCI handlers without a real internal/bucket dependency.
-type fakeOCIBucketResolver struct{ store storage.Store }
-
-func (f fakeOCIBucketResolver) ResolveStore(ctx context.Context, tenantID string) (storage.Store, bool, error) {
-	return f.store, true, nil
-}
-
 // pushPrincipalDeps builds newOCITestDeps but with a token that resolves
-// to a tenancy.RoleMember principal, so push-gated requests succeed.
+// to a tenancy.RolePublisher principal, so push-gated requests succeed.
 // Wires a real PermissionResolver (rbactest's fixture, mirroring the
-// seeded system-role catalog) — since Phase 3's cutover
-// (the RBAC model review), HasPermission fails closed
-// with no resolver, so OCIRequirePush's oci:push check would otherwise
+// seeded system-role catalog) — HasPermission fails closed with no
+// resolver, so OCIRequirePush's oci:publish check would otherwise
 // deny every push request here regardless of the token's role.
 func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	t.Helper()
@@ -1317,20 +1271,47 @@ func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	deps.Tokens = &fakeOCITokenStore{
 		validToken: "cg_test",
 		// RoleID set too — resolvePrincipalPermissions resolves by
-		// RoleID now (Phase 4), and rbactest's system-role "id" is just
+		// RoleID, and rbactest's system-role "id" is just
 		// the role's name (see its doc).
-		principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+		principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}
 	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore(), nil)
 	deps.PresignTTL = time.Minute
 	return deps, upstreams
 }
 
+// TestOCI_BlobGet_StreamsByDefault: without a delivery_mode a cached blob
+// streams through kurra, even from storage that can presign.
+func TestOCI_BlobGet_StreamsByDefault(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	store := storagetest.NewPresignStore()
+	deps.Gateway.Buckets = storagetest.Shared{Store: store}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
+		t.Fatalf("PutDirect: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK || rec.Body.String() != "blob-bytes" {
+		t.Fatalf("status = %d, body %q; want 200 with the blob", rec.Code, rec.Body.String())
+	}
+	if n := len(store.Presigns()); n != 0 {
+		t.Fatalf("presign calls = %d, want none in proxy mode", n)
+	}
+}
+
 func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	store := newPresigningMemStore()
-	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
-	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	store := storagetest.NewPresignStore()
+	deps.Gateway.Buckets = storagetest.Shared{Store: store}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io",
+		Settings: map[string]any{registries.SettingDeliveryMode: registries.DeliveryRedirect}}
 
 	// Pre-populate the tenant's bucket directly, bypassing a real upstream
 	// fetch — what matters here is the redirect decision, not populate.
@@ -1349,9 +1330,15 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	if rec.Code != http.StatusTemporaryRedirect {
 		t.Fatalf("status = %d, want 307", rec.Code)
 	}
-	loc := rec.Header().Get("Location")
-	if !strings.HasPrefix(loc, "https://tenant-bucket.test/get/") {
-		t.Fatalf("unexpected Location: %q", loc)
+	presigns := store.Presigns()
+	if len(presigns) != 1 {
+		t.Fatalf("presign calls = %d, want 1", len(presigns))
+	}
+	if loc, want := rec.Header().Get("Location"), storagetest.URLFor(presigns[0].Key); loc != want {
+		t.Fatalf("Location = %q, want %q", loc, want)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store on a presigned redirect", got)
 	}
 
 	// A presigned redirect never streams a byte through kurra, but it
@@ -1366,6 +1353,147 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	if len(usageStore.calls) != 1 || usageStore.calls[0] != "docker" || !usageStore.hits[0] {
 		t.Fatalf("expected exactly one recorded docker cache hit, got calls=%v hits=%v", usageStore.calls, usageStore.hits)
 	}
+	if !usageStore.redirected[0] {
+		t.Fatal("a redirect was metered as bytes served, not bytes redirected")
+	}
+	if want := int64(len("blob-bytes")); usageStore.sizes[0] != want {
+		t.Fatalf("recorded size = %d, want the object's real size %d", usageStore.sizes[0], want)
+	}
+}
+
+const ociGateBlobDigest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+// ociCachedBlobEnv serves a cached docker blob from a presigning store, so a
+// GET would redirect unless something refuses it first.
+func ociCachedBlobEnv(t *testing.T) (http.Handler, Deps, *storagetest.PresignStore) {
+	t.Helper()
+	deps, upstreams := pushOCITestDeps(t)
+	store := storagetest.NewPresignStore()
+	deps.Gateway.Buckets = storagetest.Shared{Store: store}
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io",
+		Settings: map[string]any{registries.SettingDeliveryMode: registries.DeliveryRedirect}}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + ociGateBlobDigest}
+	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
+		t.Fatalf("PutDirect: %v", err)
+	}
+	return ociTestHostRouter(deps, upstreams), deps, store
+}
+
+func ociBlobRequest(router http.Handler, method string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, "/v2/library/alpine/blobs/"+ociGateBlobDigest, nil)
+	req.Host = "mirror.test"
+	req.Header.Set("Authorization", "Bearer cg_test")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+// A cached blob is still subject to governance: the redirect mints a URL
+// that bypasses kurra, so a blocked artifact must never get one.
+func TestOCI_BlobGet_GovernanceRefusesBeforeRedirect(t *testing.T) {
+	block := policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged"}}
+	cases := []struct {
+		name   string
+		setup  func(deps Deps)
+		status int
+	}{
+		{"reputation block", func(deps Deps) { deps.Gateway.Reputation = fakeReputationChecker{verdict: block} }, http.StatusForbidden},
+		{"blocklist block", func(deps Deps) { deps.Gateway.Blocklist = &fakeBlocklistChecker{verdict: block} }, http.StatusUnavailableForLegalReasons},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			router, deps, store := ociCachedBlobEnv(t)
+			tc.setup(deps)
+
+			rec := ociBlobRequest(router, http.MethodGet)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.status, rec.Body.String())
+			}
+			if loc := rec.Header().Get("Location"); loc != "" {
+				t.Fatalf("a blocked blob was redirected to %q", loc)
+			}
+			if calls := store.Presigns(); len(calls) != 0 {
+				t.Fatalf("presigned %d URLs for a blocked blob", len(calls))
+			}
+		})
+	}
+}
+
+// getCountingStore counts reads of object bodies.
+type getCountingStore struct {
+	*storagetest.PresignStore
+	gets int
+}
+
+func (s *getCountingStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	s.gets++
+	return s.PresignStore.Get(ctx, key)
+}
+
+// A HEAD on a cached blob is answered from its metadata: no body is read, no
+// URL is minted and nothing goes upstream.
+func TestOCI_BlobHead_CachedAnsweredFromStat(t *testing.T) {
+	deps, upstreams := pushOCITestDeps(t)
+	store := &getCountingStore{PresignStore: storagetest.NewPresignStore()}
+	deps.Gateway.Buckets = storagetest.Shared{Store: store}
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "upstream-bytes"}
+	stubOCIAdapterFactory(t, adapter)
+	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/" + ociGateBlobDigest}
+	if _, err := deps.Gateway.PutDirect(context.Background(), auth.Principal{TenantID: "t1"}, art, bytes.NewBufferString("blob-bytes")); err != nil {
+		t.Fatalf("PutDirect: %v", err)
+	}
+
+	rec := ociBlobRequest(ociTestHostRouter(deps, upstreams), http.MethodHead)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if got, want := rec.Header().Get("Content-Length"), fmt.Sprint(len("blob-bytes")); got != want {
+		t.Fatalf("Content-Length = %q, want %q", got, want)
+	}
+	if got := rec.Header().Get("Docker-Content-Digest"); got != ociGateBlobDigest {
+		t.Fatalf("Docker-Content-Digest = %q, want %q", got, ociGateBlobDigest)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("HEAD returned a body: %q", rec.Body.String())
+	}
+	if store.gets != 0 {
+		t.Fatalf("HEAD read the object body %d times, want 0", store.gets)
+	}
+	if adapter.calls != 0 || len(store.Presigns()) != 0 {
+		t.Fatalf("HEAD went upstream (%d calls) or presigned (%d)", adapter.calls, len(store.Presigns()))
+	}
+}
+
+func TestOCI_BlobGet_RefusedWhenEcosystemDisabled(t *testing.T) {
+	router, deps, store := ociCachedBlobEnv(t)
+	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"docker"}}}
+
+	rec := ociBlobRequest(router, http.MethodGet)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if loc := rec.Header().Get("Location"); loc != "" || len(store.Presigns()) != 0 {
+		t.Fatalf("a disabled ecosystem's blob was redirected to %q", loc)
+	}
+}
+
+// A tenant with no storage gets the shared 424, on GET and HEAD alike.
+func TestOCI_Blob_NoStorageIs424(t *testing.T) {
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
+		t.Run(method, func(t *testing.T) {
+			router, deps, _ := ociCachedBlobEnv(t)
+			deps.Gateway.Buckets = storagetest.None{}
+
+			rec := ociBlobRequest(router, method)
+			if rec.Code != BucketNotConfiguredStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, BucketNotConfiguredStatus, rec.Body.String())
+			}
+			if method == http.MethodGet && !strings.Contains(rec.Body.String(), "no storage configured") {
+				t.Fatalf("body = %q, want the missing-storage message", rec.Body.String())
+			}
+		})
+	}
 }
 
 // TestOCIHostMirror_MirrorRefusesPush covers that a mirror accepts
@@ -1374,8 +1502,8 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 // and writes nothing, even for a principal allowed to push.
 func TestOCIHostMirror_MirrorRefusesPush(t *testing.T) {
 	deps, upstreams := pushOCITestDeps(t)
-	store := newPresigningMemStore()
-	deps.Gateway.Buckets = fakeOCIBucketResolver{store: store}
+	store := storagetest.NewPresignStore()
+	deps.Gateway.Buckets = storagetest.Shared{Store: store}
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
@@ -1414,8 +1542,8 @@ func TestOCIHostMirror_MirrorRefusesPush(t *testing.T) {
 			}
 		})
 	}
-	if len(store.data) != 0 {
-		t.Fatalf("expected nothing written to storage, got keys %v", store.data)
+	if n := store.Len(); n != 0 {
+		t.Fatalf("expected nothing written to storage, got %d objects", n)
 	}
 	if adapter.calls != 0 {
 		t.Fatalf("expected no upstream call, got %d", adapter.calls)

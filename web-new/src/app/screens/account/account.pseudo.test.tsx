@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,10 +14,17 @@ import type { AccountSearch } from "./account-state";
 
 const me: Me = {
   user_id: "u1",
-  role: "viewer",
-  permissions: ["artifacts:read", "npm:pull", "npm:publish", "tokens:write"],
+  role: "publisher",
+  permissions: [
+    "artifacts:read",
+    "npm:pull",
+    "npm:publish",
+    "tokens:self",
+    "tokens:write",
+  ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: "owner",
   login: "ada",
   name: "Ada Lovelace",
   token_lifetime: { default_days: 30, max_days: 90 },
@@ -25,7 +32,7 @@ const me: Me = {
 
 // Fixture data, and text owned by components that have their own catalogs or are not yet migrated.
 const allow = [
-  /^(Ada Lovelace|ada|u1|viewer|Acme|platform-team|token-1|new-token)$/,
+  /^(Ada Lovelace|ada|u1|publisher|Acme|platform-team|token-1|new-token)$/,
   // Placeholders are browser and system names, which stay as they are; the joining word is translated.
   /^(Chrome|Firefox) \S+ (macOS|Windows)$/,
   /^203\.0\.113\.7$/,
@@ -49,15 +56,19 @@ const allow = [
   /^(npm main|PyPI main|npm|PyPI)$/,
 ];
 
-const CATALOG = [
-  ["artifacts:read", false],
-  ["npm:pull", true],
-  ["npm:publish", true],
-  ["tokens:write", false],
-].map(([key, scoped]) => ({
+const CATALOG = (
+  [
+    ["artifacts:read", "read", "tenant"],
+    ["npm:pull", "pull", "registry"],
+    ["npm:publish", "publish", "registry"],
+    ["tokens:write", "write", "tenant"],
+  ] as const
+).map(([key, verb_class, scope]) => ({
   key,
-  description: `About ${key as string}.`,
-  registry_scoped: scoped,
+  description: `About ${key}.`,
+  verb_class,
+  scope,
+  registry_scoped: scope === "registry",
 }));
 
 const scope = {
@@ -183,13 +194,13 @@ function AccountHarness({ initial }: { initial: AccountSearch }) {
   );
 }
 
-function renderAccount(initial: AccountSearch = {}) {
+function renderAccount(initial: AccountSearch = {}, current: Me = me) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
-      <AuthProvider me={me}>
+      <AuthProvider me={current}>
         <AccountHarness initial={initial} />
       </AuthProvider>
     </QueryClientProvider>,
@@ -215,6 +226,23 @@ describe("Account under the pseudo-locale", () => {
     await screen.findByText(/^Chrome .* macOS$/, {}, slow);
     await screen.findByText("resource-0", {}, slow);
     expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("translates both roles in the profile, with an organization role and without one", async () => {
+    stubApi();
+    for (const current of [me, { ...me, org_role: null }]) {
+      const { container, unmount } = renderAccount({}, current);
+      // The pseudo catalog loads asynchronously; the tree renders once it has.
+      const profile = await waitFor(() => {
+        const el = container.querySelector("[data-slot=account-profile]");
+        expect(el).not.toBeNull();
+        return el!;
+      });
+      // Seven facts: name, username, user ID, organization, organization role, current tenant, tenant role.
+      expect(profile.querySelectorAll("dt")).toHaveLength(7);
+      expect(untranslatedText(profile, { allow })).toEqual([]);
+      unmount();
+    }
   });
 
   it("has no untranslated text on the create token page", async () => {
@@ -262,9 +290,11 @@ describe("Account under the pseudo-locale", () => {
     const { user } = renderAccount();
     await screen.findByText("token-1");
     const row = screen.getByText("token-1").closest("[data-slot=table-row]")!;
-    await user.click(
-      within(row as HTMLElement).getByRole("button", { name: /token-1$/ }),
-    );
+    // The row's expand control also ends in the token name; Revoke is the last action in the row.
+    const revoke = within(row as HTMLElement)
+      .getAllByRole("button", { name: /token-1$/ })
+      .at(-1)!;
+    await user.click(revoke);
     const dialog = await screen.findByRole("alertdialog");
     expect(untranslatedText(dialog, { allow })).toEqual([]);
     await user.keyboard("{Escape}");

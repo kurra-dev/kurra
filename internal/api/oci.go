@@ -125,9 +125,23 @@ type ociMirror struct {
 	// scope and the shared upstream credential it references, if any.
 	registryID   string
 	credentialID string
-	// blobDirect streams a layer that is not cached yet to the client while
-	// storing it, instead of storing, scanning and gating it first.
-	blobDirect bool
+	// blobFetchMode is the mirror's own blob_fetch_mode, empty when it sets
+	// none and the tenant's fetch_mode applies. An explicit value wins in
+	// both directions: direct streams a layer that is not cached yet while
+	// storing it; cache_first stores, scans and gates it first.
+	blobFetchMode string
+}
+
+// blobFetch is the fetch mode the mirror's own setting forces, and false
+// when it sets none.
+func (m ociMirror) blobFetch() (cache.FetchMode, bool) {
+	switch m.blobFetchMode {
+	case registries.BlobFetchDirect:
+		return cache.FetchModeDirect, true
+	case registries.BlobFetchCacheFirst:
+		return cache.FetchModeCacheFirst, true
+	}
+	return cache.FetchModeCacheFirst, false
 }
 
 const ociMirrorContextKey = "oci.mirror"
@@ -457,44 +471,46 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 
 		ExpectedSHA256: ociExpectedSHA256(parsed.Ref),
 	})
-	head := c.Request.Method == http.MethodHead
-	// A presigned URL is signed for GET, so a HEAD never redirects to one.
-	if url, ok, err := deps.Gateway.PresignGet(c.Request.Context(), principal, art, deps.PresignTTL); err == nil && ok && !head {
-		c.Header("Location", url)
-		c.AbortWithStatus(http.StatusTemporaryRedirect)
-		// PresignGet only succeeds when art already exists in storage (see
-		// its doc comment), so reaching here is itself a cache hit — record
-		// it, or a tenant whose blobs are always presigned (the common
-		// case once anything's cached) never shows a hit at all. bytes is
-		// 0, not the real transfer size: the whole point of presigning is
-		// that kurra never sees these bytes, so it can't count them
-		// without paying for a HEAD request purely to make this number
-		// right — see the architecture doc. Detached context: the
-		// response is already fully written, same reasoning as
-		// postResponseContext's other callers in this file.
-		usageCtx, cancel := postResponseContext(c.Request.Context())
-		defer cancel()
-		if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, 0, true); err != nil {
-			slog.WarnContext(usageCtx, "usage record failed", "err", err)
-		}
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-
 	ctx := c.Request.Context()
-	var (
-		rc  io.ReadCloser
-		hit bool
-		err error
-	)
-	if m, ok := ociMirrorFrom(c); ok && m.blobDirect {
-		rc, hit, err = deps.Gateway.FetchWithAdapterMode(ctx, principal, art, adapter, cache.FetchModeDirect)
-	} else {
-		rc, hit, err = deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+	head := c.Request.Method == http.MethodHead
+	if head {
+		// A cached blob's HEAD is answered from its metadata.
+		size, found, err := deps.Gateway.StatHit(ctx, principal, art)
+		if err != nil {
+			ociFetchError(c, deps, art, err)
+			return
+		}
+		if found && size >= 0 {
+			writeOCIBlobHead(c, parsed.Ref, size)
+			return
+		}
 	}
+
+	// The mirror's own blob_fetch_mode, when set, decides a miss; otherwise
+	// the tenant's fetch_mode does.
+	var mode *cache.FetchMode
+	m, _ := ociMirrorFrom(c)
+	if forced, set := m.blobFetch(); set {
+		mode = &forced
+	}
+	// A HEAD never redirects: a presigned URL is signed for GET.
+	opts := cache.DeliverOptions{Mode: mode}
+	if !head {
+		opts = deliverOptions(c, deps, principal, art, registries.RouteArtifact, mode)
+	}
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, opts)
 	if err != nil {
 		ociFetchError(c, deps, art, err)
 		return
 	}
+	if d.Redirect != nil {
+		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		return
+	}
+	rc, hit := d.Body, d.Hit
 	defer func() { _ = rc.Close() }()
 
 	served := false
@@ -508,11 +524,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 			c.Writer.WriteHeaderNow()
 			return
 		}
-		c.Header("Content-Type", "application/octet-stream")
-		c.Header("Docker-Content-Digest", parsed.Ref)
-		c.Header("Content-Length", strconv.FormatInt(n, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
+		writeOCIBlobHead(c, parsed.Ref, n)
 		return
 	}
 	if !hit {
@@ -536,6 +548,15 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		slog.WarnContext(usageCtx, "usage record failed", "err", err)
 	}
 	recordHealthSuccess(c, deps, principal, art, hit)
+}
+
+// writeOCIBlobHead answers a blob HEAD with its size and digest and no body.
+func writeOCIBlobHead(c *gin.Context, digest string, size int64) {
+	c.Header("Content-Type", "application/octet-stream")
+	c.Header("Docker-Content-Digest", digest)
+	c.Header("Content-Length", strconv.FormatInt(size, 10))
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
 }
 
 // ociDigestPattern matches a "sha256:<hex>" digest.

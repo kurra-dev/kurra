@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // recordingAdvisoryStore is an in-memory advisory.Store that also counts
@@ -105,7 +106,7 @@ func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, up
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry:           reg,
-		Gateway:            cache.New(reg, memstore.New()),
+		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",

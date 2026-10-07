@@ -46,6 +46,7 @@ import {
   hrefFor,
   isLocked,
   labelOf,
+  linkForId,
   lockedReason,
   searchHref,
   type NavAccess,
@@ -57,13 +58,9 @@ import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
 import { useTheme } from "./theme";
 
 const DOCS_HREF = "/docs";
-const TENANTS_HREF = hrefFor(
-  NAV_ITEMS.find((i) => i.id === "organization.tenants") ?? {
-    path: "/organization/tenants",
-    implemented: false,
-  },
-);
-// This app's own Account page (a router link); the old console keeps /account/general.
+// The scope switcher's "manage tenants" link (shown only with org_tenants:read, which the Tenants page needs).
+const TENANTS_HREF = linkForId("organization.tenants");
+// This app's own Account page (a router link).
 const PROFILE_HREF = `${APP_BASE}/account`;
 
 // The kurra mark: the specimen's brand square with a mono "k". Links home (Search).
@@ -154,8 +151,12 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const tenants = useMyTenantsInOrg(me.organization.id);
   const entitlements = useEntitlements(me.organization.id);
 
+  // A plan the caller can't read (no organization role) is null: nothing is marked locked.
   const access = useMemo<NavAccess>(
-    () => ({ permissions: me.permissions, entitlements: entitlements.data }),
+    () => ({
+      permissions: me.permissions,
+      entitlements: entitlements.data ?? undefined,
+    }),
     [me.permissions, entitlements.data],
   );
   const menu = useMenuVisibility();

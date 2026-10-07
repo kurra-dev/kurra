@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -139,14 +140,14 @@ func newCargoMirrorEnv(t *testing.T) *cargoMirrorEnv {
 
 	reg := registry.NewManager()
 	reg.Register(cargoreg.New())
-	gw := cache.New(reg, env.storage)
+	gw := cache.New(reg, storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry: reg,
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -444,18 +445,25 @@ func TestCargoMirror_ServesStaleWhenUpstreamDown(t *testing.T) {
 }
 
 // Mirror writes stay refused, in cargo's error shape, without touching the
-// upstream.
+// upstream. Yank and unyank need cargo:delete, which a publisher lacks, so they
+// are a 403 before the 405.
 func TestCargoMirror_WritesAreRefused(t *testing.T) {
 	env := newCargoMirrorEnv(t)
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/new"},
-		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/unyank"},
-		{http.MethodDelete, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/yank"},
-		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/owners"},
+	for _, tc := range []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/new", http.StatusMethodNotAllowed},
+		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/unyank", http.StatusForbidden},
+		{http.MethodDelete, "/cargo/mirror-a/api/v1/crates/foo/1.0.0/yank", http.StatusForbidden},
+		{http.MethodPut, "/cargo/mirror-a/api/v1/crates/foo/owners", http.StatusMethodNotAllowed},
 	} {
 		rec := env.do(tc.method, tc.path)
-		if rec.Code != http.StatusMethodNotAllowed || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {
-			t.Errorf("%s %s: status = %d, body = %s", tc.method, tc.path, rec.Code, rec.Body.String())
+		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {
+			t.Errorf("%s %s: status = %d, want %d, body = %s", tc.method, tc.path, rec.Code, tc.status, rec.Body.String())
+		}
+		if tc.status == http.StatusForbidden && !strings.Contains(rec.Body.String(), "cargo:delete") {
+			t.Errorf("%s %s: body = %s, want it to name cargo:delete", tc.method, tc.path, rec.Body.String())
 		}
 	}
 	if env.a.totalHits() != 0 {

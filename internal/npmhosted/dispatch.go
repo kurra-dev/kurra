@@ -36,7 +36,7 @@ const (
 func (op writeOp) permission() rbac.Permission {
 	switch op {
 	case opUnpublishVersion, opUnpublishPackage, opUnpublishTarball:
-		return rbac.PermissionNPMUnpublish
+		return rbac.PermissionNPMDelete
 	}
 	return rbac.PermissionNPMPublish
 }

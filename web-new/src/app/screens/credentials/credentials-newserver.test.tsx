@@ -28,7 +28,7 @@ const SECRET = "s3cr3t-Value-0123456789";
 const admin: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["credentials:read", "credentials:write", "upstreams:read"],
+  permissions: ["credentials:read", "credentials:write", "registries:read"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
@@ -36,7 +36,7 @@ const admin: Me = {
 };
 const viewer: Me = {
   ...admin,
-  permissions: ["credentials:read", "upstreams:read"],
+  permissions: ["credentials:read", "registries:read"],
 };
 // Can read and write credentials but not list mirrors.
 const blind: Me = {
@@ -131,7 +131,7 @@ function Harness({
     <AuthProvider me={me}>
       <Credentials
         search={search}
-        mirrorsPath="/dashboard-new/registry/mirrors"
+        mirrorsPath="/dashboard/registry/mirrors"
         onSearchChange={(patch) =>
           setSearch((prev) => {
             const next = { ...prev, ...patch };
@@ -164,17 +164,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -225,14 +225,14 @@ describe("Credentials on a newer server: usage from the credential", () => {
     );
   });
 
-  it("shows the usage without upstreams:read, without links, and keeps the Use filter", async () => {
+  it("shows the usage without registries:read, without links, and keeps the Use filter", async () => {
     const fn = stubRegistriesApi(world());
     renderPage(blind, { use: "unused" });
     const t = await table();
     await waitFor(async () => expect(await rowNames()).toEqual(["cargo-key"]));
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
     expect(
-      within(t).queryByText("Needs the upstreams:read permission."),
+      within(t).queryByText("Needs the registries:read permission."),
     ).toBeNull();
     expect(
       screen.getByRole("button", { name: /Mirror use: Not used/ }),
@@ -561,7 +561,7 @@ describe("Credentials on a newer server: server filters and paging", () => {
 });
 
 describe("Credentials on a newer server: delete", () => {
-  it("refuses from the usage the server sent, without upstreams:read, and sends no delete", async () => {
+  it("refuses from the usage the server sent, without registries:read, and sends no delete", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(blind);
     const t = await table();

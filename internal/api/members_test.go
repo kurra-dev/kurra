@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -105,7 +106,6 @@ func (f *fakeMemberTenancy) RemoveMember(ctx context.Context, tenantID, userID s
 func (f *fakeMemberTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {
 	return f.seatsMembers, f.seatsInvites, nil
 }
-
 func (f *fakeMemberTenancy) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int) (tenancy.Invite, error) {
 	f.inviteMax = maxMembers
 	if f.inviteErr != nil {
@@ -175,14 +175,14 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 		}
 	})
 
-	t.Run("create user: even read_only is beyond a caller who lacks some of its permissions", func(t *testing.T) {
+	t.Run("create user: even reader is beyond a caller who lacks some of its permissions", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "x@example.com", "role": "read_only"}, caller, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "x@example.com", "role": "reader"}, caller, nil)
 		createTenantUserHandler(deps)(c)
-		// read_only holds permissions the user-admin custom role lacks.
+		// reader holds permissions the user-admin custom role lacks.
 		if rec.Code != http.StatusForbidden {
-			t.Fatalf("status = %d, want 403: user-admin does not hold every read_only permission (%s)", rec.Code, rec.Body)
+			t.Fatalf("status = %d, want 403: user-admin does not hold every reader permission (%s)", rec.Code, rec.Body)
 		}
 	})
 
@@ -274,7 +274,7 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 	store := rbactest.NewStore()
 	admin := principalWithRole(t, store, "admin", uidAlice)
 
-	t.Run("defaults to read_only and passes the role and limit to the store", func(t *testing.T) {
+	t.Run("defaults to reader and passes the role and limit to the store", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{
 			Tenancy: ft, RBAC: store,
@@ -286,11 +286,11 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
 		}
-		if ft.addParams.Role != tenancy.RoleReadOnly || ft.addParams.MaxMembers != 7 || ft.addParams.OrganizationID != "org1" || ft.addParams.TenantID != "t1" {
+		if ft.addParams.Role != tenancy.RoleReader || ft.addParams.MaxMembers != 7 || ft.addParams.OrganizationID != "org1" || ft.addParams.TenantID != "t1" {
 			t.Fatalf("AddMember params = %+v", ft.addParams)
 		}
 		var got tenantUserResponse
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Role != "read_only" || got.Email != "new@example.com" {
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Role != "reader" || got.Email != "new@example.com" {
 			t.Fatalf("response = %+v %v", got, err)
 		}
 	})
@@ -302,9 +302,9 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 			Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 7}}},
 			Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMembers: 20}},
 		}
-		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "new@example.com", "role": "member"}, admin, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "new@example.com", "role": "publisher"}, admin, nil)
 		createTenantUserHandler(deps)(c)
-		if rec.Code != http.StatusCreated || ft.addParams.Role != tenancy.RoleMember || ft.addParams.MaxMembers != 20 {
+		if rec.Code != http.StatusCreated || ft.addParams.Role != tenancy.RolePublisher || ft.addParams.MaxMembers != 20 {
 			t.Fatalf("status = %d params = %+v", rec.Code, ft.addParams)
 		}
 	})
@@ -360,21 +360,21 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 
 func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 	store := rbactest.NewStore()
-	reader := principalWithRole(t, store, "read_only", uidAlice)
+	reader := principalWithRole(t, store, "reader", uidAlice)
 	now := time.Now()
 
 	t.Run("parses filters, sort and paging into the store filter", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.listPage = tenancy.MemberPage{Total: 0}
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodGet, "/users?q=%20Ali%20&role=admin,member&role=auditor&activity=never&activity=inactive&sort=last_active_at&dir=asc&limit=25&cursor=abc", nil, reader, nil)
+		c, rec := memberRequest(t, http.MethodGet, "/users?q=%20Ali%20&role=admin,publisher&role=auditor&activity=never&activity=inactive&sort=last_active_at&dir=asc&limit=25&cursor=abc", nil, reader, nil)
 		listTenantUsersHandler(deps)(c)
 		// "abc" is the fake's problem, not the parser's: the store is asked.
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
 		}
 		f := ft.listFilter
-		if f.Q != "Ali" || strings.Join(f.Roles, ",") != "admin,member,auditor" || strings.Join(f.Activity, ",") != "never,inactive" ||
+		if f.Q != "Ali" || strings.Join(f.Roles, ",") != "admin,publisher,auditor" || strings.Join(f.Activity, ",") != "never,inactive" ||
 			f.Sort != "last_active_at" || f.Dir != "asc" || f.Limit != 25 || f.Cursor != "abc" || f.All {
 			t.Fatalf("filter = %+v", f)
 		}
@@ -419,7 +419,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 			Total: 41, HasMore: true, NextCursor: "next",
 			Records: []tenancy.Member{{
 				User: tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com", CreatedAt: now},
-				Role: "member", LastActiveAt: &now, LastLoginAt: &now, SessionCount: 2, TokenCount: 3,
+				Role: "publisher", LastActiveAt: &now, LastLoginAt: &now, SessionCount: 2, TokenCount: 3,
 				AuthProviders: []string{"github"}, DisplayName: "Bob", Login: "bob-gh", Status: tenancy.MemberStatusActive,
 			}},
 		}
@@ -435,7 +435,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 		}
 		row := body.Data[0]
 		for k, want := range map[string]any{
-			"role": "member", "status": "active", "display_name": "Bob", "login": "bob-gh",
+			"role": "publisher", "status": "active", "display_name": "Bob", "login": "bob-gh",
 			"session_count": float64(2), "token_count": float64(3),
 		} {
 			if row[k] != want {
@@ -455,7 +455,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 
 	t.Run("a zero token count is still present; session_count is left out when sessions are not in Postgres", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		ft.listPage = tenancy.MemberPage{Records: []tenancy.Member{{User: tenancy.User{ID: uidBob, Email: "bob@example.com"}, Role: "member", Status: tenancy.MemberStatusPending}}}
+		ft.listPage = tenancy.MemberPage{Records: []tenancy.Member{{User: tenancy.User{ID: uidBob, Email: "bob@example.com"}, Role: "publisher", Status: tenancy.MemberStatusPending}}}
 		seen := now.Add(-time.Hour)
 		deps := Deps{Tenancy: ft, RBAC: store, Sessions: &fakeLastActiveSessionStore{lastSeen: map[string]time.Time{uidBob: seen}}}
 		c, rec := memberRequest(t, http.MethodGet, "/users", nil, reader, nil)
@@ -492,7 +492,7 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 		ft.member(uidBob, "t1", "admin")
 		ft.changeErr = tenancy.ErrLastAdmin
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "member"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "publisher"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		e := decodeErr(t, rec)
 		if rec.Code != http.StatusConflict || e.Error.Code != CodeConflict || len(e.Error.Details) != 1 || !strings.Contains(e.Error.Message, "last admin") {
@@ -505,7 +505,7 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 		ft.member(uidAlice, "t1", "admin")
 		ft.changeErr = tenancy.ErrLastAdmin
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidAlice+"/role", map[string]string{"role": "read_only"}, admin, gin.Params{{Key: "user_id", Value: uidAlice}})
+		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidAlice+"/role", map[string]string{"role": "reader"}, admin, gin.Params{{Key: "user_id", Value: uidAlice}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409", rec.Code)
@@ -515,12 +515,12 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 	t.Run("non-members, bad ids and bad roles", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "member"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "publisher"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("non-member status = %d", rec.Code)
 		}
-		c, rec = memberRequest(t, http.MethodPut, "/users/x/role", map[string]string{"role": "member"}, admin, gin.Params{{Key: "user_id", Value: "x"}})
+		c, rec = memberRequest(t, http.MethodPut, "/users/x/role", map[string]string{"role": "publisher"}, admin, gin.Params{{Key: "user_id", Value: "x"}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("bad id status = %d", rec.Code)
@@ -534,17 +534,17 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 
 	t.Run("the audit event records the revoked token count", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
-		ft.member(uidBob, "t1", "member")
-		ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "read_only"}, PreviousRole: "member", Changed: true, TokensRevoked: 2}
+		ft.member(uidBob, "t1", "publisher")
+		ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "reader"}, PreviousRole: "publisher", Changed: true, TokensRevoked: 2}
 		logger, events := newRecordingAudit()
 		deps := Deps{Tenancy: ft, RBAC: store, Audit: logger}
-		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "read_only"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "reader"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusOK || len(events.events) != 1 {
 			t.Fatalf("status = %d events = %d", rec.Code, len(events.events))
 		}
 		ev := events.events[0]
-		if ev.Action != audit.ActionTenantUserRoleUpdate || !strings.Contains(ev.Detail, "tokens_revoked=2") || ev.Metadata["tokens_revoked"] != 2 || ev.Metadata["previous_role"] != "member" {
+		if ev.Action != audit.ActionTenantUserRoleUpdate || !strings.Contains(ev.Detail, "tokens_revoked=2") || ev.Metadata["tokens_revoked"] != 2 || ev.Metadata["previous_role"] != "publisher" {
 			t.Fatalf("event = %+v", ev)
 		}
 	})
@@ -578,7 +578,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 
 	t.Run("sessions outside the table are ended and counted; the audit event has the counts", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
-		ft.member(uidBob, "t1", "member")
+		ft.member(uidBob, "t1", "publisher")
 		ft.removeResult = tenancy.MemberRemoval{SessionsRevoked: 0, TokensRevoked: 4}
 		sessions := &fakeAdminSessionStore{sessions: map[string]session.Session{
 			"s1": {ID: "s1", UserID: uidBob, TenantID: "t1"},
@@ -607,7 +607,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 
 	t.Run("a Postgres-held session count comes from the store", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
-		ft.member(uidBob, "t1", "member")
+		ft.member(uidBob, "t1", "publisher")
 		ft.removeResult = tenancy.MemberRemoval{SessionsRevoked: 3, TokensRevoked: 1}
 		logger, events := newRecordingAudit()
 		deps := Deps{Tenancy: ft, RBAC: store, Sessions: &pgBackedSessions{}, Audit: logger}
@@ -627,7 +627,7 @@ func TestMemberSessions(t *testing.T) {
 
 	newDeps := func() (Deps, *fakeAdminSessionStore, *fakeMemberTenancy) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
-		ft.member(uidBob, "t1", "member")
+		ft.member(uidBob, "t1", "publisher")
 		sessions := &fakeAdminSessionStore{sessions: map[string]session.Session{
 			"s-current": {ID: "s-current", UserID: uidBob, TenantID: "t1", CreatedAt: now, LastSeenAt: now, UserAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36", IP: "10.0.0.1"},
 			"s-other":   {ID: "s-other", UserID: uidBob, TenantID: "t1", CreatedAt: now, LastSeenAt: now, UserAgent: "curl/8", IP: "10.0.0.2"},
@@ -667,11 +667,11 @@ func TestMemberSessions(t *testing.T) {
 
 	t.Run("the ip is only shown to callers who may revoke sessions or write users", func(t *testing.T) {
 		deps, _, _ := newDeps()
-		reader := principalWithRole(t, store, "read_only", uidCaro)
+		reader := principalWithRole(t, store, "reader", uidCaro)
 		c, rec := memberRequest(t, http.MethodGet, "/users/"+uidBob+"/sessions", nil, reader, gin.Params{{Key: "user_id", Value: uidBob}})
 		listTenantUserSessionsHandler(deps)(c)
 		if strings.Contains(rec.Body.String(), "10.0.0.") || strings.Contains(rec.Body.String(), `"ip"`) {
-			t.Fatalf("ip leaked to a read-only caller: %s", rec.Body)
+			t.Fatalf("ip leaked to a reader caller: %s", rec.Body)
 		}
 	})
 
@@ -721,7 +721,7 @@ func TestMemberSessions(t *testing.T) {
 func TestMemberSessionRoutes_AreGatedAndOnlyRegisteredWithSessions(t *testing.T) {
 	store := rbactest.NewStore()
 	ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
-	ft.member(uidBob, "t1", "member")
+	ft.member(uidBob, "t1", "publisher")
 
 	// A registered admin route answers an unauthenticated request with
 	// 401; an unregistered path is a plain 404.
@@ -789,7 +789,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 	t.Run("a created invite carries the inviter's email and expired=false", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidAlice, OrganizationID: "org1", Email: "alice@example.com"})
 		deps := Deps{Tenancy: ft, RBAC: store, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 4}}}}
-		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "member"}, admin, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
@@ -808,7 +808,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.inviteErr = &tenancy.SeatLimitError{Limit: 3, Used: 3}
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "member"}, admin, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeQuotaExceeded {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
@@ -819,7 +819,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.inviteErr = tenancy.ErrInviteAlreadyPending
 		deps := Deps{Tenancy: ft, RBAC: store}
-		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "member"}, admin, nil)
+		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d", rec.Code)
@@ -840,7 +840,7 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 	c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	getEntitlementsHandler(deps)(c)
+	getEntitlementsHandler(signInAsOrgOwner(c, deps))(c)
 	var got map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
 	if got["max_members"] != float64(10) || got["member_count"] != float64(9) {
@@ -854,7 +854,7 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/entitlements", nil)
 	c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
 	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", Role: tenancy.RoleAdmin})
-	getEntitlementsHandler(deps)(c)
+	getEntitlementsHandler(signInAsOrgOwner(c, deps))(c)
 	_ = json.Unmarshal(rec.Body.Bytes(), &got)
 	if got["max_members"] != float64(25) {
 		t.Fatalf("max_members = %v, want the license's 25", got["max_members"])
@@ -872,6 +872,94 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	if _, ok := got["max_members"]; ok {
 		t.Fatalf("entitlements = %v, want no max_members on an old store", got)
 	}
+}
+
+// The tenant view of the plan is open to every system role of the tenant,
+// carries the plan's flags and max_upstreams, and no seats or other
+// organization-wide limits.
+func TestTenantEntitlements(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	ft := newFakeMemberTenancy()
+	ft.tenants = map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1"},
+		"t2": {ID: "t2", OrganizationID: "org1"},
+	}
+	ft.seatsMembers, ft.seatsInvites = 7, 2
+
+	rbacStore := rbactest.NewStore()
+	empty, err := rbacStore.CreateRole(t.Context(), "t1", "nothing", "", nil)
+	if err != nil {
+		t.Fatalf("create empty role: %v", err)
+	}
+	tokens := newFakeTokenStore()
+	principal := func(tenantID string, role tenancy.Role, roleID string) auth.Principal {
+		return auth.Principal{TenantID: tenantID, OrganizationID: "org1", UserID: "u-" + roleID, Role: role, RoleID: roleID}
+	}
+	tokens.tokens["cg_reader"] = principal("t1", tenancy.RoleReader, string(tenancy.RoleReader))
+	tokens.tokens["cg_publisher"] = principal("t1", tenancy.RolePublisher, string(tenancy.RolePublisher))
+	tokens.tokens["cg_auditor"] = principal("t1", tenancy.RoleAuditor, string(tenancy.RoleAuditor))
+	tokens.tokens["cg_other_tenant"] = principal("t2", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
+	tokens.tokens["cg_nothing"] = principal("t1", tenancy.RolePublisher, empty.ID)
+
+	deps := Deps{
+		Tokens:             tokens,
+		RBAC:               rbacStore,
+		PermissionResolver: NewPermissionResolver(rbacStore, nil, WithOrgMemberships(newFakeOrgMemberships())),
+		Tenancy:            ft,
+		Org:                &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 10}}},
+		Entitlement: &fakeEntitlementChecker{
+			limits:   entitlement.Limits{MaxTenants: 5, MaxUpstreams: 8},
+			features: map[entitlement.Feature]bool{entitlement.FeatureCustomRoles: true, entitlement.FeatureWorkloadIdentity: true},
+		},
+		RateLimitTokens:      ratelimit.NewTokenBucket(),
+		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:  1000, RateLimitDefaultBurst: 1000, RateLimitDefaultConcurrency: 100,
+	}
+	router := NewRouter(deps)
+	call := func(token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/entitlements", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for _, token := range []string{"cg_reader", "cg_publisher", "cg_auditor"} {
+		t.Run(token, func(t *testing.T) {
+			rec := call(token)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+			}
+			var got map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if got["custom_roles"] != true || got["workload_identity"] != true || got["sso"] != false {
+				t.Fatalf("features = %v, want custom_roles and workload_identity only", got)
+			}
+			if got["max_upstreams"] != float64(8) {
+				t.Fatalf("max_upstreams = %v, want 8", got["max_upstreams"])
+			}
+			// Seats and the tenant limit are organization concerns, even
+			// though this store has seat data and the organization a limit.
+			for _, key := range []string{"max_members", "member_count", "max_tenants"} {
+				if _, ok := got[key]; ok {
+					t.Fatalf("body = %s, must not carry %s", rec.Body.String(), key)
+				}
+			}
+		})
+	}
+
+	t.Run("another tenant's admin is refused", func(t *testing.T) {
+		if rec := call("cg_other_tenant"); rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("a principal with no permission is refused", func(t *testing.T) {
+		if rec := call("cg_nothing"); rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
 }
 
 func TestSummarizeUserAgent(t *testing.T) {

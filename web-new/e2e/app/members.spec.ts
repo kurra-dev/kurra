@@ -8,9 +8,8 @@ import {
   readOnlyMe,
   seatEntitlements,
 } from "./fixtures/members";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/access/users";
+const BASE = "/dashboard/access/users";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -49,13 +48,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockMembers(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Members/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/access\/users$/);
+    await expect(page).toHaveURL(/\/dashboard\/access\/users$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Members" }),
     ).toBeVisible();
@@ -131,7 +129,7 @@ test.describe("page", () => {
       await expectNoAxeViolations(page);
       await page.goto(`${BASE}?member=u2`);
       await expect(drawerFor(page, "bob@acme.test")).toBeVisible();
-      await expect(page.getByText("ci-deploy (member)")).toBeVisible();
+      await expect(page.getByText("ci-deploy (publisher)")).toBeVisible();
       await expectNoAxeViolations(page);
       await page.goto(`${BASE}?new=email`);
       await expect(
@@ -156,8 +154,8 @@ test.describe("inspector", () => {
     await expect(drawer).toBeVisible();
     await expect(
       drawer.getByRole("link", { name: "See what this role can do" }),
-    ).toHaveAttribute("href", "/dashboard-new/access/rbac/roles?role=r-member");
-    await expect(drawer.getByText("ci-deploy (member)")).toBeVisible();
+    ).toHaveAttribute("href", "/dashboard/access/rbac/roles?role=r-publisher");
+    await expect(drawer.getByText("ci-deploy (publisher)")).toBeVisible();
     await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
     await drawer.getByRole("button", { name: "Close" }).click();
     await expect(drawer).toHaveCount(0);
@@ -193,7 +191,7 @@ test.describe("add, change role, remove", () => {
       page.getByRole("table", { name: "Pending invites" }),
     ).toContainText("hubot");
     expect(world.writes).toEqual([
-      'POST /api/v1/tenants/t1/invites {"github_login":"hubot","role":"read_only"}',
+      'POST /api/v1/tenants/t1/invites {"github_login":"hubot","role":"reader"}',
     ]);
   });
 
@@ -325,7 +323,7 @@ test.describe("newer server", () => {
       id: `m${i}`,
       organization_id: "o1",
       email: `p${String(i).padStart(3, "0")}@acme.test`,
-      role: "member",
+      role: "publisher",
       created_at: "2026-03-01T10:00:00Z",
       status: "pending" as const,
       token_count: 0,
@@ -366,7 +364,7 @@ test.describe("newer server", () => {
     await dialog.getByRole("button", { name: "Add member" }).click();
     await expect(toast(page, "Added hubot@acme.test")).toBeVisible();
     expect(world.writes).toEqual([
-      'POST /api/v1/tenants/t1/users {"email":"hubot@acme.test","role":"read_only"}',
+      'POST /api/v1/tenants/t1/users {"email":"hubot@acme.test","role":"reader"}',
     ]);
   });
 

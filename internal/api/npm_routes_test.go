@@ -18,7 +18,7 @@ func npmRoutesRouter(t *testing.T, upstreamURL, baseURL string) http.Handler {
 	t.Helper()
 	deps := npmSecurityTestDeps(upstreamURL)
 	tokens := newFakeTokenStore()
-	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RoleMember, tenancy.RoleReadOnly} {
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher, tenancy.RoleReader} {
 		tokens.tokens["tok-"+string(role)] = auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: role, RoleID: string(role), UserID: "u-" + string(role)}
 	}
 	tokens.tokens["tok-other"] = auth.Principal{TenantID: "t2", OrganizationID: "o2", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-other"}
@@ -89,16 +89,16 @@ func TestNpmRoutes_MissingTokenIs401BeforeSlugLookup(t *testing.T) {
 func TestNpmRoutes_WritePermissionAndMirrorRefusal(t *testing.T) {
 	router := npmRoutesRouter(t, "", "")
 	for _, method := range []string{http.MethodPut, http.MethodDelete} {
-		rec := doNpmRequest(router, method, "/npm/"+npmTestMirror+"/left-pad", "tok-read_only", []byte(`{}`))
+		rec := doNpmRequest(router, method, "/npm/"+npmTestMirror+"/left-pad", "tok-reader", []byte(`{}`))
 		if rec.Code != http.StatusForbidden {
-			t.Fatalf("%s as read_only: status = %d, want 403", method, rec.Code)
+			t.Fatalf("%s as reader: status = %d, want 403", method, rec.Code)
 		}
 		if npmErrorBody(t, rec) == "" {
-			t.Fatalf("%s as read_only: empty error message", method)
+			t.Fatalf("%s as reader: empty error message", method)
 		}
-		rec = doNpmRequest(router, method, "/npm/"+npmTestMirror+"/left-pad", "tok-member", []byte(`{}`))
+		rec = doNpmRequest(router, method, "/npm/"+npmTestMirror+"/left-pad", "tok-publisher", []byte(`{}`))
 		if rec.Code != http.StatusMethodNotAllowed {
-			t.Fatalf("%s to a mirror as member: status = %d, want 405", method, rec.Code)
+			t.Fatalf("%s to a mirror as publisher: status = %d, want 405", method, rec.Code)
 		}
 		if !strings.Contains(npmErrorBody(t, rec), "mirror") {
 			t.Fatalf("%s to a mirror: error does not say why: %s", method, rec.Body.String())
@@ -106,7 +106,7 @@ func TestNpmRoutes_WritePermissionAndMirrorRefusal(t *testing.T) {
 	}
 }
 
-// npm audit POSTs but only reads, so a read-only token may run it.
+// npm audit POSTs but only reads, so a reader token may run it.
 func TestNpmRoutes_AuditNeedsOnlyReadAccess(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{}`))
@@ -114,9 +114,9 @@ func TestNpmRoutes_AuditNeedsOnlyReadAccess(t *testing.T) {
 	defer upstream.Close()
 	router := npmRoutesRouter(t, upstream.URL, "")
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/advisories/bulk", "tok-read_only", []byte(`{"lodash":["4.17.4"]}`))
+	rec := doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/advisories/bulk", "tok-reader", []byte(`{"lodash":["4.17.4"]}`))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("audit as read_only: status = %d, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("audit as reader: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }
 

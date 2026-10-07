@@ -278,7 +278,7 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
   const t = usePackageDetailMessages();
   const download = useDownloadSBOM(m.tenantID);
   const retry = useRetrySBOM(m.tenantID);
-  const unlocked = m.entitlements.data?.sbom;
+  const unlocked = m.entitled("sbom");
   const s = m.sbomStatus;
   const locked =
     !m.entitlements.isLoading && !unlocked

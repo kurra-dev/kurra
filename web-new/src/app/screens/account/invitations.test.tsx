@@ -18,7 +18,7 @@ const t = {
   declineTitle: "Decline this invitation?",
   declineConfirm: "Decline invitation",
   declined: "Declined the invitation to Platform",
-  joined: "You joined Platform",
+  joined: "You joined the Platform tenant",
   switchTo: "Switch to Platform",
   stayHere: "Stay here",
   gone: /It was withdrawn, has expired, or isn't yours/,
@@ -167,7 +167,7 @@ describe("Account invitations", () => {
     );
 
     await user.click(screen.getByRole("button", { name: t.switchTo }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard-new/"));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/dashboard/"));
     expect(calls(fn, "POST", "/api/v1/tenants/t9/sessions")).toHaveLength(1);
   });
 

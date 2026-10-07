@@ -96,6 +96,14 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
               message:
                 "Your tenant has reached its request limit. Wait a moment, then try again.",
             });
+          case "bucket_not_configured":
+            return t({
+              id: "api-error.bucket-not-configured",
+              message:
+                "This tenant has no object storage yet, so nothing can be fetched or published. Ask a tenant admin to set it up.",
+              comment:
+                "Shown when a request needs the tenant's object storage and the tenant has none. Object storage is the tenant's S3-compatible bucket.",
+            });
           case "not_implemented":
             return t({
               id: "api-error.not-implemented",

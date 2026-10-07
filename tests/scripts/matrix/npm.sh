@@ -11,12 +11,17 @@
 #     strict mode refuses an unreserved name until it is reserved; deprecate,
 #     dist-tag add/rm; `npm owner add` is refused and removes nothing
 #   unpublish: a publish-only token gets 403 and the version stays; with
-#     npm:unpublish a pinned lockfile install 404s on a clean cache and an
+#     npm:delete a pinned lockfile install 404s on a clean cache and an
 #     admin restore brings it back
 #   isolation: the same name in two hosted registries is two packages; a
 #     mirror answers 403 for a name a hosted registry ever published, and its
 #     audit route does not forward that name upstream
 #   limits: an oversize publish is 413
+#   delivery mode: in proxy mode npm 10, npm 11, pnpm and yarn 1 download a
+#     tarball without touching storage; in redirect mode the hosted and the
+#     mirror registry answer 307 to a presigned URL, the clients follow it
+#     with no Authorization header and install the same bytes; yarn 1, which
+#     would send its token to storage, is streamed to by kurra instead
 # Hosted versions cannot be deleted, so each run leaves uniquely named
 # packages on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -35,6 +40,9 @@ RUNID="${MX_RUN//[^0-9]/}"
 WORK="$(mktemp -d)"
 mx_on_exit "rm -rf '${WORK}'"
 T="/api/v1/tenants/${MX_TENANT_ID}"
+# pnpm for the delivery-mode checks, installed once from the public registry.
+NODETOOLS="${MX_STATE}/nodetools"
+mkdir -p "$NODETOOLS"
 
 fail_setup() {
   echo "setup failed: $*" >&2
@@ -81,7 +89,7 @@ create_registry() { # BODY -> id
 }
 REG_A="$(create_registry "{\"ecosystem\":\"npm\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
 REG_B="$(create_registry "{\"ecosystem\":\"npm\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
-create_registry "{\"ecosystem\":\"npm\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"http://host.docker.internal:${FAKE_PORT}\"}" >/dev/null
+REG_M="$(create_registry "{\"ecosystem\":\"npm\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"http://host.docker.internal:${FAKE_PORT}\"}")"
 
 reserve() { # REGISTRY PATTERN [EXTRA-JSON] -> HTTP status
   mx_api -o /dev/null -w '%{http_code}' -X POST -d "{\"pattern\":\"$2\"${3:-}}" "${T}/registries/$1/reservations"
@@ -97,9 +105,9 @@ OVERRIDE_BODY="{\"ecosystem\":\"npm\",\"name\":\"${SHADOW}\"}"
   || fail_setup "shadow override for ${SHADOW}"
 mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/shadow-overrides?ecosystem=npm&name=${SHADOW}'"
 
-# Tokens: MX_TOKEN (admin, holds npm:unpublish) and a member token that can
+# Tokens: MX_TOKEN (admin, holds npm:delete) and a publisher token that can
 # publish but not unpublish.
-PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"member\"}" "${T}/tokens")"
+PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"publisher\"}" "${T}/tokens")"
 PUB_TOKEN="$(printf '%s' "$PUB" | jq -r '.plaintext // empty')"
 [ -n "$PUB_TOKEN" ] || fail_setup "could not mint the publish-only token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$PUB" | jq -r .id)"
@@ -123,7 +131,7 @@ CACHE=main
 # npm_run CMD: run `sh -c CMD` in a node container with its own HOME,
 # userconfig and cache; /work is the shared temp dir.
 npm_run() {
-  MX_ARGS=(-u "$(id -u):$(id -g)" -v "${WORK}:/work" -w /work -e HOME=/tmp/home
+  MX_ARGS=(-u "$(id -u):$(id -g)" -v "${WORK}:/work" -v "${NODETOOLS}:/tools" -w /work -e HOME=/tmp/home
     -e "npm_config_userconfig=/work/${NPMRC}" -e "npm_config_cache=/work/cache/${CACHE}"
     -e npm_config_update_notifier=false -e npm_config_fund=false -e npm_config_audit=false)
   mx_client npm "$IMG" sh -c "$1"
@@ -261,10 +269,10 @@ mx_check "publish the package used for unpublish (1.0.0)" publish p-unp1 "$UNP" 
 mx_check "publish the package used for unpublish (1.1.0)" publish p-unp2 "$UNP" 1.1.0 "$URL_A"
 mx_check "install 1.0.0 into a project and keep its lockfile" install c-pinned "$URL_A" "${UNP}@1.0.0"
 publish_only_unpublish() { npm_pub "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"; }
-mx_check_fails "unpublish with a publish-only token is refused with the 403 body printed" 'npm:unpublish' publish_only_unpublish
+mx_check_fails "unpublish with a publish-only token is refused with the 403 body printed" 'npm:delete' publish_only_unpublish
 still_installable() { CACHE=still-clean install c-still "$URL_A" "${UNP}@1.0.0" >/dev/null; }
 mx_check "the version is still installable after the refused unpublish" still_installable
-mx_check "unpublish with an npm:unpublish token succeeds" npm_run "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"
+mx_check "unpublish with an npm:delete token succeeds" npm_run "npm unpublish ${UNP}@1.0.0 --registry ${URL_A}/"
 no_unp_version() { ! npm_run "npm view ${UNP} versions --registry ${URL_A}/" | grep -q '1\.0\.0'; }
 mx_check "the unpublished version is gone from the packument" no_unp_version
 pinned_ci() { CACHE=$1 npm_run "cd c-pinned && rm -rf node_modules && npm ci --registry ${URL_A}/"; }
@@ -333,5 +341,93 @@ mx_check_fails "publish of a ~2 MiB package is rejected with 413" 'E413|413|too 
   npm_run "cd p-big && npm publish --registry ${URL_A}/"
 mx_check "the rejected oversize package was not stored (404)" \
   mx_status 404 -H "Authorization: Bearer ${MX_TOKEN}" "${URL_A}/${BIG}"
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN@1.1.0) and the mirror (UPSTREAM_PKG, cached by the
+# install above). Proxy: the clients never touch storage. Redirect: kurra
+# answers 307 to a presigned URL, the clients follow it with no Authorization.
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_TOOLS_OK=1
+if [ ! -f "$NODETOOLS/node_modules/pnpm/bin/pnpm.cjs" ] || [ ! -f "$NODETOOLS/node_modules/@yarnpkg/cli-dist/bin/yarn.js" ]; then
+  IMG="$NPM11_IMG" CACHE=tools npm_run "npm install --prefix /tools pnpm@9 @yarnpkg/cli-dist --registry https://registry.npmjs.org/ --loglevel=error" >/dev/null 2>&1 || DLV_TOOLS_OK=0
+fi
+
+# dl_loads CLIENT URL NAME EXPECTED: a real client installs NAME into an empty
+# project with an empty cache and store, then node loads it (EXPECTED is what
+# the package exports, empty to skip that check).
+dl_loads() {
+  local client="$1" url="$2" name="$3" d="d-$1-$RANDOM$RANDOM" c="dl$RANDOM$RANDOM" out
+  fresh_consumer "$d"
+  cp "$WORK/npmrc" "$WORK/$d/.npmrc"
+  echo "always-auth=true" >>"$WORK/$d/.npmrc" # yarn 1 sends the token to a non-default registry only with it
+  case "$client" in
+    npm10) CACHE="$c" npm_run "cd $d && npm install $name --registry $url/" ;;
+    npm11) IMG="$NPM11_IMG" CACHE="$c" npm_run "cd $d && npm install $name --registry $url/" ;;
+    pnpm) IMG="$NPM11_IMG" CACHE="$c" npm_run "cd $d && node /tools/node_modules/pnpm/bin/pnpm.cjs add $name --registry $url/ --store-dir /work/store-$c" ;;
+    yarn) CACHE="$c" npm_run "cd $d && yarn add $name --registry $url/ --cache-folder /work/yarn-$c --no-progress --non-interactive" ;;
+    yarn4) touch "$WORK/$d/yarn.lock"
+      IMG="$NPM11_IMG" CACHE="$c" npm_run "cd $d && YARN_ENABLE_TELEMETRY=0 YARN_NODE_LINKER=node-modules YARN_ENABLE_GLOBAL_CACHE=false YARN_NPM_ALWAYS_AUTH=true YARN_NPM_MINIMAL_AGE_GATE=0 YARN_NPM_REGISTRY_SERVER=$url/ YARN_NPM_AUTH_TOKEN=$MX_TOKEN node /tools/node_modules/@yarnpkg/cli-dist/bin/yarn.js add $name" ;;
+  esac >/dev/null || return 1
+  out="$(npm_run "cd $d && node -p \"require('${name}')\"")" || return 1
+  [ -z "$4" ] || [ "$out" = "$4" ] || { echo "loaded '${out}', expected '${4}'"; return 1; }
+}
+
+DLV_PLAIN_TGZ="$(npm_run "npm view ${PLAIN}@1.1.0 dist.tarball --registry ${URL_A}/" 2>/dev/null || true)"
+DLV_MIRROR_TGZ="$(npm_run "npm view ${UPSTREAM_PKG} dist.tarball --registry ${URL_M}/" 2>/dev/null || true)"
+DLV_PLAIN_SHA="$(mx_curl -f -H "Authorization: Bearer ${MX_TOKEN}" "$DLV_PLAIN_TGZ" | mx_sha256)"
+DLV_MIRROR_SHA="$(curl -sf "http://localhost:${FAKE_PORT}/${UPSTREAM_PKG}/-/${UPSTREAM_PKG}-1.0.0.tgz" | mx_sha256)"
+dl_known() { [ -n "$DLV_PLAIN_TGZ" ] && [ -n "$DLV_MIRROR_TGZ" ] && [ -n "$DLV_PLAIN_SHA" ] && [ -n "$DLV_MIRROR_SHA" ]; }
+mx_check "delivery: the tarball URLs and their reference hashes are known" dl_known
+dl_sha_is() { [ "$(mx_sha256_url -H "Authorization: Bearer ${MX_TOKEN}" "$1")" = "$2" ] || { echo "bytes of $1 differ from $2"; return 1; }; }
+
+DLV_CLIENTS=(npm10 npm11 pnpm yarn yarn4) # yarn is classic 1.x, yarn4 is Berry
+dl_available() { case "$1" in pnpm | yarn4) [ "$DLV_TOOLS_OK" = 1 ] ;; *) true ;; esac; }
+for c in "${DLV_CLIENTS[@]}"; do
+  if ! dl_available "$c"; then
+    mx_skip "delivery (${c}): proxy and redirect, hosted and mirror" "${c} could not be installed from the public registry"
+    continue
+  fi
+  mx_check "delivery proxy: ${c} installs a hosted package, storage untouched" \
+    mx_dlv_proxy "$REG_A" dl_loads "$c" "$URL_A" "$PLAIN" "${PLAIN}@1.1.0"
+  mx_check "delivery proxy: ${c} installs through the mirror, storage untouched" \
+    mx_dlv_proxy "$REG_M" dl_loads "$c" "$URL_M" "$UPSTREAM_PKG" ""
+done
+
+mx_check "delivery redirect: the hosted tarball answers 307 to storage" \
+  mx_dlv_307 "$REG_A" -H "Authorization: Bearer ${MX_TOKEN}" "$DLV_PLAIN_TGZ"
+mx_check "delivery redirect: the mirror's tarball answers 307 to storage" \
+  mx_dlv_307 "$REG_M" -H "Authorization: Bearer ${MX_TOKEN}" "$DLV_MIRROR_TGZ"
+dl_streams_and_401() {
+  mx_expect_streamed -H "Authorization: Bearer ${MX_TOKEN}" "${URL_A}/${PLAIN}" && mx_status 401 "$DLV_PLAIN_TGZ"
+}
+mx_check "delivery redirect: the package document streams (200) and an unauthenticated tarball GET is 401, not a redirect" dl_streams_and_401
+mx_check "delivery redirect: the hosted tarball's bytes through the redirect are what was published" \
+  dl_sha_is "$DLV_PLAIN_TGZ" "$DLV_PLAIN_SHA"
+mx_check "delivery redirect: the mirror's tarball's bytes through the redirect are the upstream's" \
+  dl_sha_is "$DLV_MIRROR_TGZ" "$DLV_MIRROR_SHA"
+# yarn 1 needs always-auth for a private registry and then sends its token to
+# a redirect target too, so kurra streams to it whatever the delivery mode:
+# with the registry on redirect it installs and storage is never contacted.
+dl_yarn1_streamed() {
+  mx_delivery "$1" redirect || return 1
+  mx_storage_reset
+  shift
+  dl_loads "$@" || return 1
+  mx_storage_untouched
+}
+for c in "${DLV_CLIENTS[@]}"; do
+  dl_available "$c" || continue
+  if [ "$c" = yarn ]; then
+    mx_check "delivery redirect: yarn 1 installs a hosted package streamed by kurra, storage untouched" \
+      dl_yarn1_streamed "$REG_A" "$c" "$URL_A" "$PLAIN" "${PLAIN}@1.1.0"
+    mx_check "delivery redirect: yarn 1 installs through the mirror streamed by kurra, storage untouched" \
+      dl_yarn1_streamed "$REG_M" "$c" "$URL_M" "$UPSTREAM_PKG" ""
+    continue
+  fi
+  mx_check "delivery redirect: ${c} installs a hosted package from storage (integrity verified, no Authorization)" \
+    mx_dlv_redirect "$REG_A" dl_loads "$c" "$URL_A" "$PLAIN" "${PLAIN}@1.1.0"
+  mx_check "delivery redirect: ${c} installs through the mirror from storage (no Authorization)" \
+    mx_dlv_redirect "$REG_M" dl_loads "$c" "$URL_M" "$UPSTREAM_PKG" ""
+done
 
 mx_finish

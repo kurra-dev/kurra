@@ -15,11 +15,11 @@ describe("useUnavailable (CC-27)", () => {
 
   it("marks aria-disabled, data-disabled and data-unavailable and blocks activation", () => {
     const { result } = renderHook(() =>
-      useUnavailable({ reason: "Requires upstreams:write" }),
+      useUnavailable({ reason: "Requires registries:admin" }),
     );
     const event = { preventDefault: vi.fn() };
     expect(result.current.blocked).toBe(true);
-    expect(result.current.reason).toBe("Requires upstreams:write");
+    expect(result.current.reason).toBe("Requires registries:admin");
     expect(result.current.attrs).toEqual({
       "aria-disabled": true,
       "data-disabled": "",

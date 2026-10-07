@@ -1,15 +1,14 @@
-import { safeNextPath } from "./next-path";
+import { APP_BASE } from "./app-base";
+import { consoleNextPath } from "./next-path";
 
-// Where this app is served (vite.app.config.ts `base`, the router basepath, the Go server's mount).
-export const APP_BASE = "/dashboard-new";
+export { APP_BASE };
 
-// The existing app's sign-in. The new app has no sign-in of its own yet: it hands off to /dashboard/ and
-// the session cookie (same origin) carries back.
-export const SIGN_IN_PATH = "/dashboard/";
+// This app's own sign-in page (routes/sign-in.tsx).
+export const SIGN_IN_PATH = `${APP_BASE}/sign-in`;
 
-/** The sign-in URL that returns to `requested` (an absolute path, e.g. "/dashboard-new/packages?q=x"). */
+/** The sign-in URL that returns to `requested` (an absolute path, e.g. "/dashboard/packages?q=x"). */
 export function signInUrl(requested: string): string {
-  const next = safeNextPath(requested);
+  const next = consoleNextPath(requested);
   return next === undefined
     ? SIGN_IN_PATH
     : `${SIGN_IN_PATH}?next=${encodeURIComponent(next)}`;

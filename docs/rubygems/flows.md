@@ -43,6 +43,26 @@ sequenceDiagram
 
 No URL rewriting anywhere in this flow.
 
+## Redirect delivery
+
+With delivery mode `redirect`, a `.gem` `GET` on a mirror or hosted registry is
+answered with a `307` instead of the bytes. The compact index and `HEAD`
+requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Gem as bundler
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Gem->>CG: GET /rubygems/team/gems/rake-13.4.2.gem (Basic)
+    CG->>CG: authenticate, deny list, cached or pushed, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Gem: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Gem->>S: GET presigned URL (no Authorization)
+    S-->>Gem: 200 .gem bytes
+    Gem->>Gem: check the compact index checksum
+```
+
 ## Hosted: push
 
 ```mermaid
@@ -120,7 +140,8 @@ canonical form and the platform defaults to `ruby`, and in one transaction the
 row becomes `removed` and a permanent tombstone is written. The version
 disappears from the `info` document, gets a `-` prefix in `versions`, and its
 `.gem` download returns 404 at once. There is no unyank, and the version cannot be
-pushed again. Every attempt, successful or refused, is audited.
+pushed again. The call needs `rubygems:delete`, not `rubygems:publish`. Every
+attempt, successful or refused, is audited.
 
 ## Hosted: restore and purge
 

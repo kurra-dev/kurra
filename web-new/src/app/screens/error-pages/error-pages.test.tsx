@@ -45,19 +45,19 @@ describe("status pages", () => {
     ]);
     expect(screen.getByRole("link", { name: "Go to Search" })).toHaveAttribute(
       "href",
-      "/dashboard-new/packages",
+      "/dashboard/packages",
     );
     expect(document.title).toBe("Page not found | kurra");
   });
 
   it("401: Sign in is a link that returns to the current address", () => {
-    window.history.replaceState({}, "", "/dashboard-new/packages?q=lodash");
+    window.history.replaceState({}, "", "/dashboard/packages?q=lodash");
     renderWithProviders(<UnauthorizedPage />);
     expect(heading()).toHaveTextContent("You're signed out");
     expect(screen.getByText("Error 401")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Sign in" })).toHaveAttribute(
       "href",
-      "/dashboard/?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash",
+      "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash",
     );
     expect(document.title).toBe("Signed out | kurra");
     window.history.replaceState({}, "", "/");
@@ -98,7 +98,7 @@ describe("status pages", () => {
     window.history.replaceState(
       {},
       "",
-      "/dashboard-new/registry/mirrors?token=abc123",
+      "/dashboard/registry/mirrors?token=abc123",
     );
     renderWithProviders(<ServerErrorPage error={error} />);
     expect(heading()).toHaveTextContent("Something went wrong");
@@ -112,7 +112,7 @@ describe("status pages", () => {
     );
     const reference = document.querySelector("code")?.textContent ?? "";
     expect(reference).toMatch(
-      /^[0-9a-f]{8} \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \/dashboard-new\/registry\/mirrors$/,
+      /^[0-9a-f]{8} \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ \/dashboard\/registry\/mirrors$/,
     );
     expect(document.body.textContent).not.toMatch(
       /secret stack|app\.js|token|abc123/,
@@ -156,7 +156,7 @@ describe("status pages", () => {
     expect(back).toHaveBeenCalled();
     vi.spyOn(window.history, "length", "get").mockReturnValue(1);
     await user.click(screen.getByRole("button", { name: "Go back" }));
-    expect(navigate).toHaveBeenCalledWith("/dashboard-new/packages");
+    expect(navigate).toHaveBeenCalledWith("/dashboard/packages");
   });
 });
 
@@ -249,9 +249,9 @@ describe("reference", () => {
       buildReference(
         "0a1b2c3d",
         new Date("2026-10-05T09:12:44.500Z"),
-        "/dashboard-new/packages",
+        "/dashboard/packages",
       ),
-    ).toBe("0a1b2c3d 2026-10-05T09:12:44Z /dashboard-new/packages");
+    ).toBe("0a1b2c3d 2026-10-05T09:12:44Z /dashboard/packages");
   });
 
   it("replaces opaque long segments but keeps ids", () => {

@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	rubygemsreg "github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -147,14 +148,14 @@ func newRubyGemsMirrorEnv(t *testing.T) *rubygemsMirrorEnv {
 
 	reg := registry.NewManager()
 	reg.Register(rubygemsreg.New())
-	gw := cache.New(reg, env.storage)
+	gw := cache.New(reg, storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry: reg,
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -372,17 +373,21 @@ func TestRubyGemsMirror_ServesStaleWhenUpstreamDown(t *testing.T) {
 	}
 }
 
-// Mirror writes stay refused without touching the upstream.
+// Mirror writes stay refused without touching the upstream. A yank needs
+// rubygems:delete, which a publisher lacks, so it is a 403 before the 405.
 func TestRubyGemsMirror_WritesAreRefused(t *testing.T) {
 	env := newRubyGemsMirrorEnv(t)
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems"},
-		{http.MethodDelete, "/rubygems/mirror-a/api/v1/gems/yank"},
-		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems/foo/owners"},
-		{http.MethodPost, "/rubygems/mirror-a/api/v1/api_key"},
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/rubygems/mirror-a/api/v1/gems/yank", http.StatusForbidden},
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/gems/foo/owners", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/rubygems/mirror-a/api/v1/api_key", http.StatusMethodNotAllowed},
 	} {
-		if rec := env.do(tc.method, tc.path); rec.Code != http.StatusMethodNotAllowed {
-			t.Errorf("%s %s: status = %d, want 405", tc.method, tc.path, rec.Code)
+		if rec := env.do(tc.method, tc.path); rec.Code != tc.want {
+			t.Errorf("%s %s: status = %d, want %d", tc.method, tc.path, rec.Code, tc.want)
 		}
 	}
 	if env.a.hits.Load() != 0 {

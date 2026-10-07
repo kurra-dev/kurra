@@ -111,7 +111,7 @@ func TestListTokens_Pagination(t *testing.T) {
 	const n = 5
 	created := make([]string, n)
 	for i := range n {
-		tok, err := tokenStore.CreateToken(ctx, tenant.ID, "token-"+strconv.Itoa(i), tenancy.RoleMember, "")
+		tok, err := tokenStore.CreateToken(ctx, tenant.ID, "token-"+strconv.Itoa(i), tenancy.RolePublisher, "")
 		if err != nil {
 			t.Fatalf("CreateToken %d: %v", i, err)
 		}
@@ -202,7 +202,7 @@ func TestCreateTokenWithExpiry(t *testing.T) {
 	// was sent rather than differing by a sub-microsecond rounding
 	// artifact.
 	future := time.Now().Add(time.Hour).Truncate(time.Microsecond).UTC()
-	live, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "live", tenancy.RoleMember, "", future)
+	live, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "live", tenancy.RolePublisher, "", future)
 	if err != nil {
 		t.Fatalf("CreateTokenWithExpiry (live): %v", err)
 	}
@@ -214,7 +214,7 @@ func TestCreateTokenWithExpiry(t *testing.T) {
 	}
 
 	past := time.Now().Add(-time.Hour).Truncate(time.Microsecond).UTC()
-	expired, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "expired", tenancy.RoleMember, "", past)
+	expired, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "expired", tenancy.RolePublisher, "", past)
 	if err != nil {
 		t.Fatalf("CreateTokenWithExpiry (expired): %v", err)
 	}

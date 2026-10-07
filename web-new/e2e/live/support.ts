@@ -17,7 +17,7 @@ export async function devLogin(request: APIRequestContext): Promise<void> {
 
 /**
  * Signs in as a seeded persona (`make dev-personas-seed`), by role name and tenant slug, e.g.
- * `signInAs(request, { role: "read_only" })`. Tenant defaults to `default`; a user's email local part
+ * `signInAs(request, { role: "reader" })`. Tenant defaults to `default`; a user's email local part
  * (`email: "multi"`) picks between several personas on one role. Needs a -tags devlogin server.
  */
 export async function signInAs(

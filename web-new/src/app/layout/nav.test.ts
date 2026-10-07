@@ -9,6 +9,8 @@ import {
   buildSections,
   currentNavId,
   hrefFor,
+  linkFor,
+  linkForId,
   isLocked,
   keywordsOf,
   labelOf,
@@ -22,12 +24,38 @@ beforeAll(() => {
   i18n.loadAndActivate({ locale: "en", messages: {} });
 });
 
-const ALL = [
-  "governance:read",
-  "org_memberships:write",
+// The organization keys of each organization role (tenant roles hold none).
+const VIEWER_KEYS = [
+  "organizations:read",
   "org_tenants:read",
-  "users:read",
+  "org_settings:read",
+  "entitlements:read",
 ];
+const AUDITOR_KEYS = [
+  ...VIEWER_KEYS,
+  "org_memberships:read",
+  "sso_connections:read",
+  "network_allowlist:read",
+  "workload_identity:read",
+  "org_audit:read",
+];
+const OWNER_KEYS = [
+  ...AUDITOR_KEYS,
+  "organizations:write",
+  "org_tenants:write",
+  "org_settings:write",
+  "org_memberships:write",
+];
+const TENANT_READ_KEYS = [
+  "registries:read",
+  "credentials:read",
+  "bucket:read",
+  "users:read",
+  "tokens:read",
+  "service_principals:read",
+  "roles:read",
+];
+const ALL = ["governance:read", ...TENANT_READ_KEYS, ...OWNER_KEYS];
 const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   max_tenants: 5,
   max_upstreams: 10,
@@ -65,11 +93,20 @@ describe("nav table", () => {
     expect(labels(buildSections({ permissions: ALL }, {}))).toEqual([
       [
         "Registry",
-        ["Mirrors", "Hosted", "Upstream credentials", "Registry access"],
+        ["Mirrors", "Hosted", "Upstream credentials", "Object storage"],
       ],
-      ["Access", ["Members", "Tokens", "Permissions", "Roles"]],
+      ["Access", ["Members", "Tokens", "Service principals", "Roles"]],
       ["Compliance", ["Governance", "Security advisories", "Policies"]],
-      ["Organization", ["Settings", "Tenants", "Activity", "Usage and plan"]],
+      [
+        "Organization",
+        [
+          "Settings",
+          "Organization members",
+          "Tenants",
+          "Activity",
+          "Usage and plan",
+        ],
+      ],
     ]);
   });
 
@@ -90,27 +127,63 @@ describe("nav table", () => {
     ).toEqual(["quarantine", "block", "allow", "manual decision"]);
   });
 
-  it("links to the same path under /dashboard/ until an item is implemented (Activity is)", () => {
+  it("links only to pages that exist: an item that is not implemented has no link", () => {
     const tokens = NAV_ITEMS.find((i) => i.id === "access.tokens");
-    expect(tokens && hrefFor(tokens)).toBe("/dashboard/access/tokens");
+    expect(tokens?.implemented).toBe(false);
+    expect(tokens && linkFor(tokens)).toBeUndefined();
+    expect(linkForId("access.tokens")).toBeUndefined();
+    expect(linkForId("access.members")).toBe("/dashboard/access/users");
+    expect(linkForId("no-such-item")).toBeUndefined();
     const members = NAV_ITEMS.find((i) => i.id === "access.members");
-    expect(members && hrefFor(members)).toBe("/dashboard-new/access/users");
-    expect(hrefFor({ path: "/registry/mirrors", implemented: true })).toBe(
-      "/dashboard-new/registry/mirrors",
+    expect(members && hrefFor(members)).toBe("/dashboard/access/users");
+    expect(hrefFor({ path: "/registry/mirrors" })).toBe(
+      "/dashboard/registry/mirrors",
     );
     // Search and Activity are the destinations in the new app today.
-    expect(searchHref).toBe("/dashboard-new/packages");
+    expect(searchHref).toBe("/dashboard/packages");
     expect(NAV_ITEMS.filter((i) => i.implemented).map((i) => i.id)).toEqual([
       "registry.mirrors",
       "registry.hosted",
       "registry.credentials",
+      "registry.storage",
       "access.members",
+      "access.service-principals",
       "access.roles",
       "governance",
       "compliance.advisories",
       "compliance.policies",
+      "organization.members",
+      "organization.tenants",
       "organization.activity",
     ]);
+    const orgMembers = NAV_ITEMS.find((i) => i.id === "organization.members");
+    expect(orgMembers && hrefFor(orgMembers)).toBe(
+      "/dashboard/organization/members",
+    );
+    expect(linkForId("organization.tenants")).toBe(
+      "/dashboard/organization/tenants",
+    );
+  });
+
+  it("shows an item with no page as unavailable, never current and out of the palette", () => {
+    const sections = buildSections({ permissions: ALL }, {});
+    const items = sections.flatMap((s) => s.items);
+    const unavailable = items.filter((i) => i.unavailable !== undefined);
+    expect(unavailable.map((i) => i.id)).toEqual(
+      NAV_ITEMS.filter((i) => !i.implemented).map((i) => i.id),
+    );
+    for (const item of unavailable)
+      expect(item.unavailable).toBe("Not available yet");
+    expect(
+      items
+        .filter((i) => i.unavailable === undefined)
+        .every((i) => i.href.startsWith("/dashboard/")),
+    ).toBe(true);
+    expect(visibleItems({ permissions: ALL }).map((i) => i.id)).not.toContain(
+      "access.tokens",
+    );
+    expect(currentNavId("/access/tokens")).toBeNull();
+    expect(currentNavId("/access/users")).toBe("access.members");
   });
 
   it("has unique ids and unique paths", () => {
@@ -127,13 +200,80 @@ describe("permission gating (SHL-08)", () => {
     ).toEqual(["Registry", "Access", "Organization"]);
   });
 
-  it("hides Settings and Tenants without their permissions, keeps Usage and plan", () => {
-    const sections = buildSections({ permissions: [] }, {});
-    const org = visibleSections(sections).find((s) => s.id === "organization");
-    expect(org?.items.map((i) => i.label)).toEqual([
+  const orgItems = (permissions: string[]) =>
+    visibleSections(buildSections({ permissions }, {}))
+      .find((s) => s.id === "organization")
+      ?.items.map((i) => i.label);
+
+  it("hides the whole Organization section from a tenant admin with no organization role", () => {
+    const tenantAdmin = ["governance:read", ...TENANT_READ_KEYS, "users:write"];
+    expect(orgItems(tenantAdmin)).toBeUndefined();
+    expect(
+      labels(buildSections({ permissions: tenantAdmin }, {})).map((s) => s[0]),
+    ).toEqual(["Registry", "Access", "Compliance"]);
+  });
+
+  it("shows each organization role the pages its keys open", () => {
+    expect(orgItems(VIEWER_KEYS)).toEqual(["Tenants", "Usage and plan"]);
+    expect(orgItems(AUDITOR_KEYS)).toEqual([
+      "Organization members",
+      "Tenants",
       "Activity",
       "Usage and plan",
     ]);
+    expect(orgItems(OWNER_KEYS)).toEqual([
+      "Settings",
+      "Organization members",
+      "Tenants",
+      "Activity",
+      "Usage and plan",
+    ]);
+  });
+
+  it("shows Service principals only with service_principals:read", () => {
+    const accessItems = (permissions: string[]) =>
+      visibleSections(buildSections({ permissions }, {}))
+        .find((s) => s.id === "access")
+        ?.items.map((i) => i.id);
+    expect(accessItems(["users:read"])).not.toContain(
+      "access.service-principals",
+    );
+    expect(accessItems(["service_principals:read"])).toContain(
+      "access.service-principals",
+    );
+    const item = NAV_ITEMS.find((i) => i.id === "access.service-principals");
+    expect(item && hrefFor(item)).toBe("/dashboard/access/service-principals");
+  });
+
+  it("hides every tenant page whose read key is missing", () => {
+    const ids = (permissions: string[]) =>
+      visibleSections(buildSections({ permissions }, {})).flatMap((s) =>
+        s.items.map((i) => i.id),
+      );
+    expect(ids(["registries:read"])).toEqual([
+      "registry.mirrors",
+      "registry.hosted",
+    ]);
+    expect(ids(["credentials:read", "tokens:read"])).toEqual([
+      "registry.credentials",
+      "access.tokens",
+    ]);
+    expect(ids(["users:read", "roles:read"])).toEqual([
+      "access.members",
+      "access.roles",
+    ]);
+  });
+
+  it("hides Registry and Access when no key opens any of their pages", () => {
+    expect(
+      labels(buildSections({ permissions: ["governance:read"] }, {})).map(
+        (s) => s[0],
+      ),
+    ).toEqual(["Compliance"]);
+  });
+
+  it("gives every sub-link a permission, so none shows to a person who cannot open it", () => {
+    expect(NAV_ITEMS.filter((i) => !i.permission).map((i) => i.id)).toEqual([]);
   });
 
   it("visibleItems follows the same gate", () => {
@@ -141,7 +281,7 @@ describe("permission gating (SHL-08)", () => {
       "governance",
     );
     expect(visibleItems({ permissions: ALL }).map((i) => i.id)).toContain(
-      "organization.tenants",
+      "organization.members",
     );
   });
 });
@@ -223,11 +363,12 @@ describe("active state", () => {
     expect(currentNavId("/packages")).toBe("search");
   });
   it("the item whose path is the longest prefix", () => {
-    expect(currentNavId("/access/rbac")).toBe("access.permissions");
+    expect(currentNavId("/access/rbac")).toBeNull();
     expect(currentNavId("/access/rbac/roles/abc")).toBe("access.roles");
-    expect(currentNavId("/organization/tenants/t1")).toBe(
-      "organization.tenants",
+    expect(currentNavId("/organization/members/m1")).toBe(
+      "organization.members",
     );
+    expect(currentNavId("/organization/tenants")).toBe("organization.tenants");
     expect(currentNavId("/compliance/governance")).toBe("governance");
   });
   it("nothing for a page outside the menu", () => {

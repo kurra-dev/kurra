@@ -24,19 +24,20 @@ const admin: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [
-    "upstreams:read",
+    "registries:read",
     "registries:admin",
     "registries:hard_delete",
     "credentials:read",
     "network_allowlist:write",
     "upstream_access:write",
+    "entitlements:read",
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
   login: "ada",
   name: "Ada",
 };
-const viewer: Me = { ...admin, permissions: ["upstreams:read"] };
+const viewer: Me = { ...admin, permissions: ["registries:read"] };
 const nobody: Me = { ...admin, permissions: ["artifacts:read"] };
 
 const CREDS = [
@@ -136,6 +137,7 @@ function Harness({
         }
         credentialsHref="/dashboard/registry/credentials"
         settingsHref="/dashboard/organization/settings"
+        storageHref="/dashboard/registry/storage"
       />
     </AuthProvider>
   );
@@ -162,17 +164,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -263,7 +265,7 @@ describe("Mirrors: list", () => {
 
   it("hides the credential column's values without credentials:read, and does not ask for them", async () => {
     const fn = stubRegistriesApi(world());
-    renderPage({ ...admin, permissions: ["upstreams:read"] });
+    renderPage({ ...admin, permissions: ["registries:read"] });
     const t = await table();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     expect(urls(fn).some((u) => u.includes("upstream-credentials"))).toBe(
@@ -335,9 +337,7 @@ describe("Mirrors: search and filters", () => {
     stubRegistriesApi(world());
     renderPage(admin, { eco: "docker" });
     await waitFor(async () => expect(await rowNames()).toEqual(["Docker Hub"]));
-    expect(
-      screen.getAllByText("Ecosystem: Docker").length,
-    ).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ecosystem: Docker").length).toBeGreaterThan(0);
   });
 
   it("shows removed mirrors, with their retention, when asked, and fetches that state only", async () => {
@@ -390,14 +390,14 @@ describe("Mirrors: states", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("says no permission without upstreams:read and fetches nothing", async () => {
+  it("says no permission without registries:read and fetches nothing", async () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
     expect(
       await screen.findByText("You can't view mirrors"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/requires the upstreams:read permission/),
+      screen.getByText(/requires the registries:read permission/),
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
   });
@@ -450,11 +450,26 @@ describe("Mirrors: states", () => {
   });
 });
 
+/** The form page in the pseudo-locale, where its heading's name is no longer the English one. */
+const pseudoPage = async () => {
+  await screen.findByRole("heading", { level: 1 });
+  await waitFor(() =>
+    expect(document.querySelector('form[data-variant="page"]')).not.toBeNull(),
+  );
+  return document.querySelector<HTMLElement>('form[data-variant="page"]')!;
+};
+
+/** A form page (six or more controls, CEF-01): its heading names it, and the form holds the fields and the save bar. */
+const formPage = async (name: string) => {
+  await screen.findByRole("heading", { level: 1, name });
+  return document.querySelector<HTMLElement>('form[data-variant="page"]')!;
+};
+
 describe("Mirrors: add", () => {
   const openAdd = async (user: User) => {
     await screen.findByText("Docker Hub");
     await user.click(screen.getByRole("button", { name: "Add mirror" }));
-    return screen.findByRole("dialog", { name: "Add mirror" });
+    return formPage("Add mirror");
   };
   const fill = async (
     user: User,
@@ -561,7 +576,7 @@ describe("Mirrors: add", () => {
   it("starts on the ecosystem in the URL, and sends settings.oci for an OCI Helm mirror", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "helm-oci" });
-    const dialog = await screen.findByRole("dialog", { name: "Add mirror" });
+    const dialog = await formPage("Add mirror");
     await fill(user, dialog, "charts", "https://ghcr.io");
     await submit(user, dialog);
     await waitFor(() =>
@@ -596,7 +611,7 @@ describe("Mirrors: add", () => {
   it("holds a hostname slug to the host rules", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "docker" });
-    const dialog = await screen.findByRole("dialog", { name: "Add mirror" });
+    const dialog = await formPage("Add mirror");
     await fill(user, dialog, "registry", "https://quay.io");
     await submit(user, dialog);
     expect(
@@ -731,7 +746,7 @@ describe("Mirrors: add", () => {
     stubRegistriesApi(world());
     const { user } = renderPage({
       ...admin,
-      permissions: ["upstreams:read", "registries:admin"],
+      permissions: ["registries:read", "registries:admin"],
     });
     const dialog = await openAdd(user);
     expect(
@@ -740,6 +755,353 @@ describe("Mirrors: add", () => {
     expect(
       within(dialog).getByText(/Listing upstream credentials requires the/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Mirrors: delivery mode", () => {
+  /** Reads the tenant's storage and settings, as an admin with the storage and settings permissions does. */
+  const withStorage: Me = {
+    ...admin,
+    permissions: [
+      ...admin.permissions,
+      "bucket:read",
+      "bucket:write",
+      "settings:read",
+    ],
+  };
+  const control = (scope: HTMLElement) =>
+    within(scope).getByRole("combobox", { name: /^Delivery mode/ });
+  const fillAdd = async (user: User, page: HTMLElement) => {
+    await user.type(within(page).getByLabelText(/^Slug/), "corp");
+    await user.type(
+      within(page).getByLabelText(/^Upstream URL/),
+      "https://npm.corp.example",
+    );
+  };
+  const post = (fn: ReturnType<typeof stubRegistriesApi>) =>
+    calls(fn, "POST", "/api/v1/tenants/t1/registries");
+
+  it("starts on inherit, shows what the tenant gives, and sends no key for it", async () => {
+    const fn = stubRegistriesApi(
+      world({ tenantSettings: { delivery_mode: "redirect" } }),
+    );
+    const { user } = renderPage(withStorage);
+    const page = await (async () => {
+      await screen.findByText("Docker Hub");
+      await user.click(screen.getByRole("button", { name: "Add mirror" }));
+      return formPage("Add mirror");
+    })();
+    await waitFor(() =>
+      expect(control(page)).toHaveTextContent(
+        "Inherit from tenant (currently: Redirect to storage) (default)",
+      ),
+    );
+    expect(page).toHaveTextContent(/over https/);
+    expect(page).toHaveTextContent(/recorded in the audit log/);
+    await fillAdd(user, page);
+    await user.click(within(page).getByRole("button", { name: "Add mirror" }));
+    await waitFor(() => expect(post(fn)).toHaveLength(1));
+    expect(post(fn)[0]).not.toHaveProperty("settings");
+  });
+
+  it("sends settings.delivery_mode when a mode is chosen, beside the ecosystem's own settings", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "helm-oci" });
+    const page = await formPage("Add mirror");
+    await user.type(within(page).getByLabelText(/^Slug/), "charts");
+    await user.type(
+      within(page).getByLabelText(/^Upstream URL/),
+      "https://ghcr.io",
+    );
+    await user.click(control(page));
+    await user.click(
+      await screen.findByRole("option", { name: "Redirect to storage" }),
+    );
+    await user.click(within(page).getByRole("button", { name: "Add mirror" }));
+    await waitFor(() =>
+      expect(post(fn)[0]).toMatchObject({
+        ecosystem: "helm",
+        settings: { oci: true, delivery_mode: "redirect" },
+      }),
+    );
+  });
+
+  it("is unavailable, with the server's reason, for a registry that can only proxy", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "apk" });
+    const page = await formPage("Add mirror");
+    await waitFor(() => expect(control(page)).toBeDisabled());
+    expect(page).toHaveTextContent(
+      "This registry always streams through kurra. clients of this registry can't follow a redirect to storage.",
+    );
+    await fillAdd(user, page);
+    await user.click(within(page).getByRole("button", { name: "Add mirror" }));
+    await waitFor(() => expect(post(fn)).toHaveLength(1));
+    expect(post(fn)[0]).not.toHaveProperty("settings");
+  });
+
+  it("follows the ecosystem chosen: classic Helm proxies only, OCI Helm can redirect", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "helm" });
+    const page = await formPage("Add mirror");
+    await waitFor(() => expect(control(page)).toBeDisabled());
+    await user.click(
+      within(page).getByRole("combobox", { name: /^Ecosystem/ }),
+    );
+    await user.click(
+      await screen.findByRole("option", { name: "Helm (OCI images)" }),
+    );
+    await waitFor(() => expect(control(page)).toBeEnabled());
+  });
+
+  it("closes Redirect, and links to Object storage, when the storage can't presign", async () => {
+    stubRegistriesApi(world({ bucketInfo: { can_presign: false } }));
+    const { user } = renderPage(withStorage, { new: "npm" });
+    const page = await formPage("Add mirror");
+    await waitFor(() =>
+      expect(page).toHaveTextContent(/storage can't create presigned URLs/),
+    );
+    expect(
+      within(page).getByRole("link", { name: "Open object storage" }),
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
+    await user.click(control(page));
+    expect(
+      await screen.findByRole("option", { name: "Redirect to storage" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("option", { name: "Proxy through kurra" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("closes Redirect when the tenant has no storage yet", async () => {
+    stubRegistriesApi(world({ bucket: null }));
+    const { user } = renderPage(withStorage, { new: "npm" });
+    const page = await formPage("Add mirror");
+    await waitFor(() =>
+      expect(page).toHaveTextContent(/no object storage yet/),
+    );
+    await user.click(control(page));
+    expect(
+      await screen.findByRole("option", { name: "Redirect to storage" }),
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows the capability's warnings under the control", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await waitFor(() =>
+      expect(page).toHaveTextContent(
+        "Clients must reach the storage endpoint for layers.",
+      ),
+    );
+  });
+
+  describe("on edit", () => {
+    const withMode = (settings: Record<string, unknown>) =>
+      world({
+        registries: [
+          reg({
+            id: "hub",
+            ecosystem: "docker",
+            display_name: "Docker Hub",
+            slug: "hub",
+            upstream_url: "https://registry-1.docker.io",
+            settings,
+          }),
+          reg({
+            id: "npmjs",
+            display_name: "Public npm",
+            slug: "npmjs",
+            upstream_url: "https://registry.npmjs.org",
+          }),
+          reg({
+            id: "alp",
+            ecosystem: "apk",
+            display_name: "Alpine",
+            slug: "alpine",
+            upstream_url: "https://dl-cdn.alpinelinux.org",
+          }),
+        ],
+      });
+    const patch = (fn: ReturnType<typeof stubRegistriesApi>, id: string) =>
+      calls(fn, "PATCH", `/api/v1/tenants/t1/registries/${id}`);
+
+    it("removes the key when the mode goes back to inherit, keeping the other settings", async () => {
+      const fn = stubRegistriesApi(
+        withMode({ delivery_mode: "redirect", keep: "me" }),
+      );
+      const { user } = renderPage(admin, { edit: "hub" });
+      const page = await formPage("Edit Docker Hub");
+      expect(control(page)).toHaveTextContent("Redirect to storage");
+      await user.click(control(page));
+      await user.click(
+        await screen.findByRole("option", { name: /^Inherit from tenant/ }),
+      );
+      await user.click(
+        within(page).getByRole("button", { name: "Save changes" }),
+      );
+      await waitFor(() =>
+        expect(patch(fn, "hub")).toEqual([{ settings: { keep: "me" } }]),
+      );
+    });
+
+    it("sets redirect on a registry that inherits, in a dialog for a five-control form", async () => {
+      const fn = stubRegistriesApi(withMode({}));
+      const { user } = renderPage(admin, { edit: "npmjs" });
+      const dialog = await screen.findByRole("dialog", {
+        name: "Edit Public npm",
+      });
+      await user.click(control(dialog));
+      await user.click(
+        await screen.findByRole("option", { name: "Redirect to storage" }),
+      );
+      await user.click(
+        within(dialog).getByRole("button", { name: "Save changes" }),
+      );
+      await waitFor(() =>
+        expect(patch(fn, "npmjs")).toEqual([
+          { settings: { delivery_mode: "redirect" } },
+        ]),
+      );
+    });
+
+    it("keeps the control unavailable on a proxy-only registry and never sends it", async () => {
+      const fn = stubRegistriesApi(withMode({}));
+      const { user } = renderPage(admin, { edit: "alp" });
+      const dialog = await screen.findByRole("dialog", { name: "Edit Alpine" });
+      expect(control(dialog)).toBeDisabled();
+      expect(dialog).toHaveTextContent(/always streams through kurra/);
+      const name = within(dialog).getByLabelText(/^Name/);
+      await user.clear(name);
+      await user.type(name, "Alpine edge");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Save changes" }),
+      );
+      await waitFor(() =>
+        expect(patch(fn, "alp")).toEqual([{ display_name: "Alpine edge" }]),
+      );
+    });
+
+    it("puts the server's refusal of settings.delivery_mode on its control", async () => {
+      stubRegistriesApi(
+        world({
+          patchError: () =>
+            failure(422, "validation_error", "settings are invalid", [
+              {
+                field: "settings.delivery_mode",
+                message:
+                  "can't be redirect: the registry's clients can't follow it",
+              },
+            ]),
+        }),
+      );
+      const { user } = renderPage(admin, { edit: "deb" });
+      const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+      await user.click(control(dialog));
+      await user.click(
+        await screen.findByRole("option", { name: "Redirect to storage" }),
+      );
+      await user.click(
+        within(dialog).getByRole("button", { name: "Save changes" }),
+      );
+      expect(
+        await within(dialog).findByText(
+          "can't be redirect: the registry's clients can't follow it",
+        ),
+      ).toBeInTheDocument();
+    });
+  });
+
+  describe("in the drawer", () => {
+    it("shows the mode and where it comes from", async () => {
+      stubRegistriesApi(world());
+      renderPage(admin, { mirror: "deb" });
+      const drawer = await screen.findByRole("dialog", { name: "Debian" });
+      expect(drawer).toHaveTextContent("Delivery");
+      expect(drawer).toHaveTextContent("Proxy through kurra (default)");
+    });
+
+    it("says what happens instead, and why, when redirect can't be used", async () => {
+      stubRegistriesApi(
+        world({
+          registries: [
+            reg({
+              id: "npmjs",
+              display_name: "Public npm",
+              slug: "npmjs",
+              upstream_url: "https://registry.npmjs.org",
+              delivery: {
+                mode: "redirect",
+                source: "tenant",
+                effective: "proxy",
+                reason: "This tenant's storage can't create presigned URLs.",
+              },
+              warnings: [
+                "Delivery mode is redirect but downloads are proxied: this tenant's storage can't create presigned URLs.",
+              ],
+            }),
+          ],
+        }),
+      );
+      renderPage(admin, { mirror: "npmjs" });
+      const drawer = await screen.findByRole("dialog", { name: "Public npm" });
+      expect(drawer).toHaveTextContent(
+        "Redirect to storage (inherited from the tenant)",
+      );
+      expect(drawer).toHaveTextContent(
+        "Downloads stream through kurra now. This tenant's storage can't create presigned URLs.",
+      );
+      expect(drawer).toHaveTextContent(
+        "Delivery mode is redirect but downloads are proxied",
+      );
+    });
+  });
+});
+
+describe("Mirrors: no object storage", () => {
+  it("warns that nothing can be fetched, with a link for someone who can change storage", async () => {
+    stubRegistriesApi(world({ bucket: null }));
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read", "bucket:write"],
+    });
+    expect(
+      await screen.findByText("No object storage is configured"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Nothing can be fetched or published/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Set up object storage" }),
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
+  });
+
+  it("tells everyone else to ask an admin, with no link", async () => {
+    stubRegistriesApi(world({ bucket: null }));
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read"],
+    });
+    expect(
+      await screen.findByText("No object storage is configured"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Ask a tenant admin to set it up/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Set up object storage" }),
+    ).toBeNull();
+  });
+
+  it("says nothing while the tenant has storage", async () => {
+    stubRegistriesApi(world());
+    renderPage({
+      ...admin,
+      permissions: [...admin.permissions, "bucket:read"],
+    });
+    await screen.findByText("Docker Hub");
+    expect(screen.queryByText("No object storage is configured")).toBeNull();
   });
 });
 
@@ -904,7 +1266,7 @@ describe("Mirrors: allowlist in the drawer", () => {
 
     const fn = stubRegistriesApi(world());
     renderPage(
-      { ...admin, permissions: ["upstreams:read", "credentials:read"] },
+      { ...admin, permissions: ["registries:read", "credentials:read"] },
       { mirror: "deb" },
     );
     const plain = await screen.findByRole("dialog", { name: "Debian" });
@@ -930,9 +1292,7 @@ describe("Mirrors: edit", () => {
   it("changes only what changed: the name and detaching the credential", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { edit: "hub" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Edit Docker Hub",
-    });
+    const dialog = await formPage("Edit Docker Hub");
     await waitFor(() =>
       expect(
         within(dialog).getByRole("combobox", { name: /^Upstream credential/ }),
@@ -974,9 +1334,7 @@ describe("Mirrors: edit", () => {
       }),
     );
     const { user } = renderPage(admin, { edit: "hub" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Edit Docker Hub",
-    });
+    const dialog = await formPage("Edit Docker Hub");
     const days = within(dialog).getByLabelText(/^Retention/);
     await user.clear(days);
     await user.type(days, "90");
@@ -1091,7 +1449,7 @@ describe("Mirrors: remove, restore and purge", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-            "/api/v1/tenants/t1/registries/hub" &&
+              "/api/v1/tenants/t1/registries/hub" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),
@@ -1203,7 +1561,7 @@ describe("Mirrors: remove, restore and purge", () => {
   it("makes purge unavailable without registries:hard_delete", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage(
-      { ...admin, permissions: ["upstreams:read", "registries:admin"] },
+      { ...admin, permissions: ["registries:read", "registries:admin"] },
       { state: "removed" },
     );
     const t = await table();
@@ -1252,6 +1610,7 @@ describe("Mirrors: pseudo-locale", () => {
     /^hub-login/,
     /^ghcr-token/,
     /^platform-team$/,
+    "Clients must reach the storage endpoint for layers.",
     // Ecosystem names, which are proper nouns.
     /^(npm|PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer|Terraform|Alpine \(apk\)|OCI \(Docker\)|Docker|Helm.*|apt|RPM)$/,
     // Text that components and screens outside this owner still draw in English.
@@ -1313,13 +1672,20 @@ describe("Mirrors: pseudo-locale", () => {
   it("has no untranslated text in the Add dialog", async () => {
     stubRegistriesApi(world());
     render(admin, { new: "docker" });
-    const dialog = await screen.findByRole("dialog");
-    expect(untranslatedText(dialog, { allow })).toEqual([]);
+    const page = await pseudoPage();
+    expect(untranslatedText(page, { allow })).toEqual([]);
+  });
+
+  it("has no untranslated text in the Edit page", async () => {
+    stubRegistriesApi(world());
+    render(admin, { edit: "hub" });
+    const page = await pseudoPage();
+    expect(untranslatedText(page, { allow })).toEqual([]);
   });
 
   it("has no untranslated text in the Edit dialog", async () => {
     stubRegistriesApi(world());
-    render(admin, { edit: "hub" });
+    render(admin, { edit: "deb" });
     const dialog = await screen.findByRole("dialog");
     expect(untranslatedText(dialog, { allow })).toEqual([]);
   });

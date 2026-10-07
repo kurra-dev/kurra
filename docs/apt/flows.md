@@ -10,7 +10,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Tenant->>CG: POST .../registries/{r}/apt-packages (deb, suite, component)
-    CG->>CG: license, apt_packages:write, same tenant, registry is hosted apt
+    CG->>CG: license, apt:publish, same tenant, registry is hosted apt
     CG->>CG: stream to a temp file, sha256/sha512/md5
     CG->>CG: debfile.Parse (ar, control archive, control file), validate
     CG->>CG: strict mode: a reservation covers the name
@@ -39,7 +39,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Admin->>CG: POST .../apt-packages/remove (name, version, arch)
-    CG->>CG: registries:admin, same tenant, registry is hosted apt
+    CG->>CG: apt:delete, same tenant, registry is hosted apt
     CG->>ST: RemovePackage
     Note over ST: one transaction: lock the package, lock the suites<br/>that list it, removed_at, removed tombstone,<br/>generation + 1 on those suites
     CG->>CG: audit hosted.delete, regenerate each suite
@@ -227,6 +227,28 @@ sequenceDiagram
 A flat repository's `./` is cleaned off the path before any of this, and a
 file that is not one of the shapes above is a 404 without touching the
 upstream.
+
+## Redirect delivery
+
+With delivery mode `redirect`, a `.deb` `GET` under `pool/` on a mirror or hosted
+registry is answered with a `307` instead of the bytes. `dists/`, source files
+and `HEAD` requests never redirect, and a mirror with a denied package name
+streams its `.deb` files (see the pool flow above). The storage public endpoint
+must use https: apt refuses a redirect to http.
+
+```mermaid
+sequenceDiagram
+    participant Apt as apt / curl
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint, https)
+
+    Apt->>CG: GET /apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb (Basic)
+    CG->>CG: authenticate, deny check (nothing denied), cached or uploaded, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Apt: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Apt->>S: GET presigned URL (no Authorization)
+    S-->>Apt: 200 .deb bytes
+    Apt->>Apt: check the hash from the signed Packages index
+```
 
 ## Mirror: eviction
 

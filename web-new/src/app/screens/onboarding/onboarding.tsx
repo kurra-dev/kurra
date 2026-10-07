@@ -4,6 +4,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
@@ -25,6 +26,7 @@ import {
   useOnboardingCreate,
   useOnboardingInfo,
 } from "../../lib/queries/invites";
+import { TenantName } from "../../lib/tenant-name";
 import { Timestamp } from "../../lib/timestamp";
 import type { OnboardingInfo } from "../../lib/types-invites";
 import { useOnboardingMessages } from "./onboarding.messages";
@@ -46,6 +48,26 @@ function tokenRefused(error: unknown): boolean {
     error instanceof APIError &&
     error.status === 422 &&
     !(error.details && error.details.length > 0)
+  );
+}
+
+function InviteSentence({
+  inviter,
+  tenant,
+  role,
+}: {
+  inviter: string;
+  tenant: string;
+  role: string;
+}) {
+  return (
+    <Trans
+      id="onboarding.invite-sentence"
+      comment="Says who invited the person, to which tenant (a team or business unit, its name shown emphasized) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator."
+    >
+      {inviter} invited you to join the <TenantName>{tenant}</TenantName> tenant
+      as {role}.
+    </Trans>
   );
 }
 
@@ -287,11 +309,11 @@ function OnboardingBody({
           <div className="grid gap-2">
             <h1 className="m-0 text-page text-fg-default">{t.inviteTitle}</h1>
             <p className="m-0 text-body text-fg-default">
-              {t.inviteSentence(
-                invite.invited_by_email || t.inviterFallback,
-                invite.tenant_name,
-                invite.role,
-              )}
+              <InviteSentence
+                inviter={invite.invited_by_email || t.inviterFallback}
+                tenant={invite.tenant_name}
+                role={invite.role}
+              />
             </p>
             <p className="m-0 flex flex-wrap items-center gap-x-1 text-small text-fg-muted">
               <span>{t.inviteExpires}</span>

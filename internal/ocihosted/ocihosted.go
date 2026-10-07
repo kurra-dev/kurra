@@ -22,6 +22,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -37,8 +38,11 @@ import (
 type Handler struct {
 	// Ecosystem is the ecosystem of the registries served; docker when empty.
 	Ecosystem string
-	// PushPermission is the permission a write needs; oci:push when empty.
+	// PushPermission is the permission a write needs; oci:publish when empty.
 	PushPermission rbac.Permission
+	// DeletePermission is the permission deleting a manifest, tag or blob
+	// needs; oci:delete when empty.
+	DeletePermission rbac.Permission
 	// NameOf maps a repository to the name reservations and the ever-hosted
 	// record work on; the repository itself when nil. A Helm chart is named
 	// by the last component of its repository.
@@ -79,6 +83,11 @@ type Handler struct {
 	// Engine limits; zero values take the engine's defaults.
 	MaxBlobBytes     int64
 	MaxManifestBytes int64
+	// Gateway supplies the read policy: the tenant's effective settings
+	// (disabled ecosystems, the inherited delivery_mode), manual governance
+	// overrides, and the redirect delivery configuration. nil serves every
+	// read and never redirects.
+	Gateway *cache.Gateway
 
 	wire http.Handler
 }
@@ -87,8 +96,9 @@ var _ api.OCIHosted = (*Handler)(nil)
 
 // New returns a Handler ready to serve. Storage and Meta are required.
 func New(h Handler) *Handler {
-	h.wire = ociwire.NewHandler(ociwire.Options{Engine: h.engine})
-	return &h
+	hp := &h
+	hp.wire = ociwire.NewHandler(ociwire.Options{Engine: hp.engine, Redirect: hp.redirect})
+	return hp
 }
 
 // engine builds the engine of the registry the request resolved to.
@@ -137,9 +147,22 @@ func (h *Handler) ecosystem() string {
 
 func (h *Handler) pushPermission() rbac.Permission {
 	if h.PushPermission == "" {
-		return rbac.PermissionOCIPush
+		return rbac.PermissionOCIPublish
 	}
 	return h.PushPermission
+}
+
+// writePermission is the permission the write needs: the delete permission
+// for removing a manifest, tag or blob, the push permission otherwise
+// (cancelling an upload session is part of a push).
+func (h *Handler) writePermission(method string, target ociwire.Target) rbac.Permission {
+	if method != http.MethodDelete || !target.Manifest && !target.Blob {
+		return h.pushPermission()
+	}
+	if h.DeletePermission == "" {
+		return rbac.PermissionOCIDelete
+	}
+	return h.DeletePermission
 }
 
 // nameOf is the name reservations and the ever-hosted record know the
@@ -168,12 +191,21 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 		return
 	}
 
+	if !write && (target.Manifest || target.Blob) && !h.readAllowed(c, reg, principal, target) {
+		return
+	}
+
 	w := &countingWriter{ResponseWriter: c.Writer}
-	c.Request = c.Request.WithContext(ociregistry.WithActor(c.Request.Context(), actor(principal)))
+	note := &redirectNote{}
+	ctx := ociregistry.WithActor(c.Request.Context(), actor(principal))
+	c.Request = c.Request.WithContext(context.WithValue(ctx, redirectNoteKey{}, note))
 	h.wire.ServeHTTP(w, c.Request)
 
+	read := !write && (target.Manifest || target.Blob)
 	switch {
-	case !write && (target.Manifest || target.Blob) && w.Status() == http.StatusOK && w.n > 0:
+	case read && w.Status() == http.StatusTemporaryRedirect && note.size > 0:
+		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: note.size, Redirected: true})
+	case read && (w.Status() == http.StatusOK || w.Status() == http.StatusPartialContent) && w.n > 0:
 		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: w.n})
 	case write && target.Manifest && c.Request.Method == http.MethodPut:
 		h.reportManifestPut(c, reg, principal, target, w.Status())
@@ -215,15 +247,15 @@ func isWrite(method string) bool {
 	return true
 }
 
-// authorize checks the token may push and, for a request that publishes,
-// that the organization is licensed for hosted registries and, in strict
-// mode, that a reservation covers the repository, refusing (and auditing)
-// otherwise. Only publishing is licensed and held to reservations: reads,
+// authorize checks the token holds the write's permission and, for a request
+// that publishes, that the organization is licensed for hosted registries
+// and, in strict mode, that a reservation covers the repository, refusing (and
+// auditing) otherwise. Only publishing is licensed and held to reservations: reads,
 // removals and cancelling an upload session are not.
 func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
-	if !api.HasPermission(principal, h.pushPermission()) {
+	if perm := h.writePermission(c.Request.Method, target); !api.HasPermission(principal, perm) {
 		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
-			"insufficient permission: this token lacks the "+string(h.pushPermission())+" permission")
+			"insufficient permission: this token lacks the "+string(perm)+" permission")
 		return false
 	}
 	if c.Request.Method == http.MethodDelete {
@@ -296,13 +328,7 @@ func (h *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 func actor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the client supplied before it reaches the audit line.

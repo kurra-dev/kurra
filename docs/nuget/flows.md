@@ -51,6 +51,25 @@ sequenceDiagram
     CG-->>Dn: 200
 ```
 
+## Redirect delivery
+
+With delivery mode `redirect`, a `.nupkg` `GET` on a mirror or hosted registry is
+answered with a `307` instead of the bytes. `.nuspec` files, the service index,
+registration pages and `HEAD` requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Dn as dotnet restore
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Dn->>CG: GET /nuget/team/v3-flatcontainer/acme.core/1.0.0/acme.core.1.0.0.nupkg (Basic)
+    CG->>CG: authenticate, refuse a reserved id, cached or pushed, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Dn: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Dn->>S: GET presigned URL (no Authorization)
+    S-->>Dn: 200 package bytes
+```
+
 ## Hosted: push
 
 ```mermaid
@@ -110,7 +129,7 @@ removed has no ready version, so its version list is a 404 too.
 
 ```mermaid
 sequenceDiagram
-    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant Ad as admin (nuget:delete / registries:admin / registries:hard_delete)
     participant NH as nugethosted
     participant PS as nugetpackage.Store
     participant T as registry_tombstones

@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -255,7 +256,7 @@ func validateMetadata(raw map[string]any) (name, version, versionKey string, f *
 func (e *Handler) HandlePublish(c *gin.Context) {
 	w := e.newWrite(c, opPublish, "", "")
 	reg, principal := w.reg, w.principal
-	if !w.requirePublishPermission() || !e.requireHostedLicensed(c, w) {
+	if !w.requirePermission(rbac.PermissionCargoPublish) || !e.requireHostedLicensed(c, w) {
 		return
 	}
 

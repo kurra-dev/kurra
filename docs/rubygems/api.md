@@ -19,6 +19,12 @@ found`; a token without the permission for a write is 403.
 | GET, HEAD | `/rubygems/{slug}/gems/{filename}` | Cache-through `.gem`, verified against the info checksum and stored under the registry's prefix. 404 for a gem the upstream lacks or has yanked; 403 for a reserved or ever-hosted gem, also when cached. HEAD is 405. | The pushed `.gem`, with `ETag` (its sha256), `Last-Modified`, `Accept-Ranges`; 304, 206 and 416 as for any file. 404 for a missing or removed version; 502 if storage fails. |
 | GET, HEAD | `/rubygems/{slug}/specs.4.8.gz`, `latest_specs.4.8.gz`, `prerelease_specs.4.8.gz`, `quick/*`, `api/v1/dependencies[.json]` | 404 | 404 with a plain-text note that the registry serves Bundler only, or that it has no gems yet. |
 
+A `.gem` `GET` on either kind is `307` to a presigned storage URL when the
+registry's delivery mode is `redirect`, the gem is at least
+`KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise it is streamed.
+`HEAD` and the compact index documents are always streamed. See
+[README.md](README.md#delivery-mode).
+
 Index documents of both kinds carry `ETag: "<md5 of the body served>"`, a
 `Repr-Digest: sha-256=:<base64>:` of the whole body, `Accept-Ranges: bytes` and
 `Cache-Control: private, no-cache`. A matching `If-None-Match` is a 304, a `Range`
@@ -31,9 +37,11 @@ protocol](https://guides.rubygems.org/rubygems-org-compact-index-api/).
 
 ## Hosted writes
 
-Every write needs the `rubygems:publish` permission, which the handler checks
-(403 `this token lacks the rubygems:publish permission`), so a refused attempt is
-audited. A mirror answers 405 (403 first for a token without the permission).
+Every write needs the `rubygems:publish` permission, except `gem yank`, which
+needs `rubygems:delete` (`rubygems:publish` does not imply it). The handler
+checks it (403 `this token lacks the rubygems:publish permission`, or
+`rubygems:delete` for a yank), so a refused attempt is audited. A mirror
+answers 405 (403 first for a token without the permission the request needs).
 Only `gem push` also needs the hosted-registry entitlement; yank works for a
 lapsed organization.
 
@@ -74,8 +82,8 @@ None is license-gated.
 
 | Request | Permission | Notes |
 |---|---|---|
-| `DELETE .../{name}/{version}` | `registries:admin` | Removes one published version, as `gem yank` does; 200 `{name, state, versions}`. 404 for an unknown registry, gem, platform or published version; 409 for a mirror. |
-| `DELETE .../{name}` | `registries:admin` | Removes every published version of the gem, on every platform. |
+| `DELETE .../{name}/{version}` | `rubygems:delete` | Removes one published version, as `gem yank` does; 200 `{name, state, versions}`. 404 for an unknown registry, gem, platform or published version; 409 for a mirror. |
+| `DELETE .../{name}` | `rubygems:delete` | Removes every published version of the gem, on every platform. |
 | `POST .../{name}/{version}/restore` | `registries:admin` | Within the registry's `retention_days`; 409 when the version is not removed, past retention, or purged. |
 | `POST .../{name}/{version}/purge` | `registries:hard_delete` | Deletes the content of a removed version and keeps a permanent tombstone; repeatable; 409 for a published version. |
 | `POST .../{name}/purge` | `registries:hard_delete` | Purges every removed version of the gem; 409 while one is still published. |

@@ -154,7 +154,7 @@ func TestModule_NoBucketIs424WithMessage(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		e.gateway.Buckets = noBucketResolver{}
 		rec := e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "1.0.0", moduleArchive(t, "v"))
-		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, e.get(e.hosted, versionsPath(nsAcme, modVPC, sysAWS), tokenOwner), http.StatusNotFound)

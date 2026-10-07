@@ -215,6 +215,8 @@ export const adminPermissions = [
   "governance:read",
   "governance:write",
   "sbom:retry",
+  // The plan is read with an organization key.
+  "entitlements:read",
 ];
 
 export async function mockDetailApi(page: Page, world: World = {}): Promise<Recorded> {

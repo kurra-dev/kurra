@@ -19,17 +19,17 @@ if the mirror cached it earlier.
 |---|---|---|
 | `GET` | `/npm/{slug}/{pkg}` | `pkg` with no `/-/` segment: the packument. Hosted: built from the registry's ready versions (see README.md's "Hosted metadata"); `Accept: application/vnd.npm.install-v1+json` gets the abbreviated install document, anything else the full one, `Vary: Accept`, an `ETag` and `304` on a matching `If-None-Match`. Mirror: the upstream's metadata document (live-proxied, `dist.tarball` rewritten to `<base URL>/npm/{slug}/...`). |
 | `GET` | `/npm/{slug}/{name}/{version}` | One version's document. Hosted: the version, or a dist-tag naming one (`.../latest`); `404` JSON error otherwise. Mirror: from the upstream (top-level `dist.tarball` rewritten). Any other path shape is a 404. |
-| `GET` | `/npm/{slug}/-/ping` | `npm ping`. Hosted: `200 {}`. Mirror: proxied to the upstream. |
+| `GET` | `/npm/{slug}/-/ping` | `npm ping`. Hosted: `200 {}`. Mirror: proxied to the upstream; it is the only `-/` path a mirror forwards, any other is a `404` that never reaches the upstream. |
 | `GET` | `/npm/{slug}/-/whoami` | `npm whoami`: `{"username": ...}` for the kurra token in use (the user's login or display name, else `user:<id>` or `token:<id>`), on hosted registries and mirrors alike; a mirror never reports its upstream credential's identity. |
 | `GET` | `/npm/{slug}/-/package/{pkg}/visibility` | What `npm publish --provenance` reads: `{"public": true}` for every name of a hosted registry, published or not. |
-| `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`, stored under the registry's own prefix. |
+| `GET` | `/npm/{slug}/{pkg}/-/{file}` | `pkg` containing `/-/`: the tarball. Hosted: from the registry's storage prefix. Mirror: cache-through via `cache.Gateway`, stored under the registry's own prefix. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the tarball is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. `HEAD` is always streamed. |
 | `GET` | `/npm/{slug}/-/package/{pkg}/dist-tags` | `npm dist-tag ls`: the package's dist-tags map. Hosted registries only. |
 | `GET` | `/npm/{slug}/{pkg}?write=true` | The full packument with `_rev` whatever `Accept` says; what `npm unpublish`, `deprecate` and `owner` read before they write. |
 | `PUT` | `/npm/{slug}/{pkg}` | `npm publish` (body has `_attachments`; `201`) or `npm deprecate` (body has `versions` and the packument's current `_rev`, no attachment; compare-and-swap, `409` if stale). Body with `users` (`npm star`) is `501`. Hosted only; see README.md's "Write classification". |
-| `PUT` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}@{version}` with other versions left: the packument minus exactly that version, at the current `rev` (`409` for a stale `rev`, for more or fewer than one missing version, or for a version the registry doesn't have; needs `npm:unpublish`). A body with only `maintainers` (`npm owner add/rm`) or `users` is `501` and changes nothing. |
+| `PUT` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}@{version}` with other versions left: the packument minus exactly that version, at the current `rev` (`409` for a stale `rev`, for more or fewer than one missing version, or for a version the registry doesn't have; needs `npm:delete`). A body with only `maintainers` (`npm owner add/rm`) or `users` is `501` and changes nothing. |
 | `PUT` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag add`: body is the target version as a bare JSON string, e.g. `"1.0.0"`. |
-| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:unpublish`). Soft removal: see README.md's "Removal, restore and purge". |
-| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of a version unpublish: acknowledged, removes nothing (the version is already gone by the time this arrives); needs `npm:unpublish`. Only the `/-/{file}/-rev/{rev}` tail is read, since npm may cut the prefix by the wrong length. |
+| `DELETE` | `/npm/{slug}/{pkg}/-rev/{rev}` | `npm unpublish {pkg}` (whole package) at the current `rev` (`409` if stale; needs `npm:delete`). Soft removal: see README.md's "Removal, restore and purge". |
+| `DELETE` | `/npm/{slug}/{pkg}/-/{file}/-rev/{rev}` | The tarball-attachment DELETE npm CLI sends as part of a version unpublish: acknowledged, removes nothing (the version is already gone by the time this arrives); needs `npm:delete`. Only the `/-/{file}/-rev/{rev}` tail is read, since npm may cut the prefix by the wrong length. |
 | `GET` | `/npm/{slug}/-/user/org.couchdb.user:{name}` | The first request of `npm owner add/rm`: `400` with the not-supported message (hosted only). |
 | `POST` | `/npm/{slug}/-/package/{pkg}/access`, `/npm/{slug}/-/stage/package/{pkg}`; `PUT`/`DELETE` `/npm/{slug}/-/team/...` | `npm access`, `npm stage`: `501`, nothing changed (needs a write permission, hosted only). |
 | `DELETE` | `/npm/{slug}/-/package/{pkg}/dist-tags/{tag}` | `npm dist-tag rm`. |
@@ -49,7 +49,7 @@ so it never needs this.
 
 Publish, deprecate and dist-tag writes require `npm:publish`; unpublishing a
 version or a package, and the tarball acknowledgement, require
-`npm:unpublish`. The hosted handler checks the permission after classifying
+`npm:delete`. The hosted handler checks the permission after classifying
 the request (see README.md's "Write classification"), answering `403` with a
 JSON `error` that names the missing permission. npm's read path (and
 `npm audit`'s POST) stay gated purely by token validity, matching every other
@@ -90,7 +90,7 @@ and `purge`, which then act on the whole package. The answer is `{"name",
 
 | Method | Path | Needs | What it does |
 |---|---|---|---|
-| `POST` | `.../npm/remove` | `registries:admin` | Soft-removes a version or the whole package (`404` if there is no ready version). |
+| `POST` | `.../npm/remove` | `npm:delete` | Soft-removes a version or the whole package (`404` if there is no ready version). |
 | `POST` | `.../npm/restore` | `registries:admin` | Restores a removed version inside the registry's retention (`409` past retention, after a purge, or if it is not removed). `version` is required. |
 | `POST` | `.../npm/purge` | `registries:hard_delete` | Deletes the tarball of removed content and marks it purged (`409` for a ready version). Allowed on a removed registry. |
 

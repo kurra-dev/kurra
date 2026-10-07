@@ -24,14 +24,6 @@ export function useGovernanceMessages() {
         message: "Governance | kurra",
         comment: "Browser tab title. kurra is the product name.",
       }),
-      description: (tenant: string) =>
-        t({
-          id: "governance.description",
-          message: `Quarantines and blocks that people set in ${{ tenant }}. A manual decision beats any automatic decision and stays until a person clears it.`,
-          comment:
-            "Description under the page title. The tenant placeholder is the name of the current tenant. A manual decision is a decision a person set on a package or one version.",
-        }),
-
       // States
       noPermissionTitle: t({
         id: "governance.no-permission-title",
@@ -364,9 +356,9 @@ export function useGovernanceMessages() {
       tenantScope: (tenant: string) =>
         t({
           id: "governance.tenant-scope",
-          message: `${{ tenant }} only`,
+          message: `${{ tenant }} tenant only`,
           comment:
-            "Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name.",
+            "Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name, followed by the word tenant.",
         }),
       cleared: (name: string) =>
         t({

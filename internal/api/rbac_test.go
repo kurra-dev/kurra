@@ -23,11 +23,9 @@ func newRBACTestContext(principal auth.Principal) (*gin.Context, *httptest.Respo
 	return c, rec
 }
 
-// TestRequirePermission_RoleDistinctions is the Phase 3 cutover
-// replacement for the old roleRank-based RequireRole/RequireAdminRole
-// coverage (the RBAC model review, task step 4) — same
-// role pairs, now exercised through the permission-resolved path via
-// rbactest's fixture instead of a rank comparison.
+// TestRequirePermission_RoleDistinctions checks pairs of system roles are
+// told apart through the permission-resolved path, via rbactest's
+// fixture, with no rank comparison involved.
 func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	cases := []struct {
 		name string
@@ -37,9 +35,9 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	}{
 		{"admin passes a governance:write gate", tenancy.RoleAdmin, rbac.PermissionGovernanceWrite, http.StatusOK},
 		{"security_manager passes a governance:write gate", tenancy.RoleSecurityManager, rbac.PermissionGovernanceWrite, http.StatusOK},
-		{"member fails a governance:write gate", tenancy.RoleMember, rbac.PermissionGovernanceWrite, http.StatusForbidden},
+		{"publisher fails a governance:write gate", tenancy.RolePublisher, rbac.PermissionGovernanceWrite, http.StatusForbidden},
 		{"security_manager fails a users:write gate", tenancy.RoleSecurityManager, rbac.PermissionUsersWrite, http.StatusForbidden},
-		{"read_only fails an upstreams:write gate", tenancy.RoleReadOnly, rbac.PermissionUpstreamsWrite, http.StatusForbidden},
+		{"reader fails a credentials:write gate", tenancy.RoleReader, rbac.PermissionCredentialsWrite, http.StatusForbidden},
 	}
 	resolver := NewPermissionResolver(rbactest.NewStore(), nil)
 	for _, tc := range cases {
@@ -64,65 +62,45 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 	}
 }
 
-// fakeOrgAccessChecker is a minimal OrgAccessChecker for exercising
-// sameOrg without a real enterprise/orgrbac.Checker.
-type fakeOrgAccessChecker struct {
-	allow bool
-	err   error
-	// gotMin records the min passed on the most recent call, so tests can
-	// assert sameOrg forwards it unchanged.
-	gotMin tenancy.OrgRole
-}
-
-func (f *fakeOrgAccessChecker) CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error) {
-	f.gotMin = min
-	return f.allow, f.err
-}
-
-func TestSameOrg_NilOrgAccessDefaultsToMembershipOnly(t *testing.T) {
-	c, rec := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if !sameOrg(c, Deps{}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatalf("expected sameOrg to pass with matching org and nil OrgAccess, got status %d", rec.Code)
+func TestRequireOrgPermission(t *testing.T) {
+	owner := withOrgRolePermissions(auth.Principal{OrganizationID: "org1", UserID: "u1"}, tenancy.OrgRoleOwner)
+	tenantAdmin := principalOf(t, tenancy.RoleAdmin)
+	tenantAdmin.OrganizationID, tenantAdmin.UserID = "org1", "u2"
+	cases := []struct {
+		name      string
+		principal auth.Principal
+		orgID     string
+		want      bool
+	}{
+		{"owner of the path organization", owner, "org1", true},
+		{"owner of another organization", owner, "org2", false},
+		{"empty path organization", owner, "", false},
+		{"tenant admin without an organization role", tenantAdmin, "org1", false},
+		{"unresolved permissions", auth.Principal{OrganizationID: "org1", UserID: "u1"}, "org1", false},
 	}
-
-	c2, rec2 := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if sameOrg(c2, Deps{}, "org2", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to fail on org mismatch")
-	}
-	if rec2.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", rec2.Code)
-	}
-}
-
-func TestSameOrg_OrgAccessCheckerConsulted(t *testing.T) {
-	checker := &fakeOrgAccessChecker{allow: true}
-	c, _ := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if !sameOrg(c, Deps{OrgAccess: checker}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to pass when checker allows")
-	}
-	if checker.gotMin != tenancy.OrgRoleOwner {
-		t.Fatalf("checker.gotMin = %q, want %q", checker.gotMin, tenancy.OrgRoleOwner)
-	}
-
-	checker2 := &fakeOrgAccessChecker{allow: false}
-	c2, rec2 := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if sameOrg(c2, Deps{OrgAccess: checker2}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to fail when checker denies")
-	}
-	if rec2.Code != http.StatusForbidden {
-		t.Fatalf("status = %d, want 403", rec2.Code)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, rec := newRBACTestContext(tc.principal)
+			if got := RequireOrgPermission(c, tc.orgID, rbac.PermissionOrgSettingsWrite); got != tc.want {
+				t.Fatalf("RequireOrgPermission = %v, want %v", got, tc.want)
+			}
+			if !tc.want && rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403", rec.Code)
+			}
+		})
 	}
 }
 
-func TestSameOrg_OrgAccessCheckerError(t *testing.T) {
-	checker := &fakeOrgAccessChecker{err: context.DeadlineExceeded}
-	c, rec := newRBACTestContext(auth.Principal{OrganizationID: "org1"})
-	if sameOrg(c, Deps{OrgAccess: checker}, "org1", tenancy.OrgRoleOwner) {
-		t.Fatal("expected sameOrg to fail when checker errors")
+// principalOf resolves a principal holding the system tenant role through
+// the rbactest fixture.
+func principalOf(t *testing.T, role tenancy.Role) auth.Principal {
+	t.Helper()
+	p := auth.Principal{Role: role, RoleID: string(role)}
+	resolvePrincipalPermissions(context.Background(), NewPermissionResolver(rbactest.NewStore(), nil), &p)
+	if p.Permissions == nil {
+		t.Fatalf("resolve %s: no permissions", role)
 	}
-	if rec.Code != http.StatusInternalServerError {
-		t.Fatalf("status = %d, want 500", rec.Code)
-	}
+	return p
 }
 
 // fakeUpstreamAccessChecker is a minimal UpstreamAccessChecker for

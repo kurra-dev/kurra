@@ -1,0 +1,55 @@
+name: Client matrix
+
+# The real-client matrix (`make test-clients`, tests/scripts/matrix/): every
+# ecosystem's actual clients in containers against an isolated stack built
+# from the commit, including redirect delivery through a TLS storage proxy.
+# Too slow and too dependent on public registries for every push, so it runs
+# nightly and on demand.
+#
+# The stack is the enterprise build (hosted registries and governance need
+# it), so this job needs what ci-enterprise.yml needs: the repo secret
+# KURRA_ENTERPRISE_DEPLOY_KEY for the private enterprise/ submodule. The
+# license it runs under is minted per run under a throwaway keypair
+# (`make license-generate`); nothing licensed leaves the runner.
+#
+# The clients reach storage at https://storage.local.kurra.dev, a public DNS
+# name that resolves to 127.0.0.1, so the runner needs working DNS.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  client-matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Load kurra-enterprise deploy key
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
+
+      - name: Init enterprise/ submodule
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan github.com >> ~/.ssh/known_hosts
+          git submodule sync
+          git submodule update --init --recursive enterprise
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Dev certificate and license keypair
+        run: |
+          make dev-tls-cert
+          make license-generate
+
+      - name: Real-client matrix
+        run: make test-clients

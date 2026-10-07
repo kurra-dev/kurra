@@ -30,6 +30,21 @@ type signupTenancy struct {
 	membershipUserID   string
 	membershipTenantID string
 	membershipRole     tenancy.Role
+
+	// provisioned and owner record ProvisionOrganization: what it was
+	// asked for and the user it made the organization's owner.
+	provisioned tenancy.NewOrganization
+	owner       string
+}
+
+func (s *signupTenancy) ProvisionOrganization(ctx context.Context, p tenancy.NewOrganization) (tenancy.ProvisionedOrganization, error) {
+	s.provisioned = p
+	o := org.Organization{ID: "new-org", Name: p.Name}
+	t, _ := s.CreateTenant(ctx, o.ID, p.TenantName, p.TenantSlug)
+	u, _ := s.CreateUser(ctx, o.ID, p.OwnerEmail)
+	_, _ = s.AddMembership(ctx, u.ID, t.ID, tenancy.RoleAdmin)
+	s.owner = u.ID
+	return tenancy.ProvisionedOrganization{Organization: o, Tenant: t, Owner: u}, nil
 }
 
 func (s *signupTenancy) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -136,12 +151,12 @@ func TestCallbackHandler_SelfSignupRedirectsToOnboarding(t *testing.T) {
 		t.Fatalf("status = %d, want 302 (body: %s)", rec.Code, rec.Body.String())
 	}
 	loc := rec.Result().Header.Get("Location") //nolint:bodyclose
-	if !strings.HasPrefix(loc, "/dashboard-new/onboarding?token=") {
+	if !strings.HasPrefix(loc, "/dashboard/onboarding?token=") {
 		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
 
-	if orgFake.createdName != "" {
-		t.Fatalf("CreateOrganization was called (name=%q) — onboarding should defer this until the form is submitted", orgFake.createdName)
+	if orgFake.createdName != "" || tenancyFake.provisioned.Name != "" {
+		t.Fatalf("an organization was created (name=%q/%q) — onboarding should defer this until the form is submitted", orgFake.createdName, tenancyFake.provisioned.Name)
 	}
 	if store.identity != nil {
 		t.Fatalf("CreateIdentity was called — onboarding should defer this until the form is submitted")
@@ -177,8 +192,11 @@ func TestCompleteOnboarding_FreshSignup(t *testing.T) {
 		t.Fatalf("CompleteOnboarding: %v", err)
 	}
 
-	if orgFake.createdName != "Acme Corp" {
-		t.Fatalf("organization name = %q, want the operator-typed name", orgFake.createdName)
+	if tenancyFake.provisioned.Name != "Acme Corp" {
+		t.Fatalf("organization name = %q, want the operator-typed name", tenancyFake.provisioned.Name)
+	}
+	if tenancyFake.provisioned.OwnerEmail != "person@example.com" || tenancyFake.owner != "new-user" {
+		t.Fatalf("owner = %q (email %q), want new-user made the organization's owner", tenancyFake.owner, tenancyFake.provisioned.OwnerEmail)
 	}
 	if tenancyFake.createdTenant.Name != "Production" || tenancyFake.createdTenant.OrganizationID != "new-org" {
 		t.Fatalf("tenant = %+v, want Production under new-org", tenancyFake.createdTenant)
@@ -217,8 +235,11 @@ func TestCompleteOnboarding_AdditionalOrgForExistingUser(t *testing.T) {
 		t.Fatalf("CompleteOnboarding: %v", err)
 	}
 
-	if orgFake.createdName != "Widget Co" {
-		t.Fatalf("organization name = %q, want Widget Co", orgFake.createdName)
+	if tenancyFake.provisioned.Name != "Widget Co" {
+		t.Fatalf("organization name = %q, want Widget Co", tenancyFake.provisioned.Name)
+	}
+	if tenancyFake.owner != tenancyFake.createdUser.ID {
+		t.Fatalf("owner = %q, want the new user %q", tenancyFake.owner, tenancyFake.createdUser.ID)
 	}
 	if tenancyFake.createdUser.ID == "" {
 		t.Fatalf("CreateUser was not called — an additional organization must still get its own brand-new User row, never reuse one")
@@ -290,7 +311,7 @@ func TestCallbackHandler_DefaultTenantWinsOverAllowSignup(t *testing.T) {
 		Sessions: fakeSessions{},
 		Config: Config{
 			ClientID: "gh-id", ClientSecret: "gh-secret",
-			DefaultTenantID: "t1", DefaultRole: tenancy.RoleMember, AllowSignup: true,
+			DefaultTenantID: "t1", DefaultRole: tenancy.RolePublisher, AllowSignup: true,
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}

@@ -113,7 +113,7 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			do   func() *httptest.ResponseRecorder
 		}{
 			{"unlist", func() *httptest.ResponseRecorder {
-				return request(router, http.MethodDelete, hostedURL+"/v3/push/Lapse.One/1.0.0", "cg_test", nil, nil)
+				return request(router, http.MethodDelete, hostedURL+"/v3/push/Lapse.One/1.0.0", tokenAdmin, nil, nil)
 			}},
 			{"remove", func() *httptest.ResponseRecorder {
 				return e.adminCall("remove", tokenAdmin, adminBody{"package": "Lapse.One", "version": "1.1.0"})

@@ -105,7 +105,7 @@ func TestCreateToken_EscalationRule(t *testing.T) {
 
 func TestGrantOrgTenantMember_MemberStoreRules(t *testing.T) {
 	store, _ := rbacWithUserAdmin(t)
-	owner := principalWithRole(t, store, "admin", uidAlice)
+	owner := withOrgRolePermissions(principalWithRole(t, store, "admin", uidAlice), tenancy.OrgRoleOwner)
 
 	run := func(ft *fakeMemberTenancy, role string) *httptest.ResponseRecorder {
 		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
@@ -119,7 +119,7 @@ func TestGrantOrgTenantMember_MemberStoreRules(t *testing.T) {
 	t.Run("new member goes through AddMember with the seat limit", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.addErr = &tenancy.SeatLimitError{Limit: 1, Used: 1}
-		rec := run(ft, "read_only")
+		rec := run(ft, "reader")
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeQuotaExceeded {
 			t.Fatalf("status = %d body %s, want 403 quota_exceeded", rec.Code, rec.Body)
 		}
@@ -129,7 +129,7 @@ func TestGrantOrgTenantMember_MemberStoreRules(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
 		ft.member(uidBob, "t1", "admin")
 		ft.changeErr = tenancy.ErrLastAdmin
-		rec := run(ft, "read_only")
+		rec := run(ft, "reader")
 		if rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusConflict && rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d body %s, want a last-admin refusal", rec.Code, rec.Body)
 		}

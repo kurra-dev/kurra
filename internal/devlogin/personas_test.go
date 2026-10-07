@@ -44,7 +44,7 @@ func (f fakePersonas) ListPersonas(context.Context) ([]Persona, error) { return 
 
 var testPersonas = []Persona{
 	{UserID: "u-admin", Email: "admin" + PersonaEmailSuffix, TenantID: "t-default", TenantSlug: "default", RoleName: "admin", IsSystem: true},
-	{UserID: "u-ro", Email: "read-only" + PersonaEmailSuffix, TenantID: "t-default", TenantSlug: "default", RoleName: "read_only", IsSystem: true},
+	{UserID: "u-ro", Email: "reader" + PersonaEmailSuffix, TenantID: "t-default", TenantSlug: "default", RoleName: "reader", IsSystem: true},
 }
 
 func newTestRouter(sessions *fakeSessions, personas PersonaStore) *gin.Engine {
@@ -92,7 +92,7 @@ func TestPersonasHandler_ListsPersonas(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Data) != 2 || body.Data[1].RoleName != "read_only" {
+	if len(body.Data) != 2 || body.Data[1].RoleName != "reader" {
 		t.Errorf("data = %+v", body.Data)
 	}
 }

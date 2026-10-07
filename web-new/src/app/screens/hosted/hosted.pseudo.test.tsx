@@ -20,10 +20,12 @@ const admin: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [
-    "upstreams:read",
+    "registries:read",
     "registries:admin",
     "registries:hard_delete",
     "bucket:read",
+    "entitlements:read",
+    "org_tenants:read",
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
@@ -94,7 +96,11 @@ const search = (start: HostedSearch) => {
   return renderWithProviders(
     <QueryClientProvider client={client}>
       <AuthProvider me={admin}>
-        <Hosted search={start} onSearchChange={() => undefined} />
+        <Hosted
+          search={start}
+          onSearchChange={() => undefined}
+          storageHref="/dashboard/registry/storage"
+        />
       </AuthProvider>
     </QueryClientProvider>,
     { locale: "en-XA", toast: true },
@@ -152,13 +158,79 @@ describe("Hosted under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
+  it("localizes the delivery mode in the Create dialog, with storage that can't presign", async () => {
+    stubRegistriesApi(
+      world({
+        bucketInfo: { can_presign: false },
+        tenantSettings: { delivery_mode: "redirect" },
+      }),
+    );
+    const { container } = search({ new: "npm" });
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(dialog.textContent).toMatch(/ĥàńĝ|ƥŕēśĩĝńēď|ũŕĺś/),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("localizes the Edit page and the delivery fact in the drawer", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          hosted({
+            id: "h-docker",
+            ecosystem: "docker",
+            display_name: "Internal npm",
+            slug: "images",
+            delivery: {
+              mode: "redirect",
+              source: "tenant",
+              effective: "proxy",
+              reason: "kurra can't presign.",
+            },
+          }),
+        ],
+      }),
+    );
+    const page = search({ edit: "h-docker" });
+    await waitFor(() =>
+      expect(
+        page.container.querySelector('form[data-variant="page"]'),
+      ).not.toBeNull(),
+    );
+    // The capability's warning is the server's own sentence, English only.
+    expect(
+      untranslatedText(page.container, {
+        allow: [
+          ...allow,
+          "Clients must reach the storage endpoint for layers.",
+        ],
+      }),
+    ).toEqual([]);
+    page.unmount();
+    const drawer = search({ registry: "h-docker" });
+    const panel = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(panel.textContent).toMatch(/kurra can't presign/),
+    );
+    expect(
+      untranslatedText(drawer.container, {
+        allow: [...allow, "kurra can't presign.", "Docker"],
+      }),
+    ).toEqual([]);
+  });
+
   it("localizes the permission state", async () => {
     stubRegistriesApi(world());
     const client = new QueryClient();
     const { container } = renderWithProviders(
       <QueryClientProvider client={client}>
         <AuthProvider me={nobody}>
-          <Hosted search={{}} onSearchChange={() => undefined} />
+          <Hosted
+            search={{}}
+            onSearchChange={() => undefined}
+            storageHref="/dashboard/registry/storage"
+          />
         </AuthProvider>
       </QueryClientProvider>,
       { locale: "en-XA" },

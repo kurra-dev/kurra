@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -209,7 +210,9 @@ func TestListAuditEventsHandler(t *testing.T) {
 	})
 }
 
+// newOrgAuditEventsRequest signs principal in as its organization's owner.
 func newOrgAuditEventsRequest(deps Deps, orgID, query string, principal auth.Principal) *httptest.ResponseRecorder {
+	deps, principal = asOrgOwner(deps, principal)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/audit-events?"+query, nil)
@@ -221,8 +224,8 @@ func newOrgAuditEventsRequest(deps Deps, orgID, query string, principal auth.Pri
 
 // TestListOrgAuditEventsHandler mirrors TestListAuditEventsHandler's
 // coverage for the organization-scoped counterpart — same behaviors,
-// gated by organization membership (sameOrg) instead of tenant identity
-// (SameAdminTenant).
+// gated by the organization role's org_audit:read (RequireOrgPermission)
+// instead of tenant identity (SameAdminTenant).
 func TestListOrgAuditEventsHandler(t *testing.T) {
 	checkedAt := time.Now().Truncate(time.Second)
 	row := audit.Event{
@@ -284,6 +287,19 @@ func TestListOrgAuditEventsHandler(t *testing.T) {
 		}
 	})
 
+	t.Run("a tenant admin with no organization membership is refused", func(t *testing.T) {
+		store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{row}}}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/audit-events", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "tenant-admin", Role: tenancy.RoleAdmin, Permissions: map[string]struct{}{string(rbac.PermissionAuditRead): {}}})
+		listOrgAuditEventsHandler(Deps{AuditStore: store})(c)
+		if w.Code != http.StatusForbidden || store.gotOrg != "" {
+			t.Fatalf("status = %d, store called for %q; want 403 and no store call", w.Code, store.gotOrg)
+		}
+	})
+
 	t.Run("500s when the Store errors", func(t *testing.T) {
 		store := &fakeAuditStore{err: context.DeadlineExceeded}
 		deps := Deps{AuditStore: store}
@@ -339,8 +355,8 @@ func TestRequireAdminPermission_AuditRead(t *testing.T) {
 		{"admin passes an audit:read gate", tenancy.RoleAdmin, http.StatusOK},
 		{"security_manager passes an audit:read gate", tenancy.RoleSecurityManager, http.StatusOK},
 		{"auditor passes an audit:read gate", tenancy.RoleAuditor, http.StatusOK},
-		{"member fails an audit:read gate", tenancy.RoleMember, http.StatusForbidden},
-		{"read_only fails an audit:read gate", tenancy.RoleReadOnly, http.StatusForbidden},
+		{"publisher fails an audit:read gate", tenancy.RolePublisher, http.StatusForbidden},
+		{"reader fails an audit:read gate", tenancy.RoleReader, http.StatusForbidden},
 	}
 	resolver := NewPermissionResolver(rbactest.NewStore(), nil)
 	for _, tc := range cases {
@@ -362,7 +378,9 @@ func TestRequireAdminPermission_AuditRead(t *testing.T) {
 	}
 }
 
+// newOrgActivityRequest signs principal in as its organization's owner.
 func newOrgActivityRequest(deps Deps, orgID, query string, principal auth.Principal) *httptest.ResponseRecorder {
+	deps, principal = asOrgOwner(deps, principal)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/"+orgID+"/activity?"+query, nil)
@@ -374,7 +392,7 @@ func newOrgActivityRequest(deps Deps, orgID, query string, principal auth.Princi
 
 // TestListOrgActivityHandler covers listOrgActivityHandler's own
 // concerns beyond what TestListOrgAuditEventsHandler already proves for
-// the shared sameOrg/parseAuditListQuery machinery: tenant-scope
+// the shared RequireOrgPermission/parseAuditListQuery machinery: tenant-scope
 // resolution (all-org-tenants vs. one tenant_id, validated against the
 // path organization) and the available_actions meta field. fakeAuditStore
 // here is the enterprise/auditexport-style fixture, extended in
@@ -581,6 +599,98 @@ func TestListOrgActivityHandler(t *testing.T) {
 		w := newOrgActivityRequest(deps, "org1", "cursor=not-valid", auth.Principal{OrganizationID: "org1"})
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+}
+
+// TestAuditFeeds_Metadata: every audit feed returns an event's metadata
+// without the request origin, and omits it when nothing else is left.
+func TestAuditFeeds_Metadata(t *testing.T) {
+	exchange := audit.Event{
+		Actor: "sp:11111111-1111-1111-1111-111111111111", Action: "workload_identity.exchange.success",
+		TenantID: "t1", OrganizationID: "org1", CreatedAt: time.Now(),
+		Metadata: map[string]any{
+			"ci_actor":             "octocat",
+			"service_principal_id": "11111111-1111-1111-1111-111111111111",
+			"ip":                   "203.0.113.7",
+			"user_agent":           "curl/8.0",
+		},
+	}
+	originOnly := audit.Event{
+		Actor: "u1", Action: "tenant.update", TenantID: "t1", CreatedAt: time.Now(),
+		Metadata: map[string]any{"ip": "203.0.113.7", "user_agent": "curl/8.0"},
+	}
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}}
+	feeds := map[string]func(Deps) *httptest.ResponseRecorder{
+		"tenant audit-events": func(d Deps) *httptest.ResponseRecorder {
+			return newAuditEventsRequest(d, "t1", "", auth.Principal{TenantID: "t1"})
+		},
+		"org audit-events": func(d Deps) *httptest.ResponseRecorder {
+			return newOrgAuditEventsRequest(d, "org1", "", auth.Principal{OrganizationID: "org1"})
+		},
+		"org activity": func(d Deps) *httptest.ResponseRecorder {
+			return newOrgActivityRequest(d, "org1", "", auth.Principal{OrganizationID: "org1"})
+		},
+	}
+	for name, call := range feeds {
+		t.Run(name, func(t *testing.T) {
+			store := &fakeAuditStore{page: audit.Page{Rows: []audit.Event{exchange, originOnly}}}
+			w := call(Deps{AuditStore: store, Tenancy: tenancyStore})
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+			}
+			var body struct {
+				Data []map[string]any `json:"data"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatalf("unmarshal: %v", err)
+			}
+			if len(body.Data) != 2 {
+				t.Fatalf("rows = %d, want 2", len(body.Data))
+			}
+			meta, _ := body.Data[0]["metadata"].(map[string]any)
+			if meta["ci_actor"] != "octocat" || meta["service_principal_id"] != "11111111-1111-1111-1111-111111111111" {
+				t.Fatalf("metadata = %v, want ci_actor and service_principal_id", meta)
+			}
+			if _, ok := meta["ip"]; ok {
+				t.Fatalf("metadata = %v, must not carry ip", meta)
+			}
+			if _, ok := meta["user_agent"]; ok {
+				t.Fatalf("metadata = %v, must not carry user_agent", meta)
+			}
+			if _, ok := body.Data[1]["metadata"]; ok {
+				t.Fatalf("row = %v, want no metadata when only the request origin was recorded", body.Data[1])
+			}
+			if _, ok := exchange.Metadata["ip"]; !ok {
+				t.Fatal("redaction must not modify the stored event's metadata")
+			}
+		})
+	}
+
+	t.Run("my activity carries no metadata", func(t *testing.T) {
+		own := newFakeActivityEvent("t1", "u1", "org.membership.grant", time.Now())
+		own.Metadata = map[string]any{"target_user": "u2", "role": "owner", "ip": "203.0.113.7"}
+		deps := Deps{
+			AuditStore: &fakeMyActivityStore{events: []audit.Event{own}},
+			Tenancy: &fakeAdminTenancyStore{
+				tenants:     map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1", Name: "Default"}},
+				memberships: map[string]bool{"u1|t1": true},
+			},
+		}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me/activity", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "u1"})
+		listMyActivityHandler(deps)(c)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `"action":"org.membership.grant"`) {
+			t.Fatalf("body = %s, want my own event", body)
+		}
+		if strings.Contains(body, "metadata") || strings.Contains(body, "u2") || strings.Contains(body, "203.0.113.7") {
+			t.Fatalf("body = %s, must not expose metadata", body)
 		}
 	})
 }

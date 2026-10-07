@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 type fakeAgeChecker struct {
@@ -106,7 +107,7 @@ func TestGatewayAge_ReleaseTimer_PropagatesUpstreamError(t *testing.T) {
 func ageGateway(adapter *fakeAdapter, store storage.Store) (*Gateway, auth.Principal, registry.Artifact) {
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	return gw, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "fresh", Version: "1.0.0", Path: "fresh-1.0.0.tgz"}
 }
 

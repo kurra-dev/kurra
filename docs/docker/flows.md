@@ -34,7 +34,7 @@ sequenceDiagram
 
     C->>H: POST /v2/team/app/blobs/uploads/
     H->>O: Serve (same tenant already checked)
-    O->>O: oci:push? hosted-registry license? strict mode: a reservation covers team/app?
+    O->>O: oci:publish? hosted-registry license? strict mode: a reservation covers team/app?
     alt missing permission or license, or no reservation covers the repository
         O-->>C: 403 DENIED
         O->>G: hosted.refused
@@ -89,5 +89,31 @@ A tag-addressed manifest, `tags/list` and referrers are fetched live (a
 conditional request each time) and never stored as artifacts; the last good
 answer is kept in memory and served with `Warning` and `Age` headers when the
 upstream fails, and the manifest a tag resolved to is stored under its digest.
-A blob GET is a `307` to a presigned bucket URL when the resolved store
-supports it. See [Mirror registries](README.md#mirror-registries).
+A blob GET is streamed by default, with `Range` support. It is a `307` to a
+presigned bucket URL only when the registry's effective
+[delivery mode](../delivery-mode.md) is `redirect` and the resolved store can
+presign. See [Mirror registries](README.md#mirror-registries) and
+[Delivery mode](README.md#delivery-mode).
+
+## Redirect delivery
+
+With delivery mode `redirect`, a blob `GET` of a mirror or hosted registry is
+answered with a `307` instead of the bytes. Manifests and `HEAD` requests never
+redirect.
+
+```mermaid
+sequenceDiagram
+    participant C as docker / containerd
+    participant H as NewOCIHostHandler
+    participant E as hosted engine or mirror gateway
+    participant S as tenant bucket (public endpoint)
+
+    C->>H: GET /v2/library/alpine/blobs/sha256:<digest> (Bearer)
+    H->>H: same tenant? oci:pull? repository refused?
+    H->>E: look up the blob (a mirror miss is fetched and stored first)
+    E-->>H: blob is stored, size >= KURRA_REDIRECT_MIN_BYTES
+    H-->>C: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    C->>S: GET presigned URL (no Authorization)
+    S-->>C: 200 blob bytes
+    C->>C: check the sha256 digest
+```

@@ -15,6 +15,7 @@ package audit
 const (
 	ActionTenantUpdate               = "tenant.update"
 	ActionTenantDelete               = "tenant.delete"
+	ActionTenantRestore              = "tenant.restore"
 	ActionTenantMemberGrant          = "tenant.member.grant"
 	ActionTenantUserCreate           = "tenant.user.create"
 	ActionTenantUserRemove           = "tenant.user.remove"
@@ -29,6 +30,8 @@ const (
 	ActionOrganizationUpdate         = "organization.update"
 	ActionOrganizationDelete         = "organization.delete"
 	ActionOrganizationSelfSignup     = "organization.self_signup"
+	ActionOrgMembershipGrant         = "organization.membership.grant"
+	ActionOrgMembershipRemove        = "organization.membership.remove"
 	ActionSessionCreate              = "session.create"
 	ActionSessionSwitchTenant        = "session.switch_tenant"
 	ActionSessionRevokeAll           = "session.revoke_all"
@@ -50,6 +53,7 @@ const (
 	ActionRegistryRetentionPurge     = "registry.retention_purge"
 	ActionRegistryStrictMode         = "registry.strict_mode"
 	ActionRegistryBlobFetchMode      = "registry.blob_fetch_mode"
+	ActionRegistryDeliveryMode       = "registry.delivery_mode" // detail carries the new value, "inherit" when unset
 	ActionRegistryMergePruned        = "registry.merge_pruned_versions"
 	ActionRegistryChartHosts         = "registry.chart_hosts"
 	ActionReservationAdd             = "registry.reservation_add"
@@ -85,8 +89,13 @@ const (
 	ActionTenantCreate               = "tenant.create"
 	ActionTenantSettingsUpdate       = "tenant.settings.update"
 	ActionOrganizationSettingsUpdate = "organization.settings.update"
-	ActionTokenCreate                = "token.create"
-	ActionTokenRevoke                = "token.revoke"
+	ActionServicePrincipalCreate     = "service_principal.create"
+	ActionServicePrincipalUpdate     = "service_principal.update"
+	// ActionServicePrincipalDelete records a deleted service principal;
+	// Detail carries how many of its tokens were revoked with it.
+	ActionServicePrincipalDelete = "service_principal.delete"
+	ActionTokenCreate            = "token.create"
+	ActionTokenRevoke            = "token.revoke"
 	// ActionTokenCreateRefused records a token that was not created because
 	// it would hold permissions or registries its creator does not, or because
 	// the creator may not create tokens. Detail carries a reason code and the
@@ -99,6 +108,13 @@ const (
 	ActionSessionRevoke       = "session.revoke"
 	ActionBucketSet           = "bucket.set"
 	ActionBucketDelete        = "bucket.delete"
+	// ActionBucketRefused records a refused bucket change: a bucket another
+	// tenant uses, a different bucket once the tenant has content, or a
+	// delete while it has content. Detail names the reason.
+	ActionBucketRefused = "bucket.refused"
+	// ActionArtifactDownload records a presigned download URL minted for a
+	// cached artifact through the admin API. Detail names the artifact.
+	ActionArtifactDownload = "artifact.download"
 	// ActionAuthFailure covers every rejected authentication attempt —
 	// an invalid/expired/revoked bearer token or session cookie, a failed
 	// dev-login, a failed GitHub OAuth exchange — PCI-DSS 10.2.4's
@@ -125,4 +141,16 @@ const (
 	// the kind of security-relevant occurrence this table exists to
 	// durably record.
 	ActionAuditChainTamperDetected = "audit.chain_tamper_detected"
+	// ActionOSVSyncEnable and ActionOSVSyncDisable record startup
+	// reconciliation turning proactive OSV sync on or off for one ecosystem
+	// to match operator configuration. Deployment-level: no tenant or
+	// organization, Actor is ActorOperatorConfig, and Metadata carries the
+	// ecosystem, the setting applied and the reason.
+	ActionOSVSyncEnable  = "osv.sync.enable"
+	ActionOSVSyncDisable = "osv.sync.disable"
 )
+
+// ActorOperatorConfig is the Actor of a change made by applying the
+// deployment's own configuration (environment set by its operator) rather
+// than by any user, token or background job.
+const ActorOperatorConfig = "operator:config"

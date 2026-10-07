@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 func sha256Hex(s string) string {
@@ -30,7 +31,7 @@ func TestGatewayFetch_ExpectedSHA256(t *testing.T) {
 			adapter := &fakeAdapter{name: "cargo", body: "tampered"}
 			reg := registry.NewManager()
 			reg.Register(adapter)
-			gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+			gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 			art := registry.Artifact{Ecosystem: "cargo", Name: "foo", Version: "1.0.0", Path: "foo-1.0.0.crate", ExpectedSHA256: sha256Hex("genuine")}
 
 			rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, mode)
@@ -49,7 +50,7 @@ func TestGatewayFetch_ExpectedSHA256(t *testing.T) {
 			good := &fakeAdapter{name: "cargo", body: "genuine"}
 			reg2 := registry.NewManager()
 			reg2.Register(good)
-			gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
+			gw2 := New(reg2, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 			rc, _, err = gw2.fetchMode(context.Background(), principal, art, good, mode)
 			if err != nil {
 				t.Fatalf("matching fetch: %v", err)
@@ -77,7 +78,7 @@ func TestGatewayFetch_ExpectedSHA512(t *testing.T) {
 			adapter := &fakeAdapter{name: "apt", body: "tampered"}
 			reg := registry.NewManager()
 			reg.Register(adapter)
-			gw := New(reg, store, WithUpstreamRateLimit(0, 0))
+			gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 			art := registry.Artifact{Ecosystem: "apt", Path: "dists/x/main/binary-amd64/by-hash/SHA512/a", ExpectedSHA512: sha512Hex("genuine")}
 
 			rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, mode)
@@ -95,7 +96,7 @@ func TestGatewayFetch_ExpectedSHA512(t *testing.T) {
 			good := &fakeAdapter{name: "apt", body: "genuine"}
 			reg2 := registry.NewManager()
 			reg2.Register(good)
-			gw2 := New(reg2, store, WithUpstreamRateLimit(0, 0))
+			gw2 := New(reg2, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 			rc, _, err = gw2.fetchMode(context.Background(), principal, art, good, mode)
 			if err != nil {
 				t.Fatalf("matching fetch: %v", err)
@@ -111,7 +112,7 @@ func TestGatewayFetch_ExpectedSHA512(t *testing.T) {
 
 func TestGatewayPopulateFromBytes_ExpectedSHA256(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), store)
+	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "manifests/sha256:x", ExpectedSHA256: sha256Hex("genuine")}
 

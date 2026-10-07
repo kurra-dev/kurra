@@ -1,0 +1,35 @@
+package nugethosted_test
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+
+	"github.com/kurra-dev/kurra/internal/hostedparity"
+	"github.com/kurra-dev/kurra/internal/nugetpackage"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// A hosted NuGet registry serves its .nupkg like every hosted ecosystem
+// does: a 307 to storage in redirect mode, the bytes otherwise, and its
+// .nuspec always streamed.
+func TestHostedDeliveryParity(t *testing.T) {
+	e := newEnv(t)
+	fx := hostedparity.Install(e.gateway)
+	e.handler.Usage = fx.Usage
+	e.handler.Governance = nil
+	router := e.router()
+	nupkg := simple(t, "Acme.Widgets", "1.0.0")
+	mustPush(t, router, nupkg)
+	sum := sha256.Sum256(nupkg)
+
+	hostedparity.Run(t, &hostedparity.Rig{
+		Fixture:   fx,
+		Ecosystem: registries.NuGet,
+		Do:        hostedparity.Sender(router, hostedURL, hostedparity.Bearer("cg_test")),
+		Artifact:  "/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
+		Body:      nupkg,
+		Key:       nugetpackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),
+		Metadata:  []string{"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.nuspec"},
+	})
+}

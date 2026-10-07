@@ -36,7 +36,7 @@ func newInviteTestDeps() (Deps, *inviteTenancyStore, *fakeSwitchSessionStore) {
 	base := newOnboardingTenancyStore()
 	base.tenants["invited-tenant"] = tenancy.Tenant{ID: "invited-tenant", OrganizationID: "org-x", Name: "Platform"}
 	ts := &inviteTenancyStore{onboardingTenancyStore: base, invite: tenancy.Invite{
-		ID: "inv-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RoleMember,
+		ID: "inv-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RolePublisher,
 		InvitedByEmail: "admin@example.com", ExpiresAt: time.Now().Add(time.Hour),
 	}}
 	sessions := newFakeSwitchSessionStore()

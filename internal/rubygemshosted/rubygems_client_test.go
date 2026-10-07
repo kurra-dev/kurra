@@ -33,7 +33,8 @@ func newRubyRun(t *testing.T, e *env, slug string) *rubyRun {
 			t.Skipf("%s is not installed", bin)
 		}
 	}
-	r := &rubyRun{t: t, home: t.TempDir(), token: "cg_test"}
+	// An administrator, who may yank as well as push.
+	r := &rubyRun{t: t, home: t.TempDir(), token: tokenAdmin}
 	router := e.router()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
@@ -202,6 +203,14 @@ func TestRealClients_PushInstallYank(t *testing.T) {
 		if e.upstreamHits.Load() != before {
 			t.Errorf("a hosted registry reached the upstream")
 		}
+
+		// A token that may publish but not delete cannot yank.
+		r.token = "cg_test"
+		out = r.must(work, "gem", "yank", "kurra-real", "-v", "2.0.0", "--host", r.base)
+		if !strings.Contains(out, "rubygems:delete") {
+			t.Errorf("gem yank with a publish-only token: output = %q", out)
+		}
+		r.token = tokenAdmin
 
 		// Yanked: a fresh install no longer finds it.
 		out = r.must(work, "gem", "yank", "kurra-real", "-v", "2.0.0", "--host", r.base)

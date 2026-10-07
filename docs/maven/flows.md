@@ -45,6 +45,27 @@ sequenceDiagram
     CG->>CG: record usage
 ```
 
+## Redirect delivery
+
+With delivery mode `redirect`, a jar or other artifact file `GET` on a mirror or
+hosted registry is answered with a `307` instead of the bytes. POMs, checksum
+files, signatures, `maven-metadata.xml` and `HEAD` requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Mvn as mvn
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Mvn->>CG: GET /maven/releases/org/acme/lib/1.0/lib-1.0.jar (Basic)
+    CG->>CG: authenticate, refuse a reserved group, cached or deployed, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Mvn: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Mvn->>S: GET presigned URL (no Authorization)
+    S-->>Mvn: 200 jar bytes
+    Mvn->>CG: GET lib-1.0.jar.sha1 (streamed by kurra)
+    CG-->>Mvn: 200 checksum
+```
+
 ## Hosted: `mvn deploy` of a release
 
 Maven uploads the POM first, then the remaining files in parallel (each followed

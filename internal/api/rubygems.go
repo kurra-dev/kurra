@@ -53,9 +53,9 @@ func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
 		return
 	}
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
-	// Writes check the rubygems:publish permission in the handler, so a refused
-	// attempt is audited with the gem it named; the hosted-registry license is
-	// checked per push there too.
+	// Writes check rubygems:publish (yank: rubygems:delete) in the handler,
+	// so a refused attempt is audited with the gem it named; the
+	// hosted-registry license is checked per push there too.
 	g := engine.Group("/rubygems/:slug",
 		withRubyGemsAuth(deps.Tokens, deps.PermissionResolver),
 		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText, WithHandlerWritePermissions()),
@@ -80,16 +80,17 @@ func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
 		g.GET(path, h)
 		g.HEAD(path, h)
 	}
-	g.POST("/api/v1/gems", rubygemsWriteHandler(deps, func(h RubyGemsHosted, c *gin.Context) { h.HandlePush(c) }))
-	g.DELETE("/api/v1/gems/yank", rubygemsWriteHandler(deps, func(h RubyGemsHosted, c *gin.Context) { h.HandleYank(c) }))
+	publish := rbac.PermissionRubyGemsPublish
+	g.POST("/api/v1/gems", rubygemsWriteHandler(deps, publish, func(h RubyGemsHosted, c *gin.Context) { h.HandlePush(c) }))
+	g.DELETE("/api/v1/gems/yank", rubygemsWriteHandler(deps, rbac.PermissionRubyGemsDelete, func(h RubyGemsHosted, c *gin.Context) { h.HandleYank(c) }))
 	// `gem owner` and `gem signin` are answered with a clear refusal rather
 	// than a bare 404.
 	owners := func(h RubyGemsHosted, c *gin.Context) { h.HandleOwnersMutate(c, c.Param("name")) }
 	g.GET("/api/v1/gems/:name/owners.yaml", rubygemsOwnersListHandler(deps))
 	g.GET("/api/v1/gems/:name/owners.json", rubygemsOwnersListHandler(deps))
-	g.POST("/api/v1/gems/:name/owners", rubygemsWriteHandler(deps, owners))
-	g.DELETE("/api/v1/gems/:name/owners", rubygemsWriteHandler(deps, owners))
-	apiKey := rubygemsWriteHandler(deps, func(h RubyGemsHosted, c *gin.Context) { h.HandleAPIKey(c) })
+	g.POST("/api/v1/gems/:name/owners", rubygemsWriteHandler(deps, publish, owners))
+	g.DELETE("/api/v1/gems/:name/owners", rubygemsWriteHandler(deps, publish, owners))
+	apiKey := rubygemsWriteHandler(deps, publish, func(h RubyGemsHosted, c *gin.Context) { h.HandleAPIKey(c) })
 	g.GET("/api/v1/api_key", apiKey)
 	g.POST("/api/v1/api_key", apiKey)
 }
@@ -110,12 +111,12 @@ func rubygemsHostedFor(c *gin.Context, deps Deps) (hosted, ok bool) {
 // rubygemsWriteHandler dispatches a write (push, yank, owner changes, key
 // requests) to the hosted registry's handler, which checks the permission and
 // audits the attempt. A mirror takes no writes: 405, or 403 first when the
-// token could not publish anyway.
-func rubygemsWriteHandler(deps Deps, pick func(RubyGemsHosted, *gin.Context)) gin.HandlerFunc {
+// token lacks perm anyway.
+func rubygemsWriteHandler(deps Deps, perm rbac.Permission, pick func(RubyGemsHosted, *gin.Context)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if RegistryFrom(c).Kind != registries.KindHosted || deps.RubyGemsHosted == nil {
-			if !HasPermission(PrincipalFrom(c), rbac.PermissionRubyGemsPublish) {
-				c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionRubyGemsPublish)+" permission")
+			if !HasPermission(PrincipalFrom(c), perm) {
+				c.String(http.StatusForbidden, "this token lacks the "+string(perm)+" permission")
 				return
 			}
 			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be published to")

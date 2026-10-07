@@ -1,10 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockAccount, tokens as baseTokens } from "./fixtures/account";
-import { mockOldApp } from "./fixtures/shell";
+import {
+  holderPermissions,
+  mockAccount,
+  tokens as baseTokens,
+} from "./fixtures/account";
 
-const BASE = "/dashboard-new/account";
+const BASE = "/dashboard/account";
 
 test.use({
   viewport: { width: 1440, height: 1000 },
@@ -41,11 +44,10 @@ test.describe("page", () => {
     page,
   }) => {
     await mockAccount(page);
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page.getByRole("button", { name: "Account menu" }).click();
     await page.getByRole("menuitem", { name: "Account", exact: true }).click();
-    await expect(page).toHaveURL(/\/dashboard-new\/account$/);
+    await expect(page).toHaveURL(/\/dashboard\/account$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Account" }),
     ).toBeVisible();
@@ -54,13 +56,31 @@ test.describe("page", () => {
     await expect(profile).toContainText("viewer");
     await expect(profile).toContainText("Acme Corp");
     await expect(profile).toContainText("u1");
+    // No organization role (org_role null).
+    await expect(
+      profile.locator("dt:has-text('Organization role') + dd"),
+    ).toHaveText("None");
     await expect(page).toHaveTitle("Account | kurra");
+  });
+
+  test("names the organization role from GET /me beside the organization", async ({
+    page,
+  }) => {
+    await mockAccount(page, { orgRole: "auditor" });
+    await page.goto(BASE);
+    const profile = page.getByRole("region", { name: "Profile details" });
+    await expect(
+      profile.locator("dt:has-text('Organization role') + dd"),
+    ).toHaveText("Auditor");
+    await expect(profile.locator("dt:has-text('Tenant role') + dd")).toHaveText(
+      "viewer",
+    );
   });
 
   test("a viewer with no permissions still gets the whole page", async ({
     page,
   }) => {
-    await mockAccount(page);
+    await mockAccount(page, { permissions: [] });
     await page.goto(BASE);
     for (const name of [
       "Profile",
@@ -73,6 +93,31 @@ test.describe("page", () => {
         page.getByRole("heading", { level: 2, name, exact: true }),
       ).toBeVisible();
     }
+  });
+
+  test("without tokens:self, Create token says why and the create page explains instead of opening", async ({
+    page,
+  }) => {
+    await mockAccount(page, {
+      permissions: holderPermissions.filter((p) => p !== "tokens:self"),
+    });
+    await page.goto(BASE);
+    const tokens = page.getByRole("region", { name: "Personal tokens" });
+    await expect(
+      tokens.getByText(/doesn’t include the tokens:self permission/),
+    ).toBeVisible();
+    const create = tokens.getByRole("button", { name: "Create token" });
+    await expect(create).toHaveAttribute("aria-disabled", "true");
+    await expect(create).toHaveAccessibleDescription(
+      "Creating a personal token needs the tokens:self permission.",
+    );
+    await page.goto(`${BASE}?form=token`);
+    await expect(
+      page.getByText("You can’t create personal tokens"),
+    ).toBeVisible();
+    await expect(page.getByRole("textbox", { name: /^Name/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Back to account" }).click();
+    await expect(page).toHaveURL(/\/account$/);
   });
 
   test("the section list scrolls to a section and moves focus to its heading", async ({
@@ -173,9 +218,9 @@ test.describe("personal tokens", () => {
     await expect(
       page.getByRole("checkbox", { name: "npm:publish" }),
     ).not.toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "oci:push" })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.getByRole("checkbox", { name: "oci:publish" }),
+    ).toHaveCount(0);
 
     await page.getByRole("button", { name: "Create token" }).click();
     await expect(page.getByText("Enter a name").first()).toBeVisible();
@@ -291,6 +336,10 @@ test.describe("personal tokens", () => {
       await expect(
         page.getByRole("checkbox", { name: "npm:publish" }),
       ).toBeChecked();
+      // Held, but a delete permission is never part of a starting set.
+      await expect(
+        page.getByRole("checkbox", { name: "npm:delete" }),
+      ).not.toBeChecked();
       await create(page).click();
       await expect(page.getByRole("dialog")).toBeVisible();
       // Sent in key order.

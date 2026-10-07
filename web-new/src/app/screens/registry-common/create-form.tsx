@@ -1,0 +1,317 @@
+import { useRef, useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
+
+import { Chip } from "@/components/chip-scoped-label";
+import {
+  CreateEditField,
+  type CreateEditResult,
+  type FormErrors,
+  type NavigationBlocker,
+} from "@/components/create-edit-form";
+import { FieldDescription, FieldLabel } from "@/components/field";
+import { Link } from "@/components/link";
+import { NumberInput } from "@/components/number-input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from "@/components/select";
+import { TextInput } from "@/components/text-input";
+
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useCreateRegistry } from "../../lib/queries/registries";
+import type {
+  CreateRegistryInput,
+  Registry,
+  RegistryKind,
+  UpstreamCredential,
+} from "../../lib/types-registries";
+import { CHOICES, choiceById } from "./choices";
+import { copyFor, useCreateMessages } from "./create-copy";
+import { createFieldCount, settingName } from "./form-fields";
+import { RegistryFormShell } from "./form-shell";
+import { useRegistryCommonMessages } from "./registry-common.messages";
+import {
+  addressingFor,
+  credentialLabel,
+  validateDisplayName,
+  validateRetention,
+  validateSlug,
+  validateUpstreamUrl,
+} from "./registry-model";
+import { serverError } from "./server-error";
+import { SettingControl } from "./setting-control";
+import { DELIVERY_KEY, INHERIT, deliveryField } from "./settings-model";
+import { useCreateCapability, useDeliveryContext } from "./use-delivery";
+
+const NONE = "none";
+
+export interface CreateRegistryFormProps {
+  kind: RegistryKind;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The chosen ecosystem (`new` in the URL); an unknown value falls back to the first. */
+  choice: string | undefined;
+  onChoiceChange: (id: string) => void;
+  tenantId: string;
+  tenantName: string;
+  /** Mirrors: the tenant's credentials; undefined when this person cannot list them. */
+  credentials?: readonly UpstreamCredential[] | undefined;
+  credentialsHref?: string | undefined;
+  /** Mirrors: where private networks are allowed (organization settings), when this person may change it. */
+  allowlistHref?: string | undefined;
+  /** Where the tenant's object storage is set up, for the delivery mode help. */
+  storageHref?: string | undefined;
+  /** Hosted: false when the plan has no hosted registries (the primary is then unavailable). */
+  licensed?: boolean | undefined;
+  /** The router's blocker, for the page form's unsaved-changes guard. */
+  navigationBlocker?: NavigationBlocker | undefined;
+  /** The new registry, after the form has closed. */
+  onCreated: (created: Registry) => void;
+}
+
+const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
+
+/**
+ * The Add form for both kinds: an ecosystem choice first, then the name, the slug (immutable, never reused: said before
+ * submit), either the upstream and credential (a mirror) or the retention (a hosted registry), and the delivery mode. A mirror
+ * has six controls, so it is a page (CEF-01); a hosted registry has five, so it is a dialog. The ecosystem's other settings are
+ * edited after creation.
+ */
+export function CreateRegistryForm({
+  kind,
+  open,
+  onOpenChange,
+  choice,
+  onChoiceChange,
+  tenantId,
+  tenantName,
+  credentials,
+  credentialsHref,
+  allowlistHref,
+  storageHref,
+  licensed,
+  navigationBlocker,
+  onCreated,
+}: CreateRegistryFormProps) {
+  const create = useCreateRegistry(tenantId);
+  const m = useCreateMessages();
+  const common = useRegistryCommonMessages();
+  const describe = useApiErrorCopy();
+  const copy = copyFor(m, kind);
+  const selected = choiceById(choice) ?? CHOICES[0]!;
+  const addressing = addressingFor(selected.ecosystem, selected.settings);
+  const capability = useCreateCapability(selected.ecosystem, kind, addressing);
+  const delivery = deliveryField(useDeliveryContext(tenantId, capability));
+  const [slug, setSlug] = useState("");
+  const created = useRef<Registry | null>(null);
+  const mirror = kind === "mirror";
+  const urlHint = m.addressHint(addressing, selected.ecosystem, slug);
+
+  const validate = (values: FormData): FormErrors => {
+    const errors: Record<string, ReactNode> = {};
+    const name = text(values.get("display_name"));
+    if (name && validateDisplayName(name) === "too-long")
+      errors.display_name = m.nameTooLong;
+    const slugProblem = validateSlug(text(values.get("slug")), addressing);
+    if (slugProblem)
+      errors.slug = m.slugProblem(slugProblem, addressing === "hostname");
+    if (mirror) {
+      const p = validateUpstreamUrl(text(values.get("upstream_url")));
+      if (p)
+        errors.upstream_url =
+          p === "required"
+            ? m.upstreamUrlRequired
+            : p === "too-long"
+              ? m.upstreamUrlTooLong
+              : m.upstreamUrlInvalid;
+    } else if (validateRetention(text(values.get("retention_days"))))
+      errors.retention_days = m.retentionInvalid;
+    return errors;
+  };
+
+  const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
+    const name = text(values.get("display_name")).trim();
+    const credentialId = text(values.get("upstream_credential_id"));
+    const retention = text(values.get("retention_days")).trim();
+    // Inherit sends no key: the registry then follows the tenant's delivery mode.
+    const mode = delivery.type === "select" && delivery.disabled
+      ? INHERIT
+      : text(values.get(settingName(DELIVERY_KEY))) || INHERIT;
+    const settings = {
+      ...selected.settings,
+      ...(mode !== INHERIT ? { [DELIVERY_KEY]: mode } : {}),
+    };
+    const input: CreateRegistryInput = {
+      ecosystem: selected.ecosystem,
+      kind,
+      slug: text(values.get("slug")).trim(),
+      ...(name ? { display_name: name } : {}),
+      ...(Object.keys(settings).length > 0 ? { settings } : {}),
+      ...(mirror
+        ? {
+            upstream_url: text(values.get("upstream_url")).trim(),
+            ...(credentialId && credentialId !== NONE
+              ? { upstream_credential_id: credentialId }
+              : {}),
+          }
+        : retention
+          ? { retention_days: Number(retention) }
+          : {}),
+    };
+    try {
+      const row = await create.mutateAsync(input);
+      created.current = row;
+      return { ok: true, message: copy.created(row.display_name) };
+    } catch (error) {
+      return {
+        ok: false,
+        error: serverError(error, copy.failed, allowlistHref, {
+          m,
+          reasonOf: (e) => describe(e).reason,
+        }),
+      };
+    }
+  };
+
+  const locked = !mirror && licensed === false;
+  return (
+    <RegistryFormShell
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setSlug("");
+        onOpenChange(next);
+      }}
+      title={copy.title}
+      description={copy.description}
+      scope={<Chip>{common.scope(tenantName)}</Chip>}
+      fieldCount={createFieldCount(kind)}
+      submitLabel={copy.submit}
+      validate={validate}
+      onSubmit={onSubmit}
+      onSuccess={() => {
+        if (created.current) onCreated(created.current);
+      }}
+      {...(navigationBlocker ? { navigationBlocker } : {})}
+      {...(locked ? { unavailable: { reason: copy.licenseReason } } : {})}
+    >
+      <CreateEditField name="ecosystem" required>
+        <FieldLabel>{m.ecosystemLabel}</FieldLabel>
+        <Select
+          name="ecosystem"
+          value={selected.id}
+          onValueChange={(v) => {
+            if (v) onChoiceChange(v);
+          }}
+        >
+          <SelectTrigger />
+          <SelectContent>
+            {CHOICES.map((c) => (
+              <SelectItem key={c.id} value={c.id}>
+                {c.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {addressing === "hostname" ? (
+          <FieldDescription>{m.hostnameNote}</FieldDescription>
+        ) : null}
+      </CreateEditField>
+
+      <CreateEditField name="display_name">
+        <FieldLabel>{m.nameLabel}</FieldLabel>
+        <TextInput name="display_name" autoComplete="off" inputMode="text" />
+        <FieldDescription>{m.nameDescription}</FieldDescription>
+      </CreateEditField>
+
+      <CreateEditField name="slug" required>
+        <FieldLabel>{m.slugLabel}</FieldLabel>
+        <TextInput
+          name="slug"
+          identifier
+          autoComplete="off"
+          inputMode="text"
+          onValueChange={setSlug}
+        />
+        <FieldDescription>{m.slugDescription(urlHint)}</FieldDescription>
+      </CreateEditField>
+
+      {mirror ? (
+        <>
+          <CreateEditField name="upstream_url" required>
+            <FieldLabel>{m.upstreamUrlLabel}</FieldLabel>
+            <TextInput
+              name="upstream_url"
+              identifier
+              autoComplete="off"
+              inputMode="url"
+            />
+            <FieldDescription>{m.upstreamUrlDescription}</FieldDescription>
+          </CreateEditField>
+          <CreateEditField name="upstream_credential_id">
+            <FieldLabel>{m.credentialLabel}</FieldLabel>
+            <Select
+              name="upstream_credential_id"
+              defaultValue={NONE}
+              disabled={credentials === undefined}
+            >
+              <SelectTrigger />
+              <SelectContent>
+                <SelectItem value={NONE}>{m.credentialNone}</SelectItem>
+                {(credentials ?? []).map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {credentialLabel(c)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <FieldDescription>
+              {credentials === undefined ? (
+                <Trans
+                  id="registry-common.create.credential-hidden"
+                  comment="Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written."
+                >
+                  Listing upstream credentials requires the{" "}
+                  <code className="text-mono">credentials:read</code>{" "}
+                  permission. Add the mirror now and attach an upstream
+                  credential later, or ask an admin.
+                </Trans>
+              ) : (
+                <>
+                  {m.credentialDescription}{" "}
+                  {credentialsHref ? (
+                    <Link href={credentialsHref}>{m.credentialsLink}</Link>
+                  ) : null}
+                </>
+              )}
+            </FieldDescription>
+          </CreateEditField>
+        </>
+      ) : (
+        <CreateEditField name="retention_days">
+          <FieldLabel>{m.retentionLabel}</FieldLabel>
+          <NumberInput
+            name="retention_days"
+            defaultValue={30}
+            min={1}
+            max={3650}
+            unit={m.retentionUnit}
+          />
+          <FieldDescription>{m.retentionDescription}</FieldDescription>
+        </CreateEditField>
+      )}
+
+      {/* Its options depend on the ecosystem, so a new choice starts it again from Inherit. */}
+      <SettingControl
+        key={selected.id}
+        field={delivery}
+        settings={{}}
+        storageHref={storageHref}
+      />
+      {!mirror ? (
+        <p className="m-0 text-small text-fg-muted">{m.strictNote}</p>
+      ) : null}
+    </RegistryFormShell>
+  );
+}

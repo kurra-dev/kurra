@@ -125,7 +125,7 @@ export const mirrorUseLabel = (
 /** Mirrors live under the app base; the route hands the exact path (the nav entry) so a rename follows. */
 export const defaultMirrorsPath = `${APP_BASE}/registry/mirrors`;
 
-/** `usage` is undefined when it is not known (no `upstreams:read`, or the lists failed). */
+/** `usage` is undefined when it is not known (no `registries:read`, or the lists failed). */
 export function matchesQuery(
   c: UpstreamCredential,
   q: string | undefined,

@@ -76,7 +76,7 @@ func serveRPMMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 			return
 		}
 		art.ExpectedSHA256 = m[1]
-		serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+		serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteMetadata, http.StatusNotFound, http.StatusGone)
 	case rpmIsPackageFile(rest):
 		if rpmRefuseHead(c) {
 			return
@@ -173,7 +173,7 @@ func serveRPMMirrorPackage(c *gin.Context, deps Deps, reg registries.Registry, a
 		return
 	}
 	name, version, _ := rpmParsePackageFilename(rest)
-	serveArtifactWithAdapter(c, deps, rpmMirrorArtifact(reg, name, version, rest), adapter, http.StatusNotFound, http.StatusGone)
+	serveArtifactWithAdapter(c, deps, rpmMirrorArtifact(reg, name, version, rest), adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 }
 
 // rpmFilenameNames returns the package names a file name can stand for: the

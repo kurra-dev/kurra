@@ -24,7 +24,7 @@ const json = (body: unknown, status = 200) =>
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["artifacts:read"],
+  permissions: ["artifacts:read", "tokens:self"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 1 },
   organization: { id: "o1", name: "Acme Corp" },
   name: "Ada Lovelace",

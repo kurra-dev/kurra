@@ -171,16 +171,16 @@ func TestSearchOmitsUnlisted(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		seedSearch(t, router)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.1.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.1.0", tokenAdmin, nil, nil), http.StatusNoContent)
 		doc := decode[searchDoc](t, get(router, hostedURL+"/v3/search?q=widgets"))
 		if doc.Data[0].Version != "1.0.0" || len(doc.Data[0].Versions) != 1 {
 			t.Errorf("after unlisting 1.1.0: %s with %d versions", doc.Data[0].Version, len(doc.Data[0].Versions))
 		}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.gadgets/0.1.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.gadgets/0.1.0", tokenAdmin, nil, nil), http.StatusNoContent)
 		if got := ids(decode[searchDoc](t, get(router, hostedURL+"/v3/search"))); got != "Acme.Tool,Acme.Widgets" {
 			t.Errorf("a package with only unlisted versions is searchable: %q", got)
 		}
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.gadgets/0.1.0", "cg_test", nil, nil), http.StatusOK)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.gadgets/0.1.0", tokenAdmin, nil, nil), http.StatusOK)
 		if got := ids(decode[searchDoc](t, get(router, hostedURL+"/v3/search"))); got != "Acme.Gadgets,Acme.Tool,Acme.Widgets" {
 			t.Errorf("a relisted package is not searchable: %q", got)
 		}
@@ -215,7 +215,7 @@ func TestAutocomplete(t *testing.T) {
 		if strings.Join(doc.Data, ",") != "1.0.0,1.1.0,2.0.0-beta1,3.0.0-rc.1" {
 			t.Errorf("with prereleases: %+v", doc)
 		}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusNoContent)
 		doc = decode[autocompleteDoc](t, get(router, hostedURL+"/v3/autocomplete?id=acme.widgets"))
 		if strings.Join(doc.Data, ",") != "1.1.0" {
 			t.Errorf("an unlisted version is offered: %+v", doc)
@@ -224,7 +224,7 @@ func TestAutocomplete(t *testing.T) {
 		if doc.TotalHits != 0 || len(doc.Data) != 0 {
 			t.Errorf("id=nobody: %+v", doc)
 		}
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.gadgets/0.1.0", "cg_test", nil, nil), http.StatusNoContent)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.gadgets/0.1.0", tokenAdmin, nil, nil), http.StatusNoContent)
 		doc = decode[autocompleteDoc](t, get(router, hostedURL+"/v3/autocomplete?q=gadgets"))
 		if doc.TotalHits != 0 {
 			t.Errorf("a package with only unlisted versions is offered: %+v", doc)

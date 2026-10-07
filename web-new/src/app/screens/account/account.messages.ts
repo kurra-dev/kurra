@@ -67,7 +67,7 @@ export function useAccountMessages() {
         id: "account.profile-label",
         message: "Profile details",
         comment:
-          "Accessible name of the panel that shows your name, username, role, and tenant.",
+          "Accessible name of the panel that shows your name, username, roles, organization, and tenant.",
       }),
       profileNote: t({
         id: "account.profile-note",
@@ -88,9 +88,21 @@ export function useAccountMessages() {
       }),
       termRole: t({
         id: "account.term-role",
-        message: "Role",
+        message: "Tenant role",
         comment:
-          "Label of your role (a named set of permissions) in the profile details.",
+          "Label of your role (a named set of permissions) in the current tenant, in the profile details. A tenant is a team or business unit inside the organization.",
+      }),
+      termOrgRole: t({
+        id: "account.term-org-role",
+        message: "Organization role",
+        comment:
+          "Label of your organization role (owner, auditor or viewer) in the profile details. It is separate from your role in a tenant.",
+      }),
+      noOrgRole: t({
+        id: "account.no-org-role",
+        message: "None",
+        comment:
+          "Value of Organization role in the profile details when you hold no organization role.",
       }),
       termUserId: t({
         id: "account.term-user-id",
@@ -228,13 +240,6 @@ export function useAccountMessages() {
       }),
 
       // Personal tokens.
-      tokensDescription: (organization: string) =>
-        t({
-          id: "account.tokens-description",
-          message: `A personal token acts as you, with only the permissions you give it. This list shows your tokens in every tenant of ${{ organization }}.`,
-          comment:
-            "Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.",
-        }),
       createToken: t({
         id: "account.create-token",
         message: "Create token",

@@ -428,7 +428,7 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 			{"no write permission", func() *httptest.ResponseRecorder {
 				return e.post(t, tokenReader, e.moduleUploadPath(e.hosted.ID),
 					[][2]string{{"namespace", nsAcme}, {"name", modVPC}, {"system", sysAWS}, {"version", "3.0.0"}}, []file{{"archive", "m.tar.gz", archive}})
-			}, http.StatusForbidden, []string{"outcome=refused", "terraform_modules:write"}},
+			}, http.StatusForbidden, []string{"outcome=refused", "terraform:publish"}},
 		}
 		for _, tc := range refusals {
 			cap.reset()

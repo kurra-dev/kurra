@@ -6,8 +6,23 @@
 # commits on the branch rather than whatever image `make dev-up-ee` last
 # built, and runs it as kurra-matrix-kurra with its own postgres
 # (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
-# The shared dev stack is never touched; only its rustfs (:9000) is reused
-# as blob storage. Ports: API/TLS 18080, registry hostnames 18443
+# The shared dev stack is never touched.
+#
+# Storage is laid out the way a Kubernetes deployment has it: kurra reaches
+# its own rustfs (kurra-matrix-rustfs) at an internal address, and clients
+# reach it only through a TLS proxy at https://storage.local.kurra.dev
+# (kurra-matrix-storage, files/storage-proxy.py) that keeps the Host header
+# and path. The tenant bucket carries both addresses. The proxy logs what it
+# forwards (host port 19900, /__requests), so a check can prove a client
+# followed a presigned URL without sending its kurra credentials. Clients
+# trust ${MX_STATE}/ca-bundle.pem, which holds the dev certificate (the
+# proxy's) and the registry listener's.
+#
+# The stack redirects every artifact file (KURRA_REDIRECT_MIN_BYTES=1, since
+# test artifacts are small) and signs URLs for MX_PRESIGN_TTL (60s), short
+# enough for an expiry check to wait it out.
+#
+# Ports: API/TLS 18080, registry hostnames 18443
 # (<slug>.kurra.test: Terraform, Docker and Helm OCI). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
 # publish limits (and the OCI blob, Helm chart, RPM, apt and apk upload limits) are 1 MiB so the oversize checks need only a 2 MiB body.
 # The per-tenant request rate limit is raised: the OCI conformance suite sends
@@ -26,6 +41,13 @@ NET="kurra-matrix-net"
 PG="kurra-matrix-pg"
 APP="kurra-matrix-kurra"
 REG="kurra-matrix-registry"
+RUSTFS="kurra-matrix-rustfs"
+STORAGE="kurra-matrix-storage"
+STORAGE_HOST="storage.local.kurra.dev"
+STORAGE_PORT="${MX_PORT_STORAGE:-19443}"
+STORAGE_ADMIN_PORT="${MX_PORT_STORAGE_ADMIN:-19900}"
+# Plain http to the same storage, for the https-to-http downgrade check.
+STORAGE_HTTP_PORT="${MX_PORT_STORAGE_HTTP:-19080}"
 API_PORT="${MX_PORT_API:-18080}"
 REG_PORT="${MX_PORT_REGISTRY:-15001}"
 # The registry listener: hostname-addressed registries (Terraform) are served
@@ -64,6 +86,42 @@ build_image() {
     "$ctx" >/dev/null
 }
 
+# start_storage runs the stack's rustfs (internal address only), creates its
+# bucket, and puts the TLS proxy at ${STORAGE_HOST} in front of it.
+# MX_STORAGE_REWRITE_HOST=1 starts a misconfigured proxy that rewrites the
+# Host header, which must break every presigned URL.
+start_storage() {
+  docker run -d --name "$RUSTFS" --network "$NET" --label kurra-matrix=stack \
+    -e RUSTFS_ACCESS_KEY=kurra -e RUSTFS_SECRET_KEY=kurra123 rustfs/rustfs:latest >/dev/null
+  local i
+  for i in $(seq 1 60); do
+    docker exec "$RUSTFS" curl -fsS http://127.0.0.1:9000/health >/dev/null 2>&1 && break
+    sleep 1
+  done
+  docker run --rm --network "$NET" -e AWS_ACCESS_KEY_ID=kurra -e AWS_SECRET_ACCESS_KEY=kurra123 \
+    amazon/aws-cli:2.36.44 --endpoint-url "http://${RUSTFS}:9000" s3 mb s3://kurra-matrix --region us-east-1 >/dev/null
+  restart_storage_proxy
+}
+
+# restart_storage_proxy (re)starts the TLS proxy, rewriting the Host header
+# when MX_STORAGE_REWRITE_HOST is set.
+restart_storage_proxy() {
+  docker rm -f "$STORAGE" >/dev/null 2>&1 || true
+  docker run -d --name "$STORAGE" --network "$NET" --network-alias "$STORAGE_HOST" --label kurra-matrix=stack \
+    -p "${STORAGE_PORT}:443" -p "${STORAGE_ADMIN_PORT}:9900" -p "${STORAGE_HTTP_PORT}:80" \
+    -v "${ROOT}/deploy/dev-tls:/certs:ro" -v "${ROOT}/tests/scripts/matrix/files/storage-proxy.py:/proxy.py:ro" \
+    -e "UPSTREAM=http://${RUSTFS}:9000" -e TLS_CERT=/certs/cert.pem -e TLS_KEY=/certs/key.pem \
+    -e "REWRITE_HOST=${MX_STORAGE_REWRITE_HOST:-}" \
+    python:3.12-alpine python /proxy.py >/dev/null
+  local i
+  for i in $(seq 1 30); do
+    curl -s -o /dev/null "http://localhost:${STORAGE_ADMIN_PORT}/__requests" && return 0
+    sleep 0.5
+  done
+  echo "storage proxy did not come up" >&2
+  return 1
+}
+
 up() {
   if [ ! -f deploy/dev-license/license ] || [ ! -f deploy/dev-tls/cert.pem ]; then
     echo "missing deploy/dev-license or deploy/dev-tls: run make dev-up-ee once" >&2
@@ -81,6 +139,8 @@ up() {
     -keyout "${MX_STATE}/registry-tls/key.pem" -out "${MX_STATE}/registry-tls/cert.pem" \
     -subj "/CN=kurra matrix registry" -addext "subjectAltName=DNS:*.${HOSTREG_DOMAIN}" 2>/dev/null
   chmod 644 "${MX_STATE}/registry-tls/key.pem" "${MX_STATE}/registry-tls/cert.pem"
+  cat deploy/dev-tls/cert.pem "${MX_STATE}/registry-tls/cert.pem" >"${MX_STATE}/ca-bundle.pem"
+  chmod 644 "${MX_STATE}/ca-bundle.pem"
   # The stack's own license under the dev keypair: the one `make dev-up-ee`
   # mints predates hosted registries, which the npm checks need.
   go run -tags enterprise ./enterprise/license/cmd/mint \
@@ -92,6 +152,7 @@ up() {
   docker run -d --name "$PG" --network "$NET" --label kurra-matrix=stack \
     -e POSTGRES_USER=kurra -e POSTGRES_PASSWORD=kurra -e POSTGRES_DB=kurra postgres:16 >/dev/null
   docker run -d --name "$REG" --label kurra-matrix=stack -p "${REG_PORT}:5000" registry:2 >/dev/null
+  start_storage
   local i
   for i in $(seq 1 40); do
     # TCP, not the socket: the image's init server listens on the socket only.
@@ -111,11 +172,11 @@ up() {
     -e "KURRA_DATABASE_URL=postgres://kurra:kurra@${PG}:5432/kurra?sslmode=disable" \
     -e KURRA_TLS_CERT_FILE=/certs/cert.pem -e KURRA_TLS_KEY_FILE=/certs/key.pem \
     -e KURRA_BASE_URL=https://localhost:8080 \
-    -e KURRA_S3_ENDPOINT=http://host.docker.internal:9000 -e KURRA_S3_PUBLIC_ENDPOINT=http://localhost:9000 \
-    -e KURRA_S3_BUCKET=kurra-dev -e KURRA_S3_REGION=us-east-1 \
-    -e KURRA_S3_ACCESS_KEY_ID=kurra -e KURRA_S3_SECRET_ACCESS_KEY=kurra123 -e KURRA_S3_FORCE_PATH_STYLE=true \
+    -e KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT=true \
+    -e KURRA_ALLOW_PRIVATE_UPSTREAMS=true \
+    -e SSL_CERT_DIR=/etc/ssl/certs:/certs \
+    -e KURRA_REDIRECT_MIN_BYTES=1 -e "KURRA_PRESIGN_TTL=${MX_PRESIGN_TTL:-60s}" \
     -e KURRA_CREDENTIAL_ENCRYPTION_KEY=kurra-dev-local-only-never-use-in-prod \
-    -e KURRA_TENANT_BUCKETS_REQUIRED=true \
     -e KURRA_LICENSE_FILE=/dev-license/license \
     -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 -e KURRA_OCI_MAX_BLOB_BYTES=1048576 -e KURRA_HELM_MAX_CHART_BYTES=1048576 -e KURRA_RPM_MAX_UPLOAD_BYTES=1048576 -e KURRA_APT_MAX_UPLOAD_BYTES=1048576 -e KURRA_APK_MAX_UPLOAD_BYTES=1048576 \
     -e KURRA_TENANT_RATE_LIMIT=2000 -e KURRA_TENANT_RATE_BURST=4000 -e KURRA_TENANT_CONCURRENCY_LIMIT=200 \
@@ -134,24 +195,38 @@ up() {
   docker exec "$APP" cat /tmp/bootstrap-token >"${MX_STATE}/admin-token"
   chmod 600 "${MX_STATE}/admin-token"
 
-  local tenant
+  local tenant org owner token
   tenant="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .tenant.id)"
-  # Hosted publish needs a tenant bucket (424 otherwise); same rustfs the
-  # dev stack's seeded tenant uses.
-  api -X PUT -o /dev/null -w 'bucket: %{http_code}\n' \
-    -d '{"bucket":"kurra-dev","region":"us-east-1","auth_mode":"static","endpoint":"http://host.docker.internal:9000","public_endpoint":"http://localhost:9000","force_path_style":true,"allow_private_endpoint":true,"access_key_id":"kurra","secret_access_key":"kurra123"}' \
-    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/bucket"
-
-  # The upstream fetchers refuse private addresses; allow the host
-  # gateway (where the throwaway registry and rustfs listen) for the org.
-  local org ip
   org="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .organization.id)"
-  for ip in $(docker exec "$APP" getent ahosts host.docker.internal | awk '{print $1}' | sort -u); do
-    case "$ip" in *:*) ip="${ip}/128" ;; *) ip="${ip}/32" ;; esac
-    api -X POST -o /dev/null -w "allowlist ${ip}: %{http_code}\n" \
-      -d "{\"prefix\":\"${ip}\",\"description\":\"kurra-matrix host gateway\"}" \
-      "https://localhost:${API_PORT}/api/v1/organizations/${org}/network-allowlist"
-  done
+  # The bootstrapped organization has no owner, and org routes need one:
+  # with the bootstrap token, add a tenant admin, make them the first
+  # owner, then carry on with a token of theirs.
+  owner="$(api -X POST -d '{"email":"matrix-owner@kurra.test","role":"admin"}' \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/users" | jq -r .id)"
+  api -X POST -o /dev/null -w 'first owner: %{http_code}\n' \
+    -d "{\"user_id\":\"${owner}\",\"role\":\"owner\"}" \
+    "https://localhost:${API_PORT}/api/v1/organizations/${org}/memberships"
+  token="$(api -X POST -d "{\"name\":\"matrix-admin\",\"role\":\"admin\",\"user_id\":\"${owner}\"}" \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/tokens" | jq -r .plaintext)"
+  if [ -z "$token" ] || [ "$token" = "null" ]; then
+    echo "could not mint the matrix owner's token" >&2
+    exit 1
+  fi
+  printf '%s' "$token" >"${MX_STATE}/admin-token"
+  # The throwaway registry and the stack's storage are on private addresses,
+  # which kurra reaches here because the stack sets
+  # KURRA_ALLOW_PRIVATE_UPSTREAMS (a test-only setting): an API token carries
+  # no organization permissions, so the org's network allowlist can't be
+  # managed from this script.
+
+  # Every fetch, publish and download needs a tenant bucket (424 otherwise).
+  # kurra reaches rustfs at its internal address; presigned URLs are signed
+  # for the public host clients reach through the proxy.
+  api -X PUT -o /dev/null -w 'bucket: %{http_code}\n' \
+    -d "{\"bucket\":\"kurra-matrix\",\"region\":\"us-east-1\",\"auth_mode\":\"static\",\"endpoint\":\"http://${RUSTFS}:9000\",\"public_endpoint\":\"https://${STORAGE_HOST}\",\"force_path_style\":true,\"access_key_id\":\"kurra\",\"secret_access_key\":\"kurra123\"}" \
+    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/bucket"
+  api -X POST "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/bucket/test-connection" |
+    jq -c '{ok, reason, public: .public_endpoint.status}'
 
   # Throwaway OCI upstream with a hello-world image to pull, mirrored as the
   # Docker registry matrix-registry.${HOSTREG_DOMAIN} (the allowlist entry
@@ -168,7 +243,7 @@ up() {
 
 down() {
   local c
-  for c in "$APP" "$PG" "$REG"; do
+  for c in "$APP" "$PG" "$REG" "$STORAGE" "$RUSTFS"; do
     docker rm -f "$c" >/dev/null 2>&1 || true
   done
   docker network rm "$NET" >/dev/null 2>&1 || true
@@ -179,11 +254,16 @@ down() {
 case "${1:-}" in
   up) up ;;
   down) down ;;
+  # storage-proxy [rewrite-host]: restart the storage proxy, misconfigured to
+  # rewrite the Host header when asked (for the negative check).
+  storage-proxy)
+    MX_STORAGE_REWRITE_HOST="$([ "${2:-}" = rewrite-host ] && echo 1 || true)" restart_storage_proxy
+    ;;
   status)
     curl -sk -o /dev/null --fail "https://localhost:${API_PORT}/healthz" && echo "up" || { echo "down"; exit 1; }
     ;;
   *)
-    echo "usage: $0 up|down|status" >&2
+    echo "usage: $0 up|down|status|storage-proxy [rewrite-host]" >&2
     exit 2
     ;;
 esac

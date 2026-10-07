@@ -16,15 +16,25 @@ export interface Tenant {
   slug: string;
   max_upstreams: number;
   created_at: string;
+  /** Organization tenant list only, and only on a server that counts: people with an account in the tenant. */
+  member_count?: number;
+  /** Registries that are not removed (same list and server as `member_count`). */
+  registry_count?: number;
+  /** Tokens that are neither revoked nor expired (same list and server as `member_count`). */
+  token_count?: number;
+  /** Set on a removed tenant, listed with `include_deleted=true`. */
+  deleted_at?: string;
 }
 
-// GET /api/v1/organizations/{org}/entitlements
+// GET /api/v1/organizations/{org}/entitlements, or the tenant's view GET /api/v1/tenants/{tenant}/entitlements: the
+// same flags and max_upstreams, without the organization's tenant and seat fields.
 export interface Entitlements {
-  max_tenants: number;
+  /** Organization route only. */
+  max_tenants?: number;
   max_upstreams: number;
-  /** Newer server: the organization's seat limit; 0 means unlimited. Absent on a server without member limits. */
+  /** Organization route only: the seat limit; 0 means unlimited. */
   max_members?: number;
-  /** Newer server: seats in use, members plus live invites. */
+  /** Organization route only: seats in use, members plus live invites. */
   member_count?: number;
   sso: boolean;
   advanced_rbac: boolean;

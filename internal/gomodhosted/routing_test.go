@@ -111,7 +111,7 @@ func TestRouting_Auth(t *testing.T) {
 		requireStatus(t, getBasic(router, path, "wrong"), http.StatusUnauthorized)
 		requireStatus(t, getWithToken(router, path, "wrong"), http.StatusUnauthorized)
 		requireStatus(t, getWithToken(router, path, ""), http.StatusUnauthorized)
-		// A read-only token reads.
+		// A reader token reads.
 		requireStatus(t, getWithToken(router, path, tokenReader), http.StatusOK)
 	})
 }

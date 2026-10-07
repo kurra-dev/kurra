@@ -360,7 +360,8 @@ Maven has no wire-protocol delete or yank, so these are admin-API routes (see
 [api.md](api.md)):
 
 - `DELETE .../registries/{id}/maven-packages/{groupId}/{artifactId}/{version}`
-  (`registries:admin`) removes a version at once. A release turns `removed`
+  (`maven:delete`, which `maven:publish` does not imply) removes a version at
+  once. A release turns `removed`
   and gets a permanent removal tombstone on `groupId:artifactId` and the
   literal version, in the same transaction: every file, checksum and `HEAD` or
   `Range` request answers 404, the version leaves `maven-metadata.xml` (the
@@ -496,6 +497,37 @@ other file uses. It never changes a ready, removed or purged version, and checks
 no license. `KURRA_MAVEN_PENDING_GRACE` sets the grace period (15 minutes by
 default) and `KURRA_MAVEN_REAPER_INTERVAL` how often it runs (5 minutes). A deploy
 whose claim was reaped meanwhile is told to retry (503 with `Retry-After`).
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how file
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a jar or another artifact file under
+  `/maven/<slug>/`, of at least `KURRA_REDIRECT_MIN_BYTES` that is cached
+  (mirror) or deployed (hosted), is a `307` to a presigned URL on the tenant's
+  bucket.
+- **Always streamed through kurra:** checksum files (`.sha1`, `.md5`, `.sha256`,
+  `.sha512`), signatures (`.asc`), POMs and `maven-metadata.xml`, every `HEAD`,
+  small files, and everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved group or artifact is `403`,
+  never a redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: kurra still serves the checksum sidecars and the `x-checksum-*`
+headers, so Maven Resolver checks the downloaded jar against a digest that did
+not come from the bucket. Redirected bytes are metered as `bytes_redirected`,
+streamed bytes as `bytes_served`.
 
 ## Current features
 

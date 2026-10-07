@@ -349,8 +349,8 @@ func TestRemoval_AdminRemoveRestorePurge(t *testing.T) {
 	})
 }
 
-// Tokens without the admin permissions can remove, restore and purge nothing:
-// publishing, unpublishing and plain membership are not enough.
+// Removal needs npm:delete, restore registries:admin and purge
+// registries:hard_delete: publishing and plain membership are not enough.
 func TestRemoval_AdminRoutesNeedTheirPermissions(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
@@ -359,6 +359,9 @@ func TestRemoval_AdminRoutesNeedTheirPermissions(t *testing.T) {
 
 	for _, token := range []string{"cg_test", tokenUnpublish, tokenReadOnly} {
 		for _, action := range []string{"remove", "restore", "purge"} {
+			if token == tokenUnpublish && action == "remove" {
+				continue // npm:delete removes, below
+			}
 			if rec := env.admin(router, token, action, body); rec.Code != http.StatusForbidden {
 				t.Fatalf("%s as %s: status = %d, want 403", action, token, rec.Code)
 			}
@@ -367,6 +370,12 @@ func TestRemoval_AdminRoutesNeedTheirPermissions(t *testing.T) {
 	if got := status(router, tarballPath("left-pad", "1.0.0")); got != http.StatusOK {
 		t.Fatalf("refused calls changed something: tarball = %d", got)
 	}
+	// npm:delete is what removal needs; restoring stays registries:admin.
+	mustAdmin(t, env.admin(router, tokenUnpublish, "remove", body), "removed")
+	if rec := env.admin(router, tokenUnpublish, "restore", body); rec.Code != http.StatusForbidden {
+		t.Fatalf("restore as %s: status = %d, want 403", tokenUnpublish, rec.Code)
+	}
+	mustAdmin(t, env.admin(router, tokenAdmin, "restore", body), "ready")
 }
 
 // Removal, restore and purge ignore the license; publishing does not.

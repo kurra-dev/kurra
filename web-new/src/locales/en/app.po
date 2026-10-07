@@ -283,13 +283,13 @@ msgstr "It was withdrawn, has expired, or isn't yours. Ask an administrator to i
 msgid "account.invitations-accept-name"
 msgstr "Accept invitation to {tenant}"
 
-#. Explains the joined notice. The first placeholder is the organization name, the second the role (a named set of permissions).
+#. Explains the joined notice. The first placeholder is the organization name, shown emphasized, the second the role (a named set of permissions).
 #. js-lingui-explicit-id
-#: src/app/screens/account/invitations.messages.ts
+#: src/app/screens/account/invitations.tsx
 msgid "account.invitations-accepted-body"
 msgstr "You're now a member of {organization} with the {role} role. Switch to it now, or keep working here."
 
-#. Heading of the notice shown after accepting an invitation. The placeholder is the tenant name.
+#. Heading of the notice shown after accepting an invitation. The placeholder is the tenant name, followed by the word tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/account/invitations.messages.ts
 msgid "account.invitations-accepted-title"
@@ -337,9 +337,9 @@ msgstr "Decline"
 msgid "account.invitations-decline-confirm"
 msgstr "Decline invitation"
 
-#. Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name.
+#. Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name, both shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/account/invitations.messages.ts
+#: src/app/screens/account/invitations.tsx
 msgid "account.invitations-decline-effect"
 msgstr "Declining removes your invitation to {tenant} in {organization}. It can't be undone here: an administrator has to invite you again."
 
@@ -547,6 +547,12 @@ msgstr "Never"
 msgid "account.no-expiry"
 msgstr "No expiry"
 
+#. Value of Organization role in the profile details when you hold no organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.no-org-role"
+msgstr "None"
+
 #. Number of sessions other than the current one, shown in bold in a confirmation.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
@@ -577,7 +583,7 @@ msgstr "Other sessions revoked"
 msgid "account.page-title"
 msgstr "Account"
 
-#. Accessible name of the panel that shows your name, username, role, and tenant.
+#. Accessible name of the panel that shows your name, username, roles, organization, and tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.profile-label"
@@ -823,13 +829,19 @@ msgstr "Name"
 msgid "account.term-name"
 msgstr "Name"
 
+#. Label of your organization role (owner, auditor or viewer) in the profile details. It is separate from your role in a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.term-org-role"
+msgstr "Organization role"
+
 #. Label of the organization you belong to in the profile details.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.term-organization"
 msgstr "Organization"
 
-#. Label of your role (a named set of permissions) in the profile details.
+#. Label of your role (a named set of permissions) in the current tenant, in the profile details. A tenant is a team or business unit inside the organization.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.term-role"
@@ -919,9 +931,9 @@ msgstr "Couldn't revoke token {name}. {reason}"
 msgid "account.token-revoked"
 msgstr "Token {name} revoked"
 
-#. Description under the Personal tokens heading. The placeholder is the organization's name. A tenant is a team or business unit inside the organization.
+#. Description under the Personal tokens heading. The placeholder is the organization's name, shown emphasized. A tenant is a team or business unit inside the organization.
 #. js-lingui-explicit-id
-#: src/app/screens/account/account.messages.ts
+#: src/app/screens/account/tokens.tsx
 msgid "account.tokens-description"
 msgstr "A personal token acts as you and keeps the role you have when you create it. This list shows your tokens in every tenant of {organization}."
 
@@ -1003,6 +1015,12 @@ msgstr "Manual allow set"
 msgid "activity.action.artifact-block"
 msgstr "Manual block set"
 
+#. Name of an event in the activity feed: someone got a temporary link to download a cached package file from the console or the API.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-download"
+msgstr "Package download link created"
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1038,6 +1056,12 @@ msgstr "Authentication failed"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.bucket-delete"
 msgstr "Storage bucket setting deleted"
+
+#. Name of an event in the activity feed: a change to the tenant's storage bucket that kurra refused, for example a different bucket after content was stored.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.bucket-refused"
+msgstr "Storage bucket change refused"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
@@ -1243,6 +1267,18 @@ msgstr "Network allowlist entry removed"
 msgid "activity.action.organization-delete"
 msgstr "Organization deleted"
 
+#. Name of an event in the activity feed: a person was given an organization role (owner, auditor or viewer), or their organization role changed.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-membership-grant"
+msgstr "Organization role granted"
+
+#. Name of an event in the activity feed: a person's organization role was taken away.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.organization-membership-remove"
+msgstr "Organization role removed"
+
 #. Name of an event in the activity feed: a person signed up and kurra created their organization.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1260,6 +1296,18 @@ msgstr "Organization settings updated"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.organization-update"
 msgstr "Organization updated"
+
+#. Name of an event in the activity feed: the deployment's configuration turned off regular downloads of security advisories (from OSV) for one ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.osv-sync-disable"
+msgstr "Advisory sync turned off"
+
+#. Name of an event in the activity feed: the deployment's configuration turned on regular downloads of security advisories (from OSV) for one ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.osv-sync-enable"
+msgstr "Advisory sync turned on"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
@@ -1284,6 +1332,12 @@ msgstr "Registry created"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.registry-delete"
 msgstr "Registry removed"
+
+#. Name of an event in the activity feed: a registry's setting for streaming downloads through kurra or redirecting clients to storage.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-delivery-mode"
+msgstr "Delivery mode changed"
 
 #. Name of an event in the activity feed: a Helm registry setting about merging versions that were pruned.
 #. js-lingui-explicit-id
@@ -1363,6 +1417,24 @@ msgstr "Subscription updated"
 msgid "activity.action.saas-webhook-reject"
 msgstr "Billing notification rejected"
 
+#. Name of an event in the activity feed. A service principal is a machine identity owned by a tenant, for CI jobs and other automation.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.service-principal-create"
+msgstr "Service principal created"
+
+#. Name of an event in the activity feed. Deleting a service principal revokes its tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.service-principal-delete"
+msgstr "Service principal deleted"
+
+#. Name of an event in the activity feed: a service principal's name, description or role changed, or it was turned off or on.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.service-principal-update"
+msgstr "Service principal updated"
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1428,6 +1500,12 @@ msgstr "Invite revoked"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.tenant-member-grant"
 msgstr "Member added with a role"
+
+#. Name of an event in the activity feed: a removed tenant was brought back.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.tenant-restore"
+msgstr "Tenant restored"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
@@ -1555,6 +1633,12 @@ msgstr "Workload identity token exchanged"
 msgid "activity.action.workload-identity-trust-policy-create"
 msgstr "Workload identity trust policy created"
 
+#. Name of an event in the activity feed: a trust policy was not created, for example because it would give more than the person creating it holds.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.workload-identity-trust-policy-create-refused"
+msgstr "Workload identity trust policy refused"
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1656,6 +1740,12 @@ msgstr "Actor"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.detail-actor-id"
 msgstr "Actor ID"
+
+#. Label in the event detail: the CI user who started the job that exchanged its identity for a token.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-ci-actor"
+msgstr "CI actor"
 
 #. Label in the event detail: extra recorded information.
 #. js-lingui-explicit-id
@@ -1908,6 +1998,12 @@ msgstr "Organization activity needs the `audit:read` permission and the owner ro
 msgid "activity.no-permission-title"
 msgstr "You need access to view activity"
 
+#. Shown as the actor of an event caused by the deployment's own configuration, set by whoever runs kurra, not by a person in the console.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.operator-actor"
+msgstr "Deployment configuration"
+
 #. Shown in the Tenant column for an event that belongs to the organization, not to one tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1943,6 +2039,18 @@ msgstr "Since {start}"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.period-until"
 msgstr "Until {end}"
+
+#. Shown as the actor of an event caused by a service principal's token. The placeholder is its name, or the start of its id when the name is unknown.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.principal-actor"
+msgstr "Service principal {name}"
+
+#. Actor of a workload identity exchange. The first placeholder names the service principal (for example Service principal deploy), the second is the CI user who started the job.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.principal-via-ci"
+msgstr "{principal}, run by {ciActor}"
 
 #. Accessible name of the paging controls under the table.
 #. js-lingui-explicit-id
@@ -2001,6 +2109,12 @@ msgstr "The upstream didn't respond correctly. Try again in a few minutes."
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.bad-request"
 msgstr "kurra couldn't read the request. Reload the page, then try again."
+
+#. Shown when a request needs the tenant's object storage and the tenant has none. Object storage is the tenant's S3-compatible bucket.
+#. js-lingui-explicit-id
+#: src/app/lib/api-error-copy.ts
+msgid "api-error.bucket-not-configured"
+msgstr "This tenant has no object storage yet, so nothing can be fetched or published. Ask a tenant admin to set it up."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
@@ -2412,9 +2526,9 @@ msgstr "Delete {name}?"
 msgid "credentials.deleted"
 msgstr "{name} deleted"
 
-#. Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant. kurra is the product name.
+#. Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant, shown emphasized. kurra is the product name.
 #. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
+#: src/app/screens/credentials/credentials.tsx
 msgid "credentials.description"
 msgstr "An upstream credential is a stored secret that kurra uses to authenticate to an upstream. Many mirrors in {tenant} can use the same one. The secret is write-only: once saved, kurra never shows it again."
 
@@ -2970,7 +3084,7 @@ msgstr "Couldn't load mirror use"
 msgid "credentials.usage-loading"
 msgstr "Loading mirror use"
 
-#. Hidden text for an empty Used by cell. upstreams:read is a permission key and must not be translated.
+#. Hidden text for an empty Used by cell. registries:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.usage-unknown"
@@ -2994,7 +3108,7 @@ msgstr "In use"
 msgid "credentials.used-by-none"
 msgstr "No mirror uses this upstream credential. Choose it on a mirror under Registry, then Mirrors, or delete it."
 
-#. Shown in the details panel when the person can't list mirrors. upstreams:read is a permission key and must not be translated.
+#. Shown in the details panel when the person can't list mirrors. registries:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.used-by-unknown"
@@ -3078,7 +3192,7 @@ msgstr "Mirror to verify against"
 msgid "credentials.verify-no-mirror"
 msgstr "No active mirror is available to verify against. First choose this upstream credential on a mirror, under Registry, then Mirrors."
 
-#. Shown instead of a mirror choice when the person can't list mirrors. upstreams:read is a permission key and must not be translated.
+#. Shown instead of a mirror choice when the person can't list mirrors. registries:read is a permission key and must not be translated.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.verify-no-mirror-list"
@@ -3516,9 +3630,9 @@ msgstr "Version"
 msgid "governance.copy-name"
 msgstr "Copy package name"
 
-#. Description under the page title. The tenant placeholder is the name of the current tenant. A manual decision is a decision a person set on a package or one version.
+#. Description under the page title. The placeholder is the name of the current tenant, shown emphasized. A manual decision is a decision a person set on a package or one version.
 #. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
+#: src/app/screens/governance/governance.tsx
 msgid "governance.description"
 msgstr "Quarantines and blocks that people set in {tenant}. A manual decision beats any automatic decision and stays until a person clears it."
 
@@ -3864,7 +3978,7 @@ msgstr "Blocked packages"
 msgid "governance.table-quarantine"
 msgstr "Quarantined packages"
 
-#. Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name.
+#. Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name, followed by the word tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/governance/governance.messages.ts
 msgid "governance.tenant-scope"
@@ -3996,7 +4110,7 @@ msgstr "Strict mode is on. Reserve the package name in Reserved names before you
 msgid "hosted.connect-title"
 msgstr "Publish and install"
 
-#. go_modules:write is a permission key and stays in English. API is the kurra REST API.
+#. go:publish is a permission key and stays in English. API is the kurra REST API.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.connect-upload-note"
@@ -4032,9 +4146,9 @@ msgstr "Couldn't copy the address. Select it and copy it manually."
 msgid "hosted.copy-id"
 msgstr "Copy ID"
 
-#. Page description. The placeholder is a tenant name. A tenant is a team or business unit with its own registries.
+#. Page description. The placeholder is a tenant name, shown emphasized. A tenant is a team or business unit with its own registries.
 #. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
+#: src/app/screens/hosted/hosted.tsx
 msgid "hosted.description"
 msgstr "Hosted registries are registries kurra owns. Teams in {tenant} publish packages to them, and kurra stores and serves the packages."
 
@@ -4296,7 +4410,7 @@ msgstr "Requires the registries:hard_delete permission."
 msgid "hosted.no-match-title"
 msgstr "No hosted registries match these filters"
 
-#. upstreams:read is a permission key and stays in English. A tenant is a team or business unit.
+#. registries:read is a permission key and stays in English. A tenant is a team or business unit.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.no-permission-description"
@@ -4776,24 +4890,6 @@ msgstr "Removed"
 msgid "hosted.storage-description"
 msgstr "kurra stores published packages in the storage bucket {bucket}, each registry under its own prefix."
 
-#. Link to the page where the tenant's storage bucket is set up.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-link"
-msgstr "Configure tenant bucket"
-
-#. The default bucket is the shared bucket a self-hosted install uses when a tenant has none of its own.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-no-bucket-description"
-msgstr "This tenant has no storage bucket of its own. Published packages go to the default bucket when the deployment has one."
-
-#. Title of a warning: this tenant has not configured its own object storage bucket.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-no-bucket-title"
-msgstr "No storage bucket of its own"
-
 #. Shown when the bucket name is not known. A prefix is the start of the storage path.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5022,7 +5118,7 @@ msgstr "Your plan's member limit is reached. Remove a member or revoke an invite
 msgid "members.add.role-beyond-you"
 msgstr "That role has permissions you don't have."
 
-#. Help text under the role field. Read only is a role name.
+#. Help text under the role field. Reader is a role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-help"
@@ -5040,7 +5136,7 @@ msgstr "That role isn't available in this tenant."
 msgid "members.add.role-label"
 msgstr "Role"
 
-#. Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Read only is a role name.
+#. Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Reader is a role name.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.add.role-not-set"
@@ -5238,9 +5334,9 @@ msgstr "Couldn't copy the email. Select it and copy it yourself."
 msgid "members.copy-id"
 msgstr "Copy member ID"
 
-#. Page description under the Members heading. The placeholder is the tenant name.
+#. Page description under the Members heading. The placeholder is the tenant name, shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
+#: src/app/screens/members/members.tsx
 msgid "members.description"
 msgstr "Members are the people with access to {tenant}. Each has one role, which decides what they can do."
 
@@ -6246,9 +6342,9 @@ msgstr "kurra created this default mirror for the tenant. You can edit or remove
 msgid "mirrors.default-tag"
 msgstr "Default"
 
-#. Description under the Mirrors heading. The placeholder is the tenant name. The upstream is the external registry a mirror fetches from.
+#. Description under the Mirrors heading. The placeholder is the tenant name, shown emphasized. The upstream is the external registry a mirror fetches from.
 #. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
+#: src/app/screens/mirrors/mirrors.tsx
 msgid "mirrors.description"
 msgstr "Mirrors in {tenant} fetch packages from an upstream the first time something asks for them, and keep a copy. Clients use the mirror's address, not the upstream's."
 
@@ -6672,23 +6768,17 @@ msgstr "Members"
 msgid "navigation.item-mirrors"
 msgstr "Mirrors"
 
-#. Menu link to the page that shows which permissions each role has.
+#. Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
-msgid "navigation.item-permissions"
-msgstr "Permissions"
+msgid "navigation.item-organization-members"
+msgstr "Organization members"
 
 #. Menu link to the rules that decide which packages are quarantined or blocked automatically.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-policies"
 msgstr "Policies"
-
-#. Menu link to the page that limits who can use a mirror, by token and by network address.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-registry-access"
-msgstr "Registry access"
 
 #. Menu link to the list of roles, a role being a named set of permissions.
 #. js-lingui-explicit-id
@@ -6702,11 +6792,23 @@ msgstr "Roles"
 msgid "navigation.item-search"
 msgstr "Search"
 
+#. Menu link to the tenant's machine identities, which own tokens for CI jobs and other automation.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-service-principals"
+msgstr "Service principals"
+
 #. Menu link to the settings that apply to the whole organization.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-settings"
 msgstr "Settings"
+
+#. Menu link to the page where the tenant's S3-compatible bucket is set up. kurra keeps cached and published packages there.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-storage"
+msgstr "Object storage"
 
 #. Menu link to the list of tenants in the organization.
 #. js-lingui-explicit-id
@@ -6762,11 +6864,11 @@ msgstr "users, people, invite"
 msgid "navigation.keywords-mirrors"
 msgstr "upstream, cache, pull-through"
 
-#. Words people may type in the command palette to find the Permissions page. Comma separated. Not shown.
+#. Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
-msgid "navigation.keywords-permissions"
-msgstr "rbac, roles"
+msgid "navigation.keywords-organization-members"
+msgstr "owner, auditor, viewer, organization roles"
 
 #. Words people may type in the command palette to find the Policies page. Comma separated. Not shown.
 #. js-lingui-explicit-id
@@ -6786,11 +6888,29 @@ msgstr "custom roles, rbac"
 msgid "navigation.keywords-search"
 msgstr "packages, find"
 
+#. Words people may type in the command palette to find the Service principals page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-service-principals"
+msgstr "machine identity, automation, CI, bot"
+
 #. Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-settings"
 msgstr "sso, network allowlist, workload identity"
+
+#. Words people may type in the command palette to find the Object storage page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-storage"
+msgstr "bucket, s3, presigned, redirect, delivery"
+
+#. Words people may type in the command palette to find the Tenants page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-tenants"
+msgstr "workspaces, teams, environments, switch"
 
 #. Words people may type in the command palette to find the Usage and plan page. Comma separated. Not shown.
 #. js-lingui-explicit-id
@@ -6828,12 +6948,6 @@ msgstr "Hosted registries require the Enterprise plan."
 msgid "navigation.locked-name"
 msgstr "{label}, requires Enterprise"
 
-#. Tooltip on a locked menu link. The page limits who can use a mirror.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.locked-registry-access"
-msgstr "Registry access requires the Enterprise plan."
-
 #. Accessible name of the kurra logo in the top bar. It links to the Search page, the start page. kurra is a product name and stays lowercase.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
@@ -6846,7 +6960,7 @@ msgstr "kurra home"
 msgid "navigation.no-tenant-in-organization"
 msgstr "Couldn't switch organization. You don't have access to a tenant in it."
 
-#. Name of the menu section that holds members, tokens, permissions and roles.
+#. Name of the menu section that holds members, tokens, service principals and roles.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.section-access"
@@ -6893,6 +7007,666 @@ msgstr "Switch to dark theme"
 #: src/app/layout/layout.messages.ts
 msgid "navigation.theme-to-light"
 msgstr "Switch to light theme"
+
+#. Tooltip on a menu entry that has no page yet. The entry is shown so the menu stays complete, but it cannot be opened.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.unavailable"
+msgstr "Not available yet"
+
+#. Helper text of the access key ID field.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.access-key-id-help"
+msgstr "The identifier of the access key. It isn't secret."
+
+#. Label of the field for the public identifier of an access key. ID stands for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.access-key-id-label"
+msgstr "Access key ID"
+
+#. Validation error when the access key ID field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.access-key-id-required"
+msgstr "Enter the access key ID."
+
+#. Option of the authentication field: kurra assumes an IAM role in the tenant's own AWS account.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-assume-role"
+msgstr "Assume an AWS role"
+
+#. Helper text of the authentication field. AWS and S3 are product and protocol names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-help"
+msgstr "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO."
+
+#. Label of the field that picks how kurra signs in to the bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-label"
+msgstr "Authentication"
+
+#. Option of the authentication field: kurra signs in with a long-lived access key and secret.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.auth-mode-static"
+msgstr "Access key"
+
+#. Helper text of the bucket field.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-help"
+msgstr "One bucket belongs to one tenant. kurra refuses a bucket that another tenant uses."
+
+#. Label of the field for the name of the storage bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-label"
+msgstr "Bucket"
+
+#. Accessible name of the code block that holds the bucket policy. JSON is a data format and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-policy-label"
+msgstr "Bucket policy JSON"
+
+#. Heading of the AWS policy that gives the tenant's role access to the bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-policy-title"
+msgstr "Bucket policy"
+
+#. Validation error when the bucket field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.bucket-required"
+msgstr "Enter a bucket name."
+
+#. Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs. Redirect delivery sends clients to download from storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.can-presign"
+msgstr "This storage can create presigned URLs, so registries can use redirect delivery."
+
+#. Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cannot-presign"
+msgstr "This storage can't create presigned URLs, so registries can only stream downloads through kurra."
+
+#. Helper text of the network ranges field. The range is an example in CIDR notation and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-field-help"
+msgstr "Separate ranges with commas, such as 203.0.113.0/24, 198.51.100.0/24."
+
+#. Helper text of the network ranges switch. aws:SourceIp is an AWS condition key and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-help"
+msgstr "Adds a rule on aws:SourceIp. Storage refuses a signed link used from anywhere else, so include every network your clients download from."
+
+#. Validation error when a network range isn't valid. The range is an example in CIDR notation and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-invalid"
+msgstr "Enter ranges such as 203.0.113.0/24."
+
+#. Label of the field for the network ranges that may use signed links.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-label"
+msgstr "Network ranges"
+
+#. Validation error when the network ranges switch is on and the field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-required"
+msgstr "Enter at least one range."
+
+#. Label of the switch that adds a network range rule for signed links to the bucket policy.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.cidr-switch"
+msgstr "Limit signed links to network ranges"
+
+#. Note above the optional rules. Nothing is sent to AWS from this page.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.conditions-note"
+msgstr "These rules apply only to signed links, not to kurra's own requests. They change the policy shown here and nothing else: copy it to your AWS account to use it."
+
+#. Heading of the group of optional rules that are added to the bucket policy shown on the page. A signed link is a short-lived download link.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.conditions-title"
+msgstr "Limit signed links (optional)"
+
+#. Description under the Object storage heading. The placeholder is the tenant name, shown emphasized. S3 is the storage protocol and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.tsx
+msgid "object-storage.description"
+msgstr "The S3-compatible bucket where kurra keeps the packages it caches and the packages that {tenant} publishes."
+
+#. Browser tab title of the Object storage page. Keep the vertical bar. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.document-title"
+msgstr "Object storage | kurra"
+
+#. Helper text of the endpoint field. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.endpoint-help"
+msgstr "The address kurra uses to reach storage. Leave it empty for AWS."
+
+#. Validation error when the endpoint is not a web address. The address is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.endpoint-invalid"
+msgstr "Enter an address such as https://s3.example.com."
+
+#. Label of the field for the address kurra uses to reach the storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.endpoint-label"
+msgstr "Endpoint"
+
+#. Helper text of the path-style switch.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.force-path-style-help"
+msgstr "Most self-hosted S3-compatible storage needs this. The bucket name then goes in the path, not in the host name."
+
+#. Label of the switch that puts the bucket name in the path of storage addresses, not in the host name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.force-path-style-label"
+msgstr "Use path-style addresses"
+
+#. Helper text under the bucket field once the tenant has stored packages. Stored content means cached or published packages.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.has-content"
+msgstr "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported yet."
+
+#. Error shown when reading the tenant's object storage fails.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.load-error"
+msgstr "Couldn't load object storage."
+
+#. Accessible name of the spinner while object storage loads.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.loading"
+msgstr "Loading object storage"
+
+#. Helper text of the maximum age switch. s3:signatureAge is an AWS condition key and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-help"
+msgstr "Adds a rule on s3:signatureAge. Storage refuses a link older than this, so keep it longer than a download takes."
+
+#. Validation error for the maximum age of a signed link.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-invalid"
+msgstr "Enter a whole number of seconds, 1 or more."
+
+#. Label of the field for the longest age of a signed link, in seconds.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-label"
+msgstr "Maximum age in seconds"
+
+#. Label of the switch that adds a maximum age for signed links to the bucket policy.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.max-age-switch"
+msgstr "Limit the age of a signed link"
+
+#. Shown next to the test connection action when the person can't use it. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.needs-test"
+msgstr "Needs the bucket:test permission."
+
+#. Shown next to an action the person can't use. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.needs-write"
+msgstr "Needs the bucket:write permission."
+
+#. Shown when the person lacks the permission to read object storage. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.no-permission-description"
+msgstr "Viewing object storage requires the bucket:read permission. Ask a tenant admin to give you a role that includes it."
+
+#. Heading shown when the person lacks the permission to read the tenant's object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.no-permission-title"
+msgstr "You can't view object storage"
+
+#. Body of the no object storage warning for someone who can't change it. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.none-body-read-only"
+msgstr "Nothing can be fetched or published until a tenant admin sets it up. Changing object storage requires the bucket:write permission."
+
+#. Body of the no object storage warning for someone who can change it. Fetched means a mirror downloaded from its upstream. Published means someone pushed a package to a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.none-body-write"
+msgstr "Nothing can be fetched or published until you save a configuration below."
+
+#. Title of a warning on the Object storage page when the tenant has none yet.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.none-title"
+msgstr "No object storage is configured"
+
+#. Heading of the Object storage page. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.page-title"
+msgstr "Object storage"
+
+#. Description of the AWS policies panel. A trust policy says who may assume a role. A bucket policy says who may use a bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.policies-description"
+msgstr "Paste the trust policy on the role and the bucket policy on the bucket, in your AWS account."
+
+#. Heading of the panel that shows the policies to paste into the tenant's AWS account. AWS stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.policies-title"
+msgstr "AWS policies"
+
+#. Validation error when the public endpoint carries a user name or password.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-credentials"
+msgstr "Remove the user name and password from the address."
+
+#. Helper text of the public endpoint field. A load balancer spreads traffic across servers. A cluster is a group of servers that runs software together.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-help"
+msgstr "The address your clients use to download directly, if it differs from the address kurra uses. For example, an external load balancer in front of storage that runs inside your cluster."
+
+#. Warning under the public endpoint field when the address starts with http. apt and go are tool names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-http"
+msgstr "This address uses http. Most deployments refuse it, and clients such as apt and go refuse a redirect from https to http. The server decides when you save."
+
+#. Validation error when the public endpoint is not an address. The address is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-invalid"
+msgstr "Enter an address such as https://storage.example.com."
+
+#. Label of the field for the address that clients use to download from storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-label"
+msgstr "Public endpoint"
+
+#. Validation error when the public endpoint is the same host as this console, or a subdomain of it.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-own-host"
+msgstr "Use a different host. Clients would send their kurra credentials to this address, and storage refuses them."
+
+#. Validation error when the public endpoint has more than a host. A fragment is the part of an address after a hash sign.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-path"
+msgstr "Remove the path, query and fragment. Signed links cover the request path, so storage must sit at the root of the address."
+
+#. Validation error when the public endpoint is not an http or https address.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.public-endpoint-scheme"
+msgstr "Use an https address."
+
+#. Helper text of the region field. us-east-1 is an example region name and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.region-help"
+msgstr "For example us-east-1. Self-hosted storage usually takes the region name its setup uses."
+
+#. Label of the field for the storage region.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.region-label"
+msgstr "Region"
+
+#. Validation error when the region field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.region-required"
+msgstr "Enter a region."
+
+#. Button that opens the dialog that removes the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-action"
+msgstr "Remove object storage"
+
+#. Shown when removing object storage is refused because the tenant has stored packages.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-blocked"
+msgstr "This tenant has stored content, so its object storage can't be removed."
+
+#. Button that confirms removing the object storage. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-confirm"
+msgstr "Remove object storage"
+
+#. Consequence line in the remove object storage dialog. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-consequence-keep"
+msgstr "kurra doesn't delete anything in the bucket."
+
+#. Consequence line in the remove object storage dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-consequence-stop"
+msgstr "Every registry in this tenant stops fetching and publishing until you save a configuration again."
+
+#. Description of the remove object storage panel.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-description"
+msgstr "Removing the configuration stops this tenant's registries from fetching and publishing. kurra doesn't delete anything in the bucket."
+
+#. Heading of the dialog that removes the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-dialog-title"
+msgstr "Remove object storage?"
+
+#. Effect line of the remove object storage confirmation. The placeholder is the bucket name, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.tsx
+msgid "object-storage.remove-effect"
+msgstr "This removes the object storage configuration that points to the bucket <0>{name}</0>."
+
+#. Error in the remove dialog. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-failed"
+msgstr "Couldn't remove object storage. {reason}"
+
+#. Heading of the panel that removes the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.remove-title"
+msgstr "Remove object storage"
+
+#. Notification after the object storage is removed.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.removed"
+msgstr "Removed object storage"
+
+#. Button that loads object storage again after an error.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.retry"
+msgstr "Try again"
+
+#. Helper text of the role field. IAM is the AWS permission service. The ARN is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.role-arn-help"
+msgstr "The IAM role in your AWS account that kurra assumes, such as arn:aws:iam::123456789012:role/kurra. Create the role first, then paste the policies shown after you save."
+
+#. Validation error when the role is not shaped like an AWS role ARN. The ARN is an example and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.role-arn-invalid"
+msgstr "Enter an ARN such as arn:aws:iam::123456789012:role/kurra."
+
+#. Label of the field for the AWS IAM role that kurra assumes. ARN stands for Amazon Resource Name and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.role-arn-label"
+msgstr "Role ARN"
+
+#. Error above the form. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.save-failed"
+msgstr "Couldn't save object storage. {reason}"
+
+#. Notification after the object storage is saved.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.saved"
+msgstr "Saved object storage"
+
+#. Chip that names the tenant the object storage belongs to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.scope"
+msgstr "Tenant {tenant}"
+
+#. Helper text of the secret access key field.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-help"
+msgstr "kurra never shows the secret again. Enter it every time you save, because a save replaces the stored key."
+
+#. Label of the field for the secret half of an access key.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-label"
+msgstr "Secret access key"
+
+#. Validation error when the secret access key field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-required"
+msgstr "Enter the secret access key."
+
+#. Validation error when the secret access key is empty while changing saved object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-required-again"
+msgstr "Enter the secret access key again. kurra doesn't show the saved one, and a save replaces it."
+
+#. Shown next to the secret access key field when one is already stored. The value itself is never shown.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.secret-set"
+msgstr "A secret access key is saved."
+
+#. Button that saves the object storage for the first time.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.submit-create"
+msgstr "Save object storage"
+
+#. Button that saves changes to the object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.submit-edit"
+msgstr "Save changes"
+
+#. Button that tests the saved object storage. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-action"
+msgstr "Test connection"
+
+#. Line in the test result.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-can-presign"
+msgstr "This storage can create signed links."
+
+#. Line in the test result.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-cannot-presign"
+msgstr "This storage can't create signed links."
+
+#. Note under the curl command about how long the link in it works.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-curl-expires"
+msgstr "The link in this command expires a few minutes after the test. Test again for a new one."
+
+#. Note under the curl command. The placeholder slot is the time the link in the command expires, a few minutes after the test.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage-test.tsx
+msgid "object-storage.test-curl-expires-at"
+msgstr "The link in this command expires a few minutes after the test, at <0/>. Test again for a new one."
+
+#. Accessible name of the code block that holds a curl command. curl is a command line tool and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-curl-label"
+msgstr "curl command"
+
+#. Note under the curl command. 200 is an HTTP status code and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-curl-note"
+msgstr "Run this command from a client network. A 200 means clients can reach storage. Anyone who has the link can download a small test file from the bucket until it expires."
+
+#. Description of the test connection panel.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-description"
+msgstr "Checks the saved configuration, not what is in the form. Save your changes first."
+
+#. Test result when kurra could not reach the bucket. A reason from the server follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-endpoint-failed"
+msgstr "kurra couldn't reach the bucket."
+
+#. Test result when kurra reached the bucket. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-endpoint-ok"
+msgstr "kurra reached the bucket, and it belongs to this tenant."
+
+#. Heading of the first test result: whether kurra can reach its bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-endpoint-title"
+msgstr "Storage endpoint"
+
+#. Error when the test itself fails. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-failed"
+msgstr "Couldn't run the test. {reason}"
+
+#. Line in the public endpoint test result. The placeholder is a host name.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-public-host"
+msgstr "Signed links are made for {host}."
+
+#. Heading of the second test result: whether a signed link works for clients.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-public-title"
+msgstr "Public endpoint"
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-access-denied"
+msgstr "Access denied"
+
+#. Result of the public endpoint check: this storage can't create presigned URLs.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-cannot-presign"
+msgstr "Can't create signed links"
+
+#. Result of the public endpoint check: the host name has no address from kurra's network.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-dns-error"
+msgstr "Address doesn't resolve"
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-error"
+msgstr "Check failed"
+
+#. Result of the public endpoint check: it didn't run because the storage endpoint check failed first.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-not-checked"
+msgstr "Not checked"
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-ok"
+msgstr "Reachable"
+
+#. Result of the public endpoint check: storage refused the signature of the link.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-signature-mismatch"
+msgstr "Signature rejected"
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-timeout"
+msgstr "Timed out"
+
+#. Result of the public endpoint check: the secure connection failed because of the certificate.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-tls-error"
+msgstr "Certificate problem"
+
+#. Result of the public endpoint check.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-status-unreachable"
+msgstr "Can't connect"
+
+#. Heading of the panel that tests the saved object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.test-title"
+msgstr "Test connection"
+
+#. Accessible name of the code block that holds the trust policy. JSON is a data format and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.trust-policy-label"
+msgstr "Trust policy JSON"
+
+#. Heading of the AWS policy that lets kurra assume the tenant's role.
+#. js-lingui-explicit-id
+#: src/app/screens/storage/storage.messages.ts
+msgid "object-storage.trust-policy-title"
+msgstr "Trust policy"
 
 #. Heading of the error shown when accepting the invitation fails.
 #. js-lingui-explicit-id
@@ -7002,9 +7776,9 @@ msgstr "It may have been withdrawn or may have expired. Ask an administrator to 
 msgid "onboarding.invite-gone-title"
 msgstr "This invitation is no longer available"
 
-#. Says who invited the person, to which tenant (a team or business unit) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator.
+#. Says who invited the person, to which tenant (a team or business unit, its name shown emphasized) and with which role (a named set of permissions). The first placeholder is an email address or the words An administrator.
 #. js-lingui-explicit-id
-#: src/app/screens/onboarding/onboarding.messages.ts
+#: src/app/screens/onboarding/onboarding.tsx
 msgid "onboarding.invite-sentence"
 msgstr "{inviter} invited you to join {tenant} as {role}."
 
@@ -7098,6 +7872,444 @@ msgstr "via GitHub"
 msgid "onboarding.via-github-no-organization"
 msgstr "via GitHub, not yet a member of any organization"
 
+#. Description in the change role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-description"
+msgstr "The new role applies at once. The person's roles in tenants don't change."
+
+#. Error in the change role dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-failed"
+msgstr "Couldn't change the role. {reason}"
+
+#. Shown when the person being changed has no membership any more.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-gone"
+msgstr "That person no longer has an organization role."
+
+#. Row menu item that changes the person's organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-role"
+msgstr "Change role"
+
+#. Submit button of the change role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-submit"
+msgstr "Change role"
+
+#. Title of the change role dialog. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.change-title"
+msgstr "Change organization role for {who}"
+
+#. Confirmation after a role change. The placeholders are an email address and an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.changed"
+msgstr "Changed the organization role of {who} to {role}"
+
+#. Column header of the row actions menu. Hidden visually.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-actions"
+msgstr "Actions"
+
+#. Column header: when the organization role was granted.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-granted"
+msgstr "Granted"
+
+#. Column header: the person (email address).
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-member"
+msgstr "Member"
+
+#. Column header: the person's organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-role"
+msgstr "Organization role"
+
+#. Column header: the tenants where the person has an account.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.col-tenants"
+msgstr "Tenants"
+
+#. Help in the change role dialog. The placeholder is an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.current-role"
+msgstr "Current role: {role}."
+
+#. Page description. The placeholder is the organization name, shown emphasized.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.tsx
+msgid "org-members.description"
+msgstr "People with an organization role in {organization}. The role decides what they can do across the organization, separately from their role in each tenant."
+
+#. Browser tab title. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.document-title"
+msgstr "Organization members | kurra"
+
+#. Body of the empty state.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.empty-description"
+msgstr "An organization role gives a person access to the organization's settings, tenants and activity."
+
+#. Heading when nobody holds an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.empty-title"
+msgstr "No organization roles yet"
+
+#. Button that opens the dialog to give a person an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-action"
+msgstr "Grant role"
+
+#. Description in the grant role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-description"
+msgstr "Choose a person who has an account in this organization and the role they get. Their roles in tenants don't change."
+
+#. Error in the grant dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-failed"
+msgstr "Couldn't grant the role. {reason}"
+
+#. Error when the server refuses to grant because the caller isn't an owner.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-forbidden"
+msgstr "Your organization role can't manage organization roles. An organization owner can."
+
+#. Tooltip on Grant role when the list of the organization's people failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-needs-people"
+msgstr "Granting a role needs the list of people, which didn't load."
+
+#. Submit button of the grant role dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-submit"
+msgstr "Grant role"
+
+#. Title of the dialog that gives a person an organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.grant-title"
+msgstr "Grant organization role"
+
+#. Confirmation after granting. The placeholders are an organization role name and an email address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.granted"
+msgstr "Granted the {role} role to {email}"
+
+#. Why the only owner's role can't be changed or removed. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.last-owner"
+msgstr "{email} is the only owner of this organization. Make someone else an owner first."
+
+#. Shown when the server refuses to demote or remove the last owner of the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.last-owner-server"
+msgstr "The organization would be left without an owner. Make someone else an owner first, then try again."
+
+#. Tooltip on Change role and Remove role for the organization's only owner.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.last-owner-short"
+msgstr "The only owner can't be changed or removed."
+
+#. Error when the list failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.load-failed"
+msgstr "Couldn't load organization members. {reason}"
+
+#. Shown in the grant role dialog while the organization's people load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.loading-people"
+msgstr "Loading people"
+
+#. Reason an action isn't available, shown in a tooltip (at most 80 characters). org_memberships:write is a permission key and stays untranslated. Owners hold the owner organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.needs-write"
+msgstr "Needs the org_memberships:write permission, which only owners have."
+
+#. Reason the Grant role action isn't available: there is nobody left to grant a role to.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-candidates"
+msgstr "Everyone with an account already has an organization role."
+
+#. Body of the no-access state, at most 140 characters. An organization role (owner, auditor or viewer) is separate from the role in a tenant. Owner and auditor are organization role names.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-permission-description"
+msgstr "Organization access comes from an organization role. Viewing members needs the owner or auditor role, which an organization owner grants."
+
+#. Heading shown to someone who can't see who holds organization roles.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-permission-title"
+msgstr "You need access to view organization members"
+
+#. Shown when the person has no account in any tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-tenants"
+msgstr "None"
+
+#. Dismisses the not found warning.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.not-found-action"
+msgstr "Close"
+
+#. Body of the warning when a link names someone without a membership.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.not-found-description"
+msgstr "Their role may have been removed. Grant them a role to give them organization access again."
+
+#. Warning when a link names someone without a membership.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.not-found-title"
+msgstr "That person has no organization role"
+
+#. Page heading. The page lists who holds an organization role (owner, auditor or viewer).
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.page-title"
+msgstr "Organization members"
+
+#. Warning when the list of the organization's people failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.people-unavailable"
+msgstr "Names couldn't be loaded, so people are shown by user id. Granting a role needs the list of people."
+
+#. Help under the person picker.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-help"
+msgstr "Only people with an account in a tenant and no organization role are listed."
+
+#. Label of the field that picks a person by email address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-label"
+msgstr "Person"
+
+#. Error when the server says the person is not in the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-not-in-org"
+msgstr "This person doesn't have an account in this organization."
+
+#. Error when no person was picked.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.person-required"
+msgstr "Choose a person."
+
+#. Shown under the role choice when the organization's plan lacks the advanced RBAC feature. Auditor, viewer and owner are organization role names.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.plan-locked"
+msgstr "The auditor and viewer roles require the Enterprise plan. Owner is available on every plan."
+
+#. Tooltip on an organization role option the plan doesn't include.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.plan-locked-short"
+msgstr "Requires the Enterprise plan."
+
+#. Last consequence in a confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.recorded-in-audit"
+msgstr "Recorded in the audit log."
+
+#. Row menu item that takes away the person's organization role. Their tenant access is not affected.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-action"
+msgstr "Remove role"
+
+#. Confirm button of the remove dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-confirm"
+msgstr "Remove role"
+
+#. What removal does. The placeholders are an email address and an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-effect"
+msgstr "{who} loses the {role} organization role right away."
+
+#. Error in the remove dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-failed"
+msgstr "Couldn't remove the role. {reason}"
+
+#. Shown when the membership no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-gone"
+msgstr "That organization role was already removed."
+
+#. Consequence when removing your own organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-self"
+msgstr "This is your own role. You lose organization access when it's removed."
+
+#. Consequence in the remove confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-tenants-kept"
+msgstr "Their account and their roles in tenants stay as they are."
+
+#. Title of the remove confirmation. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-title"
+msgstr "Remove organization role from {who}?"
+
+#. Consequence in the remove confirmation: how to undo.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.remove-undo"
+msgstr "An owner can grant the role again later."
+
+#. Confirmation after removal. The placeholder is an email address or a user id.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.removed"
+msgstr "Removed the organization role of {who}"
+
+#. Heading for screen readers above the table.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.results-heading"
+msgstr "People with an organization role"
+
+#. Name of the organization role that reads everything, including activity, and changes nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-auditor"
+msgstr "Auditor"
+
+#. Explains the Auditor organization role, under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-auditor-description"
+msgstr "Reads everything an owner manages, including organization activity. Changes nothing."
+
+#. Label of the organization role choice.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-label"
+msgstr "Role"
+
+#. Error when the server refuses an organization role the plan doesn't include. Owner is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-not-licensed"
+msgstr "This role requires the Enterprise plan. Choose Owner, or upgrade the plan."
+
+#. Name of the organization role that manages the whole organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-owner"
+msgstr "Owner"
+
+#. Explains the Owner organization role, under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-owner-description"
+msgstr "Manages the organization: settings, tenants, organization roles, single sign-on and network access."
+
+#. Error when no role was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-required"
+msgstr "Choose a role."
+
+#. Error when the chosen role is the one the person already has.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-unchanged"
+msgstr "Choose a different role."
+
+#. Name of the organization role that reads the organization's settings, tenants and plan.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-viewer"
+msgstr "Viewer"
+
+#. Explains the Viewer organization role, under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.role-viewer-description"
+msgstr "Reads the organization's settings, tenants and plan. Can't see organization roles or activity."
+
+#. Accessible name of a table row. The placeholders are an email address and an organization role name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.row-label"
+msgstr "{who}, {role}"
+
+#. Chip naming the organization an action applies to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.scope"
+msgstr "Organization {organization}"
+
+#. Warning when an owner changes their own organization role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.self-demote"
+msgstr "This is your own role. If you choose another role, you can't manage organization roles any more."
+
+#. Accessible name of the table of organization roles.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.table-label"
+msgstr "Organization members"
+
+#. Badge on the row of the person who is signed in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.you"
+msgstr "You"
+
 #. In a result row. The placeholder is a relative time such as 5 minutes ago.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
@@ -7134,29 +8346,17 @@ msgstr "Back to results"
 msgid "package-browser.clear-search"
 msgstr "Clear search and filters"
 
-#. Button that opens the tenant's bucket settings.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-action"
-msgstr "Connect bucket"
-
-#. Body of the missing bucket warning. kurra is the product name.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-body"
-msgstr "kurra keeps cached packages in a storage bucket. Connect an S3-compatible bucket for this tenant."
-
-#. Title of a warning on the first-use page. A bucket is the object storage where cached packages are kept.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.bucket-title"
-msgstr "No storage bucket connected"
-
 #. Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.load-error"
 msgstr "Couldn't check this tenant's setup. Try again."
+
+#. Tooltip on the checklist's Create token button while the page for creating tokens does not exist yet. The button cannot be used.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.cold-start.tokens-unavailable"
+msgstr "Not available yet"
 
 #. Announced to screen readers after a search finishes with results.
 #. js-lingui-explicit-id
@@ -8874,7 +10074,7 @@ msgstr "{source}: block threshold"
 msgid "policies.changed-settings"
 msgstr "Settings you changed: <0>{changedList}</0>."
 
-#. Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name.
+#. Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name, followed by the word tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.comparison-caption"
@@ -9330,6 +10530,12 @@ msgstr "The audit log records the change."
 msgid "policies.org-effect-rules"
 msgstr "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant's own list."
 
+#. Information shown when a link asked for the organization's policies and the person has no organization role. An organization role (owner, auditor or viewer) is separate from the role in a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.org-level-unavailable"
+msgstr "Organization policies need an organization role, so this tenant's policies are shown instead. An organization owner can grant you a role."
+
 #. Chip in the confirmation that says which organization is affected. The placeholder is an organization name.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -9342,7 +10548,7 @@ msgstr "Organization {name}"
 msgid "policies.org-title"
 msgstr "Save organization settings?"
 
-#. Information shown above the form when the person can't read the organization's settings.
+#. Information shown above the form when the person can't read the organization's settings. An organization role (owner, auditor or viewer) is separate from the role in a tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.org-unreadable"
@@ -9384,7 +10590,7 @@ msgstr "This tenant's own values can't be read, so editing isn't available. Savi
 msgid "policies.read-only-no-write"
 msgstr "Changing tenant settings needs the settings:write permission."
 
-#. Why the form can't be edited. org_settings:write is a permission key and stays as written.
+#. Why the form can't be edited. org_settings:write is a permission key and stays as written. Owner is the name of an organization role.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.read-only-org-no-write"
@@ -9500,7 +10706,7 @@ msgstr "That upstream credential doesn't exist in this tenant. Choose another."
 
 #. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-dialog.tsx
+#: src/app/screens/registry-common/create-form.tsx
 msgid "registry-common.create.credential-hidden"
 msgstr "Listing upstream credentials requires the <0>credentials:read</0> permission. Add the mirror now and attach an upstream credential later, or ask an admin."
 
@@ -9798,6 +11004,48 @@ msgstr "Bearer"
 msgid "registry-common.credential-type-raw"
 msgstr "Raw"
 
+#. Detail under the delivery fact: what actually happens to downloads.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-effective-proxy"
+msgstr "Downloads stream through kurra now."
+
+#. Detail under the delivery fact: what actually happens to downloads.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-effective-redirect"
+msgstr "Downloads redirect to storage now."
+
+#. Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-proxy"
+msgstr "Proxy through kurra ({source})"
+
+#. Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-redirect"
+msgstr "Redirect to storage ({source})"
+
+#. Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-source-default"
+msgstr "default"
+
+#. Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-source-registry"
+msgstr "set on this registry"
+
+#. Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.delivery-source-tenant"
+msgstr "inherited from the tenant"
+
 #. Helper text of the upstream credential field in the edit dialog.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
@@ -9806,7 +11054,7 @@ msgstr "How kurra authenticates to the upstream."
 
 #. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
-#: src/app/screens/registry-common/edit-dialog.tsx
+#: src/app/screens/registry-common/edit-form.tsx
 msgid "registry-common.edit.credential-hidden"
 msgstr "Listing upstream credentials requires the <0>credentials:read</0> permission, so you can't change the upstream credential here."
 
@@ -9935,6 +11183,18 @@ msgstr "Where this mirror fetches from. Changing it changes what clients get for
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.upstream-url-label"
 msgstr "Upstream URL"
+
+#. Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.fact-delivery"
+msgstr "Delivery"
+
+#. Browser tab title of a page with a registry form. The first placeholder is the page heading. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.form-document-title"
+msgstr "{page} | kurra"
 
 #. Consequence line in the purge dialog. The placeholder is the address clients use.
 #. js-lingui-explicit-id
@@ -10121,6 +11381,72 @@ msgstr "Attestations (PEP 740)"
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-require"
 msgstr "Require valid"
+
+#. Helper text of the delivery mode setting. Storage means the tenant's object storage. Egress rules are the network rules that decide which outside addresses a client may reach.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-help"
+msgstr "Redirect sends a download of a large file straight from storage, so clients must reach the storage endpoint over https and your corporate egress rules must allow it. Metadata and small files still stream through kurra. Changes to this setting are recorded in the audit log."
+
+#. Option of the delivery mode setting: use the tenant's delivery mode. Shown when the tenant's current mode isn't known.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-inherit"
+msgstr "Inherit from tenant (default)"
+
+#. Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through kurra or Redirect to storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-inherit-current"
+msgstr "Inherit from tenant (currently: {mode}) (default)"
+
+#. Label of the setting that decides whether kurra streams downloads itself or redirects clients to the tenant's object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-label"
+msgstr "Delivery mode"
+
+#. Helper text of the delivery mode setting. The placeholder is the general help sentence. A presigned URL is a short-lived download link that storage signs.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-no-presign"
+msgstr "{base} Redirect isn't available because this tenant's storage can't create presigned URLs."
+
+#. Helper text of the delivery mode setting. The placeholder is the general help sentence. Object storage is the tenant's S3-compatible bucket.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-no-storage"
+msgstr "{base} Redirect isn't available because this tenant has no object storage yet."
+
+#. Option of the delivery mode setting: kurra streams every download itself.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-proxy"
+msgstr "Proxy through kurra"
+
+#. Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-proxy-only"
+msgstr "This registry always streams through kurra. {reason}"
+
+#. Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-proxy-only-plain"
+msgstr "This registry always streams through kurra."
+
+#. Option of the delivery mode setting: clients download large files straight from the tenant's object storage.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-redirect"
+msgstr "Redirect to storage"
+
+#. Link next to the delivery mode setting that opens the page where the tenant's object storage is set up.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.delivery-mode-storage-link"
+msgstr "Open object storage"
 
 #. Option of the fetch mode setting: store the layer before serving it.
 #. js-lingui-explicit-id
@@ -10350,6 +11676,30 @@ msgstr "{days, plural, one {Removed. # day left to restore.} other {Removed. # d
 msgid "registry-common.status-removed-ended"
 msgstr "Removed. Retention has ended, so it can't be restored and kurra will purge its content."
 
+#. Link in the no object storage warning that opens the page where storage is configured. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-action"
+msgstr "Set up object storage"
+
+#. Body of the no object storage warning. Fetched means a mirror downloaded from its upstream. Published means someone pushed a package to a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-body"
+msgstr "Nothing can be fetched or published until this tenant has object storage."
+
+#. Second sentence of the no object storage warning for someone who can't change it. The permission key is shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-no-write"
+msgstr "Ask a tenant admin to set it up. Changing object storage requires the bucket:write permission."
+
+#. Title of a warning on the Mirrors and Hosted pages. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.storage-banner-title"
+msgstr "No object storage is configured"
+
 #. Warning in the role form. A list of permission keys follows it after a colon. The number is how many keys are listed.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
@@ -10482,9 +11832,9 @@ msgstr "Delete role?"
 msgid "roles.deleted-toast"
 msgstr "Role {name} deleted"
 
-#. Page description under the Roles heading. The placeholder is the tenant name.
+#. Page description under the Roles heading. The placeholder is the tenant name, shown emphasized.
 #. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
+#: src/app/screens/roles/roles.tsx
 msgid "roles.description"
 msgstr "Each member and token in {tenant} has exactly one role. System roles are fixed, and you can create your own custom roles."
 
@@ -10662,37 +12012,49 @@ msgstr "Select all shown permissions in {label}"
 msgid "roles.group-summary"
 msgstr "{selected} of {total}"
 
+#. Name of a group of permissions, one per package ecosystem, that let a client delete packages from a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.group.delete"
+msgstr "Delete packages"
+
 #. Name of a group of permissions about governance, SBOMs, provenance, license policy and the audit log. SBOM means software bill of materials.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.governance"
 msgstr "Governance and SBOM"
 
-#. Name of a group of permissions about Helm registries.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.group.helm"
-msgstr "Helm registries"
-
-#. Name of a group of permissions about members, sessions, tokens and roles.
+#. Name of a group of permissions about members, service principals, sessions, tokens and roles.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.identity"
 msgstr "Identity and access"
 
-#. Name of a group of permissions about usage and settings.
+#. Name of a group of permissions about usage, settings and tenants.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.organization"
 msgstr "Organization"
 
-#. Name of a group of permissions about reading and publishing packages.
+#. Name of a group of permissions about seeing cached packages and Docker images, and about the storage bucket.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.group.packages"
-msgstr "Packages and publishing"
+msgid "roles.group.packages-storage"
+msgstr "Packages and storage"
 
-#. Name of a group of permissions about registries, upstream credentials and upstream access. The permission keys in it still use the older word upstreams.
+#. Name of a group of permissions, one per package ecosystem, that let a client publish packages to a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.group.publish"
+msgstr "Publish packages"
+
+#. Name of a group of permissions, one per package ecosystem, that let a client install or pull packages from a registry.
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.group.pull"
+msgstr "Pull packages"
+
+#. Name of a group of permissions about registries, upstream credentials and upstream access.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.group.registries"
@@ -10943,23 +12305,8 @@ msgstr "Storage bucket"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.cargo"
-msgstr "Cargo"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.composer-packages"
-msgstr "Composer packages"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.credentials"
 msgstr "Upstream credentials"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.go-modules"
-msgstr "Go modules"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
@@ -10968,33 +12315,8 @@ msgstr "Governance"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.helm-registries"
-msgstr "Helm registries"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.license-policy"
 msgstr "License policy"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.maven"
-msgstr "Maven"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.npm"
-msgstr "npm"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.nuget"
-msgstr "NuGet"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.oci"
-msgstr "Docker"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
@@ -11008,11 +12330,6 @@ msgstr "Provenance"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.pypi"
-msgstr "PyPI"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.registries"
 msgstr "Registries"
 
@@ -11023,18 +12340,13 @@ msgstr "Roles"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.rpm-packages"
-msgstr "RPM packages"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.rubygems"
-msgstr "RubyGems"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.sbom"
 msgstr "SBOM"
+
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles-model.ts
+msgid "roles.resource.service-principals"
+msgstr "Service principals"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
@@ -11048,8 +12360,8 @@ msgstr "Settings"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.terraform-modules"
-msgstr "Terraform modules"
+msgid "roles.resource.tenants"
+msgstr "Tenants"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
@@ -11060,11 +12372,6 @@ msgstr "Tokens"
 #: src/app/screens/roles/roles-model.ts
 msgid "roles.resource.upstream-access"
 msgstr "Upstream access"
-
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles-model.ts
-msgid "roles.resource.upstreams"
-msgstr "Registries"
 
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles-model.ts
@@ -11160,25 +12467,25 @@ msgstr "Save role"
 msgid "roles.system-blurb.admin"
 msgstr "Every permission in the tenant."
 
-#. One-line summary of the Auditor system role.
+#. One-line summary of the Auditor system role. Access means members, tokens and roles; policy means governance and license policy.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-blurb.auditor"
 msgstr "Can view governance, license policy and activity."
 
-#. One-line summary of the Member system role.
+#. One-line summary of the Publisher system role. Pull is what a package client does to install a package.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-blurb.member"
-msgstr "Everyday use of the tenant, and can create their own token."
+msgid "roles.system-blurb.publisher"
+msgstr "Pulls and publishes packages, and sees what the tenant holds."
 
-#. One-line summary of the Read only system role.
+#. One-line summary of the Reader system role. Pull is what a package client does to install a package.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-blurb.read-only"
-msgstr "Can view most of the tenant and can't change anything."
+msgid "roles.system-blurb.reader"
+msgstr "Pulls packages and sees what the tenant holds."
 
-#. One-line summary of the Security manager system role. SBOM means software bill of materials.
+#. One-line summary of the Security manager system role. Governance is the allow, quarantine and block decisions on packages. Provenance is where a package was built.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-blurb.security-manager"
@@ -11208,17 +12515,17 @@ msgstr "Admin"
 msgid "roles.system-role.auditor"
 msgstr "Auditor"
 
-#. Name of the Member system role: the role for everyday use of a tenant.
+#. Name of the Publisher system role: a reader who can also publish packages.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-role.member"
-msgstr "Member"
+msgid "roles.system-role.publisher"
+msgstr "Publisher"
 
-#. Name of the Read only system role.
+#. Name of the Reader system role: pulls packages and sees what the tenant holds.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
-msgid "roles.system-role.read-only"
-msgstr "Read only"
+msgid "roles.system-role.reader"
+msgstr "Reader"
 
 #. Name of the Security manager system role.
 #. js-lingui-explicit-id
@@ -12138,6 +13445,1926 @@ msgstr "This server accepts one value for each of these filters: {filters}. Only
 msgid "security-advisories.table-label"
 msgstr "Cached versions with advisories"
 
+#. Heading of the error shown when opening the chosen organization fails.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.choose-failed-title"
+msgstr "Couldn't open the organization"
+
+#. Heading of the error shown when the button for creating a new organization fails.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.create-failed-title"
+msgstr "Couldn't start a new organization"
+
+#. Secondary button that leaves the list and goes to the form for creating another organization.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.create-new"
+msgstr "Create a new organization"
+
+#. Explains the page. An organization is the top-level group that owns teams and settings in kurra. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.description"
+msgstr "This GitHub account belongs to more than one organization. Pick the one to open. You can switch later from the top bar."
+
+#. Browser tab title of the page where a person picks which organization to open after signing in. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.document-title"
+msgstr "Choose an organization | kurra"
+
+#. Explains the expired sign-in heading. Nothing was changed means no session was started.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.expired-body"
+msgstr "Nothing was changed. Sign in again to choose an organization."
+
+#. Heading shown when choosing an organization fails because the link was already used or ran out of time.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.expired-title"
+msgstr "Your sign-in has expired"
+
+#. Explains the heading above and what to do next. Signing in again gives a fresh list.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.gone-body"
+msgstr "You may have been removed from it. Sign in again to see the organizations you belong to now."
+
+#. Heading shown when the person picked an organization they no longer belong to.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.gone-title"
+msgstr "That organization isn't available"
+
+#. Explains the invalid sign-in link heading and what to do next. Each link works one time only.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.invalid-body"
+msgstr "The link is missing, invalid, or has expired, and each link works once. Sign in again to get a new one."
+
+#. Heading shown when the link from the GitHub sign-in is missing, invalid, or expired.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.invalid-title"
+msgstr "This sign-in link can't be used"
+
+#. Accessible name of the list of organizations the person can open.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.list-label"
+msgstr "Organizations"
+
+#. Heading of the error shown when the list of organizations could not be loaded for a reason other than an unusable link.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.load-failed-title"
+msgstr "Couldn't load your organizations"
+
+#. Accessible name of the loading indicator while kurra looks up the organizations the person belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.loading"
+msgstr "Loading your organizations"
+
+#. Under the signed in name, says the sign-in used GitHub and how many organizations the account belongs to. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.member-of"
+msgstr "{count, plural, one {via GitHub, member of # organization} other {via GitHub, member of # organizations}}"
+
+#. Shown instead of the list when the account no longer belongs to any organization.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.no-organizations"
+msgstr "This GitHub account doesn't belong to any organization now."
+
+#. Accessible name of the loading indicator while the console opens the chosen organization. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.opening-organization"
+msgstr "Opening {name}"
+
+#. Secondary line of an organization in the list. The first placeholder is the person's role there, the second how many tenants it has.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.row-description"
+msgstr "{role}, {tenants}"
+
+#. Button that returns to the sign-in page so the person can start the sign-in over.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.sign-in-again"
+msgstr "Sign in again"
+
+#. Names the GitHub account that is signing in. The placeholder is the GitHub username.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.signed-in-as"
+msgstr "Signed in as {login}"
+
+#. How many tenants (teams or business units) an organization has, shown under its name.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.tenant-count"
+msgstr "{count, plural, one {# tenant} other {# tenants}}"
+
+#. Heading of the page where the person picks which organization to open.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.title"
+msgstr "Choose an organization"
+
+#. Button that repeats the lookup of the person's organizations after it failed.
+#. js-lingui-explicit-id
+#: src/app/screens/select-organization/select-organization.messages.ts
+msgid "select-organization.try-again"
+msgstr "Try again"
+
+#. Action that leaves a service principal's page for the list. At most 24 characters.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.back-to-list"
+msgstr "Back to service principals"
+
+#. Action that leaves the create token page for the service principal's page. At most 24 characters.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.back-to-principal"
+msgstr "Back to service principal"
+
+#. Closes a dialog without changing anything.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.cancel"
+msgstr "Cancel"
+
+#. Column header of the row actions menu. Hidden visually.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-actions"
+msgstr "Actions"
+
+#. Column header: when the service principal was created.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-created"
+msgstr "Created"
+
+#. Column header: the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-name"
+msgstr "Name"
+
+#. Column header: the role that limits what the service principal's tokens can do.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-role"
+msgstr "Role"
+
+#. Column header: whether the service principal is active.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-status"
+msgstr "Status"
+
+#. Column header: how many live tokens (neither revoked nor expired) the service principal has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.col-tokens"
+msgstr "Tokens"
+
+#. Accessible name of the button that copies the id.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.copy-id"
+msgstr "Copy service principal ID"
+
+#. Button that opens the dialog to create a service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-action"
+msgstr "Create service principal"
+
+#. Description in the create service principal dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-description"
+msgstr "A machine identity that owns its own tokens. Its role is the most any of its tokens can do."
+
+#. Error in the create dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-failed"
+msgstr "Couldn’t create the service principal. {reason}"
+
+#. Submit button of the create dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-submit"
+msgstr "Create service principal"
+
+#. Title of the dialog that creates a service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-title"
+msgstr "Create service principal"
+
+#. Button that opens the page that creates a token.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-token"
+msgstr "Create token"
+
+#. Reason Create token isn't available while the service principal is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.create-token-off"
+msgstr "Turn on the service principal before creating a token."
+
+#. Confirmation after creating. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.created"
+msgstr "Service principal {name} created"
+
+#. Help in the edit dialog. The placeholder is a role name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.current-role"
+msgstr "Current role: {role}."
+
+#. Menu item that deletes the service principal and revokes all of its tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-action"
+msgstr "Delete service principal"
+
+#. Confirm button of the delete dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-confirm"
+msgstr "Delete service principal"
+
+#. What deleting does. The placeholder is the service principal's name. Revoke means to permanently stop a token from working.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-effect"
+msgstr "Deleting {name} permanently revokes all of its tokens. You can’t undo this."
+
+#. Error in the delete dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-failed"
+msgstr "Couldn’t delete the service principal. {reason}"
+
+#. Consequence in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-name"
+msgstr "Its name can be used again."
+
+#. Title of the delete confirmation. The placeholder is the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-title"
+msgstr "Delete {name}?"
+
+#. Consequence in the delete confirmation. A workload identity trust policy lets a CI job exchange its identity for a token of this service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.delete-trust"
+msgstr "Workload identity trust policies that name it stop matching, so CI jobs can’t get tokens through them."
+
+#. Confirmation after deleting. The placeholder is a name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.deleted"
+msgstr "Service principal {name} deleted"
+
+#. Page description. The placeholder is the tenant name, shown emphasized.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.tsx
+msgid "service-principals.description"
+msgstr "Machine identities of {tenant} for CI jobs and other automation. Their tokens belong to the service principal, not to a person, so they keep working when people leave."
+
+#. Help under the description field.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description-help"
+msgstr "What it’s for and who looks after it."
+
+#. Label of the service principal's description field.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description-label"
+msgstr "Description"
+
+#. Error when the description is too long.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.description-too-long"
+msgstr "Use 1,000 characters or fewer."
+
+#. Browser tab title of one service principal's page. The placeholder is its name. kurra stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.detail-document-title"
+msgstr "{name} | Service principals | kurra"
+
+#. Error when one service principal failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.detail-load-failed"
+msgstr "Couldn’t load the service principal. {reason}"
+
+#. Browser tab title. kurra is the product name and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.document-title"
+msgstr "Service principals | kurra"
+
+#. Menu item that changes a service principal's name, description or role.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-action"
+msgstr "Edit"
+
+#. Description in the edit service principal dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-description"
+msgstr "A new role limits the existing tokens from their next request."
+
+#. Submit button of the edit dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-submit"
+msgstr "Save changes"
+
+#. Title of the dialog that edits a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.edit-title"
+msgstr "Edit {name}"
+
+#. Body of the first-use empty state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.empty-description"
+msgstr "A service principal gives a CI job or other automation its own tokens, which keep working when the person who set it up leaves."
+
+#. Body of the empty state for someone who can't create service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.empty-no-write"
+msgstr "Service principals appear here once a tenant admin creates one."
+
+#. Heading when the tenant has no service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.empty-title"
+msgstr "No service principals yet"
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-created"
+msgstr "Created"
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-description"
+msgstr "Description"
+
+#. Label in the service principal's facts. ID means identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-id"
+msgstr "ID"
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-role"
+msgstr "Role"
+
+#. Label in the service principal's facts.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-status"
+msgstr "Status"
+
+#. Label in the facts: how many live tokens it has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-tokens"
+msgstr "Tokens"
+
+#. Label in the service principal's facts: when it was turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.fact-turned-off"
+msgstr "Turned off"
+
+#. Error when the server refuses a change for lack of access.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.forbidden"
+msgstr "Your role can’t manage service principals. A tenant admin can."
+
+#. Browser tab title of the page that creates a token for a service principal. The placeholder is its name. kurra stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.form-document-title"
+msgstr "Create service principal token | kurra"
+
+#. Error when the service principal was deleted meanwhile.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.gone"
+msgstr "That service principal no longer exists."
+
+#. Error when the list failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.load-failed"
+msgstr "Couldn’t load service principals. {reason}"
+
+#. Button that loads the next page of the list.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.load-more"
+msgstr "Load more"
+
+#. Shown while one service principal loads.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.loading"
+msgstr "Loading service principal"
+
+#. Description of the create token page.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-description"
+msgstr "Choose what this token can do and which registries it can reach. It can’t do more than the service principal’s role, or more than you can."
+
+#. Help under the token name field. The example can be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-name-help"
+msgstr "A name that tells you where the token is used, such as release pipeline."
+
+#. Title shown on the create token page to someone without the permission.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-no-write-title"
+msgstr "You can’t create tokens for service principals"
+
+#. Shown instead of the permission list when nothing can be given.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-nothing-to-give"
+msgstr "You hold none of the permissions this service principal’s role allows, so there’s nothing to give a token."
+
+#. Error when the server refuses a token because the service principal is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-off"
+msgstr "This service principal is turned off. Turn it on, then create the token."
+
+#. Title shown on the create token page of a turned off service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-off-title"
+msgstr "This service principal is turned off"
+
+#. Help above the permission list of the create token page.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-permissions-help"
+msgstr "Only registry permissions that the service principal’s role allows and that you hold yourself are listed."
+
+#. Helper text under the Start from choice of the create token page when no publish permission can be given, so the Install, pull, and publish starting set is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-publish-unavailable"
+msgstr "This service principal’s role allows no publishing, or you don’t hold a publish permission yourself, so its tokens can only install and pull."
+
+#. Note when the role's permissions aren't known, so the list isn't limited to them.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-role-unknown"
+msgstr "The service principal’s role couldn’t be read, so the permissions are checked against it when you create the token."
+
+#. Heading of the page that creates a token for a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.mint-title"
+msgstr "Create token for {name}"
+
+#. Help under the name field. The example name can be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-help"
+msgstr "Unique in this tenant, for example release pipeline."
+
+#. Label of the service principal's name field.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-label"
+msgstr "Name"
+
+#. Error when the name is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-required"
+msgstr "Enter a name."
+
+#. Error when the server says the name is already used.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-taken"
+msgstr "Another service principal in this tenant has this name. Choose another name."
+
+#. Error when the name is longer than 100 characters.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.name-too-long"
+msgstr "Use 100 characters or fewer."
+
+#. Reason an action isn't available, shown next to the action. service_principals:write is a permission key and stays untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.needs-write"
+msgstr "Needs the service_principals:write permission, which the admin role includes."
+
+#. Shown when the service principal has no description.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.no-description"
+msgstr "None"
+
+#. Body of the no-access state, at most 140 characters. service_principals:read is a permission key and stays untranslated. Admin and auditor are role names.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.no-permission-description"
+msgstr "Viewing them needs the service_principals:read permission, which the admin and auditor roles include."
+
+#. Heading shown to someone who can't see service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.no-permission-title"
+msgstr "You need access to view service principals"
+
+#. Body of the not available state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-available-description"
+msgstr "This deployment doesn’t keep service principals. Personal tokens, created from your account, still work."
+
+#. Heading when this deployment of kurra has no store for service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-available-title"
+msgstr "Service principals aren’t available"
+
+#. Body of the not found state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-found-description"
+msgstr "It may have been deleted, or it belongs to another tenant. Its tokens no longer work."
+
+#. Heading when a link names a service principal that is gone.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-found-title"
+msgstr "That service principal doesn’t exist"
+
+#. Error when chosen permissions don't act on a registry. The permission keys follow. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.not-registry"
+msgstr "{n, plural, one {A service principal’s token can only hold registry permissions. Remove this permission and try again.} other {A service principal’s token can only hold registry permissions. Remove these permissions and try again.}}"
+
+#. Error when the edit dialog is saved without any change.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.nothing-changed"
+msgstr "Nothing has changed. Change a field, or cancel."
+
+#. Notice on the page of a turned off service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.off-notice"
+msgstr "This service principal is turned off. None of its tokens work until it’s turned on again."
+
+#. Row menu item that opens the service principal's page with its tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.open-details"
+msgstr "View details"
+
+#. Error when chosen permissions aren't allowed by the service principal's role. The permission keys follow. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.outside-role"
+msgstr "{n, plural, one {The service principal’s role doesn’t allow this permission. Remove it and try again.} other {The service principal’s role doesn’t allow these permissions. Remove them and try again.}}"
+
+#. Title of the error when chosen permissions aren't allowed by the service principal's role.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.outside-role-title"
+msgstr "Outside the service principal’s role"
+
+#. Page heading. A service principal is a machine identity owned by the tenant, for CI jobs and other automation. It owns its own tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.page-title"
+msgstr "Service principals"
+
+#. Last consequence in a confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.recorded-in-audit"
+msgstr "Recorded in the audit log."
+
+#. Error at the registries field when the person can't give access to every registry.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.registry-not-held"
+msgstr "You can’t reach every registry yourself, so you can’t give a token all of them. Choose registries."
+
+#. Heading for screen readers above the table.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.results-heading"
+msgstr "Service principals in this tenant"
+
+#. Button that loads again after a failure.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.retry"
+msgstr "Try again"
+
+#. What revoking a token does. The placeholder is the token's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.revoke-effect"
+msgstr "Revoking {name} permanently stops it from working. You can’t undo this."
+
+#. Explains a custom role in the role choice of a service principal. The number is how many registry permissions the role has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-custom-count-help"
+msgstr "{count, plural, one {A custom role. Its tokens can hold its # registry permission.} other {A custom role. Its tokens can hold up to # of its registry permissions.}}"
+
+#. Explains a custom role in the role choice of a service principal.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-custom-help"
+msgstr "A custom role of registry permissions."
+
+#. Help under the role choice. Publisher and reader are role names.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-help"
+msgstr "The most any of its tokens can do. Only publisher, reader and custom roles of registry permissions can limit a service principal."
+
+#. Label of the role choice: the most any token of the service principal can do.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-label"
+msgstr "Role"
+
+#. Error when the server refuses a role for a service principal. Publisher and reader are role names.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-not-allowed"
+msgstr "This role can’t limit a service principal. Choose publisher, reader, or a custom role that holds only registry permissions."
+
+#. Error when the server refuses a role because it has permissions the person doesn't hold. The permission keys follow.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-not-held"
+msgstr "You can only choose a role whose permissions you hold yourself. Choose another role."
+
+#. Reason a role can't be chosen for a service principal: the person doesn't hold all of its permissions.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-not-held-short"
+msgstr "You don’t hold every permission of this role."
+
+#. Explains the Publisher role when it limits a service principal. Pull is what a package client does to install.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-publisher-help"
+msgstr "Its tokens can pull and publish packages."
+
+#. Explains the Reader role when it limits a service principal. Pull is what a package client does to install.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-reader-help"
+msgstr "Its tokens can pull packages."
+
+#. Error when no role was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.role-required"
+msgstr "Choose a role."
+
+#. Shown while the roles that can be chosen load.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.roles-loading"
+msgstr "Loading roles"
+
+#. Accessible name of a table row. The placeholders are the service principal's name and its status.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.row-label"
+msgstr "{name}, {status}"
+
+#. Error in the edit dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.save-failed"
+msgstr "Couldn’t save the changes. {reason}"
+
+#. Confirmation after editing. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.saved"
+msgstr "Changes to {name} saved"
+
+#. Chip naming the tenant an action applies to. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.scope"
+msgstr "Tenant {tenant}"
+
+#. Status of a service principal whose tokens work.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.status-active"
+msgstr "Active"
+
+#. Status of a service principal whose tokens don't work until it is turned on again.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.status-off"
+msgstr "Turned off"
+
+#. Accessible name of the table of service principals.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.table-label"
+msgstr "Service principals"
+
+#. How many live tokens (neither revoked nor expired) the service principal has.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.token-count"
+msgstr "{n, plural, one {# token} other {# tokens}}"
+
+#. Description of the tokens section.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-description"
+msgstr "Tokens this service principal owns. Each holds some of its role’s permissions, never more."
+
+#. Body of the tokens empty state.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-empty-description"
+msgstr "Create a token for a CI job or another client, and store it as that job’s secret."
+
+#. Body of the tokens empty state for someone who can't create tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-empty-no-write"
+msgstr "Tokens appear here once a tenant admin creates one."
+
+#. Heading when the service principal has no live tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-empty-title"
+msgstr "No tokens yet"
+
+#. Heading of the service principal's tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-heading"
+msgstr "Tokens"
+
+#. Error when the tokens failed to load. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-load-failed"
+msgstr "Couldn’t load the tokens. {reason}"
+
+#. Accessible name of the tokens table. The placeholder is the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.tokens-table-label"
+msgstr "Tokens of {name}"
+
+#. Menu item that stops every token of the service principal from working until it is turned on again.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-action"
+msgstr "Turn off"
+
+#. What clients see after the service principal is turned off or deleted.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-clients"
+msgstr "CI jobs and clients that use its tokens are refused from their next request."
+
+#. Confirm button of the turn off dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-confirm"
+msgstr "Turn off"
+
+#. What turning off does. The placeholder is the service principal's name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-effect"
+msgstr "Every token of {name} stops working until you turn it on again."
+
+#. Error in the turn off dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-failed"
+msgstr "Couldn’t turn off the service principal. {reason}"
+
+#. Consequence in the turn off confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-kept"
+msgstr "Its tokens are kept, and work again when it’s turned on."
+
+#. Title of the confirmation for turning off a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-off-title"
+msgstr "Turn off {name}?"
+
+#. Menu item that lets the tokens of a turned off service principal work again.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-action"
+msgstr "Turn on"
+
+#. Confirm button of the turn on dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-confirm"
+msgstr "Turn on"
+
+#. Body of the turn on confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-description"
+msgstr "Its tokens that haven’t expired or been revoked work again at once."
+
+#. Error in the turn on dialog. The placeholder is a sentence with the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-failed"
+msgstr "Couldn’t turn on the service principal. {reason}"
+
+#. Title of the confirmation for turning on a service principal. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turn-on-title"
+msgstr "Turn on {name}?"
+
+#. Confirmation after turning off. The placeholder is a name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turned-off"
+msgstr "Service principal {name} turned off"
+
+#. Confirmation after turning on. The placeholder is a name.
+#. js-lingui-explicit-id
+#: src/app/screens/service-principals/service-principals.messages.ts
+msgid "service-principals.turned-on"
+msgstr "Service principal {name} turned on"
+
+#. Spoken name of the area beside the sign-in form that describes the product. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.brand-region-label"
+msgstr "About kurra"
+
+#. Label of the main button that starts signing in with a GitHub account. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.continue-with-github"
+msgstr "Continue with GitHub"
+
+#. Browser tab title of the sign-in page. kurra is the product name and stays lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.document-title"
+msgstr "Sign in | kurra"
+
+#. Spoken name of the list of package ecosystems (npm, PyPI, Maven and so on) kurra works with.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.ecosystems-label"
+msgstr "Supported package registries"
+
+#. Explains that the person declined access on GitHub and can try again. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.access-denied.body"
+msgstr "GitHub didn't give kurra access, so you're not signed in. Try again when you're ready."
+
+#. Heading of the message shown when the person declined to let kurra use their GitHub account.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.access-denied.title"
+msgstr "Sign-in was cancelled"
+
+#. Tells the person what to change on their GitHub account so sign-in can work. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.email-required.body"
+msgstr "Add a verified email address to your GitHub account, let kurra read it, then sign in again."
+
+#. Heading of the message shown when the GitHub account has no verified email address that kurra can read.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.email-required.title"
+msgstr "kurra needs a verified email"
+
+#. Tells the person GitHub refused the sign-in and they can retry. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.exchange-failed.body"
+msgstr "GitHub didn't accept the sign-in. Try again."
+
+#. Heading of the message shown when GitHub did not accept the sign-in when kurra checked it. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.exchange-failed.title"
+msgstr "Couldn't confirm your GitHub sign-in"
+
+#. Says the account details could not be fetched and a retry shortly may work. kurra and GitHub are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.identity-failed.body"
+msgstr "kurra couldn't get your account details from GitHub. Try again in a moment."
+
+#. Heading of the message shown when kurra could not get the person's account details from GitHub. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.identity-failed.title"
+msgstr "Couldn't read your GitHub account"
+
+#. Tells the person sign-in failed and to retry. An administrator is a person who manages kurra for their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.internal.body"
+msgstr "kurra couldn't finish signing you in. Try again, and contact your administrator if it continues."
+
+#. Heading of the message shown when sign-in failed for a reason on the server, or for a reason this page does not know.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.internal.title"
+msgstr "Something went wrong"
+
+#. Explains why a sign-in attempt cannot be completed and tells the person to start again on this page.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.invalid-state.body"
+msgstr "The sign-in took too long, or it was started in another tab or browser. Start again from here."
+
+#. Heading of the message shown when the sign-in took too long or was started somewhere else, so it cannot be completed.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.invalid-state.title"
+msgstr "This sign-in attempt expired"
+
+#. Tells the person to retry after a problem reported by GitHub, and whom to ask if it persists. An administrator is a person who manages kurra for their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.provider-error.body"
+msgstr "GitHub reported a problem. Try again, and ask your administrator for help if it keeps happening."
+
+#. Heading of the message shown when GitHub reported a problem during sign-in. GitHub is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.provider-error.title"
+msgstr "GitHub couldn't finish signing you in"
+
+#. Explains the member limit was reached and whom to ask. An administrator is a person who manages the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.seat-limit.body"
+msgstr "It has reached its member limit. Ask an administrator to free a seat, then try again."
+
+#. Heading of the message shown when the organization the person belongs to has no free member seats.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.seat-limit.title"
+msgstr "This organization is full"
+
+#. Tells the person new accounts are not created automatically here and they need an invitation from an administrator, a person who manages kurra for their organization.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.signup-disabled.body"
+msgstr "This kurra server doesn't allow new sign-ups. Ask an administrator to invite you, then sign in again."
+
+#. Heading of the message shown when the person has no kurra account and this server does not let people create one by themselves.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.error.signup-disabled.title"
+msgstr "There's no account for this GitHub user"
+
+#. Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in kurra.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.first-time-note"
+msgstr "First time here? Signing in with GitHub creates your account, then you create or join an organization."
+
+#. The product's web address, shown small at the bottom. Not translated.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.footer"
+msgstr "kurra.dev"
+
+#. Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.github-only-note"
+msgstr "kurra signs you in with GitHub. There is no email and password form."
+
+#. One sentence under the heading saying what signing in gives access to. The gateway is kurra: it sits between builds and package registries.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.intro"
+msgstr "Access your organization's caching gateway."
+
+#. Explains the server could not be reached and suggests checking the network. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.load-failed.body"
+msgstr "kurra couldn't reach the server. Check your connection and try again."
+
+#. Heading of the message shown when the page could not ask the server which ways to sign in exist.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.load-failed.title"
+msgstr "Couldn't check sign-in options"
+
+#. Spoken and shown while the page asks the server which ways to sign in are available.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.loading"
+msgstr "Checking sign-in options"
+
+#. Tells the person the server offers no way to sign in and who can fix that. kurra and GitHub are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.not-configured.body"
+msgstr "This kurra server has no sign-in method yet. Ask the person who runs it to set up GitHub sign-in."
+
+#. Heading of the message shown when the server has no way to sign in configured.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.not-configured.title"
+msgstr "Sign-in isn't set up"
+
+#. Short description of the product, shown beside the sign-in form on wide screens. kurra is the product name. A package registry is a service such as npm or PyPI that hosts packages.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.tagline"
+msgstr "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build."
+
+#. Heading of the sign-in page. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.title"
+msgstr "Sign in to kurra"
+
+#. Label of the button that repeats the failed check of sign-in options.
+#. js-lingui-explicit-id
+#: src/app/screens/sign-in/sign-in.messages.ts
+msgid "sign-in.try-again"
+msgstr "Try again"
+
+#. Button that opens the dialog to add a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-action"
+msgstr "Add tenant"
+
+#. Description in the add dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-description"
+msgstr "A tenant is a workspace with its own registries, credentials, members and bucket. A new tenant starts empty, and you aren't a member of it until you give yourself access."
+
+#. First sentence of the error in the add dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-failed"
+msgstr "Couldn't add the tenant."
+
+#. Helper text under the add-me field.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-me-help"
+msgstr "Gives you an account in the new tenant with this role. You can only choose a role whose permissions you hold."
+
+#. Label of the field in the add dialog that adds the person creating the tenant to it with a role.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-me-label"
+msgstr "Add me as"
+
+#. Option of the add-me field: the creator is not added.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-me-none"
+msgstr "Don't add me"
+
+#. Reason shown when creating is refused because the slug is taken.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-slug-taken"
+msgstr "Another tenant already uses that slug. Try again."
+
+#. Button that creates the new tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-submit"
+msgstr "Add tenant"
+
+#. Title of the dialog that adds a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.add-title"
+msgstr "Add tenant"
+
+#. Notification after adding. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.added"
+msgstr "Tenant {name} added"
+
+#. Reason the add action is not available because the organization has as many tenants as its plan allows. The number is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.at-limit"
+msgstr "{max, plural, one {Your organization can have # tenant, and that limit is reached. Delete a tenant, or ask about your plan.} other {Your organization can have # tenants, and that limit is reached. Delete a tenant, or ask about your plan.}}"
+
+#. Column header of the row menu.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-actions"
+msgstr "Actions"
+
+#. Column header: when the tenant was created.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-created"
+msgstr "Created"
+
+#. Column header: how many people have an account in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-members"
+msgstr "Members"
+
+#. Column header: the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-name"
+msgstr "Name"
+
+#. Column header: how many registries (mirrors and hosted) the tenant has.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-registries"
+msgstr "Registries"
+
+#. Column header: the slug of the tenant, its short unique identifier that is set once and never changes.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.col-slug"
+msgstr "Slug"
+
+#. Notification after the slug of a tenant was copied.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copied-slug"
+msgstr "Slug copied"
+
+#. Notification when copying to the clipboard failed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copy-failed"
+msgstr "Couldn't copy the slug. Select it and copy it yourself."
+
+#. Accessible name of the button that copies a tenant's identifier. ID is short for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copy-id"
+msgstr "Copy ID"
+
+#. Row menu item and accessible name of the button that copies the slug of a tenant. The slug is its short, unique identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.copy-slug"
+msgstr "Copy slug"
+
+#. Value in the details panel for a tenant the person is not working in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.current-no"
+msgstr "You're working in a different tenant."
+
+#. Tag next to the tenant the person is working in right now. It is the tenant their session is in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.current-tag"
+msgstr "Current"
+
+#. Value in the details panel for the tenant the person is in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.current-yes"
+msgstr "You're working in this tenant."
+
+#. Button and menu item that starts deleting a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-action"
+msgstr "Delete tenant"
+
+#. Impact on package clients, shown in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-client-impact"
+msgstr "Package managers and CI jobs that use this tenant's registries or tokens stop working."
+
+#. Button that deletes the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-confirm"
+msgstr "Delete tenant"
+
+#. Consequence listed in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-access"
+msgstr "Its sessions and API tokens stop working at once, and nobody can sign in to it."
+
+#. Consequence listed in the delete confirmation. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-data"
+msgstr "Its registries, upstream credentials and bucket settings become unreachable. kurra can't restore them."
+
+#. Consequence listed in the delete confirmation on a server that can restore tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-data-restorable"
+msgstr "Its registries, upstream credentials and bucket settings are kept but become unreachable until it is restored."
+
+#. Consequence listed in the delete confirmation. The number is how many people have an account in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-members"
+msgstr "{n, plural, =0 {It has no members, so nobody loses access.} one {# person loses their account in it. Their accounts in other tenants stay.} other {# people lose their accounts in it. Their accounts in other tenants stay.}}"
+
+#. Consequence listed in the delete confirmation when the member count is not known.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-members-unknown"
+msgstr "Everyone with an account in it loses it. Their accounts in other tenants stay."
+
+#. Consequence listed in the delete confirmation on a server that can restore tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-restore"
+msgstr "An organization owner can restore it from the removed tenants. Nobody has access then until it is granted again, and its tokens stay revoked."
+
+#. Consequence listed in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-slug"
+msgstr "It stops counting toward your organization's tenant limit."
+
+#. Reason the delete action is not available for the tenant the person is working in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-current"
+msgstr "You're working in this tenant. Switch to another tenant first, then delete this one."
+
+#. Effect line of the delete confirmation. The placeholder is the name of the tenant, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/delete-dialog.tsx
+msgid "tenants.delete-effect"
+msgstr "This permanently deletes the tenant <0>{name}</0> and removes it from the organization."
+
+#. Effect line of the delete confirmation on a server that can restore tenants. The placeholder is the name of the tenant, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/delete-dialog.tsx
+msgid "tenants.delete-effect-restorable"
+msgstr "This deletes the tenant <0>{name}</0> and removes it from the organization. It can be restored later."
+
+#. First sentence of the error in the delete confirmation. The reason follows it. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-failed"
+msgstr "Couldn't delete {name}."
+
+#. Reason shown when deleting finds the tenant already gone.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-gone"
+msgstr "That tenant was already deleted."
+
+#. Title of the delete confirmation. The placeholder is the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-title"
+msgstr "Delete {name}?"
+
+#. Notification after deleting. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.deleted"
+msgstr "{name} deleted"
+
+#. Page description under the Tenants heading. A tenant is a workspace with its own registries, credentials and members. The placeholder is the organization name, shown emphasized.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.tsx
+msgid "tenants.description"
+msgstr "Tenants are the workspaces of the <0>{orgName}</0> organization. Each has its own registries, credentials, members and bucket, and people switch between the ones they have an account in."
+
+#. Browser tab title of the tenants page. kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.document-title"
+msgstr "Tenants | kurra"
+
+#. Description under the name in the details panel of a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.drawer-description"
+msgstr "A tenant is a workspace with its own registries, credentials, members and bucket."
+
+#. Note in the details panel when the person has no account in the tenant, so they cannot switch into it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.drawer-no-account"
+msgstr "You don't have an account in this tenant yet. Give yourself access to work in it."
+
+#. Body of the first-use empty state, at most 140 characters in English.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.empty-description"
+msgstr "Add a tenant for each team or environment that needs its own registries, credentials and members."
+
+#. Title of the empty state before any tenant exists.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.empty-title"
+msgstr "No tenants yet"
+
+#. Label of the date the tenant was created.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-created"
+msgstr "Created"
+
+#. Label in the details panel for whether the person is working in this tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-current"
+msgstr "Your session"
+
+#. Label of the tenant's identifier in the details panel. ID is short for identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-id"
+msgstr "ID"
+
+#. Label in the details panel for how many tenants the organization uses out of its limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-limit"
+msgstr "Tenant limit"
+
+#. Label of how many people have an account in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-members"
+msgstr "Members"
+
+#. Label of the tenant's name in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-name"
+msgstr "Name"
+
+#. Label in the details panel for the number of registries in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-registries"
+msgstr "Registries"
+
+#. Label in the details panel for when the tenant was removed (deleted).
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-removed"
+msgstr "Removed"
+
+#. Label of the tenant's slug in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-slug"
+msgstr "Slug"
+
+#. Name of the toolbar filter that adds removed (deleted) tenants to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.filter-removed"
+msgstr "Removed"
+
+#. Option of the filter that adds removed tenants to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.filter-removed-option"
+msgstr "Show removed tenants"
+
+#. Accessible name of the toolbar that narrows the list. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.filters-label"
+msgstr "Filter tenants"
+
+#. Reason shown when the tenant was deleted while a dialog about it was open.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.gone"
+msgstr "That tenant no longer exists. Refresh the list."
+
+#. Button and menu item that opens the dialog to give a person an account and a role in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-action"
+msgstr "Give access"
+
+#. Field error when the server refuses the person's email.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-bad-email"
+msgstr "That person isn't in this organization."
+
+#. Field error when the server refuses the role.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-bad-role"
+msgstr "That role isn't available for this tenant."
+
+#. Description in the give access dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-description"
+msgstr "Choose someone who already has an account in this organization, and the role they get in this tenant."
+
+#. First sentence of the error in the give access dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-failed"
+msgstr "Couldn't give access."
+
+#. Reason the give access action is not available.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-needs-people"
+msgstr "The list of people couldn't be loaded, so there is no one to choose. Refresh to try again."
+
+#. Button that gives the chosen person a role in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-submit"
+msgstr "Give access"
+
+#. Title of the dialog that gives a person an account in a tenant. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.grant-title"
+msgstr "Give access to {name}"
+
+#. Notification after giving access. The placeholders are the email, the role name and the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.granted"
+msgstr "{email} now has the {role} role in {tenant}"
+
+#. Message in the add dialog when the server refuses because the tenant limit is reached.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.limit-reached-server"
+msgstr "Your organization has reached its tenant limit. Delete a tenant, or ask about your plan."
+
+#. Bold title of the error above the table. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.load-error-title"
+msgstr "Couldn't load tenants"
+
+#. Status text while the list of people loads.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.loading-people"
+msgstr "Loading people"
+
+#. Note under the member count in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.members-note"
+msgstr "People with an account in this tenant, whatever their role."
+
+#. Hidden text for an empty Members cell when the list of people could not be loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.members-unknown"
+msgstr "Couldn't load members"
+
+#. Helper text under the name field. kurra is the product name. The slug is the tenant's short unique identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-help"
+msgstr "Shown in the tenant switcher. You can rename it later. kurra sets the slug from it, and the slug can't change."
+
+#. Form label for the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-label"
+msgstr "Name"
+
+#. Validation message for an empty name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-required"
+msgstr "Enter a name."
+
+#. Validation message for a name that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.name-too-long"
+msgstr "Use {max} characters or fewer."
+
+#. Reason an action is not available. org_tenants:write is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.needs-write"
+msgstr "Needs the org_tenants:write permission."
+
+#. Shown in the give access dialog and as the reason the action is not available when nobody is left to choose.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-candidates"
+msgstr "Everyone in the organization already has an account in this tenant."
+
+#. Title when the search matches nothing.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-match-title"
+msgstr "No matching tenants"
+
+#. Body of the no-permission state. org_tenants:read is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-permission-description"
+msgstr "Viewing tenants needs the org_tenants:read permission. It comes from an organization role, which an organization owner can grant."
+
+#. Title shown when the signed-in person lacks the permission to read the tenants of the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.no-permission-title"
+msgstr "You can't view tenants"
+
+#. Button that closes the not found warning and returns to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.not-found-action"
+msgstr "Back to tenants"
+
+#. Body of the not found warning. It refers to the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.not-found-description"
+msgstr "It was deleted, or it belongs to another organization."
+
+#. Title of the warning when the requested tenant doesn't exist.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.not-found-title"
+msgstr "Tenant not found"
+
+#. Row menu item that opens the details panel of a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.open-details"
+msgstr "Open details"
+
+#. Heading of the page that lists the tenants of an organization. A tenant is a workspace with its own registries, credentials and members.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.page-title"
+msgstr "Tenants"
+
+#. Warning above the table when the list of the organization's people failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.people-unavailable"
+msgstr "The member counts and the list of people to give access to couldn't be loaded. Refresh to try again."
+
+#. Helper text under the person field. Members is the name of a page.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.person-help"
+msgstr "People with an account in another tenant of this organization. To bring in someone new, invite them from the tenant's Members page."
+
+#. Form label for the person who gets access.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.person-label"
+msgstr "Person"
+
+#. Validation message when no person was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.person-required"
+msgstr "Choose a person."
+
+#. Last line of a confirmation: the action is audited.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.recorded-in-audit"
+msgstr "Recorded in the audit log."
+
+#. Button that reloads the list of tenants. Refresh is a verb.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.refresh-action"
+msgstr "Refresh"
+
+#. Note under the registry count in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.registries-note"
+msgstr "Mirrors and hosted registries that haven't been removed."
+
+#. Banner in the details panel of a removed tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.removed-banner"
+msgstr "This tenant was removed. Restoring it brings back its registries and settings, but not anyone's access: that has to be granted again."
+
+#. Applied-filter chip while removed tenants are listed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.removed-chip"
+msgstr "Showing removed tenants"
+
+#. Tag on a tenant that has been removed (deleted).
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.removed-tag"
+msgstr "Removed"
+
+#. Button and menu item that opens the dialog to rename a tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-action"
+msgstr "Rename tenant"
+
+#. Description in the rename dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-description"
+msgstr "The new name shows everywhere the tenant is listed. Its slug stays the same."
+
+#. First sentence of the error in the rename dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-failed"
+msgstr "Couldn't rename the tenant."
+
+#. Shown when saving in the rename dialog with the same name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-nothing"
+msgstr "You haven't changed the name."
+
+#. Button that saves the new name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-submit"
+msgstr "Save name"
+
+#. Title of the dialog that renames a tenant. The placeholder is its current name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.rename-title"
+msgstr "Rename {name}"
+
+#. Notification after renaming. The placeholder is the new name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.renamed"
+msgstr "Renamed to {name}"
+
+#. Button and menu item that opens the dialog to restore a removed tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-action"
+msgstr "Restore tenant"
+
+#. Reason shown when restoring is refused because the tenant limit is reached.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-at-limit"
+msgstr "Your organization has reached its tenant limit, so a tenant can't be restored. Delete a tenant, or ask about your plan."
+
+#. Description in the restore dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-description"
+msgstr "The tenant, its registries and its settings come back. Its tokens stay revoked and its members are removed, so nobody has access until you grant it again. It counts toward your tenant limit again."
+
+#. First sentence of the error in the restore dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-failed"
+msgstr "Couldn't restore the tenant."
+
+#. Reason shown when restoring finds nothing to restore.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-gone"
+msgstr "That tenant isn't removed, or no longer exists."
+
+#. Reason shown when restoring is refused because the slug is taken.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-slug-taken"
+msgstr "Another tenant now uses this tenant's slug, so it can't be restored."
+
+#. Button that restores the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-submit"
+msgstr "Restore tenant"
+
+#. Title of the restore dialog. The placeholder is the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restore-title"
+msgstr "Restore {name}"
+
+#. Notification after restoring a tenant. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.restored"
+msgstr "{name} restored"
+
+#. Spoken after the search changes the list. The number is how many tenants match.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.result-announcement"
+msgstr "{n, plural, =0 {No tenants match} one {# tenant matches} other {# tenants match}}"
+
+#. Hidden heading above the table of tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.results-heading"
+msgstr "Tenants"
+
+#. Button that repeats a request that failed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.retry"
+msgstr "Try again"
+
+#. Helper text under the role field. Members is a page name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.role-help"
+msgstr "What they can do in this tenant. You can change it later from the tenant's Members page."
+
+#. Form label for the role the person gets in the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.role-label"
+msgstr "Role"
+
+#. Validation message when no role was chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.role-required"
+msgstr "Choose a role."
+
+#. Accessible name of a table row. The first placeholder is the name of the tenant, the second is its slug.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.row-label"
+msgstr "{name}, {slug}"
+
+#. Accessible name of the table row of the tenant the person is working in. The first placeholder is the name, the second is the slug.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.row-label-current"
+msgstr "{name}, {slug}, current tenant"
+
+#. Chip naming the organization that the tenants belong to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.scope"
+msgstr "Organization {organization}"
+
+#. Applied filter chip for the search text. The placeholder is what was typed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.search-chip"
+msgstr "Search: {q}"
+
+#. Accessible name of the search field above the list.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.search-label"
+msgstr "Search tenants"
+
+#. Placeholder of the search field above the list of tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.search-placeholder"
+msgstr "Search name or slug"
+
+#. Note under the slug in the details panel.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.slug-note"
+msgstr "Set when the tenant was added. It can't change."
+
+#. Button and menu item that moves the person's session into the tenant, so they work in it.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-action"
+msgstr "Switch to this tenant"
+
+#. Reason the switch action is not available for the tenant the person is working in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-current"
+msgstr "You're already working in this tenant."
+
+#. Notification when switching tenants failed. The placeholder is the reason, a sentence.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-failed"
+msgstr "Couldn't switch tenants. {reason}"
+
+#. Reason the switch action is not available: the person has no account in that tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.switch-no-account"
+msgstr "You don't have an account in this tenant. Give yourself access first, then switch."
+
+#. Accessible name of the table of tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.table-label"
+msgstr "Tenants"
+
+#. Header chip: tenants in use out of the number the organization can have. The first placeholder is the tenants in use, the second the limit with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.tenants-chip"
+msgstr "{used} of {max, plural, one {# tenant} other {# tenants}}"
+
+#. Tooltip on the tenant count in the page header.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.tenants-chip-note"
+msgstr "The most tenants this organization can have."
+
 #. Says when the token is created and where to revoke it. Account and Personal tokens are names of console sections.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
@@ -12252,6 +15479,12 @@ msgstr "Your account doesn't have the permission this login needs, so authorizin
 msgid "terraform-authorize.no-pull-title"
 msgstr "Can't authorize Terraform CLI"
 
+#. Shown before approving, and as the error after, when your role can't create personal tokens, for example the Auditor role. tokens:self is a permission key and stays in English. Terraform CLI is a product name.
+#. js-lingui-explicit-id
+#: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
+msgid "terraform-authorize.no-self-note"
+msgstr "Your role doesn’t include the tokens:self permission, which every Terraform CLI login needs, so authorizing will fail. A tenant admin can give you a role that includes it."
+
 #. Button on the error page that leaves for the console's home page. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
@@ -12348,6 +15581,30 @@ msgstr "Install modules and providers, with the <0>{TERRAFORM_PULL}</0> permissi
 msgid "terraform-authorize.value-application"
 msgstr "Terraform or OpenTofu command line"
 
+#. Value of Registries in an expanded token row when the token isn't limited to chosen registries.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-all-registries"
+msgstr "Every registry in this tenant, including ones created later"
+
+#. Value of Permissions in an expanded token row when the token holds no permission.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-no-permissions"
+msgstr "None"
+
+#. Term in an expanded token row before the permission keys the token holds.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-permissions"
+msgstr "Permissions"
+
+#. Shown after a registry id in an expanded token row when its name can't be found: the registry was deleted or the person can't view registries.
+#. js-lingui-explicit-id
+#: src/app/screens/account/token-scope.messages.ts
+msgid "token-scope.detail-registry-gone"
+msgstr "Deleted or not visible to you"
+
 #. Helper text under the registries field of a token.
 #. js-lingui-explicit-id
 #: src/app/screens/account/token-scope.messages.ts
@@ -12384,6 +15641,12 @@ msgstr "{permissions, plural, one {# permission} other {# permissions}} on all r
 msgid "tokens.access-selected"
 msgstr "{permissions, plural, one {# permission} other {# permissions}} on {registries, plural, one {# registry} other {# registries}}"
 
+#. Button that leaves the create personal token page and returns to the account page.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.back-to-account"
+msgstr "Back to account"
+
 #. Title of the error shown when the list of permissions fails to load on the create token page.
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
@@ -12401,6 +15664,18 @@ msgstr "Scope"
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.create-failed"
 msgstr "Couldn't create the token. {reason}"
+
+#. Reason the Create token button isn't available. tokens:self is a permission key and stays in English.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.create-needs-self"
+msgstr "Creating a personal token needs the tokens:self permission."
+
+#. Body of the empty personal tokens table for someone whose role can't create tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.empty-no-self"
+msgstr "Personal tokens appear here once your role lets you create them."
 
 #. Body of the error shown when a token would have permissions you don't hold yourself. The permission keys follow. The number is how many.
 #. js-lingui-explicit-id
@@ -12431,6 +15706,12 @@ msgstr "Choose what this token can do and which registries it can reach. A token
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.form-document-title"
 msgstr "Create personal token | kurra"
+
+#. Title shown on the create personal token page to someone whose role can't create tokens.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.form-no-self-title"
+msgstr "You can’t create personal tokens"
 
 #. Heading of the page for creating a personal token. A token is a secret that authenticates you to kurra.
 #. js-lingui-explicit-id
@@ -12480,6 +15761,12 @@ msgstr "No permissions"
 msgid "tokens.preset-publish"
 msgstr "Install, pull, and publish"
 
+#. Helper text under the Start from choice when the person holds no publish permission, so the Install, pull, and publish starting set is turned off.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.preset-publish-unavailable"
+msgstr "You hold no permission that publishes, so this token can only install and pull."
+
 #. Starting set of permissions that lets a client install or pull packages and nothing else. Pull is what Docker clients do.
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
@@ -12515,6 +15802,12 @@ msgstr "Access"
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.selected-summary"
 msgstr "{n} of {total} selected"
+
+#. Note in the Personal tokens section and on the create token page for someone whose role can't create tokens, for example the Auditor role. tokens:self is a permission key and stays in English.
+#. js-lingui-explicit-id
+#: src/app/screens/account/tokens.messages.ts
+msgid "tokens.self-missing"
+msgstr "Your role doesn’t include the tokens:self permission, so you can’t create personal tokens. You can still revoke the ones you have. A tenant admin can give you a role that includes it."
 
 #. Shown when registries are chosen after some permissions that apply to the whole tenant were selected. The number is how many are set aside.
 #. js-lingui-explicit-id

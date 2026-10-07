@@ -186,7 +186,7 @@ func TestEverHosted_Authz(t *testing.T) {
 	e := newRegistryEnv(t)
 	e.seedEverHosted(t, "t1", "npm", "left-pad")
 
-	for _, tok := range []string{"tok-member", "tok-read_only", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
+	for _, tok := range []string{"tok-publisher", "tok-reader", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
 		if rec := e.do(http.MethodGet, everHostedPath("t1"), tok, nil); rec.Code != http.StatusForbidden {
 			t.Errorf("list as %s: %d, want 403", tok, rec.Code)
 		}

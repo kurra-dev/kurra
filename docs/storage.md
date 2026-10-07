@@ -1,0 +1,198 @@
+# Object storage
+
+kurra has no storage of its own and starts without any. **Every tenant configures its own S3-compatible bucket** before
+anything works: until it does, every fetch, publish and download for that tenant answers `424` with code
+`bucket_not_configured` and the message "this tenant has no storage configured; an admin must configure object
+storage". There is no shared bucket to fall back to.
+
+Two backends are supported and verified: **AWS S3** and self-hosted **RustFS**. Other S3-compatible stores will
+probably work through the same code, but are not claimed.
+
+## A bucket's two addresses
+
+- **endpoint**: where kurra connects to read and write objects. Blank means AWS's regional endpoint.
+- **public endpoint** (optional): the address presigned URLs are signed for, which clients use when a registry's
+  [delivery mode](delivery-mode.md) is `redirect`. Blank means the endpoint.
+
+They differ when clients reach storage at a different address than kurra does: kurra and RustFS both run in a
+Kubernetes cluster and kurra uses the in-cluster service name, while clients come in through an ingress. The public
+endpoint must:
+
+- use **https** (a deployment can allow http with `KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT=true`, for dev and test stacks
+  only: apt and the go command refuse an https-to-http redirect, and a signed URL sent over http can be read);
+- have **no path, query or fragment**: a signature covers the request path, so storage served under a path prefix
+  (`https://lb.example.com/storage/`) fails every request with `SignatureDoesNotMatch`. Serve storage at the root of
+  its host;
+- not be **kurra's own host or a subdomain of it**: clients send their kurra credentials to those, and storage refuses a
+  request that carries two kinds of authentication.
+
+The proxy or load balancer in front of the public endpoint must pass the `Host` header (the public host) and the path
+through unchanged. TLS can end at the load balancer. The public endpoint uses the same addressing style (path-style
+or virtual-hosted) and region as the endpoint.
+
+## First bucket on a fresh install
+
+The same RustFS example three ways: kurra reaches RustFS at `http://rustfs.kurra.svc.cluster.local:9000`, clients at
+`https://storage.example.com`, bucket `kurra`, region `us-east-1`.
+
+**Console.** Open **Object storage** in the tenant navigation, choose **Access key**, fill in the bucket, region,
+endpoint, public endpoint and keys, turn on path-style, save, then **Test connection**.
+
+**API.**
+
+```sh
+curl -sS -X PUT "https://kurra.example.com/api/v1/tenants/$TENANT/bucket" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+    "auth_mode": "static",
+    "bucket": "kurra",
+    "region": "us-east-1",
+    "endpoint": "http://rustfs.kurra.svc.cluster.local:9000",
+    "public_endpoint": "https://storage.example.com",
+    "force_path_style": true,
+    "access_key_id": "…",
+    "secret_access_key": "…"
+  }'
+
+curl -sS -X POST "https://kurra.example.com/api/v1/tenants/$TENANT/bucket/test-connection" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+An endpoint on a private address (an in-cluster service) needs `allow_private_endpoint: true`, which an organization
+owner sets on a deployment licensed for the private-network allowlist; loopback, link-local and cloud metadata
+addresses are always refused. `PUT` needs `bucket:write`, `GET` `bucket:read`, test-connection `bucket:test`.
+
+**Terraform.** The provider's `kurra_bucket` resource will be documented here when the provider is released.
+
+## Test connection
+
+`POST /api/v1/tenants/{tenant_id}/bucket/test-connection` checks the saved configuration, never values from the
+request:
+
+- **Endpoint** (`ok`, `reason`): kurra assumes the role (for `assume_role`), checks the bucket exists, reads it, and
+  checks the bucket's ownership marker (below), writing it on the first success.
+- **Public endpoint** (`public_endpoint`): kurra presigns a `GET` of the marker for the public endpoint and fetches it
+  itself. `status` is `ok`, `signature_mismatch` (the proxy rewrites the `Host` header or the path, or the region or
+  path-style setting is wrong), `access_denied` (a bucket policy refuses kurra's address), `tls_error`, `dns_error`,
+  `timeout`, `unreachable`, `error`, `not_checked` (the endpoint check failed first) or `cannot_presign`.
+  `unreachable`, `dns_error` and `timeout` are normal when the public address is reachable only from client networks.
+- Either way it returns `probe_url`, a presigned URL valid for a few minutes, and `curl_command`, which prints the HTTP
+  status of fetching it. Run the command from a client network: `200` proves clients can download from storage. The
+  probe URL is a credential for that one small object; share it only with whoever runs the check.
+
+## One bucket per tenant
+
+- A bucket another tenant already uses is refused with `409` `conflict`. A bucket is identified by its endpoint's host
+  (every AWS endpoint counts as one) and its name.
+- Switching a tenant to a different bucket isn't supported. Once the tenant has stored anything (a cached mirror object
+  or a published package):
+  - the **bucket name** can't change (`409`);
+  - a change to the **endpoint, region, auth mode or credentials** is accepted only if kurra can read the bucket's
+    ownership marker (the object `.kurra/tenant`, holding the tenant's ID) through the new settings, which proves it is
+    the same bucket (a renamed in-cluster service, rotated keys); otherwise `409` names what didn't match;
+  - **public endpoint** and **path-style** stay editable;
+  - `DELETE /api/v1/tenants/{tenant_id}/bucket` is refused (`409`).
+- A tenant without content can change or delete its bucket freely. Every refusal and every accepted change is audited
+  (`bucket.refused`, `bucket.set`, `bucket.delete`).
+- Object keys are already tenant- or registry-scoped (a Docker mirror's under the tenant ID, everything else under the
+  registry's ID), so nothing in the key layout assumes a bucket holds one tenant.
+
+## AWS S3
+
+Two ways in:
+
+- **Assume role** (`auth_mode: "assume_role"`), recommended: kurra assumes a role in the customer's account with an
+  external ID it generates, and stores no long-lived secret. The deployment needs its own AWS identity
+  (`KURRA_AWS_ASSUMER_ROLE_ARN`, `KURRA_AWS_REGION`); the STS client is created the first time a tenant uses this mode,
+  so a deployment without AWS starts cleanly. `PUT` returns `trust_policy` (paste onto the role) and `bucket_policy`
+  (paste onto the bucket). The bucket policy grants `s3:ListBucket` on the bucket, so a missing key answers `404` rather
+  than `403` (every cache miss relies on that), and `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on its
+  objects. Sessions last an hour and are refreshed early enough that no URL outlives them.
+- **Access key** (`auth_mode: "static"`): any S3-compatible endpoint with an access key, which kurra stores encrypted.
+
+A bucket encrypted with **SSE-KMS** needs the role (or key) to have `kms:Decrypt` (and `kms:GenerateDataKey` to write)
+on the key; a client following a presigned URL is authorized by the signer's permissions, so nothing else is needed.
+
+A **public endpoint on AWS** is useful to sign for an S3 interface VPC endpoint host that in-VPC clients resolve.
+
+### Optional bucket policy hardening
+
+Add these statements to the generated bucket policy to bound what a presigned URL can do (the console's Object storage
+screen offers them as toggles):
+
+```json
+{
+  "Sid": "LimitPresignedUrlAge",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": "s3:GetObject",
+  "Resource": "arn:aws:s3:::BUCKET/*",
+  "Condition": { "NumericGreaterThan": { "s3:signatureAge": 900000 } }
+},
+{
+  "Sid": "OnlyFromCorporateNetworks",
+  "Effect": "Deny",
+  "Principal": "*",
+  "Action": "s3:GetObject",
+  "Resource": "arn:aws:s3:::BUCKET/*",
+  "Condition": { "NotIpAddress": { "aws:SourceIp": ["203.0.113.0/24"] } }
+}
+```
+
+`s3:signatureAge` is in milliseconds (900000 is 15 minutes). An `aws:SourceIp` condition must list the clients'
+egress addresses as well as kurra's.
+
+## RustFS
+
+RustFS needs path-style addressing (`force_path_style: true`) and the region it was started with (commonly
+`us-east-1`). Virtual-hosted addressing would need wildcard DNS and TLS for `<bucket>.<host>` and RustFS configured with
+its server domain.
+
+### Kubernetes
+
+kurra and RustFS in namespace `kurra`, clients outside the cluster:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rustfs-public
+  namespace: kurra
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "0"
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [storage.example.com]
+      secretName: storage-example-com-tls
+  rules:
+    - host: storage.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rustfs
+                port:
+                  number: 9000
+```
+
+ingress-nginx forwards the request's `Host` header and path unchanged by default (do not add `rewrite-target` or
+`upstream-vhost` annotations); a hand-written nginx needs `proxy_set_header Host $host;` and no path rewrite. The tenant
+bucket then holds both addresses: endpoint `http://rustfs.kurra.svc.cluster.local:9000`, public endpoint
+`https://storage.example.com` (see [First bucket on a fresh install](#first-bucket-on-a-fresh-install)). Run
+test-connection, then the returned `curl_command` from a machine outside the cluster.
+
+## Troubleshooting
+
+- **`SignatureDoesNotMatch`**: something between the client and storage changed the request. The proxy rewrote the
+  `Host` header or the path (the public endpoint must be served at the root, with `Host` passed through), a corporate
+  proxy rewrote the query string, or the region or path-style setting doesn't match the store.
+- **TLS errors**: the public endpoint's certificate must be trusted by clients and cover the public host.
+- **Unreachable host or timeouts** from clients: their network can't reach the public endpoint (egress rules, split
+  DNS). Allow it, or set the registry's delivery mode to `proxy`.
+- **apt or go refuse the redirect**: the public endpoint is plain http; use https.
+- **`403 AccessDenied`** on presigned URLs: a bucket policy condition (source address, VPC endpoint, signature age)
+  refuses the client.
+- **`424` `bucket_not_configured`** everywhere: the tenant has no bucket yet.

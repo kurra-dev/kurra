@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // Duplicate semantics: an identical re-upload is a successful no-op, a
@@ -119,7 +121,7 @@ func TestUpload_DuplicateSemantics(t *testing.T) {
 func removeRelease(t *testing.T, e *env, name, version string) {
 	t.Helper()
 	path := "/api/v1/tenants/t1/registries/" + hostedID + "/pypi-packages/" + name + "/" + version
-	if rec := doAdminRequest(e.router(), http.MethodDelete, path, "cg_test"); rec.Code != http.StatusNoContent {
+	if rec := doAdminRequest(e.router(), http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove release: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }
@@ -275,7 +277,7 @@ func TestUpload_FailedBlobWriteReleasesTheClaim(t *testing.T) {
 		t.Fatal("a failed upload left a project row")
 	}
 
-	e.deps.Gateway.Buckets = nil
+	e.deps.Gateway.Buckets = storagetest.Shared{Store: e.blobs}
 	mustUpload(t, router, uploadSpec{})
 }
 

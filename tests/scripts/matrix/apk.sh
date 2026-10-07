@@ -285,7 +285,7 @@ mx_check "apk of alpine 3.20 is apk-tools 2" expect_output '^apk-tools 2\.' clie
 CLIENT=3
 mx_check "apk of the newest alpine is apk-tools 3" expect_output '^apk-tools 3\.' client "$(NOKEY "$SA")" "apk --version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg u "$SU" --arg m "$SM" --arg c "$SC" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg u "$SU" --arg m "$SM" --arg c "$SC" '
     [.data[] | select(.ecosystem == "apk") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$u] == "hosted" and .[$m] == "mirror" and .[$c] == "mirror"' >/dev/null
 }
@@ -518,5 +518,33 @@ shadow_denied() {
 mx_check "every mirror answers 403 for a name a hosted registry uploaded" shadow_denied
 mirror_other_ok() { installs "$(conf "$SM" "$UPSTREAM_KEY" "$UPSTREAM_KEY")" "$UPN" "$UPN" "${UPN}@1.0-r0"; }
 both "another package of the mirror is still served" mirror_other_ok
+
+# ================================================================ delivery mode
+# apk-tools sends its credentials again to a redirect target, which object
+# storage rejects, so apk registries are proxy only: the API refuses redirect
+# on a registry, and a tenant that is set to redirect still streams apk.
+mx_dlv_tenant_init
+mx_check "delivery: the API refuses redirect on a hosted apk registry (422)" mx_dlv_refused "$REG_A"
+mx_check "delivery: the API refuses redirect on an apk mirror (422)" mx_dlv_refused "$REG_M"
+mx_check "delivery: the tenant accepts the redirect delivery mode" mx_dlv_tenant redirect
+dl_streams() {
+  mx_expect_streamed -H "Authorization: ${MX_BASIC}" "$(pkg_url "$SA" "$PLAIN" 1.0-r0)" &&
+    mx_expect_streamed -H "Authorization: ${MX_BASIC}" "$UPSTREAM_PKG"
+}
+mx_check "delivery: with the tenant on redirect, an apk file of either kind still answers 200 itself" dl_streams
+dl_apk() { # CONF PACKAGE MARKER EXPECTED: apk add after an empty cache
+  local got
+  got="$(client "$1" "apk update >/dev/null; rm -rf /var/cache/apk/*.apk; apk add $2 >/dev/null; cat $(marker "$3")" 2>&1)" \
+    || { printf '%s\n' "$got"; return 1; }
+  [ "$(printf '%s' "$got" | tail -n 1)" = "$4" ] || { echo "got '${got}', expected '${4}'"; return 1; }
+}
+for v in 320 3; do
+  CLIENT=$v
+  mx_check "[alpine ${v}] delivery proxy only: apk installs a hosted package with the tenant on redirect, storage untouched" \
+    mx_dlv_proxy_only "$REG_A" dl_apk "$(conf "$SA")" "${PLAIN}=1.0-r0" "$PLAIN" "${PLAIN}@1.0-r0"
+  mx_check "[alpine ${v}] delivery proxy only: apk installs through the mirror with the tenant on redirect, storage untouched" \
+    mx_dlv_proxy_only "$REG_M" dl_apk "$(conf "$SM" "$UPSTREAM_KEY" "$UPSTREAM_KEY")" "$UPN" "$UPN" "${UPN}@1.0-r0"
+done
+mx_dlv_tenant_reset
 
 mx_finish

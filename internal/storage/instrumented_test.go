@@ -52,12 +52,8 @@ type fakePresignStore struct {
 	*fakeStore
 }
 
-func (s *fakePresignStore) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	return "https://example.com/get/" + key, nil
-}
-
-func (s *fakePresignStore) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
-	return "https://example.com/put/" + key, nil
+func (s *fakePresignStore) PresignGet(ctx context.Context, key string, opts PresignOptions) (Presigned, error) {
+	return Presigned{URL: "https://example.com/get/" + key, ExpiresAt: time.Unix(1700000000, 0), Host: "example.com"}, nil
 }
 
 func noopProviders() (tracenoop.TracerProvider, noop.MeterProvider) {
@@ -113,28 +109,19 @@ func TestNewInstrumentedStore_PresignerPassthrough(t *testing.T) {
 	}
 
 	// A Store that does implement Presigner must keep doing so through the
-	// decorator — see cache.Gateway.PresignGet/PresignPut and
-	// internal/api/oci.go, which feature-detect it via type assertion.
+	// decorator, since callers feature-detect it with a type assertion.
 	presigning := NewInstrumentedStore(&fakePresignStore{fakeStore: newFakeStore()}, tp, mp)
 	presigner, ok := presigning.(Presigner)
 	if !ok {
 		t.Fatal("expected the decorator over a Presigner Store to also implement Presigner")
 	}
 
-	url, err := presigner.PresignGet(context.Background(), "k1", time.Minute)
+	p, err := presigner.PresignGet(context.Background(), "k1", PresignOptions{TTL: time.Minute})
 	if err != nil {
 		t.Fatalf("PresignGet: %v", err)
 	}
-	if url != "https://example.com/get/k1" {
-		t.Fatalf("PresignGet url = %q", url)
-	}
-
-	url, err = presigner.PresignPut(context.Background(), "k1", time.Minute, "deadbeef")
-	if err != nil {
-		t.Fatalf("PresignPut: %v", err)
-	}
-	if url != "https://example.com/put/k1" {
-		t.Fatalf("PresignPut url = %q", url)
+	if p.URL != "https://example.com/get/k1" || p.Host != "example.com" || p.ExpiresAt.IsZero() {
+		t.Fatalf("PresignGet = %+v, want the wrapped store's result unchanged", p)
 	}
 
 	// The Store half of the interface still works on the Presigner variant.

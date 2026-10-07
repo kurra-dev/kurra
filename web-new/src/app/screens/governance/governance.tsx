@@ -1,4 +1,5 @@
 import { useLayoutEffect } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -12,8 +13,13 @@ import { Table } from "@/components/table";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import { useGovernanceOverrides } from "../../lib/queries/governance";
-import { useEntitlements } from "../../lib/queries/shell";
+import {
+  planAllows,
+  planLacks,
+  useEntitlements,
+} from "../../lib/queries/shell";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import {
   GOVERNANCE_ROUTE_KEY,
@@ -43,10 +49,11 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
   const t = useGovernanceMessages();
   const errorCopy = useApiErrorCopy();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const canRead = me.permissions.includes("governance:read");
   const canWrite = me.permissions.includes("governance:write");
   const entitlements = useEntitlements(me.organization.id);
-  const licensed = entitlements.data?.artifact_governance === true;
+  const licensed = planAllows(entitlements.data, "artifact_governance");
   const overrides = useGovernanceOverrides(me.tenant.id, canRead && licensed);
   const [zone] = useTimeZonePreference();
 
@@ -63,7 +70,8 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
   const forbidden = !canRead || listStatus === 403;
   // The routes exist only on a licensed enterprise build: a 404 reads the same as an unlicensed organization.
   const locked =
-    !forbidden && ((entitlements.isSuccess && !licensed) || listStatus === 404);
+    !forbidden &&
+    (planLacks(entitlements.data, "artifact_governance") || listStatus === 404);
 
   let body;
   if (forbidden) {
@@ -146,7 +154,14 @@ export function Governance({ search, onSearchChange }: GovernanceProps) {
       <PageHeader variant="list" routeKey={GOVERNANCE_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="governance.description"
+            comment="Description under the page title. The placeholder is the name of the current tenant, shown emphasized. A manual decision is a decision a person set on a package or one version."
+          >
+            Quarantines and blocks that people set in the{" "}
+            <TenantName>{tenant}</TenantName> tenant. A manual decision beats
+            any automatic decision and stays until a person clears it.
+          </Trans>
         </PageHeaderDescription>
       </PageHeader>
       {body}

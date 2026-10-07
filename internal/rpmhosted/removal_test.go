@@ -245,7 +245,7 @@ func itoa(n int64) string {
 }
 
 // Removal and restore need registries:admin, purge registries:hard_delete; a
-// member and a reader are refused, and so is an administrator of another
+// publisher and a reader are refused, and so is an administrator of another
 // tenant.
 func TestRemoval_Permissions(t *testing.T) {
 	e := newEnv(t)
@@ -262,6 +262,11 @@ func TestRemoval_Permissions(t *testing.T) {
 		}
 	}
 	e.requireServed(t, hostedSlug, kurraTestFile)
+	// rpm:delete removes, which the publisher's rpm:publish does not; restoring
+	// stays registries:admin.
+	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenDeleter, kurraTest)
+	e.mustAdmin(t, e.hosted, http.StatusForbidden, "restore", tokenDeleter, kurraTest)
+	e.mustAdmin(t, e.hosted, http.StatusOK, "restore", tokenAdmin, kurraTest)
 	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenAdmin, kurraTest)
 	e.mustAdmin(t, e.hosted, http.StatusOK, "purge", tokenAdmin, kurraTest)
 }

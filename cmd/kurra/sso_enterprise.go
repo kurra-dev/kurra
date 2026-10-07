@@ -33,8 +33,8 @@ import (
 // a login that won't work against a real IdP — resolveBaseURL's caller
 // is the one that logs that loudly, not this function.
 //
-// sessions must be non-nil for a login to complete (see
-// the session auth design D7) — same requirement
+// sessions must be non-nil for a login to complete (a login creates a
+// session) — same requirement
 // newGitHubAuthExtension already enforces for GitHub login, mirrored
 // here rather than silently registering routes that would fail every
 // request.
@@ -55,7 +55,6 @@ func newSSOExtension(cfg config.Config, database *bun.DB, sessions session.Store
 		Tracer:             tp.Tracer("kurra/sso"),
 	}
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		h.OrgAccess = deps.OrgAccess
 		sso.RegisterRoutes(engine, admin, h, baseURL)
 	}
 }

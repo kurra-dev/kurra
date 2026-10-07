@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 const composerPublicBase = "https://kurra.example.com"
@@ -105,7 +106,7 @@ func composerTestDeps(upstreamBase, credentialID string, publish ComposerHosted)
 	reg := registry.NewManager()
 	return Deps{
 		Registry:           reg,
-		Gateway:            cache.New(reg, memstore.New()),
+		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",

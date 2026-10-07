@@ -101,9 +101,9 @@ setup-dev: dev-tls-cert ## Local dev setup, safe to re-run: (re)generate the TLS
 		echo "    a plain process on the host, like 'helm pull' or 'terraform'; native"; \
 		echo "    Linux Docker Engine (a Linux dev box, or GitHub Actions' ubuntu-latest CI"; \
 		echo "    runners) doesn't resolve it anywhere at all, dockerd included. Either way,"; \
-		echo "    a real client that gets redirected here follows kurra's cache-hit"; \
-		echo "    redirect straight to this host's own rustfs by that name. See"; \
-		echo "    deploy/docker-compose.dev.yml's KURRA_S3_ENDPOINT comment."; \
+		echo "    a client a registry in redirect delivery mode sends to storage follows"; \
+		echo "    the presigned URL to this host's own rustfs by that name. See"; \
+		echo "    deploy/docker-compose.dev.yml's DEVSEED_BUCKET_PUBLIC_ENDPOINT."; \
 		echo "127.0.0.1 host.docker.internal" | sudo tee -a /etc/hosts >/dev/null; \
 	fi
 
@@ -132,8 +132,6 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 		echo "kurra's :8080 listener never became healthy — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2; exit 1; }
 	@curl -sfk https://localhost:8080/dashboard/ >/dev/null 2>&1 || \
 		echo "    web UI not responding at :8080/dashboard/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
-	@curl -sfk https://localhost:8080/dashboard-new/ >/dev/null 2>&1 || \
-		echo "    new web UI not responding at :8080/dashboard-new/ yet — check: docker compose -f deploy/docker-compose.dev.yml logs kurra" >&2
 	@echo "==> Seeding a test image into the local registry (hello-world, needs internet access once)"
 	@if curl -sf http://localhost:5001/v2/library/hello-world/tags/list 2>/dev/null | grep -q latest; then \
 		echo "    already seeded"; \
@@ -146,7 +144,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	if [ -z "$$devToken" ]; then \
 		echo "==> devseed didn't write .dev-admin-token — check: docker compose -f deploy/docker-compose.dev.yml logs devseed" >&2; \
 		echo "    (a preserved volume from before this token file existed has no way to recover the old token;"; \
-		echo "    mint a fresh one against the existing tenant via the admin API instead — see contributing/api.md)"; \
+		echo "    mint a fresh one against the existing tenant via the admin API instead — see docs/openapi)"; \
 		exit 1; \
 	fi; \
 	echo ""; \
@@ -154,8 +152,8 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	echo ""; \
 	echo "  Web UI: https://localhost:8080/dashboard/ (self-signed cert — trust it via 'make setup-dev' first)"; \
 	echo ""; \
-	echo "  Blob storage is rustfs — console: http://localhost:9001 (kurra/kurra123),"; \
-	echo "  bucket: kurra-dev. A cached artifact (any ecosystem, not just OCI) lands there."; \
+	echo "  The seeded tenant's bucket is kurra-dev on rustfs — console: http://localhost:9001"; \
+	echo "  (kurra/kurra123). Any other tenant has no storage until an admin configures one."; \
 	echo ""; \
 	echo "  Docker, Helm OCI and Terraform registries are addressed by hostname:"; \
 	echo "  <slug>.local.kurra.dev on :8443 (see tests/docker/README.md and"; \
@@ -168,7 +166,7 @@ dev-up: ## Start the full local dev stack (docker compose up), including the web
 	if [ -n "$(DEV_UP_PERSONAS)" ]; then \
 		echo ""; \
 		echo "  Persona switcher: 'make webnew-app-dev', then sign in as any role at"; \
-		echo "  https://localhost:5174/dashboard-new/dev-signin.html (see web-new/README.md)"; \
+		echo "  https://localhost:5174/dashboard/dev-signin.html (see web-new/README.md)"; \
 	fi
 
 .PHONY: dev-down
@@ -176,7 +174,7 @@ dev-down: ## Stop the full local dev stack (docker compose down — keeps volume
 	docker compose -f deploy/docker-compose.dev.yml --profile oss --profile personas down
 
 .PHONY: dev-restart
-dev-restart: ## Rebuild + restart just the kurra container (e.g. after web/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up
+dev-restart: ## Rebuild + restart just the kurra container (e.g. after web-new/ or Go changes) — skips dev-up's fixture seeding, needs the rest of the stack already up
 	docker compose -f deploy/docker-compose.dev.yml up -d --build kurra
 	@echo "==> Waiting for kurra's :8080 listener"
 	@for i in $$(seq 1 60); do \

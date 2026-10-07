@@ -41,7 +41,12 @@ Ordered by what an auditor scans: **Time** (the person's own zone with its short
 `<time datetime>`; the exact UTC time, `2026-09-29 12:00:07 UTC`, is the tooltip, opens on hover and keyboard focus, and is the
 element's description; the table shows audit times absolute, and the row detail adds "5 minutes ago" for an event under a day old; `Timestamp` and `lib/time.ts` are shared, use
 them for any instant), **Action** (a plain-words event name from `activity.messages.ts`, such as "Registry removed"; an action with no entry shows its code; the raw code is in the row detail and is what the filter and export use), **Actor** (email;
-the id when the person is unknown; "System" when empty), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
+the id when the person is unknown; "System" when empty; "Deployment configuration" for `operator:config`; "Service principal <name>" for
+`service_principal:<id>`, named from the current tenant's principals when the caller holds `service_principals:read`, else the first 8
+characters of the id; a workload identity exchange adds ", run by <CI actor>" from `metadata.ci_actor` and the detail shows it as CI actor.
+`metadata` is the event's structured context, keys varying by action and absent when there are none; the feed never includes the
+request origin (`ip`, `user_agent`). An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
+as recorded), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
 for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Nothing sorts: the
 API is newest-first only. There is no Result or IP column because the API records neither.
 
@@ -125,9 +130,11 @@ own text) and Download is the retry. While the entitlement loads the button is b
 
 ## Access
 
-The server needs `audit:read` and the organization owner role. The page checks `audit:read` up front (no request without it)
-and treats a 403 as the same unavailable state with the reason. Like web/, the nav item is not hidden (the owner role is
-not in `/me`).
+The server needs `org_audit:read` (the feed and the export), an organization permission that only an organization role grants
+(owner or auditor); `/me` lists it among the person's permissions. A tenant's own audit trail is `audit:read`, which this page
+doesn't use. The page checks `org_audit:read` up front (no request without it) and treats a 403 as the same unavailable state
+with the reason. The nav item needs `org_audit:read` too, so the menu hides it; a direct visit without it shows the
+unavailable state.
 
 ## States
 

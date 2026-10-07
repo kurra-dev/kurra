@@ -574,24 +574,25 @@ func terraformIsCacheableModuleSource(source string) bool {
 // token was issued is a 403 and a cached copy is not served. HEAD answers with
 // the exact Content-Length and fills the cache like a GET.
 //
-// @Summary		Fetch a file of a Terraform mirror
+// @Summary		Fetch a provider zip of a Terraform mirror
 // @Description	enc is a signed, short-lived download URL issued by the download-metadata
-// @Description	endpoint (or the module download endpoint) for exactly this registry, address
-// @Description	and version. It carries its own tenant identity, so this endpoint is
-// @Description	authenticated by that signed URL rather than a bearer token like its siblings.
+// @Description	endpoint for exactly this registry, address and version. It carries its own
+// @Description	tenant identity, so this endpoint is authenticated by that signed URL rather
+// @Description	than a bearer token like its siblings. The shasums, signature and module archive
+// @Description	routes are served by the same handler (see openapi_terraform_doc.go).
 // @Tags			terraform
 // @Param			namespace	path	string	true	"Namespace"
-// @Param			type		path	string	true	"Provider type, or module name"
+// @Param			type		path	string	true	"Provider type"
 // @Param			version		path	string	true	"Version"
+// @Param			os			path	string	true	"Operating system"
+// @Param			arch		path	string	true	"Architecture"
 // @Param			enc			path	string	true	"Signed upstream download URL"
 // @Success		200	{file}		binary
+// @Failure		307	"a GET on a registry whose delivery mode is redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
 // @Failure		401	{string}	string	"invalid or expired archive token"
 // @Failure		403	{object}	object	"{errors: [message]}: namespace reserved by a hosted registry"
 // @Failure		502	{object}	object	"{errors: [message]}: upstream unavailable, or its credential could not be resolved"
 // @Router			/terraform/providers/v1/archive/{namespace}/{type}/{version}/{os}/{arch}/{enc} [get]
-// @Router			/terraform/providers/v1/archive/{namespace}/{type}/{version}/shasums/{enc} [get]
-// @Router			/terraform/providers/v1/archive/{namespace}/{type}/{version}/signature/{enc} [get]
-// @Router			/terraform/modules/v1/archive/{namespace}/{name}/{system}/{version}/{enc} [get]
 func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg := RegistryFrom(c)
@@ -632,6 +633,9 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 		}
 		principal := auth.Principal{TenantID: tenantID, OrganizationID: organizationID}
 		setPrincipal(c, principal)
+		if !terraformUpstreamAccess(c, deps, reg) {
+			return
+		}
 		allowed, release := checkTenantRateLimit(c, deps, principal, writeRateLimited)
 		if !allowed {
 			return
@@ -667,15 +671,24 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 			serveTerraformMirrorHead(c, deps, principal, art, adapter)
 			return
 		}
-		serveArtifactWithAdapter(c, deps, art, adapter)
+		// Provider zips and module archives may redirect; SHA256SUMS and
+		// their signatures always stream.
+		class := registries.RouteMetadata
+		if kind == tfregistry.MirrorProviderZip || kind == tfregistry.MirrorModule {
+			class = registries.RouteArtifact
+		}
+		serveArtifactWithAdapter(c, deps, art, adapter, class)
 	}
 }
 
 // serveTerraformMirrorHead answers a HEAD for a mirror file with the exact
-// Content-Length a GET would stream. The file is fetched through the cache as
-// for a GET, so it is cached afterwards.
+// Content-Length a GET would stream: from metadata when it is cached, else by
+// fetching it through the cache as for a GET, so it is cached afterwards.
 func serveTerraformMirrorHead(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) {
-	if !checkReputationGate(c, deps, principal, art) {
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
+		return
+	}
+	if writeHeadFromStat(c, deps, principal, art) {
 		return
 	}
 	rc, _, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)

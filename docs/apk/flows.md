@@ -10,7 +10,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Tenant->>CG: POST .../registries/{r}/apk-packages (apk, branch, repositories)
-    CG->>CG: license, apk_packages:write, same tenant, registry is hosted apk
+    CG->>CG: license, apk:publish, same tenant, registry is hosted apk
     CG->>CG: stream to a temp file, sha256
     CG->>CG: apkfile.Parse (signature and control segments, .PKGINFO), validate
     CG->>CG: expand noarch into every accepted architecture
@@ -41,7 +41,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Admin->>CG: POST .../apk-packages/remove (name, version)
-    CG->>CG: registries:admin, same tenant, registry is hosted apk
+    CG->>CG: apk:delete, same tenant, registry is hosted apk
     CG->>ST: RemovePackage
     Note over ST: one transaction: lock the packages (every architecture),<br/>lock the repositories that list them, removed_at,<br/>removed tombstone, generation + 1 on those repositories
     CG->>CG: audit hosted.delete, regenerate each repository
@@ -202,6 +202,14 @@ sequenceDiagram
 
 A path that is not one of the shapes above is a 404 without touching the
 upstream.
+
+## Delivery mode
+
+apk registries are proxy only: a package `GET` on a mirror or hosted registry is
+always streamed through kurra, as in the flows above, and never answered with a
+`307` to the tenant's bucket. apk-tools sends its credentials again to a redirect
+target, which object storage rejects. Setting the registry's `delivery_mode` to
+`redirect` is refused with `422`. See [README.md](README.md#delivery-mode).
 
 ## Mirror: eviction
 

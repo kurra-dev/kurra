@@ -11,8 +11,17 @@ from its uploaded modules; a mirror from its upstream.
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/list` | live-proxied version list, same | ready tagged versions in semver order, retracted ones included |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
-| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage; `Range` supported |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage by default (`307` in redirect mode, see below); `Range` supported |
+
 | `GET` | `/go/{slug}/sumdb/{name}/supported`, `latest`, `lookup/{module}@{version}`, `tile/...` | `sum.golang.org` and `sum.golang.google.cn` proxied, no credential sent | `404` |
+
+A zip `GET` on either kind is `307` to a presigned storage URL when the
+registry's delivery mode is `redirect`, the zip is at least
+`KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise it is streamed.
+`HEAD`, `.info`, `.mod`, `list`, `@latest` and the checksum database are always
+streamed. The storage public endpoint must use https, because the `go` command
+refuses a redirect from https to http. See
+[README.md](README.md#delivery-mode).
 
 `{module}` captures the entire remaining path (gin `*module` wildcard), already
 case-escaped by the `go` tool; `{version}` is escaped the same way. An unknown
@@ -42,7 +51,7 @@ on a mirror; a `HEAD` on a mirror is a `405`. A `401` carries
 multipart form with `module` (the unescaped module path), `version` (canonical,
 e.g. `v1.0.0`) and `zip` (the module source zip), and optionally `time` (an RFC
 3339 commit time) and `allow_pseudo` (`true` to accept a pseudo-version). Needs
-the `go_modules:write` permission and the hosted-registry license. Every
+the `go:publish` permission and the hosted-registry license. Every
 attempt is audited, refused ones with the reason. Responses use the shared
 error envelope:
 
@@ -66,7 +75,7 @@ them checks the license, and each is audited.
 
 | Route | Permission | Result |
 |---|---|---|
-| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/remove` | `registries:admin` | the version, or every published version, becomes `removed` |
+| `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/remove` | `go:delete` | the version, or every published version, becomes `removed` |
 | `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/restore` | `registries:admin` | a removed version becomes `ready` again |
 | `POST /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules/purge` | `registries:hard_delete` | removed versions become `purged` and their zips are deleted |
 

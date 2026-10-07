@@ -41,6 +41,8 @@
 // @tag.description			Tenant users, GitHub invites, and forcing a user's sessions to end.
 // @tag.name					tokens
 // @tag.description			Tenant-scoped API token issuance and revocation.
+// @tag.name					service-principals
+// @tag.description			Tenant-owned machine identities whose tokens belong to no person, bounded by a registry-only role.
 // @tag.name					upstreams
 // @tag.description			Upstream mirror and APT upstream configuration.
 // @tag.name					credentials
@@ -79,8 +81,6 @@
 // @tag.description			Plans, checkout, and an organization's active subscription.
 // @tag.name					publish
 // @tag.description			Self-hosted publish endpoints for ecosystems that need one: Go modules, Maven, PyPI and Terraform.
-// @tag.name					osv-sync
-// @tag.description			Proactive, per-ecosystem OSV advisory sync.
 // @tag.name					audit-export
 // @tag.description			Bulk export of audit-trail and activity-feed data.
 // @tag.name					enterprise
@@ -113,7 +113,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","osv-sync","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","service-principals","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -137,8 +137,6 @@ import (
 	"syscall"
 	"time"
 
-	awsconfig "github.com/aws/aws-sdk-go-v2/config"
-	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/gin-gonic/gin"
 	"github.com/riverqueue/river"
 
@@ -198,6 +196,7 @@ import (
 	ociregistrypg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
@@ -227,8 +226,6 @@ import (
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
-	"github.com/kurra-dev/kurra/internal/storage"
-	storages3 "github.com/kurra-dev/kurra/internal/storage/s3"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -240,7 +237,6 @@ import (
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
-	"github.com/kurra-dev/kurra/web"
 	webnew "github.com/kurra-dev/kurra/web-new"
 )
 
@@ -268,6 +264,9 @@ const advisoryOnChangeAsyncTimeout = 30 * time.Second
 
 func main() {
 	cfg := config.Load()
+	if err := cfg.Validate(); err != nil {
+		log.Fatalf("invalid configuration: %v", err)
+	}
 
 	// KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are
 	// retired (superseded by KURRA_TELEMETRY — see
@@ -293,10 +292,7 @@ func main() {
 	// built this early specifically to give the license check below a
 	// durable record of every license decision kurra makes, not just a
 	// startup log line an operator may never look at. See
-	// the licensing design's "Defensive mechanisms" section. Originally
-	// constructed much later in this function (see
-	// the session auth design D10 for why it exists at all); moving
-	// it up cost nothing.
+	// the licensing design's "Defensive mechanisms" section.
 	//
 	// Constructed with a nil audit.Store here: there is no database
 	// connection yet at this point in main, so newEntitlementChecker's
@@ -397,37 +393,6 @@ func main() {
 		log.Fatalf("migrate job queue: %v", err)
 	}
 
-	// The deployment-default blob store: always S3-compatible (local
-	// rustfs, or a single self-hosted bucket) — KURRA_S3_BUCKET is
-	// required. A tenant with their own bucket configured (see
-	// internal/bucket) uses that instead, resolved per request; this is
-	// only what's used when a tenant hasn't configured one, or as the
-	// whole deployment's blob store when no tenant buckets exist at all
-	// (the self-hosted/VPC case — see the product scope doc's portability
-	// commitment).
-	if cfg.S3Bucket == "" {
-		log.Fatalf("KURRA_S3_BUCKET is required — kurra has no local-disk storage backend")
-	}
-	s3Store, err := storages3.New(ctx, storages3.Config{
-		Bucket:          cfg.S3Bucket,
-		Region:          cfg.S3Region,
-		Endpoint:        cfg.S3Endpoint,
-		PublicEndpoint:  cfg.S3PublicEndpoint,
-		ForcePathStyle:  cfg.S3ForcePathStyle,
-		AccessKeyID:     cfg.S3AccessKeyID,
-		SecretAccessKey: cfg.S3SecretAccessKey,
-		PresignTTL:      cfg.S3PresignTTL,
-	})
-	if err != nil {
-		log.Fatalf("init S3 storage: %v", err)
-	}
-	defaultStorageInfo := api.DefaultStorageInfo{Kind: "s3", Bucket: cfg.S3Bucket, Endpoint: cfg.S3Endpoint, Region: cfg.S3Region}
-	slog.Info("blob storage is S3-compatible", "bucket", cfg.S3Bucket, "endpoint", cfg.S3Endpoint)
-	// Wraps the store via the Store interface boundary. Only the shared
-	// default store; a tenant's own STS-resolved bucket (internal/bucket)
-	// is not instrumented in this pass — see the architecture doc.
-	store := storage.NewInstrumentedStore(s3Store, providers.TracerProvider, providers.MeterProvider)
-
 	reg := registry.NewManager()
 	// upstreamHTTPClient replaces every adapter's own http.DefaultClient
 	// (MaxIdleConnsPerHost=2) — see the 2026-09-22 performance audit
@@ -524,9 +489,9 @@ func main() {
 	orgStore := orgpg.New(database)
 	// rbacStore is constructed before tenancyStore/tokenStore below: both
 	// need it to resolve a `role` request field to a role_id (a system
-	// role, or since Phase 4 one of the tenant's own custom roles — see
+	// role, or one of the tenant's own custom roles — see
 	// rbac.Store.ResolveRoleForTenant's doc), on top of backing
-	// permissionResolver's cache — see the RBAC model review.
+	// permissionResolver's cache.
 	//
 	// rbacStore/tokenStore are wrapped in an OpenTelemetry
 	// span (rbac.NewInstrumentedStore/auth.NewInstrumentedTokenStore)
@@ -544,15 +509,26 @@ func main() {
 	// bearer token across every ecosystem this process serves records an
 	// ActionAuthFailure event through it — see instrumented.go's
 	// VerifyToken doc.
-	tokenStore := auth.NewInstrumentedTokenStore(authpg.New(database, rbacStore), providers.TracerProvider, auditLogger)
+	authStore := authpg.New(database, rbacStore)
+	tokenStore := auth.NewInstrumentedTokenStore(authStore, providers.TracerProvider, auditLogger)
 	usageStore := usagepg.New(database)
 	bucketStore := bucketpg.New(database)
-	// Set below, only when cfg.AWSAssumerRoleARN is configured — see
-	// that block's own comment and bucket.Tester's doc.
-	var bucketTester bucket.Tester
+	// Storage is always the tenant's own bucket: kurra has none of its own
+	// and starts without any. The STS client for auth_mode "assume_role" is
+	// built on first use, so a deployment with no AWS presence never loads
+	// AWS configuration; such a tenant also needs KURRA_AWS_ASSUMER_ROLE_ARN
+	// (validated by PUT .../bucket, not here).
+	stsSource := &bucket.LazySTS{Region: cfg.AWSRegion}
+	bucketResolver := bucket.NewResolver(bucketStore, bucket.NewClientCache(stsSource, cfg.PresignTTL))
+	// Its own Tester, not a reuse of the resolver's clients: a connectivity
+	// probe must never share the cached per-tenant client.
+	bucketTester := bucket.NewTester(stsSource, cfg.PresignTTL)
 	catalogStore := catalogpg.New(database)
 	ociImageStore := ociimagepg.New(database)
-	permissionResolver := api.NewPermissionResolver(rbacStore, providers.TracerProvider)
+	// Organization memberships are the only source of org-scoped
+	// permissions, in every build; see internal/orgaccess.
+	orgMembershipStore := orgaccesspg.New(database)
+	permissionResolver := api.NewPermissionResolver(rbacStore, providers.TracerProvider, api.WithOrgMemberships(orgMembershipStore))
 
 	// Run before newGitHubAuthExtension below: on a first run against an
 	// empty database, this is what creates the tenant that resolveDefaultTenant
@@ -613,8 +589,7 @@ func main() {
 	// Postgres by default; HA/shared-state across replicas (Valkey-
 	// backed, all three sharing one connection) is an enterprise
 	// capability — see newRateLimitBackends's _oss.go/_enterprise.go
-	// twins, the session auth design D2, and the architecture doc's
-	// "Extending kurra" section.
+	// twins and the architecture doc's "Extending kurra" section.
 	rl := newRateLimitBackends(cfg, database)
 	defer rl.Close()
 	// Wrapped here rather than inside newRateLimitBackends's own
@@ -624,8 +599,9 @@ func main() {
 	// its OSS/enterprise twins (see newRateLimitBackends's doc comment).
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
-	gateway := cache.New(reg, store, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
+	gateway := cache.New(reg, bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
 	gateway.UpstreamCredentials = upstreamCredStore
+	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
@@ -1100,6 +1076,7 @@ func main() {
 		EverHosted:   mirrorDenier,
 		Names:        ociMeta,
 		MaxBlobBytes: cfg.PublishLimits.OCIBlob,
+		Gateway:      gateway,
 	})
 	everHostedPurgeCheck[registries.Docker] = ociHosted
 	hostedNameFinders[registries.Docker] = ociHosted
@@ -1119,6 +1096,7 @@ func main() {
 		EverHosted:    mirrorDenier,
 		Registries:    registryStore,
 		MaxChartBytes: cfg.PublishLimits.HelmChart,
+		Gateway:       gateway,
 	})
 	everHostedPurgeCheck[registries.Helm] = helmHosted
 	hostedNameFinders[registries.Helm] = helmHosted
@@ -1330,14 +1308,8 @@ func main() {
 	// was already resolved and verified at the very top of main — see the
 	// comment there and the licensing design.
 
-	// Org-level RBAC and per-upstream RBAC/IP allowlisting are both
-	// enterprise-only capabilities — nil in the OSS build. Each
-	// degrades gracefully to OSS-equivalent behavior on its own
-	// whenever entitlementChecker doesn't report the relevant feature,
-	// so both are wired in unconditionally rather than gated here. See
-	// their _oss.go/_enterprise.go twins.
-	orgAccessCheckerRaw, extendOrgAccessRoutes := newOrgAccessChecker(database, entitlementChecker)
-	orgAccessChecker := api.NewInstrumentedOrgAccessChecker(orgAccessCheckerRaw, providers.TracerProvider)
+	// Per-upstream RBAC/IP allowlisting is enterprise-only, nil in the OSS
+	// build.
 	upstreamAccessChecker, extendUpstreamAccessRoutes := newUpstreamAccessChecker(database, entitlementChecker)
 
 	// An organization's private-network SSRF allowlist is likewise an
@@ -1370,7 +1342,7 @@ func main() {
 	// second, independent lightweight wrapper — same "cheap, stateless,
 	// fine to construct more than once" posture as Deps.AuditStore's own
 	// below.
-	extendAuditExportRoutes := newAuditExportExtension(auditpg.New(database), auditLogger, entitlementChecker, orgAccessChecker, tenancyStore, orgStore, profileResolver)
+	extendAuditExportRoutes := newAuditExportExtension(auditpg.New(database), auditLogger, entitlementChecker, tenancyStore, orgStore, profileResolver)
 
 	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
 	// are an enterprise-only capability — nil in the OSS build, same
@@ -1412,8 +1384,7 @@ func main() {
 		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(cachedBlocklistChecker)
 	}
 
-	// Phase 4's tenant-custom-role admin API — see
-	// the RBAC model review. No store of its own (CRUDs
+	// The tenant-custom-role admin API. No store of its own (CRUDs
 	// directly against rbacStore, constructed above); nil in the OSS
 	// build, same posture as the checkers above.
 	extendCustomRolesRoutes := newCustomRolesExtension(rbacStore, entitlementChecker)
@@ -1467,7 +1438,7 @@ func main() {
 	// trust-policy-scoped kurra token) is likewise enterprise-only — nil
 	// in the OSS build. See newWorkloadIdentityExtension's
 	// _oss.go/_enterprise.go twins and the workload identity design.
-	extendWorkloadIdentityRoutes := newWorkloadIdentityExtension(ctx, database, tokenStore, orgStore, tenancyStore, entitlementChecker, auditLogger, baseURL, cfg.GitLabCIIssuer)
+	extendWorkloadIdentityRoutes := newWorkloadIdentityExtension(ctx, database, orgStore, tenancyStore, entitlementChecker, auditLogger, baseURL, cfg.GitLabCIIssuer)
 
 	// Gateway.Scanner/Gateway.Policy are left unset: no real scan.Scanner
 	// ships yet (Phase 2, see the product scope doc), so this is the seam only
@@ -1495,10 +1466,10 @@ func main() {
 	}
 
 	// The proactive OSV background sync engine is an enterprise-only
-	// capability — nil in the OSS build, same degrade-gracefully posture
-	// as the checkers above. See newOSVIngestExtension's _oss.go/
-	// _enterprise.go twins and the OSV ingestion design.
-	extendOSVIngestRoutes, stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, providers.TracerProvider, logger)
+	// capability, configured by the operator (KURRA_OSV_PROACTIVE_ECOSYSTEMS)
+	// and reconciled here at startup — nil stop in the OSS build. See
+	// newOSVIngestExtension's _oss.go/_enterprise.go twins.
+	stopOSVIngest, err := newOSVIngestExtension(ctx, jobqueuePool, osvStore, entitlementChecker, auditLogger, cfg.OSVProactiveEcosystems, providers.TracerProvider, logger)
 	if err != nil {
 		log.Fatalf("wire osv ingest: %v", err)
 	}
@@ -1510,33 +1481,6 @@ func main() {
 				slog.Error("osv ingest job queue client stop timed out", "err", err)
 			}
 		}()
-	}
-
-	// A tenant's own S3-compatible bucket (internal/bucket) is only
-	// resolved — and only then required, no falling back to the shared
-	// store constructed above — when KURRA_TENANT_BUCKETS_REQUIRED is
-	// set. An STS client is built either way it's needed: auth_mode
-	// "static" (any S3-compatible endpoint, a long-lived access key, no
-	// AWS account needed) never touches it, so building one costs
-	// nothing even on a deployment with no AWS presence at all;
-	// auth_mode "assume_role" additionally needs
-	// KURRA_AWS_ASSUMER_ROLE_ARN configured (validated in
-	// internal/api/bucket.go's putBucketHandler, not here — a tenant
-	// picking that mode without it configured gets a 422, not a startup
-	// failure for every other tenant on a static-only deployment).
-	if cfg.TenantBucketsRequired {
-		awsCfg, err := awsconfig.LoadDefaultConfig(ctx, awsconfig.WithRegion(cfg.AWSRegion))
-		if err != nil {
-			log.Fatalf("load default AWS config for STS: %v", err)
-		}
-		stsClient := sts.NewFromConfig(awsCfg)
-		clients := bucket.NewClientCache(stsClient, cfg.TenantBucketPresignTTL)
-		gateway.Buckets = bucket.NewResolver(bucketStore, clients)
-		// Deliberately its own Tester, not a reuse of clients above — see
-		// bucket.Tester's own doc on why a connectivity probe must never
-		// share ClientCache's per-tenant cached client.
-		bucketTester = bucket.NewTester(stsClient, cfg.TenantBucketPresignTTL)
-		slog.Info("tenant-owned buckets required", "assumer_role_arn", cfg.AWSAssumerRoleARN)
 	}
 
 	// rateLimitRejections backs internal/api's checkTenantRateLimit — see
@@ -1552,25 +1496,12 @@ func main() {
 		log.Fatalf("build ratelimit.rejections counter: %v", err)
 	}
 
-	// The web console ships dark by default — see config.Config.WebUIEnabled's
-	// doc and the frontend plan §9. web.Dist is
-	// rooted at "dist" (the directory the //go:embed directive names);
-	// api.Deps.WebUI wants it rooted at dist's own contents instead, so
-	// this fs.Sub's the one level down.
-	var webUI fs.FS
-	if cfg.WebUIEnabled {
-		sub, err := fs.Sub(web.Dist, "dist")
-		if err != nil {
-			log.Fatalf("mount web console assets: %v", err)
-		}
-		webUI = sub
-		slog.Info("web console enabled", "path", "/dashboard/")
-	}
-
-	// The new console is always served (no flag); it shares /dashboard/'s session.
-	webNewUI, err := fs.Sub(webnew.Dist, "dist-app")
+	// The web console is always served at /dashboard/. webnew.Dist is rooted
+	// at "dist-app" (the directory the //go:embed directive names);
+	// api.Deps.WebUI wants its contents, so this fs.Sub's one level down.
+	webUI, err := fs.Sub(webnew.Dist, "dist-app")
 	if err != nil {
-		log.Fatalf("mount new web console assets: %v", err)
+		log.Fatalf("mount web console assets: %v", err)
 	}
 
 	deps := api.Deps{
@@ -1578,6 +1509,7 @@ func main() {
 		UpstreamHTTPClient:    upstreamHTTPClient,
 		Gateway:               gateway,
 		Tokens:                tokenStore,
+		ServicePrincipals:     authStore,
 		Tenancy:               tenancyStore,
 		Org:                   orgStore,
 		UpstreamCredentials:   upstreamCredStore,
@@ -1608,11 +1540,10 @@ func main() {
 		TerraformAttestationRecorder: terraformAttestationStore,
 
 		// RBAC/PermissionResolver back the fine-grained permission
-		// engine — see the RBAC model review (Phase 2).
+		// engine — see internal/rbac.
 		RBAC:               rbacStore,
 		PermissionResolver: permissionResolver,
 
-		DefaultStorage: defaultStorageInfo,
 		// Blocklist is the same nil-until-licensed governance checker
 		// wired into gateway.Blocklist below — reused here for the
 		// detail endpoint's read-only status display rather than a
@@ -1648,13 +1579,11 @@ func main() {
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 
 		// Constructed above, shared with newAuditExportExtension.
-		Profile:  profileResolver,
-		WebUI:    webUI,
-		WebNewUI: webNewUI,
+		Profile: profileResolver,
+		WebUI:   webUI,
 
 		ExtendRoutes: composeExtendRoutes(
 			extendHelmRoutes,
-			extendOrgAccessRoutes,
 			extendUpstreamAccessRoutes,
 			extendArtifactGovernanceRoutes,
 			extendAdvisoryQuarantineRoutes,
@@ -1665,7 +1594,6 @@ func main() {
 			extendCustomRolesRoutes,
 			extendSaaSBillingRoutes,
 			extendTelemetryIngestRoutes,
-			extendOSVIngestRoutes,
 			extendMavenRoutes,
 			extendPyPIRoutes,
 			extendCargoRoutes,
@@ -1683,10 +1611,15 @@ func main() {
 			extendWorkloadIdentityRoutes,
 		),
 
-		Buckets:           bucketStore,
-		BucketTester:      bucketTester,
-		AWSAssumerRoleARN: cfg.AWSAssumerRoleARN,
-		PresignTTL:        cfg.TenantBucketPresignTTL,
+		Buckets:                 bucketStore,
+		BucketCache:             bucketResolver,
+		BucketTester:            bucketTester,
+		TenantContent:           catalogStore,
+		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
+		PresignTTL:              cfg.PresignTTL,
+		RedirectMinBytes:        cfg.RedirectMinBytes,
+		AllowHTTPPublicEndpoint: cfg.AllowHTTPPublicEndpoint,
+		RegistryBaseDomain:      string(registryBaseDomain),
 
 		// Per-tenant inbound limiting — see internal/api's tenantRateLimit
 		// and the architecture doc. Per-tenant policy comes from
@@ -1702,7 +1635,7 @@ func main() {
 		RateLimitRejections:             rateLimitRejections,
 
 		Entitlement:    entitlementChecker,
-		OrgAccess:      orgAccessChecker,
+		OrgMemberships: orgMembershipStore,
 		UpstreamAccess: upstreamAccessChecker,
 
 		TracerProvider: providers.TracerProvider,
@@ -1870,6 +1803,10 @@ const seededTenantSlug = "default"
 
 // bootstrap creates a default organization/tenant/admin token on first run
 // against an empty database. See the architecture doc.
+//
+// The organization starts with no owner, since no human exists yet. The
+// bootstrap token's one org-level power is adding the first owner, only
+// while there is none (see internal/api's createOrgMembershipHandler).
 //
 // The minted token is never logged — only its plaintext is written to
 // tokenFile (mode 0600, mirroring cmd/devseed's own tokenFilePath

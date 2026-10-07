@@ -335,7 +335,7 @@ mx_check "apt of debian 12 is apt 2.6" expect_output '^apt 2\.6' client "" "apt-
 CLIENT=13
 mx_check "apt of debian 13 is apt 3.0" expect_output '^apt 3\.' client "" "apt-get --version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg g "$SG" --arg v "$SV" --arg u "$SU" --arg m "$SM" --arg c "$SC" --arg f "$SF" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg g "$SG" --arg v "$SV" --arg u "$SU" --arg m "$SM" --arg c "$SC" --arg f "$SF" '
     [.data[] | select(.ecosystem == "apt") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$g] == "hosted" and .[$v] == "hosted" and .[$u] == "hosted"
       and .[$m] == "mirror" and .[$c] == "mirror" and .[$f] == "mirror"' >/dev/null
@@ -757,5 +757,63 @@ mirror_packages_hash() { authed "$(dist_url "$SM")" | awk '/^SHA256:/ {s=1; next
 mx_check "the mirror still lists the name in its untouched Packages index" listed_on_mirror
 mirror_other_ok() { installs "$(conf "$SM" upstream.asc)" "$UPN" "$UPN" "${UPN}@1.0-1"; }
 both "another package of the mirror is still served" mirror_other_ok
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN 1.1-1, the version its signed index lists now) and
+# the mirror (UPN 1.0-1, cached above), with apt 2.6 and apt 3.0. The package
+# is fetched into an empty archive cache with no installed copy. The tenant's
+# hosted registries uploaded packages, so the mirror has a deny list and reads
+# every .deb's control file: it streams them in redirect mode too, as its
+# delivery capability says.
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="$(pool_url "$SA" "$PLAIN" 1.1-1)"
+DLV_MIRROR_URL="${BASE}/apt/${SM}/pool/main/m/${UPN}/${UPN}_1.0-1_all.deb"
+DLV_HOSTED_SHA="$(sha256 <"$(debfile "$PLAIN" 1.1-1)")"
+DLV_UPSTREAM_SHA="$(sha256 <"${WORK}/up/pool/main/m/${UPN}/${UPN}_1.0-1_all.deb")"
+dl_known() { [ -n "$DLV_HOSTED_SHA" ] && [ -n "$DLV_UPSTREAM_SHA" ]; }
+mx_check "delivery: the reference hashes are known" dl_known
+
+# dl_apt CONF PACKAGE MARKER EXPECTED: apt-get install of PACKAGE after
+# apt-get clean, so the .deb really downloads.
+dl_apt() {
+  local got
+  got="$(client "$1" "apt-get update -q >/dev/null; apt-get clean; apt-get install -y -q --no-install-recommends $2 >/dev/null; cat $(marker "$3")" 2>&1)" \
+    || { printf '%s\n' "$got"; return 1; }
+  [ "$(printf '%s' "$got" | tail -n 1)" = "$4" ] || { echo "got '${got}', expected '${4}'"; return 1; }
+}
+for v in 12 13; do
+  CLIENT=$v
+  mx_check "[debian ${v}] delivery proxy: apt installs a hosted package, storage untouched" mx_dlv_proxy "$REG_A" dl_apt "$(conf "$SA")" "${PLAIN}=1.1-1" "$PLAIN" "${PLAIN}@1.1-1"
+  mx_check "[debian ${v}] delivery proxy: apt installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_apt "$(conf "$SM" upstream.asc)" "$UPN" "$UPN" "${UPN}@1.0-1"
+done
+mx_check "delivery redirect: the hosted .deb answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+dl_mirror_streams() {
+  mx_delivery "$REG_M" redirect || return 1
+  mx_expect_streamed -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+}
+mx_check "delivery redirect: the mirror's .deb streams (200) because the mirror has a deny list" dl_mirror_streams
+dl_streams() {
+  http 200 "$(dist_url "$SA")" && http 200 "$(dist_url "$SA" stable InRelease)" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: Release and InRelease stream (200) and an unauthenticated .deb GET is 401" dl_streams
+mx_check "delivery redirect: the hosted .deb's bytes through the redirect are what dpkg-deb made" mx_dlv_bytes "$DLV_HOSTED_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's .deb bytes are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+# dl_mirror_redirect_streams: in redirect mode apt installs through the
+# mirror and storage is never contacted (the deny list makes it stream).
+dl_mirror_redirect_streams() {
+  mx_delivery "$REG_M" redirect || return 1
+  mx_storage_reset
+  dl_apt "$(conf "$SM" upstream.asc)" "$UPN" "$UPN" "${UPN}@1.0-1" || return 1
+  mx_storage_untouched
+}
+for v in 12 13; do
+  CLIENT=$v
+  mx_check "[debian ${v}] delivery redirect: apt installs a hosted package from storage (hash checked against the signed index, no Authorization)" \
+    mx_dlv_redirect "$REG_A" dl_apt "$(conf "$SA")" "${PLAIN}=1.1-1" "$PLAIN" "${PLAIN}@1.1-1"
+  mx_check "[debian ${v}] delivery redirect: apt installs through the mirror with a deny list, streamed, storage untouched" \
+    dl_mirror_redirect_streams
+  mx_check "[debian ${v}] delivery redirect: apt refuses a redirect from https kurra to http storage" \
+    mx_dlv_downgrade 'Redirection from https to .* is forbidden' "$REG_A" dl_apt "$(conf "$SA")" "${PLAIN}=1.1-1" "$PLAIN" "${PLAIN}@1.1-1"
+done
 
 mx_finish

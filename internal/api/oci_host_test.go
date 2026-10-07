@@ -135,7 +135,7 @@ func TestOCIHost_Authentication(t *testing.T) {
 
 func TestOCIHost_TokenOfAnotherTenantIsRefused(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	for _, path := range []string{"/v2/", "/v2/token", "/v2/library/alpine/manifests/latest"} {
 		rec := serveOCIHost(deps, ociMirrorRegistry(), ociGet(path, "cg_test"))
 		if rec.Code != http.StatusForbidden {

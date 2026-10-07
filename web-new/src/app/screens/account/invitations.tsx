@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
@@ -17,6 +18,7 @@ import {
   useMyInvites,
 } from "../../lib/queries/invites";
 import { shellApi } from "../../lib/queries/shell";
+import { OrganizationName, TenantName } from "../../lib/tenant-name";
 import { Timestamp } from "../../lib/timestamp";
 import type { AcceptedInvite, MyInvite } from "../../lib/types-invites";
 import { BOUNDED } from "./bounded";
@@ -38,8 +40,12 @@ export function InvitationsSection({ zone }: { zone: string }) {
   const accept = useAcceptMyInvite();
   const decline = useDeclineMyInvite();
   const [declining, setDeclining] = useState<MyInvite | null>(null);
+  const decliningTenant = declining?.tenant_name ?? "";
+  const decliningOrganization = declining?.organization_name ?? "";
   const [confirmError, setConfirmError] = useState<ReactNode>(null);
   const [joined, setJoined] = useState<AcceptedInvite | null>(null);
+  const joinedOrganization = joined?.organization_name ?? "";
+  const joinedRole = joined?.role ?? "";
   const [switching, setSwitching] = useState(false);
 
   const rows = invites.data ?? [];
@@ -166,7 +172,15 @@ export function InvitationsSection({ zone }: { zone: string }) {
         >
           <div className="grid gap-3">
             <p className="m-0">
-              {t.acceptedBody(joined.organization_name, joined.role)}
+              <Trans
+                id="account.invitations-accepted-body"
+                comment="Explains the joined notice. The first placeholder is the organization name, shown emphasized, the second the role (a named set of permissions)."
+              >
+                You&apos;re now a member of the{" "}
+                <OrganizationName>{joinedOrganization}</OrganizationName>{" "}
+                organization with the {joinedRole} role. Switch to it now, or
+                keep working here.
+              </Trans>
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -228,10 +242,18 @@ export function InvitationsSection({ zone }: { zone: string }) {
           }}
           title={t.declineTitle}
           scope={<Chip>{t.declineScope(declining.organization_name)}</Chip>}
-          effect={t.declineEffect(
-            declining.tenant_name,
-            declining.organization_name,
-          )}
+          effect={
+            <Trans
+              id="account.invitations-decline-effect"
+              comment="Consequence in the decline confirmation. The first placeholder is the tenant name, the second the organization name, both shown emphasized."
+            >
+              Declining removes your invitation to the{" "}
+              <TenantName>{decliningTenant}</TenantName> tenant in the{" "}
+              <OrganizationName>{decliningOrganization}</OrganizationName>{" "}
+              organization. It can&apos;t be undone here: an administrator has
+              to invite you again.
+            </Trans>
+          }
           confirmLabel={t.declineConfirm}
           target={{
             kind: "single",

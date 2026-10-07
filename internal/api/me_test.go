@@ -75,7 +75,7 @@ func TestMeHandler_IncludesResolvedPermissions(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	c.Set(principalContextKey, auth.Principal{
 		TenantID: "t1", OrganizationID: "org1", UserID: "u1", Role: "Deploy Bot",
-		Permissions: map[string]struct{}{"oci:push": {}, "npm:publish": {}},
+		Permissions: map[string]struct{}{"oci:publish": {}, "npm:publish": {}},
 	})
 
 	meHandler(deps)(c)
@@ -84,10 +84,96 @@ func TestMeHandler_IncludesResolvedPermissions(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	want := []string{"npm:publish", "oci:push"} // sorted
+	want := []string{"npm:publish", "oci:publish"} // sorted
 	if len(got.Permissions) != len(want) || got.Permissions[0] != want[0] || got.Permissions[1] != want[1] {
 		t.Fatalf("got permissions %v, want %v (sorted)", got.Permissions, want)
 	}
+}
+
+func TestMeHandler_OrgRole(t *testing.T) {
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1", Name: "Production", Slug: "production"},
+	}}
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
+		"org1": {ID: "org1", Name: "Acme Corp"},
+	}}
+	memberships := newFakeOrgMemberships()
+	memberships.m["owner-u/org1"] = tenancy.OrgRoleOwner
+	memberships.m["auditor-u/org1"] = tenancy.OrgRoleAuditor
+	memberships.m["viewer-u/org1"] = tenancy.OrgRoleViewer
+	memberships.m["sp-creator/org1"] = tenancy.OrgRoleOwner
+	deps := Deps{
+		Tenancy: tenancyStore, Org: orgStore,
+		PermissionResolver: NewPermissionResolver(nil, nil, WithOrgMemberships(memberships)),
+	}
+
+	cases := []struct {
+		name      string
+		principal auth.Principal
+		want      string // "" means null
+	}{
+		{"owner", auth.Principal{UserID: "owner-u"}, "owner"},
+		{"auditor", auth.Principal{UserID: "auditor-u"}, "auditor"},
+		{"viewer", auth.Principal{UserID: "viewer-u"}, "viewer"},
+		{"no membership", auth.Principal{UserID: "nobody"}, ""},
+		{"unattributed token", auth.Principal{}, ""},
+		// A service principal never reports an org role, even with a user id
+		// carried along.
+		{"service principal", auth.Principal{UserID: "sp-creator", ServicePrincipalID: "sp1"}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := tc.principal
+			p.TenantID, p.OrganizationID = "t1", "org1"
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+			c.Set(principalContextKey, p)
+			meHandler(deps)(c)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+			}
+			var raw map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatalf("unmarshal response: %v", err)
+			}
+			got, present := raw["org_role"]
+			if !present {
+				t.Fatalf("body = %s, want org_role always present", rec.Body.String())
+			}
+			if tc.want == "" {
+				if got != nil {
+					t.Fatalf("org_role = %v, want null", got)
+				}
+				return
+			}
+			if got != tc.want {
+				t.Fatalf("org_role = %v, want %q", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("a failed lookup reports null", func(t *testing.T) {
+		failing := newFakeOrgMemberships()
+		failing.err = errors.New("db down")
+		deps := deps
+		deps.PermissionResolver = NewPermissionResolver(nil, nil, WithOrgMemberships(failing))
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "owner-u"})
+		meHandler(deps)(c)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var got meResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if got.OrgRole != nil {
+			t.Fatalf("org_role = %q, want null", *got.OrgRole)
+		}
+	})
 }
 
 // fakeProfileResolver is a minimal ProfileResolver — ResolveProfile

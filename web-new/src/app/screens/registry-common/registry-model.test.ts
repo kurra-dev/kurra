@@ -15,8 +15,16 @@ import {
   validateSlug,
   validateUpstreamUrl,
 } from "./registry-model";
+import { REGISTRY_ECOSYSTEMS } from "../../lib/types-registries";
 import { reg } from "./registries-stub";
-import { mergeSettings, settingFields, validateInt } from "./settings-model";
+import {
+  deliveryField,
+  fieldValue,
+  mergeSettings,
+  settingFields,
+  validateInt,
+  type DeliveryContext,
+} from "./settings-model";
 
 describe("addressing", () => {
   it("is hostname for docker, terraform and OCI helm, path for the rest", () => {
@@ -224,5 +232,133 @@ describe("settings", () => {
     expect(validateInt("366", days!)).toBe("range");
     expect(validateInt("x", days!)).toBe("invalid");
     expect(validateInt("365", days!)).toBeNull();
+  });
+});
+
+describe("delivery mode", () => {
+  const redirectable: DeliveryContext = {
+    capability: { redirect: true },
+    inherited: "proxy",
+    storage: "ready",
+  };
+  const delivery = (ctx: Partial<DeliveryContext> = {}) => {
+    const field = deliveryField({ ...redirectable, ...ctx });
+    if (field.type !== "select") throw new Error("expected a select");
+    return field;
+  };
+  const optionOf = (field: ReturnType<typeof delivery>, value: string) =>
+    field.options.find((o) => o.value === value)!;
+
+  it("is the last control of every ecosystem and kind, and only with a delivery context", () => {
+    const ecosystems = [...REGISTRY_ECOSYSTEMS];
+    for (const ecosystem of ecosystems)
+      for (const kind of ["mirror", "hosted"] as const) {
+        for (const settings of ecosystem === "helm" ? [{}, { oci: true }] : [{}]) {
+          const without = settingFields(ecosystem, kind, settings);
+          const fields = settingFields(ecosystem, kind, settings, redirectable);
+          expect(fields.map((f) => f.key)).toEqual([
+            ...without.map((f) => f.key),
+            "delivery_mode",
+          ]);
+          expect(without.map((f) => f.key)).not.toContain("delivery_mode");
+        }
+      }
+  });
+
+  it("offers inherit (with what it inherits), proxy and redirect, and inherit is the default", () => {
+    const field = delivery({ inherited: "redirect" });
+    expect(field.label).toBe("Delivery mode");
+    expect(field.options.map((o) => o.label)).toEqual([
+      "Inherit from tenant (currently: Redirect to storage) (default)",
+      "Proxy through kurra",
+      "Redirect to storage",
+    ]);
+    expect(field.default).toBe("inherit");
+    expect(
+      delivery({ inherited: "proxy" }).options[0]!.label,
+    ).toBe("Inherit from tenant (currently: Proxy through kurra) (default)");
+    expect(delivery({ inherited: undefined }).options[0]!.label).toBe(
+      "Inherit from tenant (default)",
+    );
+  });
+
+  it("says what redirect needs and that changes are audited", () => {
+    const { help } = delivery();
+    expect(help).toMatch(/over https/);
+    expect(help).toMatch(/egress rules/);
+    expect(help).toMatch(/recorded in the audit log/);
+  });
+
+  it("is disabled, with the server's reason, on a registry that can only proxy", () => {
+    const field = delivery({
+      capability: {
+        redirect: false,
+        proxy_only_reason: "apk clients can't follow a redirect",
+      },
+    });
+    expect(field.disabled).toBe(true);
+    expect(field.help).toBe(
+      "This registry always streams through kurra. apk clients can't follow a redirect.",
+    );
+    expect(optionOf(field, "redirect").disabled).toBe(true);
+  });
+
+  it("closes the redirect option, and points at Object storage, when storage can't presign or is missing", () => {
+    for (const storage of ["cannot-presign", "none"] as const) {
+      const field = delivery({ storage });
+      expect(field.disabled).toBeUndefined();
+      expect(optionOf(field, "redirect").disabled).toBe(true);
+      expect(optionOf(field, "proxy").disabled).toBeUndefined();
+      expect(field.link?.to).toBe("storage");
+    }
+    expect(delivery({ storage: "cannot-presign" }).help).toMatch(
+      /storage can't create presigned URLs/,
+    );
+    expect(delivery({ storage: "none" }).help).toMatch(
+      /no object storage yet/,
+    );
+  });
+
+  it("leaves redirect open when storage can't be read here, and the server decides on save", () => {
+    const field = delivery({ storage: "unknown", inherited: undefined });
+    expect(optionOf(field, "redirect").disabled).toBe(false);
+    expect(field.link).toBeUndefined();
+  });
+
+  it("shows the capability's warnings", () => {
+    const field = delivery({
+      capability: { redirect: true, warnings: ["Clients must reach storage"] },
+    });
+    expect(field.notes).toEqual(["Clients must reach storage."]);
+  });
+
+  it("reads inherit when the key is unset, and the key's value otherwise", () => {
+    const field = delivery();
+    expect(fieldValue({}, field)).toBe("inherit");
+    expect(fieldValue({ delivery_mode: "redirect" }, field)).toBe("redirect");
+    expect(fieldValue({ delivery_mode: "proxy" }, field)).toBe("proxy");
+  });
+
+  it("sends no key for inherit, and removes one that was set", () => {
+    const r = reg({
+      id: "a",
+      ecosystem: "npm",
+      settings: { delivery_mode: "redirect", keep: "me" },
+    });
+    const fields = settingFields("npm", "mirror", r.settings, redirectable);
+    expect(
+      mergeSettings(r, fields, { delivery_mode: "inherit" }),
+    ).toEqual({ keep: "me" });
+    expect(mergeSettings(r, fields, { delivery_mode: "redirect" })).toBeUndefined();
+    const plain = reg({ id: "b", ecosystem: "npm", settings: { keep: "me" } });
+    expect(mergeSettings(plain, fields, { delivery_mode: "inherit" })).toBeUndefined();
+    expect(mergeSettings(plain, fields, { delivery_mode: "redirect" })).toEqual({
+      keep: "me",
+      delivery_mode: "redirect",
+    });
+    expect(mergeSettings(plain, fields, { delivery_mode: "proxy" })).toEqual({
+      keep: "me",
+      delivery_mode: "proxy",
+    });
   });
 });

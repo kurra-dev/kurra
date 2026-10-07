@@ -83,17 +83,25 @@ export function resolveScopeLanding(
       sections.find((s) => s.items.some((i) => i.id === currentItemId)) ??
       sections.find((s) => s.id === prefix);
     const same = before ? visible.find((s) => s.id === before.id) : undefined;
-    if (same?.items[0]) return same.items[0].id;
+    const first = same?.items.find((i) => !i.unavailable);
+    if (first) return first.id;
   }
-  return visible[0]?.items[0]?.id ?? null;
+  for (const s of visible) {
+    const first = s.items.find((i) => !i.unavailable);
+    if (first) return first.id;
+  }
+  return null;
 }
 
-/** `g` lands on the first visible sub-link of a section (no overview page). */
+/** `g` lands on the first visible sub-link of a section that has a page (no overview page). */
 export function landingHref(
   sections: readonly VisibleSection[],
   id: ShellSectionId,
 ): string | null {
-  return sections.find((s) => s.id === id)?.items[0]?.href ?? null;
+  return (
+    sections.find((s) => s.id === id)?.items.find((i) => !i.unavailable)
+      ?.href ?? null
+  );
 }
 
 export function countLabel(count: number): string {

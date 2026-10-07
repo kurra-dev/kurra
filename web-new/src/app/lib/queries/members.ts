@@ -23,6 +23,9 @@ import type {
 } from "../types-members";
 import { roleKeys } from "./roles";
 
+/** The role POST .../users grants without one: the least privilege, so adding by email never widens access. */
+export const BASELINE_ROLE = "reader";
+
 export const memberKeys = {
   all: (tenantId: string) => ["members", tenantId] as const,
   list: (tenantId: string) => ["members", tenantId, "list"] as const,
@@ -71,7 +74,7 @@ export const membersApi = {
       "GET",
       `/api/v1/tenants/${tenantId}/users${listQuery(query, cursor)}`,
     ),
-  /** `role` is sent in the same call; an older server ignores it and grants read_only (see useAddMemberByEmail). */
+  /** `role` is sent in the same call; an older server ignores it and grants the baseline role (see useAddMemberByEmail). */
   create: (tenantId: string, email: string, role?: string) =>
     request<{ id: string; email: string; role?: string }>(
       "POST",
@@ -304,7 +307,7 @@ export class RoleNotSetError extends Error {
 
 /**
  * Add by email. A newer server takes the role in the one POST .../users call; an older one only creates the member with the
- * read_only baseline, so a second PUT .../role sets the chosen one (`oneCall` false).
+ * baseline role, so a second PUT .../role sets the chosen one (`oneCall` false).
  */
 export function useAddMemberByEmail(tenantId: string, oneCall: boolean) {
   const refresh = useRefreshMembers(tenantId);
@@ -312,7 +315,7 @@ export function useAddMemberByEmail(tenantId: string, oneCall: boolean) {
     mutationFn: async ({ email, role }: { email: string; role: string }) => {
       if (oneCall) return membersApi.create(tenantId, email, role);
       const user = await membersApi.create(tenantId, email);
-      if (role !== "read_only") {
+      if (role !== BASELINE_ROLE) {
         try {
           await membersApi.setRole(tenantId, user.id, role);
         } catch (error) {

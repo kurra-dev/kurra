@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // httpAdapter fetches from a fake upstream over HTTP, reporting non-200s
@@ -60,7 +61,7 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 
 	reg := registry.NewManager()
 	reg.Register(&httpAdapter{url: srv.URL})
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(0, 0))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	p := auth.Principal{TenantID: "t1"}
 	art := func(n string) registry.Artifact {
 		return registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"}
@@ -104,7 +105,7 @@ func TestGateway_RecordsBackoffAndRateLimitMetrics(t *testing.T) {
 
 	reg := registry.NewManager()
 	reg.Register(&httpAdapter{url: srv.URL})
-	gw := New(reg, memstore.New(), WithObservability(sdktrace.NewTracerProvider(), mp))
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
 	p := auth.Principal{TenantID: "t1"}
 	for _, n := range []string{"a", "b"} {
 		_, _, _ = gw.Fetch(context.Background(), p, registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"})

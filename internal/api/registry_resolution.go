@@ -40,7 +40,7 @@ func RegistryFrom(c *gin.Context) registries.Registry {
 // registryReadPermissions are the permissions each ecosystem's pulls need.
 var registryReadPermissions = map[string]rbac.Permission{
 	registries.Docker:    rbac.PermissionOCIPull,
-	registries.Helm:      rbac.PermissionHelmRead,
+	registries.Helm:      rbac.PermissionHelmPull,
 	registries.NPM:       rbac.PermissionNPMPull,
 	registries.PyPI:      rbac.PermissionPyPIPull,
 	registries.Maven:     rbac.PermissionMavenPull,
@@ -64,24 +64,26 @@ var registryWritePermissions = map[string]rbac.Permission{
 	registries.NuGet:     rbac.PermissionNuGetPublish,
 	registries.Cargo:     rbac.PermissionCargoPublish,
 	registries.RubyGems:  rbac.PermissionRubyGemsPublish,
-	registries.Go:        rbac.PermissionGoModulesWrite,
-	registries.Terraform: rbac.PermissionTerraformModulesWrite,
-	registries.Composer:  rbac.PermissionComposerPackagesWrite,
-	registries.RPM:       rbac.PermissionRPMPackagesWrite,
-	registries.Docker:    rbac.PermissionOCIPush,
-	registries.Helm:      rbac.PermissionHelmPush,
+	registries.Go:        rbac.PermissionGoPublish,
+	registries.Terraform: rbac.PermissionTerraformPublish,
+	registries.Composer:  rbac.PermissionComposerPublish,
+	registries.RPM:       rbac.PermissionRPMPublish,
+	registries.Docker:    rbac.PermissionOCIPublish,
+	registries.Helm:      rbac.PermissionHelmPublish,
 }
 
 // RegistryPermission is the permission a request of method needs on a
 // registry of ecosystem: the read permission for GET, HEAD and OPTIONS, the
-// write permission otherwise. Empty means the ecosystem has none for that
-// kind of request and a valid token suffices.
-func RegistryPermission(ecosystem, method string) rbac.Permission {
+// write permission otherwise. An empty permission with ok true means a read
+// the ecosystem maps no permission for, which a valid token suffices for. ok
+// false means a write with no mapped permission, which nobody may do.
+func RegistryPermission(ecosystem, method string) (perm rbac.Permission, ok bool) {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return registryReadPermissions[ecosystem]
+		return registryReadPermissions[ecosystem], true
 	}
-	return registryWritePermissions[ecosystem]
+	perm, ok = registryWritePermissions[ecosystem]
+	return perm, ok
 }
 
 // RegistryNotFound answers 404 for an unknown or removed registry. Removed
@@ -191,7 +193,7 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		}
 		isRead := method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 		skip := cfg.skipPermission || cfg.skipWritePermission && !isRead
-		if perm := RegistryPermission(ecosystem, method); !skip && perm != "" && !HasPermission(principal, perm) {
+		if perm, mapped := RegistryPermission(ecosystem, method); !skip && (!mapped || perm != "" && !HasPermission(principal, perm)) {
 			writeError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 			return
 		}

@@ -210,9 +210,9 @@ none of them license-gated:
 
 | Call | Permission | Effect |
 | --- | --- | --- |
-| `DELETE .../{name}/{version}` | `pypi:publish` | Removes a release (any spelling of the version). |
-| `DELETE .../{name}` | `pypi:publish` | Removes every active release of the project. |
-| `DELETE .../{name}/files/{filename}` | `pypi:publish` | Removes one file; the release stays. |
+| `DELETE .../{name}/{version}` | `pypi:delete` | Removes a release (any spelling of the version). |
+| `DELETE .../{name}` | `pypi:delete` | Removes every active release of the project. |
+| `DELETE .../{name}/files/{filename}` | `pypi:delete` | Removes one file; the release stays. |
 | `POST .../{name}/{version}/restore` | `registries:admin` | Restores a release and the files its removal took. |
 | `POST .../{name}/files/{filename}/restore` | `registries:admin` | Restores a file that was removed on its own. |
 | `POST .../{name}/{version}/purge`, `.../{name}/purge`, `.../{name}/files/{filename}/purge` | `registries:hard_delete` | Deletes the content of removed releases or files for good. |
@@ -274,10 +274,10 @@ steers resolvers away without breaking anyone who pinned it.
 - `POST .../registries/{registry_id}/pypi-packages/{name}/{version}/yank`
   with an optional body `{"reason": "..."}` (at most 1024 bytes) and
   `POST .../unyank`, under the same path as removal. Both need
-  `pypi:publish`, the permission that governs uploading and removing (yanking
-  is the less destructive of the three, so it needs nothing more), and are
-  never license-gated: they only change metadata, so a lapsed organization
-  can still yank and unyank. `{version}` matches by canonical form.
+  `pypi:delete`, the permission that governs removing content, which
+  `pypi:publish` does not imply (a publisher can upload but cannot yank), and
+  are never license-gated: they only change metadata, so a lapsed
+  organization can still yank and unyank. `{version}` matches by canonical form.
 - The release stays listed, with `yanked` (the reason, or `true`; HTML
   `data-yanked`) on each of its files, including files uploaded to it later.
   Every file stays downloadable (also by HEAD and Range), nothing is
@@ -300,7 +300,7 @@ bundle holding the uploaded attestations, strong ETag, `404` when the file has
 none, was removed or the version is not its release). The `publisher` entry is
 left out: kurra does not know which identity signed. What happens at upload
 is set by the registry's `attestations` setting (a hosted PyPI registry takes
-no other setting; change it with `PATCH .../registries/{id}`, admin
+no other setting than `delivery_mode`; change it with `PATCH .../registries/{id}`, admin
 permission, not license-gated):
 
 | policy | an upload with attestations | an upload without |
@@ -459,6 +459,37 @@ kurra, in `internal/pypihosted`'s client tests):
   url: .../simple/kurra-demo/ - skipping`. `uv pip install` fails loudly:
   `hint: An index (.../pypi/pypi/simple/) returned a 403 Forbidden error.
   Check that the index URL is correct and the credentials are valid.`
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how file
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a wheel or sdist on `/pypi/<slug>/files/...`
+  of at least `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published
+  (hosted) is a `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** the simple index pages, `<file>.metadata`,
+  `<file>.asc`, provenance, every `HEAD`, small files, and everything when the
+  tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved or refused name is `403`,
+  never a redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. pip, uv and Poetry follow the `307` and send storage no kurra
+credential. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: the index still comes from kurra and carries each file's hash (the
+`#sha256=` fragment in HTML, `hashes` in JSON), which pip and uv check after the
+download, so a file changed in the bucket is refused. Redirected bytes are
+metered as `bytes_redirected`, streamed bytes as `bytes_served`.
 
 ## Current features
 

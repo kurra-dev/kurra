@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { resolveZone } from "@/components/datetime-picker";
@@ -31,6 +32,7 @@ import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import {
   useCredentialsLedger,
   useRegistries,
@@ -111,6 +113,7 @@ export function Credentials({
     (value) => ({ value, label: t.useOptions[value] }),
   );
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();
   const has = (p: string) => me.permissions.includes(p);
@@ -172,8 +175,8 @@ export function Credentials({
     [loaded, extra.data],
   );
 
-  // Which mirrors use each credential. From the server when it sends it (everyone with credentials:read, no upstreams:read
-  // needed); else known only with upstreams:read and every state loaded.
+  // Which mirrors use each credential. From the server when it sends it (everyone with credentials:read, no registries:read
+  // needed); else known only with registries:read and every state loaded.
   const usageReason: UsageReason = serverUsage
     ? null
     : !canSeeMirrors
@@ -582,7 +585,15 @@ export function Credentials({
       <PageHeader variant="list" routeKey={t.routeKey}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="credentials.description"
+            comment="Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant, shown emphasized. kurra is the product name."
+          >
+            An upstream credential is a stored secret that kurra uses to
+            authenticate to an upstream. Many mirrors in the{" "}
+            <TenantName>{tenant}</TenantName> tenant can use the same one. The
+            secret is write-only: once saved, kurra never shows it again.
+          </Trans>
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-run empty state carries its own primary Add: the header's steps back to secondary.

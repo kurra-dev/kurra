@@ -411,7 +411,16 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 		adapter.Resolve = func(context.Context, registry.Artifact) (string, error) { return target, nil }
 	}
 
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	if c.Request.Method == http.MethodHead {
+		c.Header("Content-Type", helmChartContentType(prov))
+		if writeHeadFromStat(c, deps, principal, art) {
+			return
+		}
+	}
+	// A classic chart repository is proxy only (its capability refuses
+	// redirect), so this always streams; it still goes through Deliver like
+	// every other mirror route.
+	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact, nil))
 	if errors.Is(err, helmrepo.ErrChartHostNotAllowed) {
 		slog.WarnContext(c.Request.Context(), "helm chart is on a host the mirror does not list", "registry_id", reg.ID, "chart", name, "version", version)
 		c.String(http.StatusForbidden, "the chart is hosted on a host this mirror does not list; add it to the registry's chart_hosts setting")
@@ -420,21 +429,30 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound) {
 		return
 	}
-	defer func() { _ = rc.Close() }()
-
-	if entry != nil && !hit && !prov {
-		helmRecordSidecar(c, deps, reg, entry)
-	}
-	if prov {
-		c.Header("Content-Type", "text/plain; charset=utf-8")
-	} else {
-		c.Header("Content-Type", "application/gzip")
-	}
-	if c.Request.Method == http.MethodHead {
-		writeHeadForStream(c, rc)
+	if d.Redirect != nil {
+		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
 		return
 	}
-	streamFetched(c, deps, principal, art, rc, hit)
+	defer func() { _ = d.Body.Close() }()
+
+	if entry != nil && !d.Hit && !prov {
+		helmRecordSidecar(c, deps, reg, entry)
+	}
+	c.Header("Content-Type", helmChartContentType(prov))
+	if c.Request.Method == http.MethodHead {
+		writeHeadForStream(c, d.Body)
+		return
+	}
+	streamFetched(c, deps, principal, art, d.Body, d.Hit)
+}
+
+// helmChartContentType is the media type of a chart archive, or of its
+// provenance file.
+func helmChartContentType(prov bool) string {
+	if prov {
+		return "text/plain; charset=utf-8"
+	}
+	return "application/gzip"
 }
 
 // helmRecordSidecar writes the record of a chart that was just cached. A chart

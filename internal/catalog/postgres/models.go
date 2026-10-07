@@ -32,6 +32,7 @@ type dbCachedArtifact struct {
 
 func (r dbCachedArtifact) toDomain() catalog.Record {
 	return catalog.Record{
+		StorageKey:     r.StorageKey,
 		Ecosystem:      r.Ecosystem,
 		Name:           r.Name,
 		Version:        r.Version,

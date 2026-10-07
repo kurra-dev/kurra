@@ -35,6 +35,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	"github.com/kurra-dev/kurra/internal/usage"
@@ -661,7 +662,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	reg := registry.NewManager()
 	reg.Register(npm.New())
 	packages := newFakeNpmPackageStore()
-	gw := cache.New(reg, blobs)
+	gw := cache.New(reg, storagetest.Shared{Store: blobs})
 
 	regs := &fakeRegistries{}
 	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
@@ -670,7 +671,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	resolver := registries.NewResolver(regs)
 
 	rbacStore := rbactest.NewStore()
-	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMUnpublish), string(rbac.PermissionNPMPull)})
+	unpublisher, err := rbacStore.CreateRole(t.Context(), "t1", "unpublisher", "", []string{string(rbac.PermissionNPMDelete), string(rbac.PermissionNPMPull)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -689,15 +690,15 @@ func newNpmEnv(t *testing.T) *npmEnv {
 			// RoleID set too — resolvePrincipalPermissions resolves by
 			// RoleID, and rbactest's system-role "id" is
 			// just the role's name (see its doc).
-			principal: auth.Principal{TenantID: "t1", UserID: "user-member", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal: auth.Principal{TenantID: "t1", UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			others: map[string]auth.Principal{
-				// An administrator holds every permission, npm:unpublish included.
+				// An administrator holds every permission, npm:delete included.
 				tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				// A token with npm:unpublish and the pull permission to see what it removes.
+				// A token with npm:delete and the pull permission to see what it removes.
 				tokenUnpublish: {TenantID: "t1", UserID: "user-unpublisher", Role: tenancy.Role(unpublisher.Name), RoleID: unpublisher.ID},
 				// A token that may publish but not pull.
 				tokenNoPull:   {TenantID: "t1", UserID: "user-publisher", Role: tenancy.Role(publishOnly.Name), RoleID: publishOnly.ID},
-				tokenReadOnly: {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+				tokenReadOnly: {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			},
 		},
 		PermissionResolver:   api.NewPermissionResolver(rbacStore, nil),
@@ -714,7 +715,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	return env
 }
 
-// Tokens of newNpmEnv besides cg_test (a member: it can publish, deprecate
+// Tokens of newNpmEnv besides cg_test (a publisher: it can publish, deprecate
 // and tag, but not unpublish).
 const (
 	tokenAdmin     = "cg_admin"
@@ -876,13 +877,13 @@ func TestNpmPublish_ReadOnlyTokenForbidden(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	deps.Tokens = &fakeTokenStore{
 		validToken: "cg_readonly",
-		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 	}
 	router := api.NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_readonly", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 	if rec.Code != http.StatusForbidden {
-		t.Fatalf("publish with a read-only token: status = %d, want 403, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("publish with a reader token: status = %d, want 403, body = %s", rec.Code, rec.Body.String())
 	}
 }
 

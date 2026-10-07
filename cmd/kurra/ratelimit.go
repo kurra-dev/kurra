@@ -12,8 +12,8 @@ import (
 // Postgres/in-process by default and Valkey-shared-across-replicas (an
 // enterprise capability) behind the exact same KURRA_VALKEY_ADDR check,
 // against the exact same connection — see newRateLimitBackends's
-// _oss.go/_enterprise.go twins, the session auth design D2, and
-// the architecture doc's "Extending kurra" section. Session storage
+// _oss.go/_enterprise.go twins and the architecture doc's "Extending
+// kurra" section. Session storage
 // joined this bundle rather than getting its own extension point so it
 // can share the enterprise twin's one Valkey client instead of opening
 // a fourth independent connection pool to the same instance.
@@ -21,8 +21,8 @@ import (
 // TenantTokens/TenantConcurrency/Quota/Health are always non-nil — the
 // always-present local/in-process default every build gets regardless
 // of license (Quota's is a quota.MemStore-backed Adapter, Health an
-// internal/health.MemTracker: both single-instance visibility, free —
-// see the edition tiering plan). The matching
+// internal/health.MemTracker: both single-instance visibility, free).
+// The matching
 // *Distributed fields are the Valkey-backed alternative, non-nil only
 // when enterprise + KURRA_VALKEY_ADDR is configured — the caller
 // (internal/api's checkTenantRateLimit, internal/cache's fetchUpstream
@@ -41,8 +41,8 @@ type rateLimitBackends struct {
 	QuotaDistributed             cache.UpstreamQuota // nil unless enterprise + configured
 	Health                       cache.HealthTracker // never nil — see doc above
 	HealthDistributed            cache.HealthTracker // nil unless enterprise + configured
-	// SessionStore is always non-nil: Postgres-backed by default (OSS
-	// baseline, the session auth design D2), Valkey-backed only when
+	// SessionStore is always non-nil: Postgres-backed by default (the OSS
+	// baseline), Valkey-backed only when
 	// enterprise + KURRA_VALKEY_ADDR is configured. Not entitlement-gated
 	// — see FeatureDistributedRuntime's doc.
 	SessionStore session.Store

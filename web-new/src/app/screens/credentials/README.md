@@ -59,19 +59,19 @@ Fields (`upstreamcred.Credential`, the whole response; the secret is write-only 
   client-side, below) and server-side `q`/`scheme`.
 - Permissions: read `credentials:read`, write `credentials:write` (separate, so a read-only role sees the list and every action is unavailable
   with the permission named, G-48/G-49). With a newer server `credentials:read` alone shows which mirrors use each credential (the usage is on the
-  credential: ids and states only); `upstreams:read` additionally names the active ones and makes the names links. Against an older server a viewer
-  needs `upstreams:read` for the usage.
+  credential: ids and states only); `registries:read` additionally names the active ones and makes the names links. Against an older server a viewer
+  needs `registries:read` for the usage.
 
 ### How mirrors reference credentials
 
 `POST/PATCH /registries` take `upstream_credential_id` (empty string on PATCH detaches); the id must be a credential of this tenant (`422` on
 that field otherwise). Hosted registries have none. The Mirrors page's Add and Edit dialogs offer the tenant's credentials and link here.
 The **Used by** relation comes from the credential's `registries` when the server sends it (every state, because the server's delete check counts
-removed and purged registries too). The page then asks only for the active mirrors (one list, `upstreams:read`), to put names and ecosystems on the
-ids; a removed or purged one, or any mirror without `upstreams:read`, is shown as "Mirror <first 8 characters of the id>" (with its state), as plain
+removed and purged registries too). The page then asks only for the active mirrors (one list, `registries:read`), to put names and ecosystems on the
+ids; a removed or purged one, or any mirror without `registries:read`, is shown as "Mirror <first 8 characters of the id>" (with its state), as plain
 text when the person cannot open mirrors. **Fallback for an older server** (the field is absent on the credentials): derived from the registries list
-(`GET /registries?kind=mirror&state=...`, `upstreams:read`) in all three states; without `upstreams:read` the usage is unknown (an en dash with
-"Requires upstreams:read") and Delete falls back to the server's `409`.
+(`GET /registries?kind=mirror&state=...`, `registries:read`) in all three states; without `registries:read` the usage is unknown (an en dash with
+"Requires registries:read") and Delete falls back to the server's `409`.
 
 ### Views and actions the page has
 

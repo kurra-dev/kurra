@@ -72,12 +72,14 @@ type membershipRequest struct {
 // registerRemovalRoutes registers the admin-API endpoints that remove,
 // restore and purge a hosted apk package. None of them checks the license: a
 // lapsed organization can still remove, restore and purge what it uploaded.
-// Removal and restore need registries:admin, purge registries:hard_delete.
+// Removal needs apk:delete, restore registries:admin, purge
+// registries:hard_delete.
 func (h *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionApkDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	packages.POST("/remove", remove, h.removeHandler(regs))
-	packages.POST("/restore", remove, h.restoreHandler(regs))
+	packages.POST("/restore", restore, h.restoreHandler(regs))
 	packages.POST("/purge", purge, h.purgeHandler(regs))
 }
 
@@ -194,7 +196,7 @@ func (h *Handler) reportAll(ctx context.Context, reg registries.Registry, p auth
 }
 
 // @Summary		Remove an apk package from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the
+// @Description	Requires the `apk:delete` permission on `tenant_id`. Soft-removes the
 // @Description	packages named by `name` and `version` (as written, revision included) in every
 // @Description	architecture. They leave every repository that listed them, so the next `APKINDEX`
 // @Description	has an index without them, and their `.apk` files answer 404 at once. A removed
@@ -366,7 +368,7 @@ func membershipTarget(c *gin.Context, regs RegistryLookup) (reg registries.Regis
 }
 
 // @Summary		List a published apk package in more repositories
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
+// @Description	Requires the `apk:publish` permission on `tenant_id`, and a license that includes hosted
 // @Description	registries. Lists the already published package (name, version and `arch`, which
 // @Description	is `noarch` or the architecture it is built for) in each named repository of
 // @Description	`branch`: a promotion. A noarch package goes into the repository of every accepted
@@ -408,7 +410,7 @@ func (h *Handler) addToReposHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Stop listing an apk package in repositories
-// @Description	Requires the `admin` role on `tenant_id`. Stops listing the package (name, version
+// @Description	Requires the `apk:delete` permission on `tenant_id`. Stops listing the package (name, version
 // @Description	and `arch`) in each named repository of `branch`, so the next index lacks it and its
 // @Description	file answers 404 there. The package and its file stay, and it stays listed in the
 // @Description	other repositories; use the remove call to take it out of the registry. A package

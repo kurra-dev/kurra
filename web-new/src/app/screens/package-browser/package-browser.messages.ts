@@ -98,19 +98,19 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
       resultCount: (count, more = false) =>
         more
           ? t({
-            id: "package-browser.result-count-more",
-            message: plural(count, {
-              one: "#+ package",
-              other: "#+ packages",
-            }),
-            comment:
-              "Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.",
-          })
+              id: "package-browser.result-count-more",
+              message: plural(count, {
+                one: "#+ package",
+                other: "#+ packages",
+              }),
+              comment:
+                "Count above the results when more pages can be loaded, so the number is what is loaded so far. For example 50+ packages.",
+            })
           : t({
-            id: "package-browser.result-count",
-            message: plural(count, { one: "# package", other: "# packages" }),
-            comment: "Count of packages above the results.",
-          }),
+              id: "package-browser.result-count",
+              message: plural(count, { one: "# package", other: "# packages" }),
+              comment: "Count of packages above the results.",
+            }),
       countAnnouncement: (count) =>
         t({
           id: "package-browser.count-announcement",
@@ -209,9 +209,7 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
 
 export type ColdStartMessages = {
   loadError: string;
-  bucketTitle: string;
-  bucketBody: string;
-  bucketAction: string;
+  tokensUnavailable: string;
 };
 
 export function useColdStartMessages(): ColdStartMessages {
@@ -224,23 +222,11 @@ export function useColdStartMessages(): ColdStartMessages {
         comment:
           "Error in the first-use checklist when checking the tenant's registries, tokens or bucket fails. A tenant is a team or business unit.",
       }),
-      bucketTitle: t({
-        id: "package-browser.cold-start.bucket-title",
-        message: "No storage bucket connected",
+      tokensUnavailable: t({
+        id: "package-browser.cold-start.tokens-unavailable",
+        message: "Not available yet",
         comment:
-          "Title of a warning on the first-use page. A bucket is the object storage where cached packages are kept.",
-      }),
-      bucketBody: t({
-        id: "package-browser.cold-start.bucket-body",
-        message:
-          "kurra keeps cached packages in a storage bucket. Connect an S3-compatible bucket for this tenant.",
-        comment:
-          "Body of the missing bucket warning. kurra is the product name.",
-      }),
-      bucketAction: t({
-        id: "package-browser.cold-start.bucket-action",
-        message: "Connect bucket",
-        comment: "Button that opens the tenant's bucket settings.",
+          "Tooltip on the checklist's Create token button while the page for creating tokens does not exist yet. The button cannot be used.",
       }),
     }),
     [t],

@@ -46,6 +46,7 @@ import {
   policyFromMe,
   validateDays,
 } from "../account/token-lifetime";
+import { TOKENS_SELF } from "../account/token-model";
 import { RegistryMultiSelect } from "../account/token-registries";
 import { useTokenScopeMessages } from "../account/token-scope.messages";
 import {
@@ -154,6 +155,8 @@ function Consent({
   const [registryError, setRegistryError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
   const lacksPull = !me.permissions.includes(TERRAFORM_PULL);
+  // A login mints a personal token, which needs tokens:self.
+  const lacksSelf = !me.permissions.includes(TOKENS_SELF);
 
   const [done, setDone] = useState<"approved" | "denied" | null>(null);
   const [refused, setRefused] = useState(false);
@@ -246,6 +249,15 @@ function Consent({
           error.code === "permission_escalation"
         ) {
           setFailure({ title: t.noPullTitle, body: t.noPullBody });
+          return;
+        }
+        if (
+          lacksSelf &&
+          error instanceof APIError &&
+          error.status === 403 &&
+          error.code === "forbidden"
+        ) {
+          setFailure({ title: t.noPullTitle, body: t.noSelfNote });
           return;
         }
         // The server's own message is written for a person on 403 (signed in to another tenant than the registry's).
@@ -361,7 +373,9 @@ function Consent({
         </DescriptionListItem>
       </DescriptionList>
 
-      {lacksPull ? (
+      {lacksSelf ? (
+        <InlineAlert tone="warning">{t.noSelfNote}</InlineAlert>
+      ) : lacksPull ? (
         <InlineAlert tone="warning">{t.noPullNote}</InlineAlert>
       ) : null}
 

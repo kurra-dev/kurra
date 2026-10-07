@@ -222,6 +222,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     rows: rowsProp,
     getRowLabel,
     renderDetail,
+    detailToggle = "auto",
     empty,
     skeletonRows,
     toolbar,
@@ -345,7 +346,8 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
   const factCount = visibleCols.filter((c) => c.fact > 0).length;
   const hasStatus = visibleCols.some((c) => c.kind === "status");
   const hasDetail = renderDetail !== undefined;
-  const toggleAlways = hasDetail && variant === "ledger";
+  const toggleAlways =
+    hasDetail && (variant === "ledger" || detailToggle === "always");
 
   useEffect(() => {
     if (!import.meta.env.DEV) return;

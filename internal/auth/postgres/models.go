@@ -11,11 +11,11 @@ import (
 // etc.). See the architecture doc.
 //
 // No Role field: the legacy `role` membership_role-enum column was
-// dropped by the RBAC model review's Phase 3 cutover
-// migration. RoleID (the roles table FK) is the only role a row carries
-// now — CreateToken resolves and sets it on every new row via
-// rbac.Store.ResolveRoleForTenant (Phase 4 — a system role or one of the
-// tenant's own custom roles); VerifyToken/ListTokens resolve the display
+// dropped by the 20260906130000_rbac_role_id_cutover migration. RoleID
+// (the roles table FK) is the only role a row carries — CreateToken
+// resolves and sets it on every new row via
+// rbac.Store.ResolveRoleForTenant (a system role or one of the tenant's
+// own custom roles); VerifyToken/ListTokens resolve the display
 // role name from it via roleNameByID, not a stored enum value.
 type apiToken struct {
 	bun.BaseModel `bun:"table:api_tokens,alias:tok"`
@@ -33,6 +33,26 @@ type apiToken struct {
 	// expires); only CreateTokenWithExpiry sets it. See auth.TokenExpirer.
 	ExpiresAt     *time.Time `bun:"expires_at"`
 	RegistryScope string     `bun:"registry_scope,notnull,default:'all'"`
+	// ServicePrincipalID is set for a token owned by a service principal,
+	// which then has no CreatedBy.
+	ServicePrincipalID *string `bun:"service_principal_id"`
+}
+
+type servicePrincipal struct {
+	bun.BaseModel `bun:"table:service_principals,alias:sp"`
+
+	ID          string     `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID    string     `bun:"tenant_id,notnull"`
+	Name        string     `bun:"name,notnull"`
+	Description string     `bun:"description,notnull"`
+	RoleID      string     `bun:"role_id,notnull"`
+	CreatedBy   *string    `bun:"created_by"`
+	CreatedAt   time.Time  `bun:"created_at,notnull,default:now()"`
+	UpdatedAt   time.Time  `bun:"updated_at,notnull,default:now()"`
+	DisabledAt  *time.Time `bun:"disabled_at"`
+	DeletedAt   *time.Time `bun:"deleted_at"`
+	// TokenCount is read through liveTokenCountColumn, never written.
+	TokenCount int `bun:"token_count,scanonly"`
 }
 
 type apiTokenPermission struct {

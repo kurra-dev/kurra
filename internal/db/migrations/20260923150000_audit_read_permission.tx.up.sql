@@ -4,10 +4,10 @@ SET statement_timeout = 0;
 -- read/list API in front of audit_events (see
 -- 20260923120000_audit_events_table, the durable-persistence-only pass
 -- this follows). Deliberately restrictive, mirroring governance:read's
--- posture (20260905232415_rbac_permissions_roles' decision 14) rather
+-- posture (20260905232415_rbac_permissions_roles) rather
 -- than provenance:read's broad one (20260920050000_slsa_provenance_
 -- permission): a tenant's audit trail is exactly the kind of compliance-
--- sensitive surface decision 14 carves out for the auditor persona
+-- sensitive surface reserved for the auditor persona
 -- specifically, not something read_only/member should gain just because
 -- the key happens to end in `:read`. Neither role_permissions wildcard
 -- grant (read_only/member's `%:read` match, admin's blanket "every

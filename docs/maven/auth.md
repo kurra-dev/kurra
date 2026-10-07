@@ -24,9 +24,9 @@ so); reads, the generated metadata and the admin removal, restore and purge do n
 The writer lease of a staged version is held by the token that deployed it (the
 session or the user when a request has no token id), so two pipelines that may
 deploy one version at the same time must use different tokens. The admin routes
-use the admin API's Bearer credential: removing, restoring and promoting a
-version need `registries:admin` and purging one needs `registries:hard_delete`,
-on the tenant the token belongs to; each checks the permission after the registry
+use the admin API's Bearer credential: removing a version needs
+`maven:delete`, restoring and promoting one need `registries:admin` and
+purging one needs `registries:hard_delete`, on the tenant the token belongs to; each checks the permission after the registry
 is found, so a refusal is audited.
 
 ## Signing keys

@@ -11,8 +11,8 @@ export const ROLES_ROUTE_KEY = "access/roles";
 const SYSTEM_ROLE_NAMES = [
   "admin",
   "security_manager",
-  "member",
-  "read_only",
+  "publisher",
+  "reader",
   "auditor",
 ] as const;
 type SystemRoleName = (typeof SYSTEM_ROLE_NAMES)[number];
@@ -35,16 +35,17 @@ export function useRolesMessages() {
         message: "Security manager",
         comment: "Name of the Security manager system role.",
       }),
-      member: t({
-        id: "roles.system-role.member",
-        message: "Member",
+      publisher: t({
+        id: "roles.system-role.publisher",
+        message: "Publisher",
         comment:
-          "Name of the Member system role: the role for everyday use of a tenant.",
+          "Name of the Publisher system role: a reader who can also publish packages.",
       }),
-      read_only: t({
-        id: "roles.system-role.read-only",
-        message: "Read only",
-        comment: "Name of the Read only system role.",
+      reader: t({
+        id: "roles.system-role.reader",
+        message: "Reader",
+        comment:
+          "Name of the Reader system role: pulls packages and sees what the tenant holds.",
       }),
       auditor: t({
         id: "roles.system-role.auditor",
@@ -60,24 +61,29 @@ export function useRolesMessages() {
       }),
       security_manager: t({
         id: "roles.system-blurb.security-manager",
-        message: "Sets manual decisions and license policy, and retries SBOMs.",
+        message:
+          "Owns governance, license policy and provenance. Can’t pull packages.",
         comment:
-          "One-line summary of the Security manager system role. SBOM means software bill of materials.",
+          "One-line summary of the Security manager system role. Governance is the allow, quarantine and block decisions on packages. Provenance is where a package was built.",
       }),
-      member: t({
-        id: "roles.system-blurb.member",
-        message: "Everyday use of the tenant, and can create their own token.",
-        comment: "One-line summary of the Member system role.",
+      publisher: t({
+        id: "roles.system-blurb.publisher",
+        message:
+          "Pulls and publishes packages, and sees what the tenant holds.",
+        comment:
+          "One-line summary of the Publisher system role. Pull is what a package client does to install a package.",
       }),
-      read_only: t({
-        id: "roles.system-blurb.read-only",
-        message: "Can view most of the tenant and can't change anything.",
-        comment: "One-line summary of the Read only system role.",
+      reader: t({
+        id: "roles.system-blurb.reader",
+        message: "Pulls packages and sees what the tenant holds.",
+        comment:
+          "One-line summary of the Reader system role. Pull is what a package client does to install a package.",
       }),
       auditor: t({
         id: "roles.system-blurb.auditor",
-        message: "Can view governance, license policy and activity.",
-        comment: "One-line summary of the Auditor system role.",
+        message: "Reviews access, policy and activity. Can’t pull packages.",
+        comment:
+          "One-line summary of the Auditor system role. Access means members, tokens and roles; policy means governance and license policy.",
       }),
     };
 
@@ -94,14 +100,6 @@ export function useRolesMessages() {
           comment:
             "Browser tab title. The first placeholder is the page heading. kurra is the product name and stays untranslated.",
         }),
-      description: (tenant: string) =>
-        t({
-          id: "roles.description",
-          message: `Each member and token in ${{ tenant }} has exactly one role. System roles are fixed, and you can create your own custom roles.`,
-          comment:
-            "Page description under the Roles heading. The placeholder is the tenant name.",
-        }),
-
       // Header actions.
       createRole: t({
         id: "roles.create-role",

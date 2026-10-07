@@ -23,25 +23,25 @@ func TestCreateTenantToken_RoleAloneGivesTheRolesPermissions(t *testing.T) {
 	}
 
 	t.Run("the role's permissions, and no others", func(t *testing.T) {
-		code, tokens := mint(map[string]any{"role": "read_only"})
+		code, tokens := mint(map[string]any{"role": "reader"})
 		if code != http.StatusCreated {
 			t.Fatalf("status = %d, want 201", code)
 		}
-		want, err := store.PermissionsForRole(t.Context(), "read_only")
+		want, err := store.PermissionsForRole(t.Context(), "reader")
 		if err != nil {
 			t.Fatal(err)
 		}
 		got := tokens.tokens[0].Scope
 		if len(got.Permissions) != len(want) {
-			t.Fatalf("permissions = %d, want the %d of read_only", len(got.Permissions), len(want))
+			t.Fatalf("permissions = %d, want the %d of reader", len(got.Permissions), len(want))
 		}
 		for _, p := range got.Permissions {
 			if _, ok := want[p]; !ok {
-				t.Errorf("token holds %q, which read_only does not", p)
+				t.Errorf("token holds %q, which reader does not", p)
 			}
 		}
 		if slices.Contains(got.Permissions, "tokens:write") {
-			t.Error("a read_only token holds tokens:write")
+			t.Error("a reader token holds tokens:write")
 		}
 		if got.RegistryScope != "all" {
 			t.Errorf("registry scope = %q, want all", got.RegistryScope)
@@ -59,7 +59,7 @@ func TestCreateTenantToken_RoleAloneGivesTheRolesPermissions(t *testing.T) {
 	})
 
 	t.Run("a role the caller can't grant is still refused", func(t *testing.T) {
-		caller := principalWithRole(t, store, "read_only", uidAlice)
+		caller := principalWithRole(t, store, "reader", uidAlice)
 		tokens := &fakeMyTokenStore{}
 		deps := Deps{Tenancy: newFakeMemberTenancy(), RBAC: store, Tokens: tokens}
 		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": "admin"}, caller, nil)

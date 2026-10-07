@@ -57,12 +57,14 @@ type adminRequest struct {
 // registerRemovalRoutes registers the admin-API endpoints that remove,
 // restore and purge a hosted apt package. None of them checks the license: a
 // lapsed organization can still remove, restore and purge what it uploaded.
-// Removal and restore need registries:admin, purge registries:hard_delete.
+// Removal needs apt:delete, restore registries:admin, purge
+// registries:hard_delete.
 func (h *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
-	remove := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
+	remove := api.RequireAdminPermission(rbac.PermissionAptDelete)
+	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
 	purge := api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete)
 	packages.POST("/remove", remove, h.removeHandler(regs))
-	packages.POST("/restore", remove, h.restoreHandler(regs))
+	packages.POST("/restore", restore, h.restoreHandler(regs))
 	packages.POST("/purge", purge, h.purgeHandler(regs))
 }
 
@@ -164,7 +166,7 @@ func (h *Handler) regenerateAfterChange(ctx context.Context, reg registries.Regi
 const removedByAdmin = "removed by an administrator"
 
 // @Summary		Remove an apt package from a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the
+// @Description	Requires the `apt:delete` permission on `tenant_id`. Soft-removes the
 // @Description	package named by `name`, `version` (as written, with its epoch) and `arch`. The
 // @Description	package leaves every suite that listed it, so the next `Release` snapshot has
 // @Description	an index without it, and its `.deb` answers 404 at once. A removed package never

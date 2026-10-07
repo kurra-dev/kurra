@@ -28,7 +28,7 @@ import (
 // state on every request, so a removal or a restore shows at once.
 //
 // @Summary		Classic Helm repository index
-// @Description	Requires the `helm:read` permission. Served under `/helm/{slug}/` of the API host,
+// @Description	Requires the `helm:pull` permission. Served under `/helm/{slug}/` of the API host,
 // @Description	with HTTP Basic (any user name, a token as the password) or a bearer token. It
 // @Description	lists the live chart versions of a hosted Helm registry, whether they were pushed with
 // @Description	`helm push` or uploaded; a removed version is absent at once. Use it with
@@ -146,7 +146,7 @@ func sortNewestFirst(list []map[string]any) {
 // fetches next to the chart for `--verify`. Both are served as stored.
 //
 // @Summary		Fetch a chart from the classic Helm repository
-// @Description	Requires the `helm:read` permission. Streams the chart archive of a live version,
+// @Description	Requires the `helm:pull` permission. Streams the chart archive of a live version,
 // @Description	or its provenance file when the file name ends in `.tgz.prov`; a removed version,
 // @Description	or a provenance file the version has none of, is a 404. The file name is
 // @Description	`{name}-{version}.tgz`, the URL the index entries carry.
@@ -189,6 +189,12 @@ func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, vers
 	if err != nil {
 		slog.ErrorContext(ctx, "helm download: building the engine failed", "registry_id", reg.ID, "err", err)
 		c.String(http.StatusInternalServerError, "chart read failed")
+		return
+	}
+	// A classic chart repository is proxy only (Helm resends credentials to
+	// a redirect target and doesn't check the digest), so the chart always
+	// streams; it still honours the tenant's read policy.
+	if !h.classicReadAllowed(c, reg, name, version) {
 		return
 	}
 	blob, err := eng.StatBlob(ctx, v.Repo, digest)

@@ -15,7 +15,7 @@ import (
 // operation-duration histogram (label: op — a bounded 4-value set) around
 // every Put/Get/Exists/Delete call, then delegates to next unchanged. If
 // next also implements Presigner, the returned Store does too (each
-// PresignGet/PresignPut call spanned the same way) — the standard
+// PresignGet call spanned the same way) — the standard
 // optional-interface-passthrough idiom, so a storage/s3-backed deployment
 // keeps exposing Presigner exactly as before and a backend with no
 // meaningful notion of a signed URL correctly doesn't. See
@@ -118,20 +118,13 @@ type instrumentedPresignStore struct {
 	presigner Presigner
 }
 
-func (s *instrumentedPresignStore) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+func (s *instrumentedPresignStore) PresignGet(ctx context.Context, key string, opts PresignOptions) (Presigned, error) {
 	start := time.Now()
 	ctx, span := s.tracer.Start(ctx, "storage.presign_get", trace.WithAttributes(attribute.String("key", key)))
-	url, err := s.presigner.PresignGet(ctx, key, ttl)
+	p, err := s.presigner.PresignGet(ctx, key, opts)
+	span.SetAttributes(attribute.String("presign.host", p.Host))
 	s.record(ctx, "presign_get", key, start, span, err)
-	return url, err
-}
-
-func (s *instrumentedPresignStore) PresignPut(ctx context.Context, key string, ttl time.Duration, sha256Hex string) (string, error) {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.presign_put", trace.WithAttributes(attribute.String("key", key)))
-	url, err := s.presigner.PresignPut(ctx, key, ttl, sha256Hex)
-	s.record(ctx, "presign_put", key, start, span, err)
-	return url, err
+	return p, err
 }
 
 // stat spans one Stater call.

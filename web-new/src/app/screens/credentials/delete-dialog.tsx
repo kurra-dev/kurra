@@ -56,7 +56,7 @@ export interface DeleteCredentialDialogProps {
   usedBy: readonly MirrorUse[] | undefined;
   /** Every mirror this person can list, to name the ids a 409 returns. */
   mirrorsById: ReadonlyMap<string, MirrorUse>;
-  /** This person can open a mirror (upstreams:read): names are links. */
+  /** This person can open a mirror (registries:read): names are links. */
   canOpenMirrors: boolean;
   mirrorsPath: string;
   onClose: () => void;

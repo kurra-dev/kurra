@@ -24,6 +24,12 @@ KURRA_CREDENTIAL_ENCRYPTION_KEY / KURRA_URL_SIGNING_KEY already fixed.)
 
 --------------------------------------------------------------------------
 
+kurra starts without object storage. Each tenant must configure its own
+bucket (console Object storage screen, or PUT /api/v1/tenants/{id}/bucket)
+before any fetch, publish or download works for that tenant.
+
+--------------------------------------------------------------------------
+
 Get the application URL:
 
 {{- if .Values.ingress.enabled }}
@@ -57,8 +63,5 @@ Use that token as a bearer token against every other route:
 
   curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/npmjs/left-pad
 
-{{- if .Values.env.webUIEnabled }}
 
-The web console is enabled (env.webUIEnabled) — sign in at
-<kurra-url>/dashboard/ with the token above.
-{{- end }}
+The web console is at <kurra-url>/dashboard/.

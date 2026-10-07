@@ -4,7 +4,7 @@ import {
 } from "@/components/description-list";
 import { Timestamp } from "../../lib/timestamp";
 import { useActivityMessages } from "./activity.messages";
-import { actorLabel, tenantLabel, type ActivityRow } from "./rows";
+import { actorText, tenantLabel, type ActivityRow } from "./rows";
 
 /** A long raw value (a resource path, a detail line): the whole width, a height limit and its own scroll (keyboard reachable). */
 export function Raw({ label, children }: { label: string; children: string }) {
@@ -45,13 +45,18 @@ export function RowDetail({ row }: { row: ActivityRow }) {
       <DescriptionListItem
         term={t.detailActor}
         copy={
-          actorLabel(row)
-            ? { value: actorLabel(row)!, label: t.copyActor }
+          event.actor
+            ? { value: actorText(row, t), label: t.copyActor }
             : undefined
         }
       >
-        {actorLabel(row) ?? t.systemActor}
+        {actorText(row, t)}
       </DescriptionListItem>
+      {row.actor.kind === "principal" && row.actor.ciActor ? (
+        <DescriptionListItem term={t.detailCiActor}>
+          {row.actor.ciActor}
+        </DescriptionListItem>
+      ) : null}
       {event.actor ? (
         <DescriptionListItem
           term={t.detailActorId}

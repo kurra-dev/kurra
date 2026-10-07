@@ -67,6 +67,29 @@ registry (`registry.npmjs.org` for the seeded `npmjs` mirror). If the
 upstream is unreachable the last packument fetched for that registry is
 served. See [README.md](README.md).
 
+## Redirect delivery
+
+With delivery mode `redirect`, a tarball `GET` on a mirror or hosted registry is
+answered with a `307` instead of the bytes. Packuments and `HEAD` requests never
+redirect. Neither does a tarball requested by Yarn 1 (a `User-Agent` starting
+`yarn/1.`): Yarn 1 would send its registry token to the redirect target too, so
+kurra streams to it and meters the bytes as served (see
+[README.md](README.md#delivery-mode)).
+
+```mermaid
+sequenceDiagram
+    participant Npm as npm CLI
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Npm->>CG: GET /npm/npmjs/left-pad/-/left-pad-1.3.0.tgz (Bearer <token>)
+    CG->>CG: authenticate, refuse a reserved or denied name, cached or published, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Npm: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Npm->>S: GET presigned URL (no Authorization)
+    S-->>Npm: 200 tarball bytes
+    Npm->>Npm: check dist.integrity from the packument
+```
+
 ## Publish
 
 ```mermaid

@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // benchArtifact and benchPrincipal are BenchmarkGateway_Fetch_*'s fixed
@@ -28,7 +29,7 @@ func newBenchGateway(b *testing.B) (*Gateway, *fakeAdapter) {
 	adapter := &fakeAdapter{name: "npm", body: "0123456789abcdef0123456789abcdef"} // 33 bytes, a stand-in tarball
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := New(reg, store, WithUpstreamRateLimit(0, 0)) // rps<=0 disables rate limiting — see WithUpstreamRateLimit's doc
+	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)) // rps<=0 disables rate limiting — see WithUpstreamRateLimit's doc
 	return gw, adapter
 }
 
