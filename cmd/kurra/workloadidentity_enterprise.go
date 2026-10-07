@@ -104,6 +104,7 @@ func newWorkloadIdentityExtension(ctx context.Context, database *bun.DB, orgStor
 		Tenancy:     tenancyStore,
 		Entitlement: entitlementChecker,
 		Audit:       auditLogger,
+		Audience:    baseURL,
 	}
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 		h.Deps = deps
