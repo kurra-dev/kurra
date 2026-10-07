@@ -1,6 +1,7 @@
-import type { MouseEvent } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 
 import { Icon } from "@/components/icon";
+import { Link } from "@/components/link";
 import type { ShellLinkRenderProps } from "@/components/shell";
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
@@ -10,6 +11,33 @@ import { isAppHref, useNavigateToHref } from "./navigate";
 
 const plainClick = (e: MouseEvent) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+/**
+ * The shared Link for a page of this app: a plain click navigates through the router (no reload), a modified one
+ * (new tab) follows the href.
+ */
+export function InAppLink({
+  href,
+  onClick,
+  ...rest
+}: Omit<ComponentProps<typeof Link>, "asChild" | "external" | "href"> & {
+  href: string;
+}) {
+  const navigate = useNavigateToHref();
+  return (
+    <Link
+      {...rest}
+      href={href}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || !plainClick(event)) return;
+        if (!isAppHref(href)) return;
+        event.preventDefault();
+        navigate(href);
+      }}
+    />
+  );
+}
 
 /** An anchor that is a router link inside this app and a plain (full navigation) link everywhere else. */
 export function AppLink({

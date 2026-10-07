@@ -5,11 +5,14 @@ import {
   DescriptionListItem,
 } from "@/components/description-list";
 
+import { InAppLink } from "../../layout/links";
 import { usePermissionCatalog } from "../../lib/queries/roles";
 import { useRegistries } from "../../lib/queries/registries";
 import type { TokenScope } from "../../lib/types-account";
+import { hostedHref } from "../hosted/hosted-model";
+import { mirrorHref } from "../mirrors/mirrors-model";
 import { groupGranted } from "../roles/roles-model";
-import { KeyList } from "./token-form";
+import { PermissionPills } from "./permission-pills";
 import { useTokenScopeMessages } from "./token-scope.messages";
 
 /**
@@ -33,11 +36,19 @@ export function TokenScopeDetail({
   const hosted = useRegistries(tenantId, "hosted", ["active"], lookup);
   const catalog = usePermissionCatalog(scope.permissions.length > 0);
 
-  const names = useMemo(
+  // A mirror opens its drawer on the Mirrors page, a hosted registry its drawer on the Hosted page.
+  const known = useMemo(
     () =>
-      new Map(
-        [...mirrors.rows, ...hosted.rows].map((r) => [r.id, r.display_name]),
-      ),
+      new Map([
+        ...mirrors.rows.map(
+          (r) =>
+            [r.id, { name: r.display_name, href: mirrorHref(r.id) }] as const,
+        ),
+        ...hosted.rows.map(
+          (r) =>
+            [r.id, { name: r.display_name, href: hostedHref(r.id) }] as const,
+        ),
+      ]),
     [mirrors.rows, hosted.rows],
   );
   // Group names resolve against the active locale when built; the catalog only adds the curated groups.
@@ -50,10 +61,12 @@ export function TokenScopeDetail({
         {selected ? (
           <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
             {scope.registry_ids.map((id) => {
-              const name = names.get(id);
+              const registry = known.get(id);
               return (
                 <li key={id}>
-                  {name ?? (
+                  {registry ? (
+                    <InAppLink href={registry.href}>{registry.name}</InAppLink>
+                  ) : (
                     <>
                       <code className="text-mono">{id}</code>
                       {loadingNames ? null : (
@@ -83,7 +96,7 @@ export function TokenScopeDetail({
             term={g.label}
             className="col-span-full"
           >
-            <KeyList keys={g.items.map((i) => i.key)} />
+            <PermissionPills keys={g.items.map((i) => i.key)} label={g.label} />
           </DescriptionListItem>
         ))
       )}
