@@ -2,6 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
+  anchoredPopup,
+  openAnchoredAndExpect,
+} from "./fixtures/anchored-popup";
+import {
   formOf,
   mockRegistries,
   newWorld,
@@ -408,6 +412,24 @@ test.describe("edit", () => {
       },
     ]);
     await expect(page).not.toHaveURL(/edit=/);
+  });
+});
+
+test.describe("popups inside the form", () => {
+  test("the Delivery mode select stays anchored and Escape closes only the popup", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(`${BASE}?new=npm`);
+    const form = formOf(page, "Add mirror");
+    await openAnchoredAndExpect(
+      page,
+      form.getByRole("combobox", { name: /^Delivery mode/ }),
+      form,
+    );
+    await page.keyboard.press("Escape");
+    await expect(anchoredPopup(page)).toHaveCount(0);
+    await expect(form).toBeVisible();
   });
 });
 

@@ -2,6 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  anchoredPopup,
+  openAnchoredAndExpect,
+} from "./fixtures/anchored-popup";
+import {
   mockCredentials,
   newWorld,
   noAccessMe,
@@ -381,6 +385,24 @@ test.describe("add, edit and rotate", () => {
     ]);
     await expect(dialog).toHaveCount(0);
     await expectNoSecret(page, SECRET2);
+  });
+});
+
+test.describe("popups inside the dialog", () => {
+  test("the Type select stays anchored and Escape closes only the popup", async ({
+    page,
+  }) => {
+    await mockCredentials(page, newWorld());
+    await page.goto(`${BASE}?new=add`);
+    const dialog = page.getByRole("dialog", { name: /^Add .*credential/ });
+    await openAnchoredAndExpect(
+      page,
+      dialog.getByRole("combobox", { name: /^Type/ }),
+      dialog,
+    );
+    await page.keyboard.press("Escape");
+    await expect(anchoredPopup(page)).toHaveCount(0);
+    await expect(dialog).toBeVisible();
   });
 });
 
