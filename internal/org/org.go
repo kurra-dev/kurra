@@ -42,9 +42,18 @@ type Store interface {
 	// UpdateOrganization renames id.
 	UpdateOrganization(ctx context.Context, id, name string) (Organization, error)
 	// DeleteOrganization soft-deletes id and, in the same transaction,
-	// every tenant currently under it — the non-destructive equivalent
-	// of the schema's existing ON DELETE CASCADE. Returns ErrNotFound if
-	// id doesn't exist or is already deleted, same convention as
-	// credential.Store.DeleteCredential.
+	// every tenant currently under it. No API route calls it any more; it
+	// stays for the store implementations that still provide it.
 	DeleteOrganization(ctx context.Context, id string) error
+}
+
+// SettingsPatcher is the optional Store capability behind PATCH
+// /organizations/{o}/settings: merge a partial settings map into the stored
+// one atomically, so two writers touching different keys cannot overwrite
+// each other.
+type SettingsPatcher interface {
+	// PatchSettings sets every key of set, deletes every key of remove and
+	// leaves all other keys untouched, returning the settings as stored.
+	// Returns ErrNotFound if id doesn't exist or is deleted.
+	PatchSettings(ctx context.Context, id string, set map[string]any, remove []string) (map[string]any, error)
 }

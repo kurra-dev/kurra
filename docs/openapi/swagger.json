@@ -728,7 +728,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `organizations:write` permission on `org_id`, held by the owner organization role.",
+                "description": "Requires the `organizations:write` permission on `org_id`, held by the owner organization role.\nThe name is trimmed and must be 1 to 80 characters. The change is audited with the old and new name.",
                 "produces": [
                     "application/json"
                 ],
@@ -780,54 +780,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: name is required",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `organizations:write` permission on `org_id`, held by the owner organization role.\nSoft-deletes `org_id` and every tenant under it.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "organizations"
-                ],
-                "summary": "Delete an organization",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "403": {
-                        "description": "forbidden",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "not_found",
+                        "description": "validation_error: name is required, or longer than 80 characters once trimmed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1910,7 +1863,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.\n\"delivery_mode\" (\"proxy\" or \"redirect\") applies to every tenant's registries that set none of their\nown, over the tenant's value. Changes are audited with the keys set.",
+                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.\n\"delivery_mode\" (\"proxy\" or \"redirect\") applies to every tenant's registries that set none of their\nown, over the tenant's value. Changes are audited with the keys set. This replaces the whole map:\nuse PATCH to change some keys without touching the others.",
                 "produces": [
                     "application/json"
                 ],
@@ -1948,6 +1901,81 @@
                     },
                     "403": {
                         "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: an invalid setting value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `org_settings:write` permission on `org_id`, held by the owner organization role.\nMerges `settings` into the organization's settings: a key present is set, a key with a null value is\nremoved, a key absent is left untouched. Unlike PUT, writers of different keys cannot overwrite each other.\nKnown keys are validated like PUT; `workload_identity_token_ttl_seconds` must be a whole number from 60 to 3600.\nResponds with the settings as stored. Changes are audited with the keys set and removed.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "organizations"
+                ],
+                "summary": "Patch organization settings",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Settings to merge; null removes a key",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SettingsRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -22909,6 +22937,15 @@
                 },
                 "distributed_runtime": {
                     "type": "boolean"
+                },
+                "edition": {
+                    "description": "Edition is the build serving the API: \"oss\", \"enterprise\" (self-hosted\nwith the enterprise code) or \"saas\" (kurra's hosted service). It tells\na feature that is not licensed from one this edition cannot offer.",
+                    "type": "string",
+                    "enum": [
+                        "oss",
+                        "enterprise",
+                        "saas"
+                    ]
                 },
                 "hosted_registry": {
                     "type": "boolean"

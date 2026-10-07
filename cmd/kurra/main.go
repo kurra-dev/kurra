@@ -1635,6 +1635,7 @@ func main() {
 		RateLimitRejections:             rateLimitRejections,
 
 		Entitlement:    entitlementChecker,
+		Edition:        buildEdition,
 		OrgMemberships: orgMembershipStore,
 		UpstreamAccess: upstreamAccessChecker,
 
