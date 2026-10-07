@@ -749,6 +749,9 @@ type Deps struct {
 	// EditionSaaS, reported on the entitlements response. Empty means OSS.
 	Edition string
 
+	// Jobs backs the background job routes. nil answers them with 501.
+	Jobs JobAdmin
+
 	// OrgMemberships backs the organization membership routes. nil leaves
 	// them unregistered. Org-scoped permissions are resolved from the
 	// memberships by PermissionResolver (WithOrgMemberships), not here.
@@ -1237,6 +1240,18 @@ func NewRouter(deps Deps) http.Handler {
 	// listOrgActivityHandler's own doc for why this needs a separate
 	// path from /audit-events rather than overloading it.
 	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgActivityHandler(deps))
+	// Background jobs. Deployment-wide jobs and queue-wide actions are
+	// only exposed when the deployment has a single organization.
+	orgs.GET("/job-queues", RequireAdminPermission(rbac.PermissionOrgJobsRead), listJobQueuesHandler(deps))
+	orgs.POST("/job-queues/:queue/pause", RequireAdminPermission(rbac.PermissionOrgJobsWrite), pauseJobQueueHandler(deps))
+	orgs.POST("/job-queues/:queue/resume", RequireAdminPermission(rbac.PermissionOrgJobsWrite), resumeJobQueueHandler(deps))
+	orgs.GET("/job-kinds", RequireAdminPermission(rbac.PermissionOrgJobsRead), listJobKindsHandler(deps))
+	orgs.GET("/jobs", RequireAdminPermission(rbac.PermissionOrgJobsRead), listJobsHandler(deps))
+	orgs.GET("/jobs/:job_id", RequireAdminPermission(rbac.PermissionOrgJobsRead), getJobHandler(deps))
+	orgs.POST("/jobs/:job_id/retry", RequireAdminPermission(rbac.PermissionOrgJobsWrite), retryJobHandler(deps))
+	orgs.POST("/jobs/:job_id/cancel", RequireAdminPermission(rbac.PermissionOrgJobsWrite), cancelJobHandler(deps))
+	orgs.GET("/periodic-jobs", RequireAdminPermission(rbac.PermissionOrgJobsRead), listPeriodicJobsHandler(deps))
+	orgs.POST("/periodic-jobs/:kind/runs", RequireAdminPermission(rbac.PermissionOrgJobsWrite), runPeriodicJobHandler(deps))
 	// CSV/NDJSON evidence download (both /audit-events/export and
 	// /activity/export) is an enterprise-only capability — see
 	// enterprise/auditexport, registered via ExtendRoutes below.

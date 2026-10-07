@@ -76,13 +76,14 @@ var viewerPermissions = []rbac.Permission{
 }
 
 // auditorPermissions add every other org-scoped read: memberships, SSO,
-// security configuration and the audit trail.
+// security configuration, the audit trail and background jobs.
 var auditorPermissions = slices.Concat(viewerPermissions, []rbac.Permission{
 	rbac.PermissionOrgMembershipsRead,
 	rbac.PermissionSSOConnectionsRead,
 	rbac.PermissionNetworkAllowlistRead,
 	rbac.PermissionWorkloadIdentityRead,
 	rbac.PermissionOrgAuditRead,
+	rbac.PermissionOrgJobsRead,
 })
 
 var (

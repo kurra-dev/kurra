@@ -155,6 +155,16 @@ const (
 	ActionOSVSyncDisable = "osv.sync.disable"
 )
 
+// Background job administration. Detail names the job (kind and id), the
+// queue or the periodic kind; Metadata carries job_id, kind and queue.
+const (
+	ActionJobRetry       = "job.retry"
+	ActionJobCancel      = "job.cancel"
+	ActionJobQueuePause  = "job_queue.pause"
+	ActionJobQueueResume = "job_queue.resume"
+	ActionPeriodicJobRun = "periodic_job.run"
+)
+
 // Private-network allowlist entries. Detail names the prefix; Metadata
 // carries entry_id, prefix and description.
 const (

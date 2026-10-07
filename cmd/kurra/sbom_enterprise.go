@@ -3,13 +3,7 @@
 package main
 
 import (
-	"context"
-	"fmt"
-	"log/slog"
-
 	"github.com/gin-gonic/gin"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/riverqueue/river"
 	"github.com/uptrace/bun"
 
 	"go.opentelemetry.io/otel/trace"
@@ -30,32 +24,20 @@ import (
 // wired in here — the license/sbom_enabled gates live inside
 // sbom.Trigger.Trigger itself.
 //
-// Builds its own dedicated River client (jobqueue.New) rather than
-// sharing kurra's riverui-only one built in main.go: the two serve
-// different purposes (this one actually runs the worker via Start; the
-// riverui one is query-only) and River's job queue is fully DB-mediated,
-// so more than one client instance against the same database is a normal
-// pattern — the same reasoning riverui's own separate client already
-// relies on.
-//
-// stop must be called during shutdown (nil-safe callers should still
-// check err first) to let any in-flight sbom.generate job finish before
-// the process exits.
+// The generate worker and its error handler register on the shared job
+// registry; enqueueing goes through reg.Enqueuer.
 func newSBOMExtension(
-	ctx context.Context,
+	reg *jobqueue.Registry,
 	database *bun.DB,
-	jobqueuePool *pgxpool.Pool,
 	gateway *cache.Gateway,
 	ociImages ociimage.Store,
 	registryStore registries.Store,
 	entitlementChecker entitlement.Checker,
 	tp trace.TracerProvider,
-	logger *slog.Logger,
-) (trigger cache.SBOMTrigger, stop func(context.Context) error, extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps), err error) {
+) (trigger cache.SBOMTrigger, extendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := sbompg.New(database)
 
-	workers := river.NewWorkers()
-	river.AddWorker(workers, &sbom.Worker{
+	jobqueue.Register(reg, &sbom.Worker{
 		Store:      store,
 		OCIImages:  ociImages,
 		Registries: registryStore,
@@ -63,24 +45,18 @@ func newSBOMExtension(
 		Tracer:     tp.Tracer("kurra/sbom"),
 	})
 
-	client, err := jobqueue.New(jobqueuePool, workers, nil, tp, logger, &sbom.ErrorHandler{Store: store})
-	if err != nil {
-		return nil, nil, nil, fmt.Errorf("build sbom job queue client: %w", err)
-	}
-	if err := client.Start(ctx); err != nil {
-		return nil, nil, nil, fmt.Errorf("start sbom job queue client: %w", err)
-	}
+	reg.HandleErrors(sbom.GenerateArgs{}.Kind(), &sbom.ErrorHandler{Store: store})
 
 	sbomTrigger := &sbom.Trigger{
-		Enqueue:     client,
+		Enqueue:     reg.Enqueuer(),
 		Store:       store,
 		Entitlement: entitlementChecker,
 		Settings:    gateway.Settings,
 	}
 
 	extend := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		sbom.RegisterRoutes(admin, store, gateway, client, deps.PresignTTL)
+		sbom.RegisterRoutes(admin, store, gateway, reg.Enqueuer(), deps.PresignTTL)
 	}
 
-	return sbomTrigger, client.Stop, extend, nil
+	return sbomTrigger, extend
 }

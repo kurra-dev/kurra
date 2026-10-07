@@ -1219,6 +1219,30 @@ msgstr "Version yank undone"
 msgid "activity.action.hosted-yank"
 msgstr "Version yanked"
 
+#. Name of an event in the activity feed: a background job was cancelled.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.job-cancel"
+msgstr "Cancelled background job"
+
+#. Name of an event in the activity feed: workers stopped taking jobs from a background job queue.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.job-queue-pause"
+msgstr "Paused job queue"
+
+#. Name of an event in the activity feed: workers started taking jobs from a paused queue again.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.job-queue-resume"
+msgstr "Resumed job queue"
+
+#. Name of an event in the activity feed: a background job was queued to run again.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.job-retry"
+msgstr "Retried background job"
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1308,6 +1332,12 @@ msgstr "Advisory sync turned off"
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.osv-sync-enable"
 msgstr "Advisory sync turned on"
+
+#. Name of an event in the activity feed: a scheduled background job was started by hand.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.periodic-job-run"
+msgstr "Ran periodic job"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
@@ -4956,6 +4986,795 @@ msgstr "Removed or purged registry"
 msgid "hosted.warnings-title"
 msgstr "Needs attention"
 
+#. Placeholder of a filter that has no value chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.any-value"
+msgstr "Any"
+
+#. Heading in the job drawer: the input the job was given.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.args-heading"
+msgstr "Arguments"
+
+#. Accessible name of the code block that shows the job's input.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.args-label"
+msgstr "Job arguments"
+
+#. Tries made over tries allowed, such as 2/5. Keep the slash.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.attempts"
+msgstr "{attempt}/{max}"
+
+#. Reason the Cancel job button is unavailable.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancel-blocked-finished"
+msgstr "A finished job can't be cancelled."
+
+#. Button that confirms cancelling a job. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancel-confirm"
+msgstr "Cancel job"
+
+#. Effect line of the confirmation for cancelling a job.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancel-effect"
+msgstr "The job stops and will not run again unless you retry it. A job that is already running may finish its current attempt."
+
+#. Error after cancelling a job failed.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancel-failed"
+msgstr "Couldn't cancel the job."
+
+#. Button that stops a job that has not finished. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancel-job-action"
+msgstr "Cancel job"
+
+#. Title of the confirmation for cancelling a job. The placeholders are the job kind and id.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancel-title"
+msgstr "Cancel {kind} #{id}?"
+
+#. Notification after a job was cancelled. The placeholders are the job kind and id.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.cancelled"
+msgstr "Cancelled {kind} #{id}"
+
+#. An applied filter. The first placeholder is the filter name, the second its value.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.chip"
+msgstr "{label}: {value}"
+
+#. Table column: tries made over tries allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-attempts"
+msgstr "Attempts"
+
+#. Table column: when the job was created.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-created"
+msgstr "Created"
+
+#. Table column: when the job finished.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-finished"
+msgstr "Finished"
+
+#. Table column: the job's identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-id"
+msgstr "ID"
+
+#. Table column: the kind of work the job does.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-kind"
+msgstr "Kind"
+
+#. Table column: the queue the job is on.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-queue"
+msgstr "Queue"
+
+#. Table column: where the job is in its life.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.col-state"
+msgstr "State"
+
+#. Shown when the server refuses a cancel because of the job's state.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.conflict-cancel"
+msgstr "The job has already finished, so it can't be cancelled. Refresh to see its current state."
+
+#. Shown when the server refuses a pause or resume.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.conflict-pause"
+msgstr "The queue's state changed. Refresh to see it."
+
+#. Shown when the server refuses a retry because of the job's state.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.conflict-retry"
+msgstr "The job is running or ready to run, so it can't be retried now. Refresh to see its current state."
+
+#. Accessible name of a button that copies the job's identifier. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.copy-id"
+msgstr "Copy job ID"
+
+#. Description under the heading of the background jobs page.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.description"
+msgstr "The work kurra does in the background, such as syncing advisories and cleaning up caches. See what ran, what failed and when the next run is due."
+
+#. Browser tab title of the organization background jobs page.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.document-title"
+msgstr "Background jobs | kurra"
+
+#. Description under the title of the job drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.drawer-description"
+msgstr "What this job is, how it ran and why it failed."
+
+#. Title of the message shown when the job drawer fails to load.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.drawer-error-title"
+msgstr "Couldn't load this job"
+
+#. Shown in the job drawer when the job was not found.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.drawer-gone"
+msgstr "This job no longer exists. Finished jobs are removed after a while."
+
+#. Announced while the job drawer loads.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.drawer-loading"
+msgstr "Loading the job"
+
+#. Title of the job drawer: the job kind, then its id after a number sign.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.drawer-title"
+msgstr "{kind} #{id}"
+
+#. Description of the empty state of the jobs table.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.empty-description"
+msgstr "Jobs appear here once kurra has background work to do. Finished jobs are removed after a while."
+
+#. Title of the empty state of the jobs table.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.empty-title"
+msgstr "No jobs yet"
+
+#. Start of a line in the job drawer's error list, followed by the word for failed. The placeholder is the attempt number.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.error-attempt"
+msgstr "Attempt {attempt}"
+
+#. Label in an expanded failed attempt: the error text.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.error-message"
+msgstr "Error"
+
+#. Label in an expanded failed attempt: when it failed.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.error-time"
+msgstr "Failed at"
+
+#. Title of the message shown when the list of jobs fails.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.error-title"
+msgstr "Couldn't load jobs"
+
+#. Past tense verb after an attempt number in the job drawer's error list, as in Attempt 2 failed.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.error-verb"
+msgstr "failed"
+
+#. Heading in the job drawer: the failed attempts, newest first.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.errors-heading"
+msgstr "Errors"
+
+#. Accessible name of the list of failed attempts.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.errors-label"
+msgstr "Job errors, newest first"
+
+#. Hint shown with a next run time: the time is a prediction, not a promise.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.estimated"
+msgstr "Estimated"
+
+#. Label in the job drawer: when the job last ran.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-attempted"
+msgstr "Last attempt"
+
+#. Label in the job drawer: the workers that ran the job.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-attempted-by"
+msgstr "Run by"
+
+#. Label in the job drawer: tries made over tries allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-attempts"
+msgstr "Attempts"
+
+#. Label in the job drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-created"
+msgstr "Created"
+
+#. Label in the job drawer: when the job finished.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-finalized"
+msgstr "Finished"
+
+#. Label in the job drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-priority"
+msgstr "Priority"
+
+#. Label in the job drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-queue"
+msgstr "Queue"
+
+#. Label in the job drawer: when the job was due to run.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-scheduled"
+msgstr "Scheduled for"
+
+#. Label in the job drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-state"
+msgstr "State"
+
+#. Label in the job drawer: labels attached to the job.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-tags"
+msgstr "Tags"
+
+#. Label in the job drawer: the tenant the job belongs to.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.fact-tenant"
+msgstr "Tenant"
+
+#. Filter label: the kind of work a job does.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.filter-kind"
+msgstr "Kind"
+
+#. Filter label: the queue a job is on.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.filter-queue"
+msgstr "Queue"
+
+#. Filter label: where a job is in its life.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.filter-state"
+msgstr "State"
+
+#. Accessible name of the filter bar above the jobs table.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.filters-label"
+msgstr "Job filters"
+
+#. Button that hides a stack trace. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.hide-trace"
+msgstr "Hide stack trace"
+
+#. How often a periodic job runs, in whole days.
+#. js-lingui-explicit-id
+#. placeholder {0}: seconds / 86400
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.interval-days"
+msgstr "{0, plural, one {Every day} other {Every # days}}"
+
+#. How often a periodic job runs, in whole hours.
+#. js-lingui-explicit-id
+#. placeholder {0}: seconds / 3600
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.interval-hours"
+msgstr "{0, plural, one {Every hour} other {Every # hours}}"
+
+#. How often a periodic job runs, in whole minutes.
+#. js-lingui-explicit-id
+#. placeholder {0}: seconds / 60
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.interval-minutes"
+msgstr "{0, plural, one {Every minute} other {Every # minutes}}"
+
+#. How often a periodic job runs, in seconds.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.interval-seconds"
+msgstr "{seconds, plural, one {Every second} other {Every # seconds}}"
+
+#. Accessible name of the link that opens a periodic job's last run. The placeholder is the job kind.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.last-run-label"
+msgstr "Open the last run of {kind}"
+
+#. Shown in the last run column of a periodic job that has not run.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.never-run"
+msgstr "Not run yet"
+
+#. Shown in the job drawer when the job has no recorded errors.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.no-errors"
+msgstr "No attempt has failed."
+
+#. Title shown when filters leave no jobs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.no-match-title"
+msgstr "No jobs match your filters"
+
+#. Description shown when the person may not see background jobs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.no-permission-description"
+msgstr "Background jobs are visible to organization owners and auditors. Ask an owner of this organization for access."
+
+#. Title shown when the person may not see background jobs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.no-permission-title"
+msgstr "You need access to view background jobs"
+
+#. Shown when a job has no tags.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.none"
+msgstr "None"
+
+#. Link beside a periodic job's last run time that opens that run's details.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.open-run"
+msgstr "Details"
+
+#. Heading of the organization background jobs page.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.page-title"
+msgstr "Background jobs"
+
+#. Menu item that stops workers taking jobs from a queue. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-action"
+msgstr "Pause queue"
+
+#. Button that confirms pausing a queue. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-confirm"
+msgstr "Pause queue"
+
+#. Consequence listed in the confirmation for pausing a queue.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-consequence-running"
+msgstr "Jobs that are already running finish."
+
+#. Consequence listed in the confirmation for pausing a queue.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-consequence-waiting"
+msgstr "New and waiting jobs stay in the queue until you resume it."
+
+#. Effect line of the confirmation for pausing a queue.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-effect"
+msgstr "Workers stop taking jobs from this queue. This affects every job on the queue, for every organization on this deployment."
+
+#. Error after pausing a queue failed. The placeholder is the queue name.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-failed"
+msgstr "Couldn't pause the {name} queue."
+
+#. Title of the confirmation for pausing a queue. The placeholder is the queue name.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.pause-title"
+msgstr "Pause the {name} queue?"
+
+#. Notification after a queue was paused. The placeholder is the queue name.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.paused"
+msgstr "Paused the {name} queue"
+
+#. Table column holding the row's buttons.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-col-actions"
+msgstr "Actions"
+
+#. Table column: how often a periodic job runs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-col-interval"
+msgstr "Runs"
+
+#. Table column: the kind of periodic job.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-col-kind"
+msgstr "Job"
+
+#. Table column: when and how the job last ran.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-col-last"
+msgstr "Last run"
+
+#. Table column: when the job is due next.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-col-next"
+msgstr "Next run"
+
+#. Table column: the queue a job runs on.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-col-queue"
+msgstr "Queue"
+
+#. Description under the periodic jobs heading.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-description"
+msgstr "Jobs kurra runs on a schedule. The next run time is an estimate."
+
+#. Title of the message shown when the periodic jobs fail to load.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-error-title"
+msgstr "Couldn't load the periodic jobs"
+
+#. Heading of the table of jobs that kurra runs on a schedule, such as the advisory sync.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-heading"
+msgstr "Periodic jobs"
+
+#. Accessible name of the table of periodic jobs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.periodic-label"
+msgstr "Periodic jobs"
+
+#. Unit beside the number on a queue tile: jobs that are running or ready to run.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.queue-active"
+msgstr "active"
+
+#. Line on a queue tile. The first number is jobs waiting to be retried, the second jobs that failed for good.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.queue-note"
+msgstr "{retrying} retrying, {discarded} discarded"
+
+#. Marker on a queue tile: workers are not taking jobs from it.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.queue-paused"
+msgstr "Paused"
+
+#. Title of the message shown when the queue tiles fail to load.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.queues-error-title"
+msgstr "Couldn't load the queues"
+
+#. Heading of the row of tiles that shows each background job queue.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.queues-heading"
+msgstr "Queues"
+
+#. Accessible name of the group of queue tiles.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.queues-label"
+msgstr "Job queues"
+
+#. Notification after a periodic job was started. The placeholder is the job kind.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.ran-now"
+msgstr "Started {kind}"
+
+#. Accessible name of the paging controls under the table.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.range-label"
+msgstr "Job pages"
+
+#. Consequence listed in the confirmations on the jobs page.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.recorded-in-audit"
+msgstr "This is recorded in the activity log."
+
+#. Button above the jobs list that loads the queues, periodic jobs and jobs again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.refresh-action"
+msgstr "Refresh"
+
+#. Announced to screen readers after jobs load.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.result-announcement"
+msgstr "{count, plural, one {# job} other {# jobs}}"
+
+#. Announced to screen readers after jobs load, when more can be loaded.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.result-announcement-more"
+msgstr "{count, plural, one {# job, more available} other {# jobs, more available}}"
+
+#. Heading, visible only to screen readers, above the table of jobs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.results-heading"
+msgstr "Jobs"
+
+#. Menu item that lets workers take jobs from a paused queue again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.resume-action"
+msgstr "Resume queue"
+
+#. Error after resuming a queue failed. The placeholder is the queue name.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.resume-failed"
+msgstr "Couldn't resume the {name} queue."
+
+#. Notification after a queue was resumed. The placeholder is the queue name.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.resumed"
+msgstr "Resumed the {name} queue"
+
+#. Notification after a job was queued to run again. The placeholders are the job kind and id.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retried"
+msgstr "Retrying {kind} #{id}"
+
+#. Reason the Retry job button is unavailable.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-blocked-in-flight"
+msgstr "A job that is running or ready to run can't be retried."
+
+#. Button that confirms retrying a job. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-confirm"
+msgstr "Retry job"
+
+#. Effect line of the confirmation for retrying a job.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-effect"
+msgstr "The job goes back to the queue and runs again as soon as a worker is free."
+
+#. Error after retrying a job failed.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-failed"
+msgstr "Couldn't retry the job."
+
+#. Button that runs a failed or finished job again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-job-action"
+msgstr "Retry job"
+
+#. Button in an error message that loads the data again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-load-action"
+msgstr "Try again"
+
+#. Title of the confirmation for retrying a job. The placeholders are the job kind and id.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.retry-title"
+msgstr "Retry {kind} #{id}?"
+
+#. Accessible name of a job row: the kind, the id, then the state.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.row-label"
+msgstr "{kind} {id}, {state}"
+
+#. Button that starts a periodic job straight away instead of waiting for its schedule. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.run-now-action"
+msgstr "Run now"
+
+#. Button that confirms starting a periodic job. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.run-now-confirm"
+msgstr "Run now"
+
+#. Effect line of the confirmation for running a periodic job.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.run-now-effect"
+msgstr "This starts one extra run now. The schedule is not changed, and the job may contact its upstream."
+
+#. Error after starting a periodic job failed. The placeholder is the job kind.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.run-now-failed"
+msgstr "Couldn't start {kind}."
+
+#. Accessible name of the Run now button. The placeholder is the job kind.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.run-now-label"
+msgstr "Run {kind} now"
+
+#. Title of the confirmation for starting a periodic job. The placeholder is the job kind.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.run-now-title"
+msgstr "Run {kind} now?"
+
+#. Chip naming the organization the jobs belong to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.scope"
+msgstr "Organization: {organization}"
+
+#. Notice shown when the jobs list is limited to the organization's own tenants.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.scope-notice"
+msgstr "This deployment has more than one organization, so only jobs that belong to your organization's tenants are shown. System jobs and queue controls are hidden."
+
+#. Button that reveals a stack trace. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.show-trace"
+msgstr "Show stack trace"
+
+#. State of a background job: it is ready and waiting for a worker to pick it up.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-available"
+msgstr "Available"
+
+#. State of a background job: it was cancelled before it finished.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-cancelled"
+msgstr "Cancelled"
+
+#. State of a background job: it finished successfully.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-completed"
+msgstr "Completed"
+
+#. State of a background job: it failed too many times and will not be tried again.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-discarded"
+msgstr "Discarded"
+
+#. State of a background job: it exists but is not yet scheduled to run.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-pending"
+msgstr "Pending"
+
+#. State of a background job: its last attempt failed and it will be tried again.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-retryable"
+msgstr "Retrying"
+
+#. State of a background job: a worker is running it now.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-running"
+msgstr "Running"
+
+#. State of a background job: it will run at a later time.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.state-scheduled"
+msgstr "Scheduled"
+
+#. Accessible name of the table of jobs.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.table-label"
+msgstr "Background jobs"
+
+#. Accessible name of the code block holding a failed attempt's stack trace.
+#. js-lingui-explicit-id
+#: src/app/screens/jobs/jobs.messages.ts
+msgid "jobs.trace-label"
+msgstr "Stack trace of attempt {attempt}"
+
 #. Option of the Last active filter.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -6756,6 +7575,12 @@ msgstr "Governance"
 msgid "navigation.item-hosted"
 msgstr "Hosted"
 
+#. Menu link to the page that shows the work kurra does in the background, such as syncing advisories.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-jobs"
+msgstr "Background jobs"
+
 #. Menu link to the people who have access to the tenant, and to invites by GitHub username.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -6851,6 +7676,12 @@ msgstr "quarantine, block, allow, manual decision"
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-hosted"
 msgstr "publish, internal packages"
+
+#. Words people may type in the command palette to find the Background jobs page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-jobs"
+msgstr "queue, worker, scheduled, periodic, sync, retry"
 
 #. Words people may type in the command palette to find the Members page. Comma separated. Not shown.
 #. js-lingui-explicit-id

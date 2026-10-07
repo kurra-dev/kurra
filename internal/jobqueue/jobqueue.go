@@ -124,9 +124,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 //
 // Queues always names River's own "default" queue (river.QueueDefault),
 // with room for defaultQueueMaxWorkers concurrent jobs — every job kind
-// registered anywhere in this codebase today (just enterprise/sbom's
-// sbom.generate so far) runs on it implicitly, since none set a custom
-// Queue in their InsertOpts. Configured unconditionally, including for a
+// without its own Queue in InsertOpts runs on it. A process that runs
+// jobs builds exactly one client through Registry.Build; New is for
+// query-only clients and tests. Configured unconditionally, including for a
 // query-only client with no Workers (e.g. riverui's): harmless there —
 // nothing to dequeue without a matching Worker registered — but load-
 // bearing the moment a real Worker is: river.Client.Start refuses to
@@ -144,17 +144,25 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // actually runs, without every job kind's own Trigger/Worker needing to
 // know anything about OpenTelemetry itself.
 func New(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]river.QueueConfig, tp trace.TracerProvider, logger *slog.Logger, errorHandler river.ErrorHandler) (*river.Client[pgx.Tx], error) {
+	return newClient(pool, workers, extraQueues, tp, logger, errorHandler, Options{})
+}
+
+func newClient(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]river.QueueConfig, tp trace.TracerProvider, logger *slog.Logger, errorHandler river.ErrorHandler, opts Options) (*river.Client[pgx.Tx], error) {
 	queues := map[string]river.QueueConfig{
 		river.QueueDefault: {MaxWorkers: defaultQueueMaxWorkers},
 	}
 	maps.Copy(queues, extraQueues)
 
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger:       logger,
-		Workers:      workers,
-		ErrorHandler: errorHandler,
-		Queues:       queues,
-		Middleware:   []rivertype.Middleware{&tracingMiddleware{tracer: tp.Tracer("kurra/jobqueue")}},
+		Logger:                      logger,
+		Workers:                     workers,
+		ErrorHandler:                errorHandler,
+		Queues:                      queues,
+		CompletedJobRetentionPeriod: opts.CompletedJobRetention,
+		Middleware: []rivertype.Middleware{
+			&tracingMiddleware{tracer: tp.Tracer("kurra/jobqueue")},
+			&tenantMiddleware{},
+		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("jobqueue: build client: %w", err)
