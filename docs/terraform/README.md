@@ -615,7 +615,7 @@ the version is removed, works after a restore and fails for good after a purge.
 `terraform_client_namespace_test.go` reserves a namespace and runs both clients
 against a mirror: modules and providers in the namespace fail `init` with the
 `403` wording above, and the same names in another namespace reach the upstream.
-`tests/scripts/matrix/terraform.sh` (`make test-clients-terraform`) runs both
+`tests/scripts/matrix/terraform.sh` (`make test-clients-run E=terraform`) runs both
 clients against a stack built from the committed tree, with two hosted registries
 and two mirrors (one with an upstream credential) of a throwaway fake registry
 whose files sit on a second port. It covers hosted module and provider installs

@@ -3,7 +3,7 @@
 #
 # Builds the enterprise dev image from the COMMITTED tree (git archive of
 # HEAD plus the enterprise submodule HEAD), so the matrix tests the
-# commits on the branch rather than whatever image `make dev-up-ee` last
+# commits on the branch rather than whatever image `make dev-up EDITION=enterprise` last
 # built, and runs it as kurra-matrix-kurra with its own postgres
 # (kurra-matrix-pg) and a throwaway OCI registry (kurra-matrix-registry).
 # The shared dev stack is never touched.
@@ -124,7 +124,7 @@ restart_storage_proxy() {
 
 up() {
   if [ ! -f deploy/dev-license/license ] || [ ! -f deploy/dev-tls/cert.pem ]; then
-    echo "missing deploy/dev-license or deploy/dev-tls: run make dev-up-ee once" >&2
+    echo "missing deploy/dev-license or deploy/dev-tls: run make dev-up EDITION=enterprise once" >&2
     exit 2
   fi
   build_image
@@ -141,7 +141,7 @@ up() {
   chmod 644 "${MX_STATE}/registry-tls/key.pem" "${MX_STATE}/registry-tls/cert.pem"
   cat deploy/dev-tls/cert.pem "${MX_STATE}/registry-tls/cert.pem" >"${MX_STATE}/ca-bundle.pem"
   chmod 644 "${MX_STATE}/ca-bundle.pem"
-  # The stack's own license under the dev keypair: the one `make dev-up-ee`
+  # The stack's own license under the dev keypair: the one `make dev-up EDITION=enterprise`
   # mints predates hosted registries, which the npm checks need.
   go run -tags enterprise ./enterprise/license/cmd/mint \
     -private-key "$(cat deploy/dev-license/private.key)" -key-id dev -org "*" \

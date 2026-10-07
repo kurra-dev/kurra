@@ -30,12 +30,12 @@ venv/bin/pip install --no-cache-dir --force-reinstall -r requirements.txt   # ca
 Confirm with `../README.md`'s usage check — `Ecosystem` will be `"pypi"`
 with `CacheHitCount >= 1`.
 
-## Publish flow (hosted registry — `make dev-up-ee`)
+## Publish flow (hosted registry — `make dev-up EDITION=enterprise`)
 
 Self-hosted publish — a tenant's own uploaded releases, kurra as
 *origin* rather than a mirror — goes to a **hosted** PyPI registry and needs
 the hosted-registry license feature. `make dev-up`'s OSS build never has it;
-bring up `make dev-up-ee` instead (mints a fully-featured local dev license —
+bring up `make dev-up EDITION=enterprise` instead (mints a fully-featured local dev license —
 see `make/Makefile.enterprise.mk`).
 
 Create a hosted registry first (`<tenant-id>` from bootstrap; the slug is

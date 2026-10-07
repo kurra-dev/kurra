@@ -5,7 +5,7 @@
 # an accidental auth bypass on one route wouldn't be caught by the rest
 # of this suite. This asserts 401 across each of those auth shapes with no
 # Authorization header at all. OCI's challenge-response flow is covered by the
-# real-client matrix (make test-clients-oci).
+# real-client matrix (make test-clients-run E=oci).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh

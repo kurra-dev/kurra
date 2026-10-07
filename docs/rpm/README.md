@@ -508,7 +508,7 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
   tenant key (and refusing an unsigned package), the failure modes of an
   unreadable repository and resuming a download. These run as Go tests
   in `internal/rpmhosted` when docker and the image are present locally.
-- **Real-client matrix.** `make test-clients-rpm` (see `tests/README.md`)
+- **Real-client matrix.** `make test-clients-run E=rpm` (see `tests/README.md`)
   drives dnf5 (`fedora:latest`) and dnf4 with `yum` (`rockylinux:9`), each in a
   fresh container, against three hosted registries (one with tenant signing) and
   two mirrors of a throwaway repository: install by name and pinned, upgrade,

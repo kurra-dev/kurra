@@ -120,11 +120,11 @@ curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
 # -> 404 "registry not found"
 ```
 
-## Hosted registry flow (needs the hosted-registry license — `make dev-up-ee`)
+## Hosted registry flow (needs the hosted-registry license — `make dev-up EDITION=enterprise`)
 
 Creating a hosted registry and uploading to it are gated behind the license's
 hosted-registry feature. `make dev-up`'s OSS build never has it; bring up
-`make dev-up-ee` instead (mints a fully-featured local dev license, see
+`make dev-up EDITION=enterprise` instead (mints a fully-featured local dev license, see
 `make/Makefile.enterprise.mk`). Composer has no client push protocol, so the
 upload is a plain admin-API call, not a `composer` command.
 

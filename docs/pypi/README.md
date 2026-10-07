@@ -513,7 +513,7 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
   `uv publish`, `uv pip install`, `uv lock`, Poetry (install and publish) and
   `pip` (current, and 22.1 for the HTML index), for hosted registries and
   mirrors, in `internal/pypihosted`'s client tests and the real-client matrix
-  (`make test-clients-pypi`, `tests/scripts/matrix/pypi.sh`).
+  (`make test-clients-run E=pypi`, `tests/scripts/matrix/pypi.sh`).
 
 ## SLSA/in-toto build provenance: enterprise-only
 

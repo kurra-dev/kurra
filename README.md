@@ -36,7 +36,7 @@ done too — see [`deploy/README.md`](deploy/README.md).
 ## Quickstart
 
 ```sh
-make dev-db          # starts local PostgreSQL
+make dev-deps        # starts local PostgreSQL and rustfs
 make run             # starts the API server on :8080; prints a one-time
                       # admin token on first run against an empty database
 curl localhost:8080/healthz
@@ -50,13 +50,15 @@ curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
 ```
 
 ```sh
-make test    # go test ./...        (Postgres-backed tests self-skip without dev-db)
-make test-db # runs those tests against dev-db
-make build   # bin/kurra
+make test      # go test ./...        (Postgres-backed tests self-skip without dev-deps)
+make test-full # runs those tests against dev-deps
+make build     # bin/kurra
 ```
 
 Run `make help` for the full list. Targets are grouped by domain under
-[`make/`](make) (build, test, ci, container, development, database).
+[`make/`](make) (build, test, ci, deploy, development, database). Variants
+are variables, not extra targets: `EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`
+(see the top of [`Makefile`](Makefile)).
 
 ### Optional local config
 

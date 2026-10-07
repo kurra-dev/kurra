@@ -27,7 +27,7 @@ COPY --from=webnewbuild /src/web-new/dist-app ./web-new/dist-app
 # build`/`docker compose build kurra` path (deploy/docker-compose.dev.yml's
 # "kurra" service, and any real production build) an ordinary OSS build,
 # unchanged from before these args existed. Only
-# docker-compose.dev.yml's "kurra-ee" service (`make dev-up-ee`)
+# docker-compose.dev.yml's "kurra-ee" service (`make dev-up EDITION=enterprise`)
 # overrides them, to `-tags enterprise devlicense` — see
 # the licensing design's "Local dev enterprise stack" section and
 # enterprise/license/devkey.go's doc for why devlicense is safe to build

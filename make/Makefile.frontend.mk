@@ -40,6 +40,6 @@ frontend-e2e: ## Run Playwright e2e tests — dormant, needs `make run` and `mak
 	cd web && npm run e2e
 
 .PHONY: frontend-e2e-devlogin
-frontend-e2e-devlogin: ## Run Playwright e2e including authenticated coverage (e2e/devlogin/) — needs `make devlogin-seed` and `make run-devlogin` (not plain `make run`) plus `make frontend-dev` already up
+frontend-e2e-devlogin: ## Run Playwright e2e including authenticated coverage (e2e/devlogin/) — needs `make devlogin-seed` and `make run DEVLOGIN=1` (not plain `make run`) plus `make frontend-dev` already up
 	cd web && npx playwright install --with-deps chromium
 	cd web && KURRA_E2E_DEVLOGIN=1 npm run e2e

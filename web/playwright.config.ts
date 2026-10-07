@@ -8,7 +8,7 @@ import { defineConfig, devices } from "@playwright/test";
 // endpoint, physically absent from every other build — see that
 // package's doc), opted into via KURRA_E2E_DEVLOGIN=1 (see `make
 // frontend-e2e-devlogin`, which pairs it with `make devlogin-seed` +
-// `make run-devlogin`). Left unset — including plain `make frontend-e2e`
+// `make run DEVLOGIN=1`). Left unset — including plain `make frontend-e2e`
 // against an ordinary `make run` server — only the unauthenticated
 // sign-in spec runs, same as before this existed.
 const devlogin = !!process.env.KURRA_E2E_DEVLOGIN;

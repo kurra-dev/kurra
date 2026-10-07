@@ -105,7 +105,7 @@ never reused: image references in manifests and lock files carry it.
   against the hosted engine over in-memory stores, and `make test-conformance-oci-hosted-live` against a fresh
   registry in the dev database and bucket: 76 specs pass and none fail; the
   four the suite skips depend on environment it does not set up. Real-client
-  behaviour is covered by `make test-clients-oci`, which runs crane, skopeo,
+  behaviour is covered by `make test-clients-run E=oci`, which runs crane, skopeo,
   Docker with the classic image store and with the containerd image store, and
   this conformance suite against a registry on the isolated stack, and, for
   `HEAD` of manifests and blobs, the digest, media type and length headers
