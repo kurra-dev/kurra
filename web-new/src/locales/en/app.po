@@ -8958,6 +8958,18 @@ msgstr "Network allowlist"
 msgid "org-settings.section-network-allowlist-description"
 msgstr "Private addresses are blocked by default. List the ranges and hostnames of your own internal registries to allow them."
 
+#. Heading of the section of the Organization settings page where identity provider connections and the rules that map people to tenants and roles are managed. It is also the label of its link in the section list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-sso"
+msgstr "Single sign-on"
+
+#. Sentence under the Single sign-on heading of the Organization settings page. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-sso-description"
+msgstr "Let people sign in with your identity provider, and decide which tenants and roles they get from their groups."
+
 #. Heading of the section of the Organization settings page where CI jobs are trusted to get short-lived tokens without a stored secret. It is also the label of its link in the section list. CI is continuous integration, the build system that runs jobs for a repository.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sections.ts
@@ -8981,6 +8993,1184 @@ msgstr "Workload identity"
 #: src/app/screens/org-settings/org-settings.messages.ts
 msgid "org-settings.sections-label"
 msgstr "Sections of organization settings"
+
+#. Description under the title of the add connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-description"
+msgstr "Enter what your identity provider gave you. After saving, copy the sign-in URLs shown on the connection into the provider."
+
+#. Error shown in the add connection dialog when the server refuses.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-failed"
+msgstr "Couldn't add the connection."
+
+#. Button that opens the dialog to add a connection that uses OpenID Connect.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-oidc-action"
+msgstr "Add OpenID Connect"
+
+#. Button that opens the dialog to add a connection that uses SAML.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-saml-action"
+msgstr "Add SAML"
+
+#. Submit button of the add connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-submit"
+msgstr "Add connection"
+
+#. Title of the dialog that adds a connection that uses the OpenID Connect protocol.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-title-oidc"
+msgstr "Add OpenID Connect connection"
+
+#. Title of the dialog that adds a connection that uses the SAML protocol.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.add-title-saml"
+msgstr "Add SAML connection"
+
+#. Confirmation after a connection is added. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.added"
+msgstr "Added {name}"
+
+#. Value of the signing certificate fact once it has expired.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.cert-expired"
+msgstr "Expired. Sign-ins fail until it is replaced."
+
+#. Value of the signing certificate fact. The placeholder is the number of days left.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.cert-valid"
+msgstr "Expires in {days} days"
+
+#. Label of the OpenID Connect client ID field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.client-id-label"
+msgstr "Client ID"
+
+#. Help under the client secret field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.client-secret-help"
+msgstr "Stored encrypted and never shown again. To change it later, replace the secret."
+
+#. Label of the OpenID Connect client secret field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.client-secret-label"
+msgstr "Client secret"
+
+#. Column heading: when the connection was created.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.col-created"
+msgstr "Created"
+
+#. Column heading: the connection's name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.col-name"
+msgstr "Name"
+
+#. Column heading: whether the connection is active or disabled.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.col-status"
+msgstr "Status"
+
+#. Column heading: the protocol of the connection, OpenID Connect or SAML.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.col-type"
+msgstr "Type"
+
+#. Accessible name of the copy button of the connection ID.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.copy-id"
+msgstr "Copy the connection ID"
+
+#. Accessible name of a copy button. The placeholder is the label of the value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.copy-value"
+msgstr "Copy {label}"
+
+#. Fact label: who created the connection.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.created-by"
+msgstr "Created by"
+
+#. Description in the default access dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-description"
+msgstr "Choose whether a person no rule matches is refused, or gets one tenant and role."
+
+#. Label of the choice between refusing and granting a default.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-grant-label"
+msgstr "Default access"
+
+#. Heading of the part of the edit dialog that sets the access a sign-in gets when none of the mapping rules matches.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-heading"
+msgstr "When no rule matches"
+
+#. Help under the default access choice.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-help"
+msgstr "Used only when no rule matches. It never adds to what rules grant."
+
+#. Option: a sign-in that no rule matches is refused. This is the safe default.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-none"
+msgstr "No access"
+
+#. Label of the role field of the default access.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-role-label"
+msgstr "Role"
+
+#. Confirmation after the default access is saved. The placeholder is the connection name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-saved"
+msgstr "Saved the default access of {name}"
+
+#. Option: a sign-in that no rule matches gets one tenant and role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-some"
+msgstr "Give access"
+
+#. Label of the tenant field of the default access.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-tenant-label"
+msgstr "Tenant"
+
+#. Title of the dialog that sets the access a sign-in gets when no mapping rule matches. The placeholder is the connection name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.default-title"
+msgstr "Default access of {name}"
+
+#. Button in the connection inspector that opens the delete dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-action"
+msgstr "Delete"
+
+#. Note about sessions in the delete connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-client-impact"
+msgstr "Existing sessions are not ended. Remove a person from the organization to end theirs."
+
+#. Confirm button of the delete connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-confirm"
+msgstr "Delete connection"
+
+#. Consequence listed in the delete connection dialog: memberships the connection created stay.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-consequence-access"
+msgstr "People it already gave access to keep that access. It then counts as granted by hand and is no longer removed when a group changes."
+
+#. Consequence listed in the delete connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-consequence-audit"
+msgstr "The deletion is recorded in the audit trail."
+
+#. Consequence listed in the delete connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-consequence-rules"
+msgstr "Its mapping rules are deleted with it."
+
+#. First consequence listed in the delete connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-consequence-sign-in"
+msgstr "Nobody can sign in through it any more, and its sign-in link stops working."
+
+#. Effect line of the delete connection confirmation. The placeholder is the name of the connection, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-dialogs.tsx
+msgid "org-settings.sso.delete-effect"
+msgstr "This permanently deletes the single sign-on connection <0>{name}</0>."
+
+#. Error in the delete connection dialog. The placeholder is the connection name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-failed"
+msgstr "Couldn't delete {name}."
+
+#. Title of the dialog that deletes a connection. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.delete-title"
+msgstr "Delete {name}"
+
+#. Confirmation after a connection is deleted. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.deleted"
+msgstr "Deleted {name}"
+
+#. Button that stops a connection from accepting sign-ins.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.disable-action"
+msgstr "Disable"
+
+#. Banner in the inspector of a disabled connection.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.disabled-banner"
+msgstr "This connection is disabled. Every sign-in through it is refused."
+
+#. Confirmation after a connection is disabled.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.disabled-toast"
+msgstr "Disabled {name}"
+
+#. Description under the title of the connection inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.drawer-description"
+msgstr "How this connection reaches your identity provider, the values to enter there, and which tenants and roles people get."
+
+#. Button in the connection inspector that opens the edit dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edit-action"
+msgstr "Edit"
+
+#. Description under the title of the edit connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edit-description"
+msgstr "Change the name or how kurra reaches the identity provider. The protocol cannot change."
+
+#. Error shown in the edit connection dialog when the server refuses.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edit-failed"
+msgstr "Couldn't save the connection."
+
+#. Error shown when the edit dialog is submitted without a change.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edit-nothing"
+msgstr "Change something first."
+
+#. Submit button of the edit connection dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edit-submit"
+msgstr "Save changes"
+
+#. Title of the dialog that edits a connection. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edit-title"
+msgstr "Edit {name}"
+
+#. Confirmation after a connection is edited. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.edited"
+msgstr "Saved {name}"
+
+#. Description of the empty state of the connection list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.empty-description"
+msgstr "Add your identity provider so people can sign in with their company account."
+
+#. Title of the empty state of the connection list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.empty-title"
+msgstr "No single sign-on connections yet"
+
+#. Button that lets a disabled connection accept sign-ins again.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.enable-action"
+msgstr "Enable"
+
+#. Confirmation after a connection is enabled.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.enabled-toast"
+msgstr "Enabled {name}"
+
+#. Error under the sample sign-in field. The placeholder lists the line numbers to fix.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-bad-lines"
+msgstr "Use name=value on every line. Check line {lines}."
+
+#. Error shown when the preview request fails.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-failed"
+msgstr "Couldn't check the access."
+
+#. Tag on a granted pair that came from the default access.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-from-default"
+msgstr "Default"
+
+#. Tag on a granted pair that came from a mapping rule.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-from-rule"
+msgstr "From a rule"
+
+#. Result when the sample sign-in gets access. The placeholder is how many tenant and role pairs.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-has-access"
+msgstr "This person would get {count} tenant and role pairs."
+
+#. Heading of the tester that shows the access a sample sign-in would get.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-heading"
+msgstr "What would this person get?"
+
+#. Help above the sample sign-in field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-help"
+msgstr "Describe a sign-in, one name=value per line. Repeat a name to give it several values, as a list claim does. Nothing is changed."
+
+#. Label of the field where a sample sign-in is typed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-label"
+msgstr "Claims and attributes"
+
+#. Result when the sample sign-in matches nothing and there is no default.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-no-access"
+msgstr "No access. This person would be refused: no rule matches and there is no default access."
+
+#. Example lines shown inside the sample sign-in field: names and values, kept as written.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-placeholder"
+msgstr ""
+"groups=engineering\n"
+"groups=on-call"
+
+#. Accessible name of the result of the access check.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-result-label"
+msgstr "Result"
+
+#. Note under the result: the seat limit is not part of the preview.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-seats"
+msgstr "The member limit is not checked here. A new person at the limit is refused."
+
+#. Reason a pair would be skipped, after 'would be skipped:'.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-skip-role"
+msgstr "the role no longer exists"
+
+#. Reason a pair would be skipped, after 'would be skipped:'.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-skip-tenant"
+msgstr "the tenant no longer exists"
+
+#. Warning in the result about a pair that cannot be applied. The placeholders are the grant and the reason.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-skipped"
+msgstr "{grant} would be skipped: {reason}"
+
+#. Button that evaluates the sample sign-in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-submit"
+msgstr "Check access"
+
+#. Note in the result when the default access was used.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.eval-used-default"
+msgstr "No rule matched, so the default access applies."
+
+#. Fact label: the SAML signing certificate.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-cert"
+msgstr "Signing certificate"
+
+#. Fact label: the OpenID Connect client ID.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-client-id"
+msgstr "Client ID"
+
+#. Fact label: when the connection was created.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-created"
+msgstr "Created"
+
+#. Fact label: the connection's identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-id"
+msgstr "Connection ID"
+
+#. Fact label: the OpenID Connect issuer URL.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-issuer"
+msgstr "Issuer"
+
+#. Fact label: the SAML identity provider's entity ID.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-saml-entity"
+msgstr "Provider entity ID"
+
+#. Fact label: the SAML identity provider's sign-in URL.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-saml-url"
+msgstr "Provider sign-in URL"
+
+#. Fact label: the OpenID Connect scopes requested.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-scopes"
+msgstr "Scopes"
+
+#. Fact label: the OpenID Connect client secret.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-secret"
+msgstr "Client secret"
+
+#. Fact label in the connection inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-status"
+msgstr "Status"
+
+#. Fact label in the connection inspector.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.fact-type"
+msgstr "Protocol"
+
+#. Reason shown when a connection was removed while it was open.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.gone"
+msgstr "This connection no longer exists."
+
+#. Short introduction at the top of the single sign-on section. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.intro"
+msgstr "A connection lets people sign in with your identity provider. Mapping rules decide which tenants and roles each person gets, from what the provider says about them."
+
+#. Help under the OpenID Connect issuer URL field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.issuer-help"
+msgstr "Where kurra reads the provider's sign-in endpoints from. Private addresses are refused."
+
+#. Label of the OpenID Connect issuer URL field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.issuer-label"
+msgstr "Issuer URL"
+
+#. Error shown when the connection list could not be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.load-failed"
+msgstr "Couldn't load the single sign-on connections."
+
+#. Accessible label of the spinner while the connections load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.loading"
+msgstr "Loading single sign-on connections"
+
+#. Note in the single sign-on section: there is no per-organization sign-in button, people use a link the administrator hands out.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.login-note"
+msgstr "People start from the connection's sign-in link, shown on the connection. The sign-in page does not list single sign-on connections."
+
+#. Button that opens the dialog to map an attribute value to tenants and roles.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-add"
+msgstr "Add mapping"
+
+#. Button in the add mapping dialog that adds one more tenant and role.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-add-pair"
+msgstr "Add another tenant"
+
+#. Button that adds another tenant and role to an existing value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-add-tenant"
+msgstr "Add tenant"
+
+#. Confirmation after a mapping is added. The placeholder is the attribute value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-added"
+msgstr "Mapped {value}"
+
+#. Reason the add mapping button is unavailable.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-at-limit"
+msgstr "This connection has reached its limit of rules."
+
+#. Help under the attribute field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-attribute-help"
+msgstr "The name of the claim (OpenID Connect) or attribute (SAML) your provider sends, such as groups."
+
+#. Label of the field naming the claim or attribute to read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-attribute-label"
+msgstr "Attribute"
+
+#. Error under the attribute field when empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-attribute-required"
+msgstr "Enter the attribute name."
+
+#. Button that opens the edit dialog to change the default access.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-change-default"
+msgstr "Change default"
+
+#. Label of the line that shows the default access.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-default-label"
+msgstr "When no rule matches"
+
+#. Shown when the connection has no default access.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-default-none"
+msgstr "The person is refused. They cannot sign in."
+
+#. Shown when the connection has a default access. The placeholder names the role and the tenant, such as Reader in Platform.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-default-some"
+msgstr "The person gets {grant}."
+
+#. Description in the add mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-dialog-description"
+msgstr "People whose attribute holds this exact value get every tenant and role listed. You can only give roles whose permissions you hold yourself."
+
+#. Submit button of the add mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-dialog-submit"
+msgstr "Add mapping"
+
+#. Title of the dialog that maps an attribute value to tenants and roles.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-dialog-title"
+msgstr "Add mapping"
+
+#. Error when a rule for the same attribute, value and tenant exists.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-duplicate"
+msgstr "A rule for this attribute, value and tenant already exists. Remove it first to change its role."
+
+#. Shown when the connection has no rules.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-empty"
+msgstr "No mapping rules yet. Add one to give people access."
+
+#. Error when the person tries to map a role more powerful than their own.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-escalation"
+msgstr "You can't give a role with permissions you don't hold yourself. Pick a role you hold, or ask an owner."
+
+#. Error shown in the add mapping dialog when the server refuses.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-failed"
+msgstr "Couldn't add the mapping."
+
+#. One tenant and role a rule grants, such as Publisher in Platform. The placeholders are the role and the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-grant"
+msgstr "{role} in {tenant}"
+
+#. Heading of the mapping editor: which tenants and roles people get from what the identity provider says about them.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-heading"
+msgstr "Who gets what"
+
+#. Explanation at the top of the mapping editor. A claim or attribute is a named piece of information in the sign-in response. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-intro"
+msgstr "Each rule reads one claim or attribute the provider sends, such as groups. A person with a matching value gets every tenant and role listed for it. A value can grant several tenants. When several values match, the person gets all of them, and where two roles meet in one tenant the one with more permissions wins."
+
+#. Accessible name of the list of rules.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-list-label"
+msgstr "Mapping rules"
+
+#. Error shown when the rules could not be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-load-failed"
+msgstr "Couldn't load the mapping rules."
+
+#. Accessible label of the spinner while rules load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-loading"
+msgstr "Loading mapping rules"
+
+#. Reason the add another tenant button is unavailable: a dialog holds three tenants at once.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-pairs-limit"
+msgstr "Save these first, then add more tenants to the value."
+
+#. Accessible name of the button that removes one granted tenant and role from a value. The placeholder is the grant, such as Publisher in Platform.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-remove-grant"
+msgstr "Remove {grant}"
+
+#. Accessible name of the button that removes one tenant and role pair from the add mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-remove-pair"
+msgstr "Remove pair {n}"
+
+#. Button that removes one tenant and role pair from the add mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-remove-short"
+msgstr "Remove"
+
+#. Placeholder of a role field while no tenant is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-role-choose-tenant"
+msgstr "Choose a tenant first"
+
+#. Label of the role field of one pair in the add mapping dialog. The placeholder is its position, starting at 1.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-role-label"
+msgstr "Role {n}"
+
+#. Note under the tenant and role pairs in the add mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-roles-note"
+msgstr "Custom roles belong to one tenant, so the roles offered follow the tenant you pick."
+
+#. Shows how many mapping rules the connection has, out of the most allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-rule-count"
+msgstr "{count} of {max} rules used"
+
+#. Note in the mapping editor about what happens at later sign-ins.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-sign-in"
+msgstr "Access is rechecked at every sign-in: when a person leaves a group, what a rule gave them is removed at their next sign-in. Access you granted by hand is never changed."
+
+#. Label of the list of tenant and role pairs a value grants.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-targets-label"
+msgstr "Gives"
+
+#. Label of the tenant field of one pair in the add mapping dialog. The placeholder is its position, starting at 1.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-tenant-label"
+msgstr "Tenant {n}"
+
+#. Placeholder of a tenant picker.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-tenant-placeholder"
+msgstr "Choose a tenant"
+
+#. Error under a tenant field when none is chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-tenant-required"
+msgstr "Choose a tenant."
+
+#. Error when the same tenant is chosen twice for one value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-tenant-twice"
+msgstr "Each tenant can appear once. Use one role per tenant."
+
+#. Accessible label while the tenant list loads.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-tenants-loading"
+msgstr "Loading tenants"
+
+#. Shown in the add mapping dialog when the tenant list cannot be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-tenants-unknown"
+msgstr "You can't list the organization's tenants, so rules can't be added here."
+
+#. Label of the field for the attribute value to match.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-value-field-label"
+msgstr "Value"
+
+#. Help under the value field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-value-help"
+msgstr "Matches exactly, including capitals. If the attribute holds a list, any one entry can match."
+
+#. Names one group of rules: the attribute and the value it must hold, such as groups is engineering.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-value-label"
+msgstr "{attribute} is {value}"
+
+#. Error under the value field when empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-value-required"
+msgstr "Enter the value to match."
+
+#. Error under the value field when it starts or ends with a space.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.map-value-spaces"
+msgstr "Remove the spaces at the start and end."
+
+#. Help under the SAML metadata field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.metadata-help"
+msgstr "Paste the metadata XML to fill the fields below. A value you type yourself wins."
+
+#. Label of the SAML metadata field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.metadata-label"
+msgstr "Identity provider metadata (optional)"
+
+#. Help under the connection name field. Okta is an example identity provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.name-help"
+msgstr "What people and administrators call this connection, such as Okta."
+
+#. Label of the connection name field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.name-label"
+msgstr "Name"
+
+#. Error under the SAML signing certificate field when empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-cert-required"
+msgstr "Paste the signing certificate."
+
+#. Error under the OpenID Connect client ID field when empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-client-id-required"
+msgstr "Enter the client ID."
+
+#. Error under the default access role field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-default-role"
+msgstr "Choose a role."
+
+#. Error under the default access tenant field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-default-tenant"
+msgstr "Choose a tenant."
+
+#. Error under the SAML identity provider entity ID field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-entity-required"
+msgstr "Enter the identity provider's entity ID."
+
+#. Error under the OpenID Connect issuer URL field when the value is not an https address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-issuer-https"
+msgstr "Enter an https URL, such as https://login.example.com."
+
+#. Error under the OpenID Connect issuer URL field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-issuer-required"
+msgstr "Enter the issuer URL."
+
+#. Error under the connection name field. The number is the most characters allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-name-long"
+msgstr "Use {max} characters or fewer."
+
+#. Error under the connection name field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-name-required"
+msgstr "Enter a name."
+
+#. Error under the OpenID Connect scopes field when the list lacks the required openid scope. openid is a protocol term and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-scopes-openid"
+msgstr "Scopes must include openid."
+
+#. Error under the OpenID Connect client secret field when empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-secret-required"
+msgstr "Enter the client secret."
+
+#. Error under the SAML single sign-on URL field when it is not an https address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-sso-url-https"
+msgstr "Enter an https URL."
+
+#. Error under the SAML single sign-on URL field when empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.problem-sso-url-required"
+msgstr "Enter the single sign-on URL."
+
+#. Heading of the part of the inspector that lists the URLs to configure at the identity provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.provider-heading"
+msgstr "Enter these at your identity provider"
+
+#. Help under the identity provider values heading.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.provider-help"
+msgstr "Copy each value into the matching field of the application you created for kurra."
+
+#. Reason shown on a control the person can see but not use. Single sign-on lets people sign in with their company identity provider.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.read-only-reason"
+msgstr "Only an organization owner can change single sign-on."
+
+#. Button that loads the connections again.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.retry"
+msgstr "Try again"
+
+#. Accessible name of a connection row: its name, then its protocol.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.row-label"
+msgstr "{name}, {type}"
+
+#. Help under the SAML signing certificate field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.saml-cert-help"
+msgstr "The provider's signing certificate in PEM form, starting with BEGIN CERTIFICATE. An expired certificate is refused."
+
+#. Label of the SAML signing certificate field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.saml-cert-label"
+msgstr "Signing certificate"
+
+#. Label of the SAML identity provider entity ID field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.saml-entity-label"
+msgstr "Identity provider entity ID"
+
+#. Help under the service provider entity ID field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.saml-sp-entity-help"
+msgstr "Leave empty to use the metadata URL shown on the connection after saving."
+
+#. Label of the field for kurra's own SAML entity ID.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.saml-sp-entity-label"
+msgstr "Service provider entity ID (optional)"
+
+#. Label of the SAML identity provider sign-in URL field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.saml-url-label"
+msgstr "Single sign-on URL"
+
+#. Chip naming the organization a connection belongs to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.scope"
+msgstr "Organization {organization}"
+
+#. Help under the OpenID Connect scopes field. The placeholder is the default list of scopes; scope names stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.scopes-help"
+msgstr "Separate with spaces. Must include openid. A groups claim often needs the groups scope. Default: {scopes}."
+
+#. Label of the OpenID Connect scopes field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.scopes-label"
+msgstr "Scopes"
+
+#. Button in the connection inspector that opens the replace client secret dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-action"
+msgstr "Replace secret"
+
+#. Note in the replace client secret dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-audit"
+msgstr "The change is recorded in the audit trail without the secret."
+
+#. Description of the replace client secret dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-description"
+msgstr "The new secret takes effect at once. Create it at your identity provider first, then paste it here."
+
+#. Error shown in the replace client secret dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-failed"
+msgstr "Couldn't replace the secret."
+
+#. Value shown when the connection has no client secret.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-missing"
+msgstr "Not set"
+
+#. Label of the field for the new client secret.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-new-label"
+msgstr "New client secret"
+
+#. Confirmation after the client secret is replaced. The placeholder is the connection name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-replaced"
+msgstr "Replaced the client secret of {name}"
+
+#. Value shown for a client secret that is saved.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-stored"
+msgstr "Stored, never shown"
+
+#. Submit button of the replace client secret dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-submit"
+msgstr "Replace secret"
+
+#. Title of the dialog that replaces a connection's client secret. The placeholder is its name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.secret-title"
+msgstr "Replace the client secret of {name}"
+
+#. Status of a connection that lets people sign in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.status-active"
+msgstr "Active"
+
+#. Status of a connection that refuses every sign-in.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.status-disabled"
+msgstr "Disabled"
+
+#. Accessible name of the table of connections.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.table-label"
+msgstr "Single sign-on connections"
+
+#. Error shown when enabling or disabling a connection fails.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.toggle-failed"
+msgstr "Couldn't change the status."
+
+#. Name of the OpenID Connect protocol, shown as a tag.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.type-oidc"
+msgstr "OpenID Connect"
+
+#. Name of the SAML protocol, shown as a tag.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.type-saml"
+msgstr "SAML"
+
+#. Shown where a tenant's name could not be found.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unknown-tenant"
+msgstr "Unknown tenant"
+
+#. Confirm button of the remove mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unmap-confirm"
+msgstr "Remove mapping"
+
+#. Consequence listed in the remove mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unmap-consequence"
+msgstr "People already given this access lose it at their next sign-in, unless another rule still grants it. Access you gave by hand stays."
+
+#. Effect line of the remove mapping dialog. The placeholders are the attribute, the value and the grant, such as Publisher in Platform.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unmap-effect"
+msgstr "{attribute} is {value} will no longer give {grant}."
+
+#. Error in the remove mapping dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unmap-failed"
+msgstr "Couldn't remove the mapping."
+
+#. Title of the dialog that removes one tenant and role from a value.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unmap-title"
+msgstr "Remove mapping"
+
+#. Confirmation after a mapping is removed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.unmapped"
+msgstr "Mapping removed"
+
+#. Label of the SAML assertion consumer service (ACS) address.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.url-acs"
+msgstr "Assertion consumer service URL"
+
+#. Label of the OpenID Connect redirect address (callback URL).
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.url-callback"
+msgstr "Redirect URI"
+
+#. Label of the address people open to start signing in through this connection.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.url-login"
+msgstr "Sign-in link"
+
+#. Label of the address of kurra's SAML metadata document.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.url-metadata"
+msgstr "Service provider metadata URL"
+
+#. Label of kurra's own SAML entity ID.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso.messages.ts
+msgid "org-settings.sso.url-sp-entity"
+msgstr "Service provider entity ID"
 
 #. Status text beside the Save button of a settings form that has changes not yet saved.
 #. js-lingui-explicit-id

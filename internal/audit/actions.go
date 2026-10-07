@@ -179,6 +179,28 @@ const (
 	ActionWorkloadIdentityExchangeFailure     = "workload_identity.exchange.failure"
 )
 
+// SSO connection administration and login provisioning (enterprise).
+const (
+	ActionSSOConnectionCreate       = "sso.connection.create"
+	ActionSSOConnectionUpdate       = "sso.connection.update"
+	ActionSSOConnectionDelete       = "sso.connection.delete"
+	ActionSSOConnectionRotateSecret = "sso.connection.rotate_secret" //nolint:gosec // an audit action name, not a credential value
+	ActionSSOMappingRuleCreate      = "sso.mapping_rule.create"
+	ActionSSOMappingRuleDelete      = "sso.mapping_rule.delete"
+	// ActionSSOMappingRuleRefused records a rule write turned away for a
+	// role the caller does not hold. Detail names the reason.
+	ActionSSOMappingRuleRefused = "sso.mapping_rule.create_refused"
+	// ActionSSOProvisionGrant and ActionSSOProvisionRevoke record a login
+	// granting or removing a tenant membership from the connection's rules;
+	// Metadata carries the connection, tenant, role and matched rules.
+	ActionSSOProvisionGrant  = "sso.provision.grant"
+	ActionSSOProvisionRevoke = "sso.provision.revoke"
+	// ActionSSOLoginDenied records a login refused: no rule matched and the
+	// connection has no default mapping, the connection is disabled, or the
+	// organization is at its member limit.
+	ActionSSOLoginDenied = "sso.login.denied"
+)
+
 // ActorOperatorConfig is the Actor of a change made by applying the
 // deployment's own configuration (environment set by its operator) rather
 // than by any user, token or background job.

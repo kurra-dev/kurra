@@ -21,7 +21,7 @@ export interface SectionRequires {
 
 /**
  * The page's URL params: overlays (inspectors, forms, confirmations) of every section live in them, each section's keys
- * carrying its own prefix. A value is a string or absent.
+ * carrying its own prefix (`sso`, `ssoNew`, ...), so sections never collide. A value is a string or absent.
  */
 export type OrgSettingsSearch = Readonly<Record<string, string | undefined>>;
 

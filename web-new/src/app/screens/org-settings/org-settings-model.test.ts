@@ -83,6 +83,7 @@ describe("section status", () => {
     expect(resolved.map((r) => [r.section.id, r.status])).toEqual([
       ["general", "ready"],
       ["limits", "omitted"],
+      ["sso", "omitted"],
       ["network-allowlist", "omitted"],
       ["workload-identity", "omitted"],
     ]);
