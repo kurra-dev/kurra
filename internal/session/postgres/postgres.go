@@ -113,8 +113,7 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 	// Resolved via a live join against tenants rather than duplicated
 	// onto sessions itself — same as auth/postgres.Store.VerifyToken,
 	// avoids drift if a tenant's org ever changed, and doubles as the
-	// soft-delete check: a tenant (or its organization, cascaded — see
-	// org.Store.DeleteOrganization) deleted since this session was
+	// soft-delete check: a tenant deleted since this session was
 	// created invalidates it on its very next use.
 	var organizationID string
 	err = s.db.NewSelect().Table("tenants").

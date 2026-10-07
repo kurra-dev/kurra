@@ -238,8 +238,7 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 
 	// Resolved via a live join against tenants rather than duplicated
 	// onto api_tokens itself — avoids drift if a tenant's org ever
-	// changed, and doubles as the soft-delete check: a tenant (or its
-	// organization, cascaded — see org.Store.DeleteOrganization) that's
+	// changed, and doubles as the soft-delete check: a tenant that's
 	// been deleted since this token was issued makes it invalid on its
 	// very next use, no separate revocation sweep needed.
 	var organizationID string

@@ -243,7 +243,6 @@ func (fakeOrg) SetSettings(ctx context.Context, id string, settings map[string]a
 func (fakeOrg) UpdateOrganization(ctx context.Context, id, name string) (org.Organization, error) {
 	return org.Organization{}, nil
 }
-func (fakeOrg) DeleteOrganization(ctx context.Context, id string) error { return nil }
 
 // fakeSessions is a minimal session.Store — Create just needs to
 // succeed so signIn reaches its final redirect.

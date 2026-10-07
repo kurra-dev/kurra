@@ -75,10 +75,7 @@ func TestPatchSettings(t *testing.T) {
 		}
 	}
 
-	if err := store.DeleteOrganization(ctx, created.ID); err != nil {
-		t.Fatalf("DeleteOrganization: %v", err)
-	}
-	if _, err := store.PatchSettings(ctx, created.ID, map[string]any{"a": 1}, nil); !errors.Is(err, org.ErrNotFound) {
-		t.Fatalf("PatchSettings (deleted): got %v, want org.ErrNotFound", err)
+	if _, err := store.PatchSettings(ctx, "00000000-0000-0000-0000-000000000000", map[string]any{"a": 1}, nil); !errors.Is(err, org.ErrNotFound) {
+		t.Fatalf("PatchSettings (unknown): got %v, want org.ErrNotFound", err)
 	}
 }

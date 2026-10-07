@@ -1267,12 +1267,6 @@ msgstr ""
 msgid "activity.action.network-allowlist-delete"
 msgstr ""
 
-#. Name of an event in the activity feed.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.action.organization-delete"
-msgstr ""
-
 #. Name of an event in the activity feed: a person was given an organization role (owner, auditor or viewer), or their organization role changed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts

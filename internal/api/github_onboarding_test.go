@@ -48,7 +48,6 @@ func (s *onboardingOrgStore) SetSettings(ctx context.Context, id string, setting
 func (s *onboardingOrgStore) UpdateOrganization(ctx context.Context, id, name string) (org.Organization, error) {
 	return org.Organization{}, nil
 }
-func (s *onboardingOrgStore) DeleteOrganization(ctx context.Context, id string) error { return nil }
 
 var _ org.Store = (*onboardingOrgStore)(nil)
 
