@@ -2,6 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  anchoredPopup,
+  openAnchoredAndExpect,
+} from "./fixtures/anchored-popup";
+import {
   mockWorkloadIdentity,
   newWiWorld,
   wiAuditorMe,
@@ -148,6 +152,40 @@ test.describe("inspector", () => {
         policy_id: P1,
       },
     ]);
+  });
+});
+
+test.describe("popups inside the drawer", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("the Registries multi-select stays anchored under its field, selects and closes on Escape", async ({
+    page,
+  }) => {
+    await mockWorkloadIdentity(page, newWiWorld());
+    await openLedger(page);
+    await section(page).getByRole("button", { name: "Add policy" }).click();
+    const form = page.getByRole("dialog");
+    await form.getByRole("radio", { name: /Only chosen registries/ }).check();
+    const trigger = form.getByRole("combobox", { name: /Registries/ });
+    await openAnchoredAndExpect(page, trigger, form);
+    const option = page.getByRole("option", { name: /npm-public/ });
+    await option.click();
+    await expect(option).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Escape");
+    await expect(anchoredPopup(page)).toHaveCount(0);
+    await expect(form).toBeVisible();
+  });
+
+  test("the CI provider select stays anchored", async ({ page }) => {
+    await mockWorkloadIdentity(page, newWiWorld());
+    await openLedger(page);
+    await section(page).getByRole("button", { name: "Add policy" }).click();
+    const form = page.getByRole("dialog");
+    const trigger = form.getByRole("combobox", { name: /CI provider/ });
+    await openAnchoredAndExpect(page, trigger, form);
+    await page.keyboard.press("Escape");
+    await expect(anchoredPopup(page)).toHaveCount(0);
+    await expect(form).toBeVisible();
   });
 });
 

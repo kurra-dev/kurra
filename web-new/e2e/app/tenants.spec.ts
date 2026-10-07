@@ -2,6 +2,10 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 import {
+  anchoredPopup,
+  openAnchoredAndExpect,
+} from "./fixtures/anchored-popup";
+import {
   mockTenants,
   newWorld,
   readerMe,
@@ -121,6 +125,26 @@ test.describe("page", () => {
     );
     expect(overflow).toBeLessThanOrEqual(0);
     await expectNoAxeViolations(page);
+  });
+});
+
+test.describe("popups inside the dialog", () => {
+  test("the Add me as select stays anchored and Escape closes only the popup", async ({
+    page,
+  }) => {
+    await mockTenants(page, newWorld({ newer: true }));
+    await page.goto(BASE);
+    await expect(rowFor(page, "security")).toBeVisible();
+    await page.getByRole("button", { name: "Add tenant" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add tenant" });
+    await openAnchoredAndExpect(
+      page,
+      dialog.getByRole("combobox", { name: /Add me as/ }),
+      dialog,
+    );
+    await page.keyboard.press("Escape");
+    await expect(anchoredPopup(page)).toHaveCount(0);
+    await expect(dialog).toBeVisible();
   });
 });
 
