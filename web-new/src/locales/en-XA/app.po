@@ -8310,6 +8310,306 @@ msgstr ""
 msgid "org-members.you"
 msgstr ""
 
+#. Button that opens the dialog for adding a range or hostname to the network allowlist.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-action"
+msgstr ""
+
+#. Sentence under the title of the add entry dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-description"
+msgstr ""
+
+#. First sentence of the error in the add entry dialog. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-failed"
+msgstr ""
+
+#. Reason shown when the server refuses an entry because the allowlist is at its limit.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-full"
+msgstr ""
+
+#. Button that adds the entry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-submit"
+msgstr ""
+
+#. Title of the dialog that adds a network allowlist entry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-title"
+msgstr ""
+
+#. Reason shown when the server refuses an entry for the plan.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-unlicensed"
+msgstr ""
+
+#. Warning in the add entry dialog about the security risk of a broad range. A tenant is a team or business unit inside the organization. The example is an IP address and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.add-warning"
+msgstr ""
+
+#. Confirmation after an allowlist entry is added. The placeholder is the address range or hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.added"
+msgstr ""
+
+#. Column header of the row menu.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.col-actions"
+msgstr ""
+
+#. Column header of when an allowlist entry was added.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.col-added"
+msgstr ""
+
+#. Column header of the person who added an allowlist entry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.col-added-by"
+msgstr ""
+
+#. Column header of what an allowlist entry is for.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.col-description"
+msgstr ""
+
+#. Column header of the address range (such as 10.20.0.0/16) or hostname an allowlist entry allows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.col-prefix"
+msgstr ""
+
+#. Shows how many entries the network allowlist holds and the most it may hold. The first placeholder is the number in use, the second the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.count"
+msgstr ""
+
+#. Help under the description field. The placeholder is the most characters allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.description-help"
+msgstr ""
+
+#. Label of the optional field that says what an entry is for.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.description-label"
+msgstr ""
+
+#. Error under the description field. The placeholder is the most characters allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.description-too-long"
+msgstr ""
+
+#. Error under the range or hostname field when the entry exists.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.duplicate"
+msgstr ""
+
+#. Explains what the network allowlist is for and warns about broad ranges, when it has no entries. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.empty-description"
+msgstr ""
+
+#. Explains what the network allowlist is for to someone who can't change it, when it has no entries.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.empty-read-only"
+msgstr ""
+
+#. Title shown when the network allowlist has no entries.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.empty-title"
+msgstr ""
+
+#. Reason the Add entry button is not available. The placeholder is the most entries the allowlist may hold.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.full"
+msgstr ""
+
+#. Note above the network allowlist table. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.list-note"
+msgstr ""
+
+#. Bold title of the error shown when the network allowlist fails to load. The reason follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.load-failed"
+msgstr ""
+
+#. Status text while the network allowlist loads.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.loading"
+msgstr ""
+
+#. Reason an action is not available to someone who can read the network allowlist but not change it.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.needs-write"
+msgstr ""
+
+#. Read by screen readers in place of a description when an allowlist entry has none.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.no-description"
+msgstr ""
+
+#. Read by screen readers in place of a name when nobody is recorded as having added an allowlist entry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.not-recorded"
+msgstr ""
+
+#. Help under the range or hostname field. The examples are network values and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.prefix-help"
+msgstr ""
+
+#. Label of the field for the address range or hostname to allow.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.prefix-label"
+msgstr ""
+
+#. Error under the range or hostname field when the text is neither. The examples are network values and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.problem-invalid"
+msgstr ""
+
+#. Error under the range or hostname field when the range covers the address cloud providers use for instance credentials.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.problem-metadata"
+msgstr ""
+
+#. Error under the range or hostname field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.problem-required"
+msgstr ""
+
+#. Error under the range or hostname field for a name such as localhost that can never be allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.problem-reserved"
+msgstr ""
+
+#. Error under the range or hostname field when the range is too broad.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.problem-too-broad"
+msgstr ""
+
+#. Last line of a confirmation: the action is audited.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.recorded-in-audit"
+msgstr ""
+
+#. Row menu item that removes an entry from the allowlist.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-action"
+msgstr ""
+
+#. Button that confirms removing an allowlist entry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-confirm"
+msgstr ""
+
+#. Consequence listed in the confirmation for removing an allowlist entry.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-consequence-mirrors"
+msgstr ""
+
+#. Consequence listed in the confirmation for removing an allowlist entry. A tenant is a team or business unit inside the organization.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-consequence-new"
+msgstr ""
+
+#. Effect line of the confirmation for removing a network allowlist entry. The placeholder is an address range or hostname, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/remove-dialog.tsx
+msgid "org-settings.allowlist.remove-effect"
+msgstr ""
+
+#. First sentence of the error in the remove confirmation. The reason follows it. The placeholder is the address range or hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-failed"
+msgstr ""
+
+#. Reason shown when removing finds the entry already gone.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-gone"
+msgstr ""
+
+#. Title of the confirmation for removing an allowlist entry. The placeholder is the address range or hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.remove-title"
+msgstr ""
+
+#. Confirmation after an allowlist entry is removed. The placeholder is the address range or hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.removed"
+msgstr ""
+
+#. Accessible name of a table row of the network allowlist. The placeholder is an address range or hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.row-label"
+msgstr ""
+
+#. Chip naming the organization an allowlist entry applies to. The placeholder is the organization name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.scope"
+msgstr ""
+
+#. Shown under the range field when kurra writes the range differently from what was typed. The placeholder is the saved form.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.stored-as"
+msgstr ""
+
+#. Accessible name of the table of address ranges and hostnames the organization allows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.table-label"
+msgstr ""
+
 #. Subtitle of the Organization settings page. A tenant is a team or business unit inside the organization.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/org-settings.messages.ts
@@ -8644,6 +8944,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sections.ts
 msgid "org-settings.section-limits-description"
+msgstr ""
+
+#. Heading of the section of the Organization settings page that lists the private address ranges and hostnames the organization allows kurra to reach. It is also the label of its link in the section list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-network-allowlist"
+msgstr ""
+
+#. Sentence under the Network allowlist heading of the Organization settings page.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sections.ts
+msgid "org-settings.section-network-allowlist-description"
 msgstr ""
 
 #. Accessible name of the list of links that jump to a section of the Organization settings page.
