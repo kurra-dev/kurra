@@ -2146,7 +2146,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.",
+                "description": "Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.\nEach tenant carries `member_count` (distinct people with an account in it), `registry_count` (registries that are not removed) and `token_count` (tokens that are neither revoked nor expired), computed in one grouped query. `meta.total` is the number of tenants the request lists across all pages. Older servers omit the counts and `meta.total`.",
                 "produces": [
                     "application/json"
                 ],
@@ -2173,6 +2173,12 @@
                         "description": "Page size (default 50, max 200)",
                         "name": "limit",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also list removed tenants, each carrying `deleted_at` (default false)",
+                        "name": "include_deleted",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -2184,11 +2190,11 @@
                                 "data": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/definitions/Tenant"
+                                        "$ref": "#/definitions/OrgTenant"
                                     }
                                 },
                                 "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
+                                    "$ref": "#/definitions/OrgTenantsMeta"
                                 }
                             }
                         }
@@ -2219,7 +2225,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nCreating an organization itself isn't self-serve.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nCreating an organization itself isn't self-serve.\n`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that a live tenant already uses is a 409 conflict with a details entry on `slug`.\n`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.",
                 "produces": [
                     "application/json"
                 ],
@@ -2236,7 +2242,7 @@
                         "required": true
                     },
                     {
-                        "description": "Tenant name/slug",
+                        "description": "Tenant name, optional slug, optional grant_creator",
                         "name": "body",
                         "in": "body",
                         "required": true,
@@ -2249,7 +2255,7 @@
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/Tenant"
+                            "$ref": "#/definitions/CreatedTenant"
                         }
                     },
                     "400": {
@@ -2259,7 +2265,19 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden, or quota_exceeded: organization has reached its tenant limit",
+                        "description": "forbidden, quota_exceeded (tenant or seat limit), or permission_escalation",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: slug already in use",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: name missing or too long, bad slug, or unknown grant_creator role",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2408,7 +2426,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: name is required",
+                        "description": "validation_error: name is required, or longer than 80 characters once trimmed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2427,7 +2445,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nA soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`. Tokens and sessions of the tenant stop authenticating at once.\nA caller cannot delete the tenant it is currently working in: a session signed in to it, or a token minted in it, gets 409 conflict (details name `tenant_id`) and must switch to another tenant first. A principal without a tenant binding is not restricted.",
                 "produces": [
                     "application/json"
                 ],
@@ -2463,6 +2481,12 @@
                     },
                     "404": {
                         "description": "not_found: `tenant_id` not found, or belongs to a different organization",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: `tenant_id` is the caller's current tenant",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2543,6 +2567,87 @@
                     },
                     "422": {
                         "description": "validation_error: missing email, or bad role",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/tenants/{tenant_id}/restore": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nBrings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept indefinitely: there is no retention limit yet, so any removed tenant can be restored.\nAccess is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).\nRestoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict (details on `slug`) when another live tenant has since taken the slug.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Restore a deleted tenant",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional grant_creator",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/RestoreTenantRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/CreatedTenant"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden, quota_exceeded, or permission_escalation",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: slug now used by another tenant",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown grant_creator role",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2945,7 +3050,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: name is required",
+                        "description": "validation_error: name is required, or longer than 80 characters once trimmed",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -22404,8 +22509,43 @@
         "CreateTenantRequest": {
             "type": "object",
             "properties": {
+                "grant_creator": {
+                    "description": "GrantCreator optionally adds the caller to the new tenant with this\nsystem role. The caller may only grant a role whose permissions they\nhold, and the grant counts against the organization's seat limit.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
+                },
+                "slug": {
+                    "description": "Slug is optional: omitted, the server derives it from the name.",
+                    "type": "string"
+                }
+            }
+        },
+        "CreatedTenant": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "creator_role": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "max_upstreams": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
                 },
                 "slug": {
                     "type": "string"
@@ -23719,6 +23859,62 @@
                 },
                 "user_id": {
                     "type": "string"
+                }
+            }
+        },
+        "OrgTenant": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "deleted_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "max_upstreams": {
+                    "type": "integer"
+                },
+                "member_count": {
+                    "description": "MemberCount is the number of distinct people with an account in the tenant.",
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "registry_count": {
+                    "description": "RegistryCount is the number of registries that are not removed.",
+                    "type": "integer"
+                },
+                "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "slug": {
+                    "type": "string"
+                },
+                "token_count": {
+                    "description": "TokenCount is the number of tokens that are neither revoked nor expired.",
+                    "type": "integer"
+                }
+            }
+        },
+        "OrgTenantsMeta": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -25172,6 +25368,15 @@
                     "type": "string"
                 },
                 "role": {
+                    "type": "string"
+                }
+            }
+        },
+        "RestoreTenantRequest": {
+            "type": "object",
+            "properties": {
+                "grant_creator": {
+                    "description": "GrantCreator optionally adds the caller to the restored tenant with\nthis system role, under the same rules as on create.",
                     "type": "string"
                 }
             }

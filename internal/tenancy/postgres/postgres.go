@@ -43,6 +43,9 @@ func New(database *bun.DB, rbacStore rbac.Store) *Store {
 func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
 	row := &dbTenant{OrganizationID: organizationID, Name: name, Slug: slug}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+		if isUniqueViolation(err) {
+			return tenancy.Tenant{}, tenancy.ErrSlugTaken
+		}
 		return tenancy.Tenant{}, err
 	}
 	return row.toDomain(), nil
@@ -663,3 +666,4 @@ func isUniqueViolation(err error) bool {
 
 var _ tenancy.Store = (*Store)(nil)
 var _ tenancy.PendingInviteLister = (*Store)(nil)
+var _ tenancy.OrgTenantStore = (*Store)(nil)

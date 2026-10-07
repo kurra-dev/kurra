@@ -3,8 +3,11 @@ package api
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
@@ -64,7 +67,7 @@ type updateTenantRequest struct {
 // @Success		200	{object}	tenancy.Tenant
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required, or longer than 80 characters once trimmed"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id} [put]
 func updateTenantHandler(deps Deps) gin.HandlerFunc {
@@ -79,14 +82,13 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Name == "" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
-				FieldError{Field: "name", Message: "is required"})
+		name, ok := validateTenantName(c, req.Name)
+		if !ok {
 			return
 		}
 
 		ctx := c.Request.Context()
-		tenant, err := deps.Tenancy.UpdateTenant(ctx, tenantID, req.Name)
+		tenant, err := deps.Tenancy.UpdateTenant(ctx, tenantID, name)
 		if errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
 			return
@@ -98,7 +100,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantUpdate)
-			event.Detail = fmt.Sprintf("renamed to %q", req.Name)
+			event.Detail = fmt.Sprintf("renamed to %q", name)
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -127,7 +129,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: name is required, or longer than 80 characters once trimmed"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [put]
 func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
@@ -142,9 +144,8 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Name == "" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
-				FieldError{Field: "name", Message: "is required"})
+		name, ok := validateTenantName(c, req.Name)
+		if !ok {
 			return
 		}
 
@@ -165,7 +166,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		updated, err := deps.Tenancy.UpdateTenant(ctx, tenantID, req.Name)
+		updated, err := deps.Tenancy.UpdateTenant(ctx, tenantID, name)
 		if err != nil {
 			WriteInternalError(c, err, "update tenant")
 			return
@@ -173,7 +174,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantUpdate)
-			event.Detail = fmt.Sprintf("renamed to %q", req.Name)
+			event.Detail = fmt.Sprintf("renamed to %q", name)
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -298,42 +299,126 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		var (
-			user       tenancy.User
-			membership tenancy.Membership
-		)
-		if ms := memberStoreOf(deps); ms != nil {
-			user, membership, ok = grantOrgTenantMemberWithMembers(c, deps, ms, orgID, tenantID, req.Email, role)
-			if !ok {
-				return
-			}
-		} else {
-			user, err = deps.Tenancy.GetUserByEmail(ctx, orgID, req.Email)
-			if errors.Is(err, tenancy.ErrNotFound) {
-				user, err = deps.Tenancy.CreateUser(ctx, orgID, req.Email)
-			}
-			if err != nil {
-				WriteInternalError(c, err, "create user")
-				return
-			}
-
-			membership, err = deps.Tenancy.AddMembership(ctx, user.ID, tenantID, role)
-			if err != nil {
-				WriteInternalError(c, err, "grant membership")
-				return
-			}
+		user, membership, ok := grantTenantAccess(c, deps, orgID, tenantID, req.Email, role)
+		if !ok {
+			return
 		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionTenantMemberGrant)
-			event.Detail = fmt.Sprintf("granted %s role %q on tenant %q", req.Email, role, tenantID)
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
+		auditTenantGrant(c, deps, req.Email, role, tenantID)
 		c.JSON(http.StatusOK, gin.H{"user": user, "membership": membership})
 	}
+}
+
+// grantTenantAccess gives email role access to tenantID, through the
+// MemberStore (seat limit, escalation rule) when the store has one. It
+// writes the error response and returns false on failure.
+func grantTenantAccess(c *gin.Context, deps Deps, orgID, tenantID, email string, role tenancy.Role) (tenancy.User, tenancy.Membership, bool) {
+	if ms := memberStoreOf(deps); ms != nil {
+		return grantOrgTenantMemberWithMembers(c, deps, ms, orgID, tenantID, email, role)
+	}
+	ctx := c.Request.Context()
+	user, err := deps.Tenancy.GetUserByEmail(ctx, orgID, email)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		user, err = deps.Tenancy.CreateUser(ctx, orgID, email)
+	}
+	if err != nil {
+		WriteInternalError(c, err, "create user")
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+	membership, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, role)
+	if err != nil {
+		WriteInternalError(c, err, "grant membership")
+		return tenancy.User{}, tenancy.Membership{}, false
+	}
+	return user, membership, true
+}
+
+func auditTenantGrant(c *gin.Context, deps Deps, email string, role tenancy.Role, tenantID string) {
+	if deps.Audit == nil {
+		return
+	}
+	event := newAuditEvent(c, audit.ActionTenantMemberGrant)
+	event.Detail = fmt.Sprintf("granted %s role %q on tenant %q", email, role, tenantID)
+	event.TenantID = tenantID
+	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
+	}
+}
+
+// validateTenantName trims name and enforces the required/length rules,
+// writing the 422 itself.
+func validateTenantName(c *gin.Context, name string) (string, bool) {
+	name = strings.TrimSpace(name)
+	switch {
+	case name == "":
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
+			FieldError{Field: "name", Message: "is required"})
+		return "", false
+	case utf8.RuneCountInString(name) > tenancy.MaxTenantNameLen:
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is too long",
+			FieldError{Field: "name", Message: fmt.Sprintf("must be at most %d characters", tenancy.MaxTenantNameLen)})
+		return "", false
+	}
+	return name, true
+}
+
+func writeSlugTaken(c *gin.Context) {
+	WriteError(c, http.StatusConflict, CodeConflict, "slug is already in use",
+		FieldError{Field: "slug", Message: "is already used by another tenant"})
+}
+
+func orgTenantStoreOf(deps Deps) tenancy.OrgTenantStore {
+	s, _ := deps.Tenancy.(tenancy.OrgTenantStore)
+	return s
+}
+
+// validateCreatorGrant checks a grant_creator role before anything is
+// written: the caller must be a person, the role a system role (a new
+// tenant has no custom roles yet) and no more than the caller holds. An
+// empty role is valid and means no grant. It writes the error response and
+// returns false on failure.
+func validateCreatorGrant(c *gin.Context, deps Deps, roleName string) (tenancy.Role, bool) {
+	roleName = strings.TrimSpace(roleName)
+	if roleName == "" {
+		return "", true
+	}
+	invalid := func(msg string) (tenancy.Role, bool) {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "grant_creator is invalid",
+			FieldError{Field: "grant_creator", Message: msg})
+		return "", false
+	}
+	if PrincipalFrom(c).UserID == "" {
+		return invalid("the caller has no user account to add")
+	}
+	if deps.RBAC == nil {
+		return invalid(RoleValidationFieldMessage)
+	}
+	role, err := deps.RBAC.GetSystemRoleByName(c.Request.Context(), roleName)
+	if errors.Is(err, rbac.ErrNotFound) {
+		return invalid(RoleValidationFieldMessage)
+	}
+	if err != nil {
+		WriteInternalError(c, err, "resolve role")
+		return "", false
+	}
+	if refuseEscalation(c, deps, role.ID, escalationGrantMessage) {
+		return "", false
+	}
+	return tenancy.Role(roleName), true
+}
+
+// grantCreatorAccess adds the calling person to tenantID with role. It
+// writes the error response and returns false on failure.
+func grantCreatorAccess(c *gin.Context, deps Deps, orgID, tenantID string, role tenancy.Role) bool {
+	user, err := deps.Tenancy.GetUser(c.Request.Context(), PrincipalFrom(c).UserID)
+	if err != nil {
+		WriteInternalError(c, err, "creator lookup")
+		return false
+	}
+	if _, _, ok := grantTenantAccess(c, deps, orgID, tenantID, user.Email, role); !ok {
+		return false
+	}
+	auditTenantGrant(c, deps, user.Email, role, tenantID)
+	return true
 }
 
 // deleteOrgTenantHandler soft-deletes tenant_id, org-scoped rather than
@@ -347,6 +432,8 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Delete a tenant
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	A soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`. Tokens and sessions of the tenant stop authenticating at once.
+// @Description	A caller cannot delete the tenant it is currently working in: a session signed in to it, or a token minted in it, gets 409 conflict (details name `tenant_id`) and must switch to another tenant first. A principal without a tenant binding is not restricted.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -355,6 +442,7 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 // @Success		204	"no body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: `tenant_id` is the caller's current tenant"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id} [delete]
 func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
@@ -381,6 +469,16 @@ func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// A principal bound to this tenant (a session in it, or a token
+		// minted in it) would lock itself out. An organization-level
+		// principal with no tenant binding may delete any tenant.
+		if current := PrincipalFrom(c).TenantID; current != "" && current == tenantID {
+			WriteError(c, http.StatusConflict, CodeConflict,
+				"you are working in this tenant; switch to another tenant before deleting it",
+				FieldError{Field: "tenant_id", Message: "is your current tenant (" + tenant.Name + ")"})
+			return
+		}
+
 		if err := deps.Tenancy.DeleteTenant(ctx, tenantID); err != nil {
 			WriteInternalError(c, err, "delete tenant")
 			return
@@ -395,5 +493,105 @@ func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 		c.AbortWithStatus(http.StatusNoContent)
+	}
+}
+
+type restoreTenantRequest struct {
+	// GrantCreator optionally adds the caller to the restored tenant with
+	// this system role, under the same rules as on create.
+	GrantCreator string `json:"grant_creator,omitempty"`
+} //@name RestoreTenantRequest
+
+// restoreOrgTenantHandler brings a soft-deleted tenant back. Deleting a
+// tenant keeps every row; it only hides them behind the tenant boundary,
+// so the tenant, its registries, artifacts and settings come back as they
+// were. Access does not: tokens and sessions are revoked and memberships
+// and pending invites are removed in the same transaction, because
+// restoring them would revive credentials nobody has reviewed since the
+// deletion.
+//
+// @Summary		Restore a deleted tenant
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	Brings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept indefinitely: there is no retention limit yet, so any removed tenant can be restored.
+// @Description	Access is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).
+// @Description	Restoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict (details on `slug`) when another live tenant has since taken the slug.
+// @Tags			tenants
+// @Accept			json
+// @Produce		json
+// @Security		BearerAuth
+// @Param			org_id		path	string					false	"Organization ID"
+// @Param			tenant_id	path	string					true	"Tenant ID"
+// @Param			body		body	restoreTenantRequest	false	"Optional grant_creator"
+// @Success		200	{object}	createdTenantResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden, quota_exceeded, or permission_escalation"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: slug now used by another tenant"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown grant_creator role"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/restore [post]
+func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
+			return
+		}
+
+		ctx := c.Request.Context()
+		tenantID := c.Param("tenant_id")
+		store := orgTenantStoreOf(deps)
+		if store == nil {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if _, err := store.GetDeletedTenant(ctx, orgID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		} else if err != nil {
+			WriteInternalError(c, err, "deleted tenant lookup")
+			return
+		}
+
+		var req restoreTenantRequest
+		if c.Request.ContentLength != 0 {
+			if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+				return
+			}
+		}
+		creatorRole, ok := validateCreatorGrant(c, deps, req.GrantCreator)
+		if !ok || !tenantLimitAllows(c, deps, orgID) {
+			return
+		}
+
+		tenant, err := store.RestoreTenant(ctx, orgID, tenantID)
+		switch {
+		case errors.Is(err, tenancy.ErrNotFound):
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		case errors.Is(err, tenancy.ErrSlugTaken):
+			writeSlugTaken(c)
+			return
+		case err != nil:
+			WriteInternalError(c, err, "restore tenant")
+			return
+		}
+
+		if creatorRole != "" && !grantCreatorAccess(c, deps, orgID, tenantID, creatorRole) {
+			if err := deps.Tenancy.DeleteTenant(ctx, tenantID); err != nil {
+				slog.ErrorContext(ctx, "remove tenant after failed creator grant", "tenant_id", tenantID, "error", err)
+			}
+			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantRestore)
+			event.Detail = "tenant_id=" + tenantID
+			event.TenantID = tenantID
+			event.OrganizationID = orgID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
+		c.JSON(http.StatusOK, createdTenantResponse{Tenant: tenant, CreatorRole: string(creatorRole)})
 	}
 }

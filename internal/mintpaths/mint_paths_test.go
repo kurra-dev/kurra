@@ -81,7 +81,7 @@ var mintAllowlist = map[string]string{
 	"internal/api/members.go:createTenantUserWithMembers":     "refuseEscalation on the granted role, seat limit via AddMember",
 	"internal/api/members.go:grantOrgTenantMemberWithMembers": "refuseEscalation on the granted and the current role, last-admin guard in ChangeMemberRole",
 	"internal/api/members.go:putTenantUserRoleWithMembers":    "refuseEscalation on the new and the current role, last-admin guard and token revocation in ChangeMemberRole",
-	"internal/api/tenants.go:grantOrgTenantMemberHandler":     "TODO: RequireOrgPermission(org_tenants:write, owner only) only; the MemberStore path uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) grants with no refuseEscalation",
+	"internal/api/tenants.go:grantTenantAccess":               "TODO: callers hold RequireOrgPermission(org_tenants:write, owner only); a grant_creator role is checked with refuseEscalation before anything is written and the MemberStore path uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) grants a member's role with no refuseEscalation",
 
 	// Organization roles.
 	"internal/api/org_memberships.go:createOrgMembershipHandler": "RequireOrgPermission(org_memberships:write, owner only), auditor/viewer need the advanced RBAC entitlement, user must belong to the organization, last-owner guard in GrantOrgRole; the bootstrap token may only add the first owner (GrantFirstOwner, refused once any owner exists); audited",
