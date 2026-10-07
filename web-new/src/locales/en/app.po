@@ -1045,6 +1045,42 @@ msgstr "Manual block set"
 msgid "activity.action.artifact-download"
 msgstr "Package download link created"
 
+#. Name of an event in the activity feed: a person let a package through every automated check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-all"
+msgstr "Exception added (all checks)"
+
+#. Name of an event in the activity feed: a person let a package through the license policy check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-license"
+msgstr "License exception added"
+
+#. Name of an event in the activity feed: a person let a package through the minimum release age check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-release-age"
+msgstr "Release-age exception added"
+
+#. Name of an event in the activity feed: a person removed an exception, so the package is checked again.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-removed"
+msgstr "Exception removed"
+
+#. Name of an event in the activity feed: a person let a package through the name reputation check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-reputation"
+msgstr "Name-reputation exception added"
+
+#. Name of an event in the activity feed: a person let a package through the vulnerability advisory check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-vulnerability"
+msgstr "Vulnerability exception added"
+
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -2028,6 +2064,114 @@ msgstr "Activity filters"
 msgid "activity.merged-notice"
 msgstr "{shown, plural, one {Showing the newest # event. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.} other {Showing the newest # events. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.}}"
 
+#. Label in the event detail: the vulnerability advisories an exception accepts.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-accepted-advisories"
+msgstr "Accepted advisories"
+
+#. Value in the event detail: the exception accepts every advisory, not a chosen list.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-any-advisory"
+msgstr "Any advisory"
+
+#. Label in the event detail: whether an exception covers one version or every version.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-applies-to"
+msgstr "Applies to"
+
+#. Label in the event detail: the decision recorded for a package, such as allow or block.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-decision"
+msgstr "Decision"
+
+#. Label in the event detail: the package ecosystem, such as npm.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-ecosystem"
+msgstr "Ecosystem"
+
+#. Value in the event detail: the exception covers every version of the package.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-every-version"
+msgstr "Every version"
+
+#. Label in the event detail: when an exception stops applying.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-expires"
+msgstr "Expires"
+
+#. Value in the event detail: the exception does not expire.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-never"
+msgstr "Never"
+
+#. Label in the event detail: the package name.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-package"
+msgstr "Package"
+
+#. Label in the event detail: why the person made the change.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-reason"
+msgstr "Reason"
+
+#. Label in the event detail: which automated checks an exception lets the package through.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope"
+msgstr "Checks covered"
+
+#. Value in the event detail: the exception covers the vulnerability advisory check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-advisory"
+msgstr "Vulnerability advisories"
+
+#. Value in the event detail: the exception covers every check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-all"
+msgstr "All automated checks"
+
+#. Value in the event detail: the exception covers the license policy check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-license"
+msgstr "License policy"
+
+#. Value in the event detail: the exception covers the minimum release age check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-min-age"
+msgstr "Release age"
+
+#. Value in the event detail: the exception covers the name reputation check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-reputation"
+msgstr "Name reputation"
+
+#. Value in the event detail: the exception covers one version.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-this-version"
+msgstr "This version"
+
+#. Label in the event detail: the package version.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-version"
+msgstr "Version"
+
 #. Title shown when the chosen filters match no events.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -2340,11 +2484,17 @@ msgstr "Low"
 msgid "app-lib-rest.cvss-value-none"
 msgstr "None"
 
-#. A number of refused pulls that is approximate. The placeholder is the formatted number.
+#. Accessible name of a link to the page about an advisory. The placeholder is the advisory id.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.approx-count"
-msgstr "About {count}"
+msgid "blocked-packages.advisory-link-label"
+msgstr "Open details for {id} in a new tab"
+
+#. An advisory's title followed by its severity in brackets. The placeholders are the title and the severity.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.advisory-with-severity"
+msgstr "{title} ({severity})"
 
 #. Note under the release-age date in the drawer: the block ends by itself, nothing to do.
 #. js-lingui-explicit-id
@@ -2412,12 +2562,6 @@ msgstr "Block this version?"
 msgid "blocked-packages.chip"
 msgstr "{label}: {value}"
 
-#. Button that closes the blocked package drawer. Verb.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.close-action"
-msgstr "Close"
-
 #. Column header of the row actions menu.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -2459,12 +2603,6 @@ msgstr "Package"
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.col-status"
 msgstr "Status"
-
-#. Table column in the organization-wide list: the tenant the blocked package belongs to.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.col-tenant"
-msgstr "Tenant"
 
 #. Decision on a package version: refused outright.
 #. js-lingui-explicit-id
@@ -2554,7 +2692,7 @@ msgstr "Accept only these advisories"
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-add-action"
-msgstr "Add exception (false positive)"
+msgstr "Add exception"
 
 #. Description under the title of the add exception form.
 #. js-lingui-explicit-id
@@ -2675,6 +2813,48 @@ msgstr "In 1 year"
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-expiry-90"
 msgstr "In 90 days"
+
+#. Form option: the person picks the date the exception expires.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-custom-date"
+msgstr "Custom date"
+
+#. Form option: the person types how many days until the exception expires.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-custom-days"
+msgstr "Custom number of days"
+
+#. Label of the date field for a custom expiry date.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-date-label"
+msgstr "Expiry date"
+
+#. Form error when the custom expiry date has already passed. The exception lasts through the chosen day.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-date-past"
+msgstr "Choose today or a later date."
+
+#. Form error when a custom expiry date is not chosen.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-date-required"
+msgstr "Choose a date."
+
+#. Form error for a custom expiry in days. The placeholders are the smallest and largest number of days.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-days-invalid"
+msgstr "Enter a whole number of days from {min} to {max}."
+
+#. Label of the number field for a custom expiry in days.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-expiry-days-label"
+msgstr "Days until it expires"
 
 #. Form option: the exception does not expire.
 #. js-lingui-explicit-id
@@ -2922,6 +3102,12 @@ msgstr "First blocked"
 msgid "blocked-packages.fact-gate"
 msgstr "Gate"
 
+#. Drawer label: how many times a package listing left the refused version out.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-hidden-count"
+msgstr "Hidden from listings"
+
 #. Drawer label: when a pull was last refused.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3048,6 +3234,12 @@ msgstr "Name reputation"
 msgid "blocked-packages.gate-reputation-explain"
 msgstr "The package name looks like a typosquat or has a poor reputation."
 
+#. Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.hidden-note"
+msgstr "Times a package listing left this version out, so clients picked another version."
+
 #. Title shown when filters leave no blocked packages.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3072,12 +3264,6 @@ msgstr "You need access to view blocked packages"
 msgid "blocked-packages.no-reasons"
 msgstr "No reason was recorded."
 
-#. Accessible name of a link to a GitHub advisory page. The placeholder is the advisory id.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.open-advisory"
-msgstr "Open advisory {id} on GitHub"
-
 #. Accessible name of the package link in a row. The placeholder is the package name and version.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3090,11 +3276,11 @@ msgstr "Open {name} in the package browser"
 msgid "blocked-packages.page-title"
 msgstr "Blocked packages"
 
-#. Note on the number of blocked pulls: refused downloads and package listings that hid the version, recorded at most once a minute.
+#. Note under the number of blocked pulls in the drawer: refused downloads of the version.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.pulls-note"
-msgstr "Refused downloads, plus package listings that hid this version (counted at most once a minute)."
+msgstr "Downloads of this version that were refused."
 
 #. Accessible name of the paging controls under the table.
 #. js-lingui-explicit-id
@@ -8517,12 +8703,6 @@ msgstr "Members"
 msgid "navigation.item-mirrors"
 msgstr "Mirrors"
 
-#. Menu link to the organization-wide list of package versions that kurra refused in any tenant.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-org-blocked"
-msgstr "Blocked packages"
-
 #. Menu link to the page that lists who holds an organization role (owner, auditor or viewer). Not the same as Members under Access, which lists the people of one tenant.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -8630,12 +8810,6 @@ msgstr "users, people, invite"
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-mirrors"
 msgstr "upstream, cache, pull-through"
-
-#. Words people may type in the command palette to find the organization Blocked packages page. Comma separated. Not shown.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.keywords-org-blocked"
-msgstr "quarantine, refused, vulnerable, advisory, license, release age"
 
 #. Words people may type in the command palette to find the Organization members page. Comma separated. Not shown. Owner, auditor and viewer are organization role names.
 #. js-lingui-explicit-id
@@ -9644,48 +9818,6 @@ msgstr "via GitHub"
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.via-github-no-organization"
 msgstr "via GitHub, not yet a member of any organization"
-
-#. Description under the heading of the organization blocked packages page.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.description"
-msgstr "Package versions kurra refused to serve in any tenant of this organization. To add an exception or re-check one, open it in that tenant."
-
-#. Browser tab title of the organization blocked packages page.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.document-title"
-msgstr "Blocked packages | kurra"
-
-#. Description under the title of the organization blocked package drawer.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.drawer-description"
-msgstr "Why kurra refused this package version in this tenant. This view is read-only."
-
-#. Filter label: the tenant a blocked package belongs to. Also the start of the applied filter chip.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.filter-tenant"
-msgstr "Tenant"
-
-#. Description shown when the person may not see the organization's blocked packages.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.no-permission-description"
-msgstr "The organization-wide list is visible to organization owners and auditors. Ask an owner for access."
-
-#. Title shown when the person may not see the organization's blocked packages.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.no-permission-title"
-msgstr "You need access to view blocked packages"
-
-#. Heading of the organization page that lists package versions refused in any of its tenants.
-#. js-lingui-explicit-id
-#: src/app/screens/org-blocked-packages/org-blocked-packages.messages.ts
-msgid "org-blocked-packages.page-title"
-msgstr "Blocked packages"
 
 #. Description in the change role dialog.
 #. js-lingui-explicit-id

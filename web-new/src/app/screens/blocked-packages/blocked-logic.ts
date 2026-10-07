@@ -2,12 +2,40 @@ import { APP_BASE } from "../../lib/paths";
 import type { BlockedEntry } from "../../lib/types-blocked";
 import { exceptionSupported, recheckSupported } from "./exception-logic";
 
-/** Where a reference id links to, or null when it has no page of its own (plain text). */
-export function referenceHref(id: string): string | null {
-  const trimmed = id.trim();
-  return /^GHSA-[0-9a-z-]+$/i.test(trimmed)
-    ? `https://github.com/advisories/${trimmed}`
-    : null;
+/** A reference as shown: its id always, a title, severity and link only when the server knew them. */
+export interface ReferenceView {
+  id: string;
+  title?: string;
+  severity?: string;
+  href?: string;
+}
+
+/** Only web links are followed; anything else (such as a `javascript:` url) is dropped. */
+const webHref = (url: string | undefined): string | undefined => {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" || u.protocol === "http:" ? url : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The entry's reference ids, each with its described reference when the detail has one (else just the id). */
+export function referenceViews(
+  e: Pick<BlockedEntry, "reference_ids" | "references">,
+): ReferenceView[] {
+  const byID = new Map((e.references ?? []).map((r) => [r.id, r]));
+  return e.reference_ids.map((id) => {
+    const r = byID.get(id);
+    const href = webHref(r?.url);
+    return {
+      id,
+      ...(r?.title ? { title: r.title } : {}),
+      ...(r?.severity ? { severity: r.severity } : {}),
+      ...(href ? { href } : {}),
+    };
+  });
 }
 
 /** The package as one identity string: `name@version`, else the file name, else the name alone. */

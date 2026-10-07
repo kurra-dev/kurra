@@ -9,7 +9,6 @@ import {
 import {
   Drawer,
   DrawerBody,
-  DrawerClose,
   DrawerContent,
   DrawerDescription,
   DrawerFooter,
@@ -32,7 +31,7 @@ import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import {
   packageHref,
   packageIdentity,
-  referenceHref,
+  referenceViews,
   rowActions,
 } from "./blocked-logic";
 import {
@@ -42,6 +41,7 @@ import {
   statusLabel,
   useBlockedMessages,
 } from "./blocked-packages.messages";
+import { AdvisoryRef } from "./advisory-ref";
 import { BlockDecisionPill } from "./decision-pill";
 import {
   AddExceptionDialog,
@@ -138,7 +138,6 @@ export function EntryDrawer({
             <EntryDetail
               entry={data}
               zone={zone}
-              showPackageLink
               exceptionSection={
                 data.status === "excepted" ? (
                   <ExceptionSection
@@ -181,9 +180,6 @@ export function EntryDrawer({
               {t.exceptionUnsupported}
             </p>
           ) : null}
-          <DrawerClose asChild>
-            <Button variant="secondary">{t.closeAction}</Button>
-          </DrawerClose>
         </DrawerFooter>
         {data && dialog === "add" ? (
           <AddExceptionDialog
@@ -289,18 +285,15 @@ function ExceptionSection({
   );
 }
 
-/** The facts, reasons and references of one entry; shared by the tenant drawer and the organization one. */
-export function EntryDetail({
+/** The facts, reasons and references of one entry. */
+function EntryDetail({
   entry,
   zone,
   exceptionSection,
-  showPackageLink = false,
 }: {
   entry: BlockedEntry;
   zone: string;
   exceptionSection?: ReactNode;
-  /** Link to the package in this tenant's browser (only right when the entry is this tenant's). */
-  showPackageLink?: boolean;
 }) {
   const t = useBlockedMessages();
   const stamp = (iso: string | undefined) => (
@@ -344,8 +337,14 @@ export function EntryDetail({
         </DescriptionListItem>
         <DescriptionListItem term={t.factBlockedPulls}>
           <span className="grid gap-1">
-            <span>{t.approx(formatNumber(entry.block_count))}</span>
+            <span>{formatNumber(entry.block_count)}</span>
             <span className="text-small text-fg-muted">{t.pullsNote}</span>
+          </span>
+        </DescriptionListItem>
+        <DescriptionListItem term={t.factHiddenCount}>
+          <span className="grid gap-1">
+            <span>{formatNumber(entry.hidden_count)}</span>
+            <span className="text-small text-fg-muted">{t.hiddenNote}</span>
           </span>
         </DescriptionListItem>
         {entry.available_at && entry.status === "active" ? (
@@ -365,11 +364,9 @@ export function EntryDetail({
         ) : null}
       </DescriptionList>
 
-      {showPackageLink ? (
-        <p>
-          <Link href={packageHref(entry)}>{t.viewPackageAction}</Link>
-        </p>
-      ) : null}
+      <p>
+        <Link href={packageHref(entry)}>{t.viewPackageAction}</Link>
+      </p>
 
       {exceptionSection}
 
@@ -396,25 +393,11 @@ export function EntryDetail({
             {t.referencesHeading}
           </h3>
           <ul className="grid gap-1">
-            {entry.reference_ids.map((id) => {
-              const href = referenceHref(id);
-              return (
-                <li key={id} className="font-mono wrap-anywhere">
-                  {href ? (
-                    <Link
-                      href={href}
-                      external
-                      mono
-                      aria-label={t.openAdvisory(id)}
-                    >
-                      {id}
-                    </Link>
-                  ) : (
-                    id
-                  )}
-                </li>
-              );
-            })}
+            {referenceViews(entry).map((r) => (
+              <li key={r.id} className="wrap-anywhere">
+                <AdvisoryRef reference={r} />
+              </li>
+            ))}
           </ul>
         </section>
       ) : null}

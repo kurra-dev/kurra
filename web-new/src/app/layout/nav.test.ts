@@ -109,7 +109,6 @@ describe("nav table", () => {
           "Organization members",
           "Tenants",
           "Activity",
-          "Blocked packages",
           "Background jobs",
           "Usage and plan",
         ],
@@ -164,7 +163,6 @@ describe("nav table", () => {
       "organization.members",
       "organization.tenants",
       "organization.activity",
-      "organization.blocked",
       "organization.jobs",
     ]);
     expect(linkForId("organization.settings")).toBe(

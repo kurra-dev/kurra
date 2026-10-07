@@ -5,7 +5,7 @@ import { BLOCK_GATES } from "../../lib/types-blocked";
 import {
   packageHref,
   packageIdentity,
-  referenceHref,
+  referenceViews,
   rowActions,
 } from "./blocked-logic";
 import {
@@ -54,18 +54,47 @@ describe("decision and status labels", () => {
   });
 });
 
-describe("referenceHref", () => {
-  it("links GitHub advisory ids", () => {
-    expect(referenceHref("GHSA-abcd-1234-wxyz")).toBe(
-      "https://github.com/advisories/GHSA-abcd-1234-wxyz",
-    );
+describe("referenceViews", () => {
+  it("joins each id with its described reference", () => {
+    expect(
+      referenceViews({
+        reference_ids: ["GHSA-aaaa", "1096448", "OSV-1"],
+        references: [
+          {
+            id: "GHSA-aaaa",
+            title: "Prototype pollution",
+            severity: "high",
+            url: "https://github.com/advisories/GHSA-aaaa",
+          },
+          { id: "1096448", title: "No link" },
+        ],
+      }),
+    ).toEqual([
+      {
+        id: "GHSA-aaaa",
+        title: "Prototype pollution",
+        severity: "high",
+        href: "https://github.com/advisories/GHSA-aaaa",
+      },
+      { id: "1096448", title: "No link" },
+      { id: "OSV-1" },
+    ]);
   });
 
-  it("leaves other ids as plain text", () => {
-    expect(referenceHref("1096448")).toBeNull();
-    expect(referenceHref("CVE-2024-1234")).toBeNull();
-    expect(referenceHref("GHSA-")).toBeNull();
-    expect(referenceHref("GHSA-x/../y")).toBeNull();
+  it("shows bare ids while the detail has not loaded", () => {
+    expect(referenceViews({ reference_ids: ["a", "b"] })).toEqual([
+      { id: "a" },
+      { id: "b" },
+    ]);
+  });
+
+  it("drops a link that is not a web address", () => {
+    expect(
+      referenceViews({
+        reference_ids: ["x"],
+        references: [{ id: "x", url: "javascript:alert(1)" }],
+      }),
+    ).toEqual([{ id: "x" }]);
   });
 });
 

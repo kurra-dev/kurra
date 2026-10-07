@@ -67,10 +67,12 @@ describe("validateBlockedSearch", () => {
 });
 
 describe("status default", () => {
-  it("is active only when the URL has none", () => {
-    expect(statusList({})).toEqual(["active"]);
-    expect(resolveBlockedFilters({}).status).toEqual(["active"]);
+  it("is every status when the URL has none", () => {
+    const all = ["active", "resolved", "excepted"];
+    expect(statusList({})).toEqual(all);
+    expect(resolveBlockedFilters({}).status).toEqual(all);
     expect(statusIsCustom({})).toBe(false);
+    expect(statusIsCustom({ status: all.join(",") })).toBe(false);
   });
 
   it("follows the URL otherwise", () => {
@@ -79,7 +81,7 @@ describe("status default", () => {
       "excepted",
     ]);
     expect(statusIsCustom({ status: "resolved" })).toBe(true);
-    expect(statusIsCustom({ status: "active" })).toBe(false);
+    expect(statusIsCustom({ status: "active" })).toBe(true);
   });
 });
 
@@ -88,6 +90,7 @@ describe("appliedFilterCount and setSignature", () => {
     expect(appliedFilterCount({})).toBe(0);
     expect(appliedFilterCount({ gate: "advisory,license", q: "x" })).toBe(3);
     expect(appliedFilterCount({ status: "active,resolved" })).toBe(2);
+    expect(appliedFilterCount({ status: "active,resolved,excepted" })).toBe(0);
   });
 
   it("changes with any filter or the page size, not with the cursor or the entry", () => {
@@ -95,6 +98,7 @@ describe("appliedFilterCount and setSignature", () => {
     expect(setSignature({ gate: "advisory" }, 50)).not.toBe(base);
     expect(setSignature({}, 25)).not.toBe(base);
     expect(setSignature({ after: "c", entry: "e" }, 50)).toBe(base);
-    expect(setSignature({ status: "active" }, 50)).toBe(base);
+    expect(setSignature({ status: "active" }, 50)).not.toBe(base);
+    expect(setSignature({ status: "active,resolved,excepted" }, 50)).toBe(base);
   });
 });

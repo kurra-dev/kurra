@@ -6,9 +6,9 @@ import {
   validateBlockedSearch,
 } from "../screens/blocked-packages";
 
-// status, gate, decision and ecosystem are the list's filters (comma lists; no status means active only), `q` is the
+// status, gate, decision and ecosystem are the list's filters (comma lists; no status means every status), `q` is the
 // name search, `after` and `limit` are the cursor and page size under the names every table uses, and `entry` (an id)
-// opens that entry's drawer. All optional: the bare route is the first page of active blocks.
+// opens that entry's drawer. All optional: the bare route is the first page of all blocks.
 export const Route = createFileRoute("/_authenticated/compliance/blocked")({
   beforeLoad: ({ context }) =>
     requirePermission(context.me, "governance:read", "compliance.blocked"),

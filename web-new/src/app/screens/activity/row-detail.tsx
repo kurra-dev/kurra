@@ -4,6 +4,7 @@ import {
 } from "@/components/description-list";
 import { Timestamp } from "../../lib/timestamp";
 import { useActivityMessages } from "./activity.messages";
+import { metadataRows } from "./metadata";
 import { actorText, tenantLabel, type ActivityRow } from "./rows";
 
 /** A long raw value (a resource path, a detail line): the whole width, a height limit and its own scroll (keyboard reachable). */
@@ -105,6 +106,44 @@ export function RowDetail({ row }: { row: ActivityRow }) {
           <Raw label={t.detailDetails}>{event.detail}</Raw>
         ) : undefined}
       </DescriptionListItem>
+      {metadataRows(event.metadata, {
+        decision: t.metaDecision,
+        ecosystem: t.metaEcosystem,
+        package: t.metaPackage,
+        appliesTo: t.metaAppliesTo,
+        version: t.metaVersion,
+        reason: t.metaReason,
+        scope: t.metaScope,
+        acceptedAdvisories: t.metaAcceptedAdvisories,
+        expires: t.metaExpires,
+        thisVersion: t.metaThisVersion,
+        everyVersion: t.metaEveryVersion,
+        anyAdvisory: t.metaAnyAdvisory,
+        never: t.metaNever,
+        scopes: {
+          all: t.metaScopeAll,
+          advisory: t.metaScopeAdvisory,
+          license: t.metaScopeLicense,
+          min_age: t.metaScopeMinAge,
+          reputation: t.metaScopeReputation,
+        },
+      }).map((row) => (
+        <DescriptionListItem
+          key={row.key}
+          term={row.label}
+          className="col-span-full"
+        >
+          {row.kind === "time" ? (
+            <Timestamp iso={row.iso} />
+          ) : row.kind === "list" ? (
+            <span className="font-mono wrap-anywhere">
+              {row.items.join(", ")}
+            </span>
+          ) : (
+            <span className="wrap-anywhere">{row.text}</span>
+          )}
+        </DescriptionListItem>
+      ))}
     </DescriptionList>
   );
 }

@@ -9,7 +9,7 @@ import {
 
 /** The URL's params. Filters are comma lists; `entry` is the open drawer's id. */
 export interface BlockedSearch {
-  /** Absent means the default, active only. */
+  /** Absent means the default, every status. */
   status?: string;
   gate?: string;
   decision?: string;
@@ -21,7 +21,7 @@ export interface BlockedSearch {
   entry?: string;
 }
 
-export const DEFAULT_STATUS = ["active"] as const;
+export const DEFAULT_STATUS = BLOCK_STATUSES;
 
 const text = (v: unknown) =>
   v === undefined || v === null || v === ""
@@ -65,7 +65,7 @@ export function validateBlockedSearch(
   };
 }
 
-/** The statuses to ask for: what the URL says, else active only. */
+/** The statuses to ask for: what the URL says, else every status. */
 export const statusList = (search: BlockedSearch): string[] => {
   const chosen = splitList(search.status);
   return chosen.length > 0 ? chosen : [...DEFAULT_STATUS];
@@ -81,10 +81,10 @@ export function resolveBlockedFilters(search: BlockedSearch): BlockedFilters {
   };
 }
 
-/** True when the status is anything but the default (active only). */
+/** True when the status narrows the list: anything but every status. */
 export const statusIsCustom = (search: BlockedSearch): boolean => {
   const s = statusList(search);
-  return !(s.length === 1 && s[0] === DEFAULT_STATUS[0]);
+  return !DEFAULT_STATUS.every((v) => s.includes(v));
 };
 
 /** Filters beyond the default view; the default status is not counted. */

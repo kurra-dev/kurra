@@ -17,6 +17,14 @@ export type BlockDecision = (typeof BLOCK_DECISIONS)[number];
 export const BLOCK_STATUSES = ["active", "resolved", "excepted"] as const;
 export type BlockStatus = (typeof BLOCK_STATUSES)[number];
 
+/** One reference id with what the server knows about it. */
+export interface BlockedReference {
+  id: string;
+  title?: string;
+  severity?: string;
+  url?: string;
+}
+
 export interface BlockedEntry {
   id: string;
   ecosystem: string;
@@ -32,8 +40,12 @@ export interface BlockedEntry {
   reference_ids: string[];
   first_blocked_at: string;
   last_blocked_at: string;
-  /** Refused pulls, recorded at most once a minute per artifact and gate. */
+  /** Refused downloads of the version (exact). */
   block_count: number;
+  /** Package listings that left the refused version out, so clients picked another version. */
+  hidden_count: number;
+  /** Describes each reference id; only the single-entry and re-check responses carry it. */
+  references?: BlockedReference[];
   status: BlockStatus | (string & {});
   resolved_at?: string;
   tenant_id: string;

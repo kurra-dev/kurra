@@ -9,6 +9,7 @@ import {
   effectiveScope,
   exceptionSupported,
   expiresAt,
+  expiryProblem,
   initialForm,
   matchOverride,
   narrowScope,
@@ -28,6 +29,7 @@ const entry = (over: Partial<BlockedEntry> = {}): BlockedEntry => ({
   first_blocked_at: "2026-10-01T00:00:00Z",
   last_blocked_at: "2026-10-02T00:00:00Z",
   block_count: 1,
+  hidden_count: 0,
   status: "active",
   tenant_id: "t1",
   ...over,
@@ -91,6 +93,81 @@ describe("expiresAt", () => {
     expect(expiresAt("30d", NOW)).toBe("2026-11-07T00:00:00.000Z");
     expect(expiresAt("90d", NOW)).toBe("2027-01-06T00:00:00.000Z");
     expect(expiresAt("1y", NOW)).toBe("2027-10-08T00:00:00.000Z");
+  });
+  it("counts custom days from now, and lasts through a custom date", () => {
+    expect(expiresAt("custom-days", NOW, { days: 10 })).toBe(
+      "2026-10-18T00:00:00.000Z",
+    );
+    expect(expiresAt("custom-days", NOW, { days: null })).toBeUndefined();
+    expect(
+      expiresAt("custom-date", NOW, { date: "2026-12-25T00:00:00Z" }),
+    ).toBe("2026-12-26T00:00:00.000Z");
+    expect(expiresAt("custom-date", NOW, { date: null })).toBeUndefined();
+  });
+});
+
+describe("expiryProblem", () => {
+  const base = {
+    expiry: "custom-days" as const,
+    expiryDays: null,
+    expiryDate: null,
+  };
+  it("needs whole custom days from 1 to 3650", () => {
+    expect(expiryProblem(base, NOW)).toBe("days-invalid");
+    expect(expiryProblem({ ...base, expiryDays: 0 }, NOW)).toBe("days-invalid");
+    expect(expiryProblem({ ...base, expiryDays: 3651 }, NOW)).toBe(
+      "days-invalid",
+    );
+    expect(expiryProblem({ ...base, expiryDays: 1.5 }, NOW)).toBe(
+      "days-invalid",
+    );
+    expect(expiryProblem({ ...base, expiryDays: 1 }, NOW)).toBeUndefined();
+    expect(expiryProblem({ ...base, expiryDays: 3650 }, NOW)).toBeUndefined();
+  });
+  it("needs a custom date of today or later", () => {
+    const date = { ...base, expiry: "custom-date" as const };
+    expect(expiryProblem(date, NOW)).toBe("date-required");
+    expect(
+      expiryProblem({ ...date, expiryDate: "2026-10-06T00:00:00Z" }, NOW),
+    ).toBe("date-past");
+    expect(
+      expiryProblem({ ...date, expiryDate: "2026-10-07T00:00:00Z" }, NOW),
+    ).toBe("date-past");
+    expect(
+      expiryProblem({ ...date, expiryDate: "2026-10-08T00:00:00Z" }, NOW),
+    ).toBeUndefined();
+    expect(
+      expiryProblem({ ...date, expiryDate: "2026-10-09T00:00:00Z" }, NOW),
+    ).toBeUndefined();
+  });
+  it("accepts the presets", () => {
+    expect(expiryProblem({ ...base, expiry: "never" }, NOW)).toBeUndefined();
+    expect(expiryProblem({ ...base, expiry: "30d" }, NOW)).toBeUndefined();
+  });
+  it("is reported by validateException as the expires field", () => {
+    const e = entry();
+    expect(
+      validateException(
+        e,
+        { ...initialForm(e), reason: "ok", expiry: "custom-days" },
+        NOW,
+      ).expires,
+    ).toBe("days-invalid");
+  });
+  it("builds the body from a custom date", () => {
+    const e = entry();
+    expect(
+      buildExceptionBody(
+        e,
+        {
+          ...initialForm(e),
+          reason: "x",
+          expiry: "custom-date",
+          expiryDate: "2026-12-25T00:00:00Z",
+        },
+        NOW,
+      ).expires_at,
+    ).toBe("2026-12-26T00:00:00.000Z");
   });
 });
 

@@ -6,13 +6,18 @@ export const REASON_MAX = 1000;
 
 export type ExceptionScope =
   "all" | "advisory" | "license" | "min_age" | "reputation";
-export type ExceptionExpiry = "never" | "30d" | "90d" | "1y";
+export type ExceptionExpiry =
+  "never" | "30d" | "90d" | "1y" | "custom-days" | "custom-date";
 export const EXPIRY_CHOICES: readonly ExceptionExpiry[] = [
   "never",
   "30d",
   "90d",
   "1y",
+  "custom-days",
+  "custom-date",
 ];
+export const CUSTOM_DAYS_MIN = 1;
+export const CUSTOM_DAYS_MAX = 3650;
 export const DEFAULT_EXPIRY: ExceptionExpiry = "90d";
 
 const GATES_WITH_EXCEPTION = new Set([
@@ -61,6 +66,10 @@ export interface ExceptionForm {
   limitAdvisories: boolean;
   advisoryIDs: readonly string[];
   expiry: ExceptionExpiry;
+  /** The "Custom number of days" value; null while empty. */
+  expiryDays: number | null;
+  /** The "Custom date" instant (RFC 3339); null while empty. */
+  expiryDate: string | null;
   reason: string;
 }
 
@@ -72,6 +81,8 @@ export function initialForm(entry: BlockedEntry): ExceptionForm {
     limitAdvisories: entry.reference_ids.length > 0,
     advisoryIDs: entry.reference_ids,
     expiry: DEFAULT_EXPIRY,
+    expiryDays: null,
+    expiryDate: null,
     reason: "",
   };
 }
@@ -84,16 +95,61 @@ export function effectiveScope(gate: string, mode: ScopeMode): ExceptionScope {
 
 const DAY_MS = 86_400_000;
 
-/** The expiry as an RFC 3339 instant counted from `now`; undefined for never. */
+export interface CustomExpiry {
+  days?: number | null;
+  date?: string | null;
+}
+
+/**
+ * The expiry as an RFC 3339 instant: counted from `now` for the presets and custom days; undefined for never. A custom
+ * date is the start of the chosen day, and the exception lasts through that day.
+ */
 export function expiresAt(
   choice: ExceptionExpiry,
   now: Date,
+  custom: CustomExpiry = {},
 ): string | undefined {
+  if (choice === "custom-date") {
+    const at = custom.date ? Date.parse(custom.date) : NaN;
+    return Number.isNaN(at) ? undefined : new Date(at + DAY_MS).toISOString();
+  }
   const days =
-    choice === "30d" ? 30 : choice === "90d" ? 90 : choice === "1y" ? 365 : 0;
+    choice === "30d"
+      ? 30
+      : choice === "90d"
+        ? 90
+        : choice === "1y"
+          ? 365
+          : choice === "custom-days"
+            ? (custom.days ?? 0)
+            : 0;
   return days === 0
     ? undefined
     : new Date(now.getTime() + days * DAY_MS).toISOString();
+}
+
+export type ExpiryProblem = "days-invalid" | "date-required" | "date-past";
+
+/** What is wrong with the chosen expiry, if anything: custom days must be whole and in range, a custom date today or later. */
+export function expiryProblem(
+  form: Pick<ExceptionForm, "expiry" | "expiryDays" | "expiryDate">,
+  now: Date,
+): ExpiryProblem | undefined {
+  if (form.expiry === "custom-days") {
+    const d = form.expiryDays;
+    return d !== null &&
+      Number.isInteger(d) &&
+      d >= CUSTOM_DAYS_MIN &&
+      d <= CUSTOM_DAYS_MAX
+      ? undefined
+      : "days-invalid";
+  }
+  if (form.expiry === "custom-date") {
+    const at = form.expiryDate ? Date.parse(form.expiryDate) : NaN;
+    if (Number.isNaN(at)) return "date-required";
+    return at + DAY_MS > now.getTime() ? undefined : "date-past";
+  }
+  return undefined;
 }
 
 export interface ExceptionBody {
@@ -114,7 +170,10 @@ export function buildExceptionBody(
   now: Date,
 ): ExceptionBody {
   const scope = effectiveScope(entry.gate, form.scopeMode);
-  const expires = expiresAt(form.expiry, now);
+  const expires = expiresAt(form.expiry, now, {
+    days: form.expiryDays,
+    date: form.expiryDate,
+  });
   return {
     ecosystem: entry.ecosystem,
     name: entry.name,
@@ -157,14 +216,19 @@ export function blockReasonProblem(
 }
 
 export type ExceptionProblem =
-  "reason-required" | "reason-too-long" | "no-advisories";
+  "reason-required" | "reason-too-long" | "no-advisories" | ExpiryProblem;
 
 /** The first thing wrong with the form, by field. */
 export function validateException(
   entry: BlockedEntry,
   form: ExceptionForm,
-): Partial<Record<"reason" | "advisories", ExceptionProblem>> {
-  const out: Partial<Record<"reason" | "advisories", ExceptionProblem>> = {};
+  now: Date = new Date(),
+): Partial<Record<"reason" | "advisories" | "expires", ExceptionProblem>> {
+  const out: Partial<
+    Record<"reason" | "advisories" | "expires", ExceptionProblem>
+  > = {};
+  const expiry = expiryProblem(form, now);
+  if (expiry) out.expires = expiry;
   const reason = form.reason.trim();
   if (!reason) out.reason = "reason-required";
   else if (reason.length > REASON_MAX) out.reason = "reason-too-long";
