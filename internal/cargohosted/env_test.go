@@ -38,6 +38,7 @@ import (
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -362,10 +363,13 @@ const (
 	hostedSlug  = "main"
 	mirrorID    = "reg-mirror"
 	mirrorSlug  = "crates"
-	tokenOther  = "cg_other" // a member of tenant t2
-	tokenReader = "cg_read"  // a read-only member of tenant t1
+	tokenOther  = "cg_other" // a publisher in tenant t2
+	tokenReader = "cg_read"  // a reader in tenant t1
 	tokenAdmin  = "cg_admin" // an administrator of tenant t1
-	publicBase  = "https://kurra.example.com"
+	// tokenDeleter holds cargo:pull and cargo:delete in tenant t1, not
+	// cargo:publish or registries:admin. newEnv only.
+	tokenDeleter = "cg_deleter"
+	publicBase   = "https://kurra.example.com"
 )
 
 // env is the router wiring of the hosted Cargo tests: tenant t1 with a hosted
@@ -415,7 +419,7 @@ func newEnv(t *testing.T) *env {
 
 	reg := registry.NewManager()
 	reg.Register(&cargo.Adapter{Upstream: upstream.URL, IndexUpstream: upstream.URL, Client: upstream.Client()})
-	e.gateway = cache.New(reg, e.blobs)
+	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: upstream.URL})
@@ -424,16 +428,22 @@ func newEnv(t *testing.T) *env {
 	// Publishing needs a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
+	roles := rbactest.NewStore()
+	deleter, err := roles.CreateRole(context.Background(), "t1", "deleter", "", []string{"cargo:pull", "cargo:delete"})
+	if err != nil {
+		t.Fatalf("CreateRole: %v", err)
+	}
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":   {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenOther:  {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-			tokenReader: {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
-			tokenAdmin:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
 		}},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
 		Registries:           e.regs,
 		BaseURL:              publicBase,
@@ -485,8 +495,8 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}}
 	e.deps.Registries = regStore

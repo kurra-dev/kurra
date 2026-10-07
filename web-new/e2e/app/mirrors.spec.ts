@@ -1,16 +1,16 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import {
+  formOf,
   mockRegistries,
   newWorld,
   noAccessMe,
   readOnlyMe,
   reg,
 } from "./fixtures/registries";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/registry/mirrors";
+const BASE = "/dashboard/registry/mirrors";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -44,13 +44,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRegistries(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Mirrors/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/registry\/mirrors$/);
+    await expect(page).toHaveURL(/\/dashboard\/registry\/mirrors$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Mirrors" }),
     ).toBeVisible();
@@ -69,7 +68,7 @@ test.describe("page", () => {
     page,
   }) => {
     await mockRegistries(page, newWorld());
-    await page.goto("/dashboard-new/registry/upstreams?upstream=hub&q=docker");
+    await page.goto("/dashboard/registry/upstreams?upstream=hub&q=docker");
     await expect(page).toHaveURL(/\/registry\/mirrors\?/);
     await expect(page).toHaveURL(/mirror=hub/);
     await expect(page).toHaveURL(/q=docker/);
@@ -120,13 +119,13 @@ test.describe("page", () => {
       await expect(rowFor(page, "Docker Hub")).toBeVisible();
       await expectNoAxeViolations(page);
 
-      // The Add dialog.
+      // The Add form: six controls, so a page in place of the list.
       await page.getByRole("button", { name: "Add mirror" }).click();
       await expect(
-        page.getByRole("dialog", { name: "Add mirror" }),
+        page.getByRole("heading", { level: 1, name: "Add mirror" }),
       ).toBeVisible();
+      await expect(formOf(page, "Add mirror")).toBeVisible();
       await expectNoAxeViolations(page);
-      await page.keyboard.press("Escape");
 
       // A mirror's drawer (the non-modal inspector at this width), with its allowlist.
       await page.goto(`${BASE}?mirror=deb`);
@@ -136,10 +135,10 @@ test.describe("page", () => {
       await expect(page.getByText("10.0.0.0/8", { exact: true })).toBeVisible();
       await expectNoAxeViolations(page);
 
-      // The Edit dialog.
+      // The Edit form.
       await page.goto(`${BASE}?edit=hub`);
       await expect(
-        page.getByRole("dialog", { name: "Edit Docker Hub" }),
+        page.getByRole("heading", { level: 1, name: "Edit Docker Hub" }),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -196,7 +195,7 @@ test.describe("a mirror's drawer", () => {
     await expect(link).toBeFocused();
   });
 
-  test("a press on another row's link switches the panel; a nested dialog is not outside", async ({
+  test("a press on another row's link switches the panel; Edit opens the form page in place of the list", async ({
     page,
   }) => {
     await mockRegistries(page, newWorld());
@@ -205,17 +204,19 @@ test.describe("a mirror's drawer", () => {
     const hub = page.getByRole("complementary", { name: "Docker Hub" });
     await expect(hub).toBeVisible();
     await hub.getByRole("button", { name: "Edit mirror" }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit Docker Hub" });
-    await expect(dialog).toBeVisible();
-    await dialog.getByRole("heading", { name: "Edit Docker Hub" }).click();
-    await expect(dialog).toBeVisible();
-    // The press inside the dialog did not close the drawer: its URL state is intact and it is back once the dialog is.
-    await expect(page).toHaveURL(/mirror=hub/);
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    await expect(hub).toBeVisible();
-    await expect(page).toHaveURL(/mirror=hub/);
+    await expect(page).toHaveURL(/edit=hub/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Edit Docker Hub" }),
+    ).toBeVisible();
+    await expect(hub).toHaveCount(0);
+    await formOf(page, "Edit Docker Hub")
+      .getByRole("button", { name: "Cancel" })
+      .click();
+    await expect(page).not.toHaveURL(/edit=/);
+    await expect(ledger(page)).toBeVisible();
 
+    await page.getByRole("link", { name: "Docker Hub", exact: true }).click();
+    await expect(hub).toBeVisible();
     await page.getByRole("link", { name: "Debian", exact: true }).click();
     await expect(page).toHaveURL(/mirror=deb/);
     await expect(
@@ -255,7 +256,7 @@ test.describe("a mirror's drawer", () => {
   test("a link to a mirror that does not exist says so", async ({ page }) => {
     await mockRegistries(page, newWorld());
     await page.goto(`${BASE}?mirror=nope`);
-    await expect(page.getByText("That mirror doesn't exist")).toBeVisible();
+    await expect(page.getByText("Couldn't find that mirror")).toBeVisible();
   });
 
   test("the allowlist adds and removes a range", async ({ page }) => {
@@ -264,12 +265,12 @@ test.describe("a mirror's drawer", () => {
     await page.goto(`${BASE}?mirror=deb`);
     const drawer = page.getByRole("complementary", { name: "Debian" });
     await expect(
-      drawer.getByRole("list", { name: "Allowed ranges" }),
+      drawer.getByRole("list", { name: "Client IP ranges" }),
     ).toContainText("10.0.0.0/8");
     await drawer.getByLabel(/^CIDR range/).fill("192.168.0.0/16");
     await drawer.getByRole("button", { name: "Add range" }).click();
     await expect(
-      page.getByText("Allowed 192.168.0.0/16", { exact: true }),
+      page.getByText("Added 192.168.0.0/16", { exact: true }),
     ).toBeVisible();
     expect(world.posts).toEqual([
       {
@@ -294,7 +295,7 @@ test.describe("add", () => {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Add mirror" }).click();
     await expect(page).toHaveURL(/new=npm/);
-    const dialog = page.getByRole("dialog", { name: "Add mirror" });
+    const dialog = formOf(page, "Add mirror");
     await dialog.getByLabel(/^Name/).fill("Corp npm");
     await dialog.getByLabel(/^Slug/).fill("corp-npm");
     await expect(dialog.getByText(/\/npm\/corp-npm\//)).toBeVisible();
@@ -326,10 +327,10 @@ test.describe("add", () => {
   }) => {
     await mockRegistries(page, newWorld());
     await page.goto(`${BASE}?new=docker`);
-    const dialog = page.getByRole("dialog", { name: "Add mirror" });
+    const dialog = formOf(page, "Add mirror");
     await dialog.getByLabel(/^Slug/).fill("quay");
     await expect(
-      dialog.getByText(/https:\/\/quay\.<registry base domain>/),
+      dialog.getByText(/https:\/\/quay\.<base domain>/),
     ).toBeVisible();
   });
 
@@ -352,12 +353,12 @@ test.describe("add", () => {
     });
     await mockRegistries(page, world);
     await page.goto(`${BASE}?new=npm`);
-    const dialog = page.getByRole("dialog", { name: "Add mirror" });
+    const dialog = formOf(page, "Add mirror");
     await dialog.getByLabel(/^Slug/).fill("internal");
     await dialog.getByLabel(/^Upstream URL/).fill("http://10.0.0.5:4873");
     await dialog.getByRole("button", { name: "Add mirror" }).click();
     await expect(
-      dialog.getByText(/only fetches from public addresses/),
+      dialog.getByText(/can only reach public addresses/),
     ).toBeVisible();
     await expect(dialog.getByLabel(/^Upstream URL/)).toHaveAttribute(
       "aria-invalid",
@@ -372,7 +373,7 @@ test.describe("add", () => {
     const world = newWorld();
     await mockRegistries(page, world);
     await page.goto(`${BASE}?new=npm`);
-    const dialog = page.getByRole("dialog", { name: "Add mirror" });
+    const dialog = formOf(page, "Add mirror");
     await dialog.getByLabel(/^Slug/).fill("Bad Slug");
     await dialog.getByLabel(/^Upstream URL/).fill("https://npm.example");
     await dialog.getByRole("button", { name: "Add mirror" }).click();
@@ -391,7 +392,7 @@ test.describe("edit", () => {
     await page.getByRole("button", { name: "Actions for Debian" }).click();
     await page.getByRole("menuitem", { name: "Edit mirror" }).click();
     await expect(page).toHaveURL(/edit=deb/);
-    const dialog = page.getByRole("dialog", { name: "Edit Debian" });
+    const dialog = formOf(page, "Edit Debian");
     await expect(
       dialog.getByRole("button", { name: "Save changes" }),
     ).toHaveAttribute("aria-disabled", "true");
@@ -407,6 +408,233 @@ test.describe("edit", () => {
       },
     ]);
     await expect(page).not.toHaveURL(/edit=/);
+  });
+});
+
+test.describe("delivery mode", () => {
+  const control = (form: Locator) =>
+    form.getByRole("combobox", { name: /^Delivery mode/ });
+
+  test("add: starts on inherit, names the tenant's mode, and sends no key for it", async ({
+    page,
+  }) => {
+    const world = newWorld({ tenantSettings: { delivery_mode: "redirect" } });
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?new=npm`);
+    const form = formOf(page, "Add mirror");
+    await expect(control(form)).toContainText(
+      "Inherit from tenant (currently: Redirect to storage) (default)",
+    );
+    await expect(form).toContainText("over https");
+    await expect(form).toContainText("recorded in the audit log");
+    await form.getByLabel(/^Slug/).fill("corp-npm");
+    await form.getByLabel(/^Upstream URL/).fill("https://npm.corp.example");
+    await form.getByRole("button", { name: "Add mirror" }).click();
+    await expect(page).toHaveURL(/mirror=new-1/);
+    expect(world.posts).toHaveLength(1);
+    expect(world.posts[0]!.body).not.toHaveProperty("settings");
+  });
+
+  test("add: choosing Redirect to storage sends settings.delivery_mode", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?new=npm`);
+    const form = formOf(page, "Add mirror");
+    await form.getByLabel(/^Slug/).fill("corp-npm");
+    await form.getByLabel(/^Upstream URL/).fill("https://npm.corp.example");
+    await control(form).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
+    await form.getByRole("button", { name: "Add mirror" }).click();
+    await expect(page).toHaveURL(/mirror=new-1/);
+    expect(world.posts[0]!.body).toMatchObject({
+      settings: { delivery_mode: "redirect" },
+    });
+    await expect(
+      page.getByRole("complementary", { name: "corp-npm" }),
+    ).toContainText("Redirect to storage (set on this registry)");
+  });
+
+  test("add: a proxy-only ecosystem has the control disabled, with the reason", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(`${BASE}?new=apk`);
+    const form = formOf(page, "Add mirror");
+    await expect(control(form)).toBeDisabled();
+    await expect(form).toContainText(
+      "This registry always streams through kurra.",
+    );
+    await expect(form).toContainText("apk registries always stream");
+  });
+
+  test("add: classic Helm only proxies; choosing OCI Helm opens the control", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(`${BASE}?new=helm`);
+    const form = formOf(page, "Add mirror");
+    await expect(control(form)).toBeDisabled();
+    await form.getByRole("combobox", { name: /^Ecosystem/ }).click();
+    await page.getByRole("option", { name: "Helm (OCI images)" }).click();
+    await expect(control(form)).toBeEnabled();
+  });
+
+  test("add: storage that can't presign closes Redirect and points at Object storage", async ({
+    page,
+  }) => {
+    await mockRegistries(
+      page,
+      newWorld({ bucketInfo: { can_presign: false } }),
+    );
+    await page.goto(`${BASE}?new=npm`);
+    const form = formOf(page, "Add mirror");
+    await expect(form).toContainText("can't create presigned URLs");
+    await expect(
+      form.getByRole("link", { name: "Open object storage" }),
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
+    await control(form).click();
+    await expect(
+      page.getByRole("option", { name: "Redirect to storage", exact: true }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await expect(
+      page.getByRole("option", { name: "Proxy through kurra", exact: true }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("add: an ecosystem's delivery warning shows under the control", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld());
+    await page.goto(`${BASE}?new=nuget`);
+    await expect(formOf(page, "Add mirror")).toContainText(
+      "their integrity rests on trusting the bucket",
+    );
+  });
+
+  test("edit: changing the mode sends the settings object, and the drawer shows it", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?edit=npmjs`);
+    const form = formOf(page, "Edit npm");
+    await expect(control(form)).toContainText("Inherit from tenant");
+    await control(form).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).not.toHaveURL(/edit=/);
+    expect(world.patches).toEqual([
+      {
+        path: "/api/v1/tenants/t1/registries/npmjs",
+        body: { settings: { delivery_mode: "redirect" } },
+      },
+    ]);
+    await page.goto(`${BASE}?mirror=npmjs`);
+    await expect(
+      page.getByRole("complementary", { name: "npm" }),
+    ).toContainText("Redirect to storage (set on this registry)");
+  });
+
+  test("edit: going back to inherit removes the key", async ({ page }) => {
+    const world = newWorld();
+    world.registries.find((r) => r.id === "npmjs")!.settings = {
+      delivery_mode: "redirect",
+      keep: "me",
+    };
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?edit=npmjs`);
+    const form = formOf(page, "Edit npm");
+    await expect(control(form)).toContainText("Redirect to storage");
+    await control(form).click();
+    await page.getByRole("option", { name: /^Inherit from tenant/ }).click();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(page).not.toHaveURL(/edit=/);
+    expect(world.patches[0]!.body).toEqual({ settings: { keep: "me" } });
+  });
+
+  test("edit: the server's refusal is shown on the control and keeps the form", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    // The registry says redirect is possible; the server knows better and refuses.
+    world.registries.push(
+      reg({
+        id: "alp",
+        ecosystem: "apk",
+        slug: "alpine",
+        display_name: "Alpine",
+        upstream_url: "https://dl-cdn.alpinelinux.org/alpine",
+        delivery_capability: { redirect: true },
+      }),
+    );
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?edit=alp`);
+    const form = formOf(page, "Edit Alpine");
+    await control(form).click();
+    await page
+      .getByRole("option", { name: "Redirect to storage", exact: true })
+      .click();
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toContainText("can't be redirect");
+    await expect(control(form)).toHaveAttribute("aria-invalid", "true");
+    await expect(page).toHaveURL(/edit=alp/);
+  });
+
+  test("a registry whose redirect falls back to proxy says why in its drawer", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    world.registries.find((r) => r.id === "npmjs")!.delivery = {
+      mode: "redirect",
+      source: "registry",
+      effective: "proxy",
+      reason: "The tenant's storage can't create presigned URLs.",
+    };
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?mirror=npmjs`);
+    const drawer = page.getByRole("complementary", { name: "npm" });
+    await expect(drawer).toContainText("Downloads stream through kurra now.");
+    await expect(drawer).toContainText("can't create presigned URLs");
+  });
+});
+
+test.describe("no object storage", () => {
+  test("warns that nothing can be fetched, with a link to Object storage for someone who can set it up", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld({ bucket: null }));
+    await page.goto(BASE);
+    await expect(
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Nothing can be fetched or published/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Set up object storage" }),
+    ).toHaveAttribute("href", "/dashboard/registry/storage");
+  });
+
+  test("tells everyone else to ask an admin, without a link", async ({
+    page,
+  }) => {
+    await mockRegistries(page, newWorld({ bucket: null }), { me: readOnlyMe });
+    await page.goto(BASE);
+    await expect(
+      page.getByText("No object storage is configured"),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/Ask a tenant admin to set it up/),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Set up object storage" }),
+    ).toHaveCount(0);
   });
 });
 
@@ -429,7 +657,7 @@ test.describe("remove, restore and purge", () => {
     await expect(confirm).not.toHaveAttribute("aria-disabled", "true");
     await confirm.click();
     await expect(
-      page.getByText("Removed Docker Hub. Restorable for 30 days.", {
+      page.getByText("Removed Docker Hub. You can restore it for 30 days.", {
         exact: true,
       }),
     ).toBeVisible();
@@ -460,7 +688,7 @@ test.describe("remove, restore and purge", () => {
     await page.getByRole("button", { name: "Actions for Old index" }).click();
     await page.getByRole("menuitem", { name: "Purge content" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("cannot be undone");
+    await expect(dialog).toContainText("You can't undo this.");
     await dialog.getByRole("textbox").fill("Old index");
     await dialog.getByRole("button", { name: "Purge content" }).click();
     await expect(
@@ -481,11 +709,11 @@ test.describe("states", () => {
     await expect(add).toHaveAttribute("aria-disabled", "true");
     await add.hover();
     await expect(page.getByRole("tooltip")).toContainText(
-      "Requires registries:admin",
+      "Needs the registries:admin permission.",
     );
   });
 
-  test("without upstreams:read the page says so", async ({ page }) => {
+  test("without registries:read the page says so", async ({ page }) => {
     await mockRegistries(page, newWorld(), { me: noAccessMe });
     await page.goto(BASE);
     await expect(page.getByText("You can't view mirrors")).toBeVisible();
@@ -504,10 +732,12 @@ test.describe("states", () => {
   test("a failing server shows an error with retry", async ({ page }) => {
     await mockRegistries(page, newWorld({ listStatus: 500 }));
     await page.goto(BASE);
-    await expect(page.getByText("Couldn't load the mirrors.")).toBeVisible({
+    await expect(page.getByText(/^Couldn't load mirrors\. /)).toBeVisible({
       timeout: 15_000,
     });
-    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /Try again$/ }),
+    ).toBeVisible();
   });
 });
 

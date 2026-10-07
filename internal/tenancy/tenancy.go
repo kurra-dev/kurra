@@ -29,72 +29,81 @@ var ErrInviteAlreadyPending = errors.New("tenancy: invite already pending for th
 // for someone who never joined doesn't linger indefinitely.
 const DefaultInviteExpiry = 14 * 24 * time.Hour
 
-// Role names a membership/token's system role — one of the five bundles
-// internal/rbac's migration seeds. Since the RBAC model review's
-// Phase 3 cutover, this is a display/lookup name only: enforcement is
-// entirely via the resolved permission set internal/api's
-// RequirePermission/RequireAdminPermission/HasPermission check, not a
-// comparison against this value or any rank derived from it (Phase 4
-// custom roles won't have a Role value at all, only a role_id). Still
-// used for the admin API's create/role-change request field, the `/me`
-// response, and audit logging — see the architecture doc.
+// Role names a membership/token's role — one of the five system roles
+// internal/rbac's migrations seed, or a tenant's custom role name. A
+// display/lookup name only: enforcement is entirely via the resolved
+// permission set internal/api's RequirePermission/RequireAdminPermission/
+// HasPermission check, not a comparison against this value or any rank
+// derived from it (role_id, not this name, is what resolution keys off).
+// Used for the admin API's create/role-change request field, the `/me`
+// response, and audit logging.
 type Role string //@name TenantRole
 
 const (
 	RoleAdmin Role = "admin"
-	// RoleSecurityManager is a tenant's risk-decision owner (policy
-	// configuration, quarantine review/approval — see the product scope doc's
-	// Phase 2/3 scanning work), distinct from its infrastructure owner
-	// (upstreams, credentials, tokens — RoleAdmin). Bundles the
-	// governance/SBOM-policy permissions — see this system role's seed in
-	// the RBAC model review.
+	// RoleSecurityManager is a tenant's risk-decision owner (artifact
+	// governance, SBOM, provenance and license policy, quarantine
+	// review/approval), distinct from its infrastructure owner (upstreams,
+	// credentials, tokens — RoleAdmin). It pulls nothing and cannot see
+	// users, tokens or credentials.
 	RoleSecurityManager Role = "security_manager"
-	RoleMember          Role = "member"
-	RoleReadOnly        Role = "read_only"
-	// RoleAuditor is read access across compliance-relevant surfaces
-	// (usage, settings, SBOM, artifacts, OCI images, governance) without
-	// operational config visibility (upstreams, credentials) — distinct
-	// from RoleReadOnly, which does grant that visibility. Added by the
-	// RBAC redesign (see the RBAC model review) to close
-	// the "read_only serves two personas" gap it named: a human
-	// compliance auditor and a CI/machine token both used RoleReadOnly
-	// before this, despite needing different visibility.
+	// RolePublisher pulls from and publishes to every registry of the
+	// tenant, and mints its own personal tokens. It never deletes.
+	RolePublisher Role = "publisher"
+	// RoleReader pulls from every registry of the tenant and mints its own
+	// personal tokens. The default role of a new member.
+	RoleReader Role = "reader"
+	// RoleAuditor reads every compliance-relevant surface (settings,
+	// usage, governance, audit, people, tokens, roles) but pulls nothing
+	// and changes nothing.
 	RoleAuditor Role = "auditor"
 )
 
-// OrgRole is an organization-scoped role, distinct from Role — a tenant
-// admin token doesn't automatically hold one. See internal/api/rbac.go's
-// sameOrg and OrgAccessChecker for how this is checked; the memberships
-// themselves are enterprise-owned state (see enterprise/orgrbac), not
-// modeled anywhere in this package, since org-level RBAC as a whole is an
-// enterprise-only capability — this type exists in OSS purely so the
-// nil-default OrgAccessChecker interface has something to name.
+// OrgRole is an organization-scoped role, distinct from Role: no tenant
+// role implies one. Held through an organization membership; it is the
+// only source of org-scoped permissions (see internal/orgaccess.Permissions
+// for each role's fixed bundle).
 type OrgRole string //@name OrgRole
 
 const (
-	// OrgRoleOwner can perform mutating org-scoped actions: create a
-	// tenant, change org settings.
+	// OrgRoleOwner holds every org-scoped permission. Every organization
+	// has at least one.
 	OrgRoleOwner OrgRole = "owner"
-	// OrgRoleAuditor is a read-only, cross-tenant compliance role — see
-	// the product scope doc. Today's org-scoped surface has no cross-tenant read
-	// endpoint yet for this to distinguish from OrgRoleViewer beyond the
-	// existing read-only settings route; it's landed ahead of that surface
-	// existing, same posture as RoleSecurityManager below.
+	// OrgRoleAuditor reads every org-scoped surface, including memberships,
+	// SSO, security configuration and the audit trail, and changes nothing.
+	// Assigning it needs the advanced RBAC entitlement.
 	OrgRoleAuditor OrgRole = "auditor"
-	// OrgRoleViewer is an ordinary tenant-admin token acting at org scope
-	// — read-only for org-scoped routes. Named "viewer", not "member" —
-	// see the role naming fix: the wire value
-	// "member" used to mean this (an org-scope read-only tier, ranked
-	// lowest of OrgRole's three values) while also meaning a genuine
-	// tenant-scope write role (Role's own RoleMember, ranked mid-tier),
-	// an ambiguous ("member" = opposite privilege levels depending on
-	// context) collision contributing/api.md §6 exists to prevent —
-	// worse now that the RBAC redesign (1.4) seeds a real `member`
-	// system role with that same literal name. Renamed rather than kept:
-	// no external consumer commitments existed for either value (see
-	// 4.2's own note on confirming that before shipping).
+	// OrgRoleViewer reads the organization's record, tenants, settings and
+	// entitlements. Assigning it needs the advanced RBAC entitlement.
 	OrgRoleViewer OrgRole = "viewer"
 )
+
+// NewOrganization describes an organization created with its first tenant
+// and, when OwnerEmail is set, its first owner.
+type NewOrganization struct {
+	Name       string
+	TenantName string
+	TenantSlug string
+	// OwnerEmail names the creating user, who becomes the tenant's admin
+	// and the organization's owner. Empty only for the server's own
+	// first-start bootstrap, which has no human yet.
+	OwnerEmail string
+}
+
+// ProvisionedOrganization is what ProvisionOrganization created. Owner is
+// zero when no OwnerEmail was given.
+type ProvisionedOrganization struct {
+	Organization org.Organization
+	Tenant       Tenant
+	Owner        User
+}
+
+// OrganizationProvisioner creates an organization, its first tenant and
+// its owner in one transaction, so no organization is ever committed
+// without the owner its creator asked for.
+type OrganizationProvisioner interface {
+	ProvisionOrganization(ctx context.Context, p NewOrganization) (ProvisionedOrganization, error)
+}
 
 // Tenant is a business unit/function within an Organization (see
 // internal/org) — the isolation boundary for artifacts, tokens, and
@@ -132,9 +141,8 @@ type Membership struct {
 	Role     Role   `json:"role"`
 	// RoleID is the resolved roles.id backing Role — an internal wiring
 	// detail (never serialized: session stores need it to populate
-	// auth.Principal.RoleID for permission resolution, see
-	// the RBAC model review's Phase 4 task list item 1),
-	// not part of this type's wire shape.
+	// auth.Principal.RoleID for permission resolution), not part of this
+	// type's wire shape.
 	RoleID    string    `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 } //@name TenantMembership
@@ -255,7 +263,7 @@ type Store interface {
 	// TenantListFilter) — backs the web console's org-scoped tenant
 	// management screen. Unlike ListSwitchableTenants, this is not
 	// filtered by any caller identity: the handler calling this is
-	// expected to have already confirmed org-owner access via sameOrg.
+	// expected to have already checked the caller's org-scoped permission.
 	ListTenantsForOrg(ctx context.Context, organizationID string, filter TenantListFilter) (TenantPage, error)
 	SetTenantSettings(ctx context.Context, id string, settings map[string]any) error
 	// UpdateTenant renames id. Slug is immutable post-creation, same
@@ -343,7 +351,9 @@ type Store interface {
 	// ON DELETE CASCADE (a no-op by the time this is called, given the
 	// precondition above), and any API token it created keeps existing
 	// with created_by set to NULL (ON DELETE SET NULL) rather than being
-	// deleted. Returns ErrNotFound if id doesn't exist.
+	// deleted. A user who holds an organization membership keeps the row,
+	// so leaving a tenant never removes an org owner. Returns ErrNotFound
+	// if id doesn't exist.
 	DeleteUser(ctx context.Context, id string) error
 
 	// CreateInvite pre-authorizes githubLogin for tenantID under role —

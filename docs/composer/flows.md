@@ -73,6 +73,28 @@ is served from `dist/{vendor}/{package}/{token}` instead: the signed token
 directly, and the cache key is that URL scoped to the registry, so a fresh token
 for the same archive is still a cache hit.
 
+## Redirect delivery
+
+With delivery mode `redirect`, a dist archive `GET` on a mirror (`dists/` or
+`dist/`) or a hosted registry (`files/`) is answered with a `307` instead of the
+bytes. `packages.json`, `p2/` metadata and `HEAD` requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Co as composer
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Co->>CG: GET /composer/packagist/dists/psr/log/{reference}.zip (Basic)
+    CG->>CG: authenticate, reserved name? 403, cached, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Co: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Co->>S: GET presigned URL (no Authorization)
+    S-->>Co: 200 archive bytes
+    Co->>Co: check dist.shasum when the metadata has one
+```
+
+A miss in `cache_first` mode is fetched and stored first, then redirected.
+
 ## Hosted registry: upload, then serve from the database
 
 ```mermaid
@@ -85,7 +107,7 @@ sequenceDiagram
     participant Co as composer / curl
 
     Admin->>CG: POST .../registries/{id}/composer-packages (multipart version, zip)
-    CG->>CP: RequireAdminPermission(composer_packages:write)
+    CG->>CP: RequireAdminPermission(composer:publish)
     CP->>CP: registry is a hosted Composer registry of the tenant? licensed?
     CP->>CP: stream the zip to a temp file, computing sha256 and sha1
     CP->>CP: parse the version, read composer.json, validate vendor/name
@@ -123,7 +145,7 @@ to the next repository.
 
 ```mermaid
 sequenceDiagram
-    participant Ad as admin (registries:admin / registries:hard_delete)
+    participant Ad as admin (composer:delete / registries:admin / registries:hard_delete)
     participant CP as composerhosted
     participant PS as composerpackage.Store
     participant T as registry_tombstones

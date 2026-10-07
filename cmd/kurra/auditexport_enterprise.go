@@ -24,8 +24,8 @@ import (
 // exported row's own human-readable enrichment (see
 // auditexport.rowEnricher) as well as the org-wide activity export's
 // tenant_id validation/enumeration (auditexport.resolveExportActivityScope).
-func newAuditExportExtension(auditStore audit.Store, auditLogger *audit.Logger, entitlementChecker entitlement.Checker, orgAccess api.OrgAccessChecker, tenancyStore tenancy.Store, orgStore org.Store, profileResolver api.ProfileResolver) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+func newAuditExportExtension(auditStore audit.Store, auditLogger *audit.Logger, entitlementChecker entitlement.Checker, tenancyStore tenancy.Store, orgStore org.Store, profileResolver api.ProfileResolver) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		auditexport.RegisterRoutes(admin, auditStore, auditLogger, entitlementChecker, orgAccess, tenancyStore, orgStore, profileResolver)
+		auditexport.RegisterRoutes(admin, auditStore, auditLogger, entitlementChecker, tenancyStore, orgStore, profileResolver)
 	}
 }

@@ -25,13 +25,6 @@ export function useCredentialsMessages() {
           "Browser tab title of the upstream credentials page. kurra is the product name.",
       }),
       routeKey: "registry/credentials",
-      description: (tenant: string) =>
-        t({
-          id: "credentials.description",
-          message: `An upstream credential is a stored secret that kurra uses to authenticate to an upstream. Many mirrors in ${{ tenant }} can use the same one. The secret is write-only: once saved, kurra never shows it again.`,
-          comment:
-            "Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant. kurra is the product name.",
-        }),
       scope: (tenant: string) =>
         t({
           id: "credentials.scope",
@@ -294,9 +287,9 @@ export function useCredentialsMessages() {
       }),
       usageUnknown: t({
         id: "credentials.usage-unknown",
-        message: "Needs the upstreams:read permission.",
+        message: "Needs the registries:read permission.",
         comment:
-          "Hidden text for an empty Used by cell. upstreams:read is a permission key and must not be translated.",
+          "Hidden text for an empty Used by cell. registries:read is a permission key and must not be translated.",
       }),
       usageFailed: t({
         id: "credentials.usage-failed",
@@ -532,9 +525,9 @@ export function useCredentialsMessages() {
       verifyNoMirrorList: t({
         id: "credentials.verify-no-mirror-list",
         message:
-          "Finding a mirror to verify against needs the upstreams:read permission, and no active mirror is known to use this upstream credential.",
+          "Finding a mirror to verify against needs the registries:read permission, and no active mirror is known to use this upstream credential.",
         comment:
-          "Shown instead of a mirror choice when the person can't list mirrors. upstreams:read is a permission key and must not be translated.",
+          "Shown instead of a mirror choice when the person can't list mirrors. registries:read is a permission key and must not be translated.",
       }),
       verifyOkTitle: t({
         id: "credentials.verify-ok-title",
@@ -616,9 +609,9 @@ export function useCredentialsMessages() {
       usedByUnknown: t({
         id: "credentials.used-by-unknown",
         message:
-          "Which mirrors use this upstream credential isn't shown without the upstreams:read permission.",
+          "Which mirrors use this upstream credential isn't shown without the registries:read permission.",
         comment:
-          "Shown in the details panel when the person can't list mirrors. upstreams:read is a permission key and must not be translated.",
+          "Shown in the details panel when the person can't list mirrors. registries:read is a permission key and must not be translated.",
       }),
       mirrorRemoved: t({
         id: "credentials.mirror-removed",

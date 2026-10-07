@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
@@ -65,6 +66,10 @@ type Config struct {
 	// MaxChartBytes bounds a chart archive or provenance file, in a push and
 	// an upload; DefaultMaxChartBytes when not positive.
 	MaxChartBytes int64
+	// Gateway supplies the read policy (disabled ecosystems, manual
+	// governance overrides) and redirect delivery for OCI chart pulls. nil
+	// serves every read and never redirects.
+	Gateway *cache.Gateway
 }
 
 // Handler serves hosted Helm registries. It implements api.HelmHosted.
@@ -87,7 +92,8 @@ func New(cfg Config) *Handler {
 	h := &Handler{cfg: cfg}
 	h.oci = ocihosted.New(ocihosted.Handler{
 		Ecosystem:        registries.Helm,
-		PushPermission:   rbac.PermissionHelmPush,
+		PushPermission:   rbac.PermissionHelmPublish,
+		DeletePermission: rbac.PermissionHelmDelete,
 		NameOf:           path.Base,
 		Noun:             "chart",
 		Meta:             cfg.Meta,
@@ -99,6 +105,7 @@ func New(cfg Config) *Handler {
 		Names:            cfg.Charts,
 		MaxBlobBytes:     cfg.MaxChartBytes,
 		MaxManifestBytes: 1 << 20,
+		Gateway:          cfg.Gateway,
 		Customize: func(reg registries.Registry, c *ociregistry.Config) {
 			c.Gate = &gate{h: h, reg: reg}
 			c.TagDeleteRemoves = true

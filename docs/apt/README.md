@@ -45,7 +45,7 @@ apt has no client push protocol (a repository is a tree of index files and
 uploads are an admin API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/apt-packages`,
 multipart fields `deb`, `suite` and `component`, permission
-`apt_packages:write` (`admin` and `member`). See [api.md](api.md).
+`apt:publish` (`admin` and `publisher`). See [api.md](api.md).
 
 - **Binary packages only.** Source packages, `.udeb` and `.ddeb` files are
   not hosted. A source file or a package whose control file says
@@ -143,7 +143,7 @@ which names the package by name, version (as written, with its epoch) and
 architecture. Spelling variants of a version name the same package
 (`1.0` and `0:1.00`), and the epoch counts: `2.0` is not `1:2.0`.
 
-- **Remove** (`registries:admin`) takes the package out of every suite that
+- **Remove** (`apt:delete`) takes the package out of every suite that
   lists it. The next `Release` is a new snapshot whose indexes leave the package
   out, and its `Date` is later than the one before, because apt keeps the lists
   it has when it is shown an older `Release`. The `.deb` answers 404 at once, on
@@ -468,6 +468,42 @@ The live-proxied files are bounded too: `Release`, `InRelease` and
 (a larger answer is a 502), and the in-memory copy that gives conditional
 revalidation and the stale copy is limited to 512 MiB in all, with no single
 document larger than a quarter of that kept.
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how package
+bytes reach clients, for mirrors and hosted registries. The default is `proxy`:
+kurra streams every byte. See [Delivery mode](../delivery-mode.md) for the
+setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a `.deb` under `pool/` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or uploaded (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `dists/` (`Release`, `InRelease`,
+  `Release.gpg`, `Packages*`, by-hash index files), `key.pgp`, source files,
+  every `HEAD`, small packages, and everything when the tenant's store cannot
+  presign.
+- **Deny list:** a mirror whose tenant has any denied package name streams its
+  `.deb` files, because kurra reads each package's control file before serving
+  it (see [The deny list](#the-deny-list)). Redirect applies again once nothing
+  is denied.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a denied package is `403`, never a
+  redirect.
+
+The bucket's public endpoint must use **https**: apt refuses a redirect from
+https to http, and the registry's capability warns about it. Clients must reach
+that host, and a corporate egress allowlist must allow it. If clients cannot
+reach the bucket, keep `proxy`.
+
+Integrity: the signed `Release` and `Packages` indexes still come from kurra and
+carry each package's hash, which apt checks after the download, so a `.deb`
+changed in the bucket is refused. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
 
 ## Missing features / known gaps
 

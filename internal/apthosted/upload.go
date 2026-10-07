@@ -58,7 +58,7 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	g := admin.Group("/tenants/:tenant_id/registries/:registry_id")
-	write := api.RequireAdminPermission(rbac.PermissionAptPackagesWrite)
+	write := api.RequireAdminPermission(rbac.PermissionAptPublish)
 	g.POST("/apt-packages", write, h.uploadHandler(regs))
 	g.GET("/apt/suites", write, h.suitesHandler(regs))
 	g.GET("/apt/suites/:suite/pending-release", write, h.pendingReleaseHandler(regs))
@@ -355,7 +355,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			}
 			if err := h.Gateway.PutBlob(ctx, principal, art, f, cache.BlobInfo{Size: up.size, SHA256: up.sha256}); err != nil {
 				if api.IsBucketNotConfigured(err) {
-					api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+					api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 					return
 				}
 				slog.WarnContext(ctx, "apt upload: storing the file failed", "package", pkg.FileName(), "err", err)

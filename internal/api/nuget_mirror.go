@@ -348,17 +348,29 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 	if !checkEcosystemEnabled(c, m.deps, principal, art) || !checkReputationGate(c, m.deps, principal, art) {
 		return
 	}
+	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, m.deps, principal, art) {
+		return
+	}
 
-	rc, hit, err := m.deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	// .nupkg packages may redirect; .nuspec manifests always stream.
+	class := registries.RouteMetadata
+	if strings.HasSuffix(filename, ".nupkg") {
+		class = registries.RouteArtifact
+	}
+	d, err := m.deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, m.deps, principal, art, class, nil))
 	if !handleFetchError(c, m.deps, art, err, http.StatusNotFound) {
 		return
 	}
-	defer func() { _ = rc.Close() }()
-	if c.Request.Method == http.MethodHead {
-		writeHeadForStream(c, rc)
+	if d.Redirect != nil {
+		writeRedirect(c, m.deps, principal, art, *d.Redirect, d.Hit)
 		return
 	}
-	streamFetched(c, m.deps, principal, art, rc, hit)
+	defer func() { _ = d.Body.Close() }()
+	if c.Request.Method == http.MethodHead {
+		writeHeadForStream(c, d.Body)
+		return
+	}
+	streamFetched(c, m.deps, principal, art, d.Body, d.Hit)
 }
 
 // serveRegistration serves a registration index, page or leaf of id, rewritten

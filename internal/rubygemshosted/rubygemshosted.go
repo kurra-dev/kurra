@@ -31,7 +31,8 @@ import (
 )
 
 // rubygemsPublishedEcosystem is the ecosystem name pushed gems carry in the
-// catalog and usage records, distinct from the mirror's "rubygems".
+// catalog records, distinct from the mirror's "rubygems". Reads are metered
+// under the registry's own ecosystem.
 const rubygemsPublishedEcosystem = "rubygems-published"
 
 // Handler serves hosted RubyGems registries from a Store, a Gateway (for .gem
@@ -106,13 +107,7 @@ func lookupFailed(c *gin.Context, what string, err error) {
 }
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // report records ev through the governance seam. An audit failure is logged:
@@ -130,23 +125,19 @@ func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 // meterRead meters a download through the governance seam, or the usage
-// recorder when there is none. A request that served no bytes (HEAD, 304) is
-// not a download.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the gem's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, rubygemsPublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // writeCall is one write request: it answers in plain text, which `gem`
@@ -178,13 +169,11 @@ func (w *writeCall) fail(status int, outcome, message string) {
 	})
 }
 
-// requirePublishPermission answers 403 unless the token may publish: yank,
-// owner changes and key requests change a registry's content or access like a
-// push does.
-func (w *writeCall) requirePublishPermission() bool {
-	if api.HasPermission(w.principal, rbac.PermissionRubyGemsPublish) {
+// requirePermission answers 403, audited, unless the token holds perm.
+func (w *writeCall) requirePermission(perm rbac.Permission) bool {
+	if api.HasPermission(w.principal, perm) {
 		return true
 	}
-	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionRubyGemsPublish)+" permission")
+	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(perm)+" permission")
 	return false
 }

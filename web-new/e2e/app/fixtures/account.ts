@@ -24,18 +24,23 @@ export interface Token {
   scope: TokenScope;
 }
 
-// GET /permissions: every key, and whether it acts on one registry.
-export const catalog = [
-  ["artifacts:read", false],
-  ["npm:pull", true],
-  ["npm:publish", true],
-  ["oci:pull", true],
-  ["oci:push", true],
-  ["tokens:write", false],
-].map(([key, scoped]) => ({
+// GET /permissions: every key, its verb class and what it acts on.
+export const catalog = (
+  [
+    ["artifacts:read", "read", "tenant"],
+    ["npm:pull", "pull", "registry"],
+    ["npm:publish", "publish", "registry"],
+    ["npm:delete", "delete", "registry"],
+    ["oci:pull", "pull", "registry"],
+    ["oci:publish", "publish", "registry"],
+    ["tokens:write", "write", "tenant"],
+  ] as const
+).map(([key, verb_class, scope]) => ({
   key,
-  description: `About ${key as string}.`,
-  registry_scoped: scoped,
+  description: `About ${key}.`,
+  verb_class,
+  scope,
+  registry_scoped: scope === "registry",
 }));
 
 const registryRows = [
@@ -70,13 +75,15 @@ export async function mockRegistries(page: Page) {
   );
 }
 
-// What the signed-in person holds, so the create page has something to offer.
+// What the signed-in person holds, so the create page has something to offer. tokens:self lets them create a token.
 export const holderPermissions = [
   "artifacts:read",
-  "upstreams:read",
+  "registries:read",
   "npm:pull",
   "npm:publish",
+  "npm:delete",
   "oci:pull",
+  "tokens:self",
   "tokens:write",
 ];
 
@@ -168,6 +175,8 @@ export interface AccountOptions {
   rejectDays?: string;
   /** What the signed-in person holds. Defaults to `holderPermissions`. */
   permissions?: string[];
+  /** The organization role GET /me reports (`org_role`); default null, no organization role. */
+  orgRole?: "owner" | "auditor" | "viewer" | null;
 }
 
 export interface Recorded {
@@ -195,6 +204,7 @@ export async function mockAccount(
     me: {
       ...viewerMe,
       permissions: options.permissions ?? holderPermissions,
+      org_role: options.orgRole ?? null,
       token_lifetime: options.tokenLifetime ?? { default_days: 90 },
     },
   });

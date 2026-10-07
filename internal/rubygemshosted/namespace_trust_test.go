@@ -112,7 +112,7 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			do   func() *httptest.ResponseRecorder
 		}{
 			{"yank", func() *httptest.ResponseRecorder {
-				return request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", "cg_test", nil, yankForm("lapse-one", "1.0.0"))
+				return request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, yankForm("lapse-one", "1.0.0"))
 			}},
 			{"remove", func() *httptest.ResponseRecorder {
 				return e.adminDo(http.MethodDelete, e.gemURL("lapse-one", "1.1.0"), tokenAdmin)

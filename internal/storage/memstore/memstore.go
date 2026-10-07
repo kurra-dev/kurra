@@ -55,6 +55,18 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
+// GetRange implements storage.RangeGetter.
+func (s *Store) GetRange(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
+	s.mu.Lock()
+	b, ok := s.data[key]
+	s.mu.Unlock()
+	if !ok {
+		return nil, storage.ErrNotFound
+	}
+	offset = min(max(offset, 0), int64(len(b)))
+	return io.NopCloser(bytes.NewReader(b[offset:])), nil
+}
+
 // Exists implements storage.Store.
 func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
 	s.mu.Lock()
@@ -147,4 +159,5 @@ var (
 	_ storage.Store       = (*Store)(nil)
 	_ storage.Stater      = (*Store)(nil)
 	_ storage.PrefixStore = (*Store)(nil)
+	_ storage.RangeGetter = (*Store)(nil)
 )

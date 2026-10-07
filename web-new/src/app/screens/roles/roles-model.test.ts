@@ -1,7 +1,12 @@
 import { i18n } from "@lingui/core";
 import { describe, expect, it } from "vitest";
 
-import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
+import type {
+  PermissionInfo,
+  PermissionScope,
+  PermissionVerbClass,
+  RoleRecord,
+} from "../../lib/types-roles";
 import {
   diffPermissions,
   filterGroups,
@@ -9,10 +14,13 @@ import {
   groupGranted,
   hasServerCounts,
   isInUse,
+  isOrgScoped,
+  isRegistryScoped,
   matchesRole,
   roleUsage,
   resourceLabel,
   sortRoles,
+  SYSTEM_ROLE_ORDER,
   validateName,
   writesWithoutRead,
 } from "./roles-model";
@@ -20,17 +28,25 @@ import {
 // The model resolves group names through the global i18n, which the app activates at startup.
 i18n.loadAndActivate({ locale: "en", messages: {} });
 
-const p = (key: string, description = `${key} sentence`): PermissionInfo => ({
+const p = (
+  key: string,
+  verb_class: PermissionVerbClass = key.endsWith(":read") ? "read" : "write",
+  scope: PermissionScope = "tenant",
+  description = `${key} sentence`,
+): PermissionInfo => ({
   key,
   description,
+  verb_class,
+  scope,
+  registry_scoped: scope === "registry",
 });
 const catalog = [
-  p("upstreams:write"),
-  p("upstreams:read"),
+  p("registries:admin", "admin"),
+  p("registries:read"),
   p("artifacts:read"),
-  p("helm_registries:charts:write"),
-  p("org_settings:write"),
-  p("workload_identity:read"),
+  p("helm:publish", "publish", "registry"),
+  p("org_settings:write", "write", "org"),
+  p("workload_identity:read", "read", "org"),
 ];
 
 const role = (over: Partial<RoleRecord>): RoleRecord => ({
@@ -43,48 +59,97 @@ const role = (over: Partial<RoleRecord>): RoleRecord => ({
   ...over,
 });
 
+describe("classification", () => {
+  it("reads registry and organization scope from the catalog, not from the key", () => {
+    expect(isRegistryScoped(p("helm:publish", "publish", "registry"))).toBe(
+      true,
+    );
+    expect(isRegistryScoped(p("registries:read"))).toBe(false);
+    // A key named like an organization key is tenant-scoped unless the catalog says otherwise.
+    expect(isOrgScoped(p("org_lookalike:read"))).toBe(false);
+    expect(isOrgScoped(p("org_audit:read", "read", "org"))).toBe(true);
+    expect(isOrgScoped(p("sso_connections:read", "read", "org"))).toBe(true);
+  });
+
+  it("falls back to registry_scoped when an older server sends no scope", () => {
+    expect(
+      isRegistryScoped({
+        key: "npm:pull",
+        description: "",
+        registry_scoped: true,
+      }),
+    ).toBe(true);
+    expect(isRegistryScoped({ key: "npm:pull", description: "" })).toBe(false);
+  });
+});
+
 describe("groupCatalog", () => {
-  it("uses the old console's group titles and order, then a group per resource, and leaves organization-scoped keys out", () => {
+  it("groups registry permissions by verb class, the rest by resource, and leaves organization-scoped keys out", () => {
     const groups = groupCatalog([
       ...catalog,
       p("users:write"),
-      p("npm:publish"),
+      p("npm:publish", "publish", "registry"),
+      p("npm:pull", "pull", "registry"),
+      p("oci:pull", "pull", "registry"),
+      p("npm:delete", "delete", "registry"),
+      p("org_audit:read", "read", "org"),
       p("mystery:read"),
     ]);
     expect(groups.map((g) => g.label)).toEqual([
       "Identity and access",
       "Registries and upstream credentials",
-      "Packages and publishing",
-      "Helm registries",
+      "Packages and storage",
+      "Pull packages",
+      "Publish packages",
+      "Delete packages",
       "Mystery",
     ]);
     expect(groups[1]?.items.map((i) => i.key)).toEqual([
-      "upstreams:read",
-      "upstreams:write",
+      "registries:admin",
+      "registries:read",
     ]);
-    // Within a curated group: by resource in the old order, then by key.
-    expect(groups[2]?.items.map((i) => i.key)).toEqual([
-      "artifacts:read",
+    expect(groups[3]?.items.map((i) => i.key)).toEqual([
+      "npm:pull",
+      "oci:pull",
+    ]);
+    // Every ecosystem's publish key is in one group, whatever its resource.
+    expect(groups[4]?.items.map((i) => i.key)).toEqual([
+      "helm:publish",
       "npm:publish",
     ]);
-    expect(groups[3]?.items[0]?.action).toBe("charts:write");
-    expect(groups.flatMap((g) => g.items.map((i) => i.key))).not.toContain(
-      "org_settings:write",
-    );
+    expect(groups[4]?.items[0]?.action).toBe("publish");
+    expect(groups[5]?.items.map((i) => i.key)).toEqual(["npm:delete"]);
+    const keys = groups.flatMap((g) => g.items.map((i) => i.key));
+    expect(keys).not.toContain("org_settings:write");
+    expect(keys).not.toContain("org_audit:read");
+  });
+
+  it("keeps a registry permission of an unknown verb class with its resource", () => {
+    const groups = groupCatalog([
+      { ...p("npm:pull", "pull", "registry"), verb_class: undefined },
+    ]);
+    expect(groups.map((g) => g.resource)).toEqual(["npm"]);
   });
 
   it("labels a resource it does not know from its key", () => {
-    expect(resourceLabel("go_modules")).toBe("Go modules");
+    expect(resourceLabel("service_principals")).toBe("Service principals");
     expect(resourceLabel("brand_new_thing")).toBe("Brand new thing");
   });
 });
 
 describe("groupGranted", () => {
   it("shows only what the role holds, and keeps a key the catalog lacks", () => {
-    const groups = groupGranted(["artifacts:read", "mystery:read"], catalog);
-    expect(groups.map((g) => g.resource)).toEqual(["artifacts", "mystery"]);
-    expect(groups[0]?.label).toBe("Packages and publishing");
-    expect(groups[1]?.items[0]?.description).toBe("");
+    const groups = groupGranted(
+      ["artifacts:read", "helm:publish", "mystery:read"],
+      catalog,
+    );
+    expect(groups.map((g) => g.resource)).toEqual([
+      "artifacts",
+      "publish",
+      "mystery",
+    ]);
+    expect(groups[0]?.label).toBe("Packages and storage");
+    expect(groups[2]?.items[0]?.description).toBe("");
   });
 });
 
@@ -92,7 +157,7 @@ describe("filterGroups", () => {
   const groups = groupCatalog(catalog);
   it("matches key, description and group name, case-insensitively", () => {
     expect(filterGroups(groups, "ARTIFACTS:READ")).toHaveLength(1);
-    expect(filterGroups(groups, "charts:write sentence")).toHaveLength(1);
+    expect(filterGroups(groups, "helm:publish sentence")).toHaveLength(1);
     expect(filterGroups(groups, "helm")[0]?.items).toHaveLength(1);
   });
   it("a group-name match keeps the whole group; blank keeps everything", () => {
@@ -115,17 +180,21 @@ describe("diffPermissions", () => {
 
 describe("writesWithoutRead", () => {
   it("flags x:write without x:read only where the catalog has x:read", () => {
+    const withTokens = [
+      ...catalog,
+      p("tokens:read"),
+      p("tokens:write"),
+      p("tokens:self"),
+      p("bucket:write"),
+    ];
     expect(
       writesWithoutRead(
-        new Set(["upstreams:write", "helm_registries:charts:write"]),
-        catalog,
+        new Set(["tokens:write", "tokens:self", "bucket:write"]),
+        withTokens,
       ),
-    ).toEqual(["upstreams:write"]);
+    ).toEqual(["tokens:write"]);
     expect(
-      writesWithoutRead(
-        new Set(["upstreams:write", "upstreams:read"]),
-        catalog,
-      ),
+      writesWithoutRead(new Set(["tokens:write", "tokens:read"]), withTokens),
     ).toEqual([]);
   });
 });
@@ -162,6 +231,21 @@ describe("sortRoles and matchesRole", () => {
     const { system, custom } = sortRoles(rows);
     expect(system.map((r) => r.name)).toEqual(["admin", "auditor"]);
     expect(custom.map((r) => r.name)).toEqual(["alpha", "zeta"]);
+  });
+  it("orders the five system roles by their current names", () => {
+    expect([...SYSTEM_ROLE_ORDER]).toEqual([
+      "admin",
+      "security_manager",
+      "publisher",
+      "reader",
+      "auditor",
+    ]);
+    const { system } = sortRoles(
+      ["reader", "auditor", "publisher", "admin", "security_manager"].map(
+        (name) => role({ name, is_system: true }),
+      ),
+    );
+    expect(system.map((r) => r.name)).toEqual([...SYSTEM_ROLE_ORDER]);
   });
   it("searches name, description and the text shown for a system role", () => {
     expect(matchesRole(rows[3]!, "releases")).toBe(true);

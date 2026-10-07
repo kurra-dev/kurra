@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -154,7 +155,7 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(reg, store), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	const path = "com/google/code/gson/gson/2.10.1/gson-2.10.1.jar"
@@ -196,7 +197,7 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 			}))
 			defer upstream.Close()
 			reg := registry.NewManager()
-			handler := mavenHandler(Deps{Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()})
+			handler := mavenHandler(Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()})
 
 			const path = "com/acme/lib/1.0/lib-1.0.jar"
 			req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
@@ -245,7 +246,7 @@ func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	t.Cleanup(upstream.Close)
 
 	reg := registry.NewManager()
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New()), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
 
 	engine := gin.New()
 	engine.GET("/maven/*path", func(c *gin.Context) { withTestMavenMirror(c, upstream.URL, "") }, mavenHandler(deps))

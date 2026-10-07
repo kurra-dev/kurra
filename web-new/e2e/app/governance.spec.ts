@@ -6,10 +6,10 @@ import {
   adminPermissions,
   entitlementsCore,
   me,
-  mockOldApp,
+  ownerOrgKeys,
 } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/compliance/governance";
+const BASE = "/dashboard/compliance/governance";
 
 // The full toolbar tier needs a wide content area; narrower tiers are the toolbar's own tests.
 test.use({
@@ -50,7 +50,6 @@ async function openQueue(
   options: Parameters<typeof mockGovernance>[1] = {},
   path = BASE,
 ) {
-  await mockOldApp(page);
   const rec = await mockGovernance(page, options);
   await page.goto(path);
   return rec;
@@ -145,7 +144,7 @@ test.describe("queue", () => {
       detail.getByRole("link", { name: "Open package" }),
     ).toHaveAttribute(
       "href",
-      "/dashboard-new/packages?ecosystem=npm&name=event-stream&version=3.3.6",
+      "/dashboard/packages?ecosystem=npm&name=event-stream&version=3.3.6",
     );
   });
 });
@@ -545,6 +544,31 @@ test.describe("states", () => {
       page.getByRole("link", { name: "Contact sales" }),
     ).toHaveAttribute("href", /^mailto:sales@kurra\.dev/);
     expect(rec.lists).toBe(0);
+  });
+
+  test("a tenant admin without an organization role: the tenant's view of the plan shows the locked state", async ({
+    page,
+  }) => {
+    const planRequests: string[] = [];
+    page.on("request", (req) => {
+      const p = new URL(req.url()).pathname;
+      if (p.endsWith("/entitlements")) planRequests.push(p);
+    });
+    const rec = await openQueue(page, {
+      me: {
+        ...me,
+        org_role: null,
+        permissions: [
+          ...adminPermissions.filter((p) => !ownerOrgKeys.includes(p)),
+          "tenants:read",
+        ],
+      },
+      entitlements: entitlementsCore,
+    });
+    await expect(page.getByText("Governance isn't in your plan")).toBeVisible();
+    expect(rec.lists).toBe(0);
+    expect(planRequests).toContain("/api/v1/tenants/t1/entitlements");
+    expect(planRequests).not.toContain("/api/v1/organizations/o1/entitlements");
   });
 
   test("without governance:read: the no-permission state", async ({ page }) => {

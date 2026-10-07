@@ -146,7 +146,7 @@ func revokeLiveBootstrapToken(ctx context.Context, tokenStore auth.TokenStore, t
 			return err
 		}
 		for _, t := range page.Records {
-			if t.Name == auth.BootstrapTokenName && t.CreatedBy == "" {
+			if t.Name == auth.BootstrapTokenName && t.CreatedBy == "" && t.ServicePrincipalID == "" {
 				return tokenStore.RevokeToken(ctx, tenantID, t.ID)
 			}
 		}

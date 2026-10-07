@@ -272,7 +272,9 @@ export function Policies({
               ]}
             />
           ) : null}
-          {level === "tenant" && orgHidden ? (
+          {search.level === "organization" && !canOrgLevel ? (
+            <InlineAlert tone="info">{t.orgLevelUnavailable}</InlineAlert>
+          ) : level === "tenant" && orgHidden ? (
             <InlineAlert tone="info">{t.orgUnreadable}</InlineAlert>
           ) : null}
           {!withSources ? (

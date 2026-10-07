@@ -100,7 +100,7 @@ func TestLookupArtifactHandler_ReturnsUpstream(t *testing.T) {
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz", nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly})
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
 	lookupArtifactHandler(Deps{Catalog: reader})(c)
 
 	if w.Code != http.StatusOK {

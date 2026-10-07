@@ -81,7 +81,7 @@ brand-new GitHub identity.
   "avatar_url": "https://avatars.githubusercontent.com/u/583231",
   "organizations": [
     { "id": "org_1", "name": "Acme Inc", "role": "admin", "tenant_count": 2 },
-    { "id": "org_2", "name": "Contoso", "role": "member", "tenant_count": 1 }
+    { "id": "org_2", "name": "Contoso", "role": "reader", "tenant_count": 1 }
   ]
 }
 ```

@@ -6,6 +6,9 @@ import { Link } from "@/components/link";
 import { APIError } from "../../lib/api";
 import type { CreateMessages } from "./create-copy";
 import { isPrivateNetworkRefusal } from "./registry-model";
+import { settingName } from "./form-fields";
+
+const SETTINGS_PREFIX = "settings.";
 
 export interface ServerErrorCopy {
   m: CreateMessages;
@@ -14,7 +17,8 @@ export interface ServerErrorCopy {
 }
 
 /**
- * A server refusal of a create or an update, on the field it names: a `409` is the slug, a `422`'s details are their fields (the
+ * A server refusal of a create or an update, on the field it names: a `409` is the slug, a `422`'s details are their fields (a
+ * refused `settings.<key>` is that setting's control, and `settings.delivery_mode` is the delivery mode; the
  * private-network refusal of the upstream URL with the rule in words and, when the person may change it, a link to organization
  * settings). A quota refusal and anything unnamed stay in the summary.
  */
@@ -32,6 +36,11 @@ export function serverError(
   if (error.status === 422 && error.details?.length) {
     const fields: Record<string, ReactNode> = {};
     for (const d of error.details) {
+      // A refused setting (`settings.delivery_mode`, ...) goes on its own control, in the server's words.
+      if (d.field.startsWith(SETTINGS_PREFIX)) {
+        fields[settingName(d.field.slice(SETTINGS_PREFIX.length))] = d.message;
+        continue;
+      }
       switch (d.field) {
         case "upstream_url":
           fields[d.field] = isPrivateNetworkRefusal(d.message) ? (

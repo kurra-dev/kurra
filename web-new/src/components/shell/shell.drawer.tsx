@@ -3,7 +3,7 @@ import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/icon-button";
 
 import { useShellInternal } from "./shell.context";
-import { moveFocus } from "./shell.roving";
+import { ROVING_SELECTOR, moveFocus } from "./shell.roving";
 import { ShellFooter, ShellNavBody } from "./shell.nav";
 import {
   drawerCloseClass,
@@ -25,9 +25,7 @@ export function ShellDrawerBody() {
         aria-label={messages.primaryNavLabel}
         data-slot="shell-drawer"
         className={drawerScrollClass}
-        onKeyDown={(e) =>
-          moveFocus(e, e.currentTarget, "a[href],button:not([disabled])")
-        }
+        onKeyDown={(e) => moveFocus(e, e.currentTarget, ROVING_SELECTOR)}
       >
         <div className={drawerHeaderClass}>
           <span className="flex shrink-0">{ctx.logo}</span>

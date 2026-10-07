@@ -26,7 +26,7 @@ func TestNpmPublish_NoBucket_Returns424WithMessage(t *testing.T) {
 	router := api.NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+	if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 		t.Fatalf("publish without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 	}
 }

@@ -233,6 +233,20 @@ func TestAdmin_RestoreDevVersion(t *testing.T) {
 	})
 }
 
+// Removal needs composer:delete, which composer:publish does not imply;
+// restore stays registries:admin.
+func TestAdmin_RemovalNeedsComposerDelete(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	e.mustUpload(t, router, "1.0.0", pkgZip(t, widgets))
+	body := adminBody{"package": widgets, "version": "1.0.0"}
+
+	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
+}
+
 // Restore brings a version back inside the retention window, clears the
 // tombstone and moves the document's ETag; outside the window, after a purge,
 // or for a version never removed it is a 409; and it needs registries:admin.
@@ -246,7 +260,7 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // composer_packages:write is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // composer:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"package": widgets})

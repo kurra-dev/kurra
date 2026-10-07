@@ -4,10 +4,10 @@ SET statement_timeout = 0;
 -- license allow/deny policy (enterprise-only — see
 -- enterprise/licensecompliance, the SPDX license compliance design).
 -- Deliberately restrictive, mirroring governance:read/write's posture
--- (20260905232415_rbac_permissions_roles' decision 14) and audit:read's
+-- (20260905232415_rbac_permissions_roles) and audit:read's
 -- later precedent (20260923150000_audit_read_permission) rather than
 -- provenance:read's broad one: a tenant's license policy is exactly the
--- kind of compliance-sensitive configuration decision 14 carves out for
+-- kind of compliance-sensitive configuration reserved for
 -- the auditor persona (read only) and security_manager/admin (read and
 -- write), not something read_only/member should gain just because the
 -- key happens to end in `:read`. Neither role_permissions wildcard grant

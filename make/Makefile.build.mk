@@ -1,7 +1,7 @@
 ##@ Build
 
 .PHONY: build
-build: ## Build the kurra binary into bin/
+build: webnew-app-build ## Build the web console (web-new/dist-app, served at /dashboard/), then the kurra binary into bin/
 	go build -o $(BIN_DIR)/$(APP_NAME) ./cmd/kurra
 
 .PHONY: clean

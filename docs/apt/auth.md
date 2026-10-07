@@ -33,9 +33,8 @@ The matching `sources.list` entry, with the repository key in `Signed-By`:
 deb [signed-by=/etc/apt/keyrings/corp.asc] https://kurra.example.com/apt/corp/ stable main
 ```
 
-A token needs only to be valid to read: the fetch path has no ecosystem
-permission, so any token of the tenant reads the tenant's apt registries.
-Prefer a token of a read-only member for client machines.
+Reading needs `apt:pull`, held by the built-in `admin`, `publisher` and
+`reader` roles; `auditor` and `security_manager` cannot pull. Prefer a token of a reader for client machines.
 
 ## Resolving which registry a request means
 
@@ -48,10 +47,12 @@ A removed registry is a 404 as well, and its slug is never reused.
 ## Publishing
 
 Uploads and signature activation are admin API calls and need
-`apt_packages:write` (granted to the `admin` and `member` roles) and, for the
+`apt:publish` (granted to the `admin` and `publisher` roles) and, for the
 organization, a license that includes the hosted-registry feature (a lapsed
 license refuses uploads and activations with a 403 but never stops reads).
-Registering signing keys needs `registries:admin`.
+Registering signing keys needs `registries:admin`. Removing a package needs
+`apt:delete`, which `apt:publish` does not imply; restoring needs
+`registries:admin` and purging `registries:hard_delete`.
 
 ## Pinning, and what a denied package looks like
 

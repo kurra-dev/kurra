@@ -35,15 +35,15 @@ func TestComposerMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 	}
 }
 
-// The advisory API only reads, so a read-only member may use it on a mirror;
+// The advisory API only reads, so a reader may use it on a mirror;
 // a hosted registry advertises no advisory API, so a POST to it is a refused
 // write.
-func TestComposerAdvisories_ReadOnlyMemberMayPost(t *testing.T) {
+func TestComposerAdvisories_ReaderMayPost(t *testing.T) {
 	up := newFakePackagist(t)
 	deps := composerTestDeps(up.srv.URL, "", fakeHostedComposerPublish{})
 	deps.Tokens = &fakeOCITokenStore{
 		validToken: "cg_test",
-		principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)},
+		principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 	}
 	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore(), nil)
 	router := NewRouter(deps)
@@ -51,7 +51,7 @@ func TestComposerAdvisories_ReadOnlyMemberMayPost(t *testing.T) {
 	form := url.Values{"packages[]": {"psr/log"}}
 	rec := doComposerRequest(router, http.MethodPost, "/composer/packagist/api/security-advisories/", form)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("read-only POST to the mirror's advisory API: status = %d, body = %s", rec.Code, rec.Body.String())
+		t.Fatalf("reader POST to the mirror's advisory API: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	rec = doComposerRequest(router, http.MethodPost, "/composer/hosted/api/security-advisories/", form)
 	if rec.Code != http.StatusMethodNotAllowed {

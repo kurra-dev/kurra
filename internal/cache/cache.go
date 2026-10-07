@@ -254,7 +254,6 @@ func (e *ErrUpstreamQuotaExhausted) Error() string {
 // actual pull-through cache.
 type Gateway struct {
 	Registry *registry.Manager
-	Storage  storage.Store
 
 	// releasedAtMemo remembers publish times read for display (ReleasedAt).
 	releasedAtMu   sync.Mutex
@@ -295,16 +294,15 @@ type Gateway struct {
 	// safe no-op; every existing caller is unaffected.
 	Counters telemetry.Counters
 
-	// Buckets resolves a tenant's own configured storage bucket (see
-	// internal/bucket), in preference to Storage, so a SaaS customer's
-	// cached artifacts land in their own S3-compatible bucket instead of
-	// kurra's shared one. Nil (the default) means every tenant uses the
-	// shared Storage, unchanged from before this existed — every existing
-	// caller/test is unaffected. Non-nil means every tenant MUST have one
-	// configured — a resolve miss or error now fails the request
-	// (ErrBucketNotConfigured) rather than silently falling back to
-	// Storage. See storageFor.
+	// Buckets resolves the tenant's own storage bucket (see internal/bucket).
+	// Every tenant must configure one: there is no shared store to fall
+	// back to, so a tenant without a bucket (or a nil Buckets) fails every
+	// storage-touching call with ErrBucketNotConfigured. See storageFor.
 	Buckets BucketResolver
+
+	// Delivery configures redirect delivery for callers that serve from
+	// storage without their own settings, such as hosted registries.
+	Delivery DeliveryConfig
 
 	// Settings resolves a tenant's effective settings, used to pick
 	// FetchMode (see ResolveFetchMode) — only consulted by
@@ -466,13 +464,14 @@ func WithEntitlement(checker entitlement.Checker) Option {
 	}
 }
 
-// New returns a Gateway over the given registry and storage, applying any
-// options. With no WithUpstreamRateLimit option, upstream requests are
-// still rate-limited, using package defaults — see defaultUpstreamRate.
-func New(reg *registry.Manager, store storage.Store, opts ...Option) *Gateway {
+// New returns a Gateway over the given registry, resolving each tenant's
+// store through buckets, and applies any options. With no
+// WithUpstreamRateLimit option, upstream requests are still rate-limited,
+// using package defaults — see defaultUpstreamRate.
+func New(reg *registry.Manager, buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
 		Registry:  reg,
-		Storage:   store,
+		Buckets:   buckets,
 		inflight:  newSingleflightGroup(),
 		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
 		backoff:   newUpstreamBackoff(),
@@ -545,30 +544,41 @@ func (g *Gateway) FetchWithAdapterMode(ctx context.Context, principal auth.Princ
 }
 
 func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
-	mode := FetchModeCacheFirst
-	if g.Settings != nil {
-		if settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil {
-			mode = ResolveFetchMode(settings, art.Ecosystem)
-		}
-		// A lookup error falls back to the safe default rather than
-		// failing the request — same posture as a credential lookup
-		// failure in fetchUpstream.
-	}
-	return g.fetchMode(ctx, principal, art, adapter, mode)
+	return g.fetchMode(ctx, principal, art, adapter, g.tenantFetchMode(ctx, principal, art))
 }
 
-// fetchMode checks storage for key first; on a miss, it either populates
-// storage from adapter before serving (FetchModeCacheFirst) or streams
-// upstream directly while populating storage in the background
-// (FetchModeDirect) — see FetchMode's doc comment.
+// tenantFetchMode is the fetch mode principal's tenant's settings pick for
+// art. A lookup error falls back to the safe default rather than failing the
+// request — same posture as a credential lookup failure in fetchUpstream.
+func (g *Gateway) tenantFetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact) FetchMode {
+	if g.Settings != nil {
+		if settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil {
+			return ResolveFetchMode(settings, art.Ecosystem)
+		}
+	}
+	return FetchModeCacheFirst
+}
+
+// fetchMode is deliver for a caller that always wants the bytes.
+func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+	d, err := g.deliver(ctx, principal, art, adapter, mode, DeliverOptions{})
+	return d.Body, d.Hit, err
+}
+
+// deliver checks storage for art first (resolveHit: governance and the
+// access record); on a miss, it either populates storage from adapter
+// before serving (FetchModeCacheFirst) or streams upstream directly while
+// populating storage in the background (FetchModeDirect) — see FetchMode's
+// doc comment. Where opts allow, a cached object is answered with a
+// presigned URL instead of its bytes; see DeliverOptions.
 //
 // FetchModeCacheFirst misses are coalesced through inflight, so N
 // simultaneous requests for the same cold artifact (e.g. a CI fleet all
 // restoring the same dependency at once) result in exactly one upstream
 // fetch — the rest wait for it to land in storage, then read it from
 // there like any other hit. FetchModeDirect deliberately does not
-// coalesce — see fetchDirect. See the architecture doc.
-func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
+// coalesce — see fetchDirect.
+func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode, opts DeliverOptions) (Delivery, error) {
 	// Tags ctx with the calling principal's organization so
 	// internal/registry/transport.go's dial-time/redirect-time checks
 	// (which run on one shared *http.Client with no other per-request
@@ -582,40 +592,29 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	// which preserves values) they're passed.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
-	store, err := g.storageFor(ctx, principal.TenantID)
+	hit, found, err := g.resolveHit(ctx, principal, art, adapter)
 	if err != nil {
-		return nil, false, err
+		return Delivery{}, err
 	}
-	key := storageKey(principal, art)
-
-	exists, err := store.Exists(ctx, key)
-	if err != nil {
-		return nil, false, fmt.Errorf("cache: check storage: %w", err)
-	}
-	if exists {
-		recordCacheResult(ctx, g, art.Ecosystem, true)
-		if err := g.checkReputation(ctx, principal, art); err != nil {
-			return nil, false, err
-		}
-		if err := g.checkBlocklist(ctx, principal, art); err != nil {
-			return nil, false, err
-		}
-		if err := g.checkAge(ctx, principal, art, adapter); err != nil {
-			return nil, false, err
-		}
-		if g.Catalog != nil {
-			if err := g.Catalog.RecordAccess(ctx, key); err != nil {
-				recordBestEffortError(ctx, err)
-			}
+	store, key := hit.Store, hit.Key
+	if found {
+		if p, ok := g.presignForDelivery(ctx, store, key, hit.Size, opts); ok {
+			return Delivery{Hit: true, Redirect: &p}, nil
 		}
 		rc, err := store.Get(ctx, key)
-		return rc, true, err
+		// An object deleted between the Stat and the Get (evicted, or a
+		// failed write cleaned up) is served as the miss it now is.
+		if !errors.Is(err, storage.ErrNotFound) {
+			return Delivery{Body: rc, Hit: true}, err
+		}
 	}
 	recordCacheResult(ctx, g, art.Ecosystem, false)
 
 	if mode == FetchModeDirect {
+		// The bytes are on their way to the client as they are stored;
+		// there is nothing to redirect to yet.
 		rc, err := g.fetchDirect(ctx, principal, store, key, art, adapter)
-		return rc, false, err
+		return Delivery{Body: rc}, err
 	}
 
 	// context.WithoutCancel(ctx), not ctx itself or context.Background():
@@ -634,11 +633,20 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 	if err := g.inflight.Do(key, func() error {
 		return g.populate(populateCtx, store, key, principal, art, adapter)
 	}); err != nil {
-		return nil, false, err
+		return Delivery{}, err
 	}
 
+	// populate ran the gates and the object exists now, so a cache_first
+	// miss may redirect like a hit.
+	if opts.Redirect {
+		if size, ok, err := statKey(ctx, store, key); err == nil && ok {
+			if p, ok := g.presignForDelivery(ctx, store, key, size, opts); ok {
+				return Delivery{Redirect: &p}, nil
+			}
+		}
+	}
 	rc, err := store.Get(ctx, key)
-	return rc, false, err
+	return Delivery{Body: rc}, err
 }
 
 // populate fetches art from adapter and writes it to storage under key.

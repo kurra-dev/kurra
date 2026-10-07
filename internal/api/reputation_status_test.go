@@ -12,10 +12,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
-// See the reputation verdict plan's Decision
-// 2: three independent "nothing was really evaluated" paths (no checker
+// Three independent "nothing was really evaluated" paths (no checker
 // wired, org not licensed, a transient check error) must each report a
 // distinct not_available/error status — never a silent "allow", which
 // governanceStatus's own nil-Blocklist default already does and which
@@ -34,7 +34,7 @@ func TestReputationForDetail_NoGatewayConfigured(t *testing.T) {
 
 func TestReputationForDetail_NoReputationCheckerWired(t *testing.T) {
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	// gw.Reputation left nil — enterprise build with no checker wired, or
 	// OSS build.
 	deps := Deps{Gateway: gw}
@@ -51,7 +51,7 @@ func TestReputationForDetail_NoReputationCheckerWired(t *testing.T) {
 
 func TestReputationForDetail_NotLicensed(t *testing.T) {
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"should never be reached"}}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{}} // no features granted
 
@@ -67,7 +67,7 @@ func TestReputationForDetail_NotLicensed(t *testing.T) {
 
 func TestReputationForDetail_EntitlementCheckErrors_DegradesField_NotWholeResponse(t *testing.T) {
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{err: errors.New("entitlement store unavailable")}}
 
@@ -80,7 +80,7 @@ func TestReputationForDetail_EntitlementCheckErrors_DegradesField_NotWholeRespon
 
 func TestReputationForDetail_CheckReputationErrors_DegradesGracefully(t *testing.T) {
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{err: errors.New("popularity index unavailable")}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
 
@@ -106,7 +106,7 @@ func TestReputationForDetail_Evaluated_NoEntitlementCheckerWired(t *testing.T) {
 	// default must be not_available, never allow, so this only exercises
 	// the "entitlement check skipped, still evaluates" branch.
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw} // Entitlement left nil
 
@@ -122,7 +122,7 @@ func TestReputationForDetail_Evaluated_NoEntitlementCheckerWired(t *testing.T) {
 
 func TestReputationForDetail_Evaluated_Allow_NoReasons(t *testing.T) {
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
 
@@ -140,7 +140,7 @@ func TestReputationForDetail_Evaluated_Allow_NoReasons(t *testing.T) {
 }
 
 // TestReputationForDetail_RedactsRawDetectorReasons is the load-bearing
-// security assertion for Decision 1: enterprise/typosquat's raw,
+// security assertion of redactReputationReasons: enterprise/typosquat's raw,
 // mechanism-revealing reason strings must never reach the API response
 // verbatim — they're a detector-evasion oracle, not just implementation
 // detail.
@@ -148,7 +148,7 @@ func TestReputationForDetail_RedactsRawDetectorReasons(t *testing.T) {
 	rawReason := `2 edit(s) from popular package "left-pad" (Damerau-Levenshtein)`
 
 	reg := registry.NewManager()
-	gw := cache.New(reg, memstore.New())
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{rawReason}}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
 
@@ -162,7 +162,7 @@ func TestReputationForDetail_RedactsRawDetectorReasons(t *testing.T) {
 	}
 	for _, r := range got.Reasons {
 		if strings.Contains(r, "Damerau-Levenshtein") || strings.Contains(r, "left-pad") || strings.Contains(r, "edit(s)") {
-			t.Fatalf("Reasons = %v, want the raw detector string never passed through — this is the recon-surface leak Decision 1 exists to prevent", got.Reasons)
+			t.Fatalf("Reasons = %v, want the raw detector string never passed through — this is the recon-surface leak redaction exists to prevent", got.Reasons)
 		}
 	}
 }

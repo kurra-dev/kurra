@@ -106,6 +106,7 @@ applies, don't default everything to `400`/`500`:
 | `404`  | `not_found`                                   | The addressed resource doesn't exist, or doesn't exist _for this caller_ (never leak cross-tenant existence — a resource in another tenant is a 404, not a 403, unless the path itself names the tenant, in which case §3's `SameTenant`-style check firing first as a 403 is correct).                     |
 | `409`  | `conflict`                                    | The request is individually valid but collides with existing state — a hostname already claimed, a slug already taken.                                                                                                                                                                                      |
 | `422`  | `validation_error`                            | The body parses as JSON but fails business validation — bad enum value (`role`, `scheme`, `ecosystem`), a required field left empty, an internally contradictory combination (`createCredentialRequest`'s "`upstream_id` required for docker/helm, forbidden otherwise" rule is a textbook 422, not a 400). |
+| `424`  | `bucket_not_configured`                       | The request needs the tenant's storage and the tenant has no bucket configured. Every data path (fetch, publish, download) answers this way; the bucket resource itself (`GET .../bucket`) answers `404` with the same code. Not retriable: an admin must configure object storage.                         |
 | `429`  | `rate_limited`                                | Per-tenant RPS/burst/concurrency limit hit — see §6, keep the existing `Retry-After`/`X-RateLimit-*` headers.                                                                                                                                                                                               |
 | `500`  | `internal_error`                              | An unexpected server-side failure (DB error, bug). Message is always the generic string below — never a raw `err.Error()`.                                                                                                                                                                                  |
 | `501`  | `not_implemented`                             | The deployment's configuration can't perform the operation (a storage backend without prefix delete, say). Not for bugs or transient failures.                                                                                                                                                              |
@@ -157,6 +158,35 @@ rules, all enforced by the server rather than the client:
   role change revokes the member's tokens in the tenant that carry permissions
   the new role lacks. The audit events record the revoked counts.
 
+The organization's tenant lifecycle (`/organizations/:org_id/tenants`) follows
+these rules:
+
+- **Names and slugs.** A tenant name is trimmed, required and at most 80
+  characters (`422`, field `name`), on create and on rename. On create `slug`
+  is optional: omitted, the server derives it from the name plus a random
+  suffix; given, it must be lowercase letters, digits and inner hyphens, at
+  most 63 characters (`422`, field `slug`). A slug that a live tenant already
+  uses is `409 conflict` (field `slug`). Slugs are unique among live tenants
+  only.
+- **Own tenant.** `DELETE` of the tenant the caller is currently working in
+  (a session signed in to it, or a token minted in it) is `409 conflict`
+  (field `tenant_id`); a principal with no tenant binding may delete any
+  tenant of its organization.
+- **List.** `GET` carries `member_count`, `registry_count` and `token_count`
+  per tenant and `meta.total`; `include_deleted=true` adds removed tenants
+  with `deleted_at`. A server without them omits the fields, so a client
+  detects support from the response.
+- **Creator access.** `grant_creator` (a system role) on create and restore adds
+  the calling person to the tenant under the escalation and seat-limit rules
+  above; the response echoes `creator_role`. It is all or nothing: on failure
+  no tenant is created (or the restored tenant stays deleted).
+- **Restore.** `POST .../tenants/:tenant_id/restore` brings a soft-deleted
+  tenant back (`404` if unknown or not deleted, `409` if its slug has since
+  been reused, `403 quota_exceeded` past the tenant limit). Deleted rows are
+  kept, so the tenant, registries and artifacts return; access does not: tokens
+  and sessions are revoked and memberships and pending invites removed, so it
+  must be granted again.
+
 A `409` for "still referenced" (deleting an upstream credential that
 registries use) carries one `details` entry per referencing registry
 (`field: "registry_id"`, `message: "<id>"`). The envelope has no other
@@ -171,11 +201,11 @@ Every non-2xx response from an endpoint in scope returns this shape:
 {
   "error": {
     "code": "validation_error",
-    "message": "role must be admin, security_manager, member, or read_only",
+    "message": "role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles",
     "details": [
       {
         "field": "role",
-        "message": "must be one of: admin, security_manager, member, read_only"
+        "message": "must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles"
       }
     ]
   }
@@ -219,8 +249,7 @@ type errorEnvelope struct {
     Error apiError `json:"error"`
 }
 
-// writeError replaces c.String for every handler in scope — see
-// contributing/api.md.
+// writeError replaces c.String for every handler in scope.
 func writeError(c *gin.Context, status int, code, message string, details ...fieldError) {
     c.JSON(status, gin.H{"error": apiError{Code: code, Message: message, Details: details}})
     c.Abort()
@@ -265,19 +294,19 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   secret-bearing resource rather than a same-type field with
   `json:"-"` that's easy to accidentally reverse.
 - **Enums** are lowercase `snake_case` strings on the wire
-  (`"read_only"`, `"security_manager"`, `"bearer"`) — not the Go constant
+  (`"security_manager"`, `"bearer"`) — not the Go constant
   name, not an integer. `tenancy.Role`/`createUpstreamCredentialRequest.Scheme`
   already do this correctly; keep it the default for any new enum-shaped
   field.
   **Exception:** a permission key (`GET /permissions`, and the
   `permissions` array on a role from `/tenants/:tenant_id/roles`) is
   `resource:action` — colon-separated, not underscore-separated
-  (`"upstreams:write"`, `"oci_images:read"`, `"helm_registries:charts:write"`)
-  — see the RBAC model review's decision 9. This is a
-  deliberately narrow, named exception for exactly this one field shape,
-  the same kind of carve-out
-  the artifacts lookup API exception note makes for
-  `/artifacts/lookup`'s verb-shaped path — not precedent for
+  (`"credentials:write"`, `"oci_images:read"`, `"registries:hard_delete"`):
+  the colon separates the resource from the action, so neither half has to
+  give up its own underscores. The full catalog is
+  `internal/rbac/catalog.go`. This is a deliberately narrow, named
+  exception for exactly this one field shape, the same kind of carve-out
+  `/artifacts/lookup`'s verb-shaped path gets — not precedent for
   underscore-vs-colon casing anywhere else.
 - **Omit, don't null.** Use `omitempty` for optional fields
   (`createTokenRequest.user_id` already does this) so an absent

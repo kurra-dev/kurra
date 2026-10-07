@@ -310,7 +310,7 @@ func TestOCIMirror_ExhaustedAnonymousBudgetIs429NamingTheCredentialFix(t *testin
 	// Another tenant's anonymous mirror shares that one budget.
 	other := ociMirrorRegistry()
 	other.ID, other.TenantID, other.UpstreamCredentialID = "22222222-2222-4222-8222-222222222222", "t2", ""
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: "member", RoleID: "member"}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: "publisher", RoleID: "publisher"}}
 	if rec := serveOCIHost(deps, other, ociGetReq("/v2/library/alpine/manifests/"+ociDigestOf("m"))); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("another tenant's anonymous mirror = %d, want the shared budget to be spent", rec.Code)
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -131,7 +132,7 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Router			/nuget/{slug}/v3/push [put]
 func (e *Handler) HandlePush(c *gin.Context) {
 	w := e.newWrite(c, opPush, "", "")
-	if !w.requirePublishPermission() || !w.requireHostedLicensed() {
+	if !w.requirePermission(rbac.PermissionNuGetPublish) || !w.requireHostedLicensed() {
 		return
 	}
 	reg, principal := w.reg, w.principal

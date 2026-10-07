@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // TestGatewayFetch_RateLimitIsolatesTenants checks that one tenant
@@ -18,7 +19,7 @@ func TestGatewayFetch_RateLimitIsolatesTenants(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "x"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := New(reg, memstore.New(), WithUpstreamRateLimit(1, 2)) // 1/s, burst 2 per tenant
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(1, 2)) // 1/s, burst 2 per tenant
 
 	a := auth.Principal{TenantID: "tenant-a"}
 	for _, name := range []string{"a1", "a2"} {

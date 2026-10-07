@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // TestBillingNotAvailableHandler covers the OSS/unlicensed-build
@@ -21,7 +22,7 @@ func TestBillingNotAvailableHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/billing/plans", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, withOrgRolePermissions(auth.Principal{OrganizationID: "org1", UserID: testOrgOwner}, tenancy.OrgRoleViewer))
 
 		billingNotAvailableHandler(Deps{})(c)
 
@@ -45,7 +46,21 @@ func TestBillingNotAvailableHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/billing/plans", nil)
 		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org2"})
+		c.Set(principalContextKey, withOrgRolePermissions(auth.Principal{OrganizationID: "org2"}, tenancy.OrgRoleOwner))
+
+		billingNotAvailableHandler(Deps{})(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	t.Run("403s for a tenant admin without an organization role", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/organizations/org1/billing/plans", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "tenant-admin", Role: tenancy.RoleAdmin, Permissions: map[string]struct{}{}})
 
 		billingNotAvailableHandler(Deps{})(c)
 

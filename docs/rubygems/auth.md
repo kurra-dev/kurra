@@ -22,11 +22,14 @@ After authentication, `api.ResolveRegistry` maps the slug in
 `/rubygems/<slug>/` to one of the caller's tenant's RubyGems registries (404
 `registry not found` for an unknown or removed one, so a token of another tenant
 never sees a registry it does not own) and checks the permission the method
-needs: reads need only a valid token. Writes (`gem push`, `gem yank`, owner
-changes and key requests) need `rubygems:publish`, granted to the built-in `admin`
-and `member` roles by migration; the hosted handlers check it themselves, so that a
-refused attempt is audited with the gem it named. A write to a mirror is 405 (a
-token without the permission still gets 403 first). For `gem push` only, the
+needs: reads need only a valid token. Writes (`gem push`, owner changes and key
+requests) need `rubygems:publish`, granted to the built-in `admin` and `publisher`
+roles by migration; `gem yank` needs `rubygems:delete` instead, held by the
+built-in `admin` role only, and `rubygems:publish` does not imply it. The hosted
+handlers check the permission themselves, so that a refused attempt is audited
+with the gem it named. A write to a mirror is 405 (a token without the
+permission the request needs, `rubygems:delete` for a yank, still gets 403
+first). For `gem push` only, the
 handler then checks the caller's organization for `FeatureHostedRegistry` (403
 `hosted RubyGems publishing is not licensed for this organization` otherwise).
 Yank and every read stay available when the license lapses.

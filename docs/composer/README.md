@@ -146,7 +146,7 @@ Satis or private Packagist regenerates from stored packages), so uploading is an
 admin API route: `POST
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages`, a
 multipart form with `version` and the package source `zip`. The upload needs
-the `composer_packages:write` permission and the hosted-registry license (`403`
+the `composer:publish` permission and the hosted-registry license (`403`
 otherwise); a mirror is `409` and an unknown registry `404`.
 
 What an upload must satisfy:
@@ -265,7 +265,7 @@ every version entry carries (`true`, or the replacement package's name) and
 which `composer install` and `update` warn about. Set it with
 `PUT /api/v1/tenants/{tenant}/registries/{registry}/composer-packages/{vendor}/{name}/abandoned`
 (optional body `{"replacement":"vendor/other"}`) and clear it with `DELETE` on
-the same path. It needs `composer_packages:write`, is not gated on the license,
+the same path. It needs `composer:publish`, is not gated on the license,
 is reversible, and is not a removal: the versions stay listed and downloadable
 and nothing is tombstoned. Setting the flag it already has changes nothing and
 does not move the validators. A flag in the uploaded `composer.json` is ignored;
@@ -279,7 +279,7 @@ through three admin routes under
 JSON body naming the package (`vendor/name`) and, optionally, a version in any
 spelling (`1.0.0`, `v1.0.0` and `1.0.0.0` are one release):
 
-- `POST .../remove` (`registries:admin`) removes one version, or every published
+- `POST .../remove` (`composer:delete`) removes one version, or every published
   version of the package when no version is given.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the version again and
@@ -449,6 +449,40 @@ time, which has the same backdating weakness as Go: a publisher who backdates a 
 minimum age guards against fresh publishes by ordinary maintainers, not against a deliberately backdated one. A direct request
 for a too-new version is refused with `451` and a message saying when it becomes available.
 See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how dist
+archive bytes reach clients, for mirrors and hosted registries. The default is
+`proxy`: kurra streams every byte. See [Delivery mode](../delivery-mode.md) for
+the setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a dist archive of at least
+  `KURRA_REDIRECT_MIN_BYTES` is a `307` to a presigned URL on the tenant's
+  bucket: `/composer/<slug>/dists/<vendor>/<package>/<reference>.<type>` and
+  `/composer/<slug>/dist/<vendor>/<package>/<token>` on a mirror once cached, and
+  `/composer/<slug>/files/<vendor>/<package>/<version>/<reference>.zip` on a
+  hosted registry.
+- **Always streamed through kurra:** `packages.json`, `p2/` metadata, the
+  package list, the advisory route, every `HEAD`, small archives, and
+  everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved name is `403`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: Composer checks a dist against the `dist.shasum` in the metadata kurra
+serves. A hosted registry always sets it. A mirror passes on what the upstream
+sent, which is often empty, and for such a dist integrity rests on trusting the
+bucket. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
 
 ## Missing features / known gaps
 

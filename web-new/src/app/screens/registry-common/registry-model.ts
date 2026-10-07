@@ -194,7 +194,7 @@ export const purgePending = (registry: Registry) =>
 
 /** The permission keys the pages gate on (internal/rbac). */
 export const PERM = {
-  read: "upstreams:read",
+  read: "registries:read",
   admin: "registries:admin",
   hardDelete: "registries:hard_delete",
   credentials: "credentials:read",
@@ -205,9 +205,9 @@ export const PERM = {
 export const isPrivateNetworkRefusal = (message: string) =>
   /public, resolvable host|private address/i.test(message);
 
-/** The settings of a registry as [key, value] strings for a drawer (only the ones set). */
+/** The settings of a registry as [key, value] strings for a drawer (only the ones set; the delivery mode has its own fact). */
 export function settingEntries(r: Registry): [string, string][] {
   return Object.entries(r.settings ?? {})
-    .filter(([, v]) => v !== undefined && v !== null && v !== "")
+    .filter(([k, v]) => k !== "delivery_mode" && v !== undefined && v !== null && v !== "")
     .map(([k, v]) => [k, Array.isArray(v) ? v.join(", ") : String(v)]);
 }

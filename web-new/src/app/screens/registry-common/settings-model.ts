@@ -2,11 +2,18 @@
 // architectures, origin and label, apk branches, repositories and architectures, Helm chart_hosts) are carried through untouched: PATCH replaces the whole object.
 import { t } from "@lingui/core/macro";
 
-import type { Registry, RegistryKind } from "../../lib/types-registries";
+import type {
+  DeliveryCapability,
+  DeliveryMode,
+  Registry,
+  RegistryKind,
+} from "../../lib/types-registries";
 
 export interface SettingOption {
   value: string;
   label: string;
+  /** Shown but not choosable (for example redirect delivery on storage that can't presign). */
+  disabled?: boolean;
 }
 
 interface Base {
@@ -19,6 +26,14 @@ export type SettingField =
     type: "select";
     options: readonly SettingOption[];
     default: string;
+    /** The value that means "not set": choosing it removes the key, and the server then inherits. */
+    unset?: string;
+    /** The whole control isn't available: it is shown with its reason in `help` and sends nothing. */
+    disabled?: boolean;
+    /** More sentences under `help`, such as the server's warnings. */
+    notes?: readonly string[];
+    /** A link the help points at, drawn by the form (which knows the hrefs). */
+    link?: { to: "storage"; label: string };
   })
   | (Base & { type: "switch"; default: boolean })
   | (Base & {
@@ -32,11 +47,155 @@ export type SettingField =
 const opts = (...pairs: [string, string][]): SettingOption[] =>
   pairs.map(([value, label]) => ({ value, label }));
 
+/** The settings key every registry accepts, and the select value that leaves it unset (inherit from the tenant). */
+export const DELIVERY_KEY = "delivery_mode";
+export const INHERIT = "inherit";
+
+/** What decides which delivery choices are open: the registry's capability, the tenant's default and its storage. */
+export interface DeliveryContext {
+  /** From the registry itself (edit) or the capability table (create). Undefined while it isn't known: nothing is blocked. */
+  capability: DeliveryCapability | undefined;
+  /** What a registry with no mode of its own gets. Undefined when it isn't known (no settings:read). */
+  inherited: DeliveryMode | undefined;
+  /** `none`: no storage configured. `cannot-presign`: storage that can't mint presigned URLs. `unknown`: not readable here. */
+  storage: "ready" | "cannot-presign" | "none" | "unknown";
+}
+
+const modeName = (mode: DeliveryMode) =>
+  mode === "redirect"
+    ? t({
+        id: "registry-common.settings.delivery-mode-redirect",
+        message: "Redirect to storage",
+        comment:
+          "Option of the delivery mode setting: clients download large files straight from the tenant's object storage.",
+      })
+    : t({
+        id: "registry-common.settings.delivery-mode-proxy",
+        message: "Proxy through kurra",
+        comment:
+          "Option of the delivery mode setting: kurra streams every download itself.",
+      });
+
+/** A server sentence with its closing period, so it reads as a sentence next to ours. */
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
+/**
+ * The delivery mode control every registry has, whatever its ecosystem or kind. The server's capability decides what is open:
+ * a proxy-only registry gets a control that is shown with its reason, and storage that can't presign closes the redirect option.
+ */
+export function deliveryField(ctx: DeliveryContext): SettingField {
+  const proxyOnly = ctx.capability?.redirect === false;
+  const noRedirect = ctx.storage === "none" || ctx.storage === "cannot-presign";
+  const base = t({
+    id: "registry-common.settings.delivery-mode-help",
+    message:
+      "Redirect sends a download of a large file straight from storage, so clients must reach the storage endpoint over https and your corporate egress rules must allow it. Metadata and small files still stream through kurra. Changes to this setting are recorded in the audit log.",
+    comment:
+      "Helper text of the delivery mode setting. Storage means the tenant's object storage. Egress rules are the network rules that decide which outside addresses a client may reach.",
+  });
+  let help = base;
+  let link: { to: "storage"; label: string } | undefined;
+  if (proxyOnly) {
+    const reason = ctx.capability?.proxy_only_reason;
+    help = reason
+      ? t({
+          id: "registry-common.settings.delivery-mode-proxy-only",
+          message: `This registry always streams through kurra. ${{ reason: sentence(reason) }}`,
+          comment:
+            "Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.",
+        })
+      : t({
+          id: "registry-common.settings.delivery-mode-proxy-only-plain",
+          message: "This registry always streams through kurra.",
+          comment:
+            "Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.",
+        });
+  } else if (noRedirect) {
+    help =
+      ctx.storage === "none"
+        ? t({
+            id: "registry-common.settings.delivery-mode-no-storage",
+            message: `${{ base }} Redirect isn't available because this tenant has no object storage yet.`,
+            comment:
+              "Helper text of the delivery mode setting. The placeholder is the general help sentence. Object storage is the tenant's S3-compatible bucket.",
+          })
+        : t({
+            id: "registry-common.settings.delivery-mode-no-presign",
+            message: `${{ base }} Redirect isn't available because this tenant's storage can't create presigned URLs.`,
+            comment:
+              "Helper text of the delivery mode setting. The placeholder is the general help sentence. A presigned URL is a short-lived download link that storage signs.",
+          });
+    link = {
+      to: "storage",
+      label: t({
+        id: "registry-common.settings.delivery-mode-storage-link",
+        message: "Open object storage",
+        comment:
+          "Link next to the delivery mode setting that opens the page where the tenant's object storage is set up.",
+      }),
+    };
+  }
+  const inherited = ctx.inherited;
+  return {
+    key: DELIVERY_KEY,
+    type: "select",
+    label: t({
+      id: "registry-common.settings.delivery-mode-label",
+      message: "Delivery mode",
+      comment:
+        "Label of the setting that decides whether kurra streams downloads itself or redirects clients to the tenant's object storage.",
+    }),
+    help,
+    options: [
+      {
+        value: INHERIT,
+        label: inherited
+          ? t({
+              id: "registry-common.settings.delivery-mode-inherit-current",
+              message: `Inherit from tenant (currently: ${{ mode: modeName(inherited) }}) (default)`,
+              comment:
+                "Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through kurra or Redirect to storage.",
+            })
+          : t({
+              id: "registry-common.settings.delivery-mode-inherit",
+              message: "Inherit from tenant (default)",
+              comment:
+                "Option of the delivery mode setting: use the tenant's delivery mode. Shown when the tenant's current mode isn't known.",
+            }),
+      },
+      { value: "proxy", label: modeName("proxy") },
+      {
+        value: "redirect",
+        label: modeName("redirect"),
+        disabled: proxyOnly || noRedirect,
+      },
+    ],
+    default: INHERIT,
+    unset: INHERIT,
+    ...(proxyOnly ? { disabled: true } : {}),
+    ...(ctx.capability?.warnings?.length
+      ? { notes: ctx.capability.warnings.map(sentence) }
+      : {}),
+    ...(link ? { link } : {}),
+  };
+}
+
 /**
  * The settings a person can change for a registry of this ecosystem and kind. The copy is resolved when this is called,
- * so call it while rendering and it follows the active locale.
+ * so call it while rendering and it follows the active locale. With a delivery context, every registry also gets the
+ * delivery mode control, last.
  */
 export function settingFields(
+  ecosystem: string,
+  kind: RegistryKind,
+  settings: Record<string, unknown>,
+  delivery?: DeliveryContext,
+): SettingField[] {
+  const own = ecosystemFields(ecosystem, kind, settings);
+  return delivery ? [...own, deliveryField(delivery)] : own;
+}
+
+function ecosystemFields(
   ecosystem: string,
   kind: RegistryKind,
   settings: Record<string, unknown>,
@@ -447,7 +606,8 @@ export function mergeSettings(
       const trimmed = String(input).trim();
       if (trimmed) next[f.key] = Number(trimmed);
       else delete next[f.key];
-    } else next[f.key] = input;
+    } else if (f.type === "select" && input === f.unset) delete next[f.key];
+    else next[f.key] = input;
   }
   return changed ? next : undefined;
 }

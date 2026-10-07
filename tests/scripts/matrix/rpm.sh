@@ -256,7 +256,7 @@ pkg_url() { echo "$1/Packages/$2-$3-$4.noarch.rpm"; } # BASE NAME VERSION RELEAS
 mx_check "dnf5 client (fedora)" expect_output '^dnf5 version 5' client "" "dnf --version"
 mx_check "dnf4 client and yum (rockylinux 9)" expect_output '^4\.' rocky "" "yum --version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg s "$SS" --arg m "$SM" --arg c "$SC" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg s "$SS" --arg m "$SM" --arg c "$SC" '
     [.data[] | select(.ecosystem == "rpm") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$s] == "hosted" and .[$m] == "mirror" and .[$c] == "mirror"' >/dev/null
 }
@@ -490,5 +490,40 @@ mx_check "another package of the mirror is still served" installs client "$SM" d
 mx_check "an upload of a ~2 MiB package is rejected with 413 (the stack sets 1 MiB)" \
   upload_expect 413 "$REG_A" "$(rpmfile big "$BIG" 1.0 1)"
 mx_check "the rejected oversize package was not stored (404)" http 404 "$(pkg_url "$URL_A" "$BIG" 1.0 1)"
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN 1.0-1) and the mirror (UPN 1.0-1, cached above),
+# with dnf5 (fedora), dnf4 and yum (rockylinux 9). Every client is a new
+# container, so its metadata and package caches are empty.
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="$(pkg_url "$URL_A" "$PLAIN" 1.0 1)"
+DLV_MIRROR_URL="$(pkg_url "$URL_M" "$UPN" 1.0 1)"
+DLV_HOSTED_SHA="$(sha256 <"$(rpmfile plain1 "$PLAIN" 1.0 1)")"
+DLV_UPSTREAM_SHA="$(curl -sfL "http://localhost:${FAKE_PORT}/Packages/${UPN}-1.0-1.noarch.rpm" | sha256)"
+dl_known() { [ -n "$DLV_HOSTED_SHA" ] && [ -n "$DLV_UPSTREAM_SHA" ] && [ "$DLV_UPSTREAM_SHA" != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]; }
+mx_check "delivery: the reference hashes are known" dl_known
+
+# DLV_CLIENTS: LABEL RUN CLI
+DLV_CLIENTS=("dnf5 (fedora)|client|dnf" "dnf4 (rockylinux 9)|rocky|dnf" "yum (rockylinux 9)|rocky|yum")
+for entry in "${DLV_CLIENTS[@]}"; do
+  IFS='|' read -r label run cli <<<"$entry"
+  mx_check "delivery proxy: ${label} installs a hosted package, storage untouched" mx_dlv_proxy "$REG_A" installs "$run" "$SA" "$cli" "${PLAIN}-1.0-1" "$PLAIN" "${PLAIN}@1.0-1"
+  mx_check "delivery proxy: ${label} installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" installs "$run" "$SM" "$cli" "$UPN" "$UPN" "${UPN}@1.0-1"
+done
+mx_check "delivery redirect: the hosted rpm answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's rpm answers 307 to storage" mx_dlv_307 "$REG_M" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+dl_streams() {
+  http 200 "${URL_A}/repodata/repomd.xml" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: repomd.xml streams (200) and an unauthenticated rpm GET is 401" dl_streams
+mx_check "delivery redirect: the hosted rpm's bytes through the redirect are what rpmbuild made" mx_dlv_bytes "$DLV_HOSTED_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's rpm bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_URL"
+for entry in "${DLV_CLIENTS[@]}"; do
+  IFS='|' read -r label run cli <<<"$entry"
+  mx_check "delivery redirect: ${label} installs a hosted package from storage (checksum from the repodata, no Authorization)" \
+    mx_dlv_redirect "$REG_A" installs "$run" "$SA" "$cli" "${PLAIN}-1.0-1" "$PLAIN" "${PLAIN}@1.0-1"
+  mx_check "delivery redirect: ${label} installs through the mirror from storage (no Authorization)" \
+    mx_dlv_redirect "$REG_M" installs "$run" "$SM" "$cli" "$UPN" "$UPN" "${UPN}@1.0-1"
+done
 
 mx_finish

@@ -61,10 +61,10 @@ func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 		return
 	}
 	g := admin.Group("/tenants/:tenant_id/registries/:registry_id")
-	write := api.RequireAdminPermission(rbac.PermissionApkPackagesWrite)
+	write := api.RequireAdminPermission(rbac.PermissionApkPublish)
 	g.POST("/apk-packages", write, h.uploadHandler(regs))
 	g.POST("/apk-packages/repositories/add", write, h.addToReposHandler(regs))
-	g.POST("/apk-packages/repositories/remove", write, h.removeFromReposHandler(regs))
+	g.POST("/apk-packages/repositories/remove", api.RequireAdminPermission(rbac.PermissionApkDelete), h.removeFromReposHandler(regs))
 	g.GET("/apk/repositories", write, h.repositoriesHandler(regs))
 	g.GET("/apk/repositories/:branch/:repo/:arch/packages", write, h.packagesHandler(regs))
 	g.GET("/apk/repositories/:branch/:repo/:arch/pending-index", write, h.pendingIndexHandler(regs))
@@ -466,7 +466,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			}
 			if err := h.Gateway.PutBlob(ctx, principal, art, f, cache.BlobInfo{Size: up.size, SHA256: up.sha256}); err != nil {
 				if api.IsBucketNotConfigured(err) {
-					api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+					api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 					return
 				}
 				slog.WarnContext(ctx, "apk upload: storing the file failed", "package", pkg.FileName(), "err", err)

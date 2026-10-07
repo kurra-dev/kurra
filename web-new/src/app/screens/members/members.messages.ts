@@ -34,13 +34,6 @@ export function useMembersMessages() {
         comment:
           "Browser tab title. kurra is the product name and stays untranslated.",
       }),
-      description: (tenant: string) =>
-        t({
-          id: "members.description",
-          message: `Members are the people with access to ${{ tenant }}. Each has one role, which decides what they can do.`,
-          comment:
-            "Page description under the Members heading. The placeholder is the tenant name.",
-        }),
       scope: (tenant: string) =>
         t({
           id: "members.scope",
@@ -841,8 +834,8 @@ export function useMembersMessages() {
       roleHelp: t({
         id: "members.add.role-help",
         message:
-          "Starts as Read only, the role with the least access. You can change it later.",
-        comment: "Help text under the role field. Read only is a role name.",
+          "Starts as Reader, the role with the least access. You can change it later.",
+        comment: "Help text under the role field. Reader is a role name.",
       }),
       githubRequired: t({
         id: "members.add.github-required",
@@ -930,9 +923,9 @@ export function useMembersMessages() {
       roleNotSet: (email: string) =>
         t({
           id: "members.add.role-not-set",
-          message: `Added ${{ email }} with the Read only role, but kurra couldn't set the role you chose. Change the role in their details.`,
+          message: `Added ${{ email }} with the Reader role, but kurra couldn't set the role you chose. Change the role in their details.`,
           comment:
-            "Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Read only is a role name.",
+            "Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Reader is a role name.",
         }),
       roleInvalid: t({
         id: "members.add.role-invalid",

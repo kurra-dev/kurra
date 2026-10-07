@@ -292,8 +292,8 @@ func TestFidelity_ReadsAreMeteredWithoutGovernance(t *testing.T) {
 	requireStatus(t, get(router, moduleURL(hostedSlug, testModule, "v1.0.0.info")), http.StatusOK)
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.calls != 2 || u.ecosystem != "go-published" {
-		t.Fatalf("usage calls = %d (ecosystem %q), want 2 for go-published", u.calls, u.ecosystem)
+	if u.calls != 2 || u.ecosystem != "go" {
+		t.Fatalf("usage calls = %d (ecosystem %q), want 2 under the registry's ecosystem go", u.calls, u.ecosystem)
 	}
 }
 

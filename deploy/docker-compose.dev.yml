@@ -4,16 +4,17 @@
 # unit; `make setup-dev` (once) generates and trusts the TLS cert `kurra`
 # mounts below. Not for production use.
 #
-# rustfs backs internal/db and internal/storage/s3's own integration
-# tests *and* is kurra's actual blob store here (KURRA_S3_* below, on the
-# kurra service) — the same shape a real S3 bucket deployment would use;
-# kurra has no local-disk storage backend.
+# kurra has no storage of its own: every tenant configures its own bucket.
+# rustfs here is the storage devseed registers as the seeded tenant's
+# bucket (DEVSEED_BUCKET_* on the devseed service), the same way an admin
+# would through the API or console. It also backs internal/storage/s3's
+# own integration tests.
 #
 # x-kurra-common-env is shared between the "kurra" (OSS) and "kurra-ee"
 # (enterprise, make dev-up-ee) services below via YAML merge (<<:) — same
-# database/storage/TLS config either way, since they're the same stack
-# with a different build. kurra-ee's own block only adds what actually
-# differs (KURRA_LICENSE_FILE).
+# database/TLS config either way, since they're the same stack with a
+# different build. kurra-ee's own block only adds what actually differs
+# (KURRA_LICENSE_FILE).
 x-kurra-common-env: &kurra-common-env
   KURRA_ADDR: ":8080"
   # Hostname-addressed registries (Docker, Helm OCI, Terraform):
@@ -28,26 +29,14 @@ x-kurra-common-env: &kurra-common-env
   KURRA_DATABASE_URL: "postgres://kurra:kurra@postgres:5432/kurra?sslmode=disable"
   KURRA_TLS_CERT_FILE: "/certs/cert.pem"
   KURRA_TLS_KEY_FILE: "/certs/key.pem"
-  KURRA_WEB_UI_ENABLED: "true"
   # /metrics + /debug/pprof/* — no extra infra needed, so on
   # unconditionally here (unlike tracing below, which needs `make
   # dev-otel` actually running). See Config.MetricsAddr's doc comment.
   KURRA_METRICS_ADDR: ":9090"
   KURRA_RIVERUI_ADDR: ":8082"
-  # Blob storage: rustfs — required, see cmd/kurra/main.go's
-  # cfg.S3Bucket check. Two addresses, since kurra and a real client
-  # reach rustfs differently: KURRA_S3_ENDPOINT is what kurra itself
-  # dials from inside the compose network (the service name), and
-  # KURRA_S3_PUBLIC_ENDPOINT is what presigned URLs are signed against —
-  # `docker pull`/`helm pull`/the browser follow those from the host,
-  # where rustfs's published port is on localhost.
-  KURRA_S3_ENDPOINT: "http://rustfs:9000"
-  KURRA_S3_PUBLIC_ENDPOINT: "http://localhost:9000"
-  KURRA_S3_BUCKET: "kurra-dev" # matches rustfs-init's `aws s3 mb` below
-  KURRA_S3_REGION: "us-east-1"
-  KURRA_S3_ACCESS_KEY_ID: "kurra"
-  KURRA_S3_SECRET_ACCESS_KEY: "kurra123"
-  KURRA_S3_FORCE_PATH_STYLE: "true" # required for rustfs
+  # The dev bucket's public endpoint is plain http (see DEVSEED_BUCKET_*
+  # below); real deployments use https.
+  KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT: "true"
   # AES-256-GCM key (SHA-256'd — see cmd/kurra/main.go) sealing every
   # encrypted-at-rest secret (an upstream credential, or now a tenant
   # bucket's static auth_mode secret — internal/credential.Seal/Open).
@@ -63,17 +52,6 @@ x-kurra-common-env: &kurra-common-env
   # dev-only passwords (postgres/rustfs) — never valid against anything
   # but a throwaway local Postgres.
   KURRA_CREDENTIAL_ENCRYPTION_KEY: "kurra-dev-local-only-never-use-in-prod"
-  # Requires every tenant to have its own configured bucket before
-  # pull-through-cache works — no silent fallback to the shared default
-  # store above (see cache.Gateway.storageFor). On for local dev so the
-  # devseed-seeded tenant's own rustfs bucket (cmd/devseed's
-  # seedTenantBucket) is actually what requests flow through, not just an
-  # admin-API-visible row sitting next to the same store everyone already
-  # used. Consequence: any OTHER tenant created locally (Organization ->
-  # Tenants -> New tenant) needs its own bucket configured — via the
-  # Bucket screen, auth_mode "static" against this same rustfs — before
-  # pull-through-cache works for it too.
-  KURRA_TENANT_BUCKETS_REQUIRED: "true"
 
 services:
   postgres:
@@ -131,8 +109,8 @@ services:
 
   # Backs enterprise/ratelimit/valkey, enterprise/quota, and
   # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
-  # — see the Docker Hub rate-limit design and
-  # the session auth design D2. Not started by `make dev-up` (kurra
+  # — see enterprise/docs/design/dockerhub-ratelimit-ha.md. Not started
+  # by `make dev-up` (kurra
   # itself defaults to in-process/Postgres); `make dev-valkey` starts it
   # standalone.
   valkey:
@@ -147,7 +125,7 @@ services:
       retries: 10
 
   # One-shot: creates the dev bucket internal/storage/s3's tests and
-  # local KURRA_S3_* config point at, then exits.
+  # devseed's DEVSEED_BUCKET_* point at, then exits.
   rustfs-init:
     profiles: ["oss", "enterprise"]
     image: amazon/aws-cli:2.36.44
@@ -167,11 +145,11 @@ services:
   # on <slug>.kurra.test — see the architecture doc.
   #
   # Also serves the web console itself at :8080/dashboard/
-  # (KURRA_WEB_UI_ENABLED — deploy/Dockerfile builds web/dist into this
-  # image) rather than through a separate Vite dev-server container —
-  # one process for both, matching production. Iterating on the
-  # frontend with hot reload is `make frontend-dev` against this
-  # container's :8080, not something this stack starts by default.
+  # (deploy/Dockerfile builds web-new/dist-app into this image) rather
+  # than through a separate Vite dev-server container — one process for
+  # both, matching production. Iterating on the frontend with hot reload
+  # is `make webnew-app-dev` against this container's :8080, not
+  # something this stack starts by default.
   kurra:
     profiles: ["oss"]
     build:
@@ -211,12 +189,11 @@ services:
     # host.docker.internal resolves automatically on Docker Desktop (Mac/
     # Windows) but not on native Linux Docker Engine — e.g. GitHub
     # Actions' ubuntu-latest runners, which is what CI's functional.yml
-    # runs `make dev-up` on. Without this, every KURRA_S3_ENDPOINT call
-    # (any storage-touching fetch — a cache miss's populate, an OCI blob
-    # GET/PUT presign) fails DNS resolution outright: fast, not a hang,
-    # and only on the paths that actually touch storage — a live-proxied
-    # metadata endpoint (npm's package doc, etc.) never does, so it kept
-    # working and masked this. `host-gateway` is the Docker-reserved
+    # runs `make dev-up` on. Without this, any upstream or storage address
+    # naming host.docker.internal fails DNS resolution outright: fast, not
+    # a hang, and only on the paths that actually touch it — a
+    # live-proxied metadata endpoint (npm's package doc, etc.) never does,
+    # so it can mask the failure. `host-gateway` is the Docker-reserved
     # value that resolves to the host's own gateway IP; supported since
     # Docker Engine 20.10 on Linux, and a no-op alongside Docker
     # Desktop's own automatic mapping.
@@ -311,19 +288,14 @@ services:
 
   # One-shot: seeds a default org/tenant, a real minted admin token (see
   # cmd/devseed's tokenFilePath doc), the Docker mirror registries, and the
-  # tenant's own rustfs bucket (auth_mode "static", same credentials
-  # rustfs-init below sets up) — so `terraform login`/`docker login` work
-  # immediately, and the Bucket screen/admin API has a real, working
-  # tenant bucket to show against local infra, not just the deployment's
-  # shared default store. See tests/docker/README.md and
-  # tests/terraform/README.md's "Local dev stack" sections. Runs `go run`
-  # directly against the checked-out source rather than building its own
-  # image: this is dev-only tooling, never shipped in deploy/Dockerfile's
-  # production image. Reuses x-kurra-common-env's own KURRA_S3_* values
-  # (single source of truth with the "kurra" service below) rather than
-  # duplicating them — devseed doesn't need this block's other keys
-  # (KURRA_ADDR, TLS cert paths, ...), but they're harmless unused config
-  # for a process that never starts a server.
+  # tenant's own bucket on the rustfs above (auth_mode "static") — so
+  # `terraform login`/`docker login` and pulls work immediately. Any other
+  # tenant created locally has no storage until an admin configures one
+  # (Object storage screen or PUT /tenants/{id}/bucket). See
+  # tests/docker/README.md and tests/terraform/README.md's "Local dev
+  # stack" sections. Runs `go run` directly against the checked-out source
+  # rather than building its own image: this is dev-only tooling, never
+  # shipped in deploy/Dockerfile's production image.
   devseed:
     profiles: ["oss", "enterprise"]
     image: golang:1.26
@@ -333,6 +305,19 @@ services:
       - kurra-gomod-cache:/go/pkg/mod
     environment:
       <<: *kurra-common-env
+      # devseed's own settings for the bucket it registers — kurra reads no
+      # storage settings. Two addresses: kurra reaches rustfs by its compose
+      # service name; clients follow presigned URLs to the public endpoint,
+      # a host name other than kurra's own (localhost), so no client
+      # forwards its kurra credentials there. `make setup-dev` maps
+      # host.docker.internal on the host itself.
+      DEVSEED_BUCKET_NAME: "kurra-dev" # matches rustfs-init's `aws s3 mb` below
+      DEVSEED_BUCKET_REGION: "us-east-1"
+      DEVSEED_BUCKET_ENDPOINT: "http://rustfs:9000"
+      DEVSEED_BUCKET_PUBLIC_ENDPOINT: "http://host.docker.internal:9000"
+      DEVSEED_BUCKET_ACCESS_KEY_ID: "kurra"
+      DEVSEED_BUCKET_SECRET_ACCESS_KEY: "kurra123"
+      DEVSEED_BUCKET_FORCE_PATH_STYLE: "true" # required for rustfs
     command: ["go", "run", "./cmd/devseed"]
     depends_on:
       postgres:

@@ -10,7 +10,7 @@ an unknown or removed slug is a 404.
 | `GET` | `/pypi/{slug}/simple/{name}/` | no | Mirror: the upstream's project page, live-proxied (stale when the upstream is down), as PEP 691 JSON, `application/vnd.pypi.simple.v1+html` or `text/html` per `Accept` (q-values; JSON by default; 406 when none is acceptable; `Vary: Accept`), converted when the upstream offers only the other form; file `url`s rewritten to `<base URL>/pypi/{slug}/files/{name}/<scheme>/<host>/<path>`. A name reserved by a hosted registry is a 403 (plain text), a failed reservation lookup a 502. Hosted: PEP 691 JSON or PEP 503 HTML per `Accept`, built from the uploaded files; a project the registry doesn't have is a 404. A non-normalized name is redirected (301) to the normalized one. Hosted responses carry `Cache-Control: private, no-cache` and a strong per-representation ETag that changes on every write (`If-None-Match` is a 304); a project whose releases were all removed is a 200 with empty `files` and `versions`; each file has `size`, `upload-time`, `requires-python`, `core-metadata`, `yanked` and, when its upload carried attestations, `provenance`. `HEAD` is supported on hosted registries (a mirror answers 405). |
 | `GET` | `/pypi/{slug}/simple/` | no | Hosted: the registry's projects (PEP 691 `projects`, or HTML), same negotiation, ETag and 304; a mirror answers 404. |
 | `GET` | `/pypi/{slug}/integrity/{name}/{version}/{filename}/provenance` | no | Hosted: the PEP 740 provenance object (`application/vnd.pypi.integrity.v1+json`) holding the attestations the file's upload carried; 404 when it has none, was removed, or the version isn't its release, and on a mirror. Strong ETag. |
-| `GET` | `/pypi/{slug}/files/{name}/{path}` | mirror: yes | Mirror: cache-through file fetch (also `<file>.metadata` and `<file>.asc`); `path` is `<scheme>/<host>/<path on that host>`, served only for the upstream's own host or a host the project's index names (else 404), and only when the file name belongs to `{name}` (else 404); a reserved name is a 403. Hosted: a ready file (yanked or not) by filename, or `<filename>.metadata` for a wheel's core metadata; anything else is a 404 and never a fetch from pypi.org. Hosted files support `HEAD`, `Content-Length`, a strong ETag (the sha256, 304 on `If-None-Match`), `Accept-Ranges: bytes` and `Range`/`If-Range` (206, 416). |
+| `GET` | `/pypi/{slug}/files/{name}/{path}` | mirror: yes | Mirror: cache-through file fetch (also `<file>.metadata` and `<file>.asc`); `path` is `<scheme>/<host>/<path on that host>`, served only for the upstream's own host or a host the project's index names (else 404), and only when the file name belongs to `{name}` (else 404); a reserved name is a 403. Hosted: a ready file (yanked or not) by filename, or `<filename>.metadata` for a wheel's core metadata; anything else is a 404 and never a fetch from pypi.org. Hosted files support `HEAD`, `Content-Length`, a strong ETag (the sha256, 304 on `If-None-Match`), `Accept-Ranges: bytes` and `Range`/`If-Range` (206, 416). A wheel or sdist `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. `HEAD`, `.metadata`, `.asc` and provenance are always streamed. |
 | `POST` | `/pypi/{slug}/legacy/` | n/a | Hosted only (a mirror answers 405): `twine upload`/`uv publish`, multipart per Warehouse's legacy upload API. Needs `pypi:publish` and the hosted-registry license. 200 on success and for the same file again; 400 for an invalid upload, a digest mismatch, different bytes under an existing filename, an existing sdist or a removed filename; 403 for a removed release, an unlicensed organization, or a registry in strict mode with no reservation covering the project; 409 when a mirror of the tenant already serves the project and no override exists for it (the plain-text body names the mirror); 413 over the size limit; 503 with `Retry-After` while another upload of the file is in flight. |
 
 There are no unprefixed `/pypi/simple/...`, `/pypi/files/...` or
@@ -23,7 +23,8 @@ soft-removes a release of a hosted registry (any spelling of the version):
 204, 404 for an unknown registry or a release that isn't active, 409 for a
 mirror. `DELETE .../{name}` removes every active release of the project and
 `DELETE .../{name}/files/{filename}` removes one file (its filename can never
-be uploaded again). Need `pypi:publish`; never license-gated.
+be uploaded again). Need `pypi:delete`, which `pypi:publish` does not
+imply; never license-gated.
 
 `POST .../{name}/{version}/restore` and `POST .../{name}/files/{filename}/restore`
 bring removed content back within the registry's `retention_days` (needs
@@ -40,8 +41,8 @@ after a purge (restore), or when a project still has an active release
 release and `POST .../unyank` clears it: the files stay listed (with
 `yanked`) and downloadable, nothing is tombstoned or purged. Both answer 200
 with `{name, version, yanked, reason}`, 404 for an unknown registry or a
-release that isn't active, 409 for a mirror, 422 for a bad reason. Needs
-`pypi:publish`; never license-gated.
+release that isn't active, 409 for a mirror, 422 for a bad reason. Both
+need `pypi:delete`, not `pypi:publish`; never license-gated.
 
 ## Namespace admin API
 

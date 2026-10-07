@@ -29,47 +29,6 @@ func setStaleHeaders(c *gin.Context, res cache.MetadataResponse) {
 	c.Header("X-Kurra-Stale", "true")
 }
 
-// serveArtifact resolves art through deps.Gateway, streams it to c, and
-// records usage. Uses FetchWithMode so a tenant's configured fetch_mode
-// (see cache.ResolveFetchMode) is honored — cache_first (the default) or
-// direct.
-func serveArtifact(c *gin.Context, deps Deps, art registry.Artifact) {
-	serveArtifactRelaying(c, deps, art)
-}
-
-// serveArtifactRelaying is serveArtifact, answering the upstream statuses
-// in relay as themselves (see handleFetchError).
-func serveArtifactRelaying(c *gin.Context, deps Deps, art registry.Artifact, relay ...int) {
-	principal := PrincipalFrom(c)
-	if !checkEcosystemEnabled(c, deps, principal, art) {
-		return
-	}
-	if !checkReputationGate(c, deps, principal, art) {
-		return
-	}
-
-	rc, hit, err := deps.Gateway.FetchWithMode(c.Request.Context(), principal, art)
-	if !handleFetchError(c, deps, art, err, relay...) {
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.Request.Method == http.MethodHead {
-		writeHeadForStream(c, rc)
-		return
-	}
-
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
-	}
-
-	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
-		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
-	}
-	recordHealthSuccess(c, deps, principal, art, hit)
-}
-
 // writeHeadForStream answers a HEAD with the exact Content-Length rc would
 // stream and no body. Reading rc fills the cache like a GET.
 func writeHeadForStream(c *gin.Context, rc io.Reader) {
@@ -85,25 +44,24 @@ func writeHeadForStream(c *gin.Context, rc io.Reader) {
 	c.Writer.WriteHeaderNow()
 }
 
-// serveArtifactWithAdapter is like serveArtifact, but fetches through a
-// specific adapter rather than Registry's static ecosystem lookup — see
-// cache.Gateway.FetchWithAdapterAndMode. Upstream statuses in relay are
-// answered as themselves (see handleFetchError).
-func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter, relay ...int) {
-	principal := PrincipalFrom(c)
-	if !checkEcosystemEnabled(c, deps, principal, art) {
-		return
+// writeHeadFromStat answers a HEAD for a cached artifact from its metadata,
+// after the same governance a GET runs, without reading the object. It
+// reports false, having written nothing, on a miss or when the store can't
+// report the size, so the caller fetches instead (which also fills the
+// cache).
+func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
+	size, found, err := deps.Gateway.StatHit(c.Request.Context(), principal, art)
+	if err != nil {
+		handleFetchError(c, deps, art, err)
+		return true
 	}
-	if !checkReputationGate(c, deps, principal, art) {
-		return
+	if !found || size < 0 {
+		return false
 	}
-
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
-	if !handleFetchError(c, deps, art, err, relay...) {
-		return
-	}
-	defer func() { _ = rc.Close() }()
-	streamFetched(c, deps, principal, art, rc, hit)
+	c.Header("Content-Length", strconv.FormatInt(size, 10))
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
+	return true
 }
 
 // streamFetched copies a fetched artifact to the response and records usage
@@ -256,7 +214,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		return false
 	}
 	if errors.Is(err, cache.ErrBucketNotConfigured) {
-		c.String(http.StatusFailedDependency, "kurra: no storage bucket configured for this tenant — an admin must configure one before pull-through-cache works\n")
+		c.String(BucketNotConfiguredStatus, BucketNotConfiguredMessage+"\n")
 		return false
 	}
 	var blocked *cache.ErrArtifactBlocked

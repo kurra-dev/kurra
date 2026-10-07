@@ -94,8 +94,8 @@ func TestRegistries_Restore(t *testing.T) {
 	e.do(http.MethodDelete, registriesPath+"/"+r.ID, "tok-admin", nil)
 
 	// Writers only; tenant-scoped.
-	if rec := e.do(http.MethodPost, restore, "tok-member", nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("restore as member: %d", rec.Code)
+	if rec := e.do(http.MethodPost, restore, "tok-publisher", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("restore as publisher: %d", rec.Code)
 	}
 	if rec := e.do(http.MethodPost, restore, "tok-purge-only", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("restore with hard_delete only: %d", rec.Code)
@@ -175,7 +175,7 @@ func TestRegistries_Purge(t *testing.T) {
 	e.do(http.MethodDelete, registriesPath+"/"+r.ID, "tok-admin", nil)
 
 	// registries:hard_delete is its own permission; tenant-scoped.
-	for _, tok := range []string{"tok-member", "tok-read_only", "tok-admin-no-purge"} {
+	for _, tok := range []string{"tok-publisher", "tok-reader", "tok-admin-no-purge"} {
 		if rec := e.do(http.MethodPost, purge, tok, nil); rec.Code != http.StatusForbidden {
 			t.Fatalf("purge as %s: %d", tok, rec.Code)
 		}

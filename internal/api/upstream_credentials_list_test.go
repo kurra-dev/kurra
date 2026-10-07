@@ -21,7 +21,7 @@ type credListBody struct {
 
 func (e *upstreamCredEnv) list(t *testing.T, query string) (*credListBody, int) {
 	t.Helper()
-	rec := e.do(http.MethodGet, credsPath+query, "tok-read_only", nil)
+	rec := e.do(http.MethodGet, credsPath+query, "tok-auditor", nil)
 	var b credListBody
 	if rec.Code == http.StatusOK {
 		if err := json.Unmarshal(rec.Body.Bytes(), &b); err != nil {
@@ -108,7 +108,7 @@ func TestList_FiltersAndPaging(t *testing.T) {
 func TestList_RejectsBadFilters(t *testing.T) {
 	e := newUpstreamCredEnv(t)
 	for _, q := range []string{"?scheme=oauth", "?scheme=basic,oauth", "?scheme=bearer&scheme=nope", "?q=" + strings.Repeat("a", 201)} {
-		rec := e.do(http.MethodGet, credsPath+q, "tok-read_only", nil)
+		rec := e.do(http.MethodGet, credsPath+q, "tok-auditor", nil)
 		b := decodeErr(t, rec)
 		if rec.Code != http.StatusUnprocessableEntity || b.Error.Code != CodeValidationError || len(b.Error.Details) != 1 {
 			t.Errorf("%s: %d %s, want 422 with one detail", q, rec.Code, rec.Body.String())
@@ -118,7 +118,7 @@ func TestList_RejectsBadFilters(t *testing.T) {
 		t.Errorf("bad cursor: %d", code)
 	}
 	// An empty list is [] not null.
-	rec := e.do(http.MethodGet, credsPath+"?q=zzz", "tok-read_only", nil)
+	rec := e.do(http.MethodGet, credsPath+"?q=zzz", "tok-auditor", nil)
 	if !strings.Contains(rec.Body.String(), `"data":[]`) {
 		t.Errorf("empty data should be []: %s", rec.Body.String())
 	}
@@ -128,7 +128,7 @@ func TestResponse_RotationAndUsageFields(t *testing.T) {
 	e := newUpstreamCredEnv(t)
 	c := e.mustCreate(t, "fields")
 
-	rec := e.do(http.MethodGet, credsPath+"/"+c.ID, "tok-read_only", nil)
+	rec := e.do(http.MethodGet, credsPath+"/"+c.ID, "tok-auditor", nil)
 	var raw map[string]json.RawMessage
 	_ = json.Unmarshal(rec.Body.Bytes(), &raw)
 	for _, k := range []string{"secret_rotated_at", "registries", "used_by_count"} {

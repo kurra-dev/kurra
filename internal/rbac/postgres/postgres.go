@@ -56,6 +56,8 @@ type dbPermission struct {
 
 	Key         string `bun:"key,pk"`
 	Description string `bun:"description,notnull"`
+	VerbClass   string `bun:"verb_class,notnull"`
+	Scope       string `bun:"scope,notnull"`
 }
 
 type dbRolePermission struct {
@@ -124,7 +126,7 @@ func (s *Store) ListPermissions(ctx context.Context) ([]rbac.PermissionInfo, err
 	}
 	out := make([]rbac.PermissionInfo, len(rows))
 	for i, r := range rows {
-		out[i] = rbac.PermissionInfo{Key: r.Key, Description: r.Description}
+		out[i] = rbac.NewPermissionInfo(r.Key, r.Description, rbac.VerbClass(r.VerbClass), rbac.Scope(r.Scope))
 	}
 	return out, nil
 }
@@ -311,7 +313,7 @@ func (s *Store) UpdateRole(ctx context.Context, id, name, description string, pe
 
 // DeleteRole deletes a custom role. role_permissions rows cascade
 // (ON DELETE CASCADE); a membership/token still holding this role_id
-// blocks the delete instead (ON DELETE RESTRICT, decision 8) — that
+// blocks the delete instead (ON DELETE RESTRICT) — that
 // foreign_key_violation is translated to rbac.ErrRoleInUse.
 func (s *Store) DeleteRole(ctx context.Context, id string) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {

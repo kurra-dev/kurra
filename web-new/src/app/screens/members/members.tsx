@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -34,6 +35,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import {
   useMemberSessions,
   useMembersLedger,
@@ -43,7 +45,7 @@ import {
   useUserTokens,
 } from "../../lib/queries/members";
 import { useTenantRoles } from "../../lib/queries/roles";
-import { useEntitlements } from "../../lib/queries/shell";
+import { planAllows, useEntitlements } from "../../lib/queries/shell";
 import type {
   MemberInvite,
   MemberSession,
@@ -99,8 +101,8 @@ export interface MembersProps {
   ) => void;
   /** The Roles page's path (the nav entry), for the link from a member's role. */
   rolesPath: string;
-  /** The Tokens page's path. */
-  tokensPath: string;
+  /** The Tokens page's path; absent while that page is not built. */
+  tokensPath: string | undefined;
 }
 
 /**
@@ -118,6 +120,7 @@ export function Members({
   const t = useMembersMessages();
   const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
+  const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();
   const activityOptions: FilterOption[] = useMemo(
@@ -144,7 +147,7 @@ export function Members({
   const iana = resolveZone(zone);
 
   const entitlements = useEntitlements(me.organization.id);
-  const customRoles = entitlements.data?.custom_roles === true;
+  const customRoles = planAllows(entitlements.data, "custom_roles");
   const rolesQuery = useTenantRoles(
     tenantId,
     canRead && canReadRoles && customRoles,
@@ -173,7 +176,7 @@ export function Members({
   // A newer server filters, sorts and pages the list itself, guards the last admin and escalation, and revokes access on
   // removal; an older one does none of that, so the page keeps its own filtering and guards for it.
   const enhanced = ledger.enhanced;
-  const seat = seatState(entitlements.data);
+  const seat = seatState(entitlements.data ?? undefined);
   const invitesQuery = usePendingInvites(tenantId, canRead);
   const rows = ledger.rows;
   // With a filter on, a server-filtered list is a subset: the "only admin" rules need the whole list.
@@ -643,7 +646,14 @@ export function Members({
           />
         ) : null}
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <Trans
+            id="members.description"
+            comment="Page description under the Members heading. The placeholder is the tenant name, shown emphasized."
+          >
+            Members are the people with access to the{" "}
+            <TenantName>{tenant}</TenantName> tenant. Each has one role, which
+            decides what they can do.
+          </Trans>
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-run empty state carries its own primary Add: the header's steps back to secondary (EMP-02).

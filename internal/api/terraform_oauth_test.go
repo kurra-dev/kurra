@@ -105,8 +105,8 @@ func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse Location: %v", err)
 	}
-	if loc.Path != "/dashboard-new/terraform-authorize" {
-		t.Fatalf("redirect path = %q, want /dashboard-new/terraform-authorize", loc.Path)
+	if loc.Path != "/dashboard/terraform-authorize" {
+		t.Fatalf("redirect path = %q, want /dashboard/terraform-authorize", loc.Path)
 	}
 	q := loc.Query()
 	if q.Get("state") != "xyz-state" {
@@ -123,7 +123,7 @@ func TestTerraformAuthzHandler_RedirectsIntoWebConsole(t *testing.T) {
 	}
 }
 
-// The approval page lives in the web console at /dashboard-new/terraform-authorize
+// The approval page lives in the web console at /dashboard/terraform-authorize
 // and a bad request is refused with 400 and never redirected.
 func TestTerraformAuthzHandler_BadRequestIsNeverRedirected(t *testing.T) {
 	_, challenge := terraformOAuthPKCE()
@@ -195,11 +195,11 @@ func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challeng
 
 // terraformAuthorizeRaw posts an approval for the CLI's own client with extra
 // body fields and returns the response. A principal with no permissions set
-// gets terraform:pull, which is what a signed-in member holds.
+// gets terraform:pull and tokens:self, as a signed-in publisher holds.
 func terraformAuthorizeRaw(t *testing.T, deps Deps, principal auth.Principal, challenge string, extra map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	if principal.Permissions == nil {
-		principal.Permissions = keys("terraform:pull")
+		principal.Permissions = keys("terraform:pull", "tokens:self")
 	}
 	fields := map[string]any{
 		"redirect_uri":          "http://localhost:10000/callback",
@@ -343,7 +343,7 @@ func TestTerraformTokenHandler_RejectsReplayedCode(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	verifier, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, UserID: "u1"}
 	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	exchange := func() int {
@@ -373,7 +373,7 @@ func TestTerraformTokenHandler_RejectsWrongVerifier(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	_, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, UserID: "u1"}
 	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{
@@ -397,7 +397,7 @@ func TestTerraformTokenHandler_RejectsRedirectURIMismatch(t *testing.T) {
 	tokens := newFakeTokenStore()
 
 	verifier, challenge := terraformOAuthPKCE()
-	principal := auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, UserID: "u1"}
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, UserID: "u1"}
 	code, _ := terraformAuthorizeMintCode(t, principal, challenge)
 
 	form := url.Values{

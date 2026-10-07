@@ -63,7 +63,7 @@ func withPermissions(t *testing.T, deps Deps, perms ...rbac.Permission) Deps {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleMember, RoleID: role.ID}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: role.ID}}
 	deps.PermissionResolver = NewPermissionResolver(store, nil)
 	return deps
 }
@@ -94,7 +94,7 @@ func TestOCIHost_HelmMirrorUsesTheRegistryRow(t *testing.T) {
 	}
 }
 
-// Helm registries read with helm:read and Docker registries with oci:pull;
+// Helm registries read with helm:pull and Docker registries with oci:pull;
 // neither permission grants the other's.
 func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 	adapter := &fakeOCIAdapter{ecosystem: "helm", body: `{"schemaVersion":2}`}
@@ -108,9 +108,9 @@ func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 		helm, dock int
 	}{
 		{"oci:pull only", []rbac.Permission{rbac.PermissionOCIPull}, http.StatusForbidden, http.StatusOK},
-		{"helm:read only", []rbac.Permission{rbac.PermissionHelmRead}, http.StatusOK, http.StatusForbidden},
-		{"both", []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmRead}, http.StatusOK, http.StatusOK},
-		{"pushing only", []rbac.Permission{rbac.PermissionHelmPush, rbac.PermissionOCIPush}, http.StatusForbidden, http.StatusForbidden},
+		{"helm:pull only", []rbac.Permission{rbac.PermissionHelmPull}, http.StatusOK, http.StatusForbidden},
+		{"both", []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmPull}, http.StatusOK, http.StatusOK},
+		{"pushing only", []rbac.Permission{rbac.PermissionHelmPublish, rbac.PermissionOCIPublish}, http.StatusForbidden, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			deps, _, _ := newOCITestDeps(t)
@@ -119,7 +119,7 @@ func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 				reg  registries.Registry
 				want int
 				perm string
-			}{{helm, tc.helm, "helm:read"}, {docker, tc.dock, "oci:pull"}} {
+			}{{helm, tc.helm, "helm:pull"}, {docker, tc.dock, "oci:pull"}} {
 				rec := serveOCIHost(deps, c.reg, ociGet("/v2/library/alpine/manifests/latest", "cg_test"))
 				if rec.Code != c.want {
 					t.Errorf("%s registry = %d %s, want %d", c.reg.Ecosystem, rec.Code, rec.Body, c.want)
@@ -267,13 +267,13 @@ func TestHelmRoutes_RefuseWhatIsNotAHostedRegistryOfTheTenant(t *testing.T) {
 
 func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) {
 	// A token that can only push cannot read the repository, but reaches the
-	// upload handler, which checks helm:push itself.
-	router, fake := helmRouteDeps(t, rbac.PermissionHelmPush)
+	// upload handler, which checks helm:publish itself.
+	router, fake := helmRouteDeps(t, rbac.PermissionHelmPublish)
 	if rec := helmDo(router, http.MethodGet, "/helm/team/index.yaml", true); rec.Code != http.StatusForbidden {
-		t.Fatalf("index without helm:read = %d", rec.Code)
+		t.Fatalf("index without helm:pull = %d", rec.Code)
 	}
 	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/nginx-1.2.3.tgz", true); rec.Code != http.StatusForbidden {
-		t.Fatalf("chart without helm:read = %d", rec.Code)
+		t.Fatalf("chart without helm:pull = %d", rec.Code)
 	}
 	if rec := helmDo(router, http.MethodPost, "/helm/team/api/charts", true); rec.Code != http.StatusCreated {
 		t.Fatalf("upload = %d", rec.Code)
@@ -285,6 +285,38 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 	}
 	if len(fake.calls) != 1 {
 		t.Fatalf("calls = %v", fake.calls)
+	}
+}
+
+// A write to a classic mirror is checked for its permission (helm:publish to
+// upload, helm:delete to delete) before it is refused as unsupported, so a
+// token without it cannot tell a mirror from a hosted registry.
+func TestHelmRoutes_MirrorWriteChecksPushBeforeRefusing(t *testing.T) {
+	mirror := registries.Registry{ID: "88888888-8888-4888-8888-888888888888", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
+		Slug: "classic", Addressing: registries.AddressingPath, UpstreamURL: "https://charts.example.com", State: registries.StateActive}
+	const upload, remove = "/helm/classic/api/charts", "/helm/classic/api/charts/nginx/1.0.0"
+	for _, tc := range []struct {
+		name               string
+		perms              []rbac.Permission
+		wantUpload, wantRm int
+	}{
+		{"pull only", []rbac.Permission{rbac.PermissionHelmPull}, http.StatusForbidden, http.StatusForbidden},
+		{"publish without delete", []rbac.Permission{rbac.PermissionHelmPull, rbac.PermissionHelmPublish}, http.StatusMethodNotAllowed, http.StatusForbidden},
+		{"delete without publish", []rbac.Permission{rbac.PermissionHelmPull, rbac.PermissionHelmDelete}, http.StatusForbidden, http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, _, _ := newOCITestDeps(t)
+			deps = withPermissions(t, deps, tc.perms...)
+			deps.RegistryResolver = helmResolver(mirror)
+			deps.HelmHosted = &fakeHelmHosted{}
+			router := NewRouter(deps)
+			if rec := helmDo(router, http.MethodPost, upload, true); rec.Code != tc.wantUpload {
+				t.Errorf("POST %s = %d, want %d", upload, rec.Code, tc.wantUpload)
+			}
+			if rec := helmDo(router, http.MethodDelete, remove, true); rec.Code != tc.wantRm {
+				t.Errorf("DELETE %s = %d, want %d", remove, rec.Code, tc.wantRm)
+			}
+		})
 	}
 }
 

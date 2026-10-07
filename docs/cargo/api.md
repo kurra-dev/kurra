@@ -2,7 +2,9 @@
 
 Every route is under `/cargo/<slug>/`, behind the Cargo auth middleware and
 registry resolution: an unknown slug is a 404 and a write needs the
-`cargo:publish` permission (403 otherwise, and the refusal is audited).
+`cargo:publish` permission, or `cargo:delete` for a yank or unyank (403
+otherwise, and the refusal is audited). `cargo:publish` does not imply
+`cargo:delete`.
 Errors are `{"errors":[{"detail":"..."}]}`. The old unprefixed `/cargo/...`
 routes no longer exist.
 
@@ -22,6 +24,12 @@ Protocol references: [registry index](https://doc.rust-lang.org/cargo/reference/
 | `api/v1/crates/{crate}/owners` | 404 | the tenant as the sole owner of a crate the registry has; 404 for any other |
 | anything else (a sparse-index path, e.g. `li/bc/libc`) | live-proxied per-crate index file with an `ETag` derived from the bytes (a matching `If-None-Match` is a 304), stale when the upstream is down; 403 for a reserved name; 404 if the path doesn't match the crate name's own computed index location | built from the registry's rows, with an `ETag` and `Last-Modified` that change on every publish, every yank or unyank that changes a flag, and every removal and restore, so `If-None-Match` and `If-Modified-Since` are answered 304 from one indexed read; HEAD works; one line per version, a removed or purged version marked `yanked`; 404 for a crate with no published version |
 
+A crate download `GET` on either kind is `307` to a presigned storage URL when
+the registry's delivery mode is `redirect`, the crate is at least
+`KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise it is streamed.
+`HEAD`, `config.json` and the index are always streamed. See
+[README.md](README.md#delivery-mode).
+
 `HEAD` is answered on a hosted registry (headers only); a mirror answers it
 405. Cargo itself sends only GET, PUT and DELETE.
 
@@ -31,8 +39,8 @@ check):
 | Request | Notes |
 |---|---|
 | `PUT api/v1/crates/new` | `cargo publish`. `<u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate bytes>`. Needs the hosted-registry license. Success is `200` with `{"warnings":{"invalid_categories":[],"invalid_badges":[],"other":[]}}`; `other` lists a dependency on crates.io whose name the tenant's mirrors refuse because a hosted registry reserves or hosts it. `403` also when the registry is in strict mode and no reservation covers the name; `409` also when a mirror of the tenant already serves the crate and no override exists for it (the message names the mirror). |
-| `DELETE api/v1/crates/{crate}/{version}/yank` | `cargo yank`: sets the flag, `{"ok":true}`. Yanking a yanked version is also ok and changes nothing. 404 for a version that does not exist or that an administrator removed. |
-| `PUT api/v1/crates/{crate}/{version}/unyank` | `cargo yank --undo`. |
+| `DELETE api/v1/crates/{crate}/{version}/yank` | `cargo yank` (`cargo:delete`): sets the flag, `{"ok":true}`. Yanking a yanked version is also ok and changes nothing. 404 for a version that does not exist or that an administrator removed. |
+| `PUT api/v1/crates/{crate}/{version}/unyank` | `cargo yank --undo` (`cargo:delete`). |
 | `PUT`/`DELETE api/v1/crates/{crate}/owners` | `cargo owner --add`/`--remove`: 501, nothing changes; who may publish is managed with kurra's roles. |
 
 Every write is audited with the registry, crate, version, actor and outcome,
@@ -56,8 +64,8 @@ release). None is license-gated.
 
 | Request | Permission | Notes |
 |---|---|---|
-| `DELETE .../{name}/{version}` | `registries:admin` | Soft-removes one published version; 200 `{name, state, versions}`. 404 for an unknown registry, crate or published version; 409 for a mirror. |
-| `DELETE .../{name}` | `registries:admin` | Soft-removes every published version of the crate. |
+| `DELETE .../{name}/{version}` | `cargo:delete` | Soft-removes one published version; 200 `{name, state, versions}`. 404 for an unknown registry, crate or published version; 409 for a mirror. |
+| `DELETE .../{name}` | `cargo:delete` | Soft-removes every published version of the crate. |
 | `POST .../{name}/{version}/restore` | `registries:admin` | Within the registry's `retention_days`; 409 when the version is not removed, past retention, or purged. |
 | `POST .../{name}/{version}/purge` | `registries:hard_delete` | Deletes the content of a removed version and keeps a permanent tombstone; repeatable; 409 for a published version. |
 | `POST .../{name}/purge` | `registries:hard_delete` | Purges every removed version of the crate; 409 while one is still published. |

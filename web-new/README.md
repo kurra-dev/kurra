@@ -1,7 +1,7 @@
 # web-new
 
 The kurra design-system component library and the harness that proves each component is a pixel match of its
-specimen. It lives beside `web/` (which it never imports or edits) and replaces it later. 93 components plus the
+specimen. It lives beside `web/` (which it never imports or edits; `web/` is dormant and has been replaced by this app as the console). 93 components plus the
 `hooks` module sit under `src/components/<slug>/`; they are router- and data-agnostic (no router, no query client, no
 API). The spec they implement is the `design-system/spec` branch (contracts, specimens, tokens), checked out beside this repo.
 
@@ -53,31 +53,32 @@ thousands of cases; run the suite of the component you touched.
 - **Browser case**: a hand-written Playwright test for what a screenshot cannot show (thresholds, coarse pointer, focus
   order, contrast).
 
-## Swapping it in for `web/`
+## The console
 
-Under way: the app layer exists (see "The app" below), pages move over route by route. The intended path: the app imports components from `@/components/<slug>` (public `index.ts` only), mounts the
-providers below once at its root, loads the same Geist fonts and `tokens.css`, and moves route by route. `web/` stays
-untouched until then.
+This is the web console: the Go binary embeds the app build and serves it at `/dashboard/`. The old `web/` console is
+dormant (not built, embedded or served) and is going to be deleted. Pages that this app does not have yet show in the menu
+as entries that are not links ("Not available yet", `implemented: false` in `src/app/layout/nav.ts`).
 
-## The app (`/dashboard-new/`)
+## The app (`/dashboard/`)
 
 The application layer lives in `src/app/` and has its own entry, Vite config and Playwright config, so the gallery and
 visual harness above are untouched. `src/components/` (and `src/hooks`, `src/lib`) must not import from `src/app` (lint
-enforces it). Today it has the router, query client, auth guard, API core and providers, with placeholder pages; the shell
-and the Search page are built on top of it.
+enforces it). It has the router, query client, auth guard, API core and providers, the shell and the pages built on them.
 
-**Run it against a real server.** Start kurra (`make run` or `make dev-up`), sign in at `/dashboard/`, then open
-`/dashboard-new/`: the session cookie is shared because it is the same origin. Or run the dev server:
+**Run it against a real server.** Start kurra (`make run` or `make dev-up`) and open `/dashboard/`, which serves the built
+app (`make build` runs `make webnew-app-build` first). Or run the dev server:
 
 ```sh
 make webnew-app-dev            # or: cd web-new && npm run dev:app
-# https://localhost:5174/dashboard-new/   (KURRA_WEBNEW_APP_PORT to change the port)
+# https://localhost:5174/dashboard/   (KURRA_WEBNEW_APP_PORT to change the port)
 ```
 
 It serves HTTPS with `deploy/dev-tls` when present (`make setup-dev`), else plain HTTP, and proxies `/api` and `/oauth`
 to `VITE_PROXY_TARGET` (default `https://localhost:8080`). The session cookie is host-scoped and ignores ports, so signing
-in at `https://localhost:8080/dashboard/` also signs in `https://localhost:5174/dashboard-new/`. Signed out, the app does
-a full navigation to `/dashboard/?next=<requested /dashboard-new/ URL>` (the old sign-in, then back).
+in at `https://localhost:8080/dashboard/` also signs in `https://localhost:5174/dashboard/`. Signed out, the app does
+a full navigation to `/dashboard/sign-in?next=<requested /dashboard/ URL>`. The console used to live at `/dashboard-new/`:
+the server redirects those addresses (`internal/api/legacy_dashboard_redirect.go`) and sign-in maps an old return address
+to the new one (`LEGACY_APP_BASE` in `src/app/lib/app-base.ts`); both can go once nobody has an old address.
 
 **Switching roles locally.** To see the app as each system role, custom tenant role and tenant, use the dev persona
 switcher (local development only). `make dev-up` and `make dev-up-ee` build kurra with it and seed one user per role, so
@@ -86,23 +87,23 @@ there is nothing extra to run:
 ```sh
 make dev-up                    # or make dev-up-ee
 make webnew-app-dev
-# https://localhost:5174/dashboard-new/dev-signin.html   pick a persona to sign in (dev server only)
+# https://localhost:5174/dashboard/dev-signin.html   pick a persona to sign in (dev server only)
 ```
 
 The pill at the bottom left of every page (dev server only) shows `role @ tenant`; open it to sign in as another persona.
 A switch is a real session for a seeded user, so the server enforces that role: a route it cannot reach shows the 403 page.
-The panel also lists the effective permissions. Personas: the five system roles, custom roles `publisher`,
-`registry-operator` and `no-access`, `multi` (admin in `default`, read_only in `secondary`) and three users in a second
+The panel also lists the effective permissions. Personas: the five system roles, custom roles `npm-publisher`,
+`registry-operator` and `no-access`, `multi` (admin in `default`, reader in `secondary`) and three users in a second
 organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. CI runs
 `make dev-up DEV_UP_PERSONAS=` to skip them, since it runs a release image.
 
-On the enterprise stack the seed also grants org-level roles (`org-owner`, `org-auditor`, `org-viewer`, the dev
-login user as owner, and two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no
-org role, which is a state worth seeing: once an organization has any org-level role, a user without one is refused on
-org routes (`insufficient organization role`), as is an unattributed token such as the bootstrap or `devseed` admin token.
-That only applies on a licensed enterprise stack (`make dev-up-ee`); without a license every org member passes.
+The seed also grants organization roles (`org-owner`, `org-auditor`, `org-viewer`, the dev login user as owner, and
+two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no org role, which is a
+state worth seeing: organization access comes only from an org role, so they are refused on org routes and see no
+Organization section, as is an unattributed token such as the bootstrap or `devseed` admin token. This holds in every
+build, with or without a license.
 
-Live specs sign in with `signInAs(request, { role: "read_only" })` from `e2e/live/support.ts`. None of this is in the
+Live specs sign in with `signInAs(request, { role: "reader" })` from `e2e/live/support.ts`. None of this is in the
 production build: the server code needs `-tags devlogin` (`make check-no-devlogin`, part of `make ci`), and the panel and
 `dev-signin.html` exist only on the Vite dev server.
 
@@ -114,10 +115,11 @@ production build: the server code needs `-tags devlogin` (`make check-no-devlogi
 | Regenerate the route tree         | `npm run gen:routes` |                         |
 
 **Build output and the Go server.** `npm run build:app` writes `web-new/dist-app/` (assets referenced under
-`/dashboard-new/assets/`). `dist-app/index.html` is a tracked placeholder so a Go `//go:embed` compiles on a fresh clone;
-the real build overwrites it. The server must serve that directory under `/dashboard-new/*` with an SPA fallback to
-`index.html` (as `internal/api/spa.go` does for `/dashboard/*`). The router basepath (`APP_BASE` in `src/app/lib/paths.ts`),
-`base` in `vite.app.config.ts` and the server mount must agree.
+`/dashboard/assets/`). `dist-app/index.html` is a tracked placeholder so a Go `//go:embed` compiles on a fresh clone;
+the real build overwrites it (do not commit the overwritten file). The server serves that directory under `/dashboard/*`
+with an SPA fallback to `index.html` and a 404 for a missing file under `assets/` (`internal/api/spa.go`). The router
+basepath, `base` in `vite.app.config.ts`, the Playwright base URL and the server mount all derive from `APP_BASE` in
+`src/app/lib/app-base.ts` (the Go side repeats it as `dashboardPrefix`).
 
 **Layout of `src/app/`.**
 
@@ -135,7 +137,7 @@ the real build overwrites it. The server must serve that directory under `/dashb
 `validateSearch` for query params, and a component from `screens/`. Run `npm run dev:app` (or `npm run gen:routes`) to regenerate
 the tree. Anything under `_authenticated` gets the guard, `useAuth()` and the frame.
 
-**Add an API endpoint.** Put the response type in `lib/types.ts` (copy from `web/src/lib/types.ts`), add an entry to `api` in
+**Add an API endpoint.** Put the response type in `lib/types.ts` (from the OpenAPI spec in `docs/openapi`), add an entry to `api` in
 `lib/api.ts` (`request<T>(method, path, body)`; list endpoints `.then(unwrap)`), and wrap it in a `useQuery` with a query key
 beside the screen that uses it. A 401 from any query or mutation sends the browser to sign-in via `lib/query-client.ts`.
 

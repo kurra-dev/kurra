@@ -580,7 +580,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 		}
 		// Only registries:admin may set it.
 		if rec := override("cg_test"); rec.Code != http.StatusForbidden {
-			t.Fatalf("override as a member: %d, want 403", rec.Code)
+			t.Fatalf("override as a publisher: %d, want 403", rec.Code)
 		}
 		rec := override(tokenAdmin)
 		var o reservations.Override

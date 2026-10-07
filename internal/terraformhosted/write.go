@@ -19,13 +19,7 @@ import (
 )
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the uploader supplied before it reaches the audit
@@ -55,23 +49,19 @@ func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 // meterRead meters a download through the governance seam, or the usage
-// recorder when there is none. A request that served no bytes (HEAD, 304) is
-// not a download.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, ecosystem, name, version string, bytes int64) {
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the file's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, ecosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // uploadCall is one upload request: it answers in the admin API's error shape
@@ -125,8 +115,8 @@ func (u *uploadCall) failed(err error, what string) {
 // hosted registries, refusing (and auditing) otherwise. Only uploads are
 // licensed: reads and removals are not.
 func (u *uploadCall) authorize(what string) bool {
-	if !api.HasPermission(u.principal, rbac.PermissionTerraformModulesWrite) {
-		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionTerraformModulesWrite)+" permission")
+	if !api.HasPermission(u.principal, rbac.PermissionTerraformPublish) {
+		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionTerraformPublish)+" permission")
 		return false
 	}
 	licensed, err := u.h.Entitlement.HasFeature(u.c.Request.Context(), u.principal.OrganizationID, entitlement.FeatureHostedRegistry)
@@ -158,7 +148,7 @@ func (u *uploadCall) publishError(err error, kind, name, version string) bool {
 		u.c.Header("Retry-After", uploadRetryAfter)
 		u.conflict("the upload took too long and was abandoned; nothing was published, run it again")
 	case api.IsBucketNotConfigured(err):
-		u.refuse(api.BucketNotConfiguredStatus, api.CodeConflict, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
+		u.refuse(api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, hosted.OutcomeRefused, api.BucketNotConfiguredMessage)
 	default:
 		slog.WarnContext(u.c.Request.Context(), "terraform upload failed", "kind", kind, "name", name, "version", version, "err", err)
 		u.failed(err, "publish terraform "+kind)

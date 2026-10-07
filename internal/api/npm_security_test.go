@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // npmSecurityTestDeps builds a Deps wired against a fake npm registry
@@ -25,7 +26,7 @@ func npmSecurityTestDeps(upstreamURL string) Deps {
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry:           reg,
-		Gateway:            cache.New(reg, memstore.New()),
+		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",

@@ -88,13 +88,12 @@ func (w *writeCall) audit(status int, outcome, reason string) {
 	})
 }
 
-// requirePublishPermission answers 403 unless the token may publish: unlist,
-// relist and deprecation change what a registry shows like a push does.
-func (w *writeCall) requirePublishPermission() bool {
-	if api.HasPermission(w.principal, rbac.PermissionNuGetPublish) {
+// requirePermission answers 403, audited, unless the token holds perm.
+func (w *writeCall) requirePermission(perm rbac.Permission) bool {
+	if api.HasPermission(w.principal, perm) {
 		return true
 	}
-	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionNuGetPublish)+" permission")
+	w.fail(http.StatusForbidden, hosted.OutcomeRefused, "this token lacks the "+string(perm)+" permission")
 	return false
 }
 
@@ -130,7 +129,7 @@ func (w *writeCall) requireHostedLicensed() bool {
 // @Description	and autocomplete. The id and version are matched as NuGet matches them, so
 // @Description	the client's spelling does not matter. Unlisting a version that is unlisted
 // @Description	answers 204 and changes nothing. It is not a removal: it is reversible with a
-// @Description	relist and nothing is deleted or purged. Needs the nuget:publish permission and
+// @Description	relist and nothing is deleted or purged. Needs the nuget:delete permission and
 // @Description	is not gated by the license; a mirror answers 405. Every attempt is audited.
 // @Description	https://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package
 // @Tags			nuget
@@ -139,7 +138,7 @@ func (w *writeCall) requireHostedLicensed() bool {
 // @Param			id		path	string	true	"Package ID"
 // @Param			version	path	string	true	"Version to unlist"
 // @Success		204	{string}	string	"unlisted"
-// @Failure		403	{string}	string	"missing the nuget:publish permission"
+// @Failure		403	{string}	string	"missing the nuget:delete permission"
 // @Failure		404	{string}	string	"unknown registry, package or version"
 // @Failure		405	{string}	string	"the registry is a mirror"
 // @Router			/nuget/{slug}/v3/push/{id}/{version} [delete]
@@ -152,7 +151,7 @@ func (e *Handler) HandleDelete(c *gin.Context) {
 //
 // @Summary		nuget relist
 // @Description	Lists a version again. Succeeds when the version is already listed. Needs the
-// @Description	nuget:publish permission and is not gated by the license; a mirror answers
+// @Description	nuget:delete permission and is not gated by the license; a mirror answers
 // @Description	405. Every attempt is audited.
 // @Description	https://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package
 // @Tags			nuget
@@ -161,7 +160,7 @@ func (e *Handler) HandleDelete(c *gin.Context) {
 // @Param			id		path	string	true	"Package ID"
 // @Param			version	path	string	true	"Version to list"
 // @Success		200	{string}	string	"listed"
-// @Failure		403	{string}	string	"missing the nuget:publish permission"
+// @Failure		403	{string}	string	"missing the nuget:delete permission"
 // @Failure		404	{string}	string	"unknown registry, package or version"
 // @Failure		405	{string}	string	"the registry is a mirror"
 // @Router			/nuget/{slug}/v3/push/{id}/{version} [post]
@@ -176,7 +175,7 @@ func (e *Handler) setListed(c *gin.Context, listed bool) {
 	}
 	id, version := c.Param("id"), c.Param("version")
 	w := e.newWrite(c, op, id, version)
-	if !w.requirePublishPermission() {
+	if !w.requirePermission(rbac.PermissionNuGetDelete) {
 		return
 	}
 	_, changed, err := e.Store.SetListed(c.Request.Context(), w.reg.TenantID, w.reg.ID, id, version, listed)

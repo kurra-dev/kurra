@@ -28,7 +28,7 @@ export interface VerifyPanelProps {
   tenantId: string;
   credential: UpstreamCredential;
   candidates: readonly VerifyCandidate[];
-  /** This person can list mirrors (upstreams:read); when not, only the ones known to use the credential are offered. */
+  /** This person can list mirrors (registries:read); when not, only the ones known to use the credential are offered. */
   canListMirrors: boolean;
   canWrite: boolean;
   /** The zone the "Checked" time is drawn in. */

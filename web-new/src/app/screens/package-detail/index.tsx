@@ -327,7 +327,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
 
   const governanceUnavailable = !m.canWriteGovernance
     ? t.needGovernanceWrite
-    : !m.entitlements.isLoading && !m.entitlements.data?.artifact_governance
+    : !m.entitlements.isLoading && !m.entitled("artifact_governance")
       ? t.needGovernanceEntitlement
       : undefined;
 

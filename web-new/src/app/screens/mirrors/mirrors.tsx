@@ -6,8 +6,10 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
+import type { NavigationBlocker } from "@/components/create-edit-form";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
@@ -18,6 +20,7 @@ import {
   PageHeaderDescription,
   PageHeaderTitle,
 } from "@/components/page-header";
+import { StickyScope } from "@/components/sticky-regions";
 import { Table, type TableSort } from "@/components/table";
 import { useToast } from "@/components/toast";
 import {
@@ -32,7 +35,9 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
+import { TenantName } from "../../lib/tenant-name";
 import { useEntitlements } from "../../lib/queries/shell";
+import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
   useRegistries,
   useRestoreRegistry,
@@ -43,12 +48,20 @@ import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { chosenLabel, type FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
 import { ecosystemName } from "../package-detail/ecosystem";
-import { CreateRegistryDialog } from "../registry-common/create-dialog";
-import { EditRegistryDialog } from "../registry-common/edit-dialog";
+import { copyFor, useCreateMessages } from "../registry-common/create-copy";
+import { CreateRegistryForm } from "../registry-common/create-form";
+import { useEditMessages } from "../registry-common/edit-copy";
+import { EditRegistryForm } from "../registry-common/edit-form";
+import {
+  createFieldCount,
+  editFieldCount,
+  usesPage,
+} from "../registry-common/form-fields";
 import {
   PurgeRegistryDialog,
   RemoveRegistryDialog,
 } from "../registry-common/lifecycle-dialogs";
+import { StorageBanner } from "../registry-common/storage-banner";
 import {
   PERM,
   clientUrl,
@@ -81,24 +94,33 @@ export interface MirrorsProps {
     patch: Partial<MirrorsSearch>,
     options?: { replace?: boolean },
   ) => void;
-  /** Where Credentials and organization settings live (this app once they are ported, else the old console). */
+  /** Where Credentials and organization settings live; settings is absent while that page is not built. */
   credentialsHref: string;
-  settingsHref: string;
+  settingsHref: string | undefined;
+  /** Where the tenant's object storage is set up. */
+  storageHref: string;
+  /** The router's blocker for the Add and Edit pages' unsaved-changes guard. */
+  navigationBlocker?: NavigationBlocker;
 }
 
 /**
  * Registry > Mirrors: every upstream registry this tenant pulls through and caches (any ecosystem) as one ledger, with the
- * credential each uses. A row opens in an inspector drawer; Add and Edit are dialogs; Remove is a soft delete with a restore
- * window. Plain props, not the router, so it tests without one. See ./README.md.
+ * credential each uses. A row opens in an inspector drawer; Add and Edit are a dialog or, with six or more controls, a page
+ * that replaces the list (CEF-01); Remove is a soft delete with a restore window. Plain props, not the router, so it tests
+ * without one. See ./README.md.
  */
 export function Mirrors({
   search,
   onSearchChange,
   credentialsHref,
   settingsHref,
+  storageHref,
+  navigationBlocker,
 }: MirrorsProps) {
   const t = useMirrorsMessages();
   const common = useRegistryCommonMessages();
+  const createCopy = copyFor(useCreateMessages(), "mirror");
+  const editCopy = useEditMessages();
   const describe = useApiErrorCopy();
   const { me } = useAuth();
   const toast = useToast();
@@ -126,6 +148,8 @@ export function Mirrors({
   const data = useRegistries(tenantId, "mirror", states, canRead);
   const creds = useUpstreamCredentials(tenantId, canRead && canSeeCredentials);
   const entitlements = useEntitlements(me.organization.id);
+  const bucket = useTenantBucket(tenantId, has("bucket:read"));
+  const noStorage = storageStateOf(bucket) === "none";
   const restore = useRestoreRegistry(tenantId);
   const [removing, setRemoving] = useState<Registry | null>(null);
   const [purging, setPurging] = useState<Registry | null>(null);
@@ -133,15 +157,6 @@ export function Mirrors({
   // "Now" for the days-left text: refreshed whenever the rows are (the reference changes with each fetch).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => new Date(), [data.rows]);
-
-  // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
 
   const selectedId = search.mirror;
   const creating = search.new !== undefined;
@@ -292,6 +307,29 @@ export function Mirrors({
   const editing = search.edit
     ? data.rows.find((r) => r.id === search.edit && r.state === "active")
     : undefined;
+  // Six or more controls make the form a page that replaces the list (CEF-01).
+  const createPage =
+    !forbidden && canAdmin && creating && usesPage(createFieldCount("mirror"));
+  const editPage =
+    !forbidden && canAdmin && !!editing && usesPage(editFieldCount(editing));
+  const formHeading = createPage
+    ? createCopy.title
+    : editPage && editing
+      ? editCopy.title(editing.display_name)
+      : undefined;
+
+  // Before the header's own effect checks the title (PGH-05).
+  const documentTitle = formHeading
+    ? common.formDocumentTitle(formHeading)
+    : t.documentTitle;
+  useLayoutEffect(() => {
+    const previous = document.title;
+    document.title = documentTitle;
+    return () => {
+      document.title = previous;
+    };
+  }, [documentTitle]);
+
   const settled = !data.isPending && !data.isFetching;
   const missing =
     selectedId !== undefined &&
@@ -344,6 +382,9 @@ export function Mirrors({
   } else {
     body = (
       <>
+        {noStorage ? (
+          <StorageBanner canWrite={has("bucket:write")} href={storageHref} />
+        ) : null}
         <Toolbar
           aria-label={t.filtersLabel}
           density="compact"
@@ -463,12 +504,68 @@ export function Mirrors({
     );
   }
 
+  const createForm =
+    !forbidden && canAdmin ? (
+      <CreateRegistryForm
+        kind="mirror"
+        open={creating}
+        onOpenChange={(open) => {
+          if (open) return;
+          // A successful add has already moved to the new mirror's drawer: closing must not undo that.
+          if (justCreated.current) justCreated.current = false;
+          else onCloseOverlay();
+        }}
+        choice={search.new}
+        onChoiceChange={(id) => onSearchChange({ new: id }, { replace: true })}
+        tenantId={tenantId}
+        tenantName={me.tenant.name}
+        credentials={credentialMap ? creds.data : undefined}
+        credentialsHref={credentialsHref}
+        allowlistHref={allowlistHref}
+        storageHref={storageHref}
+        navigationBlocker={navigationBlocker}
+        onCreated={(created) => {
+          justCreated.current = true;
+          onSearchChange({ mirror: created.id, new: undefined });
+        }}
+      />
+    ) : null;
+
+  const editForm =
+    !forbidden && canAdmin && editing ? (
+      <EditRegistryForm
+        registry={editing}
+        tenantId={tenantId}
+        tenantName={me.tenant.name}
+        credentials={credentialMap ? creds.data : undefined}
+        credentialsHref={credentialsHref}
+        allowlistHref={allowlistHref}
+        storageHref={storageHref}
+        navigationBlocker={navigationBlocker}
+        onClose={onCloseEdit}
+        onSaved={onCloseEdit}
+      />
+    ) : null;
+
+  if (formHeading)
+    return (
+      <div data-slot="mirrors" className="flex min-w-0 flex-col gap-4">
+        <PageHeader variant="object" routeKey={MIRRORS_ROUTE_KEY}>
+          <PageHeaderTitle>{formHeading}</PageHeaderTitle>
+          <PageHeaderDescription>
+            {createPage ? createCopy.description : editCopy.description}
+          </PageHeaderDescription>
+        </PageHeader>
+        <StickyScope>{createPage ? createForm : editForm}</StickyScope>
+      </div>
+    );
+
   return (
     <div data-slot="mirrors" className="flex min-w-0 flex-col gap-4">
       <PageHeader variant="list" routeKey={MIRRORS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
         <PageHeaderDescription>
-          {t.description(me.tenant.name)}
+          <MirrorsDescription tenant={me.tenant.name} />
         </PageHeaderDescription>
         {!forbidden ? (
           // The first-use empty state carries its own primary Add: the header's steps back to secondary (EMP-02).
@@ -481,44 +578,8 @@ export function Mirrors({
       </PageHeader>
       {body}
 
-      {!forbidden && canAdmin ? (
-        <CreateRegistryDialog
-          kind="mirror"
-          open={creating}
-          onOpenChange={(open) => {
-            if (open) return;
-            // A successful add has already moved to the new mirror's drawer: closing must not undo that.
-            if (justCreated.current) justCreated.current = false;
-            else onCloseOverlay();
-          }}
-          choice={search.new}
-          onChoiceChange={(id) =>
-            onSearchChange({ new: id }, { replace: true })
-          }
-          tenantId={tenantId}
-          tenantName={me.tenant.name}
-          credentials={credentialMap ? creds.data : undefined}
-          credentialsHref={credentialsHref}
-          allowlistHref={allowlistHref}
-          onCreated={(created) => {
-            justCreated.current = true;
-            onSearchChange({ mirror: created.id, new: undefined });
-          }}
-        />
-      ) : null}
-
-      {!forbidden && canAdmin && editing ? (
-        <EditRegistryDialog
-          registry={editing}
-          tenantId={tenantId}
-          tenantName={me.tenant.name}
-          credentials={credentialMap ? creds.data : undefined}
-          credentialsHref={credentialsHref}
-          allowlistHref={allowlistHref}
-          onClose={onCloseEdit}
-          onSaved={onCloseEdit}
-        />
-      ) : null}
+      {createForm}
+      {editForm}
 
       {!forbidden && selected && !creating ? (
         <MirrorDrawer
@@ -570,5 +631,19 @@ export function Mirrors({
         />
       ) : null}
     </div>
+  );
+}
+
+/** The page description: the tenant name is set apart and named a tenant. */
+function MirrorsDescription({ tenant }: { tenant: string }) {
+  return (
+    <Trans
+      id="mirrors.description"
+      comment="Description under the Mirrors heading. The placeholder is the tenant name, shown emphasized. The upstream is the external registry a mirror fetches from."
+    >
+      Mirrors in the <TenantName>{tenant}</TenantName> tenant fetch packages
+      from an upstream the first time something asks for them, and keep a copy.
+      Clients use the mirror&apos;s address, not the upstream&apos;s.
+    </Trans>
   );
 }

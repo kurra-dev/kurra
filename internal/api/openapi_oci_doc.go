@@ -47,7 +47,7 @@ func ociDocToken() {}
 // @Summary		Pull a manifest or image index
 // @Description	Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
 // @Description	never on kurra's own primary host. Needs the `oci:pull` permission on a Docker
-// @Description	registry and `helm:read` on a Helm one (`oci:pull` grants nothing there).
+// @Description	registry and `helm:pull` on a Helm one (`oci:pull` grants nothing there).
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -61,7 +61,7 @@ func ociDocManifestGet() {}
 
 // @Summary		Push a manifest or image index
 // @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
-// @Description	host. A hosted registry needs the `oci:push` permission (Docker) or `helm:push` (Helm)
+// @Description	host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm)
 // @Description	and the hosted-registry license; every blob and child manifest the manifest names
 // @Description	must already be in the repository. A hosted Helm registry accepts only Helm charts:
 // @Description	the chart name must be the last component of the repository, the tag must be the
@@ -88,8 +88,8 @@ func ociDocManifestPut() {}
 // @Description	administrator can restore it within the registry's retention period. On a Docker
 // @Description	registry a tag removes only the tag; on a Helm registry a tag removes the chart version
 // @Description	(Helm has no other way to remove), with every manifest it was pushed as, and the version
-// @Description	cannot be published again until an administrator restores it. Needs `oci:push` (Docker)
-// @Description	or `helm:push` (Helm) but not the hosted-registry license. A mirror answers 405
+// @Description	cannot be published again until an administrator restores it. Needs `oci:delete` (Docker)
+// @Description	or `helm:delete` (Helm) but not the hosted-registry license. A mirror answers 405
 // @Description	`UNSUPPORTED`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -107,7 +107,7 @@ func ociDocManifestDelete() {}
 // @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	Removes the repository's link to the blob; other repositories keep theirs. Refused
 // @Description	with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-// @Description	the manifest first. Needs `oci:push` (Docker) or `helm:push` (Helm) but not the
+// @Description	the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm) but not the
 // @Description	hosted-registry license.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
@@ -124,15 +124,15 @@ func ociDocBlobDelete() {}
 
 // @Summary		Pull a blob
 // @Description	Served on a Docker or Helm registry hostname or a Helm upstream mirror hostname,
-// @Description	never on kurra's own primary host. A mirror may 307-redirect to a presigned storage
-// @Description	URL instead of streaming the blob directly; a hosted registry streams it and honors
-// @Description	`Range`.
+// @Description	never on kurra's own primary host. A registry whose delivery mode is redirect answers
+// @Description	a GET for a cached blob of at least the minimum redirect size with a 307 to a short-lived
+// @Description	presigned storage URL; otherwise the blob streams through kurra. HEAD never redirects.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"
 // @Param			digest	path	string	true	"Content digest, e.g. sha256:..."
 // @Success		200	{file}		binary
-// @Failure		307	"redirect to a presigned storage URL"
+// @Failure		307	"delivery mode redirect: Location is a short-lived presigned storage URL (Cache-Control no-store)"
 // @Failure		404	{string}	string	"blob not found"
 // @Router			/v2/{name}/blobs/{digest} [get]
 //

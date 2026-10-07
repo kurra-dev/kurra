@@ -46,7 +46,7 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	engine.HEAD(terraformDiscoveryPath, terraformDiscoveryHandler(deps))
 
 	authed := func(h gin.HandlerFunc) []gin.HandlerFunc {
-		return []gin.HandlerFunc{withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformRegistryAccess, TenantRateLimit(deps), h}
+		return []gin.HandlerFunc{withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformRegistryAccess, terraformMirrorAccess(deps), TenantRateLimit(deps), h}
 	}
 
 	// authedRead registers a document route for GET and HEAD. A hosted registry
@@ -103,7 +103,7 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	// The protocols define no write operation. A write method is answered
 	// with a clear 405, authenticated first so a hosted registry can audit
 	// who tried; discovery needs no token, so its 405 does not either.
-	engine.NoMethod(terraformDiscoveryMethod, withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformRegistryAccess, terraformUnsupported(deps))
+	engine.NoMethod(terraformDiscoveryMethod, withTerraformAuth(deps.Tokens, deps.PermissionResolver), terraformSameTenant, terraformRegistryAccess, terraformMirrorAccess(deps), terraformUnsupported(deps))
 	engine.NoRoute(terraformNotFound)
 
 	return engine
@@ -178,6 +178,31 @@ func terraformSameTenant(c *gin.Context) {
 func terraformRequirePull(c *gin.Context) {
 	if !HasPermission(PrincipalFrom(c), rbac.PermissionTerraformPull) {
 		terraformError(c, http.StatusForbidden, "insufficient permission")
+	}
+}
+
+// terraformUpstreamAccess applies the per-registry upstream access check to a
+// mirror registry, as the path-addressed ecosystems and OCI do. It writes the
+// 403 (500 if the checker fails, which refuses) and reports false on a refusal;
+// a hosted registry, which has no upstream, and a deployment without a checker
+// always pass. The principal must already be on the request.
+func terraformUpstreamAccess(c *gin.Context, deps Deps, reg registries.Registry) bool {
+	if reg.Kind == registries.KindHosted {
+		return true
+	}
+	status, msg := checkUpstreamAccess(c, deps.UpstreamAccess, reg.ID)
+	if status == 0 {
+		return true
+	}
+	terraformError(c, status, msg)
+	return false
+}
+
+// terraformMirrorAccess is terraformUpstreamAccess as middleware, for the routes
+// that authenticate by bearer token.
+func terraformMirrorAccess(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		terraformUpstreamAccess(c, deps, RegistryFrom(c))
 	}
 }
 

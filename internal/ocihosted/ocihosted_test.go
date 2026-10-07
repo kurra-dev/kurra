@@ -37,7 +37,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -105,9 +105,18 @@ func (a *auditLog) actions() []string {
 }
 
 type meter struct {
-	mu    sync.Mutex
-	bytes int64
-	calls int
+	mu         sync.Mutex
+	bytes      int64
+	calls      int
+	redirected int64 // bytes of reads redirected to storage
+}
+
+func (m *meter) RecordRedirect(_ context.Context, _, _ string, bytes int64, _ bool) error {
+	m.mu.Lock()
+	m.redirected += bytes
+	m.calls++
+	m.mu.Unlock()
+	return nil
 }
 
 func (m *meter) RecordRequest(_ context.Context, _, _ string, bytes int64, _ bool) error {
@@ -129,7 +138,7 @@ type stack struct {
 	license  *license
 	audit    *auditLog
 	meter    *meter
-	bucket   *memstore.Store
+	bucket   *storagetest.PresignStore
 	tenantID string
 	hostA    string
 	hostB    string
@@ -137,6 +146,11 @@ type stack struct {
 	regB     registries.Registry
 	regs     *registriespg.Store
 	resolver *registries.Resolver
+
+	// gateway supplies the read policy: settings (tenantSettings), the
+	// blocklist and the delivery configuration.
+	gateway        *cache.Gateway
+	tenantSettings map[string]any
 
 	// What the namespace rules read: the reservation, ever-hosted and
 	// override stores over the database, the mirror denier on top of them,
@@ -185,16 +199,22 @@ func newStack(t *testing.T) *stack {
 		t.Fatal(err)
 	}
 
-	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: memstore.New(),
+	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(),
 		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regB: regB, regs: regs,
 		resolver: registries.NewResolver(regs)}
-	member := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}
-	readOnly := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-2", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)}
-	stranger := member
+	publisher := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}
+	reader := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-2", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)}
+	stranger := publisher
 	stranger.TenantID = "00000000-0000-4000-8000-000000000999"
 	admin := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-3", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)}
 	otherAdmin := admin
 	otherAdmin.TenantID = stranger.TenantID
+	roles := rbactest.NewStore()
+	deleterRole, err := roles.CreateRole(context.Background(), f.A.TenantID, "deleter", "", []string{"oci:pull", "oci:delete"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleter := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-4", Role: tenancy.RolePublisher, RoleID: deleterRole.ID}
 
 	// New registries are in strict mode; the tests that do not exercise it
 	// push without reservations.
@@ -208,7 +228,11 @@ func newStack(t *testing.T) *stack {
 
 	manager := registry.NewManager()
 	meta := ocipg.New(f.DB)
+	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
+	s.gateway.Settings = stackSettings{s}
+	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	hostedHandler := ocihosted.New(ocihosted.Handler{
+		Gateway:      s.gateway,
 		Meta:         meta,
 		Storage:      func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
 		Governance:   hosted.NewDefault(s.audit, s.meter, nil),
@@ -219,9 +243,9 @@ func newStack(t *testing.T) *stack {
 	})
 	deps := api.Deps{
 		Registry:             manager,
-		Gateway:              cache.New(manager, s.bucket),
-		Tokens:               tokens{"member": member, "readonly": readOnly, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin},
-		PermissionResolver:   api.NewPermissionResolver(rbactest.NewStore(), nil),
+		Gateway:              s.gateway,
+		Tokens:               tokens{"member": publisher, "readonly": reader, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
+		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		Usage:                s.meter,
@@ -335,9 +359,9 @@ func TestPushAndPullThroughRegistryHostname(t *testing.T) {
 		t.Fatalf("tags = %d %s", tags.Code, tags.Body)
 	}
 
-	// A read-only token pulls what a member pushed.
+	// A reader token pulls what a publisher pushed.
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusOK {
-		t.Fatalf("read-only pull = %d %s", rec.Code, rec.Body)
+		t.Fatalf("reader pull = %d %s", rec.Code, rec.Body)
 	}
 
 	// The push is audited and the downloads are metered.
@@ -387,7 +411,7 @@ func TestPushNeedsThePushPermission(t *testing.T) {
 	s := newStack(t)
 	rec := s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "readonly", nil)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"DENIED"`) {
-		t.Fatalf("read-only push = %d %s", rec.Code, rec.Body)
+		t.Fatalf("reader push = %d %s", rec.Code, rec.Body)
 	}
 	actions := s.audit.actions()
 	if len(actions) != 1 || actions[0] != audit.ActionHostedRefused {
@@ -429,7 +453,9 @@ func TestLapsedLicenseKeepsReadsAndRefusesPushes(t *testing.T) {
 	}
 }
 
-func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
+// A protocol delete needs oci:delete, which oci:publish does not imply, and
+// not the license; a refused delete is audited.
+func TestProtocolDeleteNeedsDeleteAndNotTheLicense(t *testing.T) {
 	s := newStack(t)
 	img := newImage("v1")
 	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
@@ -438,7 +464,13 @@ func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
 	md := sum(img.manifest)
 
 	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/v1", "readonly", nil); rec.Code != http.StatusForbidden {
-		t.Fatalf("read-only delete = %d %s", rec.Code, rec.Body)
+		t.Fatalf("reader delete = %d %s", rec.Code, rec.Body)
+	}
+	for _, path := range []string{"/v2/team/app/manifests/" + md, "/v2/team/app/blobs/" + sum(img.layer)} {
+		rec := s.do(s.hostA, http.MethodDelete, path, "member", nil)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "oci:delete") {
+			t.Fatalf("delete of %s by a publisher that may push = %d %s", path, rec.Code, rec.Body)
+		}
 	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
 		t.Fatalf("manifest after a refused delete = %d", rec.Code)
@@ -446,13 +478,13 @@ func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
 
 	// A lapsed license keeps removal available.
 	s.license.set(false)
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusConflict {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "admin", nil); rec.Code != http.StatusConflict {
 		t.Fatalf("delete of a referenced blob = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("delete without a license = %d %s", rec.Code, rec.Body)
 	}
-	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "member", nil); rec.Code != http.StatusAccepted {
+	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("blob delete after the manifest = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusNotFound {
@@ -463,7 +495,8 @@ func TestProtocolDeleteNeedsPushAndNotTheLicense(t *testing.T) {
 		t.Fatalf("delete in another tenant's registry = %d", rec.Code)
 	}
 
-	want := []string{audit.ActionHostedPublish, audit.ActionHostedRefused, audit.ActionHostedRefused, audit.ActionHostedDelete, audit.ActionHostedDelete}
+	want := []string{audit.ActionHostedPublish, audit.ActionHostedRefused, audit.ActionHostedRefused, audit.ActionHostedRefused,
+		audit.ActionHostedRefused, audit.ActionHostedDelete, audit.ActionHostedDelete}
 	if got := s.audit.actions(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("audit actions = %v, want %v", got, want)
 	}

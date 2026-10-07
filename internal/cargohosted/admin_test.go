@@ -114,7 +114,7 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 
 		yank := hostedURL + "/api/v1/crates/foo/1.0.0+build/"
 		for _, c := range []struct{ method, path string }{{http.MethodDelete, yank + "yank"}, {http.MethodPut, yank + "unyank"}} {
-			rec := doCargoRequest(router, c.method, c.path, "cg_test", nil)
+			rec := doCargoRequest(router, c.method, c.path, tokenAdmin, nil)
 			if detail := requireCargoError(t, rec, http.StatusNotFound); !strings.Contains(detail, "removed by an administrator") {
 				t.Fatalf("%s detail = %q", c.path, detail)
 			}
@@ -183,11 +183,14 @@ func TestAdmin_Restore(t *testing.T) {
 		restore := e.crateURL("my-crate", "1.0.0", "restore")
 
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin) // not removed
-		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/my-crate/1.0.0/yank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/my-crate/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), tokenAdmin)
 		removedETag := get(router, indexPath("my-crate"), "cg_test").Header().Get("ETag")
 
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "cg_test") // cargo:publish is not registries:admin
+		if e.database == nil {
+			e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, tokenDeleter) // nor is cargo:delete
+		}
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, tokenReader)
 		e.mustAdmin(t, http.StatusNotFound, http.MethodPost, e.crateURL("my-crate", "9.9.9", "restore"), tokenAdmin)
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodPost, restore, tokenAdmin))
@@ -204,7 +207,7 @@ func TestAdmin_Restore(t *testing.T) {
 		if got := yankedByVersion(t, rec); !got["1.0.0"] {
 			t.Fatalf("index after the restore = %v: the author's own yank flag must come back", got)
 		}
-		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/my-crate/1.0.0/unyank", "cg_test", nil), http.StatusOK)
+		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/my-crate/1.0.0/unyank", tokenAdmin, nil), http.StatusOK)
 		requireStatus(t, publish(t, router, publishSpec{meta: meta("my-crate", "1.0.0")}), http.StatusConflict) // exists again
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin)                               // ready again
 

@@ -83,7 +83,7 @@ func releaseVersions(rels []pypipackage.Release) []string {
 }
 
 // @Summary		Remove a hosted PyPI project
-// @Description	Requires the `pypi:publish` permission on `tenant_id`. Soft-removes every active
+// @Description	Requires the `pypi:delete` permission on `tenant_id`. Soft-removes every active
 // @Description	release of the project as removing each one would: the files leave the index at once,
 // @Description	the file routes answer 404 and each version is tombstoned. The index still answers
 // @Description	200 with no files, so the name stays with the registry. Content is kept until purged.
@@ -121,7 +121,7 @@ func (e *Handler) deletePackageHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Remove one file of a hosted PyPI release
-// @Description	Requires the `pypi:publish` permission on `tenant_id`. Soft-removes one ready file:
+// @Description	Requires the `pypi:delete` permission on `tenant_id`. Soft-removes one ready file:
 // @Description	it leaves the index at once and its file, `.metadata` and provenance routes answer 404.
 // @Description	The release and its other files stay. The filename is recorded for good: PyPI never
 // @Description	reuses a filename, so uploading it again is refused, even with identical content.

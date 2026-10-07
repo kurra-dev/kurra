@@ -168,7 +168,7 @@ func TestUpload_NoBucket(t *testing.T) {
 		router := e.router()
 		e.gateway.Buckets = noBucket{}
 		rec := e.upload(t, router, e.hosted, "1.0.0", pkgZip(t, "acme/widgets"))
-		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage bucket configured") {
+		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusNotFound)

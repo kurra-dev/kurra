@@ -12,7 +12,7 @@ import { PackageDetailPane } from ".";
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["governance:write", "sbom:retry"],
+  permissions: ["governance:write", "sbom:retry", "entitlements:read"],
   tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
   organization: { id: "o1", name: "Org" },
 };

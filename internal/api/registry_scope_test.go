@@ -15,12 +15,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// limitedTo is a token owned by a member that holds perms on only the
+// limitedTo is a token owned by a publisher that holds perms on only the
 // registries with ids.
 func limitedTo(perms []string, ids ...string) auth.Principal {
 	return auth.Principal{
 		TenantID: "t1", OrganizationID: "o1", UserID: "u1",
-		Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember), OwnerRoleID: string(tenancy.RoleMember),
+		Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher), OwnerRoleID: string(tenancy.RolePublisher),
 		TokenID: "tok-1", TokenPermissions: keys(perms...),
 		RegistryScope: auth.RegistryScopeSelected, RegistryIDs: keys(ids...),
 	}
@@ -60,6 +60,22 @@ func TestRegistryLimitedToken_DropsTenantWidePermissions(t *testing.T) {
 	}
 }
 
+// A delete permission acts on one registry, so a registry-limited token keeps
+// it.
+func TestRegistryLimitedToken_KeepsDeletePermissions(t *testing.T) {
+	p := limitedTo([]string{"cargo:delete", "oci:delete", "registries:admin"}, "r1")
+	p.OwnerRoleID = string(tenancy.RoleAdmin)
+	resolvePrincipalPermissions(t.Context(), testPermissionResolver(), &p)
+	if len(p.Permissions) != 2 {
+		t.Fatalf("permissions = %v, want cargo:delete and oci:delete", p.Permissions)
+	}
+	for _, k := range []string{"cargo:delete", "oci:delete"} {
+		if _, ok := p.Permissions[k]; !ok {
+			t.Fatalf("permissions = %v, want %s", p.Permissions, k)
+		}
+	}
+}
+
 func TestEveryRegistryScopedPermissionExists(t *testing.T) {
 	all := keys()
 	for _, p := range rbac.AllPermissions() {
@@ -92,9 +108,33 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 	for _, p := range body.Data {
 		flag[p.Key] = p.RegistryScoped
 	}
-	for key, want := range map[string]bool{"npm:pull": true, "oci:push": true, "terraform:pull": true, "tokens:write": false, "registries:admin": false} {
+	for key, want := range map[string]bool{"npm:pull": true, "oci:publish": true, "terraform:pull": true, "tokens:write": false, "registries:admin": false} {
 		if got, ok := flag[key]; !ok || got != want {
 			t.Errorf("registry_scoped for %s = %v (present %v), want %v", key, got, ok, want)
+		}
+	}
+
+	var raw struct {
+		Data []map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][2]any{}
+	for _, p := range raw.Data {
+		got[p["key"].(string)] = [2]any{p["verb_class"], p["scope"]}
+	}
+	for key, want := range map[string][2]any{
+		"npm:pull":          {"pull", "registry"},
+		"npm:delete":        {"delete", "registry"},
+		"oci:delete":        {"delete", "registry"},
+		"tokens:write":      {"write", "tenant"},
+		"registries:admin":  {"admin", "tenant"},
+		"sessions:revoke":   {"action", "tenant"},
+		"org_settings:read": {"read", "org"},
+	} {
+		if got[key] != want {
+			t.Errorf("%s verb_class/scope = %v, want %v", key, got[key], want)
 		}
 	}
 }

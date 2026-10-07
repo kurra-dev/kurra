@@ -33,8 +33,8 @@ type Store struct {
 }
 
 // New wraps an already-connected, already-migrated database. rbacStore
-// resolves a `role` request field to a role_id — a system role, or
-// (Phase 4) one of tenantID's own custom roles — see
+// resolves a `role` request field to a role_id — a system role, or one
+// of tenantID's own custom roles — see
 // rbac.Store.ResolveRoleForTenant's doc.
 func New(database *bun.DB, rbacStore rbac.Store) *Store {
 	return &Store{db: database, rbac: rbacStore}
@@ -43,6 +43,9 @@ func New(database *bun.DB, rbacStore rbac.Store) *Store {
 func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
 	row := &dbTenant{OrganizationID: organizationID, Name: name, Slug: slug}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+		if isUniqueViolation(err) {
+			return tenancy.Tenant{}, tenancy.ErrSlugTaken
+		}
 		return tenancy.Tenant{}, err
 	}
 	return row.toDomain(), nil
@@ -414,11 +417,10 @@ func (s *Store) AddMembership(ctx context.Context, userID, tenantID string, role
 
 // roleNameByID resolves roleID's name in the roles table — the display
 // name for a membership, sourced from the role_id join rather than a
-// stored enum value (see the RBAC model review's Phase
-// 3 task step 5: GetMembership/ListUsers's role display must come from
-// here). A role_id the roles table doesn't recognize (shouldn't happen —
-// the FK constraint prevents it) is an error, not a silent "" — unlike
-// pre-cutover, there's no enum column left to fall back to.
+// stored enum value; GetMembership/ListUsers's role display comes from
+// here. A role_id the roles table doesn't recognize (shouldn't happen —
+// the FK constraint prevents it) is an error, not a silent "": there's no
+// enum column to fall back to.
 func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy.Role, error) {
 	var name string
 	err := database.NewSelect().Table("roles").Column("name").Where("id = ?", roleID).Scan(ctx, &name)
@@ -473,19 +475,20 @@ func (s *Store) RemoveMembership(ctx context.Context, userID, tenantID string) e
 	return nil
 }
 
+// DeleteUser keeps the row of a user who holds an organization membership
+// (see deleteUserWithoutOrgRole) and reports success.
 func (s *Store) DeleteUser(ctx context.Context, id string) error {
-	res, err := s.db.NewDelete().Model((*dbUser)(nil)).Where("id = ?", id).Exec(ctx)
-	if err != nil {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var exists bool
+		if err := tx.NewRaw("SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", id).Scan(ctx, &exists); err != nil {
+			return err
+		}
+		if !exists {
+			return tenancy.ErrNotFound
+		}
+		_, err := deleteUserWithoutOrgRole(ctx, tx, id)
 		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return tenancy.ErrNotFound
-	}
-	return nil
+	})
 }
 
 // CreateInvite resolves role the same way AddMembership does
@@ -663,3 +666,4 @@ func isUniqueViolation(err error) bool {
 
 var _ tenancy.Store = (*Store)(nil)
 var _ tenancy.PendingInviteLister = (*Store)(nil)
+var _ tenancy.OrgTenantStore = (*Store)(nil)

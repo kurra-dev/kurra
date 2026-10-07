@@ -9,12 +9,12 @@ credentials through `/upstream-credentials`.
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/registries/{registryID}/rpm-packages` | `rpm_packages:write` | Upload a package to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/rpm-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/rpm-packages` | `rpm:publish` | Upload a package to a hosted registry (needs the hosted-registry license); see below. |
+| `POST` | `/registries/{registryID}/rpm-packages/remove` | `rpm:delete` | Soft-remove a package; see below. Not license-gated. |
 | `POST` | `/registries/{registryID}/rpm-packages/restore` | `registries:admin` | Bring a removed package back within the retention period. Not license-gated. |
 | `POST` | `/registries/{registryID}/rpm-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Not license-gated; allowed on a removed registry. |
-| `GET` | `/registries/{registryID}/rpm/pending-repomd` | `rpm_packages:write` | The `repomd.xml` a registry with tenant signing is waiting to have signed. |
-| `PUT` | `/registries/{registryID}/rpm/pending-repomd/signature` | `rpm_packages:write` | Upload its detached signature (needs the hosted-registry license). |
+| `GET` | `/registries/{registryID}/rpm/pending-repomd` | `rpm:publish` | The `repomd.xml` a registry with tenant signing is waiting to have signed. |
+| `PUT` | `/registries/{registryID}/rpm/pending-repomd/signature` | `rpm:publish` | Upload its detached signature (needs the hosted-registry license). |
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys that package and `repomd.xml` signatures are verified against. Shared with every hosted ecosystem. |
 | `POST` | `/registries/{registryID}/signing-keys/{keyID}/revoke` | `registries:admin` | Revoke a key: signatures made with it no longer verify. |
 
@@ -34,7 +34,7 @@ sha256 and size are computed server-side.
 |---|---|
 | `201` | stored. Body `{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state, warnings}`; `snapshot_state` is `active` (served), `pending` (tenant signing: waiting for a signature) or `stale` (the package is published but regenerating the repodata failed; the next read or upload retries); `warnings` is present when the package provides or obsoletes a name another hosted registry of the organization reserves, one entry `{kind: "reserved_capability", relation, capability, registry, reservation, message}` per name (`registry` and `reservation` are left out for another tenant's reservation) |
 | `400` `bad_request` | missing or unreadable `rpm` field |
-| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `rpm_packages:write`, or strict mode is on and no reservation of the registry covers the package name |
+| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `rpm:publish`, or strict mode is on and no reservation of the registry covers the package name |
 | `404` `not_found` | no such registry of this tenant |
 | `409` `conflict` | the same name, version, release and architecture is published (whatever the epoch or bytes), was removed, or another upload of it is in progress (`Retry-After`); or the registry is a mirror; or a mirror of the tenant already lists a package of that name and no override was recorded |
 | `413` | the file is over `KURRA_RPM_MAX_UPLOAD_BYTES` |
@@ -51,7 +51,7 @@ must match the stored one; `reason` is recorded on the removal tombstone).
 |---|---|
 | `200` | done. Body `{name, epoch, version, release, arch, filename, state, warnings?}`; `state` is `removed`, `ready` or `purged`. On a registry with tenant signing `warnings` says the signed repodata changes only once the tenant signs the new snapshot |
 | `400` `bad_request` | the body is not JSON |
-| `403` `forbidden` | the token lacks `registries:admin` (`registries:hard_delete` for a purge), or belongs to another tenant |
+| `403` `forbidden` | the token lacks `rpm:delete` (remove), `registries:admin` (restore) or `registries:hard_delete` (purge), or belongs to another tenant |
 | `404` `not_found` | no such registry of this tenant (a removed registry too, except for a purge), or no such package, or a removal of a package that is not published |
 | `409` `conflict` | restore: the package is not removed, was purged, or its retention period ended; purge: the package is still published; or the registry is a mirror |
 | `422` `validation_error` | a name, version, release, architecture or epoch that is not valid |
@@ -74,7 +74,7 @@ With `signing: tenant`:
 |---|---|
 | `200` `{ok, revision, state, signed_by}` | verified and activated |
 | `400` | no body, or a `revision` that is not a positive whole number |
-| `403` | not licensed, or the token lacks `rpm_packages:write` |
+| `403` | not licensed, or the token lacks `rpm:publish` |
 | `404` | no such registry, or nothing waits for a signature |
 | `409` `conflict` | `stale_pending`: a newer upload replaced the repomd.xml that was signed (`revision` names another, or the signature verifies an older one); or the registry does not use tenant signing, or is a mirror |
 | `413` | signature too large |
@@ -93,7 +93,7 @@ For a hosted registry:
 | `repodata/repomd.xml.asc` | The signature the tenant uploaded for the active `repomd.xml`, byte for byte; 404 when it is not signed. |
 | `repodata/repomd.xml.key` | The registry's registered, unrevoked public keys, armored; 404 when it has none. |
 | `repodata/{sha256}-primary.xml.gz`, `-filelists.xml.gz`, `-other.xml.gz` | Generated metadata, named by the sha256 of the compressed bytes; immutable. |
-| `Packages/{name}-{version}-{release}.{arch}.rpm` | The stored bytes; 404 if no such ready package (epoch ignored); 502 if the file is missing from storage. |
+| `Packages/{name}-{version}-{release}.{arch}.rpm` | The stored bytes; 404 if no such ready package (epoch ignored); 502 if the file is missing from storage. `GET` is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 
 Anything else is a 404 (`unknown rpm route`).
 
@@ -104,7 +104,7 @@ For a mirror registry:
 | `repodata/repomd.xml`, `repodata/repomd.xml.asc`, `repodata/repomd.xml.key` | no | Live-proxied, byte-for-byte, served stale when the upstream is down. The GPG trust root: never touched, never verified. |
 | `repodata/{sha256}-{name}` (the checksum is 64 hex digits) | yes | Cache-through, stored only if the bytes hash to the checksum in the name; otherwise a 502 and nothing is stored. |
 | any other file directly under `repodata/` (no sha256 in the name) | no | Live-proxied like `repomd.xml`: such a file can change in place. |
-| `*.rpm`, `*.drpm` (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through, after the deny check below; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). |
+| `*.rpm`, `*.drpm` (e.g. `Packages/g/gpgverify-1-1.el9.noarch.rpm`) | yes | Cache-through, after the deny check below; `Name`/`Version` parsed from `name-version-release.arch.rpm` by splitting from the right (only `Name` may contain `-`). `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. |
 | anything else, or a path with `..`, `\`, `%`, a space or an empty segment | no | 404, or 400 for the unsafe characters; the upstream is not contacted. |
 
 A package a hosted registry of the organisation reserves, or the tenant has

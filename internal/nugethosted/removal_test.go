@@ -168,8 +168,8 @@ func TestRemoval_VersionIsGoneEverywhere(t *testing.T) {
 			}
 		}
 		// A removed version cannot be unlisted, relisted or deprecated back to life.
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.2.0", "cg_test", nil, nil), http.StatusNotFound)
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.2.0", "cg_test", nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.2.0", tokenAdmin, nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.2.0", tokenAdmin, nil, nil), http.StatusNotFound)
 		if e.upstreamHits.Load() != 0 {
 			t.Fatalf("the mirror's upstream got %d requests, want 0", e.upstreamHits.Load())
 		}
@@ -228,7 +228,7 @@ func TestRemoval_ProtocolDeleteIsStillAnUnlist(t *testing.T) {
 		mustPush(t, router, simple(t, widgets, "1.0.0"))
 		unlist(t, router, widgets, "1.0.0")
 		requireStatus(t, get(router, nupkgPath(widgets, "1.0.0")), http.StatusOK)
-		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/"+widgets+"/1.0.0", "cg_test", nil, nil), http.StatusOK)
+		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/"+widgets+"/1.0.0", tokenAdmin, nil, nil), http.StatusOK)
 		requireStatus(t, push(router, hostedURL, simple(t, widgets, "1.0.0"), t), http.StatusConflict)
 	})
 }

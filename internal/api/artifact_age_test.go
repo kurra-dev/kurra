@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // ageExplainTestChecker is an AgeChecker that can also explain, returning ex.
@@ -62,7 +63,7 @@ func newDetailAgeEnv(t *testing.T) *detailAgeEnv {
 	env.rec = catalog.Record{Ecosystem: "npm", Name: "lodash", Version: "4.17.21", Path: "lodash-4.17.21.tgz", UpstreamID: reg.ID}
 
 	mgr := registry.NewManager()
-	env.deps = Deps{Registry: mgr, Registries: env.store, Gateway: cache.New(mgr, memstore.New(), cache.WithUpstreamRateLimit(0, 0))}
+	env.deps = Deps{Registry: mgr, Registries: env.store, Gateway: cache.New(mgr, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))}
 	return env
 }
 

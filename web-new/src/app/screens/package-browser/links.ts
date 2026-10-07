@@ -1,11 +1,11 @@
-// Where the cold start sends people until the new app has those pages. These are the existing app's routes
-// (same origin, shared session), so they are full navigations. Swap for router links as pages land.
-export const OLD_APP_BASE = "/dashboard";
+import { linkForId } from "../../layout/nav";
+import { APP_BASE } from "../../lib/paths";
 
+// Where the cold start sends people (full navigations). A page that is not built yet has no link: `tokens` is
+// undefined until the Tokens page exists, and the cold start shows that step as unavailable.
 export const coldStartLinks = {
-  // Mirrors is ported: this app's own page (still a full navigation from here).
-  upstreams: "/dashboard-new/registry/mirrors",
-  tokens: `${OLD_APP_BASE}/access/tokens`,
-  tenant: (tenantID: string) =>
-    `${OLD_APP_BASE}/organization/tenants/${tenantID}`,
+  upstreams: `${APP_BASE}/registry/mirrors`,
+  tokens: linkForId("access.tokens"),
+  // The tenant's object storage.
+  storage: `${APP_BASE}/registry/storage`,
 } as const;

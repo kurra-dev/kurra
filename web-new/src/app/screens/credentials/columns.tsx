@@ -30,7 +30,7 @@ export interface ColumnOptions {
   canWrite: boolean;
   /** The server sends `secret_rotated_at` and `last_used_at`: the two optional columns exist. */
   showRotation: boolean;
-  /** This person can open a mirror (upstreams:read): its name is a link, else plain text. */
+  /** This person can open a mirror (registries:read): its name is a link, else plain text. */
   canOpenMirrors: boolean;
   /** Undefined when which mirrors use each credential is not known. */
   usage: UsageMap | undefined;

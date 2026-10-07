@@ -8,19 +8,19 @@ is created like any other registry (`POST /registries`, `ecosystem: "apk"`,
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/registries/{registryID}/apk-packages` | `apk_packages:write` | Upload an `.apk` to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/apk-packages/remove` | `registries:admin` | Soft-remove a package; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/apk-packages` | `apk:publish` | Upload an `.apk` to a hosted registry (needs the hosted-registry license); see below. |
+| `POST` | `/registries/{registryID}/apk-packages/remove` | `apk:delete` | Soft-remove a package; see below. Not license-gated. |
 | `POST` | `/registries/{registryID}/apk-packages/restore` | `registries:admin` | Bring a removed package back within the retention. Not license-gated. |
 | `POST` | `/registries/{registryID}/apk-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Not license-gated. |
-| `POST` | `/registries/{registryID}/apk-packages/repositories/add` | `apk_packages:write` | List a published package in more repositories (a promotion; needs the license). |
-| `POST` | `/registries/{registryID}/apk-packages/repositories/remove` | `apk_packages:write` | Stop listing a package in some repositories; the package and its file stay. Not license-gated. |
-| `GET` | `/registries/{registryID}/apk/repositories` | `apk_packages:write` | The registry's repositories (branch, repository, architecture) with the change counter and the snapshot each serves (`active`) and the one waiting for a signature (`pending`). Looking also regenerates an index that is behind. |
-| `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/packages` | `apk_packages:write` | The packages the repository lists, removed ones left out. |
-| `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/pending-index` | `apk_packages:write` | The index content a registry with tenant signing is waiting to have signed: the exact bytes to sign, with the revision in the `X-Kurra-Snapshot-Revision` header. 404 if nothing is pending, 409 if the registry does not use tenant signing. |
-| `PUT` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/pending-index/signature` | `apk_packages:write` | Upload the signature of the pending index (needs the hosted-registry license); see below. |
+| `POST` | `/registries/{registryID}/apk-packages/repositories/add` | `apk:publish` | List a published package in more repositories (a promotion; needs the license). |
+| `POST` | `/registries/{registryID}/apk-packages/repositories/remove` | `apk:delete` | Stop listing a package in some repositories; the package and its file stay. Not license-gated. |
+| `GET` | `/registries/{registryID}/apk/repositories` | `apk:publish` | The registry's repositories (branch, repository, architecture) with the change counter and the snapshot each serves (`active`) and the one waiting for a signature (`pending`). Looking also regenerates an index that is behind. |
+| `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/packages` | `apk:publish` | The packages the repository lists, removed ones left out. |
+| `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/pending-index` | `apk:publish` | The index content a registry with tenant signing is waiting to have signed: the exact bytes to sign, with the revision in the `X-Kurra-Snapshot-Revision` header. 404 if nothing is pending, 409 if the registry does not use tenant signing. |
+| `PUT` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/pending-index/signature` | `apk:publish` | Upload the signature of the pending index (needs the hosted-registry license); see below. |
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys the signatures are verified against. `POST /signing-keys/{keyID}/revoke` revokes one. Shared with every ecosystem. |
 | `POST` | `/registries` | `registries:admin` | `{"ecosystem":"apk","kind":"mirror","slug","upstream_url","upstream_credential_id"}`. A mirror, served at `/apk/{slug}/`. `slug` must be a lowercase DNS label; 409 if already used by this tenant's apk registries. `upstream_url` must be an absolute http(s) URL with no embedded userinfo (422 otherwise: reference a credential instead). |
-| `GET`/`PATCH`/`DELETE` | `/registries[/{registryID}]` | `upstreams:read`/`registries:admin` | Shared with every ecosystem. Removing a registry stops serving it at once; a mirror's cache is just a cache. |
+| `GET`/`PATCH`/`DELETE` | `/registries[/{registryID}]` | `registries:read`/`registries:admin` | Shared with every ecosystem. Removing a registry stops serving it at once; a mirror's cache is just a cache. |
 | `POST` | `/upstream-credentials` | `credentials:write` | `{"name","scheme","username","secret"}`: a shared credential that mirrors reference by `upstream_credential_id`. The secret is never returned. |
 | `GET`/`PATCH`/`DELETE` | `/upstream-credentials[/{id}]` | `credentials:read`/`credentials:write` | Shared with every ecosystem. |
 
@@ -34,6 +34,7 @@ is created like any other registry (`POST /registries`, `ecosystem: "apk"`,
 | `repositories` | both | list of names such as `main`, `community` | Hosted: the repositories the registry has (default `main`). Mirror: the repositories it serves (default any). |
 | `architectures` | both | list of names such as `x86_64`, `aarch64` | Hosted: the architectures it accepts and indexes (default `x86_64`, `aarch64`). Mirror: the architectures it serves (default any). |
 | `branches` | mirror | list of names such as `v3.20`, `edge` | The branches a mirror serves (default any). |
+| `delivery_mode` | both | `proxy` | apk registries always stream, so `redirect` is refused with `422` `validation_error` on `settings.delivery_mode`. See [README.md](README.md#delivery-mode). |
 
 Lists hold at most 32 lowercase names (letters, digits and `_`; branch and repository names also take `.` and `-`).
 
@@ -67,7 +68,7 @@ regenerates it).
 |---|---|
 | `400` `bad_request` | no `apk` field or body, no `branch`, or the body is not a valid upload |
 | `401` | no token |
-| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `apk_packages:write`, or strict mode is on and no reservation of the registry covers the package name |
+| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `apk:publish`, or strict mode is on and no reservation of the registry covers the package name |
 | `404` `not_found` | unknown registry (also another tenant's) |
 | `409` `conflict` | the registry is a mirror; the name, version and architecture exists with other content or is listed in one of the repositories already; the name and version was removed earlier; a mirror of the tenant already lists the package name and no `registries:admin` user recorded an override for it (see [README.md](README.md#uploading-a-name-a-mirror-already-lists)) |
 | `413` | the file is larger than `KURRA_APK_MAX_UPLOAD_BYTES` |
@@ -95,7 +96,7 @@ pending snapshot is signed, and the answer says so. Behaviour is described in
 | `200` | done |
 | `400` `bad_request` | the body is not JSON |
 | `401` | no token |
-| `403` `forbidden` | the token lacks `registries:admin` (remove, restore) or `registries:hard_delete` (purge), or is another tenant's |
+| `403` `forbidden` | the token lacks `apk:delete` (remove), `registries:admin` (restore) or `registries:hard_delete` (purge), or is another tenant's |
 | `404` `not_found` | unknown registry, or no such package (remove: not published; restore, purge: not found) |
 | `409` `conflict` | the registry is a mirror; restore or purge of a package that is not removed; restore of a purged package or past the retention |
 | `422` `validation_error` | invalid name or version |
@@ -146,7 +147,7 @@ the exact bytes to sign. `X-Kurra-Snapshot-Revision` names its revision.
 |---|---|
 | `200` | activated: `{ok, repository, revision, state, signed_by}` |
 | `400` | no signature in the body, no `key_name`, `hash` other than `sha256` or `sha1`, or a bad `revision` |
-| `403` | not licensed, or the token lacks `apk_packages:write` |
+| `403` | not licensed, or the token lacks `apk:publish` |
 | `404` | unknown registry or repository, or nothing is waiting for a signature |
 | `409` | `stale_pending`: a newer change replaced the index that was signed (the signature verifies an older index, or `revision` names another one); or the registry does not use tenant signing |
 | `413` | the signature is larger than 8 KiB |
@@ -194,6 +195,9 @@ a `HEAD` on a package, 429 or 503 with `Retry-After` while the upstream
 throttles, and 502 when the upstream or the storage is unavailable, the
 registry's credential cannot be resolved (no request is made without it), or
 the upstream refused kurra's credential.
+
+Packages and indexes are always streamed through kurra, never redirected,
+whatever the delivery mode of the tenant. See [README.md](README.md#delivery-mode).
 
 A 404 ("registry not found") is returned if `{slug}` does not match one of the
 authenticated tenant's own apk registries.

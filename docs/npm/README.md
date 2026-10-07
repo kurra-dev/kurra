@@ -169,7 +169,7 @@ not fall back to another registry.
   classification" below) and each class needs its own permission: publish,
   deprecate and dist-tag add/rm need `npm:publish`; unpublishing a version
   or a whole package, and the tarball acknowledgement that follows a
-  version unpublish, need `npm:unpublish`, which `npm:publish` does not
+  version unpublish, need `npm:delete`, which `npm:publish` does not
   imply (a CI token that publishes cannot remove). A missing permission is
   a `403` with a JSON `error` naming it, never a `404`, because npm treats
   a 404 on unpublish as success and prints it. Reads stay gated purely by
@@ -184,7 +184,7 @@ not fall back to another registry.
   read-only/tenant-isolation/dist-tags/deprecate/unpublish/lapsed-license against real
   HTTP requests through `api.NewRouter`, and drives a real `npm` client
   (publish, deprecate, dist-tag, owner, unpublish with and without the
-  `npm:unpublish` permission) against the in-memory and the Postgres store
+  `npm:delete` permission) against the in-memory and the Postgres store
   when `npm` is installed.
 
 ### SLSA/in-toto build provenance: enterprise-only
@@ -345,6 +345,43 @@ same never-seen version at the same moment each independently call
 correctness bug (the same already happens today for concurrent live
 `npm audit` calls from different tenants).
 
+### Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how
+tarball bytes reach clients, for mirrors and hosted registries. The default is
+`proxy`: kurra streams every byte. See [Delivery mode](../delivery-mode.md) for
+the setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a tarball, `/npm/<slug>/<pkg>/-/<file>.tgz`, of at
+  least `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published
+  (hosted) is a `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** packuments and per-version documents,
+  `HEAD`, small tarballs, the audit routes, every tarball Yarn 1 asks for (see
+  below), and everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401`, and a reserved or governance-denied
+  package is refused (`403`, or `451` for a block), never redirected.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. npm, pnpm and Yarn 2 and later follow the `307` and send storage no
+kurra token. Yarn 1 (classic) would send its registry token to the redirect
+target too, so storage and its access logs would receive it (and S3 refuses a
+request authenticated twice). kurra recognises Yarn 1 by its `User-Agent`
+(`yarn/1.`) and always streams to it, metering those bytes as served, so a
+registry in `redirect` mode serves Yarn 1 and newer clients side by side with
+no setting to change. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: the packument still comes from kurra and carries each version's
+`dist.integrity` (sha512) and `dist.shasum`, which the client checks against the
+downloaded tarball and the lockfile, so a tarball changed in the bucket is
+refused. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
+
 ## Write classification
 
 npm sends several different commands to the same URL shapes, and none of the
@@ -471,7 +508,7 @@ version or the whole package) or from an administrator:
   package) and marks the row `purged`, keeping a permanent `purged` tombstone
   that is never cleared. A ready version cannot be purged (remove it first).
   Repeating a purge repeats the tarball delete.
-- Admin removal (`POST .../registries/{id}/npm/remove`, `registries:admin`)
+- Admin removal (`POST .../registries/{id}/npm/remove`, `npm:delete`)
   removes one version or, without `version`, the whole package. The npm admin
   routes sit in the registries admin namespace, next to the registry's own
   `restore` and `purge`, with the package name in the JSON body because scoped

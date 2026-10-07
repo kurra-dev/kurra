@@ -17,8 +17,13 @@ Views and data
   beyond three keys.
 - Role fields (`GET /tenants/{t}/roles`, `GET .../roles/{id}`): `id`, `tenant_id` (absent for a system role), `name`, `description`,
   `is_system`, `permissions` (keys), `created_at`, `updated_at`. The list is every system role plus the tenant's own custom roles.
-- Permission catalog (`GET /permissions`): `{key, description}` for every permission, available to any signed-in principal at any tier.
-- System roles: `admin`, `security_manager`, `member`, `read_only`, `auditor` (fixed order and one-line meaning in `ROLE_LABELS`).
+- Permission catalog (`GET /permissions`): `{key, description, verb_class, scope, registry_scoped}` for every permission, available
+  to any signed-in principal at any tier. `verb_class` is one of pull, publish, delete, read, write, action, admin; `scope` is
+  registry, tenant or org. The page reads a key's kind only from these fields, never from its name.
+- System roles: `admin`, `security_manager`, `publisher`, `reader`, `auditor` (fixed order in `SYSTEM_ROLE_ORDER`, display name
+  and one-line meaning in `roles.messages.ts`). Reader pulls from every registry and sees what the tenant holds; publisher also
+  publishes; auditor reviews access, policy and activity and pulls nothing; security manager owns governance, license policy and
+  provenance and pulls nothing; admin holds every tenant permission, including `<ecosystem>:delete`.
 
 Actions
 
@@ -31,9 +36,9 @@ Validation and rules
 
 - Name: required (client and server `422`). The server also refuses a name equal to a system role or another custom role of the same tenant
   (`409`). There is no length or character rule server side.
-- Permissions: only real catalog keys (`422` for an unknown key) and never an organization-scoped key (`422`:
-  `org_tenants:*`, `org_settings:*`, `entitlements:read`, `organizations:*`, `org_memberships:write`, `sso_connections:write`,
-  `network_allowlist:*`, `workload_identity:*`). The old client list was missing the last four; the server list is the truth.
+- Permissions: only real catalog keys (`422` for an unknown key) and never an organization-scoped key (`422`): any key whose
+  catalog `scope` is `org` (for example `org_audit:read`, `org_memberships:read`, `sso_connections:read`). Those come only from an
+  organization role. The picker leaves out what the catalog marks `org`, so it keeps no list of its own.
 - No dependency rules exist (write without read is accepted). **There is no check that the caller holds what they grant**: anyone with
   `roles:write` can build a role with any tenant-scoped permission.
 - System roles are immutable at every tier (`409` on PUT and DELETE). Deleting a custom role still held by a member or a token is `409`.
@@ -42,6 +47,8 @@ Gates and states
 
 - Entitlement `custom_roles` gates the **whole** page, reads included: on a build without the enterprise routes the endpoints answer 404
   (`cmd/kurra/customroles_*.go`, build tags), so the old UI fetched roles only after the entitlement check. Locked: an enterprise panel with an upsell.
+  The plan is read with `entitlements:read`, an organization key, or else from the tenant's view (`GET /tenants/{t}/entitlements`,
+  `tenants:read`). A caller with neither has an unknown plan (nothing requested), so the roles are fetched and a `404` reads as locked.
 - `roles:read` for the GETs, `roles:write` plus the Enterprise plan for POST, PUT and DELETE (the plan is checked again server side, `403`).
   Without `roles:write` the old UI hid Create, Edit and Delete; a direct visit to the form showed a "no permission" alert.
 - Loading skeleton; empty custom list ("No custom roles yet"); form errors from the API shown in an alert; a role from another tenant or a
@@ -96,7 +103,7 @@ plain search input, the page has the one `SearchField`), CFM and DCF (destructiv
 
 Kept: system and custom distinction, read-only system roles, Start from, catalog-driven picker (nothing offered the API refuses), delete
 blocked while in use, entitlement and permission gating, immutable-role handling. Changed: two tables and two form routes became one
-workspace and one form page; three-key summaries became full grouped permissions; picker groups are the old console's curated groups, widened to today's keys, with a fallback group per resource (a new catalog key appears by itself); organization-scoped keys follow the server list; "Edit" for a system role is
+workspace and one form page; three-key summaries became full grouped permissions; picker groups are the old console's curated groups for tenant permissions, widened to today's keys, plus one group per registry verb class (Pull packages, Publish packages, Delete packages, from `verb_class` on `scope: registry` keys, every ecosystem together), with a fallback group per resource (a new catalog key appears by itself); organization-scoped keys follow the catalog's `scope`; "Edit" for a system role is
 not drawn. Added: duplicate, diff against the starting role, member and token counts (server `member_count` and `token_count`; client-side members on an older server), the server's escalation and name errors on the picker and the name field, search over permissions, unsaved guard, advisories.
 Dropped: the per-key Enterprise badges (the catalog carries no tier, and a client copy goes stale; the whole page needs the Enterprise plan), the
 "preview" upsell strip, the three-key summary.

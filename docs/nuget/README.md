@@ -206,8 +206,8 @@ clients:
   lock files keep working, but it leaves search and is marked unlisted in
   registration. The id and version are matched as NuGet matches them, whatever
   spelling the client sends. `POST` to the same path lists it again (200, also
-  when it is already listed). Both need `nuget:publish`, are not gated by the
-  license and are audited as `hosted.unlist` and `hosted.relist` with whether
+  when it is already listed). Both need `nuget:delete`, which `nuget:publish`
+  does not imply, are not gated by the license and are audited as `hosted.unlist` and `hosted.relist` with whether
   they changed anything; an unlist of a version that is already unlisted is 204
   and changes nothing. Unlisting is a flag, not a removal: it is reversible,
   nothing is deleted, tombstoned or purged, and republishing the version is
@@ -302,7 +302,7 @@ through three admin routes under
 JSON body naming the package (any case) and, optionally, a version in any
 spelling (`1.0`, `1.0.0` and `1.0.0+build` are one version):
 
-- `POST .../remove` (`registries:admin`) removes one version, listed or not, or
+- `POST .../remove` (`nuget:delete`) removes one version, listed or not, or
   every published version of the package when no version is given.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the version again and
@@ -451,6 +451,38 @@ asks the tenant's mirror for an id the tenant hosts finds nothing there:
 ```
 /work/app2/app2.csproj : error NU1101: Unable to find package Acme.Core. No packages exist with this id in source(s): kurra
 ```
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how
+package bytes reach clients, for mirrors and hosted registries. The default is
+`proxy`: kurra streams every byte. See [Delivery mode](../delivery-mode.md) for
+the setting, inheritance from the tenant and the `delivery` object in registry
+responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a `.nupkg` on
+  `/nuget/<slug>/v3-flatcontainer/<id>/<version>/` of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or pushed (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `.nuspec` files, the service index, version
+  lists, registration documents, search and autocomplete, every `HEAD`, small
+  packages, and everything when the tenant's store cannot presign.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
+  redirected like a hit. In `direct` mode the miss streams to the client.
+- An unauthenticated request is `401` and a reserved id is `404`, never a
+  redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: kurra gives NuGet clients no checksum to verify a package against, so
+with `redirect` a package's integrity rests on trusting the bucket: anyone who
+can write to it can change what clients receive. Use `proxy` where that matters.
+Redirected bytes are metered as `bytes_redirected`, streamed bytes as
+`bytes_served`.
 
 ## Current features
 

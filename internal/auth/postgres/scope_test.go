@@ -134,7 +134,7 @@ func TestCreateScopedToken_RoundTrip(t *testing.T) {
 // every registry.
 func TestCreateToken_SnapshotsRole(t *testing.T) {
 	e := newScopeEnv(t)
-	created, err := e.tokens.CreateToken(e.ctx, e.tenantID, "ci", tenancy.RoleReadOnly, "")
+	created, err := e.tokens.CreateToken(e.ctx, e.tenantID, "ci", tenancy.RoleReader, "")
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}

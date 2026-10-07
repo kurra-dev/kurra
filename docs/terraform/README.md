@@ -100,7 +100,7 @@ from VCS tags, which kurra does not do), so uploading is an admin API route: `PO
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules`, a
 multipart form with `namespace`, `name`, `system` (the module's target
 provider, such as `aws`), `version` and the module `archive`. It needs the
-`terraform_modules:write` permission and the hosted-registry license (`403`
+`terraform:publish` permission and the hosted-registry license (`403`
 otherwise); a mirror is `409` and an unknown registry `404`. A CI job that runs
 on a version tag and calls the route is the closest thing to a tag-driven
 publish:
@@ -201,10 +201,10 @@ Every upload attempt is audited through the hosted-registry audit seam, refused
 ones included, with the registry, the module or provider and the version it
 named: a publish (`hosted.publish`, with the sha256 and size of a module or the
 platform count and signing key of a provider), and `hosted.refused` with the
-status and reason for a missing `terraform_modules:write` permission, a lapsed
+status and reason for a missing `terraform:publish` permission, a lapsed
 license, invalid fields, an invalid archive, a signature that does not verify, a
 duplicate, an upload in flight, a removed version, a missing bucket and an
-internal failure. The check for `terraform_modules:write` is made in the upload
+internal failure. The check for `terraform:publish` is made in the upload
 handler (after the registry is found) so a refused attempt is recorded with the
 registry it named. A mirror is never audited.
 
@@ -266,7 +266,8 @@ providers (`terraform-providers/...`, body `namespace`, `type`). Each takes an
 optional `version` in any spelling (a leading `v` and build metadata are ignored,
 so `1.0.0`, `v1.0.0` and `1.0.0+build` are one version):
 
-- `POST .../remove` (`registries:admin`) removes one version or, when no version
+- `POST .../remove` (`terraform:delete`, which `terraform:publish` does not
+  imply) removes one version or, when no version
   is given, every published version. A body may carry a `reason`.
 - `POST .../restore` (`registries:admin`) works within the registry's
   `retention_days` of the removal (30 by default), serves the version again and
@@ -504,6 +505,43 @@ Registry settings of a mirror:
 | Setting | Values | Meaning |
 |---|---|---|
 | `module_passthrough` | `allow` (default), `block` | What to do with a module source kurra cannot cache. |
+
+## Delivery mode
+
+A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how
+provider zip and module archive bytes reach clients, for mirrors and hosted
+registries. The default is `proxy`: kurra streams every byte. See
+[Delivery mode](../delivery-mode.md) for the setting, inheritance from the tenant
+and the `delivery` object in registry responses.
+
+With `redirect`:
+
+- **Redirected:** a `GET` of a provider zip
+  (`/terraform/providers/v1/archive/<namespace>/<type>/<version>/<os>/<arch>/<token>`)
+  or a module archive (`/terraform/modules/v1/archive/.../<token>`) of at least
+  `KURRA_REDIRECT_MIN_BYTES` that is cached (mirror) or published (hosted) is a
+  `307` to a presigned URL on the tenant's bucket.
+- **Always streamed through kurra:** `SHA256SUMS` and its signature, the version
+  lists, the download metadata, the discovery document, every `HEAD`, small
+  archives, and everything when the tenant's store cannot presign. A module a
+  mirror passes through to its real source (`module_passthrough`) never reaches
+  kurra's storage at all.
+- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against the
+  signed `SHA256SUMS`, stored and then redirected like a hit. In `direct` mode
+  the miss streams to the client.
+- The download token is checked and the namespace deny list applied before a
+  URL is minted: an invalid token is `401` and a reserved namespace `403`, never
+  a redirect.
+
+Clients must reach the bucket's public endpoint over https (see
+[Object storage](../storage.md)), and a corporate egress allowlist must allow
+that host. If clients cannot reach the bucket, keep `proxy`.
+
+Integrity: `SHA256SUMS` and its signature stay proxied through kurra, and
+Terraform checks a provider zip against that checksum, so a zip changed in the
+bucket is refused. A module archive is checked against the `checksum=` kurra
+puts in `X-Terraform-Get` when there is one. Redirected bytes are metered as
+`bytes_redirected`, streamed bytes as `bytes_served`.
 
 ## SLSA/in-toto build provenance
 

@@ -14,11 +14,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,7 +37,8 @@ import (
 )
 
 // nugetPublishedEcosystem is the ecosystem name pushed packages carry in the
-// catalog and usage records, distinct from the mirror's "nuget".
+// catalog records, distinct from the mirror's "nuget". Reads are metered under
+// the registry's own ecosystem.
 const nugetPublishedEcosystem = "nuget-published"
 
 // Handler serves hosted NuGet registries from a Store, a Gateway (for .nupkg
@@ -91,13 +89,7 @@ func lookupFailed(c *gin.Context, what string, err error) {
 }
 
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the client supplied before it reaches the audit line.
@@ -126,23 +118,19 @@ func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Pr
 }
 
 // meterRead meters a download through the governance seam, or the usage
-// recorder when there is none. A request that served no bytes (HEAD, 304) is
-// not a download.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the file's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304) is not a download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, nugetPublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // packageArtifact is the gateway artifact for a pushed .nupkg: its key is
@@ -326,67 +314,28 @@ func (e *Handler) serveNuspec(c *gin.Context, reg registries.Registry, pkg nuget
 	c.Header("X-Content-Type-Options", "nosniff")
 	api.ServeBuffered(c, "text/plain; charset=utf-8", bytesETag(body), v.PublishedAt, body)
 	if c.Writer.Status() == http.StatusOK && c.Request.Method == http.MethodGet {
-		e.meterRead(c, reg, pkg.Key, v.VersionKey, int64(len(body)))
+		e.meterRead(c, reg, pkg.Key, v.VersionKey, int64(len(body)), false)
 	}
 }
 
 // servePackage serves the .nupkg. Responses carry Content-Length, a strong
 // ETag (the package's sha256, which never changes for a version),
 // Last-Modified and Accept-Ranges. HEAD and conditional requests are answered
-// from the version row without reading the content. A Range request is
-// answered from a temporary copy of the object, because the storage layer
-// streams whole objects only; a plain GET streams straight through.
+// from the version row without reading the content. Delivery (stream, Range,
+// or a 307 to storage in redirect delivery mode) and governance are
+// api.ServeHostedFile's.
 func (e *Handler) servePackage(c *gin.Context, reg registries.Registry, pkg nugetpackage.Package, v nugetpackage.Version) {
-	ctx := c.Request.Context()
-	principal := api.PrincipalFrom(c)
-
-	if api.WriteNotModified(c, `"`+v.ContentDigest+`"`, v.PublishedAt) {
-		return
-	}
-	c.Header("Content-Type", "application/octet-stream")
 	c.Header("X-Content-Type-Options", "nosniff")
-	c.Header("Accept-Ranges", "bytes")
 	c.Header("Cache-Control", "private")
-	art := packageArtifact(reg, pkg.Key, v)
-
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil {
-			e.storageFailed(c, pkg.Key, v, err)
-			return
-		}
-		if !present {
-			e.storageFailed(c, pkg.Key, v, errMissingObject)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
-	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		e.storageFailed(c, pkg.Key, v, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveRange(c, reg, pkg, v, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(v.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "nuget pushed package copy interrupted", "id", pkg.Key, "version", v.VersionKey, "err", copyErr)
-	}
-	e.meterRead(c, reg, pkg.Key, v.VersionKey, n)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: packageArtifact(reg, pkg.Key, v), Name: pkg.Key, Version: v.VersionKey,
+		Size: v.SizeBytes, ETag: `"` + v.ContentDigest + `"`, ModTime: v.PublishedAt,
+		ContentType: "application/octet-stream", Class: registries.RouteArtifact,
+	}, api.HostedHooks{
+		Failed: func(err error) { e.storageFailed(c, pkg.Key, v, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, pkg.Key, v.VersionKey, n, redirected) },
+	})
 }
-
-// errMissingObject is the failure of a HEAD that found no object for a ready
-// version.
-var errMissingObject = errors.New("nugethosted: object missing")
 
 // storageFailed answers a failed read of a package's object: a tenant without
 // a bucket gets its own error and anything else, a missing object included, a
@@ -400,28 +349,4 @@ func (e *Handler) storageFailed(c *gin.Context, id string, v nugetpackage.Versio
 	}
 	slog.WarnContext(c.Request.Context(), "nuget hosted package read failed", "id", id, "version", v.VersionKey, "err", err)
 	c.String(http.StatusBadGateway, "package storage unavailable")
-}
-
-// serveRange answers a Range or If-Range request: the object is copied to a
-// temporary file, which http.ServeContent can seek, and the ranges are served
-// from it.
-func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, pkg nugetpackage.Package, v nugetpackage.Version, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-nuget-range-*")
-	if err != nil {
-		slog.WarnContext(ctx, "nuget hosted range spool failed", "id", pkg.Key, "err", err)
-		e.storageFailed(c, pkg.Key, v, err)
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, v.SizeBytes+1))
-	if err != nil || n != v.SizeBytes {
-		e.storageFailed(c, pkg.Key, v, fmt.Errorf("range spool: copied %d of %d bytes: %v", n, v.SizeBytes, err))
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", v.PublishedAt, tmp)
-	e.meterRead(c, reg, pkg.Key, v.VersionKey, int64(max(c.Writer.Size(), 0)))
 }

@@ -307,7 +307,20 @@ func serveMavenMirror(c *gin.Context, deps Deps, reg registries.Registry, path s
 
 	// Maven and Gradle probe optional files and repositories, and treat a 404
 	// or 410 as "not in this repository".
-	serveArtifactWithAdapter(c, deps, art, adapter, http.StatusNotFound, http.StatusGone)
+	serveArtifactWithAdapter(c, deps, art, adapter, mavenRouteClass(path), http.StatusNotFound, http.StatusGone)
+}
+
+// mavenRouteClass is the delivery class of a repository file: checksum
+// sidecars, signatures and POMs always stream; other files (jars and the
+// like) may redirect.
+func mavenRouteClass(path string) registries.RouteClass {
+	lower := strings.ToLower(path)
+	for _, suffix := range []string{".sha1", ".md5", ".sha256", ".sha512", ".asc", ".pom"} {
+		if strings.HasSuffix(lower, suffix) {
+			return registries.RouteMetadata
+		}
+	}
+	return registries.RouteArtifact
 }
 
 // mavenHeadHandler serves HEAD, which only a hosted registry answers: it is

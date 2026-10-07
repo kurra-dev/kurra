@@ -82,7 +82,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
       display_name: "Ada Lovelace",
       login: "ada-gh",
     }),
-    member("u2", "bob@acme.test", "member"),
+    member("u2", "bob@acme.test", "publisher"),
     member("u3", "cy@acme.test", "Deploy bot", {
       status: "pending",
       last_active_at: undefined,
@@ -106,8 +106,8 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
         return json({
           data: [
             role("r-admin", "admin", true),
-            role("r-member", "member", true),
-            role("r-ro", "read_only", true),
+            role("r-publisher", "publisher", true),
+            role("r-reader", "reader", true),
             role("r-bot", "Deploy bot", false),
           ],
         });
@@ -148,7 +148,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
                   id: "i1",
                   tenant_id: "t1",
                   github_login: "octocat",
-                  role: "member",
+                  role: "publisher",
                   invited_by: "u1",
                   invited_by_email: "ada@acme.test",
                   expires_at: new Date(
@@ -161,7 +161,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
                   id: "i2",
                   tenant_id: "t1",
                   github_login: "old-login",
-                  role: "read_only",
+                  role: "reader",
                   expires_at: "2026-01-01T00:00:00Z",
                   expired: true,
                   created_at: AT,
@@ -174,7 +174,7 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
             {
               id: "k1",
               name: "ci-deploy",
-              role: "member",
+              role: "publisher",
               created_at: AT,
               created_by: "u2",
             },
@@ -195,7 +195,7 @@ function renderPage(start: MembersSearch = {}, who: Me = me, locale = "en-XA") {
       <AuthProvider me={who}>
         <Members
           search={start}
-          rolesPath="/dashboard-new/access/rbac/roles"
+          rolesPath="/dashboard/access/rbac/roles"
           tokensPath="/dashboard/access/tokens"
           onSearchChange={() => undefined}
         />
@@ -231,11 +231,16 @@ afterEach(() => {
   toast.clear();
 });
 
+// The provider renders nothing until the en-XA catalogs (several hundred kilobytes) are imported, which the first test
+// of the file pays for: well over findBy's default 1 second on a cold or busy run.
+const slow = { timeout: 15_000 };
+const SUITE = "Members under the pseudo-locale";
+
 const loaded = async () => {
-  await screen.findByText("bob@acme.test");
+  await screen.findByText("bob@acme.test", undefined, slow);
 };
 
-describe("Members under the pseudo-locale", () => {
+describe(SUITE, { timeout: 20_000 }, () => {
   it("has no untranslated text in the list and the invites, on a newer server", async () => {
     stub({ enhanced: true });
     const { container } = renderPage();
@@ -265,10 +270,12 @@ describe("Members under the pseudo-locale", () => {
       }),
     );
     const { container } = renderPage();
-    await waitFor(() =>
-      expect(
-        container.querySelector('[data-variant="first-use"]'),
-      ).not.toBeNull(),
+    await waitFor(
+      () =>
+        expect(
+          container.querySelector('[data-variant="first-use"]'),
+        ).not.toBeNull(),
+      slow,
     );
     expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
   });
@@ -279,10 +286,12 @@ describe("Members under the pseudo-locale", () => {
       {},
       { ...me, permissions: ["tokens:read"] },
     );
-    await waitFor(() =>
-      expect(
-        container.querySelector('[data-variant="no-permission"]'),
-      ).not.toBeNull(),
+    await waitFor(
+      () =>
+        expect(
+          container.querySelector('[data-variant="no-permission"]'),
+        ).not.toBeNull(),
+      slow,
     );
     expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
   });
@@ -307,7 +316,7 @@ describe("Members under the pseudo-locale", () => {
           container.querySelectorAll('[role="alert"], [data-status="error"]')
             .length,
         ).toBeGreaterThan(0),
-      { timeout: 5000 },
+      slow,
     );
     expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
   });
@@ -315,7 +324,11 @@ describe("Members under the pseudo-locale", () => {
   it("has no untranslated text in the member drawer", async () => {
     stub({ enhanced: true });
     renderPage({ member: "u2" });
-    const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
+    const drawer = await screen.findByRole(
+      "dialog",
+      { name: /bob@acme.test/ },
+      slow,
+    );
     await within(drawer).findByText("Chrome on macOS");
     await within(drawer).findByText(/^ci-deploy \(/);
     expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
@@ -324,7 +337,11 @@ describe("Members under the pseudo-locale", () => {
   it("has no untranslated text in the drawer on an older server", async () => {
     stub({ enhanced: false });
     renderPage({ member: "u2" });
-    const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
+    const drawer = await screen.findByRole(
+      "dialog",
+      { name: /bob@acme.test/ },
+      slow,
+    );
     await within(drawer).findByText(/^ci-deploy \(/);
     expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
   });
@@ -332,7 +349,7 @@ describe("Members under the pseudo-locale", () => {
   it("has no untranslated text in the add dialog, in both modes", async () => {
     stub({ enhanced: true });
     const { user } = renderPage({ new: "github" });
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, slow);
     expect(untranslatedText(dialog, { allow: ALLOW })).toEqual([]);
     const radios = within(dialog).getAllByRole("radio");
     await user.click(radios[1]!);
@@ -343,7 +360,7 @@ describe("Members under the pseudo-locale", () => {
   it("has no untranslated text in the change role dialog", async () => {
     stub({ enhanced: true });
     renderPage({ edit: "u2" });
-    const dialog = await screen.findByRole("dialog");
+    const dialog = await screen.findByRole("dialog", undefined, slow);
     await within(dialog).findByRole("combobox");
     expect(untranslatedText(dialog, { allow: ALLOW })).toEqual([]);
   });
@@ -351,7 +368,11 @@ describe("Members under the pseudo-locale", () => {
   it("has no untranslated text in the remove and revoke dialogs", async () => {
     stub({ enhanced: false });
     const { user } = renderPage({ member: "u2" });
-    const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
+    const drawer = await screen.findByRole(
+      "dialog",
+      { name: /bob@acme.test/ },
+      slow,
+    );
     const buttons = within(drawer).getAllByRole("button");
     // The drawer footer holds Remove member, Revoke sessions and Change role, in that order.
     const footer = buttons.filter(
@@ -370,7 +391,7 @@ describe("Members under the pseudo-locale", () => {
   it("has no untranslated text in the revoke invite dialog", async () => {
     stub({ enhanced: true });
     const { user } = renderPage();
-    await screen.findByText("octocat");
+    await screen.findByText("octocat", undefined, slow);
     const row = screen
       .getByText("octocat")
       .closest("[role=row]") as HTMLElement;

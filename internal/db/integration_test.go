@@ -22,6 +22,7 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -643,14 +644,9 @@ func TestPlatformIntegration(t *testing.T) {
 }
 
 // TestRBACSystemRoles_AssignableThroughStore is the regression test for
-// the exact bug class the RBAC model review's RBAC
-// redesign exists to close (see 3.1, superseded by 1.4): Go-level
-// validation accepting a role name the database then rejected at insert
-// time, because memberships.role/api_tokens.role's `membership_role`
-// enum didn't carry every role name the admin API's own switch statement
-// claimed to accept. security_manager hit this before; auditor is new
-// with this redesign and would have hit it too without the enum
-// expansion in this migration. Every one of the five seeded system
+// Go-level validation accepting a role name the database then rejects at
+// insert time (as happened when a `membership_role` enum lagged the role
+// names the admin API accepted). Every one of the five seeded system
 // roles must round-trip through both CreateToken and AddMembership.
 func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
@@ -684,8 +680,8 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 
 	roles := []tenancy.Role{
 		tenancy.RoleAdmin,
-		tenancy.RoleMember,
-		tenancy.RoleReadOnly,
+		tenancy.RolePublisher,
+		tenancy.RoleReader,
 		tenancy.RoleAuditor,
 		tenancy.RoleSecurityManager,
 	}
@@ -729,7 +725,7 @@ func TestRBACSystemRoles_AssignableThroughStore(t *testing.T) {
 	}
 }
 
-// TestRBACPermissionCatalog_SeededAndBundled checks Phase 1's migration
+// TestRBACPermissionCatalog_SeededAndBundled checks the RBAC migrations
 // actually seeded the permission catalog and every system role's
 // permission bundle — not just that the tables exist.
 func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
@@ -755,11 +751,11 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 		mustContain []string
 		mustNotHave []string
 	}{
-		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleReadOnly, mustContain: []string{"artifacts:read", "settings:read"}, mustNotHave: []string{"upstreams:write", "oci:push", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleMember, mustContain: []string{"artifacts:read", "oci:push", "npm:publish", "upstreams:write"}, mustNotHave: []string{"users:write", "settings:write", "governance:read", "governance:write", "roles:read", "roles:write"}},
-		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read"}, mustNotHave: []string{"upstreams:read", "credentials:read", "governance:write", "roles:write"}},
-		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read"}, mustNotHave: []string{"upstreams:write", "roles:read", "roles:write"}},
+		{role: tenancy.RoleAdmin, mustContain: []string{"users:write", "oci:publish", "governance:read", "governance:write", "roles:read", "roles:write", "tokens:self", "bucket:test", "service_principals:read", "service_principals:write"}},
+		{role: tenancy.RoleReader, mustContain: []string{"artifacts:read", "registries:read", "oci:pull", "tokens:self"}, mustNotHave: []string{"registries:admin", "oci:publish", "settings:read", "usage:read", "users:read", "tokens:read", "governance:read", "governance:write", "roles:read", "roles:write", "service_principals:read", "service_principals:write"}},
+		{role: tenancy.RolePublisher, mustContain: []string{"artifacts:read", "oci:publish", "npm:publish", "registries:read", "tokens:self"}, mustNotHave: []string{"bucket:write", "bucket:test", "credentials:write", "registries:admin", "users:write", "settings:read", "settings:write", "usage:read", "npm:delete", "governance:read", "governance:write", "roles:read", "roles:write", "service_principals:read", "service_principals:write"}},
+		{role: tenancy.RoleAuditor, mustContain: []string{"usage:read", "sbom:read", "governance:read", "roles:read", "registries:read", "credentials:read", "users:read", "tokens:read", "service_principals:read"}, mustNotHave: []string{"oci:pull", "npm:pull", "tokens:self", "governance:write", "roles:write", "service_principals:write"}},
+		{role: tenancy.RoleSecurityManager, mustContain: []string{"governance:read", "governance:write", "sbom:retry", "settings:read", "registries:read"}, mustNotHave: []string{"registries:admin", "roles:read", "roles:write", "users:read", "tokens:read", "credentials:read", "bucket:read", "network_allowlist:write", "workload_identity:write", "service_principals:read", "service_principals:write"}},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.role), func(t *testing.T) {
@@ -786,8 +782,8 @@ func TestRBACPermissionCatalog_SeededAndBundled(t *testing.T) {
 }
 
 // TestRBACRegistryPermissions_RoleGrants pins which system roles hold the
-// registry and per-registry access permissions. security_manager must
-// hold none of them.
+// registry and per-registry access permissions. auditor and
+// security_manager must hold none of them.
 func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -806,14 +802,14 @@ func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 
 	rbacStore := rbacpg.New(database)
 	all := []string{
-		"registries:admin", "registries:hard_delete", "npm:unpublish",
-		"oci:pull", "helm:read", "helm:push",
+		"registries:admin", "registries:hard_delete", "npm:delete",
+		"oci:pull", "helm:pull", "helm:publish",
 	}
 	want := map[tenancy.Role][]string{
 		tenancy.RoleAdmin:           all,
-		tenancy.RoleMember:          {"oci:pull", "helm:read", "helm:push"},
-		tenancy.RoleReadOnly:        {"oci:pull", "helm:read"},
-		tenancy.RoleAuditor:         {"oci:pull", "helm:read"},
+		tenancy.RolePublisher:       {"oci:pull", "helm:pull", "helm:publish"},
+		tenancy.RoleReader:          {"oci:pull", "helm:pull"},
+		tenancy.RoleAuditor:         nil,
 		tenancy.RoleSecurityManager: nil,
 	}
 	for role, granted := range want {
@@ -840,8 +836,70 @@ func TestRBACRegistryPermissions_RoleGrants(t *testing.T) {
 	}
 }
 
-// TestRBACPermissions_GoConstantsMatchSeededCatalog is decision 15's
-// mechanical drift check: rbac.AllPermissions() (the typed Go constants
+// Every ecosystem's delete permission is seeded as a registry-scoped delete
+// and held by the built-in admin role only.
+func TestRBACDeletePermissions_AdminOnly(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var deletes []string
+	for _, e := range rbac.Catalog() {
+		if e.Class == rbac.ClassDelete {
+			deletes = append(deletes, string(e.Key))
+		}
+	}
+	if len(deletes) != 14 {
+		t.Fatalf("delete permissions = %v, want one per ecosystem", deletes)
+	}
+	var rows []struct {
+		Key       string `bun:"key"`
+		VerbClass string `bun:"verb_class"`
+		Scope     string `bun:"scope"`
+	}
+	if err := database.NewRaw("SELECT key, verb_class, scope FROM permissions WHERE key IN (?)", bun.In(deletes)).Scan(ctx, &rows); err != nil {
+		t.Fatalf("select permissions: %v", err)
+	}
+	if len(rows) != len(deletes) {
+		t.Fatalf("seeded delete permissions = %+v, want %v", rows, deletes)
+	}
+	for _, r := range rows {
+		if r.VerbClass != "delete" || r.Scope != "registry" {
+			t.Errorf("%s: verb_class/scope = %s/%s, want delete/registry", r.Key, r.VerbClass, r.Scope)
+		}
+	}
+
+	rbacStore := rbacpg.New(database)
+	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher, tenancy.RoleReader, tenancy.RoleAuditor, tenancy.RoleSecurityManager} {
+		r, err := rbacStore.GetSystemRoleByName(ctx, string(role))
+		if err != nil {
+			t.Fatalf("GetSystemRoleByName(%s): %v", role, err)
+		}
+		perms, err := rbacStore.PermissionsForRole(ctx, r.ID)
+		if err != nil {
+			t.Fatalf("PermissionsForRole(%s): %v", role, err)
+		}
+		for _, k := range deletes {
+			if _, has := perms[k]; has != (role == tenancy.RoleAdmin) {
+				t.Errorf("%s: permission %q held = %v", role, k, has)
+			}
+		}
+	}
+}
+
+// TestRBACPermissions_GoConstantsMatchSeededCatalog is the mechanical
+// drift check: rbac.AllPermissions() (the typed Go constants
 // in internal/rbac) must name exactly the same set of keys as the
 // migration's seeded permissions table — both directions, so neither a
 // constant with no matching DB row nor a DB row with no matching
@@ -889,6 +947,277 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 	}
 	if len(seeded) != len(constants) {
 		t.Errorf("seeded %d permissions, rbac.AllPermissions() has %d — duplicate constant or duplicate seed row", len(seeded), len(constants))
+	}
+}
+
+// enterpriseOnlyClassification is how the saas-only keys, absent from the Go
+// catalog, must be classified when their migration ran.
+var enterpriseOnlyClassification = map[string][2]string{
+	"billing:read":  {"read", "org"},
+	"billing:write": {"write", "org"},
+}
+
+// Every seeded permission row carries the verb_class and scope the Go
+// catalog gives its key, and the store returns them.
+func TestRBACPermissions_ClassificationMatchesCatalog(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	var rows []struct {
+		Key       string `bun:"key"`
+		VerbClass string `bun:"verb_class"`
+		Scope     string `bun:"scope"`
+	}
+	if err := database.NewSelect().Table("permissions").Column("key", "verb_class", "scope").Scan(ctx, &rows); err != nil {
+		t.Fatalf("select permissions: %v", err)
+	}
+	if len(rows) == 0 {
+		t.Fatal("no seeded permissions")
+	}
+	for _, r := range rows {
+		got := [2]string{r.VerbClass, r.Scope}
+		if e, ok := rbac.Lookup(r.Key); ok {
+			if want := [2]string{string(e.Class), string(e.Scope)}; got != want {
+				t.Errorf("%s: verb_class/scope = %v, want %v", r.Key, got, want)
+			}
+		} else if want, ok := enterpriseOnlyClassification[r.Key]; ok {
+			if got != want {
+				t.Errorf("%s: verb_class/scope = %v, want %v", r.Key, got, want)
+			}
+		} else {
+			t.Errorf("seeded permission %q is in neither the Go catalog nor the known enterprise-only keys", r.Key)
+		}
+	}
+
+	infos, err := rbacpg.New(database).ListPermissions(ctx)
+	if err != nil {
+		t.Fatalf("ListPermissions: %v", err)
+	}
+	for _, p := range infos {
+		e, ok := rbac.Lookup(p.Key)
+		if !ok {
+			continue
+		}
+		if p.VerbClass != e.Class || p.Scope != e.Scope || p.RegistryScoped != (e.Scope == rbac.ScopeRegistry) {
+			t.Errorf("ListPermissions %s = %s/%s registry_scoped=%v, want %s/%s", p.Key, p.VerbClass, p.Scope, p.RegistryScoped, e.Class, e.Scope)
+		}
+	}
+
+	if _, err := database.ExecContext(ctx,
+		"INSERT INTO permissions (key, description) VALUES ('unclassified:test', 'x')"); err == nil {
+		_, _ = database.ExecContext(ctx, "DELETE FROM permissions WHERE key = 'unclassified:test'")
+		t.Error("a permission without verb_class/scope was accepted")
+	}
+	if _, err := database.ExecContext(ctx,
+		"INSERT INTO permissions (key, description, verb_class, scope) VALUES ('badclass:test', 'x', 'manage', 'tenant')"); err == nil {
+		_, _ = database.ExecContext(ctx, "DELETE FROM permissions WHERE key = 'badclass:test'")
+		t.Error("a permission with an unknown verb_class was accepted")
+	}
+	if _, err := database.ExecContext(ctx,
+		"INSERT INTO permissions (key, description, verb_class, scope) VALUES ('badscope:test', 'x', 'read', 'global')"); err == nil {
+		_, _ = database.ExecContext(ctx, "DELETE FROM permissions WHERE key = 'badscope:test'")
+		t.Error("a permission with an unknown scope was accepted")
+	}
+}
+
+// enterpriseOnlyPermissions are keys seeded by enterprise migrations that sit
+// outside the Go catalog; they appear in the admin bundle only when those
+// migrations ran against the test database.
+var enterpriseOnlyPermissions = map[string]bool{
+	"billing:read":  true,
+	"billing:write": true,
+}
+
+// systemRolePermissions returns the seeded permission keys of a system role.
+func systemRolePermissions(ctx context.Context, t *testing.T, store rbac.Store, role string) map[string]struct{} {
+	t.Helper()
+	r, err := store.GetSystemRoleByName(ctx, role)
+	if err != nil {
+		t.Fatalf("GetSystemRoleByName(%s): %v", role, err)
+	}
+	perms, err := store.PermissionsForRole(ctx, r.ID)
+	if err != nil {
+		t.Fatalf("PermissionsForRole(%s): %v", role, err)
+	}
+	return perms
+}
+
+// The seeded admin role must hold every key of the Go catalog that is not
+// org-scoped, and nothing else: org-scoped permissions come only from an
+// organization role.
+func TestRBACAdminHoldsFullCatalog(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	admin := systemRolePermissions(ctx, t, rbacpg.New(database), "admin")
+	catalog := map[string]bool{}
+	for _, p := range rbac.AllPermissions() {
+		catalog[string(p)] = true
+		_, held := admin[string(p)]
+		if rbac.IsOrgScoped(string(p)) {
+			if held {
+				t.Errorf("seeded admin role holds org-scoped %q", p)
+			}
+			continue
+		}
+		if !held {
+			t.Errorf("seeded admin role lacks catalog permission %q", p)
+		}
+	}
+	for k := range admin {
+		if !catalog[k] {
+			t.Errorf("seeded admin role holds %q, which is not in the Go catalog", k)
+		}
+	}
+}
+
+// No role, system or custom, and no API token holds an org-scoped
+// permission: those come only from an organization role. The org-scoped
+// reads the organization roles use are seeded and classified.
+func TestRBACNoTenantRoleOrTokenHoldsOrgScoped(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	for _, table := range []string{"role_permissions", "api_token_permissions"} {
+		var keys []string
+		if err := database.NewRaw("SELECT DISTINCT t.permission_key FROM "+table+" t JOIN permissions p ON p.key = t.permission_key WHERE p.scope = 'org'").
+			Scan(ctx, &keys); err != nil {
+			t.Fatalf("select %s: %v", table, err)
+		}
+		if len(keys) != 0 {
+			t.Errorf("%s holds org-scoped permissions %v", table, keys)
+		}
+	}
+
+	var rows []struct {
+		Key       string `bun:"key"`
+		VerbClass string `bun:"verb_class"`
+		Scope     string `bun:"scope"`
+	}
+	added := []string{"org_memberships:read", "sso_connections:read", "org_audit:read"}
+	if err := database.NewRaw("SELECT key, verb_class, scope FROM permissions WHERE key IN (?)", bun.In(added)).Scan(ctx, &rows); err != nil {
+		t.Fatalf("select permissions: %v", err)
+	}
+	if len(rows) != len(added) {
+		t.Fatalf("seeded %+v, want %v", rows, added)
+	}
+	for _, r := range rows {
+		if r.VerbClass != "read" || r.Scope != "org" {
+			t.Errorf("%s: verb_class/scope = %s/%s, want read/org", r.Key, r.VerbClass, r.Scope)
+		}
+	}
+}
+
+// publisher is the publishing/CI role: it holds no configuration writes,
+// while admin keeps them.
+func TestRBACPublisherHoldsNoConfigurationWrites(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	store := rbacpg.New(database)
+	publisher := systemRolePermissions(ctx, t, store, "publisher")
+	admin := systemRolePermissions(ctx, t, store, "admin")
+	for _, key := range []string{"bucket:write", "bucket:test", "credentials:write", "settings:write", "tokens:write"} {
+		if _, ok := publisher[key]; ok {
+			t.Errorf("publisher holds %q", key)
+		}
+		if _, ok := admin[key]; !ok {
+			t.Errorf("admin lacks %q", key)
+		}
+	}
+	for _, key := range []string{"oci:publish", "npm:publish", "artifacts:read", "tokens:self"} {
+		if _, ok := publisher[key]; !ok {
+			t.Errorf("publisher lacks %q", key)
+		}
+	}
+}
+
+// The in-memory test fixture must grant each system role exactly what the
+// migrations seed, so tests wired to it enforce what production does.
+func TestRBACFixtureBundlesMatchSeededRoles(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	seeded := rbacpg.New(database)
+	fixture := rbactest.NewStore()
+	for _, role := range []tenancy.Role{
+		tenancy.RoleAdmin, tenancy.RoleReader, tenancy.RolePublisher,
+		tenancy.RoleAuditor, tenancy.RoleSecurityManager,
+	} {
+		t.Run(string(role), func(t *testing.T) {
+			want := systemRolePermissions(ctx, t, seeded, string(role))
+			got := systemRolePermissions(ctx, t, fixture, string(role))
+			for k := range want {
+				if _, ok := got[k]; !ok && !enterpriseOnlyPermissions[k] {
+					t.Errorf("%s: seeded in Postgres but missing from the rbactest fixture: %q", role, k)
+				}
+			}
+			for k := range got {
+				if _, ok := want[k]; !ok {
+					t.Errorf("%s: in the rbactest fixture but not seeded in Postgres: %q", role, k)
+				}
+			}
+		})
 	}
 }
 
@@ -943,7 +1272,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 
 	// CreateRole, then confirm it round-trips through GetRole/ListRoles
 	// and its permission bundle is exactly what was asked for.
-	role, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot", "CI deploy identity", []string{"oci:push", "artifacts:read"})
+	role, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot", "CI deploy identity", []string{"oci:publish", "artifacts:read"})
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}
@@ -965,7 +1294,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 		t.Fatalf("PermissionsForRole: %v", err)
 	}
 	if len(bundle) != 2 {
-		t.Fatalf("PermissionsForRole = %v, want exactly {oci:push, artifacts:read}", bundle)
+		t.Fatalf("PermissionsForRole = %v, want exactly {oci:publish, artifacts:read}", bundle)
 	}
 
 	roles, err := rbacStore.ListRoles(ctx, tenantA.ID)
@@ -995,9 +1324,9 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	if _, err := rbacStore.ResolveRoleForTenant(ctx, tenantB.ID, "deploy-bot"); !errors.Is(err, rbac.ErrNotFound) {
 		t.Fatalf("ResolveRoleForTenant(tenantB, deploy-bot) = %v, want ErrNotFound — tenantB doesn't own this role", err)
 	}
-	resolvedSystem, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "member")
+	resolvedSystem, err := rbacStore.ResolveRoleForTenant(ctx, tenantA.ID, "publisher")
 	if err != nil || !resolvedSystem.IsSystem {
-		t.Fatalf("ResolveRoleForTenant(tenantA, member) = %+v, %v, want the system role", resolvedSystem, err)
+		t.Fatalf("ResolveRoleForTenant(tenantA, publisher) = %+v, %v, want the system role", resolvedSystem, err)
 	}
 
 	// Cross-tenant visibility: tenantB's own ListRoles must not include
@@ -1039,7 +1368,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 		t.Fatalf("a role from a failed CreateRole leaked into the table: err = %v, want ErrNotFound", err)
 	}
 
-	// System roles are immutable (decision 12) — UpdateRole/DeleteRole
+	// System roles are immutable — UpdateRole/DeleteRole
 	// both refuse, at any tier, for either handle.
 	systemAdmin, err := rbacStore.GetSystemRoleByName(ctx, "admin")
 	if err != nil {
@@ -1069,7 +1398,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 		t.Fatalf("PermissionsForRole after UpdateRole = %v, want exactly {npm:publish}", bundle)
 	}
 
-	// DeleteRole while still assigned (role_id FK, RESTRICT — decision 8)
+	// DeleteRole while still assigned (role_id FK, RESTRICT)
 	// must fail with ErrRoleInUse, not a raw 500-shaped error, and must
 	// not have deleted the row. A membership is enough to prove this —
 	// RevokeToken only sets revoked_at (the row, and its role_id FK
@@ -1091,7 +1420,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 
 	// Once nothing holds it any more, DeleteRole succeeds — reassign the
 	// membership off it first (AddMembership's upsert), then delete.
-	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RoleReadOnly); err != nil {
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenantA.ID, tenancy.RoleReader); err != nil {
 		t.Fatalf("AddMembership reassign off the custom role: %v", err)
 	}
 	if err := rbacStore.DeleteRole(ctx, role.ID); err != nil {
@@ -1105,7 +1434,7 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	// one back up through the public Store surface — this only proves
 	// the block, not a subsequent successful delete (already proven via
 	// the membership case above).
-	tokenRole, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot-token", "", []string{"oci:push"})
+	tokenRole, err := rbacStore.CreateRole(ctx, tenantA.ID, "deploy-bot-token", "", []string{"oci:publish"})
 	if err != nil {
 		t.Fatalf("CreateRole (tokenRole): %v", err)
 	}

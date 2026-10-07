@@ -12,11 +12,8 @@ package mavenhosted
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -33,12 +30,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
-	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
 // mavenPublishedEcosystem is the ecosystem name deployed files carry in the
-// catalog and usage records, distinct from the mirror's "maven".
+// catalog records, distinct from the mirror's "maven". Reads are metered under
+// the registry's own ecosystem.
 const mavenPublishedEcosystem = "maven-published"
 
 // Defaults of the writer lease and the claim on a file being written. They
@@ -258,34 +255,25 @@ const (
 )
 
 // meterRead records a download through the governance seam, or the usage
-// recorder when there is none. A request that served no bytes (HEAD, 304, a
-// miss) is not a download.
-func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64) {
+// recorder when there is none, under the registry's ecosystem. bytes are the
+// bytes streamed, or the file's size when the download was redirected to
+// storage. A request that served no bytes (HEAD, 304, a miss) is not a
+// download.
+func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, version string, bytes int64, redirected bool) {
 	if bytes <= 0 {
 		return
 	}
 	ctx := c.Request.Context()
 	if e.Governance != nil {
-		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes})
+		e.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{Kind: hosted.EventRead, Name: name, Version: version, Bytes: bytes, Redirected: redirected})
 		return
 	}
-	if e.Usage == nil {
-		return
-	}
-	if err := e.Usage.RecordRequest(ctx, reg.TenantID, mavenPublishedEcosystem, bytes, true); err != nil {
-		slog.WarnContext(ctx, "usage record failed", "err", err)
-	}
+	hosted.MeterRead(ctx, e.Usage, reg, bytes, redirected)
 }
 
 // principalActor identifies the caller in an audit record.
 func principalActor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // auditText bounds text the client supplied before it reaches the audit line.
@@ -359,48 +347,27 @@ func (e *Handler) serveStored(c *gin.Context, reg registries.Registry, p mavenpa
 		return
 	}
 
-	c.Header("Content-Type", contentType(p.Filename))
 	c.Header("X-Content-Type-Options", "nosniff")
-	c.Header("Accept-Ranges", "bytes")
-	if api.WriteNotModified(c, fileETag(f.ContentDigest, ""), modified) {
-		return
-	}
 	name := p.GroupID + ":" + p.ArtifactID
-	principal := api.PrincipalFrom(c)
-	art := blobArtifact(reg, p.GroupID, p.ArtifactID, v.Version, p.FilePath, f.ContentDigest)
+	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: blobArtifact(reg, p.GroupID, p.ArtifactID, v.Version, p.FilePath, f.ContentDigest),
+		Name: name, Version: v.Version,
+		Size: f.SizeBytes, ETag: fileETag(f.ContentDigest, ""), ModTime: modified,
+		ContentType: contentType(p.Filename), Class: fileClass(p.Filename),
+	}, api.HostedHooks{
+		Failed: func(err error) { e.readFailed(c, p.FilePath, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, name, v.Version, n, redirected) },
+	})
+}
 
-	if c.Request.Method == http.MethodHead {
-		present, err := e.Gateway.ExistsDirect(ctx, principal, art)
-		if err != nil || !present {
-			if err == nil {
-				err = storage.ErrNotFound
-			}
-			e.readFailed(c, p.FilePath, err)
-			return
-		}
-		c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-		c.Status(http.StatusOK)
-		c.Writer.WriteHeaderNow()
-		return
+// fileClass is the delivery class of a deployed file: POMs and signatures
+// always stream, jars and the like may redirect.
+func fileClass(filename string) registries.RouteClass {
+	lower := strings.ToLower(filename)
+	if strings.HasSuffix(lower, ".pom") || strings.HasSuffix(lower, ".asc") {
+		return registries.RouteMetadata
 	}
-
-	rc, err := e.Gateway.GetDirect(ctx, principal, art)
-	if err != nil {
-		e.readFailed(c, p.FilePath, err)
-		return
-	}
-	defer func() { _ = rc.Close() }()
-
-	if c.GetHeader("Range") != "" {
-		e.serveRange(c, reg, name, v.Version, f, modified, rc)
-		return
-	}
-	c.Header("Content-Length", strconv.FormatInt(f.SizeBytes, 10))
-	n, copyErr := io.Copy(c.Writer, rc)
-	if copyErr != nil {
-		slog.WarnContext(ctx, "maven deployed file copy interrupted", "path", p.FilePath, "err", copyErr)
-	}
-	e.meterRead(c, reg, name, v.Version, n)
+	return registries.RouteArtifact
 }
 
 // readFailed answers a failed read of a ready file's object. A ready file
@@ -415,32 +382,6 @@ func (e *Handler) readFailed(c *gin.Context, path string, err error) {
 	}
 	slog.WarnContext(c.Request.Context(), "maven hosted file read failed", "path", path, "err", err)
 	c.String(http.StatusBadGateway, "file storage unavailable")
-}
-
-// serveRange answers a Range or If-Range request: the object is copied to a
-// temporary file, which http.ServeContent can seek, because storage streams
-// whole objects. A plain GET streams straight through.
-func (e *Handler) serveRange(c *gin.Context, reg registries.Registry, name, version string, f mavenpackage.File, modified time.Time, rc io.Reader) {
-	ctx := c.Request.Context()
-	tmp, err := os.CreateTemp("", "kurra-maven-range-*")
-	if err != nil {
-		e.readFailed(c, f.Path, err)
-		return
-	}
-	defer func() {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-	n, err := io.Copy(tmp, io.LimitReader(rc, f.SizeBytes+1))
-	if err != nil || n != f.SizeBytes {
-		slog.WarnContext(ctx, "maven hosted range spool incomplete", "path", f.Path, "got", n, "want", f.SizeBytes, "err", err)
-		e.readFailed(c, f.Path, errors.New("object does not match its recorded size"))
-		return
-	}
-	http.ServeContent(c.Writer, c.Request, "", modified, tmp)
-	if status := c.Writer.Status(); status == http.StatusOK || status == http.StatusPartialContent {
-		e.meterRead(c, reg, name, version, int64(max(c.Writer.Size(), 0)))
-	}
 }
 
 // serveMetadata serves maven-metadata.xml, or a checksum of it, generated from

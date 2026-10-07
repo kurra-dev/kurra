@@ -12,7 +12,8 @@ SET statement_timeout = 0;
 INSERT INTO permissions (key, description) VALUES
     ('maven:publish', 'Deploy (mvn deploy) or delete a tenant''s own Maven artifact.');
 
--- admin: every permission, including this one — Phase 1's grant was a
+-- admin: every permission, including this one — the
+-- 20260905232415_rbac_permissions_roles grant was a
 -- snapshot at that migration's run time, not a live view (see
 -- org_tenants:read's identical note).
 INSERT INTO role_permissions (role_id, permission_key)

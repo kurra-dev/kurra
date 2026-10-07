@@ -24,6 +24,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -295,7 +296,7 @@ type RubyGemsHosted interface {
 // index.yaml, ServeChart a chart archive or its provenance file, HandleUpload
 // the ChartMuseum-style upload (`POST /api/charts`) and HandleDelete its
 // DELETE. HandleUpload and HandleDelete read the registry from the request
-// (RegistryFrom) and check the helm:push permission themselves, so a refused
+// (RegistryFrom) and check the helm:publish permission themselves, so a refused
 // attempt is audited. The implementation imports this package, so the router
 // reaches it through this interface.
 type HelmHosted interface {
@@ -304,16 +305,6 @@ type HelmHosted interface {
 	ServeChart(c *gin.Context, reg registries.Registry, name, version string, prov bool)
 	HandleUpload(c *gin.Context)
 	HandleDelete(c *gin.Context, name, version string)
-}
-
-// OrgAccessChecker optionally replaces sameOrg's OSS default check with a
-// real org-level role — see Deps.OrgAccess's doc. min is the minimum
-// tenancy.OrgRole the action requires; implementations resolve the
-// calling principal's actual org role themselves (via their own
-// membership state — see enterprise/orgrbac), not from auth.Principal,
-// which carries no org-role field.
-type OrgAccessChecker interface {
-	CanActOnOrg(ctx context.Context, principal auth.Principal, organizationID string, min tenancy.OrgRole) (bool, error)
 }
 
 // UpstreamAccessChecker optionally restricts which principal/source IP
@@ -385,8 +376,11 @@ type Deps struct {
 	UpstreamHTTPClient *http.Client
 	Gateway            *cache.Gateway
 	Tokens             auth.TokenStore
-	Tenancy            tenancy.Store
-	Org                org.Store
+	// ServicePrincipals backs the service principals admin API. Nil leaves
+	// those routes answering 501; cmd/kurra always wires it.
+	ServicePrincipals auth.ServicePrincipalStore
+	Tenancy           tenancy.Store
+	Org               org.Store
 	// UpstreamCredentials is the named, encrypted credential object
 	// mirror registries reference (internal/upstreamcred).
 	UpstreamCredentials upstreamcred.Store
@@ -629,9 +623,8 @@ type Deps struct {
 	GitHubAuth *githubauth.Handler
 
 	// Sessions backs the browser-cookie half of withAdminAuth (see
-	// the session auth design) — nil (the default) means the admin
-	// API accepts bearer tokens only, exactly as before this existed,
-	// and /oauth/logout isn't registered at all. Non-nil once
+	// internal/session) — nil (the default) means the admin API accepts
+	// bearer tokens only, and /oauth/logout isn't registered at all. Non-nil once
 	// cmd/kurra wires a session.Store up; independent of GitHubAuth,
 	// since any login flow (GitHub today, an enterprise SSO callback
 	// later) creates sessions through the same Store.
@@ -648,8 +641,8 @@ type Deps struct {
 	SessionIdleTimeout time.Duration
 
 	// Audit records admin-API security actions — currently just
-	// revokeUserSessionsHandler's "log this user out everywhere" (see
-	// the session auth design D10). Optional; nil just means those
+	// revokeUserSessionsHandler's "log this user out everywhere".
+	// Optional; nil just means those
 	// events go unrecorded, same posture as githubauth.Handler.Audit.
 	Audit *audit.Logger
 	// AuditStore is the durable read side — internal/api/audit_events.go's
@@ -674,29 +667,36 @@ type Deps struct {
 	// distinct from cache.Gateway.Buckets, the request-path resolver
 	// built on top of it. See internal/bucket.
 	Buckets bucket.Store
+	// BucketCache is the request path's cache of bucket configs, dropped
+	// for a tenant when its bucket is set or deleted. nil: changes apply
+	// once the cache expires.
+	BucketCache interface{ Invalidate(tenantID string) }
 	// BucketTester backs the admin console's "Test connection" action
 	// (internal/api/bucket.go's bucketTestConnectionHandler) — a real
-	// connectivity round trip (AssumeRole + a cheap S3 call, or a direct
-	// S3 call for auth_mode static) against the tenant's already-saved
-	// bucket config, deliberately never a client-supplied one (testing
-	// an arbitrary role_arn/endpoint/key the caller doesn't actually own
-	// isn't a legitimate action for this endpoint). nil (the default,
-	// matching Buckets never being resolved either when
-	// KURRA_TENANT_BUCKETS_REQUIRED is unset) means the route reports
-	// not_found — same degrade-gracefully posture as every other
-	// optional Deps field. See internal/bucket.Tester's doc.
+	// connectivity round trip against the tenant's already-saved bucket
+	// config, never a client-supplied one — and the check that changed
+	// connection settings still reach the same bucket. nil means the test
+	// route reports not_found. See internal/bucket.Tester's doc.
 	BucketTester bucket.Tester
+	// TenantContent reports whether a tenant has anything in storage, which
+	// freezes its bucket: the name can't change and the config can't be
+	// deleted. nil is treated as "has content", the safe answer.
+	TenantContent catalog.ContentChecker
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string
-	// PresignTTL bounds an OCI blob GET/PUT presigned URL's lifetime —
-	// see internal/api/oci.go.
+	// PresignTTL bounds a presigned download URL's lifetime.
 	PresignTTL time.Duration
-	// DefaultStorage describes the deployment's own default blob store —
-	// what a tenant with no bucket of their own configured falls back
-	// to. Populated once in cmd/kurra/main.go from the same Config
-	// fields that chose the store itself — see getDefaultStorageHandler.
-	DefaultStorage DefaultStorageInfo
+	// RedirectMinBytes is the smallest object a registry in redirect
+	// delivery mode sends to storage; smaller objects stream.
+	RedirectMinBytes int64
+	// AllowHTTPPublicEndpoint permits a plain-http bucket public_endpoint
+	// (dev and test stacks only).
+	AllowHTTPPublicEndpoint bool
+	// RegistryBaseDomain is the domain hostname-addressed registries live
+	// under. A bucket's public endpoint may not be on it, or on BaseURL's
+	// host: clients forward their kurra credentials to those hosts.
+	RegistryBaseDomain string
 
 	// RateLimitTokens/RateLimitConcurrency back TenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
@@ -745,13 +745,10 @@ type Deps struct {
 	// capability.
 	Entitlement entitlement.Checker
 
-	// OrgAccess optionally replaces sameOrg's default "any admin token
-	// for a tenant within the organization" check with a real org-level
-	// role (Owner/Auditor/Viewer) — see internal/api/rbac.go's sameOrg.
-	// nil (the OSS default) keeps today's behavior exactly. A real
-	// implementation is an enterprise-only capability — see
-	// OrgAccessChecker's doc.
-	OrgAccess OrgAccessChecker
+	// OrgMemberships backs the organization membership routes. nil leaves
+	// them unregistered. Org-scoped permissions are resolved from the
+	// memberships by PermissionResolver (WithOrgMemberships), not here.
+	OrgMemberships orgaccess.Store
 
 	// Profile optionally resolves a signed-in principal's display
 	// metadata (avatar, name, login handle) for meHandler — see
@@ -760,8 +757,8 @@ type Deps struct {
 	Profile ProfileResolver
 
 	// PermissionResolver resolves a principal's role to its permission
-	// set at token-verification time — see PermissionResolver's doc and
-	// the RBAC model review. nil (no resolver wired —
+	// set at token-verification time — see PermissionResolver's doc. nil
+	// (no resolver wired —
 	// shouldn't happen outside a test that never exercises an
 	// RBAC-gated route) means every RequirePermission/
 	// RequireAdminPermission check on a route reached through this Deps
@@ -774,27 +771,20 @@ type Deps struct {
 	// createTokenHandler/putTenantUserRoleHandler (and, via the exported
 	// ValidateRoleName, enterprise/sso's createConnectionHandler) to
 	// validate a `role`/`default_role` request field the same way
-	// PermissionResolver resolves one for enforcement, without switching
-	// any of them to a role_id-based wire contract (see
-	// the RBAC model review's "Admin API compatibility
-	// note"). Mandatory since Phase 3's cutover — nil denies every role
-	// name rather than falling back to a hardcoded list; see
+	// PermissionResolver resolves one for enforcement, while the wire
+	// contract keeps taking a role name rather than a role_id. Mandatory —
+	// nil denies every role name rather than falling back to a hardcoded
+	// list; see
 	// ValidateRoleName's doc. cmd/kurra wires a real, Postgres-backed one;
 	// a test exercising any of the above must wire internal/rbac/rbactest's
 	// fixture.
 	RBAC rbac.Store
 
-	// WebUI, if non-nil, is the built web console's dist/ contents (see
-	// web/embed.go) — served at /dashboard/* by registerSPARoutes. nil
-	// (the default) means /dashboard/* isn't registered at all: cmd/kurra only sets
-	// this when KURRA_WEB_UI_ENABLED is set, so the console ships dark
-	// until an operator opts in. Rooted at dist/'s contents, not "dist"
-	// itself — the caller fs.Sub's that off first.
+	// WebUI, if non-nil, is the built web console (web-new/embed.go),
+	// served at /dashboard/* by registerSPARoutes. cmd/kurra always sets it;
+	// nil registers no console routes. Rooted at the build's contents, not
+	// "dist-app" itself: the caller fs.Sub's that off first.
 	WebUI fs.FS
-
-	// WebNewUI is the same for the new console (web-new/embed.go), served at
-	// /dashboard-new/* whenever non-nil (cmd/kurra always sets it). Independent of WebUI.
-	WebNewUI fs.FS
 
 	// ExtendRoutes, if non-nil, lets a build register additional routes
 	// after core setup — e.g. the hosted-Helm-registry admin CRUD
@@ -830,10 +820,10 @@ func NewRouter(deps Deps) http.Handler {
 
 	engine.GET("/healthz", handleHealth)
 
-	// The web console — see Deps.WebUI's doc. No-op (registers nothing)
-	// when nil.
+	// The web console, see Deps.WebUI's doc. No-op when nil.
 	registerSPARoutes(engine, deps.WebUI)
-	registerStrictSPARoutesAt(engine, "/dashboard-new", deps.WebNewUI)
+	// Old /dashboard-new/ addresses keep working. Remove with legacy_dashboard_redirect.go.
+	registerLegacyDashboardRedirect(engine)
 
 	// Redoc over the spec generated by `make openapi-gen` — see
 	// docs/openapi and the architecture doc. Unauthenticated: it documents
@@ -941,6 +931,7 @@ func NewRouter(deps Deps) http.Handler {
 	// registered once configured (see Deps.GitHubAuth's doc). Arbitrary
 	// non-GitHub IdPs (enterprise/sso, /sso/:connection_id/...) are an
 	// enterprise-only capability registered via ExtendRoutes below.
+	engine.GET("/oauth/providers", listSignInProvidersHandler(deps))
 	if deps.GitHubAuth != nil {
 		githubGroup := engine.Group("/oauth/github")
 		githubGroup.GET("/login", deps.GitHubAuth.LoginHandler())
@@ -960,7 +951,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Logout is independent of GitHubAuth — it ends whatever session
 	// exists regardless of which login flow created it (GitHub today, an
 	// enterprise SSO callback later), so it's only gated on Sessions
-	// being configured at all. See the session auth design D7/D8.
+	// being configured at all.
 	if deps.Sessions != nil {
 		engine.POST("/oauth/logout", logoutHandler(deps))
 	}
@@ -971,7 +962,8 @@ func NewRouter(deps Deps) http.Handler {
 		deps.DevLoginRoutes(engine)
 	}
 
-	// Admin API — RBAC-checked, bearer-only (not an ecosystem convention).
+	// Admin API — RBAC-checked, bearer token or session cookie (not an
+	// ecosystem convention).
 	// withAdminAuth/AdminTenantRateLimit are shared at the group level
 	// since every admin route uses them; RequireAdminPermission still
 	// varies per route (GET vs. mutating verbs need a different
@@ -987,14 +979,13 @@ func NewRouter(deps Deps) http.Handler {
 	// RequireAdminPermission: every authenticated principal, any role,
 	// needs this to render anything past sign-in.
 	admin.GET("/me", meHandler(deps))
-	// The deployment's own default blob store — see
-	// DefaultStorageInfo's doc. Same "no RequireAdminPermission" posture
-	// as /me above: deployment-wide, non-secret config.
-	admin.GET("/storage", getDefaultStorageHandler(deps))
+	// The delivery capability table — non-sensitive, the same for every
+	// tenant, and needed by the console to render the delivery setting.
+	admin.GET("/delivery-capabilities", deliveryCapabilitiesHandler())
 	// The full permission catalog — see listPermissionsHandler's doc.
 	// Same "no RequireAdminPermission" posture as /me: available to any
-	// authenticated principal, any role, any license tier (decision 9 in
-	// the RBAC model review) — it's non-sensitive, and
+	// authenticated principal, any role, any license tier — it's
+	// non-sensitive, and
 	// the web console needs it even when FeatureCustomRoles isn't
 	// licensed, to render the "these are the permissions you could
 	// compose — upgrade to build your own roles" upsell panel.
@@ -1005,12 +996,10 @@ func NewRouter(deps Deps) http.Handler {
 	// caller's own memberships, not a privileged listing.
 	admin.GET("/organizations", listMyOrganizationsHandler(deps))
 	// Self-service personal tokens/sessions — the web console's Account
-	// screen (avatar menu, not the sidebar; see me_self_service.go's
-	// package doc). No RequireAdminPermission on any of these: every
-	// authenticated principal, any role, manages their own tokens and
-	// sessions without needing tokens:write/sessions:revoke, which only
-	// admin holds today.
-	admin.POST("/me/tokens", createMyTokenHandler(deps))
+	// screen. Minting a personal token needs tokens:self; listing and
+	// revoking one's own tokens and sessions needs no permission, and
+	// never tokens:write/sessions:revoke, which only admin holds.
+	admin.POST("/me/tokens", RequireAdminPermission(rbac.PermissionTokensSelf), createMyTokenHandler(deps))
 	admin.GET("/me/tokens", listMyTokensHandler(deps))
 	admin.DELETE("/me/tokens/:token_id", revokeMyTokenHandler(deps))
 	if deps.Sessions != nil {
@@ -1033,9 +1022,8 @@ func NewRouter(deps Deps) http.Handler {
 	// whether they separately hold audit:read.
 	admin.GET("/me/activity", listMyActivityHandler(deps))
 
-	// Each RequireAdminPermission below uses the permission string 1.4's
-	// audited catalog assigns this route (see
-	// the RBAC model review).
+	// Each RequireAdminPermission below names the catalog permission
+	// (internal/rbac/catalog.go) that gates this route.
 	tenants := admin.Group("/tenants/:tenant_id")
 	tenants.POST("/users", RequireAdminPermission(rbac.PermissionUsersWrite), createTenantUserHandler(deps))
 	tenants.GET("/users", RequireAdminPermission(rbac.PermissionUsersRead), listTenantUsersHandler(deps))
@@ -1062,12 +1050,25 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.DELETE("/tokens/:token_id", RequireAdminPermission(rbac.PermissionTokensWrite), revokeTokenHandler(deps))
 	tenants.GET("/usage", RequireAdminPermission(rbac.PermissionUsageRead), tenantUsageHandler(deps))
 
+	// Service principals and their tokens — see service_principals.go.
+	tenants.POST("/service-principals", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), createServicePrincipalHandler(deps))
+	tenants.GET("/service-principals", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), listServicePrincipalsHandler(deps))
+	tenants.GET("/service-principals/:service_principal_id", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), getServicePrincipalHandler(deps))
+	tenants.PATCH("/service-principals/:service_principal_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), updateServicePrincipalHandler(deps))
+	tenants.DELETE("/service-principals/:service_principal_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), deleteServicePrincipalHandler(deps))
+	tenants.POST("/service-principals/:service_principal_id/tokens", requireServicePrincipalMint, createServicePrincipalTokenHandler(deps))
+	tenants.GET("/service-principals/:service_principal_id/tokens", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), listServicePrincipalTokensHandler(deps))
+	tenants.DELETE("/service-principals/:service_principal_id/tokens/:token_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), revokeServicePrincipalTokenHandler(deps))
+
 	// The tenant's own record (name/slug/max_upstreams/organization_id)
 	// — distinct from the settings sub-resource below. Deletion is
 	// org-scoped, not here — see orgs.DELETE("/tenants/:tenant_id") and
 	// deleteOrgTenantHandler's doc.
 	tenants.GET("", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantHandler(deps))
 	tenants.PUT("", RequireAdminPermission(rbac.PermissionTenantsWrite), updateTenantHandler(deps))
+	// The organization's plan as a tenant member sees it, without
+	// organization-wide usage.
+	tenants.GET("/entitlements", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantEntitlementsHandler(deps))
 
 	// Tenant switching — re-scopes the caller's own browser session to
 	// a sibling tenant of the same organization. No RequireAdminPermission:
@@ -1094,11 +1095,10 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/upstream-credentials/:upstream_credential_id/verify", RequireAdminPermission(rbac.PermissionCredentialsWrite), verifyUpstreamCredentialHandler(deps))
 
 	// A tenant's mirror and hosted registries — see internal/registries.
-	// Reads use upstreams:read, the permission that gates listing a
-	// tenant's upstreams; writes need registries:admin.
+	// Reads need registries:read; writes need registries:admin.
 	tenants.POST("/registries", RequireAdminPermission(rbac.PermissionRegistriesAdmin), createRegistryHandler(deps))
-	tenants.GET("/registries", RequireAdminPermission(rbac.PermissionUpstreamsRead), listRegistriesHandler(deps))
-	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionUpstreamsRead), getRegistryHandler(deps))
+	tenants.GET("/registries", RequireAdminPermission(rbac.PermissionRegistriesRead), listRegistriesHandler(deps))
+	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesRead), getRegistryHandler(deps))
 	tenants.PATCH("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), updateRegistryHandler(deps))
 	tenants.DELETE("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), deleteRegistryHandler(deps))
 	// Gin cannot route a ":restore" suffix after a path parameter, so the
@@ -1114,11 +1114,11 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.POST("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addSigningKeyHandler(deps))
 	tenants.POST("/registries/:registry_id/signing-keys/:key_id/revoke", RequireAdminPermission(rbac.PermissionRegistriesAdmin), revokeSigningKeyHandler(deps))
 	// Removal, restore and purge of a hosted npm registry's packages.
-	tenants.POST("/registries/:registry_id/npm/remove", RequireAdminPermission(rbac.PermissionRegistriesAdmin), removeNpmHandler(deps))
+	tenants.POST("/registries/:registry_id/npm/remove", RequireAdminPermission(rbac.PermissionNPMDelete), removeNpmHandler(deps))
 	tenants.POST("/registries/:registry_id/npm/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreNpmHandler(deps))
 	tenants.POST("/registries/:registry_id/npm/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeNpmHandler(deps))
 	// Permanent record of removed versions; read like the registry itself.
-	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionUpstreamsRead), listTombstonesHandler(deps))
+	tenants.GET("/registries/:registry_id/tombstones", RequireAdminPermission(rbac.PermissionRegistriesRead), listTombstonesHandler(deps))
 	// The tenant's record of every name ever published to a hosted
 	// registry. Names (npm scopes, Maven coordinates) do not fit a path
 	// segment, so they travel as query parameters.
@@ -1184,14 +1184,13 @@ func NewRouter(deps Deps) http.Handler {
 	// registered via ExtendRoutes below (helmhosted.RegisterRoutes), and the
 	// classic chart repository is served under /helm/<slug>/.
 
-	// Tenant-owned S3 bucket — cross-account, presigned. Singular
-	// resource (PUT, like .../settings), not a POST-collection like
-	// upstreams/credentials, since it's "the" bucket. See internal/bucket
-	// and the architecture doc.
+	// The tenant's own S3-compatible bucket, the only storage a tenant has.
+	// Singular resource (PUT, like .../settings), not a POST-collection like
+	// upstreams/credentials, since it's "the" bucket. See internal/bucket.
 	tenants.PUT("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), putBucketHandler(deps))
 	tenants.GET("/bucket", RequireAdminPermission(rbac.PermissionBucketRead), getBucketHandler(deps))
 	tenants.DELETE("/bucket", RequireAdminPermission(rbac.PermissionBucketWrite), deleteBucketHandler(deps))
-	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketRead), bucketTestConnectionHandler(deps))
+	tenants.POST("/bucket/test-connection", RequireAdminPermission(rbac.PermissionBucketTest), bucketTestConnectionHandler(deps))
 
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
@@ -1208,6 +1207,7 @@ func NewRouter(deps Deps) http.Handler {
 	// tenants.PUT("")/tenants.DELETE("") instead.
 	orgs.PUT("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), updateOrgTenantHandler(deps))
 	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
+	orgs.POST("/tenants/:tenant_id/restore", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), restoreOrgTenantHandler(deps))
 	// Every distinct person across the org's tenants, and granting one
 	// of them access to a specific tenant — see listOrgMembersHandler/
 	// grantOrgTenantMemberHandler's docs. Same org_tenants:* permission
@@ -1225,16 +1225,13 @@ func NewRouter(deps Deps) http.Handler {
 	// Organization-scoped audit trail (org rename/delete, org settings
 	// updates — events with no single tenant) — the counterpart to
 	// tenants.GET("/audit-events") above for what that route can never
-	// surface. Same audit:read permission tier gates entry, sameOrg's own
-	// OrgRoleOwner check inside the handler is the actual org-membership
-	// gate, same two-layer posture as every other orgs.* route here.
-	orgs.GET("/audit-events", RequireAdminPermission(rbac.PermissionAuditRead), listOrgAuditEventsHandler(deps))
+	// surface.
+	orgs.GET("/audit-events", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgAuditEventsHandler(deps))
 	// The org-wide Activity feed: every tenant-scoped event across every
 	// live tenant of the org, plus the org-level events above — see
 	// listOrgActivityHandler's own doc for why this needs a separate
-	// path from /audit-events rather than overloading it. Same two-layer
-	// gate as every other orgs.* route here.
-	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionAuditRead), listOrgActivityHandler(deps))
+	// path from /audit-events rather than overloading it.
+	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgActivityHandler(deps))
 	// CSV/NDJSON evidence download (both /audit-events/export and
 	// /activity/export) is an enterprise-only capability — see
 	// enterprise/auditexport, registered via ExtendRoutes below.
@@ -1243,6 +1240,15 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.GET("", RequireAdminPermission(rbac.PermissionOrganizationsRead), getOrganizationHandler(deps))
 	orgs.PUT("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), updateOrganizationHandler(deps))
 	orgs.DELETE("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), deleteOrganizationHandler(deps))
+	if deps.OrgMemberships != nil {
+		memberships := orgs.Group("/memberships")
+		memberships.GET("", RequireAdminPermission(rbac.PermissionOrgMembershipsRead), listOrgMembershipsHandler(deps))
+		// No route-level permission: the bootstrap token, which holds no
+		// org-scoped permission, may add an organization's first owner.
+		// The handler requires org_memberships:write of everyone else.
+		memberships.POST("", createOrgMembershipHandler(deps))
+		memberships.DELETE("/:user_id", RequireAdminPermission(rbac.PermissionOrgMembershipsWrite), removeOrgMembershipHandler(deps))
+	}
 
 	if deps.ExtendRoutes != nil {
 		deps.ExtendRoutes(engine, admin, deps)

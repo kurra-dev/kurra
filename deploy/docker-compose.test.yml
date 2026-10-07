@@ -1,0 +1,49 @@
+# Throwaway Postgres + rustfs for `make test-full` that never collides with
+# the dev stack (deploy/docker-compose.dev.yml): its own compose project
+# name, its own volumes, and host ports taken from KURRA_TEST_PG_PORT and
+# KURRA_TEST_RUSTFS_PORT. `make test-stack-up` starts it, `make
+# test-full-stack` runs test-full against it, `make test-stack-down` removes
+# it with its volumes. Not for production use.
+name: ${KURRA_TEST_STACK_NAME:-kurra-test}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: kurra
+      POSTGRES_PASSWORD: kurra
+      POSTGRES_DB: kurra
+    ports:
+      - "127.0.0.1:${KURRA_TEST_PG_PORT:-25432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kurra"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: kurra
+      RUSTFS_SECRET_KEY: kurra123
+    ports:
+      - "127.0.0.1:${KURRA_TEST_RUSTFS_PORT:-29000}:9000"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/health"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  rustfs-init:
+    image: amazon/aws-cli:2.36.44
+    depends_on:
+      rustfs:
+        condition: service_healthy
+    environment:
+      AWS_ACCESS_KEY_ID: kurra
+      AWS_SECRET_ACCESS_KEY: kurra123
+    entrypoint: ["aws", "--endpoint-url", "http://rustfs:9000"]
+    command: ["s3", "mb", "s3://kurra-dev", "--region", "us-east-1"]
+    restart: "no"

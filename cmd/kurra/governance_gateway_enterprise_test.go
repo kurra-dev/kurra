@@ -36,6 +36,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 // alwaysLicensedEntitlement reports every feature licensed — neither
@@ -174,7 +175,7 @@ func TestGatewayFetch_RealManualOverride_BlocksFetch(t *testing.T) {
 	adapter := &gatewayFakeAdapter{}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := cache.New(reg, memstore.New(), cache.WithUpstreamRateLimit(0, 0))
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))
 	gw.Blocklist = checker
 
 	principal := auth.Principal{TenantID: "t1", OrganizationID: "o1"}
@@ -227,7 +228,7 @@ func TestGatewayFetch_RealAutomatedQuarantine_BlocksFetch(t *testing.T) {
 	adapter := &gatewayFakeAdapter{}
 	reg := registry.NewManager()
 	reg.Register(adapter)
-	gw := cache.New(reg, memstore.New(), cache.WithUpstreamRateLimit(0, 0))
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))
 	gw.Blocklist = checker
 
 	principal := auth.Principal{TenantID: "t1", OrganizationID: "o1"}

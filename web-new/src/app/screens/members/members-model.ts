@@ -10,9 +10,8 @@ import { SYSTEM_ROLE_ORDER, sortRoles } from "../roles/roles-model";
 import type { MembersSearch, SortDir, SortKey } from "./members-state";
 import { splitList } from "./members-state";
 
+export { BASELINE_ROLE } from "../../lib/queries/members";
 export const ADMIN_ROLE = "admin";
-/** The role POST .../users grants: the least privilege, so adding by email never widens access. */
-export const BASELINE_ROLE = "read_only";
 export const DAY_MS = 86_400_000;
 /** "Recent" activity: a sign-in or a token use within this many days. */
 export const RECENT_DAYS = 30;

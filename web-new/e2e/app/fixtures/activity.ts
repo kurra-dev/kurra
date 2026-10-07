@@ -13,6 +13,8 @@ export interface ActivityEvent {
   tenant_id?: string;
   organization_id?: string;
   created_at: string;
+  /** Structured context; keys vary by action, absent when there are none, never `ip` or `user_agent`. */
+  metadata?: Record<string, unknown>;
 }
 
 // Relative to now: the page's default period is the last 24 hours, and the feed answers `from` like the real one.
@@ -44,6 +46,10 @@ export const events: ActivityEvent[] = [
     tenant_id: ["t1", "t2", "t3"][i % 3] as string,
     organization_id: "o1",
     created_at: at(i + 1),
+    // A role change records what it replaced, as internal/api/members.go does.
+    ...(ACTIONS[i % ACTIONS.length] === "tenant.member.grant"
+      ? { metadata: { previous_role: "reader", tokens_revoked: 0 } }
+      : {}),
   })),
 ];
 
@@ -108,7 +114,7 @@ export async function mockActivity(
     me: options.me ?? {
       ...me,
       role: "owner",
-      permissions: [...adminPermissions, "audit:read"],
+      permissions: [...adminPermissions, "org_audit:read"],
     },
     entitlements: options.entitlements,
   });

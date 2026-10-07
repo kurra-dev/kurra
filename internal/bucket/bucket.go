@@ -62,10 +62,13 @@ type Bucket struct {
 	Endpoint       string `json:"endpoint,omitempty"`
 	ForcePathStyle bool   `json:"force_path_style,omitempty"`
 
-	// PublicEndpoint is the endpoint presigned URLs are signed against,
-	// when clients reach the bucket at a different address than kurra
-	// does (e.g. kurra at http://rustfs:9000, a desktop at
-	// http://localhost:9000). Blank means Endpoint. Never dialed by kurra.
+	// PublicEndpoint is the address presigned URLs are signed for, when
+	// clients reach the bucket at a different address than kurra does (kurra
+	// at http://rustfs.kurra.svc.cluster.local:9000, clients at
+	// https://storage.example.com through an ingress that keeps the Host
+	// header and path). Applies to both auth modes; blank means Endpoint (AWS's
+	// regional endpoint when that is blank too). kurra dials it only for the
+	// connection test's public-endpoint check.
 	PublicEndpoint string `json:"public_endpoint,omitempty"`
 	// AllowPrivateEndpoint records that an org owner approved Endpoint
 	// resolving to a private (RFC1918/ULA) address — a compose service or
@@ -140,6 +143,10 @@ type Store interface {
 	// DeleteBucket returns ErrNotFound if tenantID had no bucket
 	// configured.
 	DeleteBucket(ctx context.Context, tenantID string) error
+
+	// BucketsNamed returns every tenant's bucket config with this bucket
+	// name, for CheckNotShared. Never serve its result over the API.
+	BucketsNamed(ctx context.Context, name string) ([]Bucket, error)
 }
 
 // GenerateExternalID returns a fresh random External ID. Never

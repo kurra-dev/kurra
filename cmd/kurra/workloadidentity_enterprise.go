@@ -14,7 +14,6 @@ import (
 	workloadidentitypg "github.com/kurra-dev/kurra/enterprise/workloadidentity/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -52,7 +51,7 @@ const workloadIdentityDiscoveryTimeout = 10 * time.Second
 // build) if every provider fails. Each discovery is wrapped in a short
 // timeout so a network that will never succeed doesn't hang startup
 // indefinitely.
-func newWorkloadIdentityExtension(ctx context.Context, database *bun.DB, tokenStore auth.TokenStore, orgStore org.Store, tenancyStore tenancy.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL, gitlabIssuer string) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
+func newWorkloadIdentityExtension(ctx context.Context, database *bun.DB, orgStore org.Store, tenancyStore tenancy.Store, entitlementChecker entitlement.Checker, auditLogger *audit.Logger, baseURL, gitlabIssuer string) func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
 	providers := map[string]workloadidentity.Provider{}
 
 	if githubProvider, err := newGitHubActionsProviderWithTimeout(ctx, baseURL); err != nil {
@@ -101,14 +100,13 @@ func newWorkloadIdentityExtension(ctx context.Context, database *bun.DB, tokenSt
 	h := &workloadidentity.Handler{
 		Store:       workloadidentitypg.New(database),
 		Providers:   providers,
-		Tokens:      tokenStore,
 		Org:         orgStore,
 		Tenancy:     tenancyStore,
 		Entitlement: entitlementChecker,
 		Audit:       auditLogger,
 	}
 	return func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {
-		h.OrgAccess = deps.OrgAccess
+		h.Deps = deps
 		workloadidentity.RegisterRoutes(engine, admin, h)
 	}
 }

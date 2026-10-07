@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -92,7 +93,7 @@ func TestCargoConfigHandler_RewriteFailureIs502(t *testing.T) {
 	}))
 	defer upstream.Close()
 	reg := registry.NewManager()
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, memstore.New())}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()})}
 
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/cargo/crates/config.json", nil))
@@ -185,10 +186,10 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 	reg.Register(cargoreg.New())
 	env.deps = Deps{
 		Registry: reg,
-		Gateway:  cache.New(reg, memstore.New()),
+		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -264,6 +265,7 @@ func TestCargo_UnknownRegistryIs404InCargoErrorShape(t *testing.T) {
 
 // Without a hosted implementation wired, a hosted registry reads as 404 and
 // takes no writes; a mirror takes none either. Nothing reaches the upstream.
+// The publisher token lacks cargo:delete, so a yank is a 403 before the 405.
 func TestCargo_NoHostedHandler(t *testing.T) {
 	env := newCargoRouterEnv(t)
 	for _, tc := range []struct {
@@ -273,9 +275,9 @@ func TestCargo_NoHostedHandler(t *testing.T) {
 		{http.MethodGet, "/cargo/hosted/config.json", http.StatusNotFound},
 		{http.MethodGet, "/cargo/hosted/3/f/foo", http.StatusNotFound},
 		{http.MethodPut, "/cargo/hosted/api/v1/crates/new", http.StatusMethodNotAllowed},
-		{http.MethodDelete, "/cargo/hosted/api/v1/crates/foo/1.0.0/yank", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/cargo/hosted/api/v1/crates/foo/1.0.0/yank", http.StatusForbidden},
 		{http.MethodPut, "/cargo/crates/api/v1/crates/new", http.StatusMethodNotAllowed},
-		{http.MethodDelete, "/cargo/crates/api/v1/crates/foo/1.0.0/yank", http.StatusMethodNotAllowed},
+		{http.MethodDelete, "/cargo/crates/api/v1/crates/foo/1.0.0/yank", http.StatusForbidden},
 	} {
 		rec := env.do(tc.method, tc.path)
 		if rec.Code != tc.want || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {

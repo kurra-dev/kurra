@@ -21,7 +21,7 @@
 #     yank on the wire, so DELETE is 405 and removes nothing; metadata is
 #     generated and its checksums and validators agree with it
 #   removal: an administrator removal makes a pinned resolution fail for both
-#     clients from a clean cache, and a restore brings it back; a member
+#     clients from a clean cache, and a restore brings it back; a publisher
 #     token cannot remove
 #   isolation: the same coordinates in two hosted registries are independent
 #   mirror: resolution with and without an upstream credential (the fake
@@ -32,6 +32,11 @@
 #     asked of the upstream; the public-name guardrail refuses a deploy of a
 #     name the mirror serves until an override is recorded
 #   limits: an oversize deploy is 413
+#   delivery mode: Maven (native transport, preemptive auth, wagon transport)
+#     and Gradle resolve a hosted jar and a mirrored jar without touching
+#     storage in proxy mode; in redirect mode the jar answers 307 to a
+#     presigned URL (poms, checksums and metadata stream), the clients
+#     follow it with no Authorization and verify the jar against its checksum
 # Released versions cannot be deleted, so each run leaves uniquely named
 # artifacts on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -97,7 +102,7 @@ UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}/repo"
 
 # The seeded mirror points at Maven Central, which the public-name guardrail
 # would probe on every first deploy: point it at the fake for the run.
-SEED_ID="$(mx_api "${T}/registries" | jq -r '.data[] | select(.ecosystem=="maven" and .slug=="maven-central") | .id')"
+SEED_ID="$(mx_api "${T}/registries?limit=200" | jq -r '.data[] | select(.ecosystem=="maven" and .slug=="maven-central") | .id')"
 [ -n "$SEED_ID" ] || fail_setup "no seeded maven mirror"
 REPOINT_BODY="{\"upstream_url\":\"${UPSTREAM_URL}\"}"
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "$REPOINT_BODY" "${T}/registries/${SEED_ID}")" = 200 ] \
@@ -116,7 +121,7 @@ CRED="$(mx_api -X POST -d "{\"name\":\"mx-maven-cred-${RUNID}\",\"scheme\":\"bas
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 REG_A="$(create_registry "{\"ecosystem\":\"maven\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
 REG_B="$(create_registry "{\"ecosystem\":\"maven\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
-create_registry "{\"ecosystem\":\"maven\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}" >/dev/null
+REG_M="$(create_registry "{\"ecosystem\":\"maven\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}")"
 create_registry "{\"ecosystem\":\"maven\",\"kind\":\"mirror\",\"slug\":\"${SC}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"upstream_credential_id\":\"${CRED}\"}" >/dev/null
 
 reserve() { # REGISTRY PATTERN -> HTTP status
@@ -127,10 +132,10 @@ reserve() { # REGISTRY PATTERN -> HTTP status
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d '{"strict_mode":false}' "${T}/registries/${REG_B}")" = 200 ] \
   || fail_setup "turn strict mode off on ${SB}"
 
-# A member token: it may deploy but not remove.
-MEM="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-maven-member-${MX_RUN}\",\"role\":\"member\"}" "${T}/tokens")"
+# A publisher token: it may deploy but not remove.
+MEM="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-maven-publisher-${MX_RUN}\",\"role\":\"publisher\"}" "${T}/tokens")"
 MEM_TOKEN="$(printf '%s' "$MEM" | jq -r '.plaintext // empty')"
-[ -n "$MEM_TOKEN" ] || fail_setup "could not mint the member token"
+[ -n "$MEM_TOKEN" ] || fail_setup "could not mint the publisher token"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$MEM" | jq -r .id)"
 
 # ----------------------------------------------------------------- helpers
@@ -187,7 +192,7 @@ deploy_fixture() {
   mx_status 201 -X PUT -H "Authorization: ${MX_BASIC}" -T "/tmp/maven-metadata.xml" "${HOSTED}/${GPATH}/${ART}/maven-metadata.xml"
 }
 
-# maven_resolve SLUG PASSWORD GROUP ARTIFACT VERSION: resolve the artifact as
+# maven_resolve SLUG PASSWORD GROUP ARTIFACT VERSION [MVN-FLAGS]: resolve the artifact as
 # a build extension (so no plugin closure is fetched) through a <mirror>
 # carrying only settings.xml credentials; prints Maven's log.
 maven_resolve() {
@@ -206,7 +211,7 @@ XML
   <build><extensions><extension><groupId>$3</groupId><artifactId>$4</artifactId><version>$5</version></extension></extensions></build>
 </project>
 XML
-    mvn -B validate &&
+    mvn -B ${6:-} validate &&
     test -f /root/.m2/repository/${gp}/$4/$5/$4-$5.jar"
 }
 
@@ -285,7 +290,7 @@ mx_check "maven 3.9 client" expect_output 'Apache Maven 3\.9' mx_client mvnv "$M
 mx_check "gradle 8 client" expect_output 'Gradle 8\.' mx_client gradlev "$GRADLE_IMG" gradle --no-daemon --version
 registries_exist() {
   local n
-  n="$(mx_api "${T}/registries" | jq --arg s "-${RUNID}" '[.data[] | select(.ecosystem=="maven" and (.slug | startswith("mx-maven-")) and (.slug | endswith($s)))] | length')"
+  n="$(mx_api "${T}/registries?limit=200" | jq --arg s "-${RUNID}" '[.data[] | select(.ecosystem=="maven" and (.slug | startswith("mx-maven-")) and (.slug | endswith($s)))] | length')"
   [ "$n" = 4 ] || { echo "found ${n} run registries, expected 4"; return 1; }
 }
 mx_check "setup: two hosted registries and two mirrors were created through the admin API" registries_exist
@@ -433,8 +438,8 @@ mx_check "deploy the release used for removal" maven_deploy "$URL_A" "$RMG" lib 
 mx_check "maven 3.9: the release resolves before the removal" maven_resolve "$SA" "$MX_TOKEN" "$RMG" lib 1.0.0
 mx_check "gradle 8: the release resolves before the removal" \
   gradle_resolve "$SA" "$MX_TOKEN" "${RMG}:lib:1.0.0" 'lib-1\.0\.0\.jar'
-member_cannot_remove() { [ "$(admin_status DELETE "$(pkg_path "$RMG" lib 1.0.0)" "$MEM_TOKEN")" = 403 ]; }
-mx_check "a member token cannot remove a version (403)" member_cannot_remove
+publisher_cannot_remove() { [ "$(admin_status DELETE "$(pkg_path "$RMG" lib 1.0.0)" "$MEM_TOKEN")" = 403 ]; }
+mx_check "a publisher token cannot remove a version (403)" publisher_cannot_remove
 admin_remove() { [ "$(admin_status DELETE "$(pkg_path "$RMG" lib 1.0.0)")" = 204 ]; }
 mx_check "the admin removal answers 204" admin_remove
 mx_check "the removed jar is 404 at once" mx_status 404 -H "Authorization: ${MX_BASIC}" "${URL_A}/${RMP}/1.0.0/lib-1.0.0.jar"
@@ -555,5 +560,49 @@ mx_check_fails "maven 3.9: deploy of a ~2 MiB jar is rejected with 413" '413|Pay
   maven_deploy "$URL_A" "${GROUP}.big" big 1.0.0 "$MX_TOKEN" big big
 mx_check "the rejected oversize jar was not stored (404)" \
   mx_status 404 -H "Authorization: ${MX_BASIC}" "${URL_A}/$(printf '%s' "${GROUP}.big" | tr . /)/big/1.0.0/big-1.0.0.jar"
+
+# ================================================================ delivery mode
+# Hosted registry A (the release deployed by Maven, ORIG_SHA) and the mirror
+# (UPG pub 1.0, cached above). Maven and Gradle resolve with an empty cache.
+mx_dlv_restore "$REG_A" "$REG_M"
+UPGP="$(printf '%s' "$UPG" | tr . /)/pub/1.0/pub-1.0.jar"
+DLV_HOSTED_JAR="${URL_A}/${LIBP}/1.0.0/lib-1.0.0.jar"
+DLV_MIRROR_JAR="${URL_M}/${UPGP}"
+DLV_UPSTREAM_SHA="$(curl -sfL "http://localhost:${FAKE_PORT}/repo/${UPGP}" | sha256)"
+dl_known() { [ -n "$ORIG_SHA" ] && [ -n "$DLV_UPSTREAM_SHA" ]; }
+mx_check "delivery: the reference hashes are known" dl_known
+
+MVN_PREEMPTIVE="-Daether.connector.http.preemptiveAuth=true"
+MVN_WAGON="-Dmaven.resolver.transport=wagon"
+# dl_mvn SLUG GROUP ARTIFACT VERSION [FLAGS]; dl_gradle SLUG GAV JARREGEX
+dl_mvn() { maven_resolve "$1" "$MX_TOKEN" "$2" "$3" "$4" "${5:-}"; }
+dl_gradle() { gradle_resolve "$1" "$MX_TOKEN" "$2" "$3"; }
+
+mx_check "delivery proxy: maven 3.9 resolves a hosted jar, storage untouched" mx_dlv_proxy "$REG_A" dl_mvn "$SA" "$LIBG" lib 1.0.0
+mx_check "delivery proxy: maven 3.9 (preemptive auth) resolves a hosted jar, storage untouched" mx_dlv_proxy "$REG_A" dl_mvn "$SA" "$LIBG" lib 1.0.0 "$MVN_PREEMPTIVE"
+mx_check "delivery proxy: maven 3.9 (wagon transport) resolves a hosted jar, storage untouched" mx_dlv_proxy "$REG_A" dl_mvn "$SA" "$LIBG" lib 1.0.0 "$MVN_WAGON"
+mx_check "delivery proxy: gradle 8 resolves a hosted jar, storage untouched" mx_dlv_proxy "$REG_A" dl_gradle "$SA" "${LIBG}:lib:1.0.0" 'lib-1\.0\.0\.jar'
+mx_check "delivery proxy: maven 3.9 resolves through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_mvn "$SM" "$UPG" pub 1.0
+mx_check "delivery proxy: maven 3.9 (preemptive auth) resolves through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_mvn "$SM" "$UPG" pub 1.0 "$MVN_PREEMPTIVE"
+mx_check "delivery proxy: gradle 8 resolves through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_gradle "$SM" "${UPG}:pub:1.0" 'pub-1\.0\.jar'
+
+mx_check "delivery redirect: the hosted jar answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_JAR"
+mx_check "delivery redirect: the mirror's jar answers 307 to storage" mx_dlv_307 "$REG_M" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_JAR"
+dl_streams() {
+  mx_expect_streamed -H "Authorization: ${MX_BASIC}" "${DLV_HOSTED_JAR%.jar}.pom" &&
+    mx_expect_streamed -H "Authorization: ${MX_BASIC}" "${DLV_HOSTED_JAR}.sha1" &&
+    mx_expect_streamed -H "Authorization: ${MX_BASIC}" "${URL_A}/${LIBP}/maven-metadata.xml" &&
+    mx_status 401 "$DLV_HOSTED_JAR"
+}
+mx_check "delivery redirect: the pom, checksum and metadata stream (200) and an unauthenticated jar GET is 401" dl_streams
+mx_check "delivery redirect: the hosted jar's bytes through the redirect are what was deployed" mx_dlv_bytes "$ORIG_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_HOSTED_JAR"
+mx_check "delivery redirect: the mirror's jar bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_BASIC}" "$DLV_MIRROR_JAR"
+mx_check "delivery redirect: maven 3.9 resolves a hosted jar from storage (checksum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_mvn "$SA" "$LIBG" lib 1.0.0
+mx_check "delivery redirect: maven 3.9 (preemptive auth) resolves a hosted jar from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_mvn "$SA" "$LIBG" lib 1.0.0 "$MVN_PREEMPTIVE"
+mx_check "delivery redirect: maven 3.9 (wagon transport) resolves a hosted jar from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_mvn "$SA" "$LIBG" lib 1.0.0 "$MVN_WAGON"
+mx_check "delivery redirect: gradle 8 resolves a hosted jar from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_gradle "$SA" "${LIBG}:lib:1.0.0" 'lib-1\.0\.0\.jar'
+mx_check "delivery redirect: maven 3.9 resolves through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_mvn "$SM" "$UPG" pub 1.0
+mx_check "delivery redirect: maven 3.9 (preemptive auth) resolves through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_mvn "$SM" "$UPG" pub 1.0 "$MVN_PREEMPTIVE"
+mx_check "delivery redirect: gradle 8 resolves through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_gradle "$SM" "${UPG}:pub:1.0" 'pub-1\.0\.jar'
 
 mx_finish

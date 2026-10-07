@@ -74,8 +74,8 @@ func TestRegistries_PyPIAttestationSettings(t *testing.T) {
 	}
 	e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "n", "settings": map[string]any{"anything": 1}})
 
-	// Changing the policy is an admin action: a read-only token cannot.
-	if rec := e.do(http.MethodPatch, path, "tok-read_only", map[string]any{"settings": map[string]any{"attestations": "ignore"}}); rec.Code != http.StatusForbidden {
-		t.Fatalf("read-only update: status %d", rec.Code)
+	// Changing the policy is an admin action: a reader token cannot.
+	if rec := e.do(http.MethodPatch, path, "tok-reader", map[string]any{"settings": map[string]any{"attestations": "ignore"}}); rec.Code != http.StatusForbidden {
+		t.Fatalf("reader update: status %d", rec.Code)
 	}
 }

@@ -56,7 +56,7 @@ apk has no client push protocol (a repository is a directory that `abuild` or
 `apk index` writes), so uploads are an admin API call, not an ecosystem route:
 `POST /api/v1/tenants/{tenant}/registries/{registry}/apk-packages`, a
 multipart form with the file in `apk` and a `branch`, permission
-`apk_packages:write` (`admin` and `member`). See [api.md](api.md).
+`apk:publish` (`admin` and `publisher`). See [api.md](api.md).
 
 - **Settings.** `repositories` lists the repositories the registry has (default
   `main`; a package goes into the one named in the upload, default `main`),
@@ -119,7 +119,7 @@ which names the package by name and version (as written, revision included).
 Spelling variants of a version name the same package. A call covers every
 architecture of that name and version.
 
-- **Remove** (`registries:admin`) takes the packages out of every repository
+- **Remove** (`apk:delete`) takes the packages out of every repository
   that lists them. The next index leaves them out, and their `.apk` files
   answer 404 at once, on `GET` and `HEAD`, and never reach a mirror. A
   permanent tombstone is written for the name and version, so the same package
@@ -135,9 +135,10 @@ architecture of that name and version.
   package cannot be restored. A purge can be repeated, which retries a delete
   that failed, and is allowed on a removed registry.
 - **Repositories.** `POST .../apk-packages/repositories/add` lists a published
-  package in more repositories (a promotion); `.../repositories/remove` stops
-  listing it in some, leaving the package, its file and its other listings
-  alone. Neither is a removal.
+  package in more repositories (a promotion, `apk:publish`);
+  `.../repositories/remove` (`apk:delete`) stops listing it in some, leaving
+  the package, its file and its other listings alone. Neither removes the
+  package.
 
 None of the removal calls checks the license: a lapsed organization can still
 remove, restore and purge what it uploaded. Each is recorded in the audit log
@@ -366,6 +367,25 @@ tenant never share a file, a credential or a rate-limit budget. The
   upstream throttles, and 502 when the upstream or the storage is unavailable,
   the credential cannot be resolved, or the upstream refused kurra's
   credential.
+
+## Delivery mode
+
+apk registries are **proxy only**, hosted and mirror alike: kurra always streams
+packages and indexes, and never answers with a `307` to the tenant's bucket.
+apk-tools sends its credentials again to the redirect target, which object
+storage rejects, so a redirect would make downloads fail.
+
+Setting `delivery_mode` to `redirect` on an apk registry is refused with `422`
+`validation_error` on the field `settings.delivery_mode`. A tenant or
+organization `delivery_mode` of `redirect` does not change this: the registry
+reports `delivery.effective: proxy` with that reason. Clients only ever talk to
+kurra, so no egress rule for the storage endpoint is needed. The signed
+`APKINDEX.tar.gz` carries each package's checksum, which apk checks after the
+download (see [Signing](#signing-kurra-never-signs)). Streamed bytes are metered
+as `bytes_served`.
+
+See [Delivery mode](../delivery-mode.md) for the setting and the other
+ecosystems.
 
 ## Known simplifications
 

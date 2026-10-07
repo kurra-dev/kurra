@@ -39,7 +39,7 @@ sequenceDiagram
     participant T as tombstones
 
     Helm->>K: POST /v2/charts/mychart/blobs/uploads/ (x3), PUT ?digest= (x3)
-    K->>K: helm:push, license, strict mode (chart name "mychart")
+    K->>K: helm:publish, license, strict mode (chart name "mychart")
     K->>E: store blobs under the registry's prefix
     Helm->>K: PUT /v2/charts/mychart/manifests/sha256:<manifest>
     K->>E: PutManifest
@@ -122,6 +122,27 @@ sequenceDiagram
     end
 ```
 
+## Redirect delivery
+
+With delivery mode `redirect`, a blob `GET` on a Helm OCI registry (hosted or
+mirror) is answered with a `307` instead of the bytes. Manifests and `HEAD`
+requests never redirect. Classic chart repositories are proxy only: their charts
+always stream, as in the flows above.
+
+```mermaid
+sequenceDiagram
+    participant Helm as helm CLI
+    participant K as kurra (registry hostname)
+    participant S as tenant bucket (public endpoint)
+
+    Helm->>K: GET /v2/charts/mychart/blobs/sha256:<digest> (Bearer)
+    K->>K: same tenant? helm:pull? chart name reserved?
+    K->>K: blob stored, size >= KURRA_REDIRECT_MIN_BYTES
+    K-->>Helm: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Helm->>S: GET presigned URL (no Authorization)
+    S-->>Helm: 200 blob bytes
+```
+
 ## Remove, restore, purge
 
 ```mermaid
@@ -132,6 +153,7 @@ sequenceDiagram
     participant T as tombstones
 
     C->>K: DELETE /v2/charts/mychart/manifests/1.0.0 (or DELETE /helm/<slug>/api/charts/mychart/1.0.0, or admin remove)
+    K->>K: helm:delete
     K->>E: soft-remove the manifest (its tags go with it)
     K->>E: soft-remove every other manifest of the version
     K->>T: add "removed" (chart name, canonical version)

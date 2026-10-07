@@ -16,9 +16,13 @@ import (
 // which is how TenantID or actor context has gone missing from an event
 // before. See audit.Event.Metadata's own doc for why request context
 // belongs there rather than as new dedicated columns.
+//
+// A service principal is the actor of its own requests
+// (auth.ServicePrincipalActorPrefix plus its id), and its id is also in
+// Metadata.
 func newAuditEvent(c *gin.Context, action string) audit.Event {
 	p := PrincipalFrom(c)
-	return audit.Event{
+	event := audit.Event{
 		Actor:    p.UserID,
 		Action:   action,
 		TenantID: p.TenantID,
@@ -27,4 +31,9 @@ func newAuditEvent(c *gin.Context, action string) audit.Event {
 			"user_agent": c.Request.UserAgent(),
 		},
 	}
+	if p.ServicePrincipalID != "" {
+		event.Actor = p.Actor()
+		event.Metadata["service_principal_id"] = p.ServicePrincipalID
+	}
+	return event
 }

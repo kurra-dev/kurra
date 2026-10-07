@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -132,14 +133,14 @@ func newMavenMirrorEnv(t *testing.T) *mavenMirrorEnv {
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	reg := registry.NewManager()
-	gw := cache.New(reg, env.storage, cache.WithUpstreamRateLimit(0, 0))
+	gw := cache.New(reg, storagetest.Shared{Store: env.storage}, cache.WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry: reg,
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},

@@ -6,9 +6,9 @@ SET statement_timeout = 0;
 -- falling through to the ordinary onboarding-required/signup-disabled
 -- paths. role_id (not a plain role name) so an invite resolves through
 -- the same roles table AddMembership does — see
--- the RBAC model review's Phase 3 cutover, which
--- removed the equivalent plain-text role column from memberships/
--- api_tokens in favor of this same role_id join.
+-- 20260906130000_rbac_role_id_cutover, which removed the equivalent
+-- plain-text role column from memberships/api_tokens in favor of this
+-- same role_id join.
 CREATE TABLE pending_invites (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

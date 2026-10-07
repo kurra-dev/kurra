@@ -3,6 +3,10 @@ import type { KeyboardEvent } from "react";
 // eslint-disable-next-line lingui/no-unlocalized-strings -- KeyboardEvent.key values, not text
 const MOVE_KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
+/** What the arrow keys move among: links, buttons and the entries for pages that do not exist yet. */
+export const ROVING_SELECTOR =
+  "a[href],button:not([disabled]),[data-unavailable]";
+
 /** Arrow, Home and End move focus among the visible items; an accelerator only, Tab order is unchanged (V14). */
 export function moveFocus(
   event: KeyboardEvent,

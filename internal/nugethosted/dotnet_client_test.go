@@ -208,7 +208,8 @@ func TestDotnetClient(t *testing.T) {
 	if os.Getenv("KURRA_TEST_DATABASE_URL") != "" {
 		e = newPostgresEnv(t)
 	}
-	steps := runDotnet(t, e, hostedSlug, "cg_test", dotnetScript)
+	// The script unlists as well as pushes, so it runs as an administrator.
+	steps := runDotnet(t, e, hostedSlug, tokenAdmin, dotnetScript)
 
 	expect(t, steps, "pack-core", true, "")
 	expect(t, steps, "pack-core-beta", true, "")

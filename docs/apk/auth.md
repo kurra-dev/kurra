@@ -19,7 +19,7 @@ https://token:kurra_xxxxxxxx@kurra.example.com/apk/corp/v3.20/main
   directory (`v3.20/main`), and apk adds the architecture and the file name.
   A `@tag` before the URL pins packages to it (`apk add name@tag`).
 - `/etc/apk/repositories` is readable by everyone in the container; prefer a
-  token of a read-only member for client machines.
+  token of a reader for client machines.
 - Over plain http the token travels in the clear. Use https wherever you can.
 
 The key that signs the repository goes in `/etc/apk/keys/`, under the key name
@@ -28,8 +28,8 @@ public keys at `/apk/{slug}/keys.pem` and `/apk/{slug}/keys/{key name}`
 (authenticated like everything else), for provisioning; apk itself never reads
 them. Trust is the client's `/etc/apk/keys`, not these files.
 
-A token needs only to be valid to read: the fetch path has no ecosystem
-permission, so any token of the tenant reads the tenant's apk registries.
+Reading needs `apk:pull`, held by the built-in `admin`, `publisher` and
+`reader` roles; `auditor` and `security_manager` cannot pull.
 
 ## Resolving which registry a request means
 
@@ -42,14 +42,16 @@ A removed registry is a 404 as well, and its slug is never reused.
 ## Publishing
 
 Uploads and signature activation are admin API calls and need
-`apk_packages:write` (granted to the `admin` and `member` roles) and, for the
+`apk:publish` (granted to the `admin` and `publisher` roles) and, for the
 organization, a license that includes the hosted-registry feature (a lapsed
 license refuses uploads and activations with a 403 but never stops reads).
 Listing the repositories and packages and fetching the pending index need
-`apk_packages:write` but no license. Registering signing keys needs
-`registries:admin`. Removing and restoring a package need `registries:admin`
-and purging `registries:hard_delete`; none of the three needs a license.
-Hosted publishing is admin/API upload only, so `apk_packages:write` is not one
+`apk:publish` but no license. Registering signing keys needs
+`registries:admin`. Removing a package, or stopping a repository from listing
+it (`repositories/remove`), needs `apk:delete`, which `apk:publish` does not
+imply. Restoring a package needs `registries:admin` and purging
+`registries:hard_delete`; none of these needs a license.
+Hosted publishing is admin/API upload only, so `apk:publish` is not one
 of the permissions a client protocol checks.
 
 ## What a denied package looks like

@@ -46,7 +46,7 @@ Create (`POST`, `registries:admin`, audited as `registry.create`)
   OCI chart registry on its own hostname, or a classic chart repository at `/helm/<slug>/`), and for a classic Helm mirror
   `merge_pruned_versions` (bool) and `chart_hosts` (up to 32 hosts). Anything else is `422 settings.<key>`.
 
-List and read (`GET`, `upstreams:read`)
+List and read (`GET`, `registries:read`)
 
 - `GET /registries?kind=&ecosystem=&state=&cursor=&limit=`: `state` is one of `active` (default), `removed`, `purged`; 50 a page, 200 at most, a
   cursor. There is no server search or sort. `GET /registries/{id}` returns one in any state.
@@ -86,8 +86,8 @@ How a mirror is reported on a cached artifact (`artifact_upstream.go`)
 
 Gates
 
-- Read: `upstreams:read` (list, get). Write: `registries:admin` (create, patch, delete, restore). Hard delete: `registries:hard_delete`.
-  `upstreams:write` no longer gates anything here. Credentials list: `credentials:read`. Allowlist: `upstream_access:write`.
+- Read: `registries:read` (list, get). Write: `registries:admin` (create, patch, delete, restore). Hard delete: `registries:hard_delete`.
+  Credentials list: `credentials:read`. Allowlist: `upstream_access:write`.
 - Entitlements: none for mirrors. (`hosted_registry` gates creating hosted registries; see Registry > Hosted.)
 
 Not in the API (so not on the page)
@@ -140,7 +140,7 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
   for 30 days from now. After that its stored content is purged"), that the slug stays taken, and the client impact. **Restore** is one action with a
   toast (409 "retention ended" is explained). **Purge** (hard delete) is a typed confirm saying it cannot be undone and what stays.
 - **States**: loading skeleton; every list failing: the table's error with Try again; one state failing: the rows that loaded stay, with a warning and
-  Try again; empty tenant: first-use state with Add; no match: Clear filters; no `upstreams:read` (or a `403`): the no-permission state with the reason and
+  Try again; empty tenant: first-use state with Add; no match: Clear filters; no `registries:read` (or a `403`): the no-permission state with the reason and
   no request; read-only: everything visible, mutating actions unavailable. A refetch keeps the rows and sets the table `aria-busy`.
 - **Announcements**: the table's own count line; the result count after a filter change is announced once, politely; toasts for created, saved, removed,
   restored and purged are raised by their dialogs or the page once.

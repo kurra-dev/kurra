@@ -399,13 +399,13 @@ func TestWrite_PermissionMatrix(t *testing.T) {
 		{"unpublish one version", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			rev := currentRev(t, r, "left-pad")
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad/-rev/"+rev, tok, packumentBody("left-pad", rev, map[string]string{"latest": "1.1.0"}, "1.1.0"))
-		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:unpublish", true},
+		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:delete", true},
 		{"unpublish the package", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodDelete, "/npm/main/left-pad/-rev/"+currentRev(t, r, "left-pad"), tok, nil)
-		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:unpublish", true},
+		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:delete", true},
 		{"unpublish tarball acknowledgement", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodDelete, "/npm/main/left-pad/-/left-pad-1.0.0.tgz/-rev/"+currentRev(t, r, "left-pad"), tok, nil)
-		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:unpublish", true},
+		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:delete", true},
 		{"owner", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad/-rev/"+currentRev(t, r, "left-pad"), tok, []byte(`{"_id":"left-pad","maintainers":[{"name":"a"}]}`))
 		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, "npm:publish", true},
@@ -590,7 +590,7 @@ func TestWrite_AuditEvents(t *testing.T) {
 		{audit.ActionHostedRefused, `outcome=unsupported operation="star"`},
 		{audit.ActionHostedRefused, `outcome=unsupported operation="access"`},
 		{audit.ActionHostedRefused, `outcome=unsupported operation="stage"`},
-		{audit.ActionHostedRefused, `outcome=refused operation="unpublish package" status=403 reason="this action needs the npm:unpublish permission`},
+		{audit.ActionHostedRefused, `outcome=refused operation="unpublish package" status=403 reason="this action needs the npm:delete permission`},
 		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish package" status=409`},
 		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish version" status=409`},
 		{audit.ActionHostedDelete, `version="1.0.0" outcome=success scope=version state=removed`},
@@ -614,7 +614,7 @@ func TestWrite_AuditEvents(t *testing.T) {
 	}
 
 	// The refused unpublish for a missing permission is attributed to the
-	// publisher; the read-only token's attempt is attributed to it.
+	// publisher; the reader token's attempt is attributed to it.
 	for _, actor := range []string{"user-member", "user-reader", "user-admin"} {
 		found := false
 		for _, e := range events {

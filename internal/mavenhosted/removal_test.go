@@ -498,7 +498,7 @@ func TestRemoval_ReaperClearsAStalledDeploy(t *testing.T) {
 	})
 }
 
-// A member's maven:publish no longer removes a version: removal needs
+// A publisher's maven:publish no longer removes a version: removal needs
 // registries:admin, the same as restore and promotion.
 func TestRemoval_NeedsRegistriesAdmin(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {

@@ -1,0 +1,275 @@
+import { useMemo } from "react";
+import { useLingui } from "@lingui/react/macro";
+
+/** The failure codes the sign-in callback can put in the address (`?error=`). Anything else reads as `internal`. */
+export const SIGN_IN_ERROR_CODES = [
+  "access_denied",
+  "provider_error",
+  "invalid_state",
+  "exchange_failed",
+  "identity_failed",
+  "signup_disabled",
+  "email_required",
+  "seat_limit",
+  "internal",
+] as const;
+export type SignInErrorCode = (typeof SIGN_IN_ERROR_CODES)[number];
+
+export interface SignInErrorCopy {
+  title: string;
+  body: string;
+}
+
+// All copy for the sign-in page, the bare page where a signed-out person continues with GitHub.
+export function useSignInMessages() {
+  const { t } = useLingui();
+  return useMemo(() => {
+    const errors: Record<SignInErrorCode, SignInErrorCopy> = {
+      access_denied: {
+        title: t({
+          id: "sign-in.error.access-denied.title",
+          message: "Sign-in was cancelled",
+          comment:
+            "Heading of the message shown when the person declined to let kurra use their GitHub account.",
+        }),
+        body: t({
+          id: "sign-in.error.access-denied.body",
+          message:
+            "GitHub didn't give kurra access, so you're not signed in. Try again when you're ready.",
+          comment:
+            "Explains that the person declined access on GitHub and can try again. GitHub is a product name.",
+        }),
+      },
+      provider_error: {
+        title: t({
+          id: "sign-in.error.provider-error.title",
+          message: "GitHub couldn't finish signing you in",
+          comment:
+            "Heading of the message shown when GitHub reported a problem during sign-in. GitHub is a product name.",
+        }),
+        body: t({
+          id: "sign-in.error.provider-error.body",
+          message:
+            "GitHub reported a problem. Try again, and ask your administrator for help if it keeps happening.",
+          comment:
+            "Tells the person to retry after a problem reported by GitHub, and whom to ask if it persists. An administrator is a person who manages kurra for their organization.",
+        }),
+      },
+      invalid_state: {
+        title: t({
+          id: "sign-in.error.invalid-state.title",
+          message: "This sign-in attempt expired",
+          comment:
+            "Heading of the message shown when the sign-in took too long or was started somewhere else, so it cannot be completed.",
+        }),
+        body: t({
+          id: "sign-in.error.invalid-state.body",
+          message:
+            "The sign-in took too long, or it was started in another tab or browser. Start again from here.",
+          comment:
+            "Explains why a sign-in attempt cannot be completed and tells the person to start again on this page.",
+        }),
+      },
+      exchange_failed: {
+        title: t({
+          id: "sign-in.error.exchange-failed.title",
+          message: "Couldn't confirm your GitHub sign-in",
+          comment:
+            "Heading of the message shown when GitHub did not accept the sign-in when kurra checked it. GitHub is a product name.",
+        }),
+        body: t({
+          id: "sign-in.error.exchange-failed.body",
+          message: "GitHub didn't accept the sign-in. Try again.",
+          comment:
+            "Tells the person GitHub refused the sign-in and they can retry. GitHub is a product name.",
+        }),
+      },
+      identity_failed: {
+        title: t({
+          id: "sign-in.error.identity-failed.title",
+          message: "Couldn't read your GitHub account",
+          comment:
+            "Heading of the message shown when kurra could not get the person's account details from GitHub. GitHub is a product name.",
+        }),
+        body: t({
+          id: "sign-in.error.identity-failed.body",
+          message:
+            "kurra couldn't get your account details from GitHub. Try again in a moment.",
+          comment:
+            "Says the account details could not be fetched and a retry shortly may work. kurra and GitHub are product names.",
+        }),
+      },
+      signup_disabled: {
+        title: t({
+          id: "sign-in.error.signup-disabled.title",
+          message: "There's no account for this GitHub user",
+          comment:
+            "Heading of the message shown when the person has no kurra account and this server does not let people create one by themselves.",
+        }),
+        body: t({
+          id: "sign-in.error.signup-disabled.body",
+          message:
+            "This kurra server doesn't allow new sign-ups. Ask an administrator to invite you, then sign in again.",
+          comment:
+            "Tells the person new accounts are not created automatically here and they need an invitation from an administrator, a person who manages kurra for their organization.",
+        }),
+      },
+      email_required: {
+        title: t({
+          id: "sign-in.error.email-required.title",
+          message: "kurra needs a verified email",
+          comment:
+            "Heading of the message shown when the GitHub account has no verified email address that kurra can read.",
+        }),
+        body: t({
+          id: "sign-in.error.email-required.body",
+          message:
+            "Add a verified email address to your GitHub account, let kurra read it, then sign in again.",
+          comment:
+            "Tells the person what to change on their GitHub account so sign-in can work. GitHub is a product name.",
+        }),
+      },
+      seat_limit: {
+        title: t({
+          id: "sign-in.error.seat-limit.title",
+          message: "This organization is full",
+          comment:
+            "Heading of the message shown when the organization the person belongs to has no free member seats.",
+        }),
+        body: t({
+          id: "sign-in.error.seat-limit.body",
+          message:
+            "It has reached its member limit. Ask an administrator to free a seat, then try again.",
+          comment:
+            "Explains the member limit was reached and whom to ask. An administrator is a person who manages the organization.",
+        }),
+      },
+      internal: {
+        title: t({
+          id: "sign-in.error.internal.title",
+          message: "Something went wrong",
+          comment:
+            "Heading of the message shown when sign-in failed for a reason on the server, or for a reason this page does not know.",
+        }),
+        body: t({
+          id: "sign-in.error.internal.body",
+          message:
+            "kurra couldn't finish signing you in. Try again, and contact your administrator if it continues.",
+          comment:
+            "Tells the person sign-in failed and to retry. An administrator is a person who manages kurra for their organization.",
+        }),
+      },
+    };
+
+    return {
+      documentTitle: t({
+        id: "sign-in.document-title",
+        message: "Sign in | kurra",
+        comment:
+          "Browser tab title of the sign-in page. kurra is the product name and stays lowercase.",
+      }),
+      title: t({
+        id: "sign-in.title",
+        message: "Sign in to kurra",
+        comment: "Heading of the sign-in page. kurra is the product name.",
+      }),
+      intro: t({
+        id: "sign-in.intro",
+        message: "Open your organization's package gateway.",
+        comment:
+          "One sentence under the heading saying what signing in gives access to. The gateway is kurra: it sits between builds and package registries.",
+      }),
+      tagline: t({
+        id: "sign-in.tagline",
+        message:
+          "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
+        comment:
+          "Short description of the product, shown beside the sign-in form on wide screens. kurra is the product name. A package registry is a service such as npm or PyPI that hosts packages.",
+      }),
+      brandRegionLabel: t({
+        id: "sign-in.brand-region-label",
+        message: "About kurra",
+        comment:
+          "Spoken name of the area beside the sign-in form that describes the product. kurra is the product name.",
+      }),
+      ecosystemsLabel: t({
+        id: "sign-in.ecosystems-label",
+        message: "Supported package registries",
+        comment:
+          "Spoken name of the list of package ecosystems (npm, PyPI, Maven and so on) kurra works with.",
+      }),
+      continueWithGithub: t({
+        id: "sign-in.continue-with-github",
+        message: "Continue with GitHub",
+        comment:
+          "Label of the main button that starts signing in with a GitHub account. GitHub is a product name.",
+      }),
+      githubOnlyNote: t({
+        id: "sign-in.github-only-note",
+        message:
+          "GitHub is the only way to sign in, and there's no email and password form. If your organization uses SAML or OIDC, you still sign in with GitHub.",
+        comment:
+          "Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.",
+      }),
+      firstTimeNote: t({
+        id: "sign-in.first-time-note",
+        message:
+          "New here? Signing in with GitHub creates your account. With no organization yet, you create or join one next. With one, you go straight in. With several, you pick one.",
+        comment:
+          "Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in kurra.",
+      }),
+      footer: t({
+        id: "sign-in.footer",
+        message: "kurra.dev",
+        comment:
+          "The product's web address, shown small at the bottom. Not translated.",
+      }),
+
+      // Checking which sign-in methods the server offers.
+      loading: t({
+        id: "sign-in.loading",
+        message: "Checking sign-in options",
+        comment:
+          "Spoken and shown while the page asks the server which ways to sign in are available.",
+      }),
+      loadFailedTitle: t({
+        id: "sign-in.load-failed.title",
+        message: "Couldn't check sign-in options",
+        comment:
+          "Heading of the message shown when the page could not ask the server which ways to sign in exist.",
+      }),
+      loadFailedBody: t({
+        id: "sign-in.load-failed.body",
+        message:
+          "kurra couldn't reach the server. Check your connection and try again.",
+        comment:
+          "Explains the server could not be reached and suggests checking the network. kurra is the product name.",
+      }),
+      tryAgain: t({
+        id: "sign-in.try-again",
+        message: "Try again",
+        comment:
+          "Label of the button that repeats the failed check of sign-in options.",
+      }),
+      notConfiguredTitle: t({
+        id: "sign-in.not-configured.title",
+        message: "Sign-in isn't set up",
+        comment:
+          "Heading of the message shown when the server has no way to sign in configured.",
+      }),
+      notConfiguredBody: t({
+        id: "sign-in.not-configured.body",
+        message:
+          "This kurra server has no sign-in method yet. Ask the person who runs it to set up GitHub sign-in.",
+        comment:
+          "Tells the person the server offers no way to sign in and who can fix that. kurra and GitHub are product names.",
+      }),
+
+      // The sign-in just failed (the address carries a code).
+      error: (code: string): SignInErrorCopy =>
+        (SIGN_IN_ERROR_CODES as readonly string[]).includes(code)
+          ? errors[code as SignInErrorCode]
+          : errors.internal,
+    };
+  }, [t]);
+}

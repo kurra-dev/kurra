@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -284,14 +285,14 @@ func newNuGetMirrorEnv(t *testing.T) *nugetMirrorEnv {
 	env.regB = env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.indexURL(), UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
-	gw := cache.New(registry.NewManager(), env.storage)
+	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry: registry.NewManager(),
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "cg_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)},
+			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		Usage:                &fakeOCIUsageStore{},
@@ -891,17 +892,21 @@ func TestNuGetMirror_Autocomplete(t *testing.T) {
 	}
 }
 
-// Mirror writes stay refused without touching the upstream.
+// Mirror writes stay refused without touching the upstream. Unlist and relist
+// need nuget:delete, which a publisher lacks, so they are a 403 before the 405.
 func TestNuGetMirror_WritesAreRefused(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
-	for _, tc := range []struct{ method, path string }{
-		{http.MethodPut, nugetA + "/v3/push"},
-		{http.MethodPut, nugetA + "/v3/push/"},
-		{http.MethodDelete, nugetA + "/v3/push/newtonsoft.json/13.0.3"},
-		{http.MethodPost, nugetA + "/v3/push/newtonsoft.json/13.0.3"},
+	for _, tc := range []struct {
+		method, path string
+		want         int
+	}{
+		{http.MethodPut, nugetA + "/v3/push", http.StatusMethodNotAllowed},
+		{http.MethodPut, nugetA + "/v3/push/", http.StatusMethodNotAllowed},
+		{http.MethodDelete, nugetA + "/v3/push/newtonsoft.json/13.0.3", http.StatusForbidden},
+		{http.MethodPost, nugetA + "/v3/push/newtonsoft.json/13.0.3", http.StatusForbidden},
 	} {
-		if rec := env.do(tc.method, tc.path); rec.Code != http.StatusMethodNotAllowed {
-			t.Errorf("%s %s: status = %d, want 405", tc.method, tc.path, rec.Code)
+		if rec := env.do(tc.method, tc.path); rec.Code != tc.want {
+			t.Errorf("%s %s: status = %d, want %d", tc.method, tc.path, rec.Code, tc.want)
 		}
 	}
 	if env.a.totalHits() != 0 {

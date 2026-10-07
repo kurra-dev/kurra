@@ -145,7 +145,7 @@ func TestAuth_ChallengeAndWrongCredentials(t *testing.T) {
 	})
 }
 
-// A read-only token reads but cannot deploy; the refusal is a plain-text 403.
+// A reader token reads but cannot deploy; the refusal is a plain-text 403.
 func TestAuth_ReaderCannotDeploy(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()

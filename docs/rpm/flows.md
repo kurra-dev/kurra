@@ -57,6 +57,26 @@ sequenceDiagram
     end
 ```
 
+## Redirect delivery
+
+With delivery mode `redirect`, an `.rpm` or `.drpm` `GET` on a mirror or hosted
+registry is answered with a `307` instead of the bytes. `repodata/` and `HEAD`
+requests never redirect.
+
+```mermaid
+sequenceDiagram
+    participant Dnf as dnf
+    participant CG as kurra
+    participant S as tenant bucket (public endpoint)
+
+    Dnf->>CG: GET /rpm/epel/Packages/g/gpgverify-1-1.el9.noarch.rpm (Basic)
+    CG->>CG: authenticate, deny check, cached or uploaded, size >= KURRA_REDIRECT_MIN_BYTES
+    CG-->>Dnf: 307 Location: https://storage.example.com/bucket/key?X-Amz-... (Cache-Control: no-store)
+    Dnf->>S: GET presigned URL (no Authorization)
+    S-->>Dnf: 200 .rpm bytes
+    Dnf->>Dnf: check the checksum from the repodata
+```
+
 ## Mirror: checksum-named repodata and packages are cache-through
 
 ```mermaid
@@ -93,7 +113,7 @@ sequenceDiagram
     participant GW as cache.Gateway
 
     Admin->>CG: POST .../registries/{id}/rpm-packages (multipart rpm=@file.rpm)
-    CG->>CG: RequireAdminPermission(rpm_packages:write), SameAdminTenant
+    CG->>CG: RequireAdminPermission(rpm:publish), SameAdminTenant
     CG->>CG: registry is hosted RPM of this tenant (404 / 409)
     CG->>CG: entitlement HasFeature(hosted registry)
     CG->>CG: stream to a temp file, sha256, size cap (413)

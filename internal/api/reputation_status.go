@@ -1,6 +1,5 @@
-// reputation_status.go implements artifactDetail.Reputation — see
-// the reputation verdict plan. Factored into
-// its own file the same way terraform_attestation.go factors
+// reputation_status.go implements artifactDetail.Reputation. Factored
+// into its own file the same way terraform_attestation.go factors
 // Attestations out of artifacts.go.
 package api
 
@@ -19,7 +18,6 @@ import (
 // admin-authored decision with its own override endpoints (see
 // enterprise/artifactgovernance); reputation/typosquat is a live,
 // unreviewed heuristic guess with no persisted row and no override path.
-// See the reputation verdict plan, Decision 3.
 //
 // Deliberately does not embed notAvailable the way attestationStatus
 // does — that would render a spurious empty "reason":"" on the evaluated
@@ -34,13 +32,13 @@ type reputationStatus struct {
 
 // reputationForDetail is lookupArtifactHandler's Reputation field
 // builder. Unlike Governance, absence of a checker/license reports
-// not_available explicitly, never a silent allow (Decision 2) — three
+// not_available explicitly, never a silent allow — three
 // independent paths can mean "nothing was really evaluated" (no checker
 // wired, org not licensed, ecosystem has no popularity seed data per
 // the typosquatting design's "Known gaps") and none of them get to look like a
 // real "allow" verdict. A check error degrades this field only, never
 // the whole artifactDetail response the way Governance's current error
-// handling does (Decision 4).
+// handling does.
 //
 // The org's entitlement is checked explicitly here rather than trusted
 // to enterprise/typosquat/gate.go's own internal HasFeature check inside
@@ -78,9 +76,7 @@ func reputationForDetail(ctx context.Context, deps Deps, principal auth.Principa
 
 // redactReputationReasons drops enterprise/typosquat's mechanism-
 // revealing detail (edit distance, algorithm name, matched candidate
-// package) before it reaches the API response — see
-// the reputation verdict plan, Decision 1.
-// The detail page's reader is the tenant, not the publisher of the
+// package) before it reaches the API response. The detail page's reader is the tenant, not the publisher of the
 // candidate malicious package, but the endpoint is a scriptable oracle
 // over public registry names: the raw reason strings would let anyone
 // binary-search the detector's exact thresholds and craft a name that

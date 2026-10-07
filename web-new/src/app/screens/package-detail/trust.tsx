@@ -147,9 +147,7 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
         ) : undefined
       }
       locked={
-        m.entitlements.data?.typosquat_detection
-          ? undefined
-          : t.lockedReputation
+        m.entitled("typosquat_detection") ? undefined : t.lockedReputation
       }
       loading={m.entitlements.isLoading}
     />
@@ -248,9 +246,7 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           />
         ) : undefined
       }
-      locked={
-        m.entitlements.data?.advisory_quarantine ? undefined : t.lockedAdvisory
-      }
+      locked={m.entitled("advisory_quarantine") ? undefined : t.lockedAdvisory}
       loading={m.entitlements.isLoading}
     >
       {a.governance.source === "manual" ? (
@@ -320,9 +316,7 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           <Badge>{t.provBadgeFailed}</Badge>
         ) : undefined
       }
-      locked={
-        m.entitlements.data?.slsa_provenance ? undefined : t.lockedProvenance
-      }
+      locked={m.entitled("slsa_provenance") ? undefined : t.lockedProvenance}
       loading={m.entitlements.isLoading}
     >
       {failed && slsa?.reason ? (

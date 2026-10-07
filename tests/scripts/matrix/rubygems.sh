@@ -23,6 +23,11 @@
 #     published is 403 on every mirror, cached copies included; a mirror
 #     refuses a push
 #   limits: an oversize push is 413
+#   delivery mode: Bundler installs a hosted gem and a mirrored one without
+#     touching storage in proxy mode; in redirect mode the .gem answers 307
+#     to a presigned URL (the compact index streams), Bundler follows it
+#     with no Authorization and the gem matches the index checksum; the gem
+#     command cannot use these registries at all (no Marshal indexes)
 # A removed version can never be pushed again, so each run leaves uniquely
 # named gems on the stack; the isolated stack is removed afterwards.
 set -euo pipefail
@@ -86,7 +91,7 @@ UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 
 # The seeded rubygems mirror points at the public source, which the public-name
 # guardrail would probe on every first push: point it at the fake for the run.
-SEED_ID="$(mx_api "${T}/registries" | jq -r '.data[] | select(.ecosystem=="rubygems" and .slug=="rubygems") | .id')"
+SEED_ID="$(mx_api "${T}/registries?limit=200" | jq -r '.data[] | select(.ecosystem=="rubygems" and .slug=="rubygems") | .id')"
 [ -n "$SEED_ID" ] || fail_setup "no seeded rubygems mirror"
 [ "$(mx_api -o /dev/null -w '%{http_code}' -X PATCH -d "{\"upstream_url\":\"${UPSTREAM_URL}\"}" "${T}/registries/${SEED_ID}")" = 200 ] \
   || fail_setup "could not repoint the seeded rubygems mirror"
@@ -104,7 +109,7 @@ CRED="$(mx_api -X POST -d "{\"name\":\"mx-gem-cred-${RUNID}\",\"scheme\":\"basic
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 REG_A="$(create_registry "{\"ecosystem\":\"rubygems\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"
 REG_B="$(create_registry "{\"ecosystem\":\"rubygems\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}")"
-create_registry "{\"ecosystem\":\"rubygems\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}" >/dev/null
+REG_M="$(create_registry "{\"ecosystem\":\"rubygems\",\"kind\":\"mirror\",\"slug\":\"${SM}\",\"upstream_url\":\"${UPSTREAM_URL}\"}")"
 create_registry "{\"ecosystem\":\"rubygems\",\"kind\":\"mirror\",\"slug\":\"${SC}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"upstream_credential_id\":\"${CRED}\"}" >/dev/null
 
 reserve() { # REGISTRY PATTERN -> HTTP status
@@ -187,7 +192,7 @@ admin() { mx_api -o /dev/null -w '%{http_code}' -X "$1" ${3:+-d "$3"} "$2"; } # 
 mx_check "gem client (ruby:3.3-slim)" expect_output '^3\.' ruby_run "gem --version"
 mx_check "bundler client (ruby:3.3-slim)" expect_output '^Bundler version 2\.' ruby_run "bundle --version"
 registries_listed() {
-  mx_api "${T}/registries" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
+  mx_api "${T}/registries?limit=200" | jq -e --arg a "$SA" --arg b "$SB" --arg m "$SM" --arg c "$SC" '
     [.data[] | select(.ecosystem == "rubygems") | {key: .slug, value: .kind}] | from_entries
     | .[$a] == "hosted" and .[$b] == "hosted" and .[$m] == "mirror" and .[$c] == "mirror"' >/dev/null
 }
@@ -409,5 +414,37 @@ big_push() {
 }
 mx_check_fails "gem push of a ~2 MiB gem is rejected with 413 (the stack sets 1 MiB)" '413|too large|Payload' big_push
 mx_check "the rejected oversize gem was not stored (404)" http 404 "${URL_A}/info/${BIG}"
+
+# ================================================================ delivery mode
+# Hosted registry A (PLAIN 1.0.0, ORIG_SHA; c-a is its locked project) and the
+# mirror (UPN 1.0.0; c-mn is its locked project).
+mx_dlv_restore "$REG_A" "$REG_M"
+DLV_HOSTED_URL="${URL_A}/gems/${PLAIN}-1.0.0.gem"
+DLV_MIRROR_URL="${URL_M}/gems/${UPN}-1.0.0.gem"
+DLV_UPSTREAM_SHA="$(curl -sf "http://localhost:${FAKE_PORT}/gems/${UPN}-1.0.0.gem" | sha256)"
+dl_known() { [ -n "$ORIG_SHA" ] && [ -n "$DLV_UPSTREAM_SHA" ] && [ "$DLV_UPSTREAM_SHA" != e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 ]; }
+mx_check "delivery: the reference hashes are known" dl_known
+mx_skip "delivery (gem): proxy and redirect, hosted and mirror" "gem install needs the Marshal indexes (specs.4.8), which kurra does not serve; Bundler is the client of these registries"
+
+# dl_bundle DIR: Bundler installs the project's locked gems on an empty
+# Bundler cache and gem directory, and the gem loads.
+dl_bundle() { # DIR GEM CONSTANT EXPECTED
+  local out
+  pinned_clean "dl$RANDOM$RANDOM" "$1" || return 1
+  out="$(ruby_run "cd $1 && bundle exec ruby -e 'require \"${2//-/_}\"; puts $3'")" || return 1
+  [ "$out" = "$4" ] || { echo "got '${out}', expected '$4'"; return 1; }
+}
+mx_check "delivery proxy: bundler installs a hosted gem, storage untouched" mx_dlv_proxy "$REG_A" dl_bundle c-a "$PLAIN" MXVAL "${PLAIN}@1.0.0"
+mx_check "delivery proxy: bundler installs through the mirror, storage untouched" mx_dlv_proxy "$REG_M" dl_bundle c-mn "$UPN" MXUP upstream
+mx_check "delivery redirect: the hosted gem answers 307 to storage" mx_dlv_307 "$REG_A" -H "Authorization: ${MX_TOKEN}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's gem answers 307 to storage" mx_dlv_307 "$REG_M" -H "Authorization: ${MX_TOKEN}" "$DLV_MIRROR_URL"
+dl_streams() {
+  http 200 "${URL_A}/versions" && http 200 "${URL_A}/info/${PLAIN}" && mx_status 401 "$DLV_HOSTED_URL"
+}
+mx_check "delivery redirect: versions and info stream (200) and an unauthenticated gem GET is 401" dl_streams
+mx_check "delivery redirect: the hosted gem's bytes through the redirect are what gem built" mx_dlv_bytes "$ORIG_SHA" -H "Authorization: ${MX_TOKEN}" "$DLV_HOSTED_URL"
+mx_check "delivery redirect: the mirror's gem bytes through the redirect are the upstream's" mx_dlv_bytes "$DLV_UPSTREAM_SHA" -H "Authorization: ${MX_TOKEN}" "$DLV_MIRROR_URL"
+mx_check "delivery redirect: bundler installs a hosted gem from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_bundle c-a "$PLAIN" MXVAL "${PLAIN}@1.0.0"
+mx_check "delivery redirect: bundler installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_bundle c-mn "$UPN" MXUP upstream
 
 mx_finish

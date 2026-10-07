@@ -7,9 +7,8 @@ import {
   noAccessMe,
   readOnlyMe,
 } from "./fixtures/credentials";
-import { mockOldApp } from "./fixtures/shell";
 
-const BASE = "/dashboard-new/registry/credentials";
+const BASE = "/dashboard/registry/credentials";
 const SECRET = "s3cr3t-Value-0123456789";
 const SECRET2 = "n3w-Rotated-Value-98765";
 
@@ -53,13 +52,12 @@ test.describe("page", () => {
     page,
   }) => {
     await mockCredentials(page, newWorld());
-    await mockOldApp(page);
-    await page.goto("/dashboard-new/packages");
+    await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Credentials/ })
       .click();
-    await expect(page).toHaveURL(/\/dashboard-new\/registry\/credentials$/);
+    await expect(page).toHaveURL(/\/dashboard\/registry\/credentials$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Credentials" }),
     ).toBeVisible();
@@ -72,7 +70,7 @@ test.describe("page", () => {
     await expect(hub).toContainText("+1 more");
     await expect(
       hub.getByRole("link", { name: "Docker Hub", exact: true }),
-    ).toHaveAttribute("href", "/dashboard-new/registry/mirrors?mirror=hub");
+    ).toHaveAttribute("href", "/dashboard/registry/mirrors?mirror=hub");
     await expect(rowFor(page, "cargo-key")).toContainText("Not used");
     await expect(hub.locator('[data-slot="timestamp"]').first()).toBeVisible();
   });
@@ -426,7 +424,7 @@ test.describe("delete", () => {
     ])
       await expect(dialog.getByRole("link", { name })).toHaveAttribute(
         "href",
-        `/dashboard-new/registry/mirrors?mirror=${id}`,
+        `/dashboard/registry/mirrors?mirror=${id}`,
       );
     await expect(dialog.getByRole("textbox")).toHaveCount(0);
     expect(world.deletes).toEqual([]);
@@ -467,18 +465,20 @@ test.describe("against a newer server", () => {
     expect(mirrorLists.every((u) => u.includes("state=active"))).toBe(true);
   });
 
-  test("a reader without upstreams:read still sees the usage", async ({
+  test("a reader without registries:read still sees the usage", async ({
     page,
   }) => {
     const me = {
       ...readOnlyMe,
-      permissions: readOnlyMe.permissions.filter((p) => p !== "upstreams:read"),
+      permissions: readOnlyMe.permissions.filter(
+        (p) => p !== "registries:read",
+      ),
     };
     await mockCredentials(page, newer(), { me });
     await page.goto(BASE);
     await expect(rowFor(page, "hub-login")).toBeVisible();
-    await expect(ledger(page)).not.toContainText("Requires upstreams:read");
-    // Ids only (no upstreams:read): "Mirror <id>", as plain text.
+    await expect(ledger(page)).not.toContainText("Requires registries:read");
+    // Ids only (no registries:read): "Mirror <id>", as plain text.
     await expect(rowFor(page, "hub-login")).toContainText("Mirror corp");
     await expect(
       rowFor(page, "hub-login").getByRole("link", { name: /^Mirror / }),

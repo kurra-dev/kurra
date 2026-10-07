@@ -24,7 +24,7 @@ func (e *npmEnv) routerAs(token string, p auth.Principal) http.Handler {
 }
 
 func member(tenantID string) auth.Principal {
-	return auth.Principal{TenantID: tenantID, UserID: "user-" + tenantID, Role: tenancy.RoleMember, RoleID: string(tenancy.RoleMember)}
+	return auth.Principal{TenantID: tenantID, UserID: "user-" + tenantID, Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}
 }
 
 // currentRev is the "_rev" the registry reports for a package, read the way
@@ -302,19 +302,19 @@ func TestHostedRegistries_TarballsLiveUnderRegistryPrefixAndPurgeDeletesThem(t *
 	}
 }
 
-// Token permissions are enforced on every route: a read-only token reads but
+// Token permissions are enforced on every route: a reader token reads but
 // can neither publish, deprecate, tag nor unpublish.
-func TestHostedRegistries_ReadOnlyTokenCanReadButNotWrite(t *testing.T) {
+func TestHostedRegistries_ReaderTokenCanReadButNotWrite(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
 	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1")); rec.Code != http.StatusCreated {
 		t.Fatalf("publish: status = %d", rec.Code)
 	}
-	readOnly := env.routerAs("tok-ro", auth.Principal{TenantID: "t1", Role: tenancy.RoleReadOnly, RoleID: string(tenancy.RoleReadOnly)})
+	reader := env.routerAs("tok-ro", auth.Principal{TenantID: "t1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)})
 
 	for _, path := range []string{"/npm/main/left-pad", "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "/npm/main/-/package/left-pad/dist-tags"} {
-		if rec := doNpmRequest(readOnly, http.MethodGet, path, "tok-ro", nil); rec.Code != http.StatusOK {
-			t.Fatalf("read-only GET %s: status = %d, want 200", path, rec.Code)
+		if rec := doNpmRequest(reader, http.MethodGet, path, "tok-ro", nil); rec.Code != http.StatusOK {
+			t.Fatalf("reader GET %s: status = %d, want 200", path, rec.Code)
 		}
 	}
 	for _, tc := range []struct{ method, path string }{
@@ -324,9 +324,9 @@ func TestHostedRegistries_ReadOnlyTokenCanReadButNotWrite(t *testing.T) {
 		{http.MethodDelete, "/npm/main/left-pad/-rev/1-kurra"},
 		{http.MethodPut, "/npm/main/left-pad/-rev/1-kurra"},
 	} {
-		rec := doNpmRequest(readOnly, tc.method, tc.path, "tok-ro", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+		rec := doNpmRequest(reader, tc.method, tc.path, "tok-ro", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
 		if rec.Code != http.StatusForbidden {
-			t.Fatalf("read-only %s %s: status = %d, want 403", tc.method, tc.path, rec.Code)
+			t.Fatalf("reader %s %s: status = %d, want 403", tc.method, tc.path, rec.Code)
 		}
 	}
 	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "cg_test", nil); rec.Code != http.StatusOK {

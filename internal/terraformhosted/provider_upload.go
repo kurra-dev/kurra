@@ -40,7 +40,7 @@ var (
 )
 
 // @Summary		Upload a Terraform provider version to a hosted registry
-// @Description	Requires the `terraform_modules:write` permission on `tenant_id`, and a license
+// @Description	Requires the `terraform:publish` permission on `tenant_id`, and a license
 // @Description	that includes hosted registries for the organization. Every attempt, refused
 // @Description	ones included, is audited. Multipart form: "namespace", "type" (for example
 // @Description	"random" for terraform-provider-random), "version" (a semantic version, with or
@@ -72,7 +72,7 @@ var (
 // @Param			package			formData	file	true	"Platform zip (repeat for each platform)"
 // @Success		201	{object}	object	"{ok: true, namespace, type, version, platforms, warnings}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid fields, checksums or signature"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform_modules:write permission, not licensed, or strict mode is on and no reservation covers the namespace"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform:publish permission, not licensed, or strict mode is on and no reservation covers the namespace"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"upload too large"

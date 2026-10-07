@@ -179,7 +179,7 @@ func TestReservations_Authz(t *testing.T) {
 	reg := e.mustCreate(t, hostedBody("npm", "internal"))
 	seed := e.mustReserve(t, "t1", "tok-admin", reg.ID, "@seed")
 
-	for _, tok := range []string{"tok-member", "tok-read_only", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
+	for _, tok := range []string{"tok-publisher", "tok-reader", "tok-auditor", "tok-security_manager", "tok-purge-only"} {
 		t.Run(tok, func(t *testing.T) {
 			for _, w := range []struct {
 				method, path string
@@ -403,8 +403,8 @@ func TestRegistries_StrictModeSetting(t *testing.T) {
 	if rec := patch("tok-admin", hosted.ID, "yes"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("strict_mode not a boolean: %d", rec.Code)
 	}
-	if rec := patch("tok-member", hosted.ID, false); rec.Code != http.StatusForbidden {
-		t.Fatalf("member: %d", rec.Code)
+	if rec := patch("tok-publisher", hosted.ID, false); rec.Code != http.StatusForbidden {
+		t.Fatalf("publisher: %d", rec.Code)
 	}
 	if rec := patch("tok-admin-t2", hosted.ID, false); rec.Code != http.StatusForbidden {
 		t.Fatalf("other tenant: %d", rec.Code)

@@ -29,6 +29,7 @@ import { Section } from "./section";
 import { SessionsSection } from "./sessions";
 import { TokenForm } from "./token-form";
 import { policyFromMe } from "./token-lifetime";
+import { TOKENS_SELF } from "./token-model";
 import { TokenReveal } from "./token-reveal";
 import { TokensSection } from "./tokens";
 import { useTokenMessages } from "./tokens.messages";
@@ -49,8 +50,8 @@ export interface AccountProps {
  * The signed-in person's own account: profile, appearance, personal tokens, browser sessions and recent activity.
  * One long page with a right-hand section list (anchor-nav) rather than tabs: the sections are short, and every one is
  * reachable by its heading. Creating a token is a form with far more than five controls, so it is a page of its own
- * (CEF-01) that replaces the sections while it is open. Nothing here needs a permission: every route it calls is self
- * service. See ./README.md.
+ * (CEF-01) that replaces the sections while it is open. Every route it calls is self service; only creating a personal
+ * token needs a permission (tokens:self). See ./README.md.
  */
 export function Account({
   search,
@@ -183,9 +184,21 @@ function CreateTokenBody({
   const tokenCopy = useTokenMessages();
   const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
-  const catalog = usePermissionCatalog(true);
+  const canCreate = me.permissions.includes(TOKENS_SELF);
+  const catalog = usePermissionCatalog(canCreate);
   const create = useCreateMyToken();
 
+  if (!canCreate) {
+    return (
+      <InlineAlert
+        tone="info"
+        title={tokenCopy.formNoSelfTitle}
+        action={{ label: tokenCopy.backToAccount, onClick: onCancel }}
+      >
+        {tokenCopy.selfMissing}
+      </InlineAlert>
+    );
+  }
   if (catalog.isError) {
     return (
       <InlineAlert tone="error" insertion="dynamic">

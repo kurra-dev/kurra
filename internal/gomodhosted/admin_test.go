@@ -196,7 +196,7 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // go_modules:write is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // go:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"module": testModule, "version": "v9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"module": testModule})
@@ -368,6 +368,20 @@ func TestAdmin_PurgeAllowedOnARemovedRegistry(t *testing.T) {
 			t.Fatalf("objects = %d, want only the purged version's object gone", e.blobs.Len())
 		}
 	})
+}
+
+// Removal needs go:delete, which go:publish does not imply; restore stays
+// registries:admin.
+func TestAdmin_RemovalNeedsGoDelete(t *testing.T) {
+	e := newEnv(t)
+	router := e.router()
+	e.uploadVersion(t, router, testModule, "v1.0.0")
+	body := adminBody{"module": testModule, "version": "v1.0.0"}
+
+	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
+	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
 }
 
 // The admin routes act only on a hosted Go registry of the caller's own

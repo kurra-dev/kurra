@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
 func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
@@ -18,7 +19,7 @@ func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 	reg.Register(npm.New())
 	deps := Deps{
 		Registry:             reg,
-		Gateway:              cache.New(reg, memstore.New()),
+		Gateway:              cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		UpstreamHTTPClient:   fakeUpstreamClient(body, http.Header{"Content-Type": {"application/json"}}),
 		NpmMaxMetadataBytes:  limit,
 		PermissionResolver:   testPermissionResolver(),

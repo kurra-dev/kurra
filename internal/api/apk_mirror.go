@@ -69,7 +69,7 @@ func serveApkMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 	if !checkApkNameDenied(c, deps, reg, p.Name) {
 		return
 	}
-	serveArtifactWithAdapter(c, deps, apkregistry.MirrorArtifact(reg, p.Name, p.Version, rest), adapter, http.StatusNotFound, http.StatusGone)
+	serveArtifactWithAdapter(c, deps, apkregistry.MirrorArtifact(reg, p.Name, p.Version, rest), adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 }
 
 // checkApkNameDenied refuses a package whose name a hosted registry reserves

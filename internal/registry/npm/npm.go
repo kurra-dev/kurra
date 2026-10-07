@@ -7,6 +7,7 @@ package npm
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -73,6 +74,32 @@ func (a *Adapter) UpstreamHost() string {
 	return u.Host
 }
 
+// ErrUnsafePath is returned for a name, version or file that could not be
+// appended to the upstream URL as plain path segments.
+var ErrUnsafePath = errors.New("npm: unsafe upstream path")
+
+// SafePath reports whether p can be appended to an upstream URL as path
+// segments: no empty, "." or ".." segment, and none of the bytes that let a
+// path escape into another path, a query or a fragment ('%', '?', '#', '\\',
+// control characters, space).
+func SafePath(p string) bool {
+	if p == "" {
+		return false
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "" || seg == "." || seg == ".." {
+			return false
+		}
+	}
+	for i := 0; i < len(p); i++ {
+		switch c := p[i]; {
+		case c <= ' ' || c == 0x7f, c == '%', c == '?', c == '#', c == '\\':
+			return false
+		}
+	}
+	return !strings.Contains(p, "..")
+}
+
 // Fetch implements registry.Adapter.
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, nil)
@@ -95,6 +122,9 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 // as the metadata proxy this replaces. A non-empty art.Version asks for
 // that one version's document instead of the whole packument.
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
+	if !SafePath(art.Name) || (art.Version != "" && !SafePath(art.Version)) {
+		return registry.MetadataResult{}, ErrUnsafePath
+	}
 	url := fmt.Sprintf("%s/%s", a.Upstream, art.Name)
 	if art.Version != "" {
 		url += "/" + art.Version
@@ -137,6 +167,9 @@ const existsBodyLimit = 32 << 10
 // small. A scoped name is sent as @scope%2fname. 200 is found, 404 is not
 // found; any other status is an *registry.ErrUpstreamStatus.
 func (a *Adapter) Exists(ctx context.Context, art registry.Artifact, cred *registry.Credential) (bool, error) {
+	if !SafePath(art.Name) {
+		return false, ErrUnsafePath
+	}
 	target := a.Upstream + "/" + strings.Replace(art.Name, "/", "%2f", 1)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
@@ -206,6 +239,9 @@ func (a *Adapter) FetchSecurityJSON(ctx context.Context, cred *registry.Credenti
 // registry.npmjs.org accepts a literal "/" in a scoped name's path
 // segment directly.
 func (a *Adapter) FetchVersionManifest(ctx context.Context, cred *registry.Credential, name, version string) (registry.MetadataResult, error) {
+	if !SafePath(name) || !SafePath(version) {
+		return registry.MetadataResult{}, ErrUnsafePath
+	}
 	url := fmt.Sprintf("%s/%s/%s", a.Upstream, name, version)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
@@ -230,6 +266,9 @@ func (a *Adapter) FetchVersionManifest(ctx context.Context, cred *registry.Crede
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
+	if !SafePath(art.Name) || !SafePath(art.Path) {
+		return nil, ErrUnsafePath
+	}
 	url := fmt.Sprintf("%s/%s/-/%s", a.Upstream, art.Name, art.Path)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

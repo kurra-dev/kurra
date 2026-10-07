@@ -440,6 +440,40 @@ func TestAdapterExists(t *testing.T) {
 	}
 }
 
+// An unsafe name, version or file is refused by the adapter itself, before
+// any request (and so before any credential) leaves.
+func TestAdapter_RefusesUnsafePaths(t *testing.T) {
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
+	defer srv.Close()
+	a := NewForUpstream(srv.URL, srv.Client())
+	cred := &registry.Credential{Scheme: "bearer", Token: "s"}
+	ctx := context.Background()
+
+	for _, bad := range []string{"-/../x", "a?b", "a#b", `a\b`, "a/%2e%2e/b", "a//b", "a\nb", "a b", ""} {
+		if _, err := a.FetchMetadata(ctx, registry.Artifact{Name: bad}, cred, ""); !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("FetchMetadata(name %q) = %v, want ErrUnsafePath", bad, err)
+		}
+		if bad != "" { // an empty version asks for the whole packument
+			if _, err := a.FetchMetadata(ctx, registry.Artifact{Name: "lodash", Version: bad}, cred, ""); !errors.Is(err, ErrUnsafePath) {
+				t.Errorf("FetchMetadata(version %q) = %v, want ErrUnsafePath", bad, err)
+			}
+		}
+		if _, err := a.FetchVersionManifest(ctx, cred, "lodash", bad); !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("FetchVersionManifest(version %q) = %v, want ErrUnsafePath", bad, err)
+		}
+		if _, err := a.FetchWithCredential(ctx, registry.Artifact{Name: "lodash", Path: bad}, *cred); !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("Fetch(path %q) = %v, want ErrUnsafePath", bad, err)
+		}
+		if _, err := a.Exists(ctx, registry.Artifact{Name: bad}, cred); !errors.Is(err, ErrUnsafePath) {
+			t.Errorf("Exists(name %q) = %v, want ErrUnsafePath", bad, err)
+		}
+	}
+	if hits != 0 {
+		t.Fatalf("upstream was contacted %d times", hits)
+	}
+}
+
 func TestAdapterExists_UnreachableUpstream(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	url := srv.URL

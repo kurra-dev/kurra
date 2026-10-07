@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -127,7 +128,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), store), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), Usage: gomodFakeUsageStore{}}
 	handler := goModHandler(deps)
 
 	const modPath = "github.com/pkg/errors/@v/v0.9.1.zip"
@@ -189,7 +190,7 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 				w.WriteHeader(tc.upstream)
 			}))
 			defer upstream.Close()
-			handler := goModHandler(Deps{Gateway: cache.New(registry.NewManager(), memstore.New()), Usage: gomodFakeUsageStore{}})
+			handler := goModHandler(Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: gomodFakeUsageStore{}})
 
 			for _, file := range []string{"v1.0.0.info", "v1.0.0.mod", "v1.0.0.zip"} {
 				req := httptest.NewRequest(http.MethodGet, "/go/example.com/m/@v/"+file, nil)
@@ -253,7 +254,7 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), memstore.New()), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: gomodFakeUsageStore{}}
 
 	engine := gin.New()
 	engine.GET("/go/:slug/*module", func(c *gin.Context) { withTestGoMirrorAt(c, upstream.URL) }, goModHandler(deps))

@@ -1,17 +1,15 @@
 // Package rbactest is a fake, in-memory rbac.Store for tests — mirrors
-// the seeded system-role catalog from
-// internal/db/migrations/20260905232415_rbac_permissions_roles.tx.up.sql
-// exactly, so a test wiring api.NewPermissionResolver(rbactest.NewStore())
+// the seeded system roles exactly (internal/db's
+// TestRBACFixtureBundlesMatchSeededRoles compares them), so a test wiring api.NewPermissionResolver(rbactest.NewStore())
 // gets the same real enforcement a production deployment does, without a
 // Postgres connection.
 //
-// Phase 3's cutover (the RBAC model review) made
-// HasPermission fail closed when no resolver is wired — any test that
+// HasPermission fails closed when no resolver is wired — any test that
 // exercises a route gated by RequirePermission/RequireAdminPermission
 // through the real middleware chain (as opposed to calling a handler
-// function directly, which never runs that middleware) now needs a
-// resolver wired into its Deps.PermissionResolver, or every such request
-// is denied regardless of the token's role. This package is that
+// function directly, which never runs that middleware) needs a resolver
+// wired into its Deps.PermissionResolver, or every such request is denied
+// regardless of the token's role. This package is that
 // resolver's backing store.
 //
 // internal/db's TestRBACPermissions_GoConstantsMatchSeededCatalog is the
@@ -25,6 +23,7 @@ package rbactest
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,163 +31,69 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
-// catalog mirrors the migration's five system-role bundles. Built from
+// catalog mirrors the five seeded system-role bundles. Built from
 // rbac.Permission constants, not raw strings, so a rename of a constant
-// here is a compile error, not a silent drift from the real catalog.
+// here is a compile error, not a silent drift from the real catalog. No
+// tenant role holds an org-scoped permission: those come only from an
+// organization role.
 var catalog = map[string][]rbac.Permission{
-	// admin: every permission.
-	"admin": rbac.AllPermissions(),
+	// admin: every permission that is not org-scoped.
+	"admin": slices.DeleteFunc(rbac.AllPermissions(), func(p rbac.Permission) bool { return rbac.IsOrgScoped(string(p)) }),
 
-	// read_only: every *:read permission except governance:read (decision
-	// 14 — that visibility is reserved for auditor).
-	"read_only": {
+	// reader: pulls from every registry and sees what the tenant holds,
+	// but not its configuration, people or tokens.
+	"reader": slices.Concat(contentRead, rbac.PullPermissions(), []rbac.Permission{
+		rbac.PermissionTokensSelf,
+	}),
+
+	// publisher: reader plus publishing to every ecosystem; never delete.
+	"publisher": slices.Concat(contentRead, rbac.PullPermissions(), rbac.PublishPermissions(), []rbac.Permission{
+		rbac.PermissionTokensSelf,
+	}),
+
+	// auditor: reads every compliance-relevant surface, including the
+	// tenant's people, service principals, tokens, roles and credentials
+	// metadata; pulls nothing and changes nothing.
+	"auditor": slices.Concat(contentRead, complianceRead, []rbac.Permission{
 		rbac.PermissionUsersRead,
+		rbac.PermissionServicePrincipalsRead,
 		rbac.PermissionTokensRead,
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionUpstreamsRead,
-		rbac.PermissionCredentialsRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
-		rbac.PermissionBucketRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionHelmRegistriesRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionProvenanceRead,
-		rbac.PermissionOCIPull,
-		rbac.PermissionHelmRead,
-	},
-
-	// member: read_only's set (minus governance:read, same exclusion),
-	// plus ecosystem push/publish and ordinary operational write actions.
-	"member": {
-		rbac.PermissionUsersRead,
-		rbac.PermissionTokensRead,
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionUpstreamsRead,
-		rbac.PermissionCredentialsRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
-		rbac.PermissionBucketRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionHelmRegistriesRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionOCIPush,
-		rbac.PermissionNPMPublish,
-		rbac.PermissionMavenPublish,
-		rbac.PermissionNuGetPublish,
-		rbac.PermissionCargoPublish,
-		rbac.PermissionPyPIPublish,
-		rbac.PermissionRubyGemsPublish,
-		rbac.PermissionUpstreamsWrite,
-		rbac.PermissionCredentialsWrite,
-		rbac.PermissionBucketWrite,
-		rbac.PermissionHelmRegistriesChartsWrite,
-		rbac.PermissionGoModulesWrite,
-		rbac.PermissionTerraformModulesWrite,
-		rbac.PermissionComposerPackagesWrite,
-		rbac.PermissionRPMPackagesWrite,
-		rbac.PermissionAptPackagesWrite,
-		rbac.PermissionApkPackagesWrite,
-		rbac.PermissionProvenanceRead,
-		rbac.PermissionOCIPull,
-		rbac.PermissionHelmRead,
-		rbac.PermissionHelmPush,
-	},
-
-	// auditor: read access across compliance-relevant surfaces, including
-	// governance:read — see decision 14 — and, since Phase 4, roles:read
-	// (a role's definition is compliance-relevant, editing it is not).
-	// organizations:read/tenants:read are basic identifying metadata, not
-	// privileged config — same posture as settings:read above.
-	"auditor": {
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
-		rbac.PermissionGovernanceRead,
 		rbac.PermissionRolesRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		// audit:read — decision 14's compliance-visibility carve-out,
-		// same reasoning as governance:read just above (see
-		// 20260923150000_audit_read_permission).
-		rbac.PermissionAuditRead,
-		// license_policy:read — same decision-14 carve-out, see
-		// 20260923160500_license_policy_permission.
-		rbac.PermissionLicensePolicyRead,
-		// network_allowlist:read — same decision-14 carve-out, see
-		// 20260927170000_network_allowlist_permission.
-		rbac.PermissionNetworkAllowlistRead,
-		// workload_identity:read — same decision-14 carve-out, see
-		// 20260928190000_workload_identity_permission.
-		rbac.PermissionWorkloadIdentityRead,
-		rbac.PermissionOCIPull,
-		rbac.PermissionHelmRead,
-	},
-
-	// security_manager: read_only's full *:read set (including
-	// governance:read this time), plus governance:write and sbom:retry.
-	"security_manager": {
-		rbac.PermissionUsersRead,
-		rbac.PermissionTokensRead,
-		rbac.PermissionUsageRead,
-		rbac.PermissionSettingsRead,
-		rbac.PermissionUpstreamsRead,
 		rbac.PermissionCredentialsRead,
-		rbac.PermissionArtifactsRead,
-		rbac.PermissionOCIImagesRead,
 		rbac.PermissionBucketRead,
-		rbac.PermissionOrgSettingsRead,
-		rbac.PermissionEntitlementsRead,
-		rbac.PermissionSBOMRead,
-		rbac.PermissionHelmRegistriesRead,
-		rbac.PermissionOrganizationsRead,
-		rbac.PermissionTenantsRead,
-		rbac.PermissionOrgTenantsRead,
-		rbac.PermissionGovernanceRead,
+	}),
+
+	// security_manager: owns governance, SBOM, provenance and license
+	// policy; pulls nothing and sees no people, tokens or credentials.
+	"security_manager": slices.Concat(contentRead, complianceRead, []rbac.Permission{
 		rbac.PermissionGovernanceWrite,
 		rbac.PermissionSBOMRetry,
-		rbac.PermissionProvenanceRead,
 		rbac.PermissionProvenanceWrite,
-		rbac.PermissionAuditRead,
-		// license_policy:read/write — same decision-14 carve-out as
-		// governance:read/write above, see
-		// 20260923160500_license_policy_permission.
-		rbac.PermissionLicensePolicyRead,
 		rbac.PermissionLicensePolicyWrite,
-		// network_allowlist:read/write — same decision-14 carve-out, see
-		// 20260927170000_network_allowlist_permission.
-		rbac.PermissionNetworkAllowlistRead,
-		rbac.PermissionNetworkAllowlistWrite,
-		// workload_identity:read/write — same decision-14 carve-out, see
-		// 20260928190000_workload_identity_permission.
-		rbac.PermissionWorkloadIdentityRead,
-		rbac.PermissionWorkloadIdentityWrite,
-	},
+	}),
 }
 
-// The ecosystem pull permissions go to the roles that hold oci:pull
-// (admin already has every permission), as 20261005130000_ecosystem_pull_permissions
-// grants them. security_manager holds none.
-func init() {
-	for _, role := range []string{"read_only", "member", "auditor"} {
-		catalog[role] = append(catalog[role], rbac.PullPermissions()...)
-	}
+// contentRead is what every non-admin system role may see of a tenant's
+// registries and their content.
+var contentRead = []rbac.Permission{
+	rbac.PermissionRegistriesRead,
+	rbac.PermissionArtifactsRead,
+	rbac.PermissionOCIImagesRead,
+	rbac.PermissionSBOMRead,
+	rbac.PermissionProvenanceRead,
+	rbac.PermissionTenantsRead,
 }
 
-// customRole is a Phase 4 custom role held in memory — the fake-store
+// complianceRead is the read access auditor and security_manager share.
+var complianceRead = []rbac.Permission{
+	rbac.PermissionSettingsRead,
+	rbac.PermissionUsageRead,
+	rbac.PermissionGovernanceRead,
+	rbac.PermissionLicensePolicyRead,
+	rbac.PermissionAuditRead,
+}
+
+// customRole is a tenant's custom role held in memory — the fake-store
 // equivalent of a `roles` row plus its `role_permissions` bundle.
 type customRole struct {
 	role  rbac.Role
@@ -198,10 +103,9 @@ type customRole struct {
 // Store is a fake rbac.Store backed by catalog for the five system roles
 // — every system "role ID" is just the role's name, since this fixture
 // never needs the real UUIDs a Postgres-backed rbac.Store assigns — plus
-// an in-memory map of Phase 4 custom roles created through CreateRole, so
-// a test can exercise a full create-role → assign-it → request-succeeds
-// flow (see the RBAC model review's Phase 4 task list,
-// item 8) without a real Postgres connection.
+// an in-memory map of custom roles created through CreateRole, so a test
+// can exercise a full create-role → assign-it → request-succeeds flow
+// without a real Postgres connection.
 type Store struct {
 	mu     sync.Mutex
 	usage  map[string]rbac.RoleUsage // by role id, see SetUsage
@@ -260,10 +164,10 @@ func (s *Store) PermissionsForRole(ctx context.Context, roleID string) (map[stri
 // human-readable wording, only completeness — see
 // TestCatalog_CoversEveryPermission below).
 func (s *Store) ListPermissions(ctx context.Context) ([]rbac.PermissionInfo, error) {
-	all := rbac.AllPermissions()
+	all := rbac.Catalog()
 	out := make([]rbac.PermissionInfo, len(all))
-	for i, p := range all {
-		out[i] = rbac.PermissionInfo{Key: string(p), Description: string(p)}
+	for i, e := range all {
+		out[i] = rbac.NewPermissionInfo(string(e.Key), string(e.Key), e.Class, e.Scope)
 	}
 	return out, nil
 }
@@ -419,14 +323,7 @@ func validatePermissionKeys(keys []string) (map[string]struct{}, error) {
 		if rbac.IsOrgScoped(k) {
 			return nil, rbac.ErrOrgScopedPermission
 		}
-		valid := false
-		for _, p := range rbac.AllPermissions() {
-			if string(p) == k {
-				valid = true
-				break
-			}
-		}
-		if !valid {
+		if _, ok := rbac.Lookup(k); !ok {
 			return nil, rbac.ErrInvalidPermissionKey
 		}
 		out[k] = struct{}{}

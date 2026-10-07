@@ -70,7 +70,7 @@ func (r *recordingGovernance) reads() []hosted.Event {
 	return out
 }
 
-// conditional sends a GET with extra headers as the member token.
+// conditional sends a GET with extra headers as the publisher token.
 func conditional(router http.Handler, method, path string, header map[string]string) *httptest.ResponseRecorder {
 	h := http.Header{}
 	for k, v := range header {
@@ -117,7 +117,7 @@ func (e *env) deprecationPath(registryID, id, version string) string {
 
 func unlist(t *testing.T, router http.Handler, id, version string) {
 	t.Helper()
-	requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/"+id+"/"+version, "cg_test", nil, nil), http.StatusNoContent)
+	requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/"+id+"/"+version, tokenAdmin, nil, nil), http.StatusNoContent)
 }
 
 // The version list carries a strong ETag, Last-Modified and a revalidating
@@ -184,10 +184,10 @@ func TestValidators_VersionList(t *testing.T) {
 			requireStatus(t, push(router, hostedURL, simple(t, "Acme.Widgets", "2.0.0"), t), http.StatusConflict)
 		})
 		step("a relist", func() {
-			requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/2.0.0", "cg_test", nil, nil), http.StatusOK)
+			requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/2.0.0", tokenAdmin, nil, nil), http.StatusOK)
 		})
 		same("a repeated relist", func() {
-			requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/2.0.0", "cg_test", nil, nil), http.StatusOK)
+			requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/2.0.0", tokenAdmin, nil, nil), http.StatusOK)
 		})
 
 		// An unknown package is a 404 with no validators, and the same id in
@@ -407,7 +407,7 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 			{"unknown package", put("cg_test", e.deprecationPath(e.hosted, "acme.nope", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
 			{"malformed version", put("cg_test", e.deprecationPath(e.hosted, "acme.widgets", "x.y"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
 			{"the mirror", put("cg_test", e.deprecationPath(e.mirror, "acme.widgets", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusConflict},
-			{"read-only token", put(tokenReader, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
+			{"reader token", put(tokenReader, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
 			{"another tenant", put(tokenOther, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
 		}
 		for _, tc := range cases {
@@ -659,7 +659,7 @@ func TestPush_SymbolPackageIsRefused(t *testing.T) {
 }
 
 // Unlist, relist and their refusals are audited, with whether they changed
-// anything; a read-only token is refused with 403 and audited; neither is
+// anything; a reader token is refused with 403 and audited; neither is
 // gated by the license.
 func TestAudit_UnlistAndRelist(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
@@ -670,7 +670,7 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 		check := func(name string, method string, status int, action, outcome, detail string) {
 			t.Helper()
 			e.gov.reset()
-			rec := request(router, method, path, "cg_test", nil, nil)
+			rec := request(router, method, path, tokenAdmin, nil, nil)
 			if rec.Code != status {
 				t.Fatalf("%s: status = %d, want %d", name, rec.Code, status)
 			}
@@ -686,7 +686,7 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 		check("relist again", http.MethodPost, http.StatusOK, audit.ActionHostedRelist, hosted.OutcomeSuccess, "changed=false")
 
 		e.gov.reset()
-		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/Acme.Widgets/9.9.9", "cg_test", nil, nil), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/Acme.Widgets/9.9.9", tokenAdmin, nil, nil), http.StatusNotFound)
 		ev := e.gov.only(t)
 		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || ev.Name != "Acme.Widgets" || ev.Version != "9.9.9" || !strings.Contains(ev.Detail, `operation="unlist"`) {
 			t.Errorf("unknown version: event = %+v", ev)
@@ -695,8 +695,8 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 		e.gov.reset()
 		requireStatus(t, request(router, http.MethodDelete, path, tokenReader, nil, nil), http.StatusForbidden)
 		ev = e.gov.only(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "nuget:publish") {
-			t.Errorf("read-only token: event = %+v", ev)
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "nuget:delete") {
+			t.Errorf("reader token: event = %+v", ev)
 		}
 		// The refusal changed nothing.
 		if v := mustVersion(t, e, "acme.widgets", "1.0.0"); !v.Listed {

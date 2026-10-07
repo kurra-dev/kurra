@@ -43,7 +43,13 @@ const target = `http://localhost:10000/callback?code=${CODE}&state=state-123`;
 const me: Me = {
   user_id: "u1",
   role: "admin",
-  permissions: ["artifacts:read", "tokens:read", "users:read", "terraform:pull"],
+  permissions: [
+    "artifacts:read",
+    "tokens:read",
+    "tokens:self",
+    "users:read",
+    "terraform:pull",
+  ],
   tenant: {
     id: "t1",
     name: "platform-team",
@@ -162,7 +168,7 @@ beforeEach(() => {
   reload = vi.fn();
   location = {
     ...realLocation,
-    pathname: "/dashboard-new/terraform-authorize",
+    pathname: "/dashboard/terraform-authorize",
     search: "?redirect_uri=x",
     assign,
     reload,
@@ -314,9 +320,11 @@ describe("approve", () => {
     });
     const { user } = renderPage();
     await user.click(screen.getByRole("button", { name: t.authorize }));
-    await waitFor(() => expect(location.href).toContain("/dashboard/?next="));
+    await waitFor(() =>
+      expect(location.href).toContain("/dashboard/sign-in?next="),
+    );
     expect(decodeURIComponent(location.href)).toContain(
-      "/dashboard-new/terraform-authorize?redirect_uri=x",
+      "/dashboard/terraform-authorize?redirect_uri=x",
     );
     expect(assign).not.toHaveBeenCalled();
   });
@@ -457,7 +465,7 @@ describe("a request that cannot be used", () => {
     stubApi();
     const { user } = renderPage({ state: "" });
     await user.click(screen.getByRole("button", { name: "Open kurra" }));
-    expect(assign).toHaveBeenCalledWith("/dashboard-new/");
+    expect(assign).toHaveBeenCalledWith("/dashboard/");
   });
 
   it("has no axe violations", async () => {
@@ -503,7 +511,9 @@ describe("what the token is given", () => {
   it("offers never expires only when no maximum is set, and then sends it", async () => {
     const fn = stubApi();
     const first = renderPage();
-    expect(screen.queryByRole("checkbox", { name: "Never expires" })).toBeNull();
+    expect(
+      screen.queryByRole("checkbox", { name: "Never expires" }),
+    ).toBeNull();
     first.unmount();
 
     const { user } = renderPage({}, open);
@@ -595,10 +605,15 @@ describe("what the token is given", () => {
       const { user } = renderPage();
       await user.click(screen.getByRole("button", { name: t.authorize }));
       expect(
-        (await screen.findAllByText("Choose registries that exist in this tenant."))
-          .length,
+        (
+          await screen.findAllByText(
+            "Choose registries that exist in this tenant.",
+          )
+        ).length,
       ).toBeGreaterThan(0);
-      expect(screen.queryByRole("heading", { name: t.invalidTitle })).toBeNull();
+      expect(
+        screen.queryByRole("heading", { name: t.invalidTitle }),
+      ).toBeNull();
     });
   });
 
@@ -622,7 +637,9 @@ describe("what the token is given", () => {
     it("shows no such note when you hold it", () => {
       stubApi();
       renderPage();
-      expect(screen.queryByText(/doesn't have the permission this login needs/)).toBeNull();
+      expect(
+        screen.queryByText(/doesn't have the permission this login needs/),
+      ).toBeNull();
     });
 
     it("explains the server's refusal, and offers another try", async () => {
@@ -632,7 +649,8 @@ describe("what the token is given", () => {
             {
               error: {
                 code: "permission_escalation",
-                message: "you cannot grant a token permissions you do not hold yourself",
+                message:
+                  "you cannot grant a token permissions you do not hold yourself",
                 details: [{ field: "permissions", message: "terraform:pull" }],
               },
             },
@@ -647,6 +665,44 @@ describe("what the token is given", () => {
         "You can only give the command line permissions you hold yourself.",
       );
       expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+    });
+  });
+
+  describe("without the tokens:self permission", () => {
+    const noSelf =
+      "Your role doesn’t include the tokens:self permission, which every Terraform CLI login needs, so authorizing will fail. A tenant admin can give you a role that includes it.";
+    const without: Me = {
+      ...me,
+      role: "auditor",
+      permissions: me.permissions.filter((p) => p !== "tokens:self"),
+    };
+
+    it("says so before approving, and leaves Authorize available", () => {
+      stubApi();
+      renderPage({}, without);
+      expect(screen.getByText(noSelf)).toBeInTheDocument();
+      expect(
+        screen.queryByText(/doesn't have the permission this login needs/),
+      ).toBeNull();
+      expect(screen.getByRole("button", { name: t.authorize })).toBeEnabled();
+    });
+
+    it("explains the server's refusal in the same words, not the raw message", async () => {
+      stubApi({
+        authorize: () =>
+          json(
+            {
+              error: { code: "forbidden", message: "insufficient permission" },
+            },
+            403,
+          ),
+      });
+      const { user } = renderPage({}, without);
+      await user.click(screen.getByRole("button", { name: t.authorize }));
+      const alert = await findFailure();
+      expect(alert).toHaveTextContent("Can't authorize Terraform CLI");
+      expect(alert).toHaveTextContent(noSelf);
+      expect(alert).not.toHaveTextContent("insufficient permission");
     });
   });
 });

@@ -23,6 +23,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Tenant deleted",
     comment: "Name of an event in the activity feed.",
   }),
+  "tenant.restore": msg({
+    id: "activity.action.tenant-restore",
+    message: "Tenant restored",
+    comment:
+      "Name of an event in the activity feed: a removed tenant was brought back.",
+  }),
   "tenant.settings.update": msg({
     id: "activity.action.tenant-settings-update",
     message: "Tenant settings updated",
@@ -83,6 +89,18 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.organization-delete",
     message: "Organization deleted",
     comment: "Name of an event in the activity feed.",
+  }),
+  "organization.membership.grant": msg({
+    id: "activity.action.organization-membership-grant",
+    message: "Organization role granted",
+    comment:
+      "Name of an event in the activity feed: a person was given an organization role (owner, auditor or viewer), or their organization role changed.",
+  }),
+  "organization.membership.remove": msg({
+    id: "activity.action.organization-membership-remove",
+    message: "Organization role removed",
+    comment:
+      "Name of an event in the activity feed: a person's organization role was taken away.",
   }),
   "organization.self_signup": msg({
     id: "activity.action.organization-self-signup",
@@ -224,6 +242,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.registry-blob-fetch-mode",
     message: "Fetch mode changed",
     comment: "Name of an event in the activity feed.",
+  }),
+  "registry.delivery_mode": msg({
+    id: "activity.action.registry-delivery-mode",
+    message: "Delivery mode changed",
+    comment:
+      "Name of an event in the activity feed: a registry's setting for streaming downloads through kurra or redirecting clients to storage.",
   }),
   "registry.merge_pruned_versions": msg({
     id: "activity.action.registry-merge-pruned-versions",
@@ -417,6 +441,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Storage bucket setting deleted",
     comment: "Name of an event in the activity feed.",
   }),
+  "bucket.refused": msg({
+    id: "activity.action.bucket-refused",
+    message: "Storage bucket change refused",
+    comment:
+      "Name of an event in the activity feed: a change to the tenant's storage bucket that kurra refused, for example a different bucket after content was stored.",
+  }),
   "audit.export": msg({
     id: "activity.action.audit-export",
     message: "Audit log exported",
@@ -487,6 +517,48 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Workload identity token exchanged",
     comment:
       "Name of an event in the activity feed: a CI job exchanged its own identity token for a kurra token.",
+  }),
+  "workload_identity.trust_policy.create_refused": msg({
+    id: "activity.action.workload-identity-trust-policy-create-refused",
+    message: "Workload identity trust policy refused",
+    comment:
+      "Name of an event in the activity feed: a trust policy was not created, for example because it would give more than the person creating it holds.",
+  }),
+  "service_principal.create": msg({
+    id: "activity.action.service-principal-create",
+    message: "Service principal created",
+    comment:
+      "Name of an event in the activity feed. A service principal is a machine identity owned by a tenant, for CI jobs and other automation.",
+  }),
+  "service_principal.update": msg({
+    id: "activity.action.service-principal-update",
+    message: "Service principal updated",
+    comment:
+      "Name of an event in the activity feed: a service principal's name, description or role changed, or it was turned off or on.",
+  }),
+  "service_principal.delete": msg({
+    id: "activity.action.service-principal-delete",
+    message: "Service principal deleted",
+    comment:
+      "Name of an event in the activity feed. Deleting a service principal revokes its tokens.",
+  }),
+  "artifact.download": msg({
+    id: "activity.action.artifact-download",
+    message: "Package download link created",
+    comment:
+      "Name of an event in the activity feed: someone got a temporary link to download a cached package file from the console or the API.",
+  }),
+  "osv.sync.enable": msg({
+    id: "activity.action.osv-sync-enable",
+    message: "Advisory sync turned on",
+    comment:
+      "Name of an event in the activity feed: the deployment's configuration turned on regular downloads of security advisories (from OSV) for one ecosystem.",
+  }),
+  "osv.sync.disable": msg({
+    id: "activity.action.osv-sync-disable",
+    message: "Advisory sync turned off",
+    comment:
+      "Name of an event in the activity feed: the deployment's configuration turned off regular downloads of security advisories (from OSV) for one ecosystem.",
   }),
   "workload_identity.exchange.failure": msg({
     id: "activity.action.workload-identity-exchange-failure",
@@ -597,6 +669,32 @@ export function useActivityMessages() {
         comment:
           "Shown as the actor of an event that kurra caused itself, with no person.",
       }),
+      operatorActor: t({
+        id: "activity.operator-actor",
+        message: "Deployment configuration",
+        comment:
+          "Shown as the actor of an event caused by the deployment's own configuration, set by whoever runs kurra, not by a person in the console.",
+      }),
+      principalActor: (name: string) =>
+        t({
+          id: "activity.principal-actor",
+          message: `Service principal ${name}`,
+          comment:
+            "Shown as the actor of an event caused by a service principal's token. The placeholder is its name, or the start of its id when the name is unknown.",
+        }),
+      principalViaCi: (principal: string, ciActor: string) =>
+        t({
+          id: "activity.principal-via-ci",
+          message: `${principal}, run by ${ciActor}`,
+          comment:
+            "Actor of a workload identity exchange. The first placeholder names the service principal (for example Service principal deploy), the second is the CI user who started the job.",
+        }),
+      detailCiActor: t({
+        id: "activity.detail-ci-actor",
+        message: "CI actor",
+        comment:
+          "Label in the event detail: the CI user who started the job that exchanged its identity for a token.",
+      }),
 
       detailTime: t({
         id: "activity.detail-time",
@@ -679,11 +777,11 @@ export function useActivityMessages() {
       relativeAgo: (minutes: number) =>
         minutes < 60
           ? format.relativeTime(-Math.max(1, minutes), "minute", {
-            numeric: "auto",
-          })
+              numeric: "auto",
+            })
           : format.relativeTime(-Math.floor(minutes / 60), "hour", {
-            numeric: "auto",
-          }),
+              numeric: "auto",
+            }),
 
       filtersLabel: t({
         id: "activity.filters-label",
@@ -803,19 +901,19 @@ export function useActivityMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-            id: "activity.result-announcement-more",
-            message: plural(count, {
-              one: "# event, more available",
-              other: "# events, more available",
-            }),
-            comment:
-              "Announced to screen readers after the events load, when more events can be loaded.",
-          })
+              id: "activity.result-announcement-more",
+              message: plural(count, {
+                one: "# event, more available",
+                other: "# events, more available",
+              }),
+              comment:
+                "Announced to screen readers after the events load, when more events can be loaded.",
+            })
           : t({
-            id: "activity.result-announcement",
-            message: plural(count, { one: "# event", other: "# events" }),
-            comment: "Announced to screen readers after the events load.",
-          }),
+              id: "activity.result-announcement",
+              message: plural(count, { one: "# event", other: "# events" }),
+              comment: "Announced to screen readers after the events load.",
+            }),
       rangeLabel: t({
         id: "activity.range-label",
         message: "Activity pages",
@@ -831,7 +929,7 @@ export function useActivityMessages() {
       noPermissionDescription: t({
         id: "activity.no-permission-description",
         message:
-          "Organization activity needs the `audit:read` permission and the owner role in this organization, which an organization owner can grant. Your own activity is in your account.",
+          "Organization activity needs the `org_audit:read` permission, which the owner and auditor roles of this organization include. An organization owner can grant one. Your own activity is in your account.",
         comment:
           "Description of the locked state. The permission key is shown in code font.",
       }),
@@ -897,20 +995,20 @@ export function useActivityMessages() {
       exportScopeFilteredHelp: (period: string, others: number) =>
         others === 0
           ? t({
-            id: "activity.export-scope-filtered-help",
-            message: `Period: ${{ period }}.`,
-            comment:
-              "Help text under the filtered export choice. The period is a name such as Last 24 hours, or a range of times.",
-          })
+              id: "activity.export-scope-filtered-help",
+              message: `Period: ${{ period }}.`,
+              comment:
+                "Help text under the filtered export choice. The period is a name such as Last 24 hours, or a range of times.",
+            })
           : t({
-            id: "activity.export-scope-filtered-help-others",
-            message: `Period: ${{ period }}, plus ${plural(others, {
-              one: "# other filter",
-              other: "# other filters",
-            })}.`,
-            comment:
-              "Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.",
-          }),
+              id: "activity.export-scope-filtered-help-others",
+              message: `Period: ${{ period }}, plus ${plural(others, {
+                one: "# other filter",
+                other: "# other filters",
+              })}.`,
+              comment:
+                "Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.",
+            }),
       exportMultiReason: t({
         id: "activity.export-multi-reason",
         message:

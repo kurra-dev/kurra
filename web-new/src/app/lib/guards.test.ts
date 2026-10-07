@@ -2,7 +2,12 @@ import { QueryClient } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NetworkError } from "./api";
-import { ensureMe, leaveToSignIn, requirePermission } from "./guards";
+import {
+  ensureMe,
+  leaveSignInIfSignedIn,
+  leaveToSignIn,
+  requirePermission,
+} from "./guards";
 import { signInUrl } from "./paths";
 
 const me = {
@@ -73,14 +78,23 @@ describe("requirePermission", () => {
 });
 
 describe("sign-in hand-off", () => {
-  it("builds /dashboard/?next= with the encoded app path", () => {
-    expect(signInUrl("/dashboard-new/packages?q=lodash&ecosystem=npm")).toBe(
-      "/dashboard/?next=%2Fdashboard-new%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
+  it("builds /dashboard/sign-in?next= with the encoded app path", () => {
+    expect(signInUrl("/dashboard/packages?q=lodash&ecosystem=npm")).toBe(
+      "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash%26ecosystem%3Dnpm",
     );
   });
 
-  it("drops an unsafe next", () => {
-    expect(signInUrl("//evil.com")).toBe("/dashboard/");
+  it.each([
+    "//evil.com",
+    "/\\evil.com",
+    "https://evil.com",
+    "javascript:alert(1)",
+    "/oauth/github/login",
+    "/api/v1/me",
+    "/dashboard/../oauth/logout",
+    "/dashboard/sign-in?next=/dashboard/",
+  ])("drops an unsafe or out-of-console next: %s", (bad) => {
+    expect(signInUrl(bad)).toBe("/dashboard/sign-in");
   });
 
   it("navigates the window to it, prefixing the base path", () => {
@@ -88,7 +102,53 @@ describe("sign-in hand-off", () => {
     vi.stubGlobal("location", loc);
     leaveToSignIn("/packages?q=x");
     expect(loc.href).toBe(
-      "/dashboard/?next=%2Fdashboard-new%2Fpackages%3Fq%3Dx",
+      "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dx",
     );
+  });
+});
+
+describe("leaveSignInIfSignedIn", () => {
+  const signedIn = () =>
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify(me), {
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+
+  it("stays on the page when there is no session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response(null, { status: 401 })),
+    );
+    await expect(
+      leaveSignInIfSignedIn(client(), "/dashboard/packages"),
+    ).resolves.toBeUndefined();
+  });
+
+  it("stays on the page when the identity call fails for another reason", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("down")));
+    await expect(
+      leaveSignInIfSignedIn(client(), undefined),
+    ).resolves.toBeUndefined();
+  });
+
+  it("sends a signed-in person to next with a full navigation", () => {
+    signedIn();
+    const replace = vi.fn();
+    vi.stubGlobal("location", { replace });
+    void leaveSignInIfSignedIn(client(), "/dashboard/packages?q=x");
+    return vi.waitFor(() =>
+      expect(replace).toHaveBeenCalledWith("/dashboard/packages?q=x"),
+    );
+  });
+
+  it("sends a signed-in person with no next to the app's home", async () => {
+    signedIn();
+    await expect(
+      leaveSignInIfSignedIn(client(), undefined),
+    ).rejects.toMatchObject({ options: { to: "/" } });
   });
 });

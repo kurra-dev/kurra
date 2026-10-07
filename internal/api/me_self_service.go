@@ -20,12 +20,10 @@ import (
 )
 
 // This file is the self-service counterpart to admin.go's tenant-wide
-// token/session admin routes — see docs/design's Account screen: every
-// authenticated principal, any role, needs to manage their OWN personal
-// tokens and OWN sessions without needing tokens:write/sessions:revoke,
-// which only admin holds today. None of these routes carry
-// RequireAdminPermission for that reason, same posture as meHandler/
-// listPermissionsHandler/listMyOrganizationsHandler above them.
+// token/session admin routes: a principal manages their OWN personal
+// tokens and OWN sessions without tokens:write/sessions:revoke, which only
+// admin holds. Minting a personal token needs tokens:self; listing and
+// revoking one's own tokens and sessions needs no permission.
 
 // createMyTokenRequest has no role field: a personal token always
 // inherits the caller's own current role, so there's no picker here.
@@ -57,15 +55,17 @@ type createMyTokenRequest struct {
 // wireframe's own copy ("skips the role picker entirely — inherits the
 // current session's role") but a real security requirement: unlike
 // createTokenHandler (which only admin can reach, and only ever sets a
-// role admin explicitly chose), a self-service route reachable by every
-// role must never let the caller mint themselves a MORE privileged
+// role admin explicitly chose), a self-service route must never let the
+// caller mint themselves a MORE privileged
 // token than they already hold.
 //
 // @Summary		Create a personal API token
-// @Description	Available to any authenticated principal, any role: always attributed
+// @Description	Requires the `tokens:self` permission. Always attributed
 // @Description	to the caller. The token holds only the `permissions` requested, each of
 // @Description	which the caller must hold itself (403 permission_escalation otherwise),
-// @Description	and its owner's own permissions still bound it at every request. With
+// @Description	and its owner's own permissions still bound it at every request. An org-scoped
+// @Description	permission is held only through the caller's organization role, and the token
+// @Description	keeps it only while its owner's organization role grants it. With
 // @Description	`registry_ids` it reaches only those registries and may hold only
 // @Description	registry permissions; without, every registry of the tenant. A token
 // @Description	authenticated by a bearer token (not a session) needs tokens:write to
@@ -81,7 +81,7 @@ type createMyTokenRequest struct {
 // @Param			body	body	createMyTokenRequest	true	"Token name, permissions, optional registries and lifetime"
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission or registry the caller does not hold; forbidden: a bearer token without tokens:write"
+// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission or registry the caller does not hold; forbidden: no tokens:self, or a bearer token without tokens:write"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name or permissions, unknown registry, tenant-wide permission with registry_ids, or an invalid lifetime"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [post]
@@ -175,6 +175,16 @@ func refuseUnattributedTokens(c *gin.Context, principal auth.Principal) bool {
 	return true
 }
 
+// refuseSessionlessPrincipal writes a 403 and reports true for a principal
+// with no user, such as a service principal's token: it has no sessions.
+func refuseSessionlessPrincipal(c *gin.Context, principal auth.Principal) bool {
+	if principal.UserID != "" {
+		return false
+	}
+	WriteError(c, http.StatusForbidden, CodeForbidden, "sessions are only available to signed-in users")
+	return true
+}
+
 // myTokenResponse is a token's details plus the display name of the
 // tenant it belongs to (including a sibling tenant in the caller's own
 // organization), so callers never need to resolve a tenant ID to a name
@@ -190,7 +200,7 @@ type myTokenResponse struct {
 // happens to be scoped to. A separate surface from listTokensHandler
 // (GET /tenants/{id}/tokens) rather than that route filtered
 // client-side, for two real reasons: tokens:read isn't held by every
-// role (auditor has neither tokens:read nor tokens:write), and a
+// role (reader and publisher do not), and a
 // personal-token list has no business returning anyone else's tokens as
 // raw response data just because a caller happened to also hold
 // tokens:read. See reachableTenantsForIdentity's doc for the
@@ -341,11 +351,15 @@ type meSessionResponse struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]meSessionResponse}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller is not a user (a service principal or unattributed token)"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [get]
 func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
+		if refuseSessionlessPrincipal(c, principal) {
+			return
+		}
 		sessions, err := deps.Sessions.ListSessionsForUser(c.Request.Context(), principal.UserID)
 		if err != nil {
 			WriteInternalError(c, err, "list my sessions")
@@ -381,13 +395,16 @@ func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			session_id	path	string	true	"Session ID"
 // @Success		204	"no body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't log out your own current session here"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't log out your own current session here, or the caller is not a user"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions/{session_id} [delete]
 func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
+		if refuseSessionlessPrincipal(c, principal) {
+			return
+		}
 		sessionID := c.Param("session_id")
 		if sessionID != "" && sessionID == principal.SessionID {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "can't log out your own current session here")
@@ -443,11 +460,15 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		204	"no body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller is not a user (a service principal or unattributed token)"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [delete]
 func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		principal := PrincipalFrom(c)
+		if refuseSessionlessPrincipal(c, principal) {
+			return
+		}
 		ctx := c.Request.Context()
 		if err := deps.Sessions.RevokeAllForUserExcept(ctx, principal.UserID, principal.SessionID); err != nil {
 			WriteInternalError(c, err, "revoke other sessions")
@@ -514,7 +535,8 @@ type myActivityMeta struct {
 // @Description	Available to any authenticated principal, any role: never anyone
 // @Description	else's activity, regardless of whether the caller separately holds the
 // @Description	`audit:read` permission. Aggregates across every tenant of the caller's
-// @Description	own organization where they have an account. Newest first.
+// @Description	own organization where they have an account. Newest first. Events carry no
+// @Description	`metadata`: it can name other members (a role change's target, for example).
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth

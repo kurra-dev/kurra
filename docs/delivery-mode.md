@@ -1,0 +1,126 @@
+# Delivery mode
+
+A registry's delivery mode decides how artifact bytes reach clients:
+
+- **`proxy`** (the default): kurra streams every byte. Clients only ever talk to kurra, so it works on any network:
+  behind egress allowlists, data perimeters and split DNS.
+- **`redirect`**: a `GET` for a large artifact file is answered with a `307` to a short-lived presigned URL on the
+  tenant's own storage, and the client downloads the bytes from storage. Everything else still streams through kurra.
+
+This is the same control as Artifactory's Direct Cloud Storage Download, Harbor's `redirect.disable` and Quay's
+`FEATURE_PROXY_STORAGE`. It is available in every edition, for mirror and hosted registries of every ecosystem whose
+clients can follow such a redirect.
+
+## Setting it
+
+Set `delivery_mode` in a registry's settings (`POST` or `PATCH /api/v1/tenants/{tenant_id}/registries[/{id}]`), or in
+the console's registry form:
+
+```json
+{ "settings": { "delivery_mode": "redirect" } }
+```
+
+A registry without its own value inherits the tenant's effective `delivery_mode` setting (`PUT
+/api/v1/tenants/{tenant_id}/settings`; an organization's value, `PUT /api/v1/organizations/{org_id}/settings`, wins
+over the tenant's), else `proxy`. A registry's own value always wins, in both directions. Removing the key from the
+registry's settings goes back to inheriting. Changes are audited: `registry.delivery_mode` for a registry, the
+settings-update events (which name the keys set) for a tenant or organization.
+
+Every registry response carries what applies, read only:
+
+```json
+"delivery": { "mode": "redirect", "source": "tenant", "effective": "proxy",
+              "reason": "This tenant's storage can't mint presigned URLs, so downloads stream through kurra." },
+"delivery_capability": { "redirect": true, "redirectable_routes": ["package tarballs (<name>/-/<file>.tgz)"],
+                         "always_proxied": ["package documents"] }
+```
+
+`effective` is `proxy`, with a reason and a warning on the registry, when redirect is configured but the registry's
+clients or the tenant's storage can't do it. `GET /api/v1/delivery-capabilities` lists the capability of every
+ecosystem and kind.
+
+Setting `redirect` on a registry whose clients can't follow the redirect is refused with `422` `validation_error`,
+field `settings.delivery_mode`, naming the client limitation.
+
+## What redirects
+
+Only a `GET` of an artifact file, cached in (or published to) the tenant's storage, at least `KURRA_REDIRECT_MIN_BYTES`
+(1 MiB by default: below that the extra round trip costs more than the bytes), on storage that can presign. These
+always stream through kurra:
+
+- `HEAD` (a URL is signed for `GET` only);
+- indexes, metadata, manifests, checksum files and signatures;
+- objects under the minimum size;
+- a mirror miss fetched in `direct` fetch mode (the bytes go to the client while they are stored);
+- anything when the tenant's storage can't presign;
+- anything for a client known to mishandle a redirect, recognised by its `User-Agent`: today only Yarn 1 on npm
+  registries, which would send its registry token to storage too. Its bytes are metered as served.
+
+A mirror miss in `cache_first` mode is fetched, checked and stored first, and then redirected like a hit.
+
+| Ecosystem | Kind | Redirects | Always proxied | Note |
+|---|---|---|---|---|
+| Docker (OCI) | mirror, hosted | blobs (`/v2/<repository>/blobs/<digest>`) | manifests and tags | Clients verify the digest. |
+| Helm (OCI) | mirror, hosted | blobs | manifests and tags | |
+| Helm (classic) | mirror, hosted | nothing: **proxy only** | everything | Helm sends its credentials again to a redirect target on the same host and another port, and doesn't check a chart's digest. |
+| PyPI | mirror, hosted | wheel and sdist files | simple index pages, `.metadata`, provenance | |
+| npm | mirror, hosted | tarballs (`<name>/-/<file>.tgz`) | package documents, every tarball Yarn 1 asks for | Yarn 1 is streamed to automatically |
+| Maven | mirror, hosted | jars and other artifact files | checksum files, `.asc`, POMs, `maven-metadata.xml` | |
+| NuGet | mirror, hosted | `.nupkg` | `.nuspec`, service index and registration pages | kurra gives clients no checksum to verify a package against. |
+| Cargo | mirror, hosted | crate downloads | the index | |
+| Go | mirror, hosted | module zips (`@v/<version>.zip`) | `.info`, `.mod`, `list`, `latest`, checksum database requests | Needs an https storage endpoint. Hosted modules have no checksum database entry to verify against. |
+| RubyGems | mirror, hosted | `gems/*.gem` | compact index and specs | |
+| Composer | mirror, hosted | dist archives | package metadata | Mirrored metadata often carries no dist checksum. |
+| Terraform | mirror, hosted | provider zips, module archives | `SHA256SUMS` and signatures, version listings | |
+| apt | mirror, hosted | pool `.deb` files | `dists/`, `Release`, by-hash indexes | Needs an https storage endpoint. A mirror with a package deny list streams `.deb` files, because kurra reads each package's control file before serving it. |
+| rpm | mirror, hosted | `.rpm`, `.drpm` | repodata | |
+| apk | mirror, hosted | nothing: **proxy only** | everything | apk-tools sends its credentials again to the redirect target, which object storage rejects. |
+
+The real-client matrix (`make test-clients`, see [tests/README.md](../tests/README.md)) checks each row with the
+ecosystem's own clients.
+
+## The redirect
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant K as kurra
+    participant S as Storage (public endpoint)
+    C->>K: GET artifact (with credentials)
+    K->>K: authenticate, governance (deny, isolate, quarantine, reputation)
+    K->>K: object cached or published, size >= KURRA_REDIRECT_MIN_BYTES
+    K-->>C: 307 Location: https://storage.example.com/bucket/key?X-Amz-...  (Cache-Control: no-store)
+    C->>S: GET presigned URL (no kurra credentials)
+    S-->>C: 200 bytes
+```
+
+- The URL is valid for `KURRA_PRESIGN_TTL` (15 minutes by default, at most 7 days; a bucket reached through an assumed
+  AWS role signs for at most 45 minutes, the part of its one-hour session it can guarantee) and never outlives the
+  credentials that signed it. Storage checks expiry when a request starts: a long download finishes after expiry, but a
+  resumed `Range` request after expiry fails and the client asks kurra again.
+- The URL is a bearer credential for that one object. kurra logs which host signed it, never the URL.
+- Governance runs before the URL is minted, every time. A URL already issued stays valid until it expires: a block
+  stops the next request, not a download already handed out.
+- The redirect is metered as `bytes_redirected` in usage (the object's size), apart from `bytes_served`, the bytes kurra
+  streamed.
+
+## What redirect needs from clients' networks
+
+- Clients must reach the storage **public endpoint** (see [storage.md](storage.md)) over **https**. apt and the go
+  command refuse a redirect from https to http, and a signed URL sent over http can be read on the wire.
+- Egress rules must allow it. A network that only lets build agents reach kurra needs `proxy`.
+- Proxies on the way must not rewrite the URL's query string or the `Host` header, or storage answers
+  `SignatureDoesNotMatch`.
+- A bucket policy that limits access by source address (`aws:SourceIp`, `aws:SourceVpce`) must allow the clients'
+  addresses, not only kurra's.
+
+When clients can't reach storage, switch the registry (or the tenant) to `proxy`: nothing else changes for them.
+Customers whose networks block direct storage access run kurra inside their own network with `proxy`.
+
+## Integrity
+
+With `proxy`, every byte passes through kurra. With `redirect`, the bytes come straight from the tenant's bucket, so
+anyone who can write to that bucket can change what clients receive. Clients that verify a checksum kurra serves catch
+that: OCI digests, PyPI index hashes, npm `dist.integrity`, Cargo index checksums, Go's checksum database (mirrors),
+signed apt `Release` files, rpm repodata checksums, Terraform `SHA256SUMS`. NuGet packages, hosted Go modules and
+Composer dists without a `shasum` have no such anchor: their integrity rests on trusting the bucket.

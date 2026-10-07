@@ -31,7 +31,7 @@ func send(router http.Handler, method, path string, headers map[string]string) *
 	return rec
 }
 
-// adminPost posts an optional JSON body to an admin route as the member
+// adminPost posts an optional JSON body to an admin route as the publisher
 // token.
 func adminPost(router http.Handler, path, token, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
@@ -55,14 +55,14 @@ func yank(t *testing.T, e *env, name, version, reason string) {
 	if reason != "" {
 		body = `{"reason":` + quote(reason) + `}`
 	}
-	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "yank"), "cg_test", body); rec.Code != http.StatusOK {
+	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "yank"), tokenAdmin, body); rec.Code != http.StatusOK {
 		t.Fatalf("yank %s %s: status = %d, body = %s", name, version, rec.Code, rec.Body.String())
 	}
 }
 
 func unyank(t *testing.T, e *env, name, version string) {
 	t.Helper()
-	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "unyank"), "cg_test", ""); rec.Code != http.StatusOK {
+	if rec := adminPost(e.router(), releasePath(hostedID, name, version, "unyank"), tokenAdmin, ""); rec.Code != http.StatusOK {
 		t.Fatalf("unyank %s %s: status = %d, body = %s", name, version, rec.Code, rec.Body.String())
 	}
 }

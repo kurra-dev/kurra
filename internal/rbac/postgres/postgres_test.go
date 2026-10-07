@@ -60,7 +60,7 @@ func connect(t *testing.T) (context.Context, *rbacpg.Store, *tenancypg.Store, *a
 func TestRoleUsageCounts(t *testing.T) {
 	ctx, rbacStore, tenancyStore, tokenStore, t1, t2 := connect(t)
 
-	custom, err := rbacStore.CreateRole(ctx, t1.ID, uniq("deployers"), "", []string{"oci:push"})
+	custom, err := rbacStore.CreateRole(ctx, t1.ID, uniq("deployers"), "", []string{"oci:publish"})
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestRoleNames_CaseInsensitiveUniqueness(t *testing.T) {
 	ctx, rbacStore, _, _, t1, t2 := connect(t)
 
 	name := uniq("Builders")
-	a, err := rbacStore.CreateRole(ctx, t1.ID, name, "", []string{"oci:push"})
+	a, err := rbacStore.CreateRole(ctx, t1.ID, name, "", []string{"oci:publish"})
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestRoleNames_CaseInsensitiveUniqueness(t *testing.T) {
 	if _, err := rbacStore.UpdateRole(ctx, b.ID, name, "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
 		t.Errorf("rename onto another role, different case = %v, want ErrDuplicateName", err)
 	}
-	if _, err := rbacStore.UpdateRole(ctx, b.ID, "Member", "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
+	if _, err := rbacStore.UpdateRole(ctx, b.ID, "Publisher", "", nil); !errors.Is(err, rbac.ErrDuplicateName) {
 		t.Errorf("rename onto system role, different case = %v, want ErrDuplicateName", err)
 	}
 }

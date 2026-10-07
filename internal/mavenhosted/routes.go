@@ -96,7 +96,7 @@ func hostedMavenRegistry(c *gin.Context, regs RegistryLookup, includeRemoved boo
 }
 
 // @Summary		Remove a version from a hosted Maven registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Removes the version at
+// @Description	Requires the `maven:delete` permission on `tenant_id`. Removes the version at
 // @Description	once: every file answers 404 and the version leaves maven-metadata.xml; it never
 // @Description	falls through to a mirror. A removed release also gets a permanent tombstone, so
 // @Description	the same version can never be deployed again, and its content is kept in storage
@@ -132,7 +132,7 @@ func (e *Handler) deleteVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 		principal := api.PrincipalFrom(c)
 		groupID, artifactID, version := c.Param("group_id"), c.Param("artifact_id"), c.Param("version")
 		name := groupID + ":" + artifactID
-		if !e.adminPermitted(c, reg, rbac.PermissionRegistriesAdmin, opRemove, name, version) {
+		if !e.adminPermitted(c, reg, rbac.PermissionMavenDelete, opRemove, name, version) {
 			return
 		}
 		removal, err := e.Store.RemoveVersion(c.Request.Context(), reg.TenantID, reg.ID, groupID, artifactID, version, principalActor(principal), removedByAdmin, e.deleteBlobs(reg))
@@ -221,14 +221,14 @@ type VersionResponse struct {
 // @Param			registry_id		path	string	true	"Registry ID"
 // @Param			group_id		path	string	true	"Maven groupId"
 // @Param			artifact_id		path	string	true	"Maven artifactId"
-// @Param			version_action	path	string	true	"Version followed by :promote, :restore or :purge"
+// @Param			version			path	string	true	"Version followed by :promote, :restore or :purge, e.g. 1.0.0:promote"
 // @Success		200	{object}	VersionResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: the registry's signature policy refuses the version"
 // @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: registry, version or action"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the registry is a mirror, the version is removed, not removed, past retention or purged, or files are still being written"
 // @Failure		500	{object}	api.ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version_action} [post]
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/maven-packages/{group_id}/{artifact_id}/{version} [post]
 func (e *Handler) versionActionHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		segment := c.Param("version_action")

@@ -63,10 +63,26 @@ type onboardingTenancyStore struct {
 	memberships []tenancy.Membership
 	nextTenant  int
 	nextUser    int
+	// orgs and owners back ProvisionOrganization: owners maps an
+	// organization id to the user made its owner.
+	orgs   *onboardingOrgStore
+	owners map[string]string
 }
 
 func newOnboardingTenancyStore() *onboardingTenancyStore {
-	return &onboardingTenancyStore{tenants: map[string]tenancy.Tenant{}, users: map[string]tenancy.User{}}
+	return &onboardingTenancyStore{tenants: map[string]tenancy.Tenant{}, users: map[string]tenancy.User{}, owners: map[string]string{}}
+}
+
+func (s *onboardingTenancyStore) ProvisionOrganization(ctx context.Context, p tenancy.NewOrganization) (tenancy.ProvisionedOrganization, error) {
+	o, _ := s.orgs.CreateOrganization(ctx, p.Name)
+	t, _ := s.CreateTenant(ctx, o.ID, p.TenantName, p.TenantSlug)
+	out := tenancy.ProvisionedOrganization{Organization: o, Tenant: t}
+	if p.OwnerEmail != "" {
+		out.Owner, _ = s.CreateUser(ctx, o.ID, p.OwnerEmail)
+		_, _ = s.AddMembership(ctx, out.Owner.ID, t.ID, tenancy.RoleAdmin)
+		s.owners[o.ID] = out.Owner.ID
+	}
+	return out, nil
 }
 
 func (s *onboardingTenancyStore) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
@@ -234,6 +250,7 @@ func doJSONRequest(handler gin.HandlerFunc, method, target string, body any) *ht
 func newOnboardingTestHandler() (*githubauth.Handler, *onboardingOrgStore, *onboardingTenancyStore, *fakeSwitchSessionStore, *fakeGithubIdentityStore) {
 	orgStore := newOnboardingOrgStore()
 	tenancyStore := newOnboardingTenancyStore()
+	tenancyStore.orgs = orgStore
 	sessions := newFakeSwitchSessionStore()
 	identityStore := &fakeGithubIdentityStore{}
 	gh := &githubauth.Handler{
@@ -328,6 +345,11 @@ func TestGithubCompleteOnboardingHandler_FreshSignup(t *testing.T) {
 	if len(tenancyStore.users) != 1 {
 		t.Fatalf("users created = %d, want 1", len(tenancyStore.users))
 	}
+	for orgID := range orgStore.organizations {
+		if _, ok := tenancyStore.users[tenancyStore.owners[orgID]]; !ok {
+			t.Fatalf("organization %s has no owner (owners %v)", orgID, tenancyStore.owners)
+		}
+	}
 
 	// The same token can't be redeemed twice.
 	rec = doJSONRequest(githubCompleteOnboardingHandler(deps), http.MethodPost, "/oauth/github/onboarding",
@@ -408,7 +430,7 @@ func TestGithubSelectOrganizationFlow(t *testing.T) {
 	tenancyStore.users["u-b"] = tenancy.User{ID: "u-b", OrganizationID: "org-b", Email: "octocat@example.com"}
 	tenancyStore.memberships = []tenancy.Membership{
 		{UserID: "u-a", TenantID: "t1", Role: tenancy.RoleAdmin},
-		{UserID: "u-b", TenantID: "t2", Role: tenancy.RoleMember},
+		{UserID: "u-b", TenantID: "t2", Role: tenancy.RolePublisher},
 	}
 	identityStore.identities = []githubauth.Identity{
 		{ExternalSubject: "42", TenancyUserID: "u-a", OrganizationID: "org-a"},

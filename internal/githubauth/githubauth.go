@@ -15,8 +15,7 @@
 // identity an ID token would otherwise have carried.
 //
 // A login creates a server-side session and hands the browser its
-// cookie, then redirects into the app — see the session auth design
-// D7. Minting a long-lived auth.Token (the "no session, hand the caller
+// cookie, then redirects into the app. Minting a long-lived auth.Token (the "no session, hand the caller
 // their token exactly once" shape internal/api/terraform_oauth.go and
 // enterprise/sso.Handler still use, for non-browser flows that have no
 // browser to hand a cookie to) is a separate, in-app action once signed
@@ -24,7 +23,7 @@
 // /tenants/{tenantID}/tokens — not something a login itself does anymore.
 // The session's lifetime defaults to Config.SessionMaxLifetime/
 // SessionIdleTimeout but can be overridden per organization via its
-// ordinary settings (D9; see session.ResolveLifetimes).
+// ordinary settings (see session.ResolveLifetimes).
 //
 // Unlike enterprise/sso's per-organization, multi-provider Connection,
 // kurra has exactly one GitHub OAuth App per deployment (Config,
@@ -192,8 +191,8 @@ type Config struct {
 	BaseURL string
 
 	// SessionMaxLifetime/SessionIdleTimeout bound the session a
-	// successful login creates — see internal/session.Store.Create and
-	// the session auth design D8. Sourced from
+	// successful login creates — see internal/session.Store.Create.
+	// Sourced from
 	// config.Config.SessionMaxLifetime/SessionIdleTimeout, which already
 	// carry non-zero defaults, so this package applies none of its own.
 	SessionMaxLifetime time.Duration
@@ -220,8 +219,8 @@ type Handler struct {
 	Config  Config
 
 	// Org resolves an organization's settings for signIn's
-	// tenancy.EffectiveSettings lookup — see the session auth design
-	// D9 (an organization can override Config.SessionMaxLifetime/
+	// tenancy.EffectiveSettings lookup (an organization can override
+	// Config.SessionMaxLifetime/
 	// SessionIdleTimeout via its ordinary settings, same as any other
 	// settings key). Required, like Tenancy — cmd/kurra/github_auth.go
 	// always wires a real org.Store, organizations aren't an
@@ -229,14 +228,12 @@ type Handler struct {
 	Org org.Store
 
 	// Sessions creates the browser session a successful login signs
-	// into — see this package's doc comment and
-	// the session auth design D7. Required: cmd/kurra/github_auth.go
+	// into — see this package's doc comment. Required: cmd/kurra/github_auth.go
 	// only wires this Handler up at all once a session.Store exists,
 	// since a login can no longer complete without one.
 	Sessions session.Store
 
-	// Audit records login/logout/session-creation events — see
-	// the session auth design D10. Optional; nil (e.g. a test
+	// Audit records login/logout/session-creation events. Optional; nil (e.g. a test
 	// Handler) just means those events go unrecorded, not an error.
 	Audit *audit.Logger
 
@@ -371,29 +368,36 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.callback")
 		defer span.End()
 
+		// Re-validated here (not just trusted from LoginHandler's own
+		// check) in case a browser carries a next cookie set by an older
+		// kurra version, or one an attacker set directly rather than
+		// through this flow's own LoginHandler. Read before the state
+		// check so a failure can go back to the console that started the
+		// sign-in; cleared (one-time use) once the state is accepted.
+		next := ""
+		if v, err := c.Cookie(oauthNextCookie); err == nil && isSafeRedirectPath(v) {
+			next = v
+		}
+
 		cookieState, err := c.Cookie(oauthStateCookie)
 		if err != nil || cookieState == "" || cookieState != c.Query("state") {
 			span.SetStatus(codes.Error, "invalid or missing oauth state")
 			h.recordAuthFailure(ctx, c, "invalid or missing oauth state")
+			if redirectFailure(c, next, failInvalidState) {
+				return
+			}
 			c.String(http.StatusBadRequest, "invalid or missing oauth state")
 			return
 		}
 		c.SetSameSite(http.SameSiteLaxMode)
 		c.SetCookie(oauthStateCookie, "", -1, "/", "", false, true) // one-time use
-
-		// One-time use, same as the state cookie above. Re-validated
-		// here (not just trusted from LoginHandler's own check) in case
-		// a browser carries a next cookie set by an older kurra version,
-		// or one an attacker set directly rather than through this
-		// flow's own LoginHandler.
-		next := ""
-		if v, err := c.Cookie(oauthNextCookie); err == nil && isSafeRedirectPath(v) {
-			next = v
-		}
-		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)
+		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)  // one-time use
 
 		if errParam := c.Query("error"); errParam != "" {
 			span.SetStatus(codes.Error, "github authorization denied: "+errParam)
+			if redirectFailure(c, next, failureCodeForProviderError(errParam)) {
+				return
+			}
 			c.String(http.StatusBadRequest, "github authorization denied: %s", errParam)
 			return
 		}
@@ -403,6 +407,9 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 			h.recordAuthFailure(ctx, c, "github oauth code exchange failed")
+			if redirectFailure(c, next, failExchange) {
+				return
+			}
 			c.String(http.StatusBadRequest, "code exchange failed: %v", err)
 			return
 		}
@@ -411,6 +418,9 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
+			if redirectFailure(c, next, failIdentity) {
+				return
+			}
 			c.String(http.StatusBadGateway, "fetching github identity failed: %v", err)
 			return
 		}
@@ -418,17 +428,26 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		userID, tenantID, err := h.provision(ctx, subject, email, profile)
 		if errors.Is(err, ErrSignupDisabled) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
+			if redirectFailure(c, next, failSignupOff) {
+				return
+			}
 			c.String(http.StatusForbidden, "no account exists for this GitHub login, and self-signup is not enabled on this deployment")
 			return
 		}
 		if errors.Is(err, ErrEmailRequired) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "email_required"))
+			if redirectFailure(c, next, failEmailRequired) {
+				return
+			}
 			c.String(http.StatusForbidden, "%s", ErrEmailRequired.Error())
 			return
 		}
 		var seatErr *tenancy.SeatLimitError
 		if errors.As(err, &seatErr) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "seat_limit"))
+			if redirectFailure(c, next, failSeatLimit) {
+				return
+			}
 			c.String(http.StatusForbidden, "this organization has reached its member limit; ask an administrator to free a seat")
 			return
 		}
@@ -440,7 +459,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
-			c.Redirect(http.StatusFound, "/dashboard-new/onboarding?token="+url.QueryEscape(token))
+			c.Redirect(http.StatusFound, "/dashboard/onboarding?token="+url.QueryEscape(token))
 			return
 		}
 		if errors.Is(err, ErrSelectOrganizationRequired) {
@@ -451,13 +470,14 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
+			// The console's select-organization page takes the token from here.
 			c.Redirect(http.StatusFound, "/dashboard/select-organization?token="+url.QueryEscape(token))
 			return
 		}
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
-			writeInternalErrorPage(c, err, "github oauth: provisioning user failed")
+			writeLoginInternalError(c, err, "github oauth: provisioning user failed", next)
 			return
 		}
 		span.SetAttributes(attribute.String("tenant_id", tenantID))
@@ -850,53 +870,13 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 	return user.ID, invite.TenantID, nil
 }
 
-// deriveTenantSlug builds a slug for a self-signup-created organization's
-// paired tenant from the GitHub login — always suffixed with a short
-// random token, not only on a collision: tenants.slug is unique only
-// among live rows (see the org-tenant-soft-delete migration), and
-// tenancy.Store doesn't translate a unique-violation into a retryable
-// sentinel error today (unlike e.g. internal/upstream's
-// ErrHostnameTaken) — a fixed random suffix keeps a collision
-// astronomically unlikely without adding that plumbing here.
-func deriveTenantSlug(login string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(login) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteByte('-')
-		}
-	}
-	slug := strings.Trim(b.String(), "-")
-	if slug == "" {
-		slug = "org"
-	}
-	if len(slug) > 40 {
-		slug = slug[:40]
-	}
-	return slug + "-" + randomSlugSuffix()
-}
-
-// randomSlugSuffix is a short random hex token — see deriveTenantSlug.
-func randomSlugSuffix() string {
-	buf := make([]byte, 4)
-	if _, err := rand.Read(buf); err != nil {
-		panic(err) // crypto/rand failing is unrecoverable, same as randomToken
-	}
-	return hex.EncodeToString(buf)
-}
-
-// postLoginRedirectPath is where a successful login sends the browser —
-// the reserved path prefix the web UI's static build is served under
-// (see the frontend plan §5).
+// postLoginRedirectPath is where a successful login sends the browser:
+// the web console (see internal/api/spa.go).
 const postLoginRedirectPath = "/dashboard/"
 
 // signIn creates a session for userID, sets its cookie, and redirects
-// the browser into the app — the terminal step of a login ceremony
-// under the session auth design D7, replacing what used to be
-// renderIssuedToken. Unlike that old terminal step, this one has no
-// JSON-vs-HTML content negotiation: CallbackHandler is only ever hit by
+// the browser into the app — the terminal step of a login ceremony. It
+// has no JSON-vs-HTML content negotiation: CallbackHandler is only ever hit by
 // a browser mid-OAuth-redirect, never a programmatic JSON caller.
 // redirectPath, when non-empty (CallbackHandler's validated next
 // cookie), sends the browser back there instead of
@@ -909,7 +889,7 @@ const postLoginRedirectPath = "/dashboard/"
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
 	if err := h.createSession(c, userID, tenantID, profile); err != nil {
-		writeInternalErrorPage(c, err, "github oauth: creating session failed")
+		writeLoginInternalError(c, err, "github oauth: creating session failed", redirectPath)
 		return
 	}
 
@@ -930,10 +910,9 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 	defer span.End()
 
 	// An organization can override the configured session lifetimes via
-	// its ordinary settings (the session auth design D9). A lookup
-	// failure here isn't fatal to the login — it just means this session
-	// falls back to Config's fixed defaults, the same behavior every
-	// session had before D9 existed.
+	// its ordinary settings. A lookup failure here isn't fatal to the
+	// login — it just means this session falls back to Config's fixed
+	// defaults.
 	maxLifetime, idleTimeout := h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout
 	if settings, err := tenancy.EffectiveSettings(ctx, h.Tenancy, h.Org, tenantID); err == nil {
 		maxLifetime, idleTimeout = session.ResolveLifetimes(settings, h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
@@ -952,8 +931,7 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 
 	c.SetSameSite(http.SameSiteLaxMode)
 	// Secure always, no http:// carve-out — unlike oauthStateCookie
-	// above, this cookie carries real session authority. See
-	// the session auth design D3.
+	// above, this cookie carries real session authority.
 	maxAge := int(time.Until(sess.ExpiresAt).Seconds())
 	c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
 

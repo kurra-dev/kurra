@@ -62,19 +62,19 @@ type ChartRequest struct {
 // RegisterRoutes registers the admin-API endpoints of hosted Helm registries:
 // listing, uploading, removing, restoring and purging charts. Removal,
 // restore and purge never check the license, so a lapsed organization can
-// still remove what it has. Upload needs helm:push and the license, listing
-// helm:read, removal and restore registries:admin, purge registries:hard_delete.
+// still remove what it has. Upload needs helm:publish and the license, listing
+// helm:pull, removal helm:delete, restore registries:admin, purge
+// registries:hard_delete.
 func (h *Handler) RegisterRoutes(admin *gin.RouterGroup) {
 	regs := h.cfg.Registries
 	if regs == nil {
 		return
 	}
 	group := admin.Group("/tenants/:tenant_id/registries/:registry_id/helm-charts")
-	manage := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
-	group.GET("", api.RequireAdminPermission(rbac.PermissionHelmRead), h.listHandler(regs))
-	group.POST("", api.RequireAdminPermission(rbac.PermissionHelmPush), h.uploadHandler(regs))
-	group.POST("/remove", manage, h.removeHandler(regs))
-	group.POST("/restore", manage, h.restoreHandler(regs))
+	group.GET("", api.RequireAdminPermission(rbac.PermissionHelmPull), h.listHandler(regs))
+	group.POST("", api.RequireAdminPermission(rbac.PermissionHelmPublish), h.uploadHandler(regs))
+	group.POST("/remove", api.RequireAdminPermission(rbac.PermissionHelmDelete), h.removeHandler(regs))
+	group.POST("/restore", api.RequireAdminPermission(rbac.PermissionRegistriesAdmin), h.restoreHandler(regs))
 	group.POST("/purge", api.RequireAdminPermission(rbac.PermissionRegistriesHardDelete), h.purgeHandler(regs))
 }
 
@@ -140,7 +140,7 @@ func (h *Handler) chartCall(c *gin.Context, regs RegistryLookup, includeRemoved 
 	eng, err := h.oci.NewEngine(c.Request.Context(), reg)
 	switch {
 	case api.IsBucketNotConfigured(err):
-		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeConflict, api.BucketNotConfiguredMessage)
+		api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
 		return reg, req, "", nil, false
 	case err != nil:
 		api.WriteInternalError(c, err, "helm registry engine")
@@ -216,13 +216,7 @@ func (h *Handler) removeVersion(ctx context.Context, reg registries.Registry, en
 }
 
 func actor(p auth.Principal) string {
-	if p.UserID != "" {
-		return p.UserID
-	}
-	if p.TokenID != "" {
-		return "token:" + p.TokenID
-	}
-	return ""
+	return p.Actor()
 }
 
 // reportAdmin audits a change an administrator or a ChartMuseum client made to
@@ -234,7 +228,7 @@ func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, via strin
 }
 
 // @Summary		List the charts of a hosted Helm registry
-// @Description	Requires the `helm:read` permission on `tenant_id`. Lists the live chart versions: the
+// @Description	Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the
 // @Description	ones the repository index lists and `helm pull` can fetch. Removed versions are not listed.
 // @Tags			registries
 // @Produce		json
@@ -268,7 +262,7 @@ func (h *Handler) listHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Upload a chart to a hosted Helm registry
-// @Description	Requires the `helm:push` permission on `tenant_id` and a license that includes hosted
+// @Description	Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted
 // @Description	registries. A multipart form with the chart archive in `chart` and an optional
 // @Description	provenance file in `prov`. The chart name must be a valid OCI repository name
 // @Description	(lowercase, else 422); a chart name lives in one repository of the registry, fixed by
@@ -319,7 +313,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Remove a chart version from a hosted Helm registry
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Soft-removes the chart
+// @Description	Requires the `helm:delete` permission on `tenant_id`. Soft-removes the chart
 // @Description	version: it answers 404 at once on the repository index, on download and on
 // @Description	`helm pull oci://`, with every manifest the version was pushed as. The version is
 // @Description	tombstoned for good, so it cannot be published again (not under another repository
@@ -498,7 +492,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 // permanent tombstone and the same restore.
 //
 // @Summary		Remove a chart version (ChartMuseum API)
-// @Description	Requires the `helm:push` permission. Removes the chart version as an administrator's
+// @Description	Requires the `helm:delete` permission. Removes the chart version as an administrator's
 // @Description	removal does (see the admin API): it answers 404 at once, can be restored within the
 // @Description	registry's retention, and cannot be published again until restored. Allowed whatever
 // @Description	the license state.
@@ -515,8 +509,8 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 func (h *Handler) HandleDelete(c *gin.Context, name, version string) {
 	reg, principal := api.RegistryFrom(c), api.PrincipalFrom(c)
 	ctx := c.Request.Context()
-	if !api.HasPermission(principal, rbac.PermissionHelmPush) {
-		e := &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: "insufficient permission: this token lacks the " + string(rbac.PermissionHelmPush) + " permission"}
+	if !api.HasPermission(principal, rbac.PermissionHelmDelete) {
+		e := &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: "insufficient permission: this token lacks the " + string(rbac.PermissionHelmDelete) + " permission"}
 		h.reportRefused(ctx, reg, principal, name, version, e)
 		c.JSON(e.status, gin.H{"error": e.message})
 		return

@@ -11,16 +11,19 @@ console keeps its own.
 
 ## What the person can do (parity with web/, plus what already existed in this app)
 
-| Section         | Does                                                                               | API                                                   |
-| --------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Profile         | Read name, username, role, user id (copy), organization, current tenant            | `GET /me` (already loaded by the shell)               |
-| Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)             | none: this browser's storage (see below)              |
+| Section         | Does                                                                                                                                     | API                                                                                   |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Profile         | Read name, username, user id (copy), organization, organization role, current tenant, tenant role                                        | `GET /me` (already loaded by the shell)                                               |
+| Appearance      | Theme (Light, Dark, System), time zone (browser, UTC or any IANA zone)                                                                   | none: this browser's storage (see below)                                              |
 | Personal tokens | List (all tenants of the organization), create on a page of its own (name, permissions, registries, lifetime; secret shown once), revoke | `GET/POST /me/tokens`, `DELETE /me/tokens/{id}`, `GET /permissions`, registries lists |
-| Sessions        | List, revoke one other session, revoke all other sessions                          | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}` |
-| Recent activity | Newest first, one action filter, cursor "Load more"                                | `GET /me/activity` (`action`, `cursor`, `limit`)      |
+| Sessions        | List, revoke one other session, revoke all other sessions                                                                                | `GET/DELETE /me/sessions`, `DELETE /me/sessions/{id}`                                 |
+| Recent activity | Newest first, one action filter, cursor "Load more"                                                                                      | `GET /me/activity` (`action`, `cursor`, `limit`)                                      |
 
-No permission gates any of it: every route is self service and open to any role (`internal/api/me_self_service.go`), so the
-page renders for a viewer. There is nothing to hide, and no permission empty state.
+Every route is self service (`internal/api/me_self_service.go`), so the page renders for any role. One action needs a
+permission: creating a personal token (`POST /me/tokens`) needs `tokens:self`, which reader, publisher and admin hold and auditor
+and security manager don't. Without it, Create token stays in the header as an unavailable button with the reason, an info note in
+the section says why and that revoking still works, the empty state offers no Create action, and `?form=token` shows the reason with
+"Back to account" instead of the form (and loads no catalog). Listing and revoking your own tokens need nothing.
 
 Kept from web/: every action above, the "This session" mark, no revoke for the current session (the server answers 403; the
 account menu's Sign out is the way to end it), the secret shown exactly once. Changed: a personal token no longer carries the
@@ -46,7 +49,10 @@ sections). Five sections, each a plain `section-header` whose title is an `Ancho
 its description, at most one ghost action (SCH-03):
 
 1. **Profile**: `panel` with `avatar` (paired with the name), then a `description-list` (grid). Read only: a note says the
-   identity comes from the sign-in provider (DSC-06: no edit action here because there is nothing to edit).
+   identity comes from the sign-in provider (DSC-06: no edit action here because there is nothing to edit). Each role sits
+   under its scope: Organization role after Organization (`org_role` from `/me`, named as on Organization members: Owner,
+   Auditor or Viewer; "None" when null; the row is left out when an older server doesn't send the field), Tenant role after
+   Current tenant (`role`, the raw role name, which may be a custom role's).
 2. **Appearance**: `panel` (flush) around a `settings-row-group` with `apply="immediate"` (SET-01, SET-04): every row applies the
    moment it changes, so there is no Save button and no unsaved-changes guard to raise; the result is announced through the
    single live region (`useAnnounce`, keys `account:theme` and `account:zone`). Theme is a `segmented-control` (3 fixed
@@ -162,10 +168,15 @@ with edits asks first, through the router blocker (`lib/use-navigation-blocker.t
    count, and the role form's grouped, filterable `PermissionPicker`.
 
 What a token may be given (`token-model.ts`, all of it also enforced by the server): only permissions the person holds themselves,
-and, once any registry is chosen, only permissions marked `registry_scoped` in `GET /permissions` (the client keeps no list of
-its own). A selected permission that a chosen registry rules out is set aside, not lost: a warning names it, and clearing the
-registries brings it back. Nothing selected is "Choose at least one permission." as a form error. The starting sets come from the
-permission keys (`:pull` and Helm's read key; the publish, push and write actions), so they follow the catalog.
+and, once any registry is chosen, only permissions whose `scope` is `registry` in `GET /permissions` (an older server's
+`registry_scoped` flag when there is no `scope`; the client keeps no list of its own). A selected permission that a chosen registry
+rules out is set aside, not lost: a warning names it, and clearing the registries brings it back. Nothing selected is "Choose at
+least one permission." as a form error. The starting sets come from each key's `verb_class` in the catalog, never from its name:
+Install and pull is every registry permission of class `pull`; Install, pull, and publish adds class `publish`. A `delete` class
+permission is never in a starting set, even for an admin; it has to be chosen by hand.
+
+The same form creates a service principal's token (`../service-principals/mint-token.tsx`): the caller passes a narrower
+catalog, its own help text (`copy`), a `note` above the list and `explainError` for refusals only a principal has.
 
 Errors keep the page and every choice. A refused permission (403 `permission_escalation`) names its keys under "Can't create this
 token"; a refused registry or lifetime (422) lands on its own field, in kurra's wording; anything else shows the reason from

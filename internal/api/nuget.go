@@ -50,9 +50,9 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 		return
 	}
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
-	// Writes need the nuget:publish permission, checked in the handler so a
-	// refused attempt is audited with the package it named; the
-	// hosted-registry license is checked per push there too.
+	// Writes need nuget:publish (unlist and relist: nuget:delete), checked in
+	// the handler so a refused attempt is audited with the package it named;
+	// the hosted-registry license is checked per push there too.
 	g := engine.Group("/nuget/:slug",
 		withNugetAuth(deps.Tokens, deps.PermissionResolver),
 		ResolveRegistry(deps.RegistryResolver, registries.NuGet, "slug", asText, WithHandlerWritePermissions()),
@@ -83,11 +83,11 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 	// NuGet.Client appends a "/" to the push URL; both spellings are served
 	// so the request is never redirected (a redirect makes the client send
 	// the body twice).
-	push := nugetWriteHandler(deps, func(h NuGetHosted, c *gin.Context) { h.HandlePush(c) })
+	push := nugetWriteHandler(deps, rbac.PermissionNuGetPublish, func(h NuGetHosted, c *gin.Context) { h.HandlePush(c) })
 	g.PUT("/v3/push", push)
 	g.PUT("/v3/push/", push)
-	g.DELETE("/v3/push/:id/:version", nugetWriteHandler(deps, func(h NuGetHosted, c *gin.Context) { h.HandleDelete(c) }))
-	g.POST("/v3/push/:id/:version", nugetWriteHandler(deps, func(h NuGetHosted, c *gin.Context) { h.HandleRelist(c) }))
+	g.DELETE("/v3/push/:id/:version", nugetWriteHandler(deps, rbac.PermissionNuGetDelete, func(h NuGetHosted, c *gin.Context) { h.HandleDelete(c) }))
+	g.POST("/v3/push/:id/:version", nugetWriteHandler(deps, rbac.PermissionNuGetDelete, func(h NuGetHosted, c *gin.Context) { h.HandleRelist(c) }))
 	// The push resource takes a PUT; the id and version forms take a DELETE
 	// or POST.
 	for _, method := range []string{http.MethodPost, http.MethodPatch, http.MethodDelete} {
@@ -129,14 +129,14 @@ func nugetHostedFor(c *gin.Context, deps Deps) (hosted, ok bool) {
 }
 
 // nugetWriteHandler dispatches a write (push, unlist, relist) to the hosted
-// registry's handler, which checks the nuget:publish permission itself. A
-// mirror takes no writes: nothing is audited for it, but the permission still
-// decides between 403 and 405.
-func nugetWriteHandler(deps Deps, pick func(NuGetHosted, *gin.Context)) gin.HandlerFunc {
+// registry's handler, which checks the permission itself. A mirror takes no
+// writes: nothing is audited for it, but perm still decides between 403 and
+// 405.
+func nugetWriteHandler(deps Deps, perm rbac.Permission, pick func(NuGetHosted, *gin.Context)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if RegistryFrom(c).Kind != registries.KindHosted || deps.NuGetHosted == nil {
-			if !HasPermission(PrincipalFrom(c), rbac.PermissionNuGetPublish) {
-				c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionNuGetPublish)+" permission")
+			if !HasPermission(PrincipalFrom(c), perm) {
+				c.String(http.StatusForbidden, "this token lacks the "+string(perm)+" permission")
 				return
 			}
 			c.Header("Allow", "GET, HEAD")

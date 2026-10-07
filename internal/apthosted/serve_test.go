@@ -235,7 +235,7 @@ func TestServe_AuthenticationAndTenantIsolation(t *testing.T) {
 		t.Errorf("WWW-Authenticate = %q", got)
 	}
 	requireStatus(t, e.get("/apt/corp/dists/stable/Release", "wrong"), http.StatusUnauthorized)
-	// A read-only member reads.
+	// A reader reads.
 	requireStatus(t, e.get("/apt/corp/dists/stable/Release", tokenReader), http.StatusOK)
 
 	// The other tenant has a registry of the same slug: it is its own, and
