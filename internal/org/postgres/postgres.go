@@ -25,17 +25,6 @@ type dbOrganization struct {
 	DeletedAt  *time.Time     `bun:"deleted_at"`
 }
 
-// dbTenantRef mirrors just enough of internal/tenancy/postgres's tenants
-// table to cascade a soft-delete onto an organization's tenants without
-// importing that package's private row model — same cross-table-mirror
-// pattern as dbHostnameClaim in internal/upstream/postgres.
-type dbTenantRef struct {
-	bun.BaseModel `bun:"table:tenants,alias:t"`
-
-	ID             string `bun:"id,pk"`
-	OrganizationID string `bun:"organization_id"`
-}
-
 func (o dbOrganization) toDomain() org.Organization {
 	return org.Organization{
 		ID:         o.ID,
@@ -138,29 +127,6 @@ func (s *Store) UpdateOrganization(ctx context.Context, id, name string) (org.Or
 		return org.Organization{}, org.ErrNotFound
 	}
 	return row.toDomain(), nil
-}
-
-// DeleteOrganization soft-deletes id and cascades the same soft-delete
-// onto every live tenant under it, in one transaction — the
-// non-destructive equivalent of the schema's ON DELETE CASCADE.
-func (s *Store) DeleteOrganization(ctx context.Context, id string) error {
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		res, err := tx.NewUpdate().Model((*dbOrganization)(nil)).
-			Set("deleted_at = now()").
-			Where("id = ? AND deleted_at IS NULL", id).
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return org.ErrNotFound
-		}
-		_, err = tx.NewUpdate().Model((*dbTenantRef)(nil)).
-			Set("deleted_at = now()").
-			Where("organization_id = ? AND deleted_at IS NULL", id).
-			Exec(ctx)
-		return err
-	})
 }
 
 var _ org.Store = (*Store)(nil)
