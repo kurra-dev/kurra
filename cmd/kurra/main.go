@@ -1287,10 +1287,10 @@ func main() {
 	gateway.Jobs = sbomTrigger
 
 	// The proactive OSV background sync engine is an enterprise-only
-	// capability, configured by the operator (KURRA_OSV_PROACTIVE_ECOSYSTEMS)
-	// and reconciled when the shared job client is built. No-op in the OSS
+	// capability that syncs every supported ecosystem when licensed,
+	// reconciled when the shared job client is built. No-op in the OSS
 	// build. See newOSVIngestExtension's _oss.go/_enterprise.go twins.
-	newOSVIngestExtension(jobRegistry, osvStore, entitlementChecker, auditLogger, cfg.OSVProactiveEcosystems, logger)
+	newOSVIngestExtension(jobRegistry, osvStore, entitlementChecker, auditLogger)
 
 	// Last job extension: build the one shared client every extension above
 	// registered on, run the BeforeStart hooks, and start it.

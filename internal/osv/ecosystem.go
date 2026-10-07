@@ -8,7 +8,7 @@ import (
 // osvToKurra maps OSV's own ecosystem strings to kurra's
 // registry.Adapter names (internal/registry) — only entries kurra
 // actually has an adapter for. An OSV ecosystem absent from this map
-// (Alpine, Debian, Packagist, Hex, Pub, ...) still ingests fine — see
+// (Alpine, Debian, Hex, Pub, ...) still ingests fine — see
 // NormalizeEcosystem — it just never resolves to a kurra_ecosystem, so
 // nothing downstream needs a case for "unknown ecosystem" to fail on.
 //
@@ -24,6 +24,8 @@ var osvToKurra = map[string]string{
 	"crates.io": "cargo",
 	"Maven":     "maven",
 	"NuGet":     "nuget",
+	"RubyGems":  "rubygems",
+	"Packagist": "composer",
 }
 
 // NormalizeEcosystem splits raw (an OSV affected[].package.ecosystem
@@ -66,19 +68,6 @@ func SyncEcosystems() []string {
 	}
 	slices.Sort(out)
 	return out
-}
-
-// ResolveSyncEcosystem maps name, either an OSV ecosystem name ("PyPI",
-// "crates.io") or kurra's adapter name ("pypi", "cargo") in any case, to
-// the OSV ecosystem name sync state is keyed by. ok is false when proactive
-// sync does not support it.
-func ResolveSyncEcosystem(name string) (osvEcosystem string, ok bool) {
-	for osvEco, kurraEco := range osvToKurra {
-		if strings.EqualFold(name, osvEco) || strings.EqualFold(name, kurraEco) {
-			return osvEco, true
-		}
-	}
-	return "", false
 }
 
 // KurraToOSV resolves kurraEcosystem (kurra's own adapter name, e.g.
