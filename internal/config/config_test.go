@@ -1,8 +1,6 @@
 package config
 
 import (
-	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -112,49 +110,7 @@ func TestLoad_PublishLimitsOverride(t *testing.T) {
 	}
 }
 
-func TestLoad_OSVProactiveEcosystems(t *testing.T) {
-	for _, tt := range []struct {
-		raw  string
-		want []string
-	}{
-		{"", nil},
-		{" , ", nil},
-		{"npm", []string{"npm"}},
-		{"pypi, PyPI ,npm,cargo,,Go", []string{"Go", "PyPI", "crates.io", "npm"}},
-		{"crates.io,MAVEN,nuget", []string{"Maven", "NuGet", "crates.io"}},
-	} {
-		t.Setenv("KURRA_OSV_PROACTIVE_ECOSYSTEMS", tt.raw)
-		cfg := Load()
-		if err := cfg.Validate(); err != nil {
-			t.Fatalf("%q: Validate() = %v", tt.raw, err)
-		}
-		if !slices.Equal(cfg.OSVProactiveEcosystems, tt.want) {
-			t.Errorf("%q: OSVProactiveEcosystems = %v, want %v", tt.raw, cfg.OSVProactiveEcosystems, tt.want)
-		}
-	}
-}
-
-// An unsupported ecosystem fails validation, naming the bad entries and the
-// supported set, and never yields a partial list.
-func TestLoad_OSVProactiveEcosystemsRejectsUnknown(t *testing.T) {
-	t.Setenv("KURRA_OSV_PROACTIVE_ECOSYSTEMS", "npm,Alpine,docker")
-	cfg := Load()
-	err := cfg.Validate()
-	if err == nil {
-		t.Fatal("Validate() = nil, want an error for unsupported ecosystems")
-	}
-	for _, want := range []string{"KURRA_OSV_PROACTIVE_ECOSYSTEMS", `"Alpine"`, `"docker"`, "PyPI"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not mention %s", err, want)
-		}
-	}
-	if cfg.OSVProactiveEcosystems != nil {
-		t.Errorf("OSVProactiveEcosystems = %v, want none on a rejected value", cfg.OSVProactiveEcosystems)
-	}
-}
-
 func TestValidate_DefaultConfigIsValid(t *testing.T) {
-	t.Setenv("KURRA_OSV_PROACTIVE_ECOSYSTEMS", "")
 	if err := Load().Validate(); err != nil {
 		t.Fatalf("Validate() = %v", err)
 	}

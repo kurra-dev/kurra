@@ -47,9 +47,9 @@ const (
 	// per-request trigger), not the underlying data model or Store,
 	// which every organization reads from once populated. The synced data
 	// is shared by the whole deployment, so the engine runs only when
-	// DeploymentHasFeature grants this, for the ecosystems the operator
-	// lists in KURRA_OSV_PROACTIVE_ECOSYSTEMS; an organization's own
-	// HasFeature answer does not switch it on.
+	// DeploymentHasFeature grants this, and then for every supported
+	// ecosystem; an organization's own HasFeature answer does not switch it
+	// on.
 	FeatureOSVProactiveSync Feature = "osv_proactive_sync"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
 	// artifacts (enterprise/sbom).
