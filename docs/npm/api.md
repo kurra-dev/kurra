@@ -112,9 +112,11 @@ A mirror's upstream and credential are fields of its registry:
   be shared by several mirrors. A mirror with no credential fetches
   anonymously, which only suits a public upstream.
 - Advisory-driven blocking (enterprise-only, opt-in): the same generic
-  tenant/org settings endpoints set `npm_advisory_block_enabled` /
-  `npm_advisory_block_severity`: no dedicated write route. See README.md's
-  "Advisory-driven blocking" section for what each key means.
+  tenant/org settings endpoints set `advisory_block_enabled` /
+  `advisory_block_severity` (plus `advisory_block_first_pull` and
+  `advisory_fail_closed`), one set that applies to every advisory source:
+  no dedicated write route. See README.md's "Advisory-driven blocking"
+  section for what each key means.
 
 | Method | Path | Notes |
 |---|---|---|

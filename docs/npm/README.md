@@ -250,22 +250,24 @@ manual overrides (`compositeBlocklistChecker`,
 wins over an automated one, in either direction.
 
 Opt-in per tenant, off by default, four `tenancy.EffectiveSettings` keys
-(org always overrides tenant per key, same as every other settings key;
-see the settings API in api.md):
+(org overrides tenant per key, same as every other settings key, except
+the severity, where the org value is a floor a tenant can only raise;
+see the settings API in api.md). One set of keys applies to every
+advisory source (npm's own advisories and OSV data):
 
-- `npm_advisory_block_enabled` (bool): must be explicitly `true`;
+- `advisory_block_enabled` (bool): must be explicitly `true`;
   missing, `false`, or wrong-typed all mean disabled (every version
   Allow).
-- `npm_advisory_block_severity` (`"low"` / `"moderate"` / `"high"` /
+- `advisory_block_severity` (`"low"` / `"moderate"` / `"high"` /
   `"critical"`): the minimum advisory severity that blocks a
   version. Missing or unrecognized: disabled.
-- `npm_advisory_block_first_pull` (bool, default `false`):
+- `advisory_block_first_pull` (bool, default `false`):
   see "Blocking on the *first* pull of a version" below. Deliberately
-  separate from `npm_advisory_block_enabled`: turning on
+  separate from `advisory_block_enabled`: turning on
   sweep/live-audit-driven blocking must never silently start adding
   latency to every cold pull.
-- `npm_advisory_fail_closed` (bool, default `false`): only
-  consulted when `npm_advisory_block_first_pull` is also
+- `advisory_fail_closed` (bool, default `false`): only
+  consulted when `advisory_block_first_pull` is also
   `true`; see the same section below.
 
 No dedicated write endpoint for these: set them through the existing
@@ -295,7 +297,7 @@ before kurra has any opinion on it. Every pull after that is
 blocked correctly, before either a cache-hit is streamed
 back or a cache-miss fetch is even attempted.
 
-Setting `npm_advisory_block_first_pull: true` closes that
+Setting `advisory_block_first_pull: true` closes that
 gap: on a cache-miss verdict lookup (`Store.GetVerdict` reports nothing
 computed yet), `Checker.Check` (which skips a mirror whose `upstream_url` is
 not the public npm registry, since the shared advisory data does not apply
@@ -309,12 +311,12 @@ this request to it), this is a pure cache read: no extra upstream
 latency at all.
 
 A timeout or upstream error on that inline fetch fails toward
-`npm_advisory_block_enabled`'s existing degrade-gracefully posture
+`advisory_block_enabled`'s existing degrade-gracefully posture
 by default: **fail-open** (Allow, logged at warn level): the guarantee
 becomes "very likely blocked on first pull," not airtight; a
 flaky/slow `registry.npmjs.org` can still let one instance of a bad
 package through once, caught by the very next pull or the next
-completed sweep. Set `npm_advisory_fail_closed: true` for the
+completed sweep. Set `advisory_fail_closed: true` for the
 opposite, airtight-but-less-available tradeoff instead: a timeout
 blocks the pull outright (Block, no verdict persisted, since there's
 nothing real to record, so the very next pull retries the check from

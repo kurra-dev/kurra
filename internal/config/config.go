@@ -268,16 +268,14 @@ type Config struct {
 	// request's own goroutine, for both data sources it can compute
 	// on-miss for: checkFirstPullNPM (internal/advisory.Resolver.Resolve
 	// for a single pair) when a tenant has opted into
-	// npm_advisory_block_first_pull, and checkFirstPullOSV
-	// (osv.Store.FindAffecting) when opted into
-	// osv_block_first_pull — see docs/npm/README.md's
+	// advisory_block_first_pull, and checkFirstPullOSV
+	// (osv.Store.FindAffecting) under the same setting — see docs/npm/README.md's
 	// advisory-driven blocking section. Only ever consulted for
 	// a tenant that opted into one or the other; every other request
 	// pays nothing. 3s is a starting default, unmeasured — same posture
 	// as AdvisoryCacheTTL/AdvisorySweepInterval above, revisit with real
 	// data. A timeout here fails open or closed depending on the
-	// tenant's own npm_advisory_fail_closed/
-	// osv_fail_closed setting — see Checker.Check's doc.
+	// tenant's own advisory_fail_closed setting — see Checker.Check's doc.
 	AdvisorySyncCheckTimeout time.Duration
 
 	// OSVBlockSweepInterval is how often the osv.block_sweep

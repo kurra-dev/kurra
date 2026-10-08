@@ -487,10 +487,10 @@ func TestPutTenantSettingsHandler_RejectsBelowFloorSeverity(t *testing.T) {
 		settings   map[string]any
 		wantStatus int
 	}{
-		{"below the org's floor", map[string]any{tenancy.OSVBlockSeverityKey: "low"}, http.StatusUnprocessableEntity},
-		{"at the floor", map[string]any{tenancy.OSVBlockSeverityKey: "high"}, http.StatusNoContent},
-		{"above the floor", map[string]any{tenancy.OSVBlockSeverityKey: "critical"}, http.StatusNoContent},
-		{"a different floor key with no org floor set is untouched", map[string]any{tenancy.NpmAdvisoryBlockSeverityKey: "low"}, http.StatusNoContent},
+		{"below the org's floor", map[string]any{tenancy.AdvisoryBlockSeverityKey: "low"}, http.StatusUnprocessableEntity},
+		{"at the floor", map[string]any{tenancy.AdvisoryBlockSeverityKey: "high"}, http.StatusNoContent},
+		{"above the floor", map[string]any{tenancy.AdvisoryBlockSeverityKey: "critical"}, http.StatusNoContent},
+		{"a non-floor key is untouched", map[string]any{"advisory_block_enabled": false}, http.StatusNoContent},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -498,7 +498,7 @@ func TestPutTenantSettingsHandler_RejectsBelowFloorSeverity(t *testing.T) {
 				"t1": {ID: "t1", OrganizationID: "org1"},
 			}}
 			orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
-				"org1": {ID: "org1", Settings: map[string]any{tenancy.OSVBlockSeverityKey: "high"}},
+				"org1": {ID: "org1", Settings: map[string]any{tenancy.AdvisoryBlockSeverityKey: "high"}},
 			}}
 			deps := Deps{Tenancy: tenancyStore, Org: orgStore}
 
@@ -530,7 +530,7 @@ func TestPutTenantSettingsHandler_SeverityFloorValidation_FailsOpenWithoutOrgDep
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
-	settings := map[string]any{tenancy.OSVBlockSeverityKey: "low"}
+	settings := map[string]any{tenancy.AdvisoryBlockSeverityKey: "low"}
 	c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/settings", adminJSONBody(settingsRequest{Settings: settings}))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}

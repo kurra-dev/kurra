@@ -396,24 +396,21 @@ type EffectiveSettingsResolver interface {
 	EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error)
 }
 
-// NpmAdvisoryBlockSeverityKey/OSVBlockSeverityKey are the advisory block
-// thresholds EffectiveSettings gives floor, not flat-override, merge
-// semantics — see severityFloorKeys and floorMergeSeverity below. Defined
-// here so this package's merge logic doesn't need to import the enterprise
-// submodule to know which keys to special-case.
-const (
-	NpmAdvisoryBlockSeverityKey = "npm_advisory_block_severity"
-	OSVBlockSeverityKey         = "osv_block_severity"
-)
+// AdvisoryBlockSeverityKey is the advisory block threshold, shared by every
+// advisory source. EffectiveSettings gives it floor, not flat-override,
+// merge semantics — see severityFloorKeys and floorMergeSeverity below.
+// Defined here so this package's merge logic doesn't need to import the
+// enterprise submodule to know which key to special-case.
+const AdvisoryBlockSeverityKey = "advisory_block_severity"
 
 // severityFloorKeys is EffectiveSettings' exception list to "organization
 // always overrides" — see floorMergeSeverity's doc for what these keys get
-// instead. Every other settings key (including the sibling *_block_enabled/
-// *_block_first_pull/*_fail_closed keys — a tenant's own opt-in choice, not
-// an ordinal to compare) keeps the plain override rule unchanged.
+// instead. Every other settings key (including the sibling
+// advisory_block_enabled/advisory_block_first_pull/advisory_fail_closed
+// keys — a tenant's own opt-in choice, not an ordinal to compare) keeps the
+// plain override rule unchanged.
 var severityFloorKeys = map[string]bool{
-	NpmAdvisoryBlockSeverityKey: true,
-	OSVBlockSeverityKey:         true,
+	AdvisoryBlockSeverityKey: true,
 }
 
 // severityRank orders the four severity strings these settings use, low
@@ -489,10 +486,7 @@ type SeverityFloorViolation struct {
 // floor counts.
 func ValidateSeverityFloors(proposedTenantSettings, orgSettings map[string]any) []SeverityFloorViolation {
 	var violations []SeverityFloorViolation
-	for _, key := range [...]string{
-		NpmAdvisoryBlockSeverityKey,
-		OSVBlockSeverityKey,
-	} {
+	for key := range severityFloorKeys {
 		tenantVal, present := proposedTenantSettings[key]
 		if !present {
 			continue

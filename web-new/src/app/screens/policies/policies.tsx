@@ -193,8 +193,7 @@ export function Policies({
       );
     }
     const result = applyTenantChanges(own, org, states, changes, {
-      belowFloor: (source, floor) =>
-        t.belowFloor(t.sourceName(source), t.severityLabel(floor)),
+      belowFloor: (floor) => t.belowFloor(t.severityLabel(floor)),
       minAgeBelowFloor: (eco, floor) =>
         t.minAgeBelowFloor(eco === null ? null : t.ecosystemName(eco), floor),
     });

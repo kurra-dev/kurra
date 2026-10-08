@@ -226,16 +226,18 @@ const row = (label: string) => {
 };
 
 describe("Policies (tenant level)", () => {
-  it("renders the groups with their sources and the organization's values", async () => {
+  it("renders the single advisory group and the organization's values", async () => {
     stubApi({
-      orgSettings: { npm_advisory_block_severity: "moderate" },
+      orgSettings: { advisory_block_severity: "moderate" },
       tenantSettings: { disabled_ecosystems: ["go"] },
     });
     renderPolicies();
     expect(
-      await screen.findByRole("heading", { name: /npm advisories/ }),
+      await screen.findByRole("heading", { name: /Security advisories/ }),
     ).toBeTruthy();
-    expect(screen.getByRole("heading", { name: /OSV\.dev/ })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { name: /advisories/i })).toHaveLength(
+      1,
+    );
     expect(
       screen.getByRole("heading", { name: "Ecosystem access" }),
     ).toBeTruthy();
@@ -250,11 +252,11 @@ describe("Policies (tenant level)", () => {
     ).toBeTruthy();
   });
 
-  it("saves an override with both thresholds written, without a confirmation (it tightens)", async () => {
+  it("saves an override with the threshold written, without a confirmation (it tightens)", async () => {
     const fn = stubApi({ tenantSettings: { keep: 1 } });
     const { user } = renderPolicies();
-    await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("npm: block on advisories");
+    await screen.findByRole("heading", { name: /Security advisories/ });
+    const r = row("Block on advisories");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -263,8 +265,8 @@ describe("Policies (tenant level)", () => {
     );
     expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
       keep: 1,
-      npm_advisory_block_enabled: true,
-      npm_advisory_block_severity: "high",
+      advisory_block_enabled: true,
+      advisory_block_severity: "high",
     });
     expect(await screen.findByText("Settings saved")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
@@ -272,11 +274,11 @@ describe("Policies (tenant level)", () => {
 
   it("asks before a weaker policy is saved; cancel keeps the draft and sends nothing, confirm sends it", async () => {
     const fn = stubApi({
-      tenantSettings: { npm_advisory_block_enabled: true },
+      tenantSettings: { advisory_block_enabled: true },
     });
     const { user } = renderPolicies();
-    await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("npm: block on advisories");
+    await screen.findByRole("heading", { name: /Security advisories/ });
+    const r = row("Block on advisories");
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -296,7 +298,7 @@ describe("Policies (tenant level)", () => {
       expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(1),
     );
     expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
-      npm_advisory_block_enabled: false,
+      advisory_block_enabled: false,
     });
   });
 
@@ -305,7 +307,7 @@ describe("Policies (tenant level)", () => {
       tenantSettings: { disabled_ecosystems: ["go"], keep: 1 },
     });
     const { user } = renderPolicies();
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     await user.click(
       within(row("Go access")).getByRole("button", { name: /Reset/ }),
     );
@@ -324,7 +326,7 @@ describe("Policies (tenant level)", () => {
   it("shows the server's message when a save is rejected, and keeps the draft", async () => {
     stubApi({ putStatus: 422 });
     const { user } = renderPolicies();
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     const r = row("PyPI access");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
@@ -340,7 +342,7 @@ describe("Policies (tenant level)", () => {
   it("is read-only for a role without settings:write", async () => {
     stubApi();
     renderPolicies(viewer);
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     expect(screen.queryByRole("radio", { name: "Organization" })).toBeNull();
     const override = within(row("npm access")).getByRole("button", {
       name: /Override/,
@@ -352,14 +354,14 @@ describe("Policies (tenant level)", () => {
   it("lets a role with settings:write but not org_tenants:read edit, from the server's own map", async () => {
     const fn = stubApi({
       ownField: true,
-      orgSettings: { npm_advisory_block_severity: "moderate" },
+      orgSettings: { advisory_block_severity: "moderate" },
       tenantSettings: { keep: 1 },
     });
     const { user } = renderPolicies({
       ...admin,
       permissions: ["governance:read", "settings:read", "settings:write"],
     });
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     expect(
       fn.mock.calls.some(
         ([u]) => String(u) === "/api/v1/tenants/t1/settings?include=own",
@@ -372,7 +374,7 @@ describe("Policies (tenant level)", () => {
           "/api/v1/organizations/o1/tenants",
       ),
     ).toBe(false);
-    const r = row("npm: block on advisories");
+    const r = row("Block on advisories");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -382,8 +384,8 @@ describe("Policies (tenant level)", () => {
     // Only the tenant's own keys plus the edit: nothing inherited from the organization is copied in.
     expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
       keep: 1,
-      npm_advisory_block_enabled: true,
-      npm_advisory_block_severity: "high",
+      advisory_block_enabled: true,
+      advisory_block_severity: "high",
     });
   });
 
@@ -393,7 +395,7 @@ describe("Policies (tenant level)", () => {
       ...admin,
       permissions: ["governance:read", "settings:read", "settings:write"],
     });
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     expect(screen.getAllByText(/can't be read/).length).toBeGreaterThan(0);
     expect(
       within(row("npm access"))
@@ -432,7 +434,7 @@ describe("Policies (tenant level)", () => {
       await screen.findByText("Advisory checks aren't in your plan"),
     ).toBeTruthy();
     expect(
-      screen.queryByRole("heading", { name: /npm advisories/ }),
+      screen.queryByRole("heading", { name: /Security advisories/ }),
     ).toBeNull();
     expect(
       screen.getByRole("heading", { name: "Ecosystem access" }),
@@ -442,7 +444,7 @@ describe("Policies (tenant level)", () => {
   it("has no axe violations", async () => {
     stubApi({ orgSettings: { disabled_ecosystems: ["pypi"] } });
     const { container } = renderPolicies();
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     expect(await axe(container)).toHaveNoViolations();
   });
 });
@@ -452,7 +454,7 @@ describe("Policies (organization level)", () => {
     stubApi();
     const onSearch = vi.fn();
     const { user } = renderPolicies(admin, {}, onSearch);
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     await user.click(screen.getByRole("radio", { name: "Organization" }));
     expect(onSearch).toHaveBeenCalledWith({ level: "organization" });
   });
@@ -487,7 +489,7 @@ describe("Policies (organization level)", () => {
   it("falls back to the tenant level without org permissions", async () => {
     stubApi();
     renderPolicies(viewer, { level: "organization" });
-    await screen.findByRole("heading", { name: /npm advisories/ });
+    await screen.findByRole("heading", { name: /Security advisories/ });
     expect(screen.queryByRole("radio", { name: /Organization/ })).toBeNull();
   });
 });
@@ -688,7 +690,7 @@ describe("Policies (minimum release age)", () => {
       screen.queryByRole("heading", { name: "Minimum release age" }),
     ).toBeNull();
     expect(
-      screen.getByRole("heading", { name: /npm advisories/ }),
+      screen.getByRole("heading", { name: /Security advisories/ }),
     ).toBeTruthy();
   });
 
@@ -755,7 +757,7 @@ describe("Policies (pseudo-locale)", () => {
     );
 
   it("has no untranslated text at tenant level", async () => {
-    stubApi({ orgSettings: { npm_advisory_block_severity: "moderate" } });
+    stubApi({ orgSettings: { advisory_block_severity: "moderate" } });
     const { container } = renderPolicies(admin, {}, undefined, "en-XA");
     await settled(container);
     expect(untranslatedText(container, { allow })).toEqual([]);
@@ -793,11 +795,11 @@ describe("Policies (pseudo-locale)", () => {
   });
 
   it("has no untranslated text in the looser settings confirmation", async () => {
-    stubApi({ tenantSettings: { npm_advisory_block_enabled: true } });
+    stubApi({ tenantSettings: { advisory_block_enabled: true } });
     const { container, user } = renderPolicies(admin, {}, undefined, "en-XA");
     await settled(container);
     const toggle = container.querySelector(
-      '[data-setting="npm.enabled"] [role="switch"]',
+      '[data-setting="advisory.enabled"] [role="switch"]',
     );
     expect(toggle).not.toBeNull();
     await user.click(toggle!);

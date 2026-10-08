@@ -7,7 +7,7 @@ import {
   type Ecosystem,
 } from "@/components/ecosystem-tile/ecosystem-tile.registry";
 
-import { NO_FLOOR, type SourceId } from "./policy-model";
+import { NO_FLOOR } from "./policy-model";
 
 export type PoliciesMessages = ReturnType<typeof usePoliciesMessages>;
 
@@ -310,77 +310,40 @@ export function usePoliciesMessages() {
         comment:
           "Name of the locked feature, followed by the plan that includes it.",
       }),
-      sourceGroup: (source: SourceId) =>
-        source === "npm"
-          ? t({
-            id: "policies.group-npm",
-            message: "npm advisories",
-            comment:
-              "Heading of the group of settings for the advisory check that uses npm's own advisories. npm is a product name.",
-          })
-          : t({
-            id: "policies.group-osv",
-            message: "OSV.dev advisories",
-            comment:
-              "Heading of the group of settings for the advisory check that uses OSV.dev advisories. OSV.dev is a product name.",
-          }),
-      sourceName: (source: SourceId) =>
-        source === "npm"
-          ? t({
-            id: "policies.source-npm",
-            message: "npm",
-            comment:
-              "Short name of the npm advisory source, used at the start of a setting label. Product name, keep as written.",
-          })
-          : t({
-            id: "policies.source-osv",
-            message: "OSV.dev",
-            comment:
-              "Short name of the OSV.dev advisory source, used at the start of a setting label. Product name, keep as written.",
-          }),
-
-      enabledLabel: (source: string) =>
-        t({
-          id: "policies.enabled-label",
-          message: `${{ source }}: block on advisories`,
-          comment:
-            "Label of the switch that turns advisory blocking on or off. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
-      enabledHelp: (source: SourceId) =>
-        source === "npm"
-          ? t({
-            id: "policies.enabled-help-npm",
-            message:
-              "Blocks npm versions that have an advisory at or above the threshold. When off, kurra doesn't use npm advisories.",
-            comment: "Help text under the npm advisory blocking switch.",
-          })
-          : t({
-            id: "policies.enabled-help-osv",
-            message:
-              "Blocks Cargo, Go, Maven, NuGet, PyPI and RubyGems versions that have an OSV.dev advisory at or above the threshold. When off, kurra doesn't use OSV.dev advisories.",
-            comment:
-              "Help text under the OSV.dev advisory blocking switch. Ecosystem names are product names.",
-          }),
-      blockLabel: (source: string) =>
-        t({
-          id: "policies.block-label",
-          message: `${{ source }}: block at or above severity`,
-          comment:
-            "Label of the severity threshold from which versions are blocked. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
+      groupAdvisories: t({
+        id: "policies.group-advisories",
+        message: "Security advisories",
+        comment:
+          "Heading of the group of settings that block packages with known advisories. The settings apply to every advisory source.",
+      }),
+      enabledLabel: t({
+        id: "policies.enabled-label",
+        message: "Block on advisories",
+        comment: "Label of the switch that turns advisory blocking on or off.",
+      }),
+      enabledHelp: t({
+        id: "policies.enabled-help",
+        message:
+          "Blocks versions that have an advisory at or above the threshold. Applies to every advisory source: npm advisories and OSV data. When off, kurra doesn't block on advisories.",
+        comment:
+          "Help text under the advisory blocking switch. npm and OSV are product names.",
+      }),
+      blockLabel: t({
+        id: "policies.block-label",
+        message: "Block at or above severity",
+        comment: "Label of the severity threshold from which versions are blocked.",
+      }),
       blockHelp: t({
         id: "policies.block-help",
         message:
           "A version with an advisory at this severity or higher is blocked, and clients can't install it. Applies only while advisory blocking is on.",
         comment: "Help text under the block threshold.",
       }),
-      floorBlockLabel: (source: string) =>
-        t({
-          id: "policies.floor-block-label",
-          message: `${{ source }}: minimum block threshold`,
-          comment:
-            "Label of the organization's lowest allowed block threshold. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
+      floorBlockLabel: t({
+        id: "policies.floor-block-label",
+        message: "Minimum block threshold",
+        comment: "Label of the organization's lowest allowed block threshold.",
+      }),
       inheritedReason: t({
         id: "policies.inherited-reason",
         message: "Inherited from the organization. Choose Override to edit.",
@@ -405,35 +368,24 @@ export function usePoliciesMessages() {
           "A tenant threshold that applies to less severe advisories than this minimum isn't allowed. kurra uses the minimum instead.",
         comment: "Help text under an organization minimum.",
       }),
-      firstPullLabel: (source: string) =>
-        t({
-          id: "policies.first-pull-label",
-          message: `${{ source }}: check on first pull`,
-          comment:
-            "Label of the switch that checks advisories when a version is first requested. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
-      firstPullHelp: (source: SourceId) =>
-        source === "npm"
-          ? t({
-            id: "policies.first-pull-help-npm",
-            message:
-              "Checks a version's npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on.",
-            comment: "Help text under the npm check on first pull switch.",
-          })
-          : t({
-            id: "policies.first-pull-help-osv",
-            message:
-              "Checks a version's OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on.",
-            comment:
-              "Help text under the OSV.dev check on first pull switch.",
-          }),
-      failClosedLabel: (source: string) =>
-        t({
-          id: "policies.fail-closed-label",
-          message: `${{ source }}: fail closed on errors`,
-          comment:
-            "Label of the switch that blocks a version when its first-pull advisory check errors. Fail closed means refuse when a check can't finish. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
+      firstPullLabel: t({
+        id: "policies.first-pull-label",
+        message: "Check on first pull",
+        comment:
+          "Label of the switch that checks advisories when a version is first requested.",
+      }),
+      firstPullHelp: t({
+        id: "policies.first-pull-help",
+        message:
+          "Checks a version's advisories before serving it for the first time, for every advisory source. Applies only while advisory blocking is on.",
+        comment: "Help text under the check on first pull switch.",
+      }),
+      failClosedLabel: t({
+        id: "policies.fail-closed-label",
+        message: "Fail closed on errors",
+        comment:
+          "Label of the switch that blocks a version when its first-pull advisory check errors. Fail closed means refuse when a check can't finish.",
+      }),
       failClosedHelp: t({
         id: "policies.fail-closed-help",
         message:
@@ -632,12 +584,12 @@ export function usePoliciesMessages() {
           comment:
             "Error when saving fails. The placeholder is a sentence that explains why and what to do.",
         }),
-      belowFloor: (source: string, floor: string) =>
+      belowFloor: (floor: string) =>
         t({
           id: "policies.below-floor-block",
-          message: `The ${{ source }} block threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
+          message: `The block threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
           comment:
-            "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
+            "Error when a tenant's block threshold is below the organization's minimum. The placeholder is a severity level.",
         }),
       resetFailed: (reason: string) =>
         t({

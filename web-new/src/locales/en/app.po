@@ -14815,7 +14815,7 @@ msgstr "Without them, kurra doesn't quarantine or block packages for advisories.
 msgid "policies.advisory-locked-title"
 msgstr "Advisory checks aren't in your plan"
 
-#. Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.
+#. Error when a tenant's block threshold is below the organization's minimum. The placeholder is a severity level.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.below-floor-block"
@@ -14833,7 +14833,7 @@ msgstr "This is lower than the organization's minimum."
 msgid "policies.block-help"
 msgstr "A version with an advisory at this severity or higher is blocked. The block threshold can't be lower than the quarantine threshold, or kurra ignores it."
 
-#. Label of the severity threshold from which versions are blocked. The placeholder is the advisory source, npm or OSV.dev.
+#. Label of the severity threshold from which versions are blocked.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.block-label"
@@ -14893,19 +14893,13 @@ msgstr "Turned off"
 msgid "policies.ecosystem-org-help"
 msgstr "When off, kurra refuses every {eco} request in every tenant of the organization. This list replaces each tenant's own list."
 
-#. Help text under the npm advisory blocking switch.
+#. Help text under the advisory blocking switch. npm and OSV are product names.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
-msgid "policies.enabled-help-npm"
-msgstr "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn't use npm advisories."
+msgid "policies.enabled-help"
+msgstr "Blocks versions that have an advisory at or above the threshold. Applies to every advisory source: npm advisories and OSV data. When off, kurra doesn't block on advisories."
 
-#. Help text under the OSV.dev advisory blocking switch. Ecosystem names are product names.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.enabled-help-osv"
-msgstr "Quarantines or blocks Cargo, Go, Maven, NuGet and PyPI versions that have an OSV.dev advisory at or above a threshold. PyPI is checked on first pull only."
-
-#. Label of the switch that turns advisory blocking on or off. The placeholder is the advisory source, npm or OSV.dev.
+#. Label of the switch that turns advisory blocking on or off.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.enabled-label"
@@ -14917,31 +14911,25 @@ msgstr "{source}: advisory check"
 msgid "policies.fail-closed-help"
 msgstr "If the first-pull check errors or times out, kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on."
 
-#. Label of the switch that blocks a version when its first-pull advisory check errors. Fail closed means refuse when a check can't finish. The placeholder is the advisory source, npm or OSV.dev.
+#. Label of the switch that blocks a version when its first-pull advisory check errors. Fail closed means refuse when a check can't finish.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.fail-closed-label"
 msgstr "{source}: fail closed on errors"
 
-#. Help text under the npm check on first pull switch.
+#. Help text under the check on first pull switch.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
-msgid "policies.first-pull-help-npm"
-msgstr "Checks a version's npm advisories before serving it for the first time. Applies to mirrors of the public npm registry, and only while the advisory check is on."
+msgid "policies.first-pull-help"
+msgstr "Checks a version's advisories before serving it for the first time, for every advisory source. Applies only while advisory blocking is on."
 
-#. Help text under the OSV.dev check on first pull switch.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.first-pull-help-osv"
-msgstr "Checks a version's OSV.dev advisories before serving it for the first time. Applies only while the advisory check is on."
-
-#. Label of the switch that checks advisories when a version is first requested. The placeholder is the advisory source, npm or OSV.dev.
+#. Label of the switch that checks advisories when a version is first requested.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.first-pull-label"
 msgstr "{source}: check on first pull"
 
-#. Label of the organization's lowest allowed block threshold. The placeholder is the advisory source, npm or OSV.dev.
+#. Label of the organization's lowest allowed block threshold.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.floor-block-label"
@@ -14965,6 +14953,12 @@ msgstr "The organization sets a minimum of {value}."
 msgid "policies.form-title"
 msgstr "Advisory checks and ecosystem access"
 
+#. Heading of the group of settings that block packages with known advisories. The settings apply to every advisory source.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.group-advisories"
+msgstr "Security advisories"
+
 #. Heading of the group of switches that allow or turn off each ecosystem.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -14976,18 +14970,6 @@ msgstr "Ecosystem access"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.group-min-age"
 msgstr "Minimum release age"
-
-#. Heading of the group of settings for the advisory check that uses npm's own advisories. npm is a product name.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.group-npm"
-msgstr "npm advisories"
-
-#. Heading of the group of settings for the advisory check that uses OSV.dev advisories. OSV.dev is a product name.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.group-osv"
-msgstr "OSV.dev advisories"
 
 #. Why a value can't be edited yet. Override is the name of a button on the same row.
 #. js-lingui-explicit-id
@@ -15402,18 +15384,6 @@ msgstr "Moderate"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.severity-none"
 msgstr "No minimum"
-
-#. Short name of the npm advisory source, used at the start of a setting label. Product name, keep as written.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.source-npm"
-msgstr "npm"
-
-#. Short name of the OSV.dev advisory source, used at the start of a setting label. Product name, keep as written.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.source-osv"
-msgstr "OSV.dev"
 
 #. Chip that says whose settings the form edits. The placeholder is a tenant name.
 #. js-lingui-explicit-id
