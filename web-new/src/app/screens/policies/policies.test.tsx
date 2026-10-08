@@ -113,7 +113,7 @@ function stubApi(world: World = {}) {
     }
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({
-        advisory_quarantine: world.advisoryEntitled ?? true,
+        advisory_block: world.advisoryEntitled ?? true,
         minimum_age: world.minAgeEntitled ?? true,
       });
     if (p === "/api/v1/tenants/t1/settings") {

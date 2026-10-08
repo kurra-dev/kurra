@@ -30,7 +30,7 @@ type Vulnerability struct {
 
 	// Withdrawn is the zero time for a live (non-retracted) record — a
 	// non-zero value means this ID has been formally withdrawn by OSV
-	// and must never be used to justify a new block/quarantine decision.
+	// and must never be used to justify a new block decision.
 	Withdrawn time.Time `json:"withdrawn"`
 
 	Affected         []Affected      `json:"affected"`

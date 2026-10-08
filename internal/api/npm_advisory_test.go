@@ -57,6 +57,15 @@ func (s *recordingAdvisoryStore) Set(_ context.Context, ecosystem, name, version
 	return nil
 }
 
+func (s *recordingAdvisoryStore) Delete(_ context.Context, ecosystem, name string, versions []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range versions {
+		delete(s.rows, s.key(ecosystem, name, v))
+	}
+	return nil
+}
+
 func (s *recordingAdvisoryStore) counts() (get, set int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

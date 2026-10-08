@@ -65,7 +65,7 @@ func TestGatewayFetch_RefusalWithoutGatesUsesFallback(t *testing.T) {
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	recorded := &recordedRefusals{}
 	gw.Refusals = recorded
-	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine}}
+	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block}}
 
 	_, _, _ = gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "p", Path: "p-1.0.0.tgz"})
 	if len(recorded.events) != 1 || recorded.events[0].Gate != policy.GateGovernance {

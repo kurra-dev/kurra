@@ -153,7 +153,7 @@ export const detailApi = {
   advisoryVerdicts: (tenantID: string) =>
     request<{ data: AdvisoryQuarantineVerdict[] }>(
       "GET",
-      `${t(tenantID)}/security/advisory-quarantine`,
+      `${t(tenantID)}/security/advisory-verdicts`,
     ).then(unwrap),
 };
 

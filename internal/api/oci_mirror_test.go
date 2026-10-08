@@ -220,7 +220,7 @@ func scanBlockedDeps(t *testing.T) Deps {
 	t.Helper()
 	deps, _, _ := newOCITestDeps(t)
 	deps.Gateway.Scanner = criticalScanner{}
-	deps.Gateway.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	deps.Gateway.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 	return deps
 }
 

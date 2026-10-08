@@ -1,6 +1,6 @@
 // Package blockindex records artifacts a gate refused for a tenant. A refused
 // pull is stopped before anything is fetched, so it never reaches the
-// catalog; this index is what lets the UI list blocked and quarantined
+// catalog; this index is what lets the UI list blocked
 // packages and lets later checks act on them.
 package blockindex
 
@@ -27,12 +27,13 @@ var ErrNotFound = errors.New("blockindex: not found")
 
 // Event is one refusal to record.
 type Event struct {
-	TenantID   string
-	Ecosystem  string
-	Name       string
-	Version    string
-	Path       string
-	Gate       string
+	TenantID  string
+	Ecosystem string
+	Name      string
+	Version   string
+	Path      string
+	Gate      string
+	// Decision is the gate's verdict; only a block is recorded.
 	Decision   policy.Decision
 	Reasons    []string
 	References []string
@@ -55,7 +56,6 @@ type Entry struct {
 	Version        string
 	Path           string
 	Gate           string
-	Decision       string
 	Reasons        []string
 	References     []string
 	FirstBlockedAt time.Time
@@ -73,7 +73,6 @@ type Entry struct {
 type Filter struct {
 	Statuses   []string
 	Gates      []string
-	Decisions  []string
 	Ecosystems []string
 	// Q matches a substring of the package name.
 	Q      string
@@ -205,7 +204,7 @@ func NewRecorder(store Store, logger *slog.Logger) *Recorder {
 
 // Record indexes e, writing at most once per recordInterval per entry.
 func (r *Recorder) Record(ctx context.Context, e Event) {
-	if e.TenantID == "" || e.Decision == policy.Allow {
+	if e.TenantID == "" || e.Decision != policy.Block {
 		return
 	}
 	r.add(ctx, key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}, e, false)

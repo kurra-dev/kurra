@@ -79,10 +79,9 @@ type rowCVSS struct {
 	Score   *float64 `json:"score,omitempty"`
 } //@name SecurityAdvisoryCVSS
 
-// securityAdvisoryRow is one row of the security advisories list.
-// ecosystem is included explicitly, even though npm is the only
-// ecosystem with any advisory data today, so the shape stays consistent
-// as more ecosystems are added.
+// securityAdvisoryRow is one row of the security advisories list: npm
+// advisories from npm's advisory API, every other indexed ecosystem's from
+// OSV data.
 type securityAdvisoryRow struct {
 	Ecosystem     string `json:"ecosystem"`
 	Name          string `json:"name"`
@@ -97,7 +96,7 @@ type securityAdvisoryRow struct {
 	// been checked for advisories.
 	CheckedAt time.Time `json:"checked_at"`
 	// Decision is omitted when the caller's organization isn't licensed
-	// for advisory quarantine, meaning "not evaluated," distinct from
+	// for advisory blocking, meaning "not evaluated," distinct from
 	// an explicit "allow," and never a silent allow. When present, it
 	// reflects the same governance decision returned in an artifact's
 	// detail view for this exact (ecosystem, name, version), so a manual
@@ -122,7 +121,7 @@ type securityAdvisoryMeta struct {
 
 func validAdvisoryDecisionFilter(v string) bool {
 	switch v {
-	case "allow", "quarantine", "block", decisionNotEvaluated:
+	case "allow", "block", decisionNotEvaluated:
 		return true
 	}
 	return false
@@ -174,7 +173,7 @@ func parseAdvisoryFilters(c *gin.Context) (ecosystems, decisions []string, ok bo
 	}
 	for _, d := range decisions {
 		if !validAdvisoryDecisionFilter(d) {
-			reject("decision", "invalid value "+strconv.Quote(d)+": must be one of allow, quarantine, block, not_evaluated")
+			reject("decision", "invalid value "+strconv.Quote(d)+": must be one of allow, block, not_evaluated")
 			return nil, nil, false
 		}
 	}
@@ -182,15 +181,15 @@ func parseAdvisoryFilters(c *gin.Context) (ecosystems, decisions []string, ok bo
 }
 
 // @Summary		List this tenant's cached packages with known advisories
-// @Description	Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+// @Description	Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-verdicts uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory blocking.
 // @Description	The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
 // @Tags			security
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
-// @Param			ecosystem		query	[]string	false	"Filter by ecosystem (today, only \"npm\" has any data); repeatable or comma-separated (IN semantics, max 20 values)"	collectionFormat(multi)
+// @Param			ecosystem		query	[]string	false	"Filter by ecosystem; repeatable or comma-separated (IN semantics, max 20 values)"	collectionFormat(multi)
 // @Param			min_severity	query	string	false	"Minimum severity floor: info|low|moderate|high|critical"
-// @Param			decision		query	[]string	false	"Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision); repeatable or comma-separated (IN semantics, max 20 values)"	collectionFormat(multi)
+// @Param			decision		query	[]string	false	"Filter by decision: allow|block|not_evaluated (rows without a decision); repeatable or comma-separated (IN semantics, max 20 values)"	collectionFormat(multi)
 // @Param			cursor			query	string	false	"Opaque pagination cursor from a previous page's meta.next_cursor"
 // @Param			limit			query	int		false	"Page size"
 // @Success		200	{object}	object{data=[]securityAdvisoryRow,meta=securityAdvisoryMeta}
@@ -427,7 +426,7 @@ func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.P
 }
 
 // decisionLicensedForOrg reports whether orgID is licensed for
-// advisory_quarantine — checked once per request, not once per row,
+// advisory_block — checked once per request, not once per row,
 // since it's the same answer for every row a single list call returns.
 // false whenever Deps.Blocklist/Deps.Entitlement aren't configured at
 // all (an OSS build), same as an explicit unlicensed answer.
@@ -435,7 +434,7 @@ func decisionLicensedForOrg(ctx context.Context, deps Deps, orgID string) bool {
 	if deps.Blocklist == nil || deps.Entitlement == nil {
 		return false
 	}
-	licensed, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvisoryQuarantine)
+	licensed, err := deps.Entitlement.HasFeature(ctx, orgID, entitlement.FeatureAdvisoryBlock)
 	if err != nil {
 		slog.WarnContext(ctx, "security advisories: entitlement lookup failed", "org_id", orgID, "err", err)
 		return false

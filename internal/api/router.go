@@ -1159,8 +1159,8 @@ func NewRouter(deps Deps) http.Handler {
 
 	// Tenant-wide "Security advisories" list — see
 	// internal/api/security_advisories.go. Same governance:read
-	// permission GET .../security/advisory-quarantine (registered via
-	// enterprise/advisoryquarantine's own ExtendRoutes) already uses:
+	// permission GET .../security/advisory-verdicts (registered via
+	// enterprise/advisoryblock's own ExtendRoutes) already uses:
 	// this is the same "why is this artifact flagged" admin persona, and
 	// unlike that enterprise-only route, this one is OSS-tier and
 	// ungated — raw advisory data has no kurra-side judgment or per-
@@ -1253,7 +1253,7 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.GET("/activity", RequireAdminPermission(rbac.PermissionOrgAuditRead), listOrgActivityHandler(deps))
 	// Background jobs. The SaaS edition hides deployment-wide jobs and
 	// queue-wide actions from each organization.
-	// Every tenant's blocked and quarantined artifacts.
+	// Every tenant's blocked artifacts.
 	orgs.GET("/security/blocked-artifacts", RequireAdminPermission(rbac.PermissionOrgSecurityRead), listOrgBlockedArtifactsHandler(deps))
 	orgs.GET("/job-queues", RequireAdminPermission(rbac.PermissionOrgJobsRead), listJobQueuesHandler(deps))
 	orgs.POST("/job-queues/:queue/pause", RequireAdminPermission(rbac.PermissionOrgJobsWrite), pauseJobQueueHandler(deps))

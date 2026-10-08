@@ -41,7 +41,7 @@ func TestExceptedReputation(t *testing.T) {
 		t.Fatalf("recheck with exception = %q", s)
 	}
 
-	inner.verdict = policy.Verdict{Decision: policy.Quarantine}
+	inner.verdict = policy.Verdict{Decision: policy.Allow}
 	if s, _ := rep.Recheck(context.Background(), "o1", entry); s != blockindex.StatusResolved {
 		t.Fatalf("recheck once no longer blocked = %q", s)
 	}

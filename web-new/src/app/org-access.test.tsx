@@ -66,7 +66,7 @@ const ORG_ROUTES: [RegExp, string, () => unknown][] = [
   [
     /\/entitlements$/,
     "entitlements:read",
-    () => ({ advanced_rbac: true, advisory_quarantine: true }),
+    () => ({ advanced_rbac: true, advisory_block: true }),
   ],
   [
     /\/tenants$/,

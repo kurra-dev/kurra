@@ -86,7 +86,7 @@ func pypiNameSeparatorPattern(name string) string {
 // must treat ok=false as "couldn't determine," never as any specific
 // version.
 //
-// enterprise/advisoryquarantine's own versionFromPyPIFilename delegates
+// enterprise/advisoryblock's own versionFromPyPIFilename delegates
 // here rather than keeping a second copy — this package (OSS-tier) is
 // where every non-enterprise caller of the same logic already lives,
 // mirroring VersionFromNPMTarballPath's own delegate.

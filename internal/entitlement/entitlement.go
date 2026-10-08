@@ -21,12 +21,12 @@ const (
 	// organization roles (internal/orgaccess; owner needs no licence) and
 	// per-upstream RBAC/IP allowlisting (enterprise/upstreamaccess).
 	FeatureAdvancedRBAC Feature = "advanced_rbac"
-	// FeatureArtifactGovernance gates manual artifact block/quarantine
+	// FeatureArtifactGovernance gates manual artifact block
 	// overrides (enterprise/artifactgovernance) — see
 	// cache.BlocklistChecker's doc.
 	FeatureArtifactGovernance Feature = "artifact_governance"
-	// FeatureAdvisoryQuarantine gates automatic npm-advisory-driven
-	// quarantine/block verdicts (enterprise/advisoryquarantine), computed
+	// FeatureAdvisoryBlock gates automatic advisory-driven
+	// block verdicts (enterprise/advisoryblock), computed
 	// from npm's own advisory data against a tenant's configured severity
 	// thresholds. Deliberately a separate flag from
 	// FeatureArtifactGovernance — same "why separate" reasoning as
@@ -36,7 +36,7 @@ const (
 	// do with scanning; an organization may license one without the
 	// other, and both cache.BlocklistChecker implementations can be
 	// composed together regardless.
-	FeatureAdvisoryQuarantine Feature = "advisory_quarantine"
+	FeatureAdvisoryBlock Feature = "advisory_block"
 	// FeatureOSVProactiveSync gates the background OSV
 	// (https://osv.dev) ingestion engine (enterprise/osvingest) — the
 	// bootstrap/delta-sync River jobs that proactively keep

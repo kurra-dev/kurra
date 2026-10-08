@@ -840,7 +840,7 @@ func TestGatewayFetch_ScanPolicyGate_Allows(t *testing.T) {
 
 	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	gw.Scanner = fixedScanner{report: scan.Report{}}
-	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -869,7 +869,7 @@ func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
 	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
 		{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"},
 	}}}
-	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -901,7 +901,7 @@ func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
 	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
 		{Severity: scan.SeverityCritical},
 	}}}
-	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -916,13 +916,13 @@ func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
 	}
 }
 
-// --- Gateway.Blocklist (manual denylist/isolate + automated advisory-
-// quarantine gate) --------------------------------------------------
+// --- Gateway.Blocklist (manual denylist + automated advisory block
+// gate) --------------------------------------------------
 //
 // fakeBlocklistChecker mirrors fakeReputationChecker below — a fixed
 // policy.Verdict/error regardless of the artifact asked about, enough to
 // drive checkBlocklist through each branch with no real
-// artifactgovernance/advisoryquarantine store involved.
+// artifactgovernance/advisoryblock store involved.
 type fakeBlocklistChecker struct {
 	verdict policy.Verdict
 	err     error
@@ -934,11 +934,11 @@ func (f fakeBlocklistChecker) Check(ctx context.Context, principal auth.Principa
 
 // TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream is checkBlocklist's
 // core safety property on a cache_first-mode miss (populate): a
-// Quarantine or Block verdict must stop the request before adapter.Fetch
-// is ever invoked — an isolated/denylisted package must never reach
-// upstream at all, let alone be served.
+// Block verdict must stop the request before adapter.Fetch is ever
+// invoked — a denylisted package must never reach upstream at all, let
+// alone be served.
 func TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream(t *testing.T) {
-	for _, decision := range []policy.Decision{policy.Quarantine, policy.Block} {
+	for _, decision := range []policy.Decision{policy.Block} {
 		t.Run(decision.String(), func(t *testing.T) {
 			store := memstore.New()
 
@@ -991,7 +991,7 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 
 	// Now isolate it and confirm the cached hit is refused, not silently
 	// served straight out of storage.
-	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
 	_, _, err := gw.Fetch(context.Background(), principal, art)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
@@ -1001,7 +1001,7 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 
 // TestGatewayFetch_DirectModeBlocklistGated is the regression test for
 // the bug fetchDirect's doc comment now documents: an isolated/
-// denylisted/quarantined artifact must not stream straight through to
+// denylisted artifact must not stream straight through to
 // the caller just because a tenant's fetch_mode is "direct". Unlike
 // Scanner/Policy (deliberately skipped in direct mode — see
 // TestGatewayFetch_DirectModeIgnoresPolicyGate — because that gate needs
@@ -1016,7 +1016,7 @@ func TestGatewayFetch_DirectModeBlocklistGated(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
 
@@ -1100,7 +1100,7 @@ func TestGatewayFetch_ReputationBlocked_NeverCallsUpstream(t *testing.T) {
 // TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo checks
 // the hit-path half of checkReputation (fetchMode's hit branch) — an
 // artifact that was cached before Reputation flagged it must stop being
-// served, the same "quarantine already-cached content" property
+// served, the same "block already-cached content" property
 // checkBlocklist has.
 func TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T) {
 	store := memstore.New()
@@ -1130,12 +1130,10 @@ func TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T
 	}
 }
 
-// TestGatewayFetch_ReputationSuspicious_StillFetches checks that a
-// Quarantine ("Suspicious") verdict is not fatal at this layer — only
-// internal/api's checkReputationGate turns Quarantine into a warning
-// header; Gateway.checkReputation only ever treats Block as fatal. See
-// the typosquatting design's "Suspicious survives the existing
-// Quarantine==Block posture" section.
+// TestGatewayFetch_ReputationSuspicious_StillFetches checks that a Warn
+// ("Suspicious") verdict is not fatal at this layer — only
+// internal/api's checkReputationGate turns Warn into a warning header;
+// Gateway.checkReputation only ever treats Block as fatal.
 func TestGatewayFetch_ReputationSuspicious_StillFetches(t *testing.T) {
 	store := memstore.New()
 
@@ -1144,13 +1142,13 @@ func TestGatewayFetch_ReputationSuspicious_StillFetches(t *testing.T) {
 	reg.Register(adapter)
 
 	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Warn, Reasons: []string{"synthetic test verdict"}}}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
 
 	rc, _, err := gw.Fetch(context.Background(), principal, art)
 	if err != nil {
-		t.Fatalf("expected Quarantine not to block at this layer, got %v", err)
+		t.Fatalf("expected Warn not to block at this layer, got %v", err)
 	}
 	body, _ := io.ReadAll(rc)
 	rc.Close()

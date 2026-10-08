@@ -8,12 +8,16 @@ import (
 // AffectedRecord is one Store.FindAffecting result: an Affected entry
 // paired with the identifying/decision-relevant fields of its parent
 // Vulnerability — the shape a lookup caller (a generalized
-// advisory.Resolver, enterprise/advisoryquarantine's Evaluator) actually
+// advisory.Resolver, enterprise/advisoryblock's Evaluator) actually
 // needs, without forcing it to re-join back to the vulnerability itself.
 type AffectedRecord struct {
 	VulnerabilityID string
 	Summary         string
 	Severity        []Severity
+	Aliases         []string
+	// Published and Modified are zero when OSV gave none.
+	Published time.Time
+	Modified  time.Time
 	// WithdrawnAt is the zero time for a live record. FindAffecting never
 	// returns a withdrawn vulnerability's rows at all — see its doc — this
 	// field exists so a caller can distinguish "actively affected" from

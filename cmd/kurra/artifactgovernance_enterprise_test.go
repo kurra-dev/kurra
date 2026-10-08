@@ -67,7 +67,7 @@ func testPrincipal() auth.Principal {
 }
 
 func TestCompositeBlocklistChecker_ManualOverrideWins(t *testing.T) {
-	for _, decision := range []policy.Decision{policy.Allow, policy.Block, policy.Quarantine} {
+	for _, decision := range []policy.Decision{policy.Allow, policy.Block} {
 		t.Run(decision.String(), func(t *testing.T) {
 			store := &fakeGovernanceStore{
 				found:    true,
@@ -180,7 +180,7 @@ func TestCompositeBlocklistChecker_Recheck(t *testing.T) {
 
 func TestCompositeBlocklistChecker_NoOverrideFallsThroughToAuto(t *testing.T) {
 	store := &fakeGovernanceStore{found: false}
-	auto := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"automated"}}}
+	auto := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"automated"}}}
 	checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{auto}}
 
 	verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
@@ -190,7 +190,7 @@ func TestCompositeBlocklistChecker_NoOverrideFallsThroughToAuto(t *testing.T) {
 	if !auto.called {
 		t.Fatalf("expected auto checker to be consulted when no manual override is found")
 	}
-	if verdict.Decision != policy.Quarantine || len(verdict.Reasons) != 1 || verdict.Reasons[0] != "automated" {
+	if verdict.Decision != policy.Block || len(verdict.Reasons) != 1 || verdict.Reasons[0] != "automated" {
 		t.Fatalf("expected auto checker's verdict to be returned unchanged, got %+v", verdict)
 	}
 	if verdict.Source != policy.SourceAutomated {
@@ -250,7 +250,7 @@ func TestCompositeBlocklistChecker_GetOverrideErrorPropagates(t *testing.T) {
 // TestCompositeBlocklistChecker_ThreeWayComposition covers the new
 // N-automated-checkers aggregation (checkAutos) added alongside license
 // compliance riding in as a second automated layer next to
-// advisory-quarantine: a manual override still wins over both automated
+// advisory blocking: a manual override still wins over both automated
 // checkers; two automated checkers disagreeing resolves to the more
 // severe decision, with reasons taken only from the checker(s) that
 // produced that tier; both automated checkers allowing stays Allow.
@@ -335,14 +335,14 @@ func TestCompositeBlocklistChecker_ThreeWayComposition(t *testing.T) {
 
 	t.Run("nil entries in autos are skipped, matching an unwired/OSS twin", func(t *testing.T) {
 		store := &fakeGovernanceStore{found: false}
-		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"moderate"}}}
+		licenseChecker := &spyAutoChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"moderate"}}}
 		checker := &compositeBlocklistChecker{manualStore: store, autos: []cache.BlocklistChecker{nil, licenseChecker}}
 
 		verdict, err := checker.Check(context.Background(), testPrincipal(), testArtifact())
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if verdict.Decision != policy.Quarantine {
+		if verdict.Decision != policy.Block {
 			t.Fatalf("expected the non-nil checker's verdict to be used, got %v", verdict.Decision)
 		}
 	})

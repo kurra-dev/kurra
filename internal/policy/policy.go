@@ -13,9 +13,9 @@ type Decision int
 const (
 	// Allow means the artifact may be cached and served.
 	Allow Decision = iota
-	// Quarantine means the artifact is held pending manual review; it is
-	// not served to consumers but is retained for audit.
-	Quarantine
+	// Warn means the artifact is served, flagged as suspicious; only a gate
+	// that cannot be certain (name reputation) gives it.
+	Warn
 	// Block means the artifact must not be cached or served.
 	Block
 )
@@ -24,8 +24,8 @@ func (d Decision) String() string {
 	switch d {
 	case Allow:
 		return "allow"
-	case Quarantine:
-		return "quarantine"
+	case Warn:
+		return "warn"
 	case Block:
 		return "block"
 	default:
@@ -81,36 +81,22 @@ type Evaluator interface {
 	Evaluate(ctx context.Context, report scan.Report) (Verdict, error)
 }
 
-// SeverityThreshold is a baseline Evaluator that blocks on any finding
-// above MaxSeverity, and — when QuarantineSeverity is set — quarantines
-// any finding at or above QuarantineSeverity but at or below MaxSeverity,
-// rather than silently allowing it. QuarantineSeverity nil reproduces the
-// exact old Block-only behavior.
+// SeverityThreshold is a baseline Evaluator that blocks on any finding at
+// or above BlockSeverity and allows everything else.
 type SeverityThreshold struct {
-	MaxSeverity        scan.Severity
-	QuarantineSeverity *scan.Severity // optional; nil = no quarantine tier
+	BlockSeverity scan.Severity
 }
 
-// Evaluate implements Evaluator. It returns the most severe decision
-// across all findings (Block beats Quarantine beats Allow), with Reasons
-// accumulated from only the findings that produced that decision.
+// Blocks reports whether a finding of severity s is blocked.
+func (p SeverityThreshold) Blocks(s scan.Severity) bool { return s >= p.BlockSeverity }
+
+// Evaluate implements Evaluator: Block when any finding is blocked, with the
+// blocked findings' summaries as reasons; otherwise Allow.
 func (p SeverityThreshold) Evaluate(ctx context.Context, report scan.Report) (Verdict, error) {
 	v := Verdict{Decision: Allow}
 	for _, f := range report.Findings {
-		var d Decision
-		switch {
-		case f.Severity > p.MaxSeverity:
-			d = Block
-		case p.QuarantineSeverity != nil && f.Severity >= *p.QuarantineSeverity:
-			d = Quarantine
-		default:
-			continue
-		}
-		switch {
-		case d > v.Decision:
-			v.Decision = d
-			v.Reasons = []string{f.Summary}
-		case d == v.Decision:
+		if p.Blocks(f.Severity) {
+			v.Decision = Block
 			v.Reasons = append(v.Reasons, f.Summary)
 		}
 	}

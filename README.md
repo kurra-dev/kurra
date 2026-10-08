@@ -27,7 +27,7 @@ supported yet).
 Several have real gaps (e.g. Terraform doesn't cache `git::`-sourced
 modules, Cargo's auth scheme is unverified against a real client) — don't
 assume any of them is production-ready as-is. Security scanning
-(advisory/OSV-driven quarantine, typosquat detection, SBOM generation),
+(advisory/OSV-driven blocking, typosquat detection, SBOM generation),
 compliance policy enforcement (manual denylist/isolate controls), and SSO
 (SAML/OIDC) are all real and shipped, as enterprise-only capabilities
 layered on the OSS core above. Self-hosted docker-compose packaging is

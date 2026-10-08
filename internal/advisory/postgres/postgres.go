@@ -1,5 +1,5 @@
 // Package postgres is the PostgreSQL implementation of advisory.Store,
-// built on bun (github.com/uptrace/bun), against the npm_advisory_cache
+// built on bun (github.com/uptrace/bun), against the advisory_cache
 // table (internal/db/migrations).
 package postgres
 
@@ -18,9 +18,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
-// dbAdvisoryCache is the npm_advisory_cache row model.
+// dbAdvisoryCache is the advisory_cache row model.
 type dbAdvisoryCache struct {
-	bun.BaseModel `bun:"table:npm_advisory_cache,alias:a"`
+	bun.BaseModel `bun:"table:advisory_cache,alias:a"`
 
 	Ecosystem   string          `bun:"ecosystem,pk"`
 	PackageName string          `bun:"package_name,pk"`
@@ -77,6 +77,19 @@ func (s *Store) Set(ctx context.Context, ecosystem, name, version string, adviso
 		On("CONFLICT (ecosystem, package_name, version) DO UPDATE").
 		Set("advisories = EXCLUDED.advisories").
 		Set("checked_at = EXCLUDED.checked_at").
+		Exec(ctx)
+	return err
+}
+
+func (s *Store) Delete(ctx context.Context, ecosystem, name string, versions []string) error {
+	if len(versions) == 0 {
+		return nil
+	}
+	_, err := s.db.NewDelete().
+		Model((*dbAdvisoryCache)(nil)).
+		Where("ecosystem = ?", ecosystem).
+		Where("package_name = ?", name).
+		Where("version IN (?)", bun.List(versions)).
 		Exec(ctx)
 	return err
 }

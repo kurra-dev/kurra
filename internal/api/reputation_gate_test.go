@@ -131,7 +131,7 @@ func TestCheckReputationGate_Suspicious_SetsHeaderAndStillServes(t *testing.T) {
 	adapter := &fakeAdapter{name: "pypi", body: "suspicious-but-served"}
 	reg.Register(adapter)
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
-	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"synthetic test verdict"}}}
+	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Warn, Reasons: []string{"synthetic test verdict"}}}
 	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
 
 	c, rec := newReputationTestContext(t)

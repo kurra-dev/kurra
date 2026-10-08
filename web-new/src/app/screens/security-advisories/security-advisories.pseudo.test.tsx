@@ -75,7 +75,7 @@ function stubApi(world: {
           },
         });
       }
-      if (p.endsWith("/security/advisory-quarantine"))
+      if (p.endsWith("/security/advisory-verdicts"))
         return json({
           data: [
             {
@@ -90,7 +90,7 @@ function stubApi(world: {
           ],
         });
       if (p.endsWith("/entitlements"))
-        return json({ advisory_quarantine: world.entitled ?? false });
+        return json({ advisory_block: world.entitled ?? false });
       return json({}, 404);
     }),
   );

@@ -18,9 +18,9 @@ import (
 // data (see the 2026-09-22 performance audit Finding 1). Active
 // invalidation (see Invalidate) keeps a manual override change from ever
 // actually waiting out this window; this TTL only bounds the automated
-// advisory-quarantine verdicts, which have no admin write path to hook
+// advisory block verdicts, which have no admin write path to hook
 // (they're computed by the sweep/compute-on-miss instead — see
-// enterprise/advisoryquarantine's package doc).
+// enterprise/advisoryblock's package doc).
 const blocklistCacheTTL = 30 * time.Second
 
 // blocklistCacheEntry is one CachedBlocklistChecker cache row. ecosystem
@@ -53,7 +53,7 @@ type BlocklistInvalidator interface {
 // per-process in-process cache — see the 2026-09-22 performance audit
 // Finding 1: Gateway.checkBlocklist runs inner.Check on every single
 // fetch, including cache hits, and a real Postgres-backed BlocklistChecker
-// (enterprise/artifactgovernance + enterprise/advisoryquarantine,
+// (enterprise/artifactgovernance + enterprise/advisoryblock,
 // composed in cmd/kurra) turns that into a multi-hundred-microsecond
 // synchronous round trip per request — measured turning a ~770ns cache
 // hit into ~1.07ms. Concurrent misses for the same not-yet-cached key
@@ -61,7 +61,7 @@ type BlocklistInvalidator interface {
 // Gateway.inflight/metaGroup already use in this package), so a burst of
 // requests for a cold artifact triggers one inner.Check call, not N.
 //
-// A verdict is cached regardless of its Decision (Allow/Quarantine/Block
+// A verdict is cached regardless of its Decision (Allow/Warn/Block
 // alike) — same "don't special-case the value" posture
 // CachedEffectiveSettings takes. inner.Check errors are never cached —
 // a lookup hiccup must not calcify into a wrong answer for the next TTL

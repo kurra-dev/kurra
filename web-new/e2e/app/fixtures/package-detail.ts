@@ -206,7 +206,7 @@ const ALL_ENTITLED = {
   sbom: true,
   typosquat_detection: true,
   minimum_age: true,
-  advisory_quarantine: true,
+  advisory_block: true,
   slsa_provenance: true,
 };
 
@@ -328,7 +328,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         }
         return json({ data: [] });
       }
-      if (path.endsWith("/security/advisory-quarantine"))
+      if (path.endsWith("/security/advisory-verdicts"))
         return json({ data: world.advisoryVerdicts ?? [] });
       // The browser's own queries (list, cold start).
       if (path.endsWith("/artifacts")) {

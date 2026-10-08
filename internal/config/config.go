@@ -263,28 +263,26 @@ type Config struct {
 	MavenPendingGrace   time.Duration
 	MavenReaperInterval time.Duration
 
-	// AdvisorySyncCheckTimeout bounds enterprise/advisoryquarantine.
+	// AdvisorySyncCheckTimeout bounds enterprise/advisoryblock.
 	// Checker.Check's inline advisory-fetch-and-evaluate call on a
 	// request's own goroutine, for both data sources it can compute
 	// on-miss for: checkFirstPullNPM (internal/advisory.Resolver.Resolve
 	// for a single pair) when a tenant has opted into
-	// npm_advisory_quarantine_block_first_pull, and checkFirstPullOSV
+	// npm_advisory_block_first_pull, and checkFirstPullOSV
 	// (osv.Store.FindAffecting) when opted into
-	// osv_quarantine_block_first_pull — see docs/npm/README.md's
-	// "Advisory-driven quarantine" section and
-	// the first-pull advisory gate design for the npm design
-	// (checkFirstPullOSV follows the same shape). Only ever consulted for
+	// osv_block_first_pull — see docs/npm/README.md's
+	// advisory-driven blocking section. Only ever consulted for
 	// a tenant that opted into one or the other; every other request
 	// pays nothing. 3s is a starting default, unmeasured — same posture
 	// as AdvisoryCacheTTL/AdvisorySweepInterval above, revisit with real
 	// data. A timeout here fails open or closed depending on the
-	// tenant's own npm_advisory_quarantine_fail_closed/
-	// osv_quarantine_fail_closed setting — see Checker.Check's doc.
+	// tenant's own npm_advisory_fail_closed/
+	// osv_fail_closed setting — see Checker.Check's doc.
 	AdvisorySyncCheckTimeout time.Duration
 
-	// OSVQuarantineSweepInterval is how often the osv.quarantine_sweep
-	// periodic job (enterprise/advisoryquarantine.SweepArgs, wired in
-	// cmd/kurra/osv_quarantine_sweep_enterprise.go) walks every cached
+	// OSVBlockSweepInterval is how often the osv.block_sweep
+	// periodic job (enterprise/advisoryblock.SweepArgs, wired in
+	// cmd/kurra/osv_block_sweep_enterprise.go) walks every cached
 	// cargo/go/maven/nuget (name, version) and re-evaluates it against
 	// kurra's own OSV.dev sync — the proactive twin of
 	// AdvisorySyncCheckTimeout's compute-on-miss path, catching an
@@ -292,7 +290,12 @@ type Config struct {
 	// doc for why this can't instead be a reactive hook off
 	// enterprise/osvingest's ingestion). 1h is a starting default,
 	// unmeasured, same reasoning as AdvisorySweepInterval.
-	OSVQuarantineSweepInterval time.Duration
+	OSVBlockSweepInterval time.Duration
+
+	// OSVIndexInterval is how often advisory.osv_index matches every cached
+	// non-npm version against synced OSV data for the security advisories
+	// list.
+	OSVIndexInterval time.Duration
 
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
@@ -602,42 +605,43 @@ func Load() Config {
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
-		AdvisoryCacheTTL:           getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
-		AdvisorySweepInterval:      getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
-		JobsCompletedRetention:     getEnvDuration("KURRA_JOBS_COMPLETED_RETENTION", 7*24*time.Hour),
-		RegistryRetentionInterval:  getEnvDuration("KURRA_REGISTRY_RETENTION_INTERVAL", time.Hour),
-		MirrorCachePruneInterval:   getEnvDuration("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", 6*time.Hour),
-		AptCacheIdle:               getEnvDuration("KURRA_APT_CACHE_IDLE", 30*24*time.Hour),
-		AptByHashIdle:              getEnvDuration("KURRA_APT_BYHASH_IDLE", 3*24*time.Hour),
-		ApkPackageCacheIdle:        getEnvDuration("KURRA_APK_PACKAGE_CACHE_IDLE", 30*24*time.Hour),
-		ApkIndexCacheIdle:          getEnvDuration("KURRA_APK_INDEX_CACHE_IDLE", 3*24*time.Hour),
-		NpmPendingGrace:            getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
-		NpmReaperInterval:          getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
-		PyPIPendingGrace:           getEnvDuration("KURRA_PYPI_PENDING_GRACE", 15*time.Minute),
-		PyPIReaperInterval:         getEnvDuration("KURRA_PYPI_REAPER_INTERVAL", 5*time.Minute),
-		CargoPendingGrace:          getEnvDuration("KURRA_CARGO_PENDING_GRACE", 15*time.Minute),
-		CargoReaperInterval:        getEnvDuration("KURRA_CARGO_REAPER_INTERVAL", 5*time.Minute),
-		RubyGemsPendingGrace:       getEnvDuration("KURRA_RUBYGEMS_PENDING_GRACE", 15*time.Minute),
-		RubyGemsReaperInterval:     getEnvDuration("KURRA_RUBYGEMS_REAPER_INTERVAL", 5*time.Minute),
-		GoPendingGrace:             getEnvDuration("KURRA_GO_PENDING_GRACE", 15*time.Minute),
-		GoReaperInterval:           getEnvDuration("KURRA_GO_REAPER_INTERVAL", 5*time.Minute),
-		ComposerPendingGrace:       getEnvDuration("KURRA_COMPOSER_PENDING_GRACE", 15*time.Minute),
-		ComposerReaperInterval:     getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
-		NuGetPendingGrace:          getEnvDuration("KURRA_NUGET_PENDING_GRACE", 15*time.Minute),
-		NuGetReaperInterval:        getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
-		AptPoolGrace:               getEnvDuration("KURRA_APT_POOL_GRACE", time.Hour),
-		AptReaperInterval:          getEnvDuration("KURRA_APT_REAPER_INTERVAL", 15*time.Minute),
-		ApkPoolGrace:               getEnvDuration("KURRA_APK_POOL_GRACE", time.Hour),
-		ApkReaperInterval:          getEnvDuration("KURRA_APK_REAPER_INTERVAL", 15*time.Minute),
-		RPMPendingGrace:            getEnvDuration("KURRA_RPM_PENDING_GRACE", 15*time.Minute),
-		RPMReaperInterval:          getEnvDuration("KURRA_RPM_REAPER_INTERVAL", 5*time.Minute),
-		TerraformPendingGrace:      getEnvDuration("KURRA_TERRAFORM_PENDING_GRACE", 15*time.Minute),
-		TerraformReaperInterval:    getEnvDuration("KURRA_TERRAFORM_REAPER_INTERVAL", 5*time.Minute),
-		OCIGCInterval:              getEnvDuration("KURRA_OCI_GC_INTERVAL", time.Hour),
-		MavenPendingGrace:          getEnvDuration("KURRA_MAVEN_PENDING_GRACE", 15*time.Minute),
-		MavenReaperInterval:        getEnvDuration("KURRA_MAVEN_REAPER_INTERVAL", 5*time.Minute),
-		AdvisorySyncCheckTimeout:   getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
-		OSVQuarantineSweepInterval: getEnvDuration("KURRA_OSV_QUARANTINE_SWEEP_INTERVAL", time.Hour),
+		AdvisoryCacheTTL:          getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
+		AdvisorySweepInterval:     getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
+		JobsCompletedRetention:    getEnvDuration("KURRA_JOBS_COMPLETED_RETENTION", 7*24*time.Hour),
+		RegistryRetentionInterval: getEnvDuration("KURRA_REGISTRY_RETENTION_INTERVAL", time.Hour),
+		MirrorCachePruneInterval:  getEnvDuration("KURRA_MIRROR_CACHE_PRUNE_INTERVAL", 6*time.Hour),
+		AptCacheIdle:              getEnvDuration("KURRA_APT_CACHE_IDLE", 30*24*time.Hour),
+		AptByHashIdle:             getEnvDuration("KURRA_APT_BYHASH_IDLE", 3*24*time.Hour),
+		ApkPackageCacheIdle:       getEnvDuration("KURRA_APK_PACKAGE_CACHE_IDLE", 30*24*time.Hour),
+		ApkIndexCacheIdle:         getEnvDuration("KURRA_APK_INDEX_CACHE_IDLE", 3*24*time.Hour),
+		NpmPendingGrace:           getEnvDuration("KURRA_NPM_PENDING_GRACE", 15*time.Minute),
+		NpmReaperInterval:         getEnvDuration("KURRA_NPM_REAPER_INTERVAL", 5*time.Minute),
+		PyPIPendingGrace:          getEnvDuration("KURRA_PYPI_PENDING_GRACE", 15*time.Minute),
+		PyPIReaperInterval:        getEnvDuration("KURRA_PYPI_REAPER_INTERVAL", 5*time.Minute),
+		CargoPendingGrace:         getEnvDuration("KURRA_CARGO_PENDING_GRACE", 15*time.Minute),
+		CargoReaperInterval:       getEnvDuration("KURRA_CARGO_REAPER_INTERVAL", 5*time.Minute),
+		RubyGemsPendingGrace:      getEnvDuration("KURRA_RUBYGEMS_PENDING_GRACE", 15*time.Minute),
+		RubyGemsReaperInterval:    getEnvDuration("KURRA_RUBYGEMS_REAPER_INTERVAL", 5*time.Minute),
+		GoPendingGrace:            getEnvDuration("KURRA_GO_PENDING_GRACE", 15*time.Minute),
+		GoReaperInterval:          getEnvDuration("KURRA_GO_REAPER_INTERVAL", 5*time.Minute),
+		ComposerPendingGrace:      getEnvDuration("KURRA_COMPOSER_PENDING_GRACE", 15*time.Minute),
+		ComposerReaperInterval:    getEnvDuration("KURRA_COMPOSER_REAPER_INTERVAL", 5*time.Minute),
+		NuGetPendingGrace:         getEnvDuration("KURRA_NUGET_PENDING_GRACE", 15*time.Minute),
+		NuGetReaperInterval:       getEnvDuration("KURRA_NUGET_REAPER_INTERVAL", 5*time.Minute),
+		AptPoolGrace:              getEnvDuration("KURRA_APT_POOL_GRACE", time.Hour),
+		AptReaperInterval:         getEnvDuration("KURRA_APT_REAPER_INTERVAL", 15*time.Minute),
+		ApkPoolGrace:              getEnvDuration("KURRA_APK_POOL_GRACE", time.Hour),
+		ApkReaperInterval:         getEnvDuration("KURRA_APK_REAPER_INTERVAL", 15*time.Minute),
+		RPMPendingGrace:           getEnvDuration("KURRA_RPM_PENDING_GRACE", 15*time.Minute),
+		RPMReaperInterval:         getEnvDuration("KURRA_RPM_REAPER_INTERVAL", 5*time.Minute),
+		TerraformPendingGrace:     getEnvDuration("KURRA_TERRAFORM_PENDING_GRACE", 15*time.Minute),
+		TerraformReaperInterval:   getEnvDuration("KURRA_TERRAFORM_REAPER_INTERVAL", 5*time.Minute),
+		OCIGCInterval:             getEnvDuration("KURRA_OCI_GC_INTERVAL", time.Hour),
+		MavenPendingGrace:         getEnvDuration("KURRA_MAVEN_PENDING_GRACE", 15*time.Minute),
+		MavenReaperInterval:       getEnvDuration("KURRA_MAVEN_REAPER_INTERVAL", 5*time.Minute),
+		AdvisorySyncCheckTimeout:  getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
+		OSVBlockSweepInterval:     getEnvDuration("KURRA_OSV_BLOCK_SWEEP_INTERVAL", time.Hour),
+		OSVIndexInterval:          getEnvDuration("KURRA_OSV_INDEX_INTERVAL", time.Hour),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 

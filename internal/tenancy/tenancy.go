@@ -42,7 +42,7 @@ type Role string //@name TenantRole
 const (
 	RoleAdmin Role = "admin"
 	// RoleSecurityManager is a tenant's risk-decision owner (artifact
-	// governance, SBOM, provenance and license policy, quarantine
+	// governance, SBOM, provenance and license policy, block
 	// review/approval), distinct from its infrastructure owner (upstreams,
 	// credentials, tokens — RoleAdmin). It pulls nothing and cannot see
 	// users, tokens or credentials.
@@ -396,39 +396,29 @@ type EffectiveSettingsResolver interface {
 	EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error)
 }
 
-// NpmAdvisoryQuarantineSeverityKey/NpmAdvisoryBlockSeverityKey/
-// OSVQuarantineSeverityKey/OSVBlockSeverityKey are the four
-// enterprise/advisoryquarantine settings keys EffectiveSettings gives
-// floor, not flat-override, merge semantics — see severityFloorKeys and
-// floorMergeSeverity below. Defined here, not in enterprise/
-// advisoryquarantine, so this package's merge logic doesn't need to
-// import the enterprise submodule to know which keys to special-case;
-// enterprise/advisoryquarantine references these by name instead of
-// redefining the strings.
+// NpmAdvisoryBlockSeverityKey/OSVBlockSeverityKey are the advisory block
+// thresholds EffectiveSettings gives floor, not flat-override, merge
+// semantics — see severityFloorKeys and floorMergeSeverity below. Defined
+// here so this package's merge logic doesn't need to import the enterprise
+// submodule to know which keys to special-case.
 const (
-	NpmAdvisoryQuarantineSeverityKey = "npm_advisory_quarantine_severity"
-	NpmAdvisoryBlockSeverityKey      = "npm_advisory_block_severity"
-	OSVQuarantineSeverityKey         = "osv_quarantine_severity"
-	OSVBlockSeverityKey              = "osv_block_severity"
+	NpmAdvisoryBlockSeverityKey = "npm_advisory_block_severity"
+	OSVBlockSeverityKey         = "osv_block_severity"
 )
 
 // severityFloorKeys is EffectiveSettings' exception list to "organization
-// always overrides" — see floorMergeSeverity's doc for what these four
-// keys get instead. Every other settings key (including the sibling
-// *_quarantine_enabled/*_block_first_pull/*_fail_closed keys — a
-// tenant's own opt-in choice, not an ordinal to compare) keeps the plain
-// override rule unchanged.
+// always overrides" — see floorMergeSeverity's doc for what these keys get
+// instead. Every other settings key (including the sibling *_block_enabled/
+// *_block_first_pull/*_fail_closed keys — a tenant's own opt-in choice, not
+// an ordinal to compare) keeps the plain override rule unchanged.
 var severityFloorKeys = map[string]bool{
-	NpmAdvisoryQuarantineSeverityKey: true,
-	NpmAdvisoryBlockSeverityKey:      true,
-	OSVQuarantineSeverityKey:         true,
-	OSVBlockSeverityKey:              true,
+	NpmAdvisoryBlockSeverityKey: true,
+	OSVBlockSeverityKey:         true,
 }
 
 // severityRank orders the four severity strings these settings use, low
-// to high — the same "info" is deliberately absent (never a valid
-// quarantine/block threshold value — see enterprise/advisoryquarantine's
-// parseThresholdSeverity, which this mirrors) four-value vocabulary.
+// to high. "info" is deliberately absent: it is never a valid block
+// threshold.
 var severityRank = map[string]int{
 	"low":      0,
 	"moderate": 1,
@@ -454,7 +444,7 @@ func severityRankOf(v any) (rank int, ok bool) {
 // a floor on the severity vocabulary itself (low < moderate < high <
 // critical, per severityRank), not a flat pin every tenant gets forced
 // to. A tenant's threshold must sit at or above that position — low/
-// moderate under a "high" floor would trigger quarantine/block on less
+// moderate under a "high" floor would trigger a block on less
 // severe findings than the organization wants, and get pulled up to the
 // floor. A tenant already at or above the floor (including one that
 // goes further towards "critical") keeps its own value untouched.
@@ -491,7 +481,7 @@ type SeverityFloorViolation struct {
 // putTenantSettingsHandler to reject such a write outright (422) rather
 // than silently persisting it: floorMergeSeverity would otherwise just
 // pull the value back up to the floor on every subsequent
-// EffectiveSettings read or advisoryquarantine evaluation anyway, making
+// EffectiveSettings read or advisoryblock evaluation anyway, making
 // the write a silent no-op from the caller's perspective — better to say
 // so upfront. A malformed value on either side is not a violation — same
 // "wrong-typed means absent" posture as floorMergeSeverity itself: only
@@ -500,9 +490,7 @@ type SeverityFloorViolation struct {
 func ValidateSeverityFloors(proposedTenantSettings, orgSettings map[string]any) []SeverityFloorViolation {
 	var violations []SeverityFloorViolation
 	for _, key := range [...]string{
-		NpmAdvisoryQuarantineSeverityKey,
 		NpmAdvisoryBlockSeverityKey,
-		OSVQuarantineSeverityKey,
 		OSVBlockSeverityKey,
 	} {
 		tenantVal, present := proposedTenantSettings[key]

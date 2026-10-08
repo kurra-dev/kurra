@@ -22,14 +22,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// newAdvisoryQuarantineExtension is nil/no-op in the OSS build —
-// automatic advisory-driven quarantine/block verdicts (npm's own data,
-// and OSV.dev-driven for cargo/go/maven/nuget) are an enterprise-only
-// capability. See the enterprise-tagged twin of this file and
-// enterprise/advisoryquarantine's package doc. auditLogger, resolver,
-// osvStore, and syncCheckTimeout are accepted (matching the enterprise
-// twin's signature) and ignored.
-func newAdvisoryQuarantineExtension(
+// newAdvisoryBlockExtension is a no-op in the OSS build — automatic
+// advisory-driven blocking is an enterprise-only capability. Every
+// parameter is accepted (matching the enterprise twin) and ignored.
+func newAdvisoryBlockExtension(
 	database *bun.DB,
 	entitlementChecker entitlement.Checker,
 	catalogReader catalog.Reader,

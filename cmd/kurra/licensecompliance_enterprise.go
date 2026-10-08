@@ -28,7 +28,7 @@ import (
 // deny enforcement — Phase A (npm) plus Phase B's pypi/cargo/maven/
 // nuget/go — see the OSS-tagged twin of this file and
 // enterprise/licensecompliance's package doc. Always wired in here, like
-// newArtifactGovernanceChecker/newAdvisoryQuarantineExtension — the
+// newArtifactGovernanceChecker/newAdvisoryBlockExtension — the
 // license gate lives inside licensecompliance.Checker.Check itself.
 //
 // npm keeps its own direct, first-party fetcher (newNpmLicenseFetcher,
@@ -43,7 +43,7 @@ import (
 //
 // cacheTTL is licensecompliance.Checker.CacheTTL's constructor-style
 // argument (see that field's doc) — <= 0 defers to the package's own
-// default. Unlike advisoryQuarantine's SyncCheckTimeout, this isn't
+// default. Unlike advisoryblock's SyncCheckTimeout, this isn't
 // exposed as its own Config/env knob yet: a resolved package-version
 // license changes essentially never, so there's no operational reason to
 // tune this per deployment today. Callers that want a different value

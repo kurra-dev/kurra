@@ -20,7 +20,7 @@ type VersionComparator interface {
 // its own advisory system entirely bypassing OSV's Range shape (see
 // internal/advisory). pypi is now covered too: registry.Artifact.Version
 // is still never set on the wire for pypi (see that field's own doc),
-// but enterprise/advisoryquarantine's Checker.Check resolves it
+// but enterprise/advisoryblock's Checker.Check resolves it
 // out-of-band from the package file's own filename
 // (advisory.VersionFromPyPIFilename) before ever reaching here — the
 // same posture npm's own tarball-path recovery

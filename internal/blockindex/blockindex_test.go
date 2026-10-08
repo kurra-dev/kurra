@@ -218,7 +218,7 @@ func TestRecorder_FlushWritesHeldCounts(t *testing.T) {
 	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
 	r.now = func() time.Time { return now }
 	ctx := context.Background()
-	e := Event{TenantID: "t1", Ecosystem: "npm", Name: "multer", Version: "2.2.0", Gate: policy.GateAdvisory, Decision: policy.Quarantine}
+	e := Event{TenantID: "t1", Ecosystem: "npm", Name: "multer", Version: "2.2.0", Gate: policy.GateAdvisory, Decision: policy.Block}
 
 	r.Record(ctx, e) // written at once
 	r.Record(ctx, e)

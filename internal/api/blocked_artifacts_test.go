@@ -94,7 +94,7 @@ func newBlockedRouter(store blockindex.Store) *gin.Engine {
 
 func TestListBlockedArtifacts(t *testing.T) {
 	store := &fakeBlockedStore{page: blockindex.Page{
-		Entries:    []blockindex.Entry{{ID: "e1", Ecosystem: "npm", Name: "bad", Gate: "advisory", Decision: "block", Status: "active", BlockCount: 3}},
+		Entries:    []blockindex.Entry{{ID: "e1", Ecosystem: "npm", Name: "bad", Gate: "advisory", Status: "active", BlockCount: 3}},
 		NextCursor: "next",
 	}}
 	engine := newBlockedRouter(store)
@@ -117,9 +117,8 @@ func TestListBlockedArtifacts(t *testing.T) {
 	}
 
 	for query, want := range map[string]int{
-		"gate=bogus":     http.StatusUnprocessableEntity,
-		"decision=allow": http.StatusUnprocessableEntity,
-		"limit=0":        http.StatusUnprocessableEntity,
+		"gate=bogus": http.StatusUnprocessableEntity,
+		"limit=0":    http.StatusUnprocessableEntity,
 	} {
 		rec := httptest.NewRecorder()
 		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/blocked-artifacts?"+query, nil))

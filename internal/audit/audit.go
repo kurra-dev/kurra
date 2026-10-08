@@ -13,7 +13,7 @@ import (
 // Event is a single audit-worthy occurrence.
 type Event struct {
 	Actor    string // authenticated identity (user, service token, ...)
-	Action   string // e.g. "fetch", "block", "quarantine-release"
+	Action   string // e.g. "fetch", "block", "block-release"
 	Artifact string // registry.Artifact.CacheKey(), when applicable
 	Detail   string
 

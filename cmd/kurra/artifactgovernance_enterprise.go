@@ -21,14 +21,14 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// newArtifactGovernanceChecker wires up manual artifact block/quarantine
+// newArtifactGovernanceChecker wires up manual artifact block
 // overrides — see the OSS-tagged twin of this file and
 // cache.BlocklistChecker's doc. Like newUpstreamAccessChecker, always
 // wired in here — the license gate lives inside
 // artifactgovernance.Checker.Check itself.
 //
 // autos are the automated checkers to compose underneath the manual
-// override — today, newAdvisoryQuarantineExtension's checker and
+// override — today, newAdvisoryBlockExtension's checker and
 // newLicenseComplianceExtension's checker (either or both nil in an OSS
 // build, or if the respective extension wasn't wired). The returned
 // checker composes every one of them: a manual override, in either
@@ -60,13 +60,13 @@ func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitleme
 
 // compositeBlocklistChecker composes artifactgovernance's manual
 // override store with zero or more automated cache.BlocklistCheckers
-// (today, enterprise/advisoryquarantine.Checker and
+// (today, enterprise/advisoryblock.Checker and
 // enterprise/licensecompliance.Checker) into one cache.BlocklistChecker:
-// a manual override — set explicitly to policy.Allow, policy.Quarantine,
-// or policy.Block — always wins, in either direction, over every
+// a manual override — set explicitly to policy.Allow or policy.Block —
+// always wins, in either direction, over every
 // automated layer. An explicit "allow" override must silence an
-// automated quarantine/block verdict just as much as an explicit
-// "block"/"quarantine" override must silence an automated allow — so
+// automated block verdict just as much as an explicit
+// "block" override must silence an automated allow — so
 // this can't be built by composing artifactgovernance.Checker.Check's
 // own collapsed policy.Verdict (Allow with no Reasons is
 // indistinguishable there from "no override set" — see
@@ -74,7 +74,7 @@ func newArtifactGovernanceChecker(database *bun.DB, entitlementChecker entitleme
 // to Store.GetOverride's raw (Override, found bool, error).
 //
 // Among the autos themselves (once no manual override applies), the most
-// severe Decision wins (policy.Block > policy.Quarantine > policy.Allow),
+// severe Decision wins (policy.Block > policy.Warn > policy.Allow),
 // with Reasons merged from every auto that produced that tier — the same
 // aggregation internal/policy.SeverityThreshold.Evaluate already applies
 // across a scan.Report's findings, adapted by hand here from "findings in
@@ -100,7 +100,7 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 	// against; without this, a version-scoped override (as opposed to a
 	// whole-package one) could never match a real fetch and would be
 	// silently inert. Mirrors what
-	// enterprise/advisoryquarantine.Checker.Check already does for the
+	// enterprise/advisoryblock.Checker.Check already does for the
 	// automated side of this same composition.
 	if art.Ecosystem == advisory.EcosystemNPM {
 		if v, ok := advisory.VersionFromNPMTarballPath(art.Name, art.Path); ok {
@@ -142,7 +142,7 @@ func scopedException(o artifactgovernance.Override) bool {
 // findings (internal/policy/policy.go): there, a Decision strictly more
 // severe than the running one replaces both Decision and Reasons; an
 // equally severe one appends to Reasons; a less severe one is ignored
-// entirely. policy.Decision's int ordering (Allow < Quarantine < Block)
+// entirely. policy.Decision's int ordering (Allow < Warn < Block)
 // is what makes the plain ">"/"==" comparisons below correct.
 //
 // No autos at all (or every entry nil) reports policy.Allow with

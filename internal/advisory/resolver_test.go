@@ -39,6 +39,15 @@ func (s *fakeStore) Set(_ context.Context, ecosystem, name, version string, advi
 	return nil
 }
 
+func (s *fakeStore) Delete(_ context.Context, ecosystem, name string, versions []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, v := range versions {
+		delete(s.rows, s.key(ecosystem, name, v))
+	}
+	return nil
+}
+
 // ListForTenant isn't exercised by Resolver's own tests — see
 // postgres_test.go for real coverage of this method.
 func (s *fakeStore) ListForTenant(context.Context, string, advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {

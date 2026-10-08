@@ -26,8 +26,7 @@ var (
 		policy.GateGovernance, policy.GateAdvisory, policy.GateAdvisoryUnavailable,
 		policy.GateLicense, policy.GateReputation, policy.GateMinAge,
 	}
-	blockedArtifactStatuses  = []string{blockindex.StatusActive, blockindex.StatusResolved, blockindex.StatusExcepted}
-	blockedArtifactDecisions = []string{policy.Quarantine.String(), policy.Block.String()}
+	blockedArtifactStatuses = []string{blockindex.StatusActive, blockindex.StatusResolved, blockindex.StatusExcepted}
 )
 
 type blockedArtifactResponse struct {
@@ -39,7 +38,6 @@ type blockedArtifactResponse struct {
 	Path      string `json:"path,omitempty"`
 	// Gate is the check that refused the artifact.
 	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age"`
-	Decision     string   `json:"decision" enums:"quarantine,block"`
 	Reasons      []string `json:"reasons"`
 	ReferenceIDs []string `json:"reference_ids"`
 	// References describes each reference id (title, severity and a link),
@@ -118,7 +116,7 @@ func referenceDetails(ctx context.Context, deps Deps, e blockindex.Entry) []bloc
 func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 	r := blockedArtifactResponse{
 		ID: e.ID, TenantID: e.TenantID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
-		Gate: e.Gate, Decision: e.Decision, Reasons: e.Reasons, ReferenceIDs: e.References,
+		Gate: e.Gate, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
 		BlockCount: e.BlockCount, HiddenCount: e.HiddenCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
 	}
@@ -133,19 +131,18 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 
 // listBlockedArtifactsHandler lists artifacts a gate refused for the tenant.
 //
-// @Summary		List blocked and quarantined artifacts
-// @Description	Requires `governance:read`. Every artifact a gate refused for this tenant (manual governance, advisory
+// @Summary		List blocked artifacts
+// @Description	Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory
 // @Description	checks, license policy, typosquat reputation, minimum release age), including ones never cached because
-// @Description	the refusal stopped the first pull. Newest refusal first. status, gate, decision and ecosystem each accept
-// @Description	a comma-separated or repeated list; an unknown status, gate or decision is a 422. block_count counts
-// @Description	refused pulls, recorded at most once a minute per artifact and gate.
+// @Description	the block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated
+// @Description	or repeated list; an unknown status or gate is a 422. block_count counts refused downloads and
+// @Description	hidden_count package listings that left the version out.
 // @Tags			security
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path		string	true	"Tenant ID"
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
 // @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age)
-// @Param			decision	query		string	false	"Decisions"	Enums(quarantine,block)
 // @Param			ecosystem	query		string	false	"Ecosystems"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
@@ -173,7 +170,7 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 // listOrgBlockedArtifactsHandler lists artifacts a gate refused across the
 // organization's tenants.
 //
-// @Summary		List blocked and quarantined artifacts across an organization
+// @Summary		List blocked artifacts across an organization
 // @Description	Requires `org_security:read` (owner and auditor organization roles). The tenant route's list across
 // @Description	every tenant of the organization, newest refusal first; each entry names its tenant_id. The same filters
 // @Description	apply, plus tenant (tenant ids, comma-separated or repeated; one outside the organization is a 422).
@@ -184,7 +181,6 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant		query		string	false	"Tenant IDs"
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
 // @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age)
-// @Param			decision	query		string	false	"Decisions"	Enums(quarantine,block)
 // @Param			ecosystem	query		string	false	"Ecosystems"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
@@ -253,9 +249,6 @@ func parseBlockedFilter(c *gin.Context) (blockindex.Filter, bool) {
 	if f.Gates, ok = parseListFilterValues(c, "gate", blockedArtifactGates); !ok {
 		return f, false
 	}
-	if f.Decisions, ok = parseListFilterValues(c, "decision", blockedArtifactDecisions); !ok {
-		return f, false
-	}
 	if f.Ecosystems, ok = parseListFilterValues(c, "ecosystem", nil); !ok {
 		return f, false
 	}
@@ -298,7 +291,7 @@ func writeBlockedPage(c *gin.Context, deps Deps, tenantIDs []string, f blockinde
 
 // recheckBlockedArtifactHandler re-evaluates one indexed refusal now.
 //
-// @Summary		Re-check a blocked or quarantined artifact
+// @Summary		Re-check a blocked artifact
 // @Description	Requires `governance:write`. Re-runs the gate that refused the artifact against current data
 // @Description	(advisories, policy, overrides) and returns the entry with its new status: resolved when it is no
 // @Description	longer refused, excepted when an exception covers it, otherwise active. The same re-check runs hourly.
@@ -354,7 +347,7 @@ func recheckBlockedArtifactHandler(deps Deps) gin.HandlerFunc {
 
 // getBlockedArtifactHandler returns one indexed refusal.
 //
-// @Summary		Get a blocked or quarantined artifact
+// @Summary		Get a blocked artifact
 // @Description	Requires `governance:read`.
 // @Tags			security
 // @Produce		json

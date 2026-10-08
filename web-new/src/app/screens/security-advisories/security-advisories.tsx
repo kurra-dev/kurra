@@ -107,7 +107,7 @@ export function SecurityAdvisories({
     canRead,
   );
   const entitlements = useEntitlements(me.organization.id);
-  const entitled = entitlements.data?.advisory_quarantine === true;
+  const entitled = entitlements.data?.advisory_block === true;
   const verdicts = useAdvisoryQuarantineVerdicts(tenantID, canRead && entitled);
 
   const forbidden =

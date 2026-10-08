@@ -246,7 +246,7 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           />
         ) : undefined
       }
-      locked={m.entitled("advisory_quarantine") ? undefined : t.lockedAdvisory}
+      locked={m.entitled("advisory_block") ? undefined : t.lockedAdvisory}
       loading={m.entitlements.isLoading}
     >
       {a.governance.source === "manual" ? (

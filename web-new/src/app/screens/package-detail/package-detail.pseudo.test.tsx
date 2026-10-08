@@ -31,7 +31,7 @@ const entitlements = (on: boolean) => ({
   sbom: on,
   typosquat_detection: on,
   minimum_age: on,
-  advisory_quarantine: on,
+  advisory_block: on,
   slsa_provenance: on,
 });
 
@@ -100,7 +100,7 @@ function stubApi(w: World) {
         return json({ found: false, data: {} });
       if (p.endsWith("/sbom"))
         return json(w.sbom ?? { status: "not_available" });
-      if (p.endsWith("/security/advisory-quarantine"))
+      if (p.endsWith("/security/advisory-verdicts"))
         return json({
           data: [
             {
