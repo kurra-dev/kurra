@@ -44,7 +44,7 @@ test.describe("table", () => {
     await expect(rows(page)).toHaveCount(50);
     await expect(rows(page).first()).toContainText("@scope/left-pad@1.0.0");
     await expect(rows(page).first()).toContainText("Critical");
-    await expect(rows(page).first()).toContainText("Quarantined");
+    await expect(rows(page).first()).toContainText("Blocked");
     await expect(rows(page).nth(1)).toContainText("Not evaluated");
     expect(rec.list.at(0)?.get("limit")).toBe("50");
     // The time follows the browser's zone, in mono, with the exact UTC time in the tooltip.
@@ -193,7 +193,7 @@ test.describe("table", () => {
     ).toContainText("Open package");
   });
 
-  test("says decisions are not shown on a plan without advisory quarantine", async ({
+  test("says decisions are not shown on a plan without advisory blocking", async ({
     page,
   }) => {
     await mockAdvisories(page, {
@@ -230,16 +230,16 @@ test.describe("filters and paging", () => {
     await page.goto(BASE);
     await expect(rows(page).first()).toBeVisible();
     await page.getByRole("combobox", { name: "Decision" }).click();
-    await page.getByRole("option", { name: "Quarantined" }).click();
+    await page.getByRole("option", { name: "Blocked" }).click();
     await page.keyboard.press("Escape");
-    await expect(page).toHaveURL(/decision=quarantine/);
+    await expect(page).toHaveURL(/decision=block/);
     await expect
-      .poll(() => rec.list.some((q) => q.get("decision") === "quarantine"))
+      .poll(() => rec.list.some((q) => q.get("decision") === "block"))
       .toBe(true);
     await expect(page.getByText("10 matching advisories")).toBeVisible();
     await expect(rows(page)).toHaveCount(10);
     await expect(
-      page.getByRole("button", { name: /Decision: Quarantined/ }),
+      page.getByRole("button", { name: /Decision: Blocked/ }),
     ).toBeVisible();
   });
 
@@ -247,23 +247,23 @@ test.describe("filters and paging", () => {
     page,
   }) => {
     const rec = await mockAdvisories(page);
-    await page.goto(`${BASE}?ecosystem=npm,pypi&decision=quarantine,allow`);
+    await page.goto(`${BASE}?ecosystem=npm,pypi&decision=block,allow`);
     await expect(rows(page).first()).toBeVisible();
     await expect(page.getByText("20 matching advisories")).toBeVisible();
     const last = rec.list.at(-1)!;
-    expect(last.getAll("decision")).toEqual(["quarantine", "allow"]);
+    expect(last.getAll("decision")).toEqual(["block", "allow"]);
     expect(last.getAll("ecosystem")).toEqual(["npm", "pypi"]);
     for (const name of [
       /Ecosystem: npm/,
       /Ecosystem: PyPI/,
-      /Decision: Quarantined/,
+      /Decision: Blocked/,
       /Decision: Allowed/,
     ])
       await expect(page.getByRole("button", { name })).toBeVisible();
     await page
       .getByRole("button", { name: /Remove.*Decision: Allowed/ })
       .click();
-    await expect(page).toHaveURL(/decision=quarantine(&|$)/);
+    await expect(page).toHaveURL(/decision=block(&|$)/);
     await expect(page.getByText("10 matching advisories")).toBeVisible();
   });
 
@@ -271,13 +271,13 @@ test.describe("filters and paging", () => {
     page,
   }) => {
     const rec = await mockAdvisories(page, { singleValue: true });
-    await page.goto(`${BASE}?decision=quarantine,allow`);
+    await page.goto(`${BASE}?decision=block,allow`);
     await expect(
       page.getByText(/This server filters by one value per filter/),
     ).toBeVisible();
     // The shown page is the first value's.
     await expect(page.getByText("10 matching advisories")).toBeVisible();
-    expect(rec.list.at(-1)!.getAll("decision")).toEqual(["quarantine"]);
+    expect(rec.list.at(-1)!.getAll("decision")).toEqual(["block"]);
   });
 
   test("a link with filters and a page size opens that view; Next pages with the cursor", async ({
@@ -360,7 +360,7 @@ for (const [width, inline] of [
       await mockAdvisories(page);
       // Several values selected in every control.
       await page.goto(
-        `${BASE}?ecosystem=npm,pypi,cargo&decision=quarantine,allow,not_evaluated&min_severity=moderate`,
+        `${BASE}?ecosystem=npm,pypi,cargo&decision=block,allow,not_evaluated&min_severity=moderate`,
       );
       await expect(rows(page).first()).toBeVisible();
       if (inline === 0) {
@@ -442,7 +442,7 @@ for (const mode of ["light", "dark"] as const) {
     const fgs = Object.values(colours).map((c) => c.fg);
     expect(new Set(fgs).size).toBe(fgs.length);
     const verdicts = await page.evaluate(() =>
-      ["--verdict-allow", "--verdict-quarantine", "--verdict-block"].map(
+      ["--verdict-allow", "--verdict-block"].map(
         (v) => {
           const probe = document.createElement("span");
           probe.style.color = `var(${v})`;

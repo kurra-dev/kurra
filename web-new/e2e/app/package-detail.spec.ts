@@ -35,7 +35,7 @@ test.describe("ecosystem branches", () => {
     await expect(
       pane(page).getByText("Command injection in lodash"),
     ).toBeVisible();
-    await expect(heading(page, "Advisory quarantine")).toBeVisible();
+    await expect(heading(page, "Advisory check")).toBeVisible();
     await expect(
       pane(page).getByText("Signature verification").first(),
     ).toBeVisible();
@@ -241,38 +241,42 @@ test.describe("governance", () => {
     await expect(pane(page).locator("#governance-panel")).toHaveCount(0);
   });
 
-  test("Quarantine from the menu opens a dialog, sends the reason, then shows the reason in Trust", async ({
+  test("Add exception on an automatic block needs a reason and sends an allow", async ({
     page,
   }) => {
-    const rec = await open(page, "ecosystem=cargo&name=serde");
+    const rec = await open(page, "ecosystem=cargo&name=serde", {
+      governance: {
+        serde: {
+          decision: "block",
+          source: "automated",
+          reasons: ["advisory"],
+        },
+      },
+    });
     await menu(page);
-    await page.getByRole("menuitem", { name: "Quarantine version…" }).click();
-    const dialog = page.getByRole("dialog", { name: "Quarantine version?" });
+    await page.getByRole("menuitem", { name: "Add exception…" }).click();
+    const dialog = page.getByRole("dialog", {
+      name: "Add exception for version?",
+    });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByLabel("Reason")).toBeFocused();
+    const submit = dialog.getByRole("button", {
+      name: "Add exception",
+      exact: true,
+    });
+    await expect(submit).toBeDisabled();
     expect(rec.posts).toHaveLength(0);
-    await dialog.getByLabel("Reason").fill("looks malicious");
-    await dialog
-      .getByRole("button", { name: "Quarantine version", exact: true })
-      .click();
-    await expect(toast(page, "Artifact quarantined")).toBeVisible();
+    await dialog.getByLabel("Reason").fill("reviewed, not exploitable");
+    await submit.click();
+    await expect(toast(page, "Exception saved")).toBeVisible();
     await expect(dialog).toHaveCount(0);
     expect(rec.posts.at(-1)?.body).toMatchObject({
       ecosystem: "cargo",
       name: "serde",
       version: "1.0.210",
-      decision: "quarantine",
-      reason: "looks malicious",
+      decision: "allow",
+      scope: "all",
+      reason: "reviewed, not exploitable",
     });
-    await expect(pane(page).getByText("Quarantined").first()).toBeVisible();
-    await expect(trust(page).locator("#governance-panel")).toContainText(
-      "looks malicious",
-    );
-    await expect(trust(page).getByRole("button")).toHaveCount(0);
-    await menu(page);
-    await expect(
-      page.getByRole("menuitem", { name: "Escalate to block…" }),
-    ).toBeVisible();
   });
 
   test("Block from the menu is a danger dialog with an optional reason", async ({
@@ -306,13 +310,13 @@ test.describe("governance", () => {
     const rec = await open(page, "ecosystem=cargo&name=serde", {
       governance: {
         serde: {
-          decision: "quarantine",
+          decision: "block",
           source: "manual",
           reasons: ["typosquat"],
         },
       },
     });
-    await expect(pane(page).getByText("Quarantined").first()).toBeVisible();
+    await expect(pane(page).getByText("Blocked").first()).toBeVisible();
     await expect(trust(page).locator("#governance-panel")).toContainText(
       "typosquat",
     );
@@ -329,10 +333,10 @@ test.describe("governance", () => {
     await open(page, "ecosystem=cargo&name=serde");
     await expect(pane(page).getByText("Manual override")).toHaveCount(0);
     await menu(page);
-    await page.getByRole("menuitem", { name: "Quarantine version…" }).click();
+    await page.getByRole("menuitem", { name: "Block version…" }).click();
     await page
       .getByRole("dialog")
-      .getByRole("button", { name: "Quarantine version", exact: true })
+      .getByRole("button", { name: "Block version", exact: true })
       .click();
     await expect(pane(page).getByText("Manual override")).toBeVisible();
   });
@@ -365,7 +369,7 @@ test.describe("governance", () => {
       permissions: ["artifacts:read", "governance:read"],
     });
     await menu(page);
-    const item = page.getByRole("menuitem", { name: "Quarantine version…" });
+    const item = page.getByRole("menuitem", { name: "Block version…" });
     await expect(item).toHaveAttribute("aria-disabled", "true");
     await item.click({ force: true });
     await expect(page.getByRole("dialog")).toHaveCount(0);

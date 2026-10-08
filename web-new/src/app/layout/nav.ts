@@ -27,7 +27,7 @@ export const SEARCH_ID = "search";
 export type NavCount = keyof ShellCounts;
 
 export interface NavItem {
-  /** The shell item id ("governance" is special: it carries the attention count). */
+  /** The shell item id. */
   id: string;
   section: ShellSectionId;
   label: MessageDescriptor;
@@ -79,7 +79,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       id: "navigation.section-compliance",
       message: "Compliance",
       comment:
-        "Name of the menu section that holds governance, security advisories and policies.",
+        "Name of the menu section that holds blocked packages, security advisories and policies.",
     }),
     icon: "section-compliance",
     permission: "governance:read",
@@ -245,27 +245,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
-    id: "governance",
-    section: "compliance",
-    label: msg({
-      id: "navigation.item-governance",
-      message: "Governance",
-      comment:
-        "Menu link to the page where people set and clear manual decisions on packages.",
-    }),
-    path: "/compliance/governance",
-    implemented: true,
-    permission: "governance:read",
-    entitlement: "artifact_governance",
-    count: "governance",
-    keywords: msg({
-      id: "navigation.keywords-governance",
-      message: "quarantine, block, allow, manual decision",
-      comment:
-        "Words people may type in the command palette to find the Governance page. Comma separated. Not shown.",
-    }),
-  },
-  {
     id: "compliance.advisories",
     section: "compliance",
     label: msg({
@@ -291,14 +270,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-blocked",
       message: "Blocked packages",
       comment:
-        "Menu link to the list of package versions kurra refused to serve, including ones never downloaded.",
+        "Menu link to the page with the package versions kurra refused to serve, the exceptions that let some through and the blocks people set by hand.",
     }),
     path: "/compliance/blocked",
     implemented: true,
     permission: "governance:read",
     keywords: msg({
       id: "navigation.keywords-blocked",
-      message: "refused, quarantine, denied, gate",
+      message: "refused, denied, gate, exception, manual block, allow",
       comment:
         "Words people may type in the command palette to find the Blocked packages page. Comma separated. Not shown.",
     }),
@@ -310,7 +289,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-policies",
       message: "Policies",
       comment:
-        "Menu link to the rules that decide which packages are quarantined or blocked automatically.",
+        "Menu link to the rules that decide which packages are blocked automatically.",
     }),
     path: "/compliance/policies",
     implemented: true,
@@ -511,12 +490,6 @@ const allowed = (permission: string | undefined, access: NavAccess) =>
   permission === undefined || access.permissions.includes(permission);
 
 const LOCKED_REASONS: Partial<Record<keyof Entitlements, MessageDescriptor>> = {
-  artifact_governance: msg({
-    id: "navigation.locked-governance",
-    message: "Governance requires the Enterprise plan.",
-    comment:
-      "Tooltip on a locked menu link. Governance is where people set manual decisions on packages.",
-  }),
   custom_roles: msg({
     id: "navigation.locked-custom-roles",
     message: "Custom roles require the Enterprise plan.",
@@ -571,10 +544,6 @@ export function buildSections(
           ? {}
           : { unavailable: i18n._(UNAVAILABLE_REASON) }),
       };
-      if (item.id === "governance") {
-        // Amber attention count: only when something is quarantined (the count is manual quarantine decisions).
-        return count && count > 0 ? { ...base, attention: { count } } : base;
-      }
       return count !== undefined ? { ...base, count } : base;
     });
     return {

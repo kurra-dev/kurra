@@ -1,6 +1,6 @@
 // The pure part of Policies: which settings keys the page owns, how a settings map becomes inheritance rows, and how
 // edited rows become the next map to PUT. The merge rules mirror internal/tenancy (EffectiveSettings): the
-// organization's value wins per key, except the four severity keys, where it is a floor the tenant may only tighten.
+// organization's value wins per key, except the two severity keys, where it is a floor the tenant may only tighten.
 import type {
   SettingChange,
   SettingState,
@@ -34,8 +34,7 @@ export function floorMerge(floor: unknown, own: unknown): Severity | undefined {
 }
 
 /** What a threshold shows (and is written as) when nothing sets it: a real enforcement posture, not a silent no-op. */
-export const DEFAULT_QUARANTINE: Severity = "high";
-export const DEFAULT_BLOCK: Severity = "critical";
+export const DEFAULT_BLOCK: Severity = "high";
 /** The org-level value that means "no floor": the key is removed. */
 export const NO_FLOOR = "none";
 
@@ -44,7 +43,6 @@ export type SourceId = "npm" | "osv";
 export interface SourceDef {
   id: SourceId;
   enabledKey: string;
-  quarantineKey: string;
   blockKey: string;
   firstPullKey: string;
   failClosedKey: string;
@@ -53,19 +51,17 @@ export interface SourceDef {
 export const SOURCES: readonly SourceDef[] = [
   {
     id: "npm",
-    enabledKey: "npm_advisory_quarantine_enabled",
-    quarantineKey: "npm_advisory_quarantine_severity",
+    enabledKey: "npm_advisory_block_enabled",
     blockKey: "npm_advisory_block_severity",
-    firstPullKey: "npm_advisory_quarantine_block_first_pull",
-    failClosedKey: "npm_advisory_quarantine_fail_closed",
+    firstPullKey: "npm_advisory_block_first_pull",
+    failClosedKey: "npm_advisory_fail_closed",
   },
   {
     id: "osv",
-    enabledKey: "osv_quarantine_enabled",
-    quarantineKey: "osv_quarantine_severity",
+    enabledKey: "osv_block_enabled",
     blockKey: "osv_block_severity",
-    firstPullKey: "osv_quarantine_block_first_pull",
-    failClosedKey: "osv_quarantine_fail_closed",
+    firstPullKey: "osv_block_first_pull",
+    failClosedKey: "osv_fail_closed",
   },
 ];
 
@@ -83,15 +79,13 @@ export const ECOSYSTEMS = [
 export const DISABLED_KEY = "disabled_ecosystems";
 
 /** Setting ids: `<source>.<field>` and `eco.<ecosystem>`. */
-export type Field =
-  "enabled" | "quarantine" | "block" | "firstPull" | "failClosed";
+export type Field = "enabled" | "block" | "firstPull" | "failClosed";
 export const settingId = (source: string, field: Field) => `${source}.${field}`;
 export const ecoId = (eco: string) => `eco.${eco}`;
 
 const keyOf = (s: SourceDef, field: Field) =>
   ({
     enabled: s.enabledKey,
-    quarantine: s.quarantineKey,
     block: s.blockKey,
     firstPull: s.firstPullKey,
     failClosed: s.failClosedKey,
@@ -138,7 +132,6 @@ export const OWNED_KEYS: readonly string[] = [
   ...Object.values(MIN_AGE_KEYS),
   ...SOURCES.flatMap((s) => [
     s.enabledKey,
-    s.quarantineKey,
     s.blockKey,
     s.firstPullKey,
     s.failClosedKey,
@@ -146,7 +139,7 @@ export const OWNED_KEYS: readonly string[] = [
 ];
 
 const BOOLEAN_FIELDS: readonly Field[] = ["enabled", "firstPull", "failClosed"];
-const SEVERITY_FIELDS: readonly Field[] = ["quarantine", "block"];
+const SEVERITY_FIELDS: readonly Field[] = ["block"];
 
 export const disabledList = (m: SettingsMap): string[] | undefined =>
   Array.isArray(m[DISABLED_KEY])
@@ -325,8 +318,7 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
     for (const f of SEVERITY_FIELDS) {
       const k = keyOf(s, f);
       const floor = isSeverity(org[k]) ? org[k] : undefined;
-      const base = f === "quarantine" ? DEFAULT_QUARANTINE : DEFAULT_BLOCK;
-      const inherited = floor ?? base;
+      const inherited = floor ?? DEFAULT_BLOCK;
       const effective = floorMerge(floor, own[k]);
       out[settingId(s.id, f)] = isSeverity(own[k])
         ? { kind: "overridden", value: effective ?? inherited, inherited }
@@ -349,7 +341,7 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
   return { ...out, ...tenantMinAgeStates(own, org) };
 }
 
-/** The organization's rows: the four severity floors and the ecosystem denylist, with how many tenants set their own. */
+/** The organization's rows: the two severity floors and the ecosystem denylist, with how many tenants set their own. */
 export function orgStates(
   org: SettingsMap,
   tenants: readonly TenantWithSettings[],
@@ -391,20 +383,14 @@ const savedValue = (s: SettingState): SettingValue =>
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface PolicyMessages {
-  belowFloor: (
-    source: SourceId,
-    field: "quarantine" | "block",
-    floor: Severity,
-  ) => string;
-  blockBelowQuarantine: (source: SourceId) => string;
+  belowFloor: (source: SourceId, floor: Severity) => string;
   /** `ecosystem` is null for the base days. */
   minAgeBelowFloor: (ecosystem: string | null, floor: number) => string;
 }
 
 /**
- * The tenant's next own map. Turning a source on also writes both thresholds when the tenant has none, so what the
- * rows show is what the server enforces. Fails (nothing written) on a value below the organization's floor, or a
- * block threshold below the quarantine one, which the server would silently ignore.
+ * The tenant's next own map. Turning a source on also writes the threshold when the tenant has none, so what the
+ * rows show is what the server enforces. Fails (nothing written) on a value below the organization's floor.
  */
 export function applyTenantChanges(
   own: SettingsMap,
@@ -442,26 +428,8 @@ export function applyTenantChanges(
       ) {
         return {
           ok: false,
-          message: m.belowFloor(
-            s.id,
-            f === "block" ? "block" : "quarantine",
-            floor,
-          ),
+          message: m.belowFloor(s.id, floor),
         };
-      }
-    }
-    const touched = SEVERITY_FIELDS.some((f) => byId.has(settingId(s.id, f)));
-    if (touched || enabling) {
-      const shown = (f: Field) => {
-        const v = savedValue(states[settingId(s.id, f)]!);
-        return isSeverity(v) ? v : undefined;
-      };
-      const q =
-        floorMerge(org[s.quarantineKey], next[s.quarantineKey]) ??
-        shown("quarantine");
-      const b = floorMerge(org[s.blockKey], next[s.blockKey]) ?? shown("block");
-      if (q && b && RANK[b] < RANK[q]) {
-        return { ok: false, message: m.blockBelowQuarantine(s.id) };
       }
     }
   }
@@ -611,7 +579,7 @@ export function weakens(
       return before === "off" && c.value === "auto";
     if (c.id.startsWith("eco.")) return c.value === true;
     const field = c.id.split(".")[1];
-    if (field === "quarantine" || field === "block") {
+    if (field === "block") {
       return severityRank(c.value) > severityRank(before);
     }
     return before === true && c.value === false;

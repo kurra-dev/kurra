@@ -8,22 +8,27 @@ export interface AdvisoryId {
 
 const GHSA = /^GHSA-[0-9a-z]{4}-[0-9a-z]{4}-[0-9a-z]{4}$/i;
 const CVE = /^CVE-\d{4}-\d{4,}$/i;
+// Other OSV ids such as RUSTSEC-2024-0001 or PYSEC-2023-12: a letter prefix, a hyphen, then the rest.
+const OSV = /^[A-Z][A-Z0-9]*-[0-9A-Za-z][0-9A-Za-z._-]*$/;
 
 export function idLink(id: string): AdvisoryId {
   if (GHSA.test(id)) return { id, href: `https://github.com/advisories/${id}` };
   if (CVE.test(id))
     return { id, href: `https://nvd.nist.gov/vuln/detail/${id.toUpperCase()}` };
+  if (OSV.test(id))
+    return { id, href: `https://osv.dev/vulnerability/${id}` };
   return { id };
 }
 
 /**
- * Every id of an advisory, most public first: GHSA, then CVE, then others. npm's own numeric id is the last resort,
- * kept only when nothing else names the advisory. The first is the one the ID column leads with.
+ * Every id of an advisory, most public first: GHSA, then CVE, then other OSV ids. npm's own numeric id is the last
+ * resort, kept only when nothing else names the advisory. The first is the one the ID column leads with.
  */
 export function advisoryIds(a: RowAdvisory): AdvisoryId[] {
-  const rank = (id: string) => (GHSA.test(id) ? 0 : CVE.test(id) ? 1 : 2);
+  const rank = (id: string) =>
+    GHSA.test(id) ? 0 : CVE.test(id) ? 1 : OSV.test(id) ? 2 : 3;
   const all = [...new Set([...(a.aliases ?? []), a.id])];
-  const named = all.filter((id) => id !== a.id || rank(id) < 2);
+  const named = all.filter((id) => id !== a.id || rank(id) < 3);
   const ids = (named.length > 0 ? named : all)
     .map((id, i) => ({ id, i }))
     .sort((x, y) => rank(x.id) - rank(y.id) || x.i - y.i)

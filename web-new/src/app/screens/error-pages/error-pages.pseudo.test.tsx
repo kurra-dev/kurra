@@ -26,7 +26,11 @@ describe("status pages under the pseudo-locale", () => {
     ["401", <UnauthorizedPage key="b" />],
     [
       "403 with area and permission",
-      <ForbiddenPage key="c" navId="governance" permission="governance:read" />,
+      <ForbiddenPage
+        key="c"
+        navId="compliance.blocked"
+        permission="governance:read"
+      />,
     ],
     ["500", <ServerErrorPage key="d" />],
     ["503", <UnavailablePage key="e" />],

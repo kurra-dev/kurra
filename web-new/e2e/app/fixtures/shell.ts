@@ -119,13 +119,6 @@ export function tenantView(plan: unknown): unknown {
 const rows = (n: number) =>
   Array.from({ length: n }, (_, i) => ({ id: `id-${i}` }));
 
-const override = (name: string, decision: "quarantine" | "block") => ({
-  ecosystem: "npm",
-  name,
-  decision,
-  set_at: now,
-});
-
 export interface ApiFixture {
   me?: unknown;
   /** The organization's plan (GET /organizations/{o}/entitlements). */
@@ -221,15 +214,6 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
             ? { data: rows(7), meta: { has_more: false } }
             : { data: rows(200), meta: { has_more: true, next_cursor: "c2" } },
         );
-      }
-      if (/\/tenants\/[^/]+\/artifacts\/governance$/.test(p)) {
-        return json({
-          data: [
-            override("left-pad", "quarantine"),
-            override("event-stream", "quarantine"),
-            override("colors", "block"),
-          ],
-        });
       }
       return json(
         {

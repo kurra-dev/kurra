@@ -10,7 +10,7 @@ const GATE_LABELS: Record<string, Descriptor> = {
     id: "blocked-packages.gate-governance",
     message: "Manual decision",
     comment:
-      "Name of the check that refused a package: a person decided to block or quarantine it in governance.",
+      "Name of the check that refused a package: a person blocked it by hand.",
   }),
   advisory: msg({
     id: "blocked-packages.gate-advisory",
@@ -47,7 +47,7 @@ const GATE_LABELS: Record<string, Descriptor> = {
 const GATE_EXPLANATIONS: Record<string, Descriptor> = {
   governance: msg({
     id: "blocked-packages.gate-governance-explain",
-    message: "A person decided to block or quarantine this package version.",
+    message: "A person blocked this package version by hand.",
     comment:
       "One-line explanation of the manual decision check, in the drawer.",
   }),
@@ -85,20 +85,6 @@ const GATE_EXPLANATIONS: Record<string, Descriptor> = {
   }),
 };
 
-const DECISION_LABELS: Record<string, Descriptor> = {
-  quarantine: msg({
-    id: "blocked-packages.decision-quarantine",
-    message: "Quarantined",
-    comment:
-      "Decision on a package version: held back until a person reviews it.",
-  }),
-  block: msg({
-    id: "blocked-packages.decision-block",
-    message: "Blocked",
-    comment: "Decision on a package version: refused outright.",
-  }),
-};
-
 const STATUS_LABELS: Record<string, Descriptor> = {
   active: msg({
     id: "blocked-packages.status-active",
@@ -129,8 +115,6 @@ const lookup = (table: Record<string, Descriptor>, key: string) => {
 export const gateLabel = (gate: string) => lookup(GATE_LABELS, gate);
 export const gateExplanation = (gate: string) =>
   lookup(GATE_EXPLANATIONS, gate);
-export const decisionLabel = (decision: string) =>
-  lookup(DECISION_LABELS, decision);
 export const statusLabel = (status: string) => lookup(STATUS_LABELS, status);
 
 export function useBlockedMessages() {
@@ -152,8 +136,9 @@ export function useBlockedMessages() {
       description: t({
         id: "blocked-packages.description",
         message:
-          "Package versions kurra refused to serve, including ones never downloaded because the first pull was stopped.",
-        comment: "Description under the heading of the blocked packages page.",
+          "Package versions kurra refuses to serve, including ones never downloaded because the first pull was stopped, and the exceptions and manual blocks that change that.",
+        comment:
+          "Description under the heading of the blocked packages page. An exception lets a blocked package through; a manual block is one a person set.",
       }),
       refreshAction: t({
         id: "blocked-packages.refresh-action",
@@ -195,12 +180,6 @@ export function useBlockedMessages() {
         message: "Gate",
         comment: "Filter label: the check that refused the package.",
       }),
-      filterDecision: t({
-        id: "blocked-packages.filter-decision",
-        message: "Decision",
-        comment:
-          "Filter label: whether the package was blocked or quarantined.",
-      }),
       filterEcosystem: t({
         id: "blocked-packages.filter-ecosystem",
         message: "Ecosystem",
@@ -233,11 +212,6 @@ export function useBlockedMessages() {
         id: "blocked-packages.col-gate",
         message: "Gate",
         comment: "Table column: the check that refused the package.",
-      }),
-      colDecision: t({
-        id: "blocked-packages.col-decision",
-        message: "Decision",
-        comment: "Table column: blocked or quarantined.",
       }),
       colStatus: t({
         id: "blocked-packages.col-status",
@@ -273,12 +247,12 @@ export function useBlockedMessages() {
         comment:
           "Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.",
       }),
-      rowLabel: (name: string, gate: string, decision: string) =>
+      rowLabel: (name: string, gate: string) =>
         t({
           id: "blocked-packages.row-label",
-          message: `${{ name }}, ${{ decision }} by ${{ gate }}`,
+          message: `${{ name }}, blocked by ${{ gate }}`,
           comment:
-            "Accessible name of a row: the package, then the decision and the check that made it.",
+            "Accessible name of a row: the package, then the check that blocked it.",
         }),
       errorTitle: t({
         id: "blocked-packages.error-title",
@@ -391,11 +365,6 @@ export function useBlockedMessages() {
         id: "blocked-packages.fact-gate",
         message: "Gate",
         comment: "Drawer label: the check that refused the package.",
-      }),
-      factDecision: t({
-        id: "blocked-packages.fact-decision",
-        message: "Decision",
-        comment: "Drawer label: blocked or quarantined.",
       }),
       factStatus: t({
         id: "blocked-packages.fact-status",
@@ -514,56 +483,16 @@ export function useBlockedMessages() {
           comment:
             "Accessible name of the package link in a row. The placeholder is the package name and version.",
         }),
-      blockAction: t({
-        id: "blocked-packages.block-action",
-        message: "Block this version",
-        comment:
-          "Drawer button and row menu item that open the confirmation to refuse every pull of a quarantined package. Verb.",
-      }),
-      blockTitle: t({
-        id: "blocked-packages.block-title",
-        message: "Block this version?",
-        comment: "Title of the confirmation that blocks a quarantined package.",
-      }),
-      blockEffectVersion: (identity: string) =>
-        t({
-          id: "blocked-packages.block-effect-version",
-          message: `${identity} is refused on every pull until the block is removed.`,
-          comment:
-            "Effect line of the block confirmation for one version. The placeholder is the package name and version.",
-        }),
-      blockEffectPackage: (name: string) =>
-        t({
-          id: "blocked-packages.block-effect-package",
-          message: `Every version of ${name} is refused on every pull until the block is removed.`,
-          comment:
-            "Effect line of the block confirmation when the entry has no version, so every version is blocked. The placeholder is the package name.",
-        }),
-      blockConsequenceAudit: t({
-        id: "blocked-packages.block-audit",
-        message: "The block is recorded in the audit log.",
-        comment: "Consequence line of the block confirmation.",
-      }),
-      blockConfirm: t({
-        id: "blocked-packages.block-confirm",
-        message: "Block",
-        comment: "Confirm button that blocks the package. Verb.",
-      }),
-      blockReasonLabel: t({
-        id: "blocked-packages.block-reason-label",
-        message: "Reason",
-        comment: "Label of the required reason for blocking the package.",
-      }),
       blockedToast: t({
         id: "blocked-packages.block-done",
-        message: "Blocked. Every pull of this version is now refused.",
-        comment: "Toast after a package was blocked.",
+        message: "Package blocked. Every pull of it is now refused.",
+        comment: "Toast after a package was blocked by hand.",
       }),
       blockFailed: t({
         id: "blocked-packages.block-failed",
         message: "Couldn't block the package.",
         comment:
-          "Start of the error shown in the block confirmation when saving failed. A reason follows.",
+          "Start of the error shown in the block a package form when saving failed. A reason follows.",
       }),
       removeExceptionAction: t({
         id: "blocked-packages.exception-remove-action",

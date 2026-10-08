@@ -9,7 +9,6 @@ import {
   rowActions,
 } from "./blocked-logic";
 import {
-  decisionLabel,
   gateExplanation,
   gateLabel,
   statusLabel,
@@ -44,10 +43,8 @@ describe("gateLabel", () => {
   });
 });
 
-describe("decision and status labels", () => {
+describe("status labels", () => {
   it("uses the words people see", () => {
-    expect(decisionLabel("quarantine")).toBe("Quarantined");
-    expect(decisionLabel("block")).toBe("Blocked");
     expect(statusLabel("active")).toBe("Active");
     expect(statusLabel("resolved")).toBe("Resolved");
     expect(statusLabel("excepted")).toBe("Excepted");
@@ -137,35 +134,25 @@ describe("rowActions", () => {
   const e = (over: Partial<Parameters<typeof rowActions>[0]> = {}) => ({
     gate: "advisory",
     status: "active" as const,
-    decision: "block" as const,
     ...over,
   });
 
   it("offers only View details without write access", () => {
-    expect(rowActions(e({ decision: "quarantine" }), false)).toEqual({
+    expect(rowActions(e(), false)).toEqual({
       view: true,
       recheck: false,
       addException: false,
-      block: false,
       removeException: false,
     });
   });
 
-  it("offers re-check, exception and no escalation for an active block", () => {
+  it("offers re-check and an exception for an active block", () => {
     expect(rowActions(e(), true)).toEqual({
       view: true,
       recheck: true,
       addException: true,
-      block: false,
       removeException: false,
     });
-  });
-
-  it("offers Block only for an active quarantine", () => {
-    expect(rowActions(e({ decision: "quarantine" }), true).block).toBe(true);
-    expect(
-      rowActions(e({ decision: "quarantine", status: "excepted" }), true).block,
-    ).toBe(false);
   });
 
   it("offers Remove exception and re-check, not Add, for an excepted entry", () => {
@@ -181,7 +168,6 @@ describe("rowActions", () => {
       view: true,
       recheck: false,
       addException: false,
-      block: false,
       removeException: false,
     });
   });

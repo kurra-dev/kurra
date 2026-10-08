@@ -1,27 +1,27 @@
 import { PAGINATION_PARAMS } from "@/components/pagination";
 
-import {
-  BLOCK_DECISIONS,
-  BLOCK_GATES,
-  BLOCK_STATUSES,
-  type BlockedFilters,
-} from "../../lib/types-blocked";
+import { BLOCK_GATES, type BlockedFilters } from "../../lib/types-blocked";
+
+/** The page's lenses. Blocked is the default and is no URL param. */
+export const VIEWS = ["blocked", "exceptions", "manual", "history"] as const;
+export type View = (typeof VIEWS)[number];
+export const DEFAULT_VIEW: View = "blocked";
 
 /** The URL's params. Filters are comma lists; `entry` is the open drawer's id. */
 export interface BlockedSearch {
-  /** Absent means the default, every status. */
-  status?: string;
+  /** Absent means the Blocked view. */
+  view?: Exclude<View, "blocked">;
+  /** Ledger views only. */
   gate?: string;
-  decision?: string;
   ecosystem?: string;
+  /** Exceptions and Manual blocks only: who set them (user ids, `-` for no one recorded). */
+  by?: string;
   q?: string;
   after?: string;
   /** A number in the URL (`?limit=25`): a string would be written quoted. */
   limit?: number;
   entry?: string;
 }
-
-export const DEFAULT_STATUS = BLOCK_STATUSES;
 
 const text = (v: unknown) =>
   v === undefined || v === null || v === ""
@@ -51,13 +51,17 @@ const pageSizeParam = (v: unknown) => {
 export function validateBlockedSearch(
   search: Record<string, unknown>,
 ): BlockedSearch {
+  const view = text(search.view);
   return {
-    status: known(search.status, BLOCK_STATUSES),
+    view:
+      view === "exceptions" || view === "manual" || view === "history"
+        ? view
+        : undefined,
     gate: known(search.gate, BLOCK_GATES),
-    decision: known(search.decision, BLOCK_DECISIONS),
     ecosystem: joinList(
       items(search.ecosystem).filter((e) => /^[a-z0-9][a-z0-9_-]*$/.test(e)),
     ),
+    by: joinList(items(search.by)),
     q: text(search.q),
     after: text(search[PAGINATION_PARAMS.cursor]),
     limit: pageSizeParam(search[PAGINATION_PARAMS.pageSize]),
@@ -65,42 +69,37 @@ export function validateBlockedSearch(
   };
 }
 
-/** The statuses to ask for: what the URL says, else every status. */
-export const statusList = (search: BlockedSearch): string[] => {
-  const chosen = splitList(search.status);
-  return chosen.length > 0 ? chosen : [...DEFAULT_STATUS];
-};
+export const viewOf = (search: BlockedSearch): View =>
+  search.view ?? DEFAULT_VIEW;
+
+/** Whether the view lists blocked-artifacts ledger entries (the others list governance overrides). */
+export const isLedgerView = (view: View): boolean =>
+  view === "blocked" || view === "history";
+
+/** The statuses a ledger view asks for: Blocked is what is refused now, History what no longer is. */
+export const statusesOf = (view: View): string[] =>
+  view === "history" ? ["resolved", "excepted"] : ["active"];
 
 export function resolveBlockedFilters(search: BlockedSearch): BlockedFilters {
   return {
-    status: statusList(search),
+    status: statusesOf(viewOf(search)),
     gate: splitList(search.gate),
-    decision: splitList(search.decision),
     ecosystem: splitList(search.ecosystem),
     q: search.q,
   };
 }
 
-/** True when the status narrows the list: anything but every status. */
-export const statusIsCustom = (search: BlockedSearch): boolean => {
-  const s = statusList(search);
-  return !DEFAULT_STATUS.every((v) => s.includes(v));
-};
-
-/** Filters beyond the default view; the default status is not counted. */
+/** Filters that narrow the ledger. */
 export const appliedFilterCount = (search: BlockedSearch) =>
-  (statusIsCustom(search) ? statusList(search).length : 0) +
   splitList(search.gate).length +
-  splitList(search.decision).length +
   splitList(search.ecosystem).length +
   (search.q ? 1 : 0);
 
 /** What identifies a result set: any change starts again from the first page. */
 export const setSignature = (search: BlockedSearch, limit: number) =>
   JSON.stringify([
-    statusList(search),
+    viewOf(search),
     search.gate,
-    search.decision,
     search.ecosystem,
     search.q,
     limit,

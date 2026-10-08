@@ -1006,19 +1006,13 @@ msgstr ""
 #. Name of an event in the activity feed: kurra's automatic advisory check changed a package version's decision to Allow.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
-msgid "activity.action.advisory-quarantine-allow"
+msgid "activity.action.advisory-allow"
 msgstr ""
 
 #. Name of an event in the activity feed: kurra's automatic advisory check blocked a package version because of known advisories.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
-msgid "activity.action.advisory-quarantine-block"
-msgstr ""
-
-#. Name of an event in the activity feed: kurra's automatic advisory check quarantined a package version because of known advisories.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.action.advisory-quarantine-quarantine"
+msgid "activity.action.advisory-block"
 msgstr ""
 
 #. Name of an event in the activity feed: a request for a package version was refused because it was published more recently than the organization's minimum release age allows, or its publish time is unknown. Repeats of the same request are recorded once.
@@ -1085,12 +1079,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.artifact-governance-clear"
-msgstr ""
-
-#. Name of an event in the activity feed: a person set a manual Quarantine decision on a package.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.action.artifact-quarantine"
 msgstr ""
 
 #. Name of an event in the activity feed: a check of the audit log's integrity found a mismatch.
@@ -2496,64 +2484,148 @@ msgstr ""
 msgid "blocked-packages.advisory-with-severity"
 msgstr ""
 
+#. Shown in the version column when the exception or block covers every version of the package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.all-versions"
+msgstr ""
+
+#. Shown when an advisory exception accepts every advisory, including later ones.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.any-advisory-cell"
+msgstr ""
+
 #. Note under the release-age date in the drawer: the block ends by itself, nothing to do.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.available-note"
 msgstr ""
 
-#. Drawer button and row menu item that open the confirmation to refuse every pull of a quarantined package. Verb.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-action"
-msgstr ""
-
-#. Consequence line of the block confirmation.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-audit"
-msgstr ""
-
-#. Confirm button that blocks the package. Verb.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-confirm"
-msgstr ""
-
-#. Toast after a package was blocked.
+#. Toast after a package was blocked by hand.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.block-done"
 msgstr ""
 
-#. Effect line of the block confirmation when the entry has no version, so every version is blocked. The placeholder is the package name.
+#. Form label: the package ecosystem, such as npm.
 #. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-effect-package"
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-ecosystem-label"
 msgstr ""
 
-#. Effect line of the block confirmation for one version. The placeholder is the package name and version.
+#. Form error when no ecosystem is chosen.
 #. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-effect-version"
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-ecosystem-required"
 msgstr ""
 
-#. Start of the error shown in the block confirmation when saving failed. A reason follows.
+#. Start of the error shown in the block a package form when saving failed. A reason follows.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.block-failed"
 msgstr ""
 
-#. Label of the required reason for blocking the package.
+#. Form label: the name of the package to block.
 #. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-reason-label"
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-name-label"
 msgstr ""
 
-#. Title of the confirmation that blocks a quarantined package.
+#. Form error when the package name is empty.
 #. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.block-title"
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-name-required"
+msgstr ""
+
+#. Button above the list that opens the form to block a package by hand. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-package-action"
+msgstr ""
+
+#. Description under the title of the block a package form.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-package-description"
+msgstr ""
+
+#. Submit button of the block a package form. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-package-submit"
+msgstr ""
+
+#. Title of the form that blocks a package by hand.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-package-title"
+msgstr ""
+
+#. Helper text under the reason field of the block form.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-reason-help"
+msgstr ""
+
+#. Helper text under the optional version field.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-version-help"
+msgstr ""
+
+#. Form label: the version to block. Optional.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.block-version-label"
+msgstr ""
+
+#. Error after a bulk action that was rejected as a whole, so nothing changed. The reason placeholder is a full sentence that explains why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-batch-failed"
+msgstr ""
+
+#. Bulk action verb. Followed by a count and noun, for example Clear 3 blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-clear"
+msgstr ""
+
+#. Consequence shown before clearing several manual blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-clear-effect"
+msgstr ""
+
+#. Past tense of the bulk Clear action, followed by a count and noun, for example Cleared 3 blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-cleared"
+msgstr ""
+
+#. Error after a bulk action that failed for some rows. The reason placeholder is a full sentence that explains why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-failed"
+msgstr ""
+
+#. Singular noun for the rows in bulk actions, for example Clear 1 block. A row can cover one version.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-noun-one"
+msgstr ""
+
+#. Plural noun for the rows in bulk actions, for example Clear 3 blocks. A row can cover one version.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-noun-other"
+msgstr ""
+
+#. Part of the notification after a bulk Clear that left some rows alone. Follows a sentence such as Cleared 2 blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.bulk-skipped"
 msgstr ""
 
 #. An applied filter. The first placeholder is the filter name, the second its value.
@@ -2562,10 +2634,76 @@ msgstr ""
 msgid "blocked-packages.chip"
 msgstr ""
 
+#. Row menu item that removes a manual block so the automatic rules apply again. Verb.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear"
+msgstr ""
+
+#. Button that clears one manual block.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear-confirm"
+msgstr ""
+
+#. Consequence in the dialog that clears a manual block that covers every version. The name is the package name. Automatic rules are the checks kurra runs on its own.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/override-dialogs.tsx
+msgid "blocked-packages.clear-effect-all"
+msgstr ""
+
+#. Consequence in the dialog that clears a manual block on one version. The name is the package name and the version follows it. Automatic rules are the checks kurra runs on its own.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/override-dialogs.tsx
+msgid "blocked-packages.clear-effect-version"
+msgstr ""
+
+#. Error in the confirmation dialog. The reason placeholder is a full sentence that explains why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear-failed"
+msgstr ""
+
+#. Help text under the optional reason field.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear-reason-help"
+msgstr ""
+
+#. Label of the optional note explaining why a block is cleared. Noun.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear-reason-label"
+msgstr ""
+
+#. Example text in the reason field.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear-reason-placeholder"
+msgstr ""
+
+#. Title of the dialog that confirms clearing one manual block.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.clear-title"
+msgstr ""
+
+#. Notification after a manual block was cleared. The placeholder is the package name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.cleared"
+msgstr ""
+
 #. Column header of the row actions menu.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.col-actions"
+msgstr ""
+
+#. Table column header: the advisory ids an exception accepts.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-advisories"
 msgstr ""
 
 #. Table column: how many pulls were refused.
@@ -2574,10 +2712,10 @@ msgstr ""
 msgid "blocked-packages.col-blocked-pulls"
 msgstr ""
 
-#. Table column: blocked or quarantined.
+#. Table column header: when an exception stops applying.
 #. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.col-decision"
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-expires"
 msgstr ""
 
 #. Table column: the check that refused the package.
@@ -2598,25 +2736,43 @@ msgstr ""
 msgid "blocked-packages.col-package"
 msgstr ""
 
+#. Table column header: the note a person gave.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-reason"
+msgstr ""
+
+#. Table column header: which automated checks an exception lets through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-scope"
+msgstr ""
+
+#. Table column header: when the exception or block was set.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-set-at"
+msgstr ""
+
+#. Table column header: the person who set the exception or block. Set is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-set-by"
+msgstr ""
+
 #. Table column: whether the block still applies.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.col-status"
 msgstr ""
 
-#. Decision on a package version: refused outright.
+#. Table column header: the package version.
 #. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.decision-block"
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.col-version"
 msgstr ""
 
-#. Decision on a package version: held back until a person reviews it.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.decision-quarantine"
-msgstr ""
-
-#. Description under the heading of the blocked packages page.
+#. Description under the heading of the blocked packages page. An exception lets a blocked package through; a manual block is one a person set.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.description"
@@ -2652,16 +2808,64 @@ msgstr ""
 msgid "blocked-packages.drawer-loading"
 msgstr ""
 
+#. Link to the package browser, shown in an empty list.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-action"
+msgstr ""
+
 #. Description of the empty state of the blocked packages table.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.empty-description"
 msgstr ""
 
+#. Explains how an exception gets into the Exceptions list.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-exceptions-description"
+msgstr ""
+
+#. Title when no exception lets a blocked package through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-exceptions-title"
+msgstr ""
+
+#. Description of the empty History list.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-history-description"
+msgstr ""
+
+#. Title of the empty History list.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-history-title"
+msgstr ""
+
+#. Explains how a package gets into the Manual blocks list.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-manual-description"
+msgstr ""
+
+#. Title when no package is blocked by a person.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.empty-manual-title"
+msgstr ""
+
 #. Title of the empty state when no package was refused.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.empty-title"
+msgstr ""
+
+#. Error shown when kurra can't tell whether the plan includes exceptions and manual blocks. The reason placeholder is a full sentence that explains why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.entitlement-error"
 msgstr ""
 
 #. Title of the message shown when the list fails to load.
@@ -3072,12 +3276,6 @@ msgstr ""
 msgid "blocked-packages.fact-blocked-pulls"
 msgstr ""
 
-#. Drawer label: blocked or quarantined.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.fact-decision"
-msgstr ""
-
 #. Drawer label: the package ecosystem.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3132,12 +3330,6 @@ msgstr ""
 msgid "blocked-packages.fact-version"
 msgstr ""
 
-#. Filter label: whether the package was blocked or quarantined.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.filter-decision"
-msgstr ""
-
 #. Filter label: the package ecosystem, such as npm or PyPI.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3148,6 +3340,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.filter-gate"
+msgstr ""
+
+#. Name of the filter by the person who set the exception or block. Set is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.filter-set-by"
 msgstr ""
 
 #. Filter label: whether a block still applies.
@@ -3186,7 +3384,7 @@ msgstr ""
 msgid "blocked-packages.gate-advisory-unavailable-explain"
 msgstr ""
 
-#. Name of the check that refused a package: a person decided to block or quarantine it in governance.
+#. Name of the check that refused a package: a person blocked it by hand.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.gate-governance"
@@ -3240,6 +3438,60 @@ msgstr ""
 msgid "blocked-packages.hidden-note"
 msgstr ""
 
+#. Link that opens an email to the sales team.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-action"
+msgstr ""
+
+#. Explains what the feature does and which plan includes it. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-description"
+msgstr ""
+
+#. Subject line of the email that the Contact sales link opens. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-email-subject"
+msgstr ""
+
+#. Name of the feature that the current plan doesn't include.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-feature"
+msgstr ""
+
+#. Short label saying the feature needs the Enterprise plan. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-license"
+msgstr ""
+
+#. Tooltip on the unavailable Block a package button. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-reason"
+msgstr ""
+
+#. Title shown when the organization's plan lacks exceptions and manual blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.locked-title"
+msgstr ""
+
+#. Shown in the expires column when an exception does not expire.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.never-expires-cell"
+msgstr ""
+
+#. Shown in the accepted advisories column when the exception is not about advisories.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.no-advisories-cell"
+msgstr ""
+
 #. Title shown when filters leave no blocked packages.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3258,16 +3510,82 @@ msgstr ""
 msgid "blocked-packages.no-permission-title"
 msgstr ""
 
+#. Shown when an exception or block has no reason note.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.no-reason-recorded"
+msgstr ""
+
 #. Shown in the drawer when an entry has no reasons.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.no-reasons"
 msgstr ""
 
+#. Shown as the person who set an exception or block when no person is recorded, for example when that account no longer exists.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.not-recorded"
+msgstr ""
+
+#. Option in the Set by filter for exceptions and blocks with no person recorded.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.not-recorded-option"
+msgstr ""
+
 #. Accessible name of the package link in a row. The placeholder is the package name and version.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.open-package-label"
+msgstr ""
+
+#. Accessible name of a table row for an exception or block that covers every version of a package.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.override-row-label-all"
+msgstr ""
+
+#. Error shown when the list of exceptions or manual blocks fails to load. The reason placeholder is a full sentence that explains why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-load-error"
+msgstr ""
+
+#. Title when the search and filters match no exception or block.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-no-match-title"
+msgstr ""
+
+#. Announced to screen readers after the list changes, for example 3 exceptions shown.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-result-exceptions"
+msgstr ""
+
+#. Announced to screen readers after the list changes, for example 3 manual blocks shown.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-result-manual"
+msgstr ""
+
+#. Heading for the results, read only by screen readers.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-results-heading"
+msgstr ""
+
+#. Accessible name of the search box.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-search-label"
+msgstr ""
+
+#. Placeholder in the search box.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.overrides-search-placeholder"
 msgstr ""
 
 #. Heading of the page that lists package versions kurra refused.
@@ -3360,7 +3678,7 @@ msgstr ""
 msgid "blocked-packages.retry-action"
 msgstr ""
 
-#. Accessible name of a row: the package, then the decision and the check that made it.
+#. Accessible name of a row: the package, then the check that blocked it.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.row-label"
@@ -3408,10 +3726,58 @@ msgstr ""
 msgid "blocked-packages.status-resolved"
 msgstr ""
 
+#. Scope line in the bulk confirmation, for example Manual blocks, 2 filters applied.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.summary"
+msgstr ""
+
+#. Number of filters applied. Filter is a noun.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.summary-filters"
+msgstr ""
+
+#. Accessible name of the table of exceptions.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.table-exceptions"
+msgstr ""
+
 #. Accessible name of the table of blocked packages.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.table-label"
+msgstr ""
+
+#. Accessible name of the table of manual blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.table-manual"
+msgstr ""
+
+#. Button in a notification that reverses the change that was just made.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.undo"
+msgstr ""
+
+#. Error notification when Undo fails. The reason placeholder is a full sentence that explains why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.undo-failed"
+msgstr ""
+
+#. Notification after Undo put the earlier block back. The placeholder is the package name.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.undone"
+msgstr ""
+
+#. Option that lists package versions that are refused right now.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.view-blocked"
 msgstr ""
 
 #. Row menu item that opens the entry's drawer.
@@ -3420,10 +3786,36 @@ msgstr ""
 msgid "blocked-packages.view-details-action"
 msgstr ""
 
+#. Option that lists the exceptions that let blocked packages through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.view-exceptions"
+msgstr ""
+
+#. Option that lists blocks that no longer apply: resolved ones and ones an exception lets through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.view-history"
+msgstr ""
+
+#. Option that lists the packages a person blocked by hand.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.view-manual"
+msgstr ""
+
 #. Drawer link that opens the package's page in the package browser.
+#. Row menu item that opens the package in the package browser.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
+#: src/app/screens/blocked-packages/overrides.messages.ts
 msgid "blocked-packages.view-package-action"
+msgstr ""
+
+#. Accessible name of the switch between the lists on the blocked packages page.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/overrides.messages.ts
+msgid "blocked-packages.views-label"
 msgstr ""
 
 #. Button that opens the dialog to add an upstream credential.
@@ -4386,7 +4778,7 @@ msgstr ""
 msgid "error-pages.forbidden-body"
 msgstr ""
 
-#. Explains the no access heading when the page is known. The placeholder is the name of a page or area, such as Governance. An administrator is a person in the organization who manages access.
+#. Explains the no access heading when the page is known. The placeholder is the name of a page or area, such as Blocked packages. An administrator is a person in the organization who manages access.
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.forbidden-body-area"
@@ -4540,600 +4932,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.unavailable-title"
-msgstr ""
-
-#. Shown in the version column when the decision covers every version of the package.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.all-versions"
-msgstr ""
-
-#. Row button that changes a quarantine into a block. Verb. Clients can't install a blocked package.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.block"
-msgstr ""
-
-#. Button that blocks one package.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.block-confirm"
-msgstr ""
-
-#. Consequence in the dialog that blocks every version of a package. The name is the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/row-dialogs.tsx
-msgid "governance.block-effect-all"
-msgstr ""
-
-#. Consequence in the dialog that blocks one version. The name is the package name and the version follows it.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/row-dialogs.tsx
-msgid "governance.block-effect-version"
-msgstr ""
-
-#. Error in the confirmation dialog. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.block-failed"
-msgstr ""
-
-#. Accessible name of the Block button in a row. The target placeholder is the package name, followed by the version when the decision covers one version. Must start with the visible label, Block.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.block-name"
-msgstr ""
-
-#. Title of the dialog that confirms blocking one package.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.block-title"
-msgstr ""
-
-#. Notification after a package was blocked. The placeholder is the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.blocked"
-msgstr ""
-
-#. Error after a bulk action that was rejected as a whole, so nothing changed. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-batch-failed"
-msgstr ""
-
-#. Bulk action verb. Followed by a count and noun, for example Block 3 packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-block"
-msgstr ""
-
-#. Consequence shown before blocking several packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-block-effect"
-msgstr ""
-
-#. Past tense of the bulk Block action, followed by a count and noun, for example Blocked 3 packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-blocked"
-msgstr ""
-
-#. Bulk action verb. Followed by a count and noun, for example Clear 3 packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-clear"
-msgstr ""
-
-#. Consequence shown before clearing several manual decisions.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-clear-effect"
-msgstr ""
-
-#. Past tense of the bulk Clear action, followed by a count and noun, for example Cleared 3 packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-cleared"
-msgstr ""
-
-#. Error after a bulk action that failed for some rows. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-failed"
-msgstr ""
-
-#. Singular noun for the rows in bulk actions, for example Clear 1 package. A row can cover one version.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-noun-one"
-msgstr ""
-
-#. Plural noun for the rows in bulk actions, for example Clear 3 packages. A row can cover one version.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-noun-other"
-msgstr ""
-
-#. Part of the notification after a bulk Clear that left some rows alone. Follows a sentence such as Cleared 2 packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.bulk-skipped"
-msgstr ""
-
-#. Chip for an applied filter. The label placeholder is the filter name and the value placeholder is the chosen value, for example Ecosystem: PyPI.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.chip"
-msgstr ""
-
-#. Row button that removes a manual decision so the automatic rules apply again. Verb.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.clear"
-msgstr ""
-
-#. Button that clears one manual decision.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.clear-confirm"
-msgstr ""
-
-#. Consequence in the dialog that clears a manual decision that covers every version. The name is the package name. Automatic rules are the checks kurra runs on its own.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/row-dialogs.tsx
-msgid "governance.clear-effect-all"
-msgstr ""
-
-#. Consequence in the dialog that clears a manual decision on one version. The name is the package name and the version follows it. Automatic rules are the checks kurra runs on its own.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/row-dialogs.tsx
-msgid "governance.clear-effect-version"
-msgstr ""
-
-#. Error in the confirmation dialog. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.clear-failed"
-msgstr ""
-
-#. Accessible name of the Clear button in a row. The target placeholder is the package name, followed by the version when the decision covers one version. Must start with the visible label, Clear.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.clear-name"
-msgstr ""
-
-#. Title of the dialog that confirms clearing one decision.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.clear-title"
-msgstr ""
-
-#. Notification after a manual decision was cleared. The placeholder is the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.cleared"
-msgstr ""
-
-#. Table column header for the row actions.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-actions"
-msgstr ""
-
-#. Table column header: the decision, Quarantined or Blocked. Noun.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-decision"
-msgstr ""
-
-#. Table column header: the package ecosystem, such as npm.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-ecosystem"
-msgstr ""
-
-#. Table column header: the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-package"
-msgstr ""
-
-#. Table column header: when the decision was set.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-set-at"
-msgstr ""
-
-#. Table column header: the person who set the decision. Set is a verb here.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-set-by"
-msgstr ""
-
-#. Table column header: the package version.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.col-version"
-msgstr ""
-
-#. Accessible name of the button that copies the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.copy-name"
-msgstr ""
-
-#. Description under the page title. The placeholder is the name of the current tenant, shown emphasized. A manual decision is a decision a person set on a package or one version.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.tsx
-msgid "governance.description"
-msgstr ""
-
-#. Detail label: the package ecosystem.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-ecosystem"
-msgstr ""
-
-#. Detail label: what the decision does to clients that ask for the package.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-effect"
-msgstr ""
-
-#. Detail label: the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-package"
-msgstr ""
-
-#. Detail label for the link to the package's page.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-page"
-msgstr ""
-
-#. Detail label: the note a person gave when setting the decision.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-reason"
-msgstr ""
-
-#. Detail label: whether the decision covers every version or one version.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-scope"
-msgstr ""
-
-#. Detail value: the decision covers every version.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-scope-all"
-msgstr ""
-
-#. Detail value: the decision covers one version. The placeholder is the version number.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-scope-one"
-msgstr ""
-
-#. Detail label: when the decision was set.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-set-at"
-msgstr ""
-
-#. Detail label: the person who set the decision.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.detail-set-by"
-msgstr ""
-
-#. Browser tab title. kurra is the product name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.document-title"
-msgstr ""
-
-#. Detail value for a block a person set. Says the cause and what clients experience.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.effect-block"
-msgstr ""
-
-#. Detail value for a block with no person recorded as setting it, for example when that account no longer exists.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.effect-block-no-setter"
-msgstr ""
-
-#. Detail value for a quarantine a person set. Says the cause and what clients experience.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.effect-quarantine"
-msgstr ""
-
-#. Link to the package browser, shown in an empty list.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.empty-action"
-msgstr ""
-
-#. Explains how a package gets into the blocked list.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.empty-block-description"
-msgstr ""
-
-#. Title when no package is blocked by a person.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.empty-block-title"
-msgstr ""
-
-#. Explains how a package gets into the quarantined list.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.empty-quarantine-description"
-msgstr ""
-
-#. Title when no package is quarantined by a person.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.empty-quarantine-title"
-msgstr ""
-
-#. Error shown when kurra can't tell whether the plan includes governance. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.entitlement-error"
-msgstr ""
-
-#. Name of the filter by package ecosystem. Filter is a noun.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.filter-ecosystem"
-msgstr ""
-
-#. Name of the filter by the person who set the decision. Set is a verb here.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.filter-set-by"
-msgstr ""
-
-#. Accessible name of the toolbar with the search box and filters. Filter is a verb here.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.filters-label"
-msgstr ""
-
-#. Option that lists packages a person blocked. Shown with a count.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.lens-block"
-msgstr ""
-
-#. Accessible name of the switch between the quarantined and blocked lists.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.lens-label"
-msgstr ""
-
-#. Option that lists packages a person quarantined. Shown with a count.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.lens-quarantine"
-msgstr ""
-
-#. Error shown when the list fails to load. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.load-error"
-msgstr ""
-
-#. Link that opens an email to the sales team.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.locked-action"
-msgstr ""
-
-#. Explains what the feature does and which plan includes it. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.locked-description"
-msgstr ""
-
-#. Subject line of the email that the Contact sales link opens. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.locked-email-subject"
-msgstr ""
-
-#. Name of the feature that the current plan doesn't include.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.locked-feature"
-msgstr ""
-
-#. Short label saying the feature needs the Enterprise plan. Enterprise is a plan name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.locked-license"
-msgstr ""
-
-#. Title shown when the organization's plan lacks governance.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.locked-title"
-msgstr ""
-
-#. Title when the search and filters match no decision.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.no-match-title"
-msgstr ""
-
-#. Keep governance:read unchanged. It is a permission key shown as code. Auditor is the name of a role.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.no-permission-description"
-msgstr ""
-
-#. Title shown when the person's role lacks the permission to read manual decisions.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.no-permission-title"
-msgstr ""
-
-#. Shown when a decision has no reason note.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.no-reason"
-msgstr ""
-
-#. Shown as the person who set a decision when no person is recorded, for example when that account no longer exists.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.not-recorded"
-msgstr ""
-
-#. Option in the Set by filter for decisions with no person recorded.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.not-recorded-option"
-msgstr ""
-
-#. Link to the package's page.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.open-package"
-msgstr ""
-
-#. Title of the page where people set and clear manual decisions.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.page-title"
-msgstr ""
-
-#. Help text under the optional reason field.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.reason-help"
-msgstr ""
-
-#. Label of the optional note explaining why a decision is cleared. Noun.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.reason-label"
-msgstr ""
-
-#. Example text in the reason field.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.reason-placeholder"
-msgstr ""
-
-#. Announced to screen readers after the list changes, for example 3 blocked packages shown.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.result-block"
-msgstr ""
-
-#. Announced to screen readers after the list changes, for example 3 quarantined packages shown.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.result-quarantine"
-msgstr ""
-
-#. Heading for the results, read only by screen readers. A manual decision is one a person set.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.results-heading"
-msgstr ""
-
-#. Accessible name of a table row for a decision that covers every version of a package.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.row-label-all"
-msgstr ""
-
-#. Chip for the search text that is applied. The placeholder is what the person typed.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.search-chip"
-msgstr ""
-
-#. Accessible name of the search box.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.search-label"
-msgstr ""
-
-#. Placeholder in the search box.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.search-placeholder"
-msgstr ""
-
-#. Scope line in the bulk confirmation, for example Quarantined, 2 filters applied.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.summary"
-msgstr ""
-
-#. Which list a bulk action applies to, shown in the bulk confirmation.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.summary-block"
-msgstr ""
-
-#. Number of filters applied. Filter is a noun.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.summary-filters"
-msgstr ""
-
-#. Which list a bulk action applies to, shown in the bulk confirmation.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.summary-quarantine"
-msgstr ""
-
-#. Accessible name of the table of blocked packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.table-block"
-msgstr ""
-
-#. Accessible name of the table of quarantined packages.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.table-quarantine"
-msgstr ""
-
-#. Chip in a confirmation dialog saying the change applies to one tenant only. The placeholder is the tenant name, followed by the word tenant.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.tenant-scope"
-msgstr ""
-
-#. Button in a notification that reverses the change that was just made.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.undo"
-msgstr ""
-
-#. Error notification when Undo fails. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.undo-failed"
-msgstr ""
-
-#. Notification after Undo put the earlier decision back. The placeholder is the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/governance/governance.messages.ts
-msgid "governance.undone"
 msgstr ""
 
 #. Button and menu action that starts creating a hosted registry.
@@ -8661,7 +8459,7 @@ msgstr ""
 msgid "navigation.item-advisories"
 msgstr ""
 
-#. Menu link to the list of package versions kurra refused to serve, including ones never downloaded.
+#. Menu link to the page with the package versions kurra refused to serve, the exceptions that let some through and the blocks people set by hand.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-blocked"
@@ -8671,12 +8469,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-credentials"
-msgstr ""
-
-#. Menu link to the page where people set and clear manual decisions on packages.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-governance"
 msgstr ""
 
 #. Menu link to the list of hosted registries, which store packages that a team publishes to kurra.
@@ -8709,7 +8501,7 @@ msgstr ""
 msgid "navigation.item-organization-members"
 msgstr ""
 
-#. Menu link to the rules that decide which packages are quarantined or blocked automatically.
+#. Menu link to the rules that decide which packages are blocked automatically.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-policies"
@@ -8779,12 +8571,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-blocked"
-msgstr ""
-
-#. Words people may type in the command palette to find the Governance page. Comma separated. Not shown.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.keywords-governance"
 msgstr ""
 
 #. Words people may type in the command palette to find the Hosted page. Comma separated. Not shown.
@@ -8877,19 +8663,13 @@ msgstr ""
 msgid "navigation.locked-fallback"
 msgstr ""
 
-#. Tooltip on a locked menu link. Governance is where people set manual decisions on packages.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.locked-governance"
-msgstr ""
-
 #. Tooltip on a locked menu link. A hosted registry stores packages that a team publishes.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.locked-hosted"
 msgstr ""
 
-#. Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Governance, comes first.
+#. Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Custom roles, comes first.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.locked-name"
@@ -8913,7 +8693,7 @@ msgstr ""
 msgid "navigation.section-access"
 msgstr ""
 
-#. Name of the menu section that holds governance, security advisories and policies.
+#. Name of the menu section that holds blocked packages, security advisories and policies.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.section-compliance"
@@ -13701,52 +13481,52 @@ msgstr ""
 msgid "package-detail.decision.cleared"
 msgstr ""
 
-#. Button that quarantines every version of a package.
+#. Button that saves an exception to a block.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-action-package"
+msgid "package-detail.decision.exception-action"
 msgstr ""
 
-#. Button that quarantines one version.
+#. Consequence shown in the exception dialog. The placeholder is the package name, with the version when one is selected.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-action-version"
+msgid "package-detail.decision.exception-effect"
 msgstr ""
 
-#. Consequence shown in the quarantine dialog, which sets a manual decision. Names the cause and the effect. The placeholder is the package name, with the version when one is selected.
+#. Title of the error when adding an exception for a package failed.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-effect"
+msgid "package-detail.decision.exception-failed-package"
 msgstr ""
 
-#. Title of the error when quarantining a package failed.
+#. Title of the error when adding an exception for a version failed.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-failed-package"
+msgid "package-detail.decision.exception-failed-version"
 msgstr ""
 
-#. Title of the error when quarantining a version failed.
+#. Helper text under the Reason field of the exception dialog.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-failed-version"
+msgid "package-detail.decision.exception-reason-help"
 msgstr ""
 
-#. Title of the dialog that quarantines every version of a package.
+#. Notification after an exception was added.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-title-package"
+msgid "package-detail.decision.exception-saved"
 msgstr ""
 
-#. Title of the dialog that quarantines one version.
+#. Title of the dialog that lets every version of a blocked package through.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantine-title-version"
+msgid "package-detail.decision.exception-title-package"
 msgstr ""
 
-#. Notification after a version or package was quarantined.
+#. Title of the dialog that lets one blocked version through.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.decision.quarantined"
+msgid "package-detail.decision.exception-title-version"
 msgstr ""
 
 #. Helper text under the Reason field.
@@ -13971,13 +13751,19 @@ msgstr ""
 msgid "package-detail.header.actions"
 msgstr ""
 
-#. Menu item that blocks every version of the package. Opens a dialog. Also used to change a quarantine into a block.
+#. Menu item that lets a blocked package or version through despite the block. Opens a dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.header.add-exception"
+msgstr ""
+
+#. Menu item that blocks every version of the package. Opens a dialog.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.block-package"
 msgstr ""
 
-#. Menu item that blocks the selected version. Opens a dialog. Also used to change a quarantine into a block.
+#. Menu item that blocks the selected version. Opens a dialog.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.block-version"
@@ -14047,18 +13833,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.need-governance-write"
-msgstr ""
-
-#. Menu item that quarantines every version of the package. Opens a dialog.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.header.quarantine-package"
-msgstr ""
-
-#. Menu item that quarantines the selected version. Opens a dialog.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.header.quarantine-version"
 msgstr ""
 
 #. Cell value: kurra doesn't check Docker or Helm layers against advisories.
@@ -14721,7 +14495,7 @@ msgstr ""
 msgid "package-detail.time.just-now"
 msgstr ""
 
-#. Result of the advisory check when it didn't quarantine or block.
+#. Result of the advisory check when it didn't block.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-clear"
@@ -14745,7 +14519,7 @@ msgstr ""
 msgid "package-detail.trust.aq-matched"
 msgstr ""
 
-#. Name of the row about the automatic decision from npm advisories.
+#. Name of the row about the automatic decision from published advisories.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-name"
@@ -14763,7 +14537,7 @@ msgstr ""
 msgid "package-detail.trust.aq-overridden"
 msgstr ""
 
-#. Name of the row showing the recorded decision (quarantined or blocked) and its reason.
+#. Name of the row showing the recorded decision (blocked) and its reason.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.decision-name"
@@ -14875,12 +14649,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.no-reason-block"
-msgstr ""
-
-#. Reason text for a quarantined version with no recorded reason.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.no-reason-quarantine"
 msgstr ""
 
 #. Heading of the panel listing the checks behind this version's decision.
@@ -15009,7 +14777,7 @@ msgstr ""
 msgid "package-detail.trust.rep-not-available"
 msgstr ""
 
-#. Result of the reputation check. Suspicious is the name of the outcome that quarantines.
+#. Result of the reputation check. Suspicious is the name of the outcome that serves the package with a warning instead of blocking it.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-suspicious"
@@ -15051,22 +14819,10 @@ msgstr ""
 msgid "policies.below-floor-block"
 msgstr ""
 
-#. Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.below-floor-quarantine"
-msgstr ""
-
 #. Why a severity option can't be chosen: it applies to less severe advisories than the organization's minimum threshold.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.below-minimum"
-msgstr ""
-
-#. Error when the block threshold applies to less severe advisories than the quarantine threshold. The placeholder is the advisory source.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.block-below-quarantine"
 msgstr ""
 
 #. Help text under the block threshold.
@@ -15135,19 +14891,19 @@ msgstr ""
 msgid "policies.ecosystem-org-help"
 msgstr ""
 
-#. Help text under the npm advisory check switch.
+#. Help text under the npm advisory blocking switch.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.enabled-help-npm"
 msgstr ""
 
-#. Help text under the OSV.dev advisory check switch. Ecosystem names are product names.
+#. Help text under the OSV.dev advisory blocking switch. Ecosystem names are product names.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.enabled-help-osv"
 msgstr ""
 
-#. Label of the switch that turns an advisory check on or off. The placeholder is the advisory source, npm or OSV.dev.
+#. Label of the switch that turns advisory blocking on or off. The placeholder is the advisory source, npm or OSV.dev.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.enabled-label"
@@ -15199,12 +14955,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.floor-note"
-msgstr ""
-
-#. Label of the organization's lowest allowed quarantine threshold. The placeholder is the advisory source, npm or OSV.dev.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.floor-quarantine-label"
 msgstr ""
 
 #. Heading of the settings form.
@@ -15577,18 +15327,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.page-title"
-msgstr ""
-
-#. Help text under the quarantine threshold.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.quarantine-help"
-msgstr ""
-
-#. Label of the severity threshold from which versions are quarantined. The placeholder is the advisory source, npm or OSV.dev.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.quarantine-label"
 msgstr ""
 
 #. Why the form can't be edited.
@@ -17498,7 +17236,7 @@ msgstr ""
 msgid "roles.system-blurb.reader"
 msgstr ""
 
-#. One-line summary of the Security manager system role. Governance is the allow, quarantine and block decisions on packages. Provenance is where a package was built.
+#. One-line summary of the Security manager system role. Governance is the allow and block decisions on packages. Provenance is where a package was built.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.system-blurb.security-manager"
@@ -17876,7 +17614,7 @@ msgstr ""
 msgid "security-advisories.col-checked"
 msgstr ""
 
-#. Table column header: Allowed, Quarantined or Blocked for a package version.
+#. Table column header: Allowed or Blocked for a package version.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.col-decision"
@@ -18140,12 +17878,6 @@ msgstr ""
 msgid "security-advisories.decision-not-evaluated"
 msgstr ""
 
-#. Filter value: versions kurra quarantines.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.decision-quarantined"
-msgstr ""
-
 #. Body of the notice. A plan is what an organization may use: Free, Team or Enterprise.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
@@ -18290,13 +18022,13 @@ msgstr ""
 msgid "security-advisories.empty-title"
 msgstr ""
 
-#. Reason shown beside Quarantined or Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.
+#. Reason shown beside Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.fallback-reason"
 msgstr ""
 
-#. Name of a filter: Allowed, Quarantined, Blocked.
+#. Name of a filter: Allowed, Blocked, Not evaluated.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.filter-decision"

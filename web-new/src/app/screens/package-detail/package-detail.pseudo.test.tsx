@@ -107,7 +107,7 @@ function stubApi(w: World) {
               ecosystem: "npm",
               name: "lodash",
               version: "4.17.21",
-              decision: "quarantine",
+              decision: "block",
               matched_advisory_ids: ["GHSA-aaaa-bbbb-cccc"],
               evaluated_at: NOW,
             },
@@ -138,7 +138,7 @@ function renderPane(w: World) {
 // and severity pills, the alert's tone label, the ecosystem tile name and the relative-time tooltip are shared
 // components with their own copy.
 const allow = [
-  "Quarantined",
+  "Blocked",
   "Allowed",
   "High",
   "Error:",
@@ -169,14 +169,14 @@ const allow = [
 afterEach(() => vi.unstubAllGlobals());
 
 describe("package detail under the pseudo-locale", () => {
-  it("an npm package with a manual quarantine, an advisory and the trust ledger", async () => {
+  it("an npm package with a manual block, an advisory and the trust ledger", async () => {
     const { container } = renderPane({
       ecosystem: "npm",
       name: "lodash",
       versions: [summary({})],
       lookup: detail({
         governance: {
-          decision: "quarantine",
+          decision: "block",
           source: "manual",
           reasons: ["Reported upstream"],
         },
@@ -194,7 +194,7 @@ describe("package detail under the pseudo-locale", () => {
         },
         reputation: {
           status: "evaluated",
-          decision: "quarantine",
+          decision: "warn",
           source: "automated_detector",
           reasons: ["Reported upstream"],
         },
@@ -206,7 +206,7 @@ describe("package detail under the pseudo-locale", () => {
     );
     await waitFor(() =>
       expect(
-        document.querySelector("#advisory-quarantine-panel"),
+        document.querySelector("#advisory-panel"),
       ).toHaveTextContent(/[À-ÿ]/),
     );
     expect(untranslatedText(container, { allow })).toEqual([]);
@@ -266,7 +266,7 @@ describe("package detail under the pseudo-locale", () => {
       versions: [summary({})],
       lookup: detail({
         governance: {
-          decision: "quarantine",
+          decision: "block",
           source: "manual",
           reasons: ["Reported upstream"],
         },

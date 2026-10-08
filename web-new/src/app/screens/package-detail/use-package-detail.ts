@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../../lib/auth";
 import {
-  useAdvisoryQuarantineVerdicts,
+  useAdvisoryVerdicts,
   useArtifact,
   useArtifactDetails,
   useEntitlements,
@@ -224,10 +224,13 @@ export function usePackageDetail(input: PackageDetailInput) {
   // A plan this caller can't read (null, no organization role) locks nothing: the server decides.
   const entitled = (flag: keyof DetailEntitlements) =>
     entitlements.data === null || entitlements.data?.[flag] === true;
-  // advisoryquarantine only has an opinion at npm's version grain; the route 404s harmlessly on OSS.
-  const advisoryVerdicts = useAdvisoryQuarantineVerdicts(tenantID, isNpm);
+  // The route 404s harmlessly on OSS.
+  const advisoryVerdicts = useAdvisoryVerdicts(tenantID, true);
   const advisoryVerdict = advisoryVerdicts.data?.find(
-    (v) => v.name === name && v.version === selected?.version,
+    (v) =>
+      v.ecosystem === ecosystem &&
+      v.name === name &&
+      v.version === selected?.version,
   );
 
   return {

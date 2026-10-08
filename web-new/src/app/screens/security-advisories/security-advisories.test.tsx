@@ -237,13 +237,13 @@ describe("table", () => {
   it("shows a verdict pill with the verdict's reasons when entitled", async () => {
     stubApi({
       entitled: true,
-      rows: [row(0, { decision: "quarantine" }), row(1, { decision: "allow" })],
+      rows: [row(0, { decision: "block" }), row(1, { decision: "allow" })],
       verdicts: [
         {
           ecosystem: "npm",
           name: "@scope/left-pad",
           version: "1.0.0",
-          decision: "quarantine",
+          decision: "block",
           reasons: ["GHSA-aaaa-bbbb"],
           matched_advisory_ids: ["GHSA-aaaa-bbbb"],
           evaluated_at: "2026-09-29T10:00:00Z",
@@ -252,7 +252,7 @@ describe("table", () => {
     });
     const { user } = renderPage();
     const table = await screen.findByRole("table", { name: t.tableLabel });
-    expect(await within(table).findByText("Quarantined")).toBeInTheDocument();
+    expect(await within(table).findByText("Blocked")).toBeInTheDocument();
     expect(within(table).getByText("Allowed")).toBeInTheDocument();
     await waitFor(() =>
       expect(within(table).getByText(/GHSA-aaaa-bbbb/)).toBeInTheDocument(),
@@ -264,7 +264,7 @@ describe("table", () => {
     expect(screen.queryByText(t.decisionsLockedTitle)).not.toBeInTheDocument();
   });
 
-  it("says decisions are not shown when the plan has no advisory quarantine", async () => {
+  it("says decisions are not shown when the plan has no advisory blocking", async () => {
     stubApi({ entitled: false });
     renderPage();
     expect(await screen.findByText(t.decisionsLockedTitle)).toBeInTheDocument();
@@ -454,7 +454,7 @@ describe("advisories, total and decision filter", () => {
     expect(last.searchParams.getAll("decision")).toEqual(["block"]);
   });
 
-  it("hides the Decision filter without advisory quarantine", async () => {
+  it("hides the Decision filter without advisory blocking", async () => {
     stubApi({ entitled: false });
     renderPage();
     await screen.findByText(t.decisionsLockedTitle);

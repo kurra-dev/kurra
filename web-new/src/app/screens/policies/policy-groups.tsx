@@ -114,12 +114,6 @@ export function tenantGroups(
         title: m.sourceGroup(s.id),
         settings: [
           bool(f("enabled"), m.enabledLabel(name), m.enabledHelp(s.id)),
-          sev(
-            f("quarantine"),
-            m.quarantineLabel(name),
-            m.quarantineHelp,
-            s.quarantineKey,
-          ),
           sev(f("block"), m.blockLabel(name), m.blockHelp, s.blockKey),
           bool(f("firstPull"), m.firstPullLabel(name), m.firstPullHelp(s.id)),
           bool(f("failClosed"), m.failClosedLabel(name), m.failClosedHelp),
@@ -230,7 +224,6 @@ export function organizationGroups(
         id: s.id,
         title: m.sourceGroup(s.id),
         settings: [
-          floor(settingId(s.id, "quarantine"), m.floorQuarantineLabel(name)),
           floor(settingId(s.id, "block"), m.floorBlockLabel(name)),
         ],
       });

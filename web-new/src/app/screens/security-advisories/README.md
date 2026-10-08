@@ -14,23 +14,21 @@ What the old page did, and what it needs from the API:
    (up to 10 `{id, title, url, severity}`, worst first). `meta` carries `total` (rows matching the filters).
 2. **Columns**: package as `name@version` (link to the package detail), ecosystem badge, worst severity badge ("-" when
    empty), advisory count, Decision, last checked (local date time).
-3. **Filters (server side)**: `ecosystem` (the old page offered All and npm only: npm is the only ecosystem with data in this
-   list), `min_severity` (info, low, moderate, high, critical; a floor) and `decision` (`allow`, `quarantine`, `block`,
-   `not_evaluated`; a 422 for anything else). The old page kept filters in React state, not the URL.
-4. **Pagination**: cursor (`meta.next_cursor`, `has_more`), "Load more" button (infinite query), `limit` supported by the API.
-5. **Decision**: the governance decision (allow, block, quarantine) from advisory quarantine. Present only when the organization
-   has the plan feature `advisory_quarantine` and the backend has a checker; otherwise absent and shown as "Not evaluated", never
+3. **Filters (server side)**: `ecosystem` (every ecosystem with advisory data: npm, cargo, go, maven, nuget, pypi, rubygems),
+   `min_severity` (info, low, moderate, high, critical; a floor) and `decision` (`allow`, `block`, `not_evaluated`; a 422 for
+   anything else). Advisory ids are npm numbers, GHSA ids, or OSV ids such as RUSTSEC-... and PYSEC-... (linked to
+   `https://osv.dev/vulnerability/<id>`).
+4. **Pagination**: cursor (`meta.next_cursor`, `has_more`), `limit` supported by the API.
+5. **Decision**: the governance decision (allow or block) from advisory blocking. Present only when the organization
+   has the plan feature `advisory_block` and the backend has a checker; otherwise absent and shown as "Not evaluated", never
    as a silent allow. The page itself is visible to every tenant regardless of plan (raw advisory data is OSS-tier).
-6. **States**: loading skeleton, error (generic message, "refresh the page"), empty ("No known advisories"; the page now says "No cached versions with advisories", because the list covers npm only). The old page had
-   no filtered-empty, no forbidden state (the nav hid it), no per-row detail and no refresh.
+6. **States**: loading skeleton, error, empty ("No known advisories"), filtered-empty, forbidden, per-row detail and refresh.
 7. **Permission**: `governance:read` (the route requires it; 403 for others). The nav entry is hidden without it.
-8. **Not supported by the API**: sorting (one order), text search, export. Closed gaps: the per-row advisories, the
-   `decision` filter and `meta.total` (all additive; the page tolerates an older server without them: no advisory list, the
-   filter param is ignored and the list stays unfiltered, no count line). `decision` is computed in Go per row, so a
+8. **Not supported by the API**: sorting (one order), text search, export. `decision` is computed in Go per row, so a
    decision-filtered request reads at most 5000 rows: a page can then be short with `has_more` true, and `total` is omitted.
-   An organization without advisory quarantine has no decisions, so the Decision filter is hidden there.
-9. **Also available, not used by the old page**: `GET /tenants/{tenant}/security/advisory-quarantine` (enterprise): every decision
-   with `reasons` and `matched_advisory_ids`.
+   An organization without advisory blocking has no decisions, so the Decision filter is hidden there.
+9. **Verdict list**: `GET /tenants/{tenant}/security/advisory-verdicts` (enterprise): every decision with `reasons` and
+   `matched_advisory_ids`.
 
 ## Layout
 
@@ -43,17 +41,17 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 | Header     | `page-header` (list variant)                                                                             |
 | Filter bar | `toolbar` (sticky): `FilterMulti` for Ecosystem and Decision, `select` for Min. severity, chips, Refresh |
 | Table      | `table` variant `ledger`, `renderDetail` for the row detail                                              |
-| Decision   | `verdict-pill` (Allowed, Quarantined, Blocked), plain "Not evaluated" without a decision                 |
+| Decision   | `verdict-pill` (Allowed, Blocked), plain "Not evaluated" without a decision                              |
 | Severity   | `badge` outline with the word (G-10 reserves decision colours: no colour, the word carries it)           |
 | Time       | `lib/timestamp.tsx` (`Timestamp`): the person's zone in mono, exact UTC on hover and focus               |
 | Footer     | `pagination` (cursor, page size, range)                                                                  |
-| Locked     | `inline-alert` info when `advisory_quarantine` is off; `empty-state` `no-permission` for 403             |
+| Locked     | `inline-alert` info when `advisory_block` is off; `empty-state` `no-permission` for 403             |
 
 ## Columns
 
 Ordered by what a reader looks at first: **Package** (`name@version`, mono, a real link to
 `/dashboard/packages?ecosystem=&name=&version=`, a plain click navigates in the app), **Ecosystem** (glyph and name),
-**Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A quarantine or block always shows a
+**Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A block always shows a
 reason (VerdictPill requires one): the decision's own reasons when the enterprise decision list is loaded, else "Advisory severity:
 <Severity>".
 
@@ -66,8 +64,8 @@ with the decision's reasons, matched advisory ids (mono) and a link to the packa
 ## Data
 
 `lib/queries/advisories.ts`: a page is one `useQuery` keyed on filters, cursor and limit (`keepPreviousData`); one retry after
-400ms, never for a 4xx. The decision list is `useAdvisoryQuarantineVerdicts` from `lib/queries/package-detail.ts` (shared key), only
-fetched when the organization is entitled (`entitlements.advisory_quarantine`, `useEntitlements` from `lib/queries/shell.ts`).
+400ms, never for a 4xx. The decision list is `useAdvisoryVerdicts` from `lib/queries/package-detail.ts` (shared key), only
+fetched when the organization is entitled (`entitlements.advisory_block`, `useEntitlements` from `lib/queries/shell.ts`).
 
 ## URL
 
@@ -82,8 +80,7 @@ page size change drops `after`. Malformed values are dropped by `validateSearch`
 - Changed: URL state; "Load more" became table pagination with page size; refresh; filtered-empty with Clear filters; row detail
   with the enterprise decision reasons; a forbidden state; a notice when decisions are not available.
 - Dropped: nothing functional.
-- Ecosystem: only npm is offered (plus any other value in the URL or the rows) because the list has data for npm only; the filter
-  stays generic.
+- Ecosystem: npm, cargo, go, maven, nuget, pypi and rubygems are offered (plus any other value in the URL or the rows).
 
 ## Tests
 
@@ -93,13 +90,13 @@ page size change drops `after`. Malformed values are dropped by `validateSearch`
 
 Ecosystem and Decision are multi-selects (`FilterMulti` from `../activity/filters.tsx`, the shared `multi-select` with
 `display="summary"`, `badge={false}` because a toolbar filter slot is 200px at most): pick combinations (IN semantics). Decision
-offers Allowed, Quarantined, Blocked and Not evaluated (only when the organization has advisory quarantine, or one is in the
-URL). Ecosystem offers what the API has data for (npm, plus any value in the URL or the page). Minimum severity is a floor, one
+offers Allowed, Blocked and Not evaluated (only when the organization has advisory blocking, or one is in the
+URL). Ecosystem offers every ecosystem with advisory data (plus any value in the URL or the page). Minimum severity is a floor, one
 value by nature: a single select (`FilterSelect` in `filters.tsx`) with the same label style, height and a fixed width. Its drawn
 label is "Min. severity" (the slot has no room for the full name); the accessible name and the chip say "Minimum severity". Each
 selected value is its own chip; Clear all clears every filter.
 
-URL: `ecosystem` and `decision` are comma lists (`ecosystem=npm,pypi&decision=block,quarantine`); `min_severity` is one value.
+URL: `ecosystem` and `decision` are comma lists (`ecosystem=npm,pypi&decision=block,allow`); `min_severity` is one value.
 
 ### Cause of the overlap (fixed)
 
@@ -112,9 +109,9 @@ and 1000 wide, with several values selected).
 
 ## API contract (open repo)
 
-`GET /tenants/{t}/security/advisories` accepts `ecosystem` and `decision` repeated (`?decision=block&decision=quarantine`) or
-comma-separated (`?decision=block,quarantine`), IN semantics, at most 20 values each. A bad value is a 422 naming the field and
-the value (decision: allow, quarantine, block, not_evaluated; ecosystem: lowercase letters, digits, `-`, `_`). Single-value
+`GET /tenants/{t}/security/advisories` accepts `ecosystem` and `decision` repeated (`?decision=block&decision=allow`) or
+comma-separated (`?decision=block,allow`), IN semantics, at most 20 values each. A bad value is a 422 naming the field and
+the value (decision: allow, block, not_evaluated; ecosystem: lowercase letters, digits, `-`, `_`). Single-value
 requests, `meta.total`, the 5000-row scan bound for decisions and old cursors are unchanged. `meta.multi_filter: true` advertises
 the capability. The UI sends repeated params and feature-detects it on the first multi-value response: against an older server
 (no `meta.multi_filter`) it re-requests with the first value of each filter and shows an info notice that only the first value is

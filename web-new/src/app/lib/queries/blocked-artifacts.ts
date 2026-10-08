@@ -38,7 +38,6 @@ export const blockedApi = {
       `${base(tenantID)}${queryString({
         status: filters.status.join(","),
         gate: filters.gate.join(","),
-        decision: filters.decision.join(","),
         ecosystem: filters.ecosystem.join(","),
         q: filters.q,
         cursor: page.cursor,

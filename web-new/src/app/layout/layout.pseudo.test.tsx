@@ -45,10 +45,10 @@ describe("application frame under the pseudo-locale", () => {
   it("menu labels and the locked mark come from the catalog", async () => {
     const { container } = renderWithProviders(
       <AppLink
-        href="/dashboard/compliance/governance"
-        locked={{ label: "Governance", reason: "Requires Enterprise." }}
+        href="/dashboard/access/roles"
+        locked={{ label: "Roles", reason: "Requires Enterprise." }}
       >
-        Governance
+        Roles
       </AppLink>,
       { locale: "en-XA" },
     );
@@ -56,12 +56,12 @@ describe("application frame under the pseudo-locale", () => {
     // The label and reason are passed in from the menu, which resolves them with the same catalog.
     expect(
       untranslatedText(container, {
-        allow: ["Governance", "Requires Enterprise."],
+        allow: ["Roles", "Requires Enterprise."],
       }),
     ).toEqual([]);
     const sections = buildSections(access, {});
     expect(
       sections.flatMap((s) => [s.label, ...s.items.map((i) => i.label)]),
-    ).not.toContain("Governance");
+    ).not.toContain("Roles");
   });
 });

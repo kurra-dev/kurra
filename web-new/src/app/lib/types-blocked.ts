@@ -11,9 +11,6 @@ export const BLOCK_GATES = [
 ] as const;
 export type BlockGate = (typeof BLOCK_GATES)[number];
 
-export const BLOCK_DECISIONS = ["quarantine", "block"] as const;
-export type BlockDecision = (typeof BLOCK_DECISIONS)[number];
-
 export const BLOCK_STATUSES = ["active", "resolved", "excepted"] as const;
 export type BlockStatus = (typeof BLOCK_STATUSES)[number];
 
@@ -34,7 +31,6 @@ export interface BlockedEntry {
   /** The file name. */
   path?: string;
   gate: BlockGate | (string & {});
-  decision: BlockDecision | (string & {});
   reasons: string[];
   /** Advisory ids, such as GHSA-xxxx or an npm advisory number. */
   reference_ids: string[];
@@ -62,7 +58,6 @@ export interface BlockedPage {
 export interface BlockedFilters {
   status: string[];
   gate: string[];
-  decision: string[];
   ecosystem: string[];
   q?: string;
 }

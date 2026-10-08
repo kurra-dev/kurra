@@ -12,12 +12,7 @@ export const SEVERITIES = [
 ] as const;
 
 /** The values the API's `decision` filter takes (`not_evaluated` is a row without a decision). */
-export const DECISION_FILTERS = [
-  "allow",
-  "quarantine",
-  "block",
-  "not_evaluated",
-] as const;
+export const DECISION_FILTERS = ["allow", "block", "not_evaluated"] as const;
 
 /** The URL's query params: the three server filters plus the table-wide `after` and `limit` (PGN-03). */
 export interface AdvisoriesSearch {

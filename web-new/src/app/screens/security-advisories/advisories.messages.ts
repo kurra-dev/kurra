@@ -187,7 +187,7 @@ export function useAdvisoriesMessages() {
       description: t({
         id: "security-advisories.description",
         message:
-          "Cached package versions with an advisory on file. Only npm versions are listed.",
+          "Cached package versions with an advisory on file, across every ecosystem kurra checks.",
         comment:
           "Under the page heading. An advisory is a published security notice about a package version.",
       }),
@@ -228,7 +228,7 @@ export function useAdvisoriesMessages() {
         id: "security-advisories.col-decision",
         message: "Decision",
         comment:
-          "Table column header: Allowed, Quarantined or Blocked for a package version.",
+          "Table column header: Allowed or Blocked for a package version.",
       }),
       colChecked: t({
         id: "security-advisories.col-checked",
@@ -247,7 +247,7 @@ export function useAdvisoriesMessages() {
           id: "security-advisories.fallback-reason",
           message: `Advisory severity: ${{ level }}`,
           comment:
-            "Reason shown beside Quarantined or Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.",
+            "Reason shown beside Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.",
         }),
       noSeverity,
       severity,
@@ -590,18 +590,13 @@ export function useAdvisoriesMessages() {
       filterDecision: t({
         id: "security-advisories.filter-decision",
         message: "Decision",
-        comment: "Name of a filter: Allowed, Quarantined, Blocked.",
+        comment: "Name of a filter: Allowed, Blocked, Not evaluated.",
       }),
       decisionOptions: {
         allow: t({
           id: "security-advisories.decision-allowed",
           message: "Allowed",
           comment: "Filter value: versions kurra allows.",
-        }),
-        quarantine: t({
-          id: "security-advisories.decision-quarantined",
-          message: "Quarantined",
-          comment: "Filter value: versions kurra quarantines.",
         }),
         block: t({
           id: "security-advisories.decision-blocked",
@@ -654,7 +649,7 @@ export function useAdvisoriesMessages() {
       emptyDescription: t({
         id: "security-advisories.empty-description",
         message:
-          "No npm version in this tenant's cache has an advisory on file. Versions from other ecosystems aren't listed here.",
+          "No version in this tenant's cache has an advisory on file.",
         comment:
           "Body when the list is empty. A tenant is a team or business unit with its own registries.",
       }),

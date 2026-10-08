@@ -6,7 +6,7 @@ import { Link } from "@/components/link";
 import { SeverityPill } from "@/components/severity-pill";
 import { formatNumber } from "@/lib/i18n";
 
-import type { AdvisoryQuarantineVerdict } from "../../lib/types-package-detail";
+import type { AdvisoryVerdict } from "../../lib/types-package-detail";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { useAdvisoriesMessages } from "./advisories.messages";
@@ -19,11 +19,11 @@ export interface VerdictLookup {
   enabled: boolean;
   loading: boolean;
   error: boolean;
-  verdict: AdvisoryQuarantineVerdict | undefined;
+  verdict: AdvisoryVerdict | undefined;
 }
 
 /**
- * The expanded row: every field the list returns, plus (when the tenant is entitled to advisory quarantine) the
+ * The expanded row: every field the list returns, plus (when the tenant is entitled to advisory blocking) the
  * verdict's reasons and matched advisory ids. The advisories (id, title, link; up to 10) come with the row.
  */
 export function RowDetail({

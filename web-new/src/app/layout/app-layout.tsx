@@ -116,10 +116,8 @@ function useMenuVisibility() {
   const visibility = useMemo(
     () => ({
       sections: countsShown ? expanded : [],
-      // The rail dot and a collapsed heading show it; only a closed drawer hides everything.
-      attention: drawer ? drawerOpen : true,
     }),
-    [countsShown, expanded, drawer, drawerOpen],
+    [countsShown, expanded],
   );
   return {
     visibility,

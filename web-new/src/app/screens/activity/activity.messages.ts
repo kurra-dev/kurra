@@ -495,32 +495,20 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: a person removed an exception, so the package is checked again.",
   }),
-  "artifact.quarantine": msg({
-    id: "activity.action.artifact-quarantine",
-    message: "Manual quarantine set",
-    comment:
-      "Name of an event in the activity feed: a person set a manual Quarantine decision on a package.",
-  }),
   "artifact.block": msg({
     id: "activity.action.artifact-block",
     message: "Manual block set",
     comment:
       "Name of an event in the activity feed: a person set a manual Block decision on a package.",
   }),
-  "advisory-quarantine.allow": msg({
-    id: "activity.action.advisory-quarantine-allow",
+  "advisory.allow": msg({
+    id: "activity.action.advisory-allow",
     message: "Advisory check allowed",
     comment:
       "Name of an event in the activity feed: kurra's automatic advisory check changed a package version's decision to Allow.",
   }),
-  "advisory-quarantine.quarantine": msg({
-    id: "activity.action.advisory-quarantine-quarantine",
-    message: "Advisory check quarantined",
-    comment:
-      "Name of an event in the activity feed: kurra's automatic advisory check quarantined a package version because of known advisories.",
-  }),
-  "advisory-quarantine.block": msg({
-    id: "activity.action.advisory-quarantine-block",
+  "advisory.block": msg({
+    id: "activity.action.advisory-block",
     message: "Advisory check blocked",
     comment:
       "Name of an event in the activity feed: kurra's automatic advisory check blocked a package version because of known advisories.",

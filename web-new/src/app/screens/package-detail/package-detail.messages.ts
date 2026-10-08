@@ -5,8 +5,6 @@ import { plural } from "@lingui/core/macro";
 
 import { useFormat } from "@/lib/i18n";
 
-import type { Decision } from "../../lib/types-package-detail";
-
 /** Where a manual decision applies: one version, or every version of a package. */
 export type DecisionScope = "version" | "package";
 
@@ -132,33 +130,25 @@ export function usePackageDetailMessages() {
         comment:
           "Reason a manual decision action isn't available. Enterprise is a plan name.",
       }),
-      quarantineMenu: (scope: DecisionScope) =>
-        scope === "package"
-          ? t({
-            id: "package-detail.header.quarantine-package",
-            message: "Quarantine package",
-            comment:
-              "Menu item that quarantines every version of the package. Opens a dialog.",
-          })
-          : t({
-            id: "package-detail.header.quarantine-version",
-            message: "Quarantine version",
-            comment:
-              "Menu item that quarantines the selected version. Opens a dialog.",
-          }),
+      exceptionMenu: t({
+        id: "package-detail.header.add-exception",
+        message: "Add exception",
+        comment:
+          "Menu item that lets a blocked package or version through despite the block. Opens a dialog.",
+      }),
       blockMenu: (scope: DecisionScope) =>
         scope === "package"
           ? t({
             id: "package-detail.header.block-package",
             message: "Block package",
             comment:
-              "Menu item that blocks every version of the package. Opens a dialog. Also used to change a quarantine into a block.",
+              "Menu item that blocks every version of the package. Opens a dialog.",
           })
           : t({
             id: "package-detail.header.block-version",
             message: "Block version",
             comment:
-              "Menu item that blocks the selected version. Opens a dialog. Also used to change a quarantine into a block.",
+              "Menu item that blocks the selected version. Opens a dialog.",
           }),
       clearMenu: t({
         id: "package-detail.header.clear-decision",
@@ -1095,7 +1085,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.decision-name",
         message: "Decision",
         comment:
-          "Name of the row showing the recorded decision (quarantined or blocked) and its reason.",
+          "Name of the row showing the recorded decision (blocked) and its reason.",
       }),
       kindManual: t({
         id: "package-detail.trust.kind-manual",
@@ -1112,20 +1102,11 @@ export function usePackageDetailMessages() {
         message: "Recorded reason",
         comment: "Hidden label read before the reason of a decision.",
       }),
-      noReason: (decision: Exclude<Decision, "allow">) =>
-        decision === "block"
-          ? t({
-            id: "package-detail.trust.no-reason-block",
-            message: "Blocked. No reason was recorded.",
-            comment:
-              "Reason text for a blocked version with no recorded reason.",
-          })
-          : t({
-            id: "package-detail.trust.no-reason-quarantine",
-            message: "Quarantined. No reason was recorded.",
-            comment:
-              "Reason text for a quarantined version with no recorded reason.",
-          }),
+      noReason: t({
+        id: "package-detail.trust.no-reason-block",
+        message: "Blocked. No reason was recorded.",
+        comment: "Reason text for a blocked version with no recorded reason.",
+      }),
       maName: t({
         id: "package-detail.trust.ma-name",
         message: "Minimum release age",
@@ -1203,9 +1184,10 @@ export function usePackageDetailMessages() {
       }),
       repSuspicious: t({
         id: "package-detail.trust.rep-suspicious",
-        message: "Suspicious. The name closely resembles a well-known package.",
+        message:
+          "Suspicious. The name resembles a well-known package, so clients are served it with a warning.",
         comment:
-          "Result of the reputation check. Suspicious is the name of the outcome that quarantines.",
+          "Result of the reputation check. Suspicious is the name of the outcome that serves the package with a warning instead of blocking it.",
       }),
       repMalicious: t({
         id: "package-detail.trust.rep-malicious",
@@ -1228,12 +1210,12 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.aq-name",
         message: "Advisory check",
         comment:
-          "Name of the row about the automatic decision from npm advisories.",
+          "Name of the row about the automatic decision from published advisories.",
       }),
       aqDescription: t({
         id: "package-detail.trust.aq-description",
         message:
-          "Compares npm's advisory data with this tenant's severity thresholds.",
+          "Compares published advisory data with this tenant's severity thresholds.",
         comment:
           "Description of the advisory check row. Tenant is a business unit within an organization.",
       }),
@@ -1242,7 +1224,7 @@ export function usePackageDetailMessages() {
         message:
           "No advisory for this version reaches this tenant's severity thresholds.",
         comment:
-          "Result of the advisory check when it didn't quarantine or block.",
+          "Result of the advisory check when it didn't block.",
       }),
       aqOverridden: t({
         id: "package-detail.trust.aq-overridden",
@@ -1395,38 +1377,38 @@ export function usePackageDetailMessages() {
         comment:
           "Button that closes a decision dialog without changing anything.",
       }),
-      quarantineTitle: (scope: DecisionScope) =>
+      exceptionTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.quarantine-title-package",
-            message: "Quarantine package?",
+            id: "package-detail.decision.exception-title-package",
+            message: "Add exception for package?",
             comment:
-              "Title of the dialog that quarantines every version of a package.",
+              "Title of the dialog that lets every version of a blocked package through.",
           })
           : t({
-            id: "package-detail.decision.quarantine-title-version",
-            message: "Quarantine version?",
-            comment: "Title of the dialog that quarantines one version.",
+            id: "package-detail.decision.exception-title-version",
+            message: "Add exception for version?",
+            comment:
+              "Title of the dialog that lets one blocked version through.",
           }),
-      quarantineEffect: (subject: string) =>
+      exceptionEffect: (subject: string) =>
         t({
-          id: "package-detail.decision.quarantine-effect",
-          message: `Quarantined by an administrator: clients can't install ${{ subject }}. You can clear this decision later.`,
+          id: "package-detail.decision.exception-effect",
+          message: `Clients can install ${{ subject }} even though a check blocks it. The exception covers every check and stays until you remove it.`,
           comment:
-            "Consequence shown in the quarantine dialog, which sets a manual decision. Names the cause and the effect. The placeholder is the package name, with the version when one is selected.",
+            "Consequence shown in the exception dialog. The placeholder is the package name, with the version when one is selected.",
         }),
-      quarantineAction: (scope: DecisionScope) =>
-        scope === "package"
-          ? t({
-            id: "package-detail.decision.quarantine-action-package",
-            message: "Quarantine package",
-            comment: "Button that quarantines every version of a package.",
-          })
-          : t({
-            id: "package-detail.decision.quarantine-action-version",
-            message: "Quarantine version",
-            comment: "Button that quarantines one version.",
-          }),
+      exceptionReasonHelp: t({
+        id: "package-detail.decision.exception-reason-help",
+        message:
+          "Required. Kept with the exception, along with who added it and when.",
+        comment: "Helper text under the Reason field of the exception dialog.",
+      }),
+      exceptionAction: t({
+        id: "package-detail.decision.exception-action",
+        message: "Add exception",
+        comment: "Button that saves an exception to a block.",
+      }),
       blockTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
@@ -1467,7 +1449,7 @@ export function usePackageDetailMessages() {
       clearEffect: (subject: string) =>
         t({
           id: "package-detail.decision.clear-effect",
-          message: `${{ subject }} goes back to kurra's automatic rules, which can still quarantine or block it.`,
+          message: `${{ subject }} goes back to kurra's automatic rules, which can still block it.`,
           comment:
             "Consequence shown in the clear dialog. The placeholder is the package name, with the version when one is selected.",
         }),
@@ -1476,10 +1458,10 @@ export function usePackageDetailMessages() {
         message: "Clear decision",
         comment: "Button that removes a manual decision.",
       }),
-      quarantinedDone: t({
-        id: "package-detail.decision.quarantined",
-        message: "Quarantine saved",
-        comment: "Notification after a version or package was quarantined.",
+      exceptionDone: t({
+        id: "package-detail.decision.exception-saved",
+        message: "Exception saved",
+        comment: "Notification after an exception was added.",
       }),
       blockedDone: t({
         id: "package-detail.decision.blocked",
@@ -1491,17 +1473,17 @@ export function usePackageDetailMessages() {
         message: "Manual decision cleared",
         comment: "Notification after a manual decision was removed.",
       }),
-      quarantineFailedTitle: (scope: DecisionScope) =>
+      exceptionFailedTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.quarantine-failed-package",
-            message: "Couldn't quarantine package",
-            comment: "Title of the error when quarantining a package failed.",
+            id: "package-detail.decision.exception-failed-package",
+            message: "Couldn't add exception for package",
+            comment: "Title of the error when adding an exception for a package failed.",
           })
           : t({
-            id: "package-detail.decision.quarantine-failed-version",
-            message: "Couldn't quarantine version",
-            comment: "Title of the error when quarantining a version failed.",
+            id: "package-detail.decision.exception-failed-version",
+            message: "Couldn't add exception for version",
+            comment: "Title of the error when adding an exception for a version failed.",
           }),
       blockFailedTitle: (scope: DecisionScope) =>
         scope === "package"

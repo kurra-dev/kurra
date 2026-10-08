@@ -23,7 +23,7 @@ export function QueryProviders({
 }
 
 // The keys the console binds. The default catalog also lists the review keys of the design-system governance
-// component, which the Governance page doesn't use, so the sheet must not offer them.
+// component, which no console page uses, so the sheet must not offer them.
 const boundShortcuts = defaultShortcuts.filter(
   (shortcut) =>
     shortcut.scope === "global" || shortcut.scope.page !== "governance",

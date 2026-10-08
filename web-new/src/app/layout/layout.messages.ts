@@ -78,7 +78,7 @@ export function useLayoutMessages(): LayoutMessages {
           id: "navigation.locked-name",
           message: `${{ label }}, requires Enterprise`,
           comment:
-            "Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Governance, comes first.",
+            "Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Custom roles, comes first.",
         }),
       noTenantInOrganization: t({
         id: "navigation.no-tenant-in-organization",

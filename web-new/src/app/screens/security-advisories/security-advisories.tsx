@@ -22,7 +22,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { useAdvisories } from "../../lib/queries/advisories";
-import { useAdvisoryQuarantineVerdicts } from "../../lib/queries/package-detail";
+import { useAdvisoryVerdicts } from "../../lib/queries/package-detail";
 import { useEntitlements } from "../../lib/queries/shell";
 import { joinList, splitList, usePageTrail } from "../activity/activity-state";
 import { FilterMulti } from "../activity/filters";
@@ -50,8 +50,16 @@ export interface SecurityAdvisoriesProps {
   onOpenHref: (href: string) => void;
 }
 
-/** Ecosystems offered by the filter: npm has the data today; any other value in the URL or the rows stays choosable. */
-const KNOWN_ECOSYSTEMS = ["npm"];
+/** Ecosystems offered by the filter: the ones kurra indexes advisories for; any other value in the URL or the rows stays choosable. */
+const KNOWN_ECOSYSTEMS = [
+  "npm",
+  "cargo",
+  "go",
+  "maven",
+  "nuget",
+  "pypi",
+  "rubygems",
+];
 
 const asList = (v: unknown): string[] =>
   Array.isArray(v) ? [...v] : typeof v === "string" && v ? [v] : [];
@@ -108,7 +116,7 @@ export function SecurityAdvisories({
   );
   const entitlements = useEntitlements(me.organization.id);
   const entitled = entitlements.data?.advisory_block === true;
-  const verdicts = useAdvisoryQuarantineVerdicts(tenantID, canRead && entitled);
+  const verdicts = useAdvisoryVerdicts(tenantID, canRead && entitled);
 
   const forbidden =
     !canRead ||
@@ -146,7 +154,7 @@ export function SecurityAdvisories({
     value,
     label: t.decisionOptions[value] ?? value,
   }));
-  // Without advisory quarantine no row has a decision, so the filter only appears once entitled (or already in the URL).
+  // Without advisory blocking no row has a decision, so the filter only appears once entitled (or already in the URL).
   const showDecisionFilter = entitled || decisions.length > 0;
 
   const status = advisories.isError
@@ -184,7 +192,7 @@ export function SecurityAdvisories({
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ["security-advisories"] });
     void queryClient.invalidateQueries({
-      queryKey: ["advisory-quarantine-verdicts"],
+      queryKey: ["advisory-verdicts"],
     });
     if (search.after) onSearchChange({ after: undefined });
   };

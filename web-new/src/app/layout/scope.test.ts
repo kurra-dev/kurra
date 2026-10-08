@@ -90,7 +90,7 @@ describe("pickTenantForOrg", () => {
 
 describe("landingAfterSwitch (SHL-16)", () => {
   const base = {
-    currentUrl: "/dashboard/compliance/governance?x=1",
+    currentUrl: "/dashboard/compliance/blocked?x=1",
     searchUrl: "/dashboard/packages",
   };
   it("stays on the page when the new scope's menu still has it", () => {
@@ -98,7 +98,7 @@ describe("landingAfterSwitch (SHL-16)", () => {
       landingAfterSwitch({
         ...base,
         permissions: ["governance:read"],
-        currentId: "governance",
+        currentId: "compliance.blocked",
       }),
     ).toBe(base.currentUrl);
   });
@@ -147,11 +147,15 @@ describe("landingAfterSwitch (SHL-16)", () => {
       landingAfterSwitch({
         ...base,
         permissions: ["registries:read"],
-        currentId: "governance",
+        currentId: "compliance.blocked",
       }),
     ).toBe("/dashboard/registry/mirrors");
     expect(
-      landingAfterSwitch({ ...base, permissions: [], currentId: "governance" }),
+      landingAfterSwitch({
+        ...base,
+        permissions: [],
+        currentId: "compliance.blocked",
+      }),
     ).toBe("/dashboard/packages");
   });
   it("keeps Search (and unknown pages) where they are", () => {

@@ -8,7 +8,6 @@ const COUNT_PATHS = [
   /\/tenants\/t1\/upstream-credentials$/,
   /\/tenants\/t1\/users\?limit=200$/,
   /\/tenants\/t1\/tokens\?limit=200$/,
-  /\/tenants\/t1\/artifacts\/governance$/,
   /\/organizations\/o1\/tenants$/,
 ];
 

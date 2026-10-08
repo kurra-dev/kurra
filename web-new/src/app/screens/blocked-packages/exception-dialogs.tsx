@@ -21,6 +21,7 @@ import {
   SelectTrigger,
 } from "@/components/select";
 import { Switch } from "@/components/switch";
+import { TextInput } from "@/components/text-input";
 import { Textarea } from "@/components/textarea";
 import { useToast } from "@/components/toast";
 
@@ -29,11 +30,14 @@ import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useBlockedArtifact } from "../../lib/queries/blocked-artifacts";
 import { useExceptionWrites } from "../../lib/queries/governance-exceptions";
 import type { BlockedEntry } from "../../lib/types-blocked";
+import { PACKAGE_SEARCH_ECOSYSTEMS } from "../../lib/types-packages";
 import type { GovernanceException } from "../../lib/types-shell";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
+import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { AdvisoryRef } from "./advisory-ref";
 import { packageIdentity, referenceViews } from "./blocked-logic";
 import { useBlockedMessages } from "./blocked-packages.messages";
+import { useOverrideMessages } from "./overrides.messages";
 import {
   CUSTOM_DAYS_MAX,
   CUSTOM_DAYS_MIN,
@@ -303,112 +307,157 @@ export function AddExceptionDialog({
   );
 }
 
-export interface BlockDialogProps {
+export interface BlockPackageDialogProps {
   tenantID: string;
   tenantName: string;
-  entry: BlockedEntry;
   onClose: () => void;
 }
 
-/** Escalates a quarantined package to a block: every pull of the version (or of every version) is refused. */
-export function BlockDialog({
+/** Blocks a package by hand: every pull of the version (of every version when none is given) is refused. */
+export function BlockPackageDialog({
   tenantID,
   tenantName,
-  entry,
   onClose,
-}: BlockDialogProps) {
+}: BlockPackageDialogProps) {
   const t = useBlockedMessages();
+  const o = useOverrideMessages();
   const errorCopy = useApiErrorCopy();
-  const toast = useToast();
   const { block } = useExceptionWrites(tenantID);
+  const [ecosystem, setEcosystem] = useState("");
+  const [name, setName] = useState("");
+  const [version, setVersion] = useState("");
   const [reason, setReason] = useState("");
-  const [reasonError, setReasonError] = useState<ReactNode>(null);
-  const [error, setError] = useState<ReactNode>(null);
+
+  const validate = (): FormErrors => {
+    const errors: Record<string, ReactNode> = {};
+    if (!ecosystem) errors.ecosystem = o.blockEcosystemRequired;
+    if (!name.trim()) errors.name = o.blockNameRequired;
+    const problem = blockReasonProblem(reason);
+    if (problem)
+      errors.reason =
+        problem === "reason-required"
+          ? t.reasonRequired
+          : t.reasonTooLong(REASON_MAX);
+    return errors;
+  };
+
+  const onSubmit = async (): Promise<CreateEditResult> => {
+    try {
+      await block.mutateAsync(
+        buildBlockBody(
+          {
+            ecosystem,
+            name: name.trim(),
+            ...(version.trim() ? { version: version.trim() } : {}),
+          },
+          reason,
+        ),
+      );
+      return { ok: true, message: t.blockedToast };
+    } catch (error) {
+      const fields: Record<string, ReactNode> = {};
+      if (error instanceof APIError && error.status === 422)
+        for (const d of error.details ?? []) {
+          if (
+            (d.field === "ecosystem" ||
+              d.field === "name" ||
+              d.field === "version" ||
+              d.field === "reason") &&
+            !fields[d.field]
+          )
+            fields[d.field] = d.message;
+        }
+      return {
+        ok: false,
+        error: {
+          message: (
+            <>
+              {t.blockFailed} {errorCopy(error).reason}
+            </>
+          ),
+          ...(Object.keys(fields).length > 0 ? { fields } : {}),
+        },
+      };
+    }
+  };
 
   return (
-    <ConfirmDialog
+    <CreateEditDialog
       open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={t.blockTitle}
+      title={o.blockPackageTitle}
+      description={o.blockPackageDescription}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
-      effect={
-        entry.version
-          ? t.blockEffectVersion(packageIdentity(entry))
-          : t.blockEffectPackage(entry.name)
-      }
-      consequences={[t.blockConsequenceAudit]}
-      confirmLabel={t.blockConfirm}
-      target={{ kind: "single", name: entry.name }}
-      impact={{
-        tenantCount: 1,
-        cachedItemCount: 0,
-        credentialLastUsedAt: null,
-      }}
-      fields={
-        <Field error={reasonError}>
-          <FieldLabel>{t.blockReasonLabel}</FieldLabel>
-          <Textarea
-            value={reason}
-            onValueChange={(v) => {
-              setReason(v);
-              setReasonError(null);
-            }}
-            limit={REASON_MAX}
-          />
-        </Field>
-      }
-      error={
-        error ? (
-          <InlineAlert tone="error" insertion="dynamic">
-            {error}
-          </InlineAlert>
-        ) : null
-      }
-      onError={(e) => {
-        if (e instanceof ReasonProblem) {
-          setReasonError(e.message);
-          return;
-        }
-        const fields =
-          e instanceof APIError && e.status === 422
-            ? (e.details ?? []).filter((d) => d.field === "reason")
-            : [];
-        if (fields.length > 0) {
-          setReasonError(fields[0]?.message);
-          return;
-        }
-        setError(
-          <>
-            {t.blockFailed} {errorCopy(e).reason}
-          </>,
-        );
-      }}
-      onConfirm={async () => {
-        setError(null);
-        const problem = blockReasonProblem(reason);
-        if (problem)
-          throw new ReasonProblem(
-            problem === "reason-required"
-              ? t.reasonRequired
-              : t.reasonTooLong(REASON_MAX),
-          );
-        await block.mutateAsync(buildBlockBody(entry, reason));
-        toast.success(t.blockedToast);
-        onClose();
-      }}
-    />
+      fieldCount={4}
+      submitLabel={o.blockPackageSubmit}
+      validate={validate}
+      onSubmit={onSubmit}
+      onSuccess={() => onClose()}
+      size="lg"
+    >
+      <CreateEditField name="ecosystem" required>
+        <FieldLabel>{o.blockEcosystemLabel}</FieldLabel>
+        <Select
+          value={ecosystem}
+          onValueChange={(v) => {
+            if (v) setEcosystem(v);
+          }}
+        >
+          <SelectTrigger />
+          <SelectContent>
+            {PACKAGE_SEARCH_ECOSYSTEMS.map((e) => (
+              <SelectItem key={e} value={e}>
+                {ecosystemLabel(e)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </CreateEditField>
+
+      <CreateEditField name="name" required>
+        <FieldLabel>{o.blockNameLabel}</FieldLabel>
+        <TextInput
+          name="name"
+          autoComplete="off"
+          spellCheck={false}
+          className="font-mono"
+          value={name}
+          onChange={(event) => setName(event.currentTarget.value)}
+        />
+      </CreateEditField>
+
+      <CreateEditField name="version">
+        <FieldLabel>{o.blockVersionLabel}</FieldLabel>
+        <TextInput
+          name="version"
+          autoComplete="off"
+          spellCheck={false}
+          className="font-mono"
+          value={version}
+          onChange={(event) => setVersion(event.currentTarget.value)}
+        />
+        <FieldDescription>{o.blockVersionHelp}</FieldDescription>
+      </CreateEditField>
+
+      <CreateEditField name="reason" required>
+        <FieldLabel>{t.reasonLabel}</FieldLabel>
+        <Textarea
+          name="reason"
+          value={reason}
+          onValueChange={setReason}
+          limit={REASON_MAX}
+        />
+        <FieldDescription>{o.blockReasonHelp}</FieldDescription>
+      </CreateEditField>
+    </CreateEditDialog>
   );
 }
-
-/** A reason that fails the form's own check, told apart from a server failure. */
-class ReasonProblem extends Error {}
 
 export interface RemoveExceptionDialogProps {
   tenantID: string;
   tenantName: string;
-  entry: BlockedEntry;
   exception: GovernanceException;
   onClose: () => void;
 }
@@ -417,7 +466,6 @@ export interface RemoveExceptionDialogProps {
 export function RemoveExceptionDialog({
   tenantID,
   tenantName,
-  entry,
   exception,
   onClose,
 }: RemoveExceptionDialogProps) {
@@ -428,8 +476,8 @@ export function RemoveExceptionDialog({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<ReactNode>(null);
   const identity = exception.version
-    ? packageIdentity(entry)
-    : t.appliesEveryVersion(entry.name);
+    ? packageIdentity(exception)
+    : t.appliesEveryVersion(exception.name);
 
   return (
     <ConfirmDialog
@@ -442,7 +490,7 @@ export function RemoveExceptionDialog({
       effect={t.removeEffect(identity)}
       consequences={[t.removeConsequenceAudit]}
       confirmLabel={t.removeConfirm}
-      target={{ kind: "single", name: entry.name }}
+      target={{ kind: "single", name: exception.name }}
       impact={{
         tenantCount: 1,
         cachedItemCount: 0,

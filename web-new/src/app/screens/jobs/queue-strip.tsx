@@ -81,13 +81,7 @@ export function QueueStrip({
                 value={activeJobs(q)}
                 unit={t.queueActive}
                 variant="delta"
-                verdict={
-                  q.counts.discarded > 0
-                    ? "blocked"
-                    : q.paused_at
-                      ? "quarantined"
-                      : undefined
-                }
+                verdict={q.counts.discarded > 0 ? "blocked" : undefined}
                 note={q.paused_at ? `${t.queuePaused}. ${note}` : note}
                 data-selected={selected.includes(q.name) ? "" : undefined}
               >

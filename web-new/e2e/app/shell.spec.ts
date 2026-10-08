@@ -58,7 +58,7 @@ test.describe("signed-in render", () => {
       "Upstream credentials": "/dashboard/registry/credentials",
       Members: "/dashboard/access/users",
       Roles: "/dashboard/access/rbac/roles",
-      Governance: "/dashboard/compliance/governance",
+      "Blocked packages": "/dashboard/compliance/blocked",
       "Security advisories": "/dashboard/compliance/security",
       Policies: "/dashboard/compliance/policies",
       Settings: "/dashboard/organization/settings",
@@ -100,10 +100,6 @@ test.describe("signed-in render", () => {
     await expect(nav.getByRole("link", { name: /^Members/ })).toContainText(
       "24",
     );
-    // Two quarantine decisions are set; the block decision does not count.
-    await expect(
-      nav.getByRole("link", { name: "Governance, 2 quarantined" }),
-    ).toBeVisible();
     // Tokens spans two server pages: the total is not known from the first page, so no count is shown
     // (the cursor is never followed for a menu badge).
     await expect(
@@ -180,7 +176,6 @@ test.describe("gating", () => {
     await open(page, { entitlements: entitlementsCore });
     const nav = menu(page);
     for (const [label, reason] of [
-      ["Governance", "Governance requires the Enterprise plan."],
       ["Roles", "Custom roles require the Enterprise plan."],
     ] as const) {
       const link = nav.getByRole("link", {
@@ -195,8 +190,8 @@ test.describe("gating", () => {
     }
     // Still a link to the page (which shows the locked state).
     await expect(
-      nav.getByRole("link", { name: "Governance, requires Enterprise" }),
-    ).toHaveAttribute("href", "/dashboard/compliance/governance");
+      nav.getByRole("link", { name: "Roles, requires Enterprise" }),
+    ).toHaveAttribute("href", "/dashboard/access/rbac/roles");
     // Unlocked items carry no lock.
     await expect(
       nav.getByRole("link", { name: "Members" }),
@@ -224,27 +219,15 @@ test.describe("network", () => {
       if (u.pathname.startsWith("/api/")) paths.push(u.pathname);
     });
     await open(page);
-    await expect(
-      menu(page).getByRole("link", { name: "Governance, 2 quarantined" }),
-    ).toBeVisible();
-    const before = paths.filter((p) =>
-      p.endsWith("/artifacts/governance"),
-    ).length;
-    expect(before).toBe(1);
     // A client navigation (the router link) refetches nothing.
     await menu(page)
       .getByRole("link", { name: /^Search/ })
       .click();
     await page.waitForTimeout(300);
-    expect(
-      paths.filter((p) => p.endsWith("/artifacts/governance")).length,
-    ).toBe(1);
     expect(paths.filter((p) => p.endsWith("/entitlements")).length).toBe(1);
   });
 
-  test("not licensed for governance: the governance queue is never requested", async ({
-    page,
-  }) => {
+  test("the menu never requests the governance overrides", async ({ page }) => {
     const paths: string[] = [];
     page.on("request", (r) => paths.push(new URL(r.url()).pathname));
     await open(page, { entitlements: entitlementsCore });
@@ -509,12 +492,12 @@ test.describe("keyboard", () => {
     await page.keyboard.press("ControlOrMeta+k");
     const palette = page.getByRole("dialog", { name: "Command palette" });
     await expect(palette).toBeVisible();
-    await page.keyboard.type("gover");
+    await page.keyboard.type("blocked");
     await page
-      .getByRole("option", { name: /Governance/ })
+      .getByRole("option", { name: /Blocked packages/ })
       .first()
       .click();
-    await page.waitForURL("**/dashboard/compliance/governance");
+    await page.waitForURL("**/dashboard/compliance/blocked");
   });
 
   test("the top-bar Search trigger opens the palette; typing offers the Search page for the query", async ({
