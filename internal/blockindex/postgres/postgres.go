@@ -28,7 +28,6 @@ type dbBlockedArtifact struct {
 	Version        string          `bun:"version,notnull"`
 	Path           string          `bun:"path,notnull"`
 	Gate           string          `bun:"gate,notnull"`
-	Decision       string          `bun:"decision,notnull"`
 	Reasons        json.RawMessage `bun:"reasons,notnull,type:jsonb"`
 	ReferenceIDs   json.RawMessage `bun:"reference_ids,notnull,type:jsonb"`
 	FirstBlockedAt time.Time       `bun:"first_blocked_at,notnull"`
@@ -43,7 +42,7 @@ type dbBlockedArtifact struct {
 func (r dbBlockedArtifact) toDomain() blockindex.Entry {
 	e := blockindex.Entry{
 		ID: r.ID, TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Path: r.Path,
-		Gate: r.Gate, Decision: r.Decision, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
+		Gate: r.Gate, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
 		BlockCount: r.BlockCount, HiddenCount: r.HiddenCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
 	}
 	_ = json.Unmarshal(r.Reasons, &e.Reasons)
@@ -74,11 +73,10 @@ func (s *Store) Upsert(ctx context.Context, e blockindex.Event, count int64, at 
 	}
 	_, err = s.db.NewRaw(`
 INSERT INTO blocked_artifacts AS b
-    (tenant_id, ecosystem, name, version, path, gate, decision, reasons, reference_ids,
+    (tenant_id, ecosystem, name, version, path, gate, reasons, reference_ids,
      first_blocked_at, last_blocked_at, block_count, available_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
-    decision        = EXCLUDED.decision,
     reasons         = EXCLUDED.reasons,
     reference_ids   = EXCLUDED.reference_ids,
     available_at    = EXCLUDED.available_at,
@@ -86,7 +84,7 @@ ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
     block_count     = b.block_count + EXCLUDED.block_count,
     status          = 'active',
     resolved_at     = NULL`,
-		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, e.Decision.String(), reasons, refs,
+		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, reasons, refs,
 		at, at, max(count, 1), e.AvailableAt).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("blockindex: upsert: %w", err)
@@ -221,9 +219,6 @@ func (s *Store) ListAcross(ctx context.Context, tenantIDs []string, f blockindex
 	}
 	if len(f.Gates) > 0 {
 		q = q.Where("b.gate IN (?)", bun.List(f.Gates))
-	}
-	if len(f.Decisions) > 0 {
-		q = q.Where("b.decision IN (?)", bun.List(f.Decisions))
 	}
 	if len(f.Ecosystems) > 0 {
 		q = q.Where("b.ecosystem IN (?)", bun.List(f.Ecosystems))

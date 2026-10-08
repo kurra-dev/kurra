@@ -256,6 +256,6 @@ export interface DetailEntitlements {
   sbom: boolean;
   typosquat_detection: boolean;
   minimum_age: boolean;
-  advisory_quarantine: boolean;
+  advisory_block: boolean;
   slsa_provenance: boolean;
 }

@@ -43,7 +43,7 @@ func (g *Gateway) OpenRange(ctx context.Context, principal auth.Principal, art r
 }
 
 // CheckBlocklist runs art through the manual governance override (deny,
-// isolate, quarantine), returning *ErrArtifactBlocked when it refuses art.
+// isolate), returning *ErrArtifactBlocked when it refuses art.
 // Hosted reads call it themselves, since they don't go through Fetch.
 func (g *Gateway) CheckBlocklist(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
 	return g.checkBlocklist(ctx, principal, art)

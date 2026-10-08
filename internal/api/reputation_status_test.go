@@ -185,8 +185,8 @@ func TestRedactReputationReasons(t *testing.T) {
 			wantNoMatch: []string{"single-bit-flip", "requests"},
 		},
 		{
-			name:        "quarantine redacts to a generic category",
-			verdict:     policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"differing character(s) are adjacent on a QWERTY keyboard"}},
+			name:        "warn redacts to a generic category",
+			verdict:     policy.Verdict{Decision: policy.Warn, Reasons: []string{"differing character(s) are adjacent on a QWERTY keyboard"}},
 			wantNoMatch: []string{"QWERTY", "keyboard"},
 		},
 	}

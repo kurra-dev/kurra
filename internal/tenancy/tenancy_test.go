@@ -50,10 +50,10 @@ func TestEffectiveSettings_NonFloorKey_OrganizationAlwaysOverrides(t *testing.T)
 	// other key — a plain boolean toggle like this one keeps the
 	// original flat-override rule exactly.
 	effective := effectiveSettingsFor(t,
-		map[string]any{"npm_advisory_quarantine_enabled": false},
-		map[string]any{"npm_advisory_quarantine_enabled": true},
+		map[string]any{"npm_advisory_block_enabled": false},
+		map[string]any{"npm_advisory_block_enabled": true},
 	)
-	if got := effective["npm_advisory_quarantine_enabled"]; got != true {
+	if got := effective["npm_advisory_block_enabled"]; got != true {
 		t.Fatalf("expected the organization's value to win outright, got %v", got)
 	}
 }
@@ -166,11 +166,9 @@ func TestEffectiveSettings_FloorKey_MalformedTenantValue_OrgFloorApplies(t *test
 	}
 }
 
-func TestEffectiveSettings_FloorKey_AppliesToAllFourKeys(t *testing.T) {
+func TestEffectiveSettings_FloorKey_AppliesToBothKeys(t *testing.T) {
 	for _, key := range []string{
-		NpmAdvisoryQuarantineSeverityKey,
 		NpmAdvisoryBlockSeverityKey,
-		OSVQuarantineSeverityKey,
 		OSVBlockSeverityKey,
 	} {
 		t.Run(key, func(t *testing.T) {

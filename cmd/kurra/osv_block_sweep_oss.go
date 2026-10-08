@@ -17,13 +17,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// newOSVQuarantineSweepExtension is a no-op in the OSS build — the
-// proactive quarantine sweep it schedules re-evaluates verdicts
-// enterprise/advisoryquarantine.Checker computes, itself an enterprise-
-// only capability with nothing to evaluate in OSS. See the enterprise-
-// tagged twin of this file. Every parameter is accepted (matching that
-// twin's signature) and ignored.
-func newOSVQuarantineSweepExtension(
+// newOSVBlockSweepExtension is a no-op in the OSS build — the sweep
+// re-evaluates enterprise-only advisory block verdicts. Every parameter is
+// accepted (matching the enterprise twin) and ignored.
+func newOSVBlockSweepExtension(
 	reg *jobqueue.Registry,
 	database *bun.DB,
 	catalogReader catalog.Reader,

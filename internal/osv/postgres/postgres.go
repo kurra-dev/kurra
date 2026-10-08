@@ -233,6 +233,9 @@ type affectedLookupRow struct {
 	VulnerabilityID   string          `bun:"vulnerability_id"`
 	Summary           string          `bun:"summary"`
 	Severity          json.RawMessage `bun:"severity"`
+	Aliases           []string        `bun:"aliases,array"`
+	PublishedAt       *time.Time      `bun:"published_at"`
+	ModifiedAt        time.Time       `bun:"modified_at"`
 	OSVEcosystem      string          `bun:"osv_ecosystem"`
 	PackageName       string          `bun:"package_name"`
 	Purl              string          `bun:"purl"`
@@ -250,7 +253,7 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 	var rows []affectedLookupRow
 	err := s.db.NewSelect().
 		TableExpr("osv_affected_packages AS ap").
-		ColumnExpr(`ap.vulnerability_id, v.summary, v.severity,
+		ColumnExpr(`ap.vulnerability_id, v.summary, v.severity, v.aliases, v.published_at, v.modified_at,
 			ap.osv_ecosystem, ap.package_name, ap.purl, ap.ranges,
 			ap.versions, ap.ecosystem_specific, ap.database_specific`).
 		Join("JOIN osv_vulnerabilities AS v ON v.id = ap.vulnerability_id").
@@ -277,6 +280,11 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 			VulnerabilityID: r.VulnerabilityID,
 			Summary:         r.Summary,
 			Severity:        severity,
+			Aliases:         r.Aliases,
+			Modified:        r.ModifiedAt,
+		}
+		if r.PublishedAt != nil {
+			rec.Published = *r.PublishedAt
 		}
 		rec.Affected.Package.Ecosystem = r.OSVEcosystem
 		rec.Affected.Package.Name = r.PackageName

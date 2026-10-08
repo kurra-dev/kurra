@@ -1188,7 +1188,7 @@ type planFeatures struct {
 	ArtifactGovernance      bool `json:"artifact_governance"`
 	CustomRoles             bool `json:"custom_roles"`
 	TyposquatDetection      bool `json:"typosquat_detection"`
-	AdvisoryQuarantine      bool `json:"advisory_quarantine"`
+	AdvisoryBlock           bool `json:"advisory_block"`
 	OSVProactiveSync        bool `json:"osv_proactive_sync"`
 	PrivateRegistry         bool `json:"private_registry"`
 	DistributedRuntime      bool `json:"distributed_runtime"`
@@ -1217,7 +1217,7 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 		{entitlement.FeatureArtifactGovernance, &f.ArtifactGovernance},
 		{entitlement.FeatureCustomRoles, &f.CustomRoles},
 		{entitlement.FeatureTyposquatDetection, &f.TyposquatDetection},
-		{entitlement.FeatureAdvisoryQuarantine, &f.AdvisoryQuarantine},
+		{entitlement.FeatureAdvisoryBlock, &f.AdvisoryBlock},
 		{entitlement.FeatureOSVProactiveSync, &f.OSVProactiveSync},
 		{entitlement.FeaturePrivateRegistry, &f.PrivateRegistry},
 		{entitlement.FeatureDistributedRuntime, &f.DistributedRuntime},

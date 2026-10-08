@@ -22,9 +22,9 @@ import (
 // benefits from catching a newly-published CVE against a package nobody
 // is actively auditing right now, same posture as advisoryResolver
 // itself (see main.go's comment there). advisoryResolver.OnChange drives
-// enterprise/advisoryquarantine's auto-quarantine off the "something
+// enterprise/advisoryblock's automatic blocking off the "something
 // changed" signal Resolver already exposes — see
-// newAdvisoryQuarantineExtension and main.go's comment at the OnChange
+// newAdvisoryBlockExtension and main.go's comment at the OnChange
 // assignment, which MUST be set before the shared job client starts (it
 // starts the worker goroutines that read OnChange).
 //

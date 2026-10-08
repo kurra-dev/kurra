@@ -15,7 +15,7 @@ import (
 )
 
 // asyncAdvisoryOnChange wraps onChange (advisory.Resolver.OnChange-
-// shaped — nil in the OSS build, where newAdvisoryQuarantineExtension
+// shaped — nil in the OSS build, where newAdvisoryBlockExtension
 // never builds one) so it's dispatched on its own detached goroutine
 // and context rather than running inline on Resolver.Resolve's calling
 // goroutine — see main.go's comment at the advisoryResolver.OnChange
@@ -43,7 +43,7 @@ func asyncAdvisoryOnChange(
 			onChange(ctx, ecosystem, nv, hadOld, oldAdvisories, newAdvisories)
 			if ctx.Err() != nil && logger != nil {
 				// onChange itself already logs a page/tenant-level failure
-				// as it walks (see newAdvisoryQuarantineOnChange's doc);
+				// as it walks (see newAdvisoryBlockOnChange's doc);
 				// this only catches the case where advisoryOnChangeAsyncTimeout
 				// was hit before the whole fan-out finished — the fan-out
 				// wasn't necessarily aborted (per-call DB errors from a

@@ -230,7 +230,7 @@ type Reader interface {
 	// currently have exactly (ecosystem, name, version) cached. It exists
 	// for the mirror image of ListDistinctVersions's sweep: once a
 	// package/version's advisories change, only the tenants actually
-	// caching that exact version need their auto-quarantine verdict
+	// caching that exact version need their automatic block verdict
 	// re-evaluated, not every tenant in the system. A single popular
 	// package/version could plausibly be cached by a large number of
 	// tenants, hence the same keyset-paginated shape as everything else

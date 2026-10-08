@@ -69,8 +69,8 @@
 // @tag.description			Build-provenance bundle submission and verification history.
 // @tag.name					license-policy
 // @tag.description			The SPDX license allow/deny policy enforced on a tenant's cached packages.
-// @tag.name					advisory-quarantine
-// @tag.description			Automatic quarantine verdicts for packages with known advisories.
+// @tag.name					advisory-verdicts
+// @tag.description			Automatic block verdicts for packages with known advisories.
 // @tag.name					sbom
 // @tag.description			Generated SBOM status, download and retry.
 // @tag.name					network-allowlist
@@ -113,7 +113,7 @@
 // @tag.description			OCI Distribution Spec: hosted and mirror Docker and Helm registries, served on their registry hostname (`<slug>.<registry base domain>`), plus pull-through Helm mirrors on per-tenant hostnames. Never on kurra's own host.
 // @tag.name					terraform
 // @tag.description			Terraform registry protocol: service discovery, module and provider version listings and downloads, and the login OAuth flow `terraform login` drives. Registries are addressed by hostname, `<slug>.<registry base domain>`: the registry protocol routes are served on that host, and only the login endpoints stay on the API host.
-// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","service-principals","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-quarantine","sbom","network-allowlist","access-control","billing","publish","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
+// @x-tagGroups				[{"name":"Sign-in and status","tags":["auth","oauth","health"]},{"name":"Kurra API","tags":["me","organizations","tenants","users","tokens","service-principals","upstreams","credentials","storage","artifacts","security","audit","permissions"]},{"name":"Kurra Enterprise API","tags":["sso","custom-roles","memberships","governance","provenance","license-policy","advisory-verdicts","sbom","network-allowlist","access-control","billing","publish","audit-export"]},{"name":"Package ecosystem endpoints","tags":["npm","pypi","maven","nuget","go","cargo","apt","apk","composer","rpm","rubygems","helm-classic","oci-distribution-spec","terraform"]}]
 //
 // @securityDefinitions.basic	BasicAuth
 //
@@ -634,12 +634,12 @@ func main() {
 	// internal/osv's package doc and the OSV ingestion design.
 	osvStore := osvpg.New(database)
 
-	// Automatic, npm-advisory-driven quarantine/block verdicts are an
-	// enterprise-only capability — nil in the OSS build, same
-	// degrade-gracefully posture as the checkers built further down.
-	// advisoryQuarantineChecker is threaded into newArtifactGovernanceChecker
-	// below (Part 3's composite BlocklistChecker); advisoryQuarantineOnChange
-	// is wired into advisoryResolver.OnChange right here.
+	// Automatic, advisory-driven block verdicts are an enterprise-only
+	// capability — nil in the OSS build, same degrade-gracefully posture
+	// as the checkers built further down. advisoryBlockChecker is
+	// threaded into newArtifactGovernanceChecker below (the composite
+	// BlocklistChecker); advisoryBlockOnChange is wired into
+	// advisoryResolver.OnChange right here.
 	//
 	// MUST be built and wired BEFORE newAdvisorySweepExtension below: that
 	// call starts the sweep's job queue client (client.Start), spinning up
@@ -650,11 +650,11 @@ func main() {
 	// nicety. Do not move this below the sweep extension call.
 	//
 	// advisoryResolver is threaded straight into
-	// newAdvisoryQuarantineExtension too — Checker.checkFirstPull's
+	// newAdvisoryBlockExtension too — Checker.checkFirstPull's
 	// compute-on-miss branch (see its doc) shares this exact same
 	// Resolver instance, never a second one, so a first-pull check that
 	// happens to already be cached is a pure cache read.
-	advisoryQuarantineChecker, advisoryQuarantineOnChange, extendAdvisoryQuarantineRoutes := newAdvisoryQuarantineExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger)
+	advisoryBlockChecker, advisoryBlockOnChange, extendAdvisoryBlockRoutes := newAdvisoryBlockExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger)
 	// Resolver.Resolve calls OnChange synchronously, inline, before
 	// returning — including from Checker.checkFirstPull's own
 	// request-path call (see its doc). Left synchronous, one tenant's
@@ -665,7 +665,7 @@ func main() {
 	// (this checker, a live npm audit request, a sweep tick) only ever
 	// waits on its own fetch. See the architecture doc and
 	// the first-pull advisory gate design.
-	advisoryResolver.OnChange = asyncAdvisoryOnChange(advisoryQuarantineOnChange, logger)
+	advisoryResolver.OnChange = asyncAdvisoryOnChange(advisoryBlockOnChange, logger)
 
 	// kurra's first periodic background job: a recurring sweep that
 	// re-resolves advisories for every npm (package, version) ever
@@ -681,6 +681,7 @@ func main() {
 	// after advisoryResolver.OnChange is wired above.
 	jobRegistry := jobqueue.NewRegistry()
 	newAdvisorySweepExtension(jobRegistry, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval)
+	newAdvisoryOSVIndexExtension(jobRegistry, catalogStore, osvStore, advisoryStore, cfg.OSVIndexInterval, logger)
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
@@ -730,17 +731,17 @@ func main() {
 	// behind. No entitlement check.
 	newCargoReaperExtension(jobRegistry, cargoPackages, gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.MeterProvider)
 
-	// The proactive twin of advisoryQuarantineChecker's own compute-on-
+	// The proactive twin of advisoryBlockChecker's own compute-on-
 	// miss path: a periodic sweep that re-evaluates every cached
 	// cargo/go/maven/nuget (name, version) against kurra's own OSV.dev
 	// sync, catching an artifact cached before its OSV advisory existed
-	// — see enterprise/advisoryquarantine/sweep.go's package doc.
-	// Enterprise-only, like advisoryQuarantineChecker itself — nil/no-op
+	// — see enterprise/advisoryblock/sweep.go's package doc.
+	// Enterprise-only, like advisoryBlockChecker itself — nil/no-op
 	// in the OSS build. No wiring-order dependency on
 	// advisoryResolver.OnChange above (unlike newAdvisorySweepExtension):
 	// this sweep evaluates directly against osvStore, with no OnChange
 	// signal of its own to race.
-	newOSVQuarantineSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, entitlementChecker, auditLogger, cfg.OSVQuarantineSweepInterval, logger)
+	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger)
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
@@ -1179,12 +1180,12 @@ func main() {
 	// below.
 	extendAuditExportRoutes := newAuditExportExtension(auditpg.New(database), auditLogger, entitlementChecker, tenancyStore, orgStore, profileResolver)
 
-	// Manual artifact block/quarantine overrides ("denylist"/"isolate")
-	// are an enterprise-only capability — nil in the OSS build, same
+	// Manual artifact block overrides are an
+	// enterprise-only capability — nil in the OSS build, same
 	// degrade-gracefully posture as the two checkers above. Wired into
 	// gateway.Blocklist below (must run before deps.Blocklist is set
 	// from it further down) and into ExtendRoutes here. Composes in
-	// advisoryQuarantineChecker (built above, alongside advisoryResolver)
+	// advisoryBlockChecker (built above, alongside advisoryResolver)
 	// so a manual override always wins over an automated verdict, in
 	// either direction — see compositeBlocklistChecker's doc.
 	//
@@ -1203,15 +1204,15 @@ func main() {
 	// off" contract Gateway.checkBlocklist already relies on.
 	// Per-tenant SPDX license allow/deny enforcement (Phase A: npm only)
 	// is an enterprise-only capability — nil in the OSS build, same
-	// degrade-gracefully posture as advisoryQuarantineChecker above.
+	// degrade-gracefully posture as advisoryBlockChecker above.
 	// Composed in below as a second automated layer alongside
-	// advisoryQuarantineChecker — see compositeBlocklistChecker's doc for
+	// advisoryBlockChecker — see compositeBlocklistChecker's doc for
 	// the aggregation rule across multiple automated checkers. See
 	// newLicenseComplianceExtension's _oss.go/_enterprise.go twins and
 	// the SPDX license compliance design.
 	licenseComplianceChecker, extendLicenseComplianceRoutes := newLicenseComplianceExtension(database, entitlementChecker, gateway, npmAdapter, 0)
 
-	artifactGovernanceChecker, buildExtendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryQuarantineChecker, licenseComplianceChecker)
+	artifactGovernanceChecker, buildExtendArtifactGovernanceRoutes := newArtifactGovernanceChecker(database, entitlementChecker, advisoryBlockChecker, licenseComplianceChecker)
 	var extendArtifactGovernanceRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)
 	if artifactGovernanceChecker != nil {
 		cachedBlocklistChecker := cache.NewCachedBlocklistChecker(artifactGovernanceChecker)
@@ -1443,7 +1444,7 @@ func main() {
 			extendHelmRoutes,
 			extendUpstreamAccessRoutes,
 			extendArtifactGovernanceRoutes,
-			extendAdvisoryQuarantineRoutes,
+			extendAdvisoryBlockRoutes,
 			extendLicenseComplianceRoutes,
 			extendSSORoutes,
 			extendSBOMRoutes,

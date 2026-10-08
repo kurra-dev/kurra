@@ -5,24 +5,13 @@ import (
 	"strings"
 )
 
-// RawAdvisory is the subset of one npm advisory JSON object's fields
-// worth serializing back to a client — same fields
-// enterprise/advisoryquarantine/evaluate.go's own rawAdvisory already
-// parses for verdict evaluation, and bulk.go/quick.go's own ad hoc
-// structs already read for their two response shapes. This is the
-// OSS-tier, ecosystem-agnostic twin: raw npm advisory data has no
-// kurra-side judgment or per-tenant cost to compute, so it's the first
-// time this exact shape is serialized back to a client rather than just
-// consulted internally — see the security advisories UI design.
-//
-// ID is json.Number, not string: npm's own advisory ids are JSON numbers
-// on the wire, but every caller of this type wants a plain string (a
-// future non-npm ecosystem's advisory ids need not be numeric at all).
+// RawAdvisory is one cached advisory: npm's advisory object as npm sent
+// it, or an OSV record written by OSVIndexer in the same shape.
 type RawAdvisory struct {
-	ID       json.Number `json:"id"`
-	URL      string      `json:"url"`
-	Title    string      `json:"title"`
-	Severity string      `json:"severity"`
+	ID       ID     `json:"id"`
+	URL      string `json:"url"`
+	Title    string `json:"title"`
+	Severity string `json:"severity"`
 
 	// The fields below are npm's own advisories/bulk fields, persisted
 	// untouched in the cache row (Resolver writes upstream's objects as
@@ -37,6 +26,29 @@ type RawAdvisory struct {
 	Published          json.RawMessage `json:"published"`
 	Modified           json.RawMessage `json:"modified"`
 }
+
+// ID is an advisory id: a JSON number for npm, a string ("GHSA-…",
+// "RUSTSEC-…") for OSV.
+type ID string
+
+func (id *ID) UnmarshalJSON(b []byte) error {
+	if len(b) > 0 && b[0] == '"' {
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil {
+			return err
+		}
+		*id = ID(s)
+		return nil
+	}
+	var n json.Number
+	if err := json.Unmarshal(b, &n); err != nil {
+		return err
+	}
+	*id = ID(n)
+	return nil
+}
+
+func (id ID) String() string { return string(id) }
 
 // ParseRawAdvisories decodes one Entry.Advisories array. A malformed or
 // empty array (including nil) decodes to a nil slice with no error — a
@@ -64,7 +76,7 @@ var severityOrder = []string{"info", "low", "moderate", "high", "critical"}
 // SeverityRank returns s's position in severityOrder (case-insensitive),
 // or -1 for an unrecognized/empty severity string — ranked below every
 // real severity, the same fail-safe direction
-// enterprise/advisoryquarantine/evaluate.go's npmAdvisorySeverity already
+// enterprise/advisoryblock/evaluate.go's npmAdvisorySeverity already
 // takes for unrecognized input.
 func SeverityRank(s string) int {
 	for i, v := range severityOrder {

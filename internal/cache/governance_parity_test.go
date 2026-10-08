@@ -56,8 +56,7 @@ func TestGovernance_SameAnswerWhetherRedirectedOrStreamed(t *testing.T) {
 		wantErr    any
 	}{
 		{"denylisted", parityVerdict{policy.Verdict{Decision: policy.Block, Reasons: []string{"denylisted"}}}, nil, &ErrArtifactBlocked{}},
-		{"isolated or quarantined", parityVerdict{policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"isolated"}}}, nil, &ErrArtifactBlocked{}},
-		{"advisory quarantine", parityVerdict{policy.Verdict{Decision: policy.Quarantine, Reasons: []string{"advisory GHSA-x"}, Source: policy.SourceAutomated}}, nil, &ErrArtifactBlocked{}},
+		{"advisory block", parityVerdict{policy.Verdict{Decision: policy.Block, Reasons: []string{"advisory GHSA-x"}, Source: policy.SourceAutomated}}, nil, &ErrArtifactBlocked{}},
 		{"reputation blocked", nil, parityVerdict{policy.Verdict{Decision: policy.Block, Reasons: []string{"typosquat"}}}, &ErrReputationBlocked{}},
 	}
 	for _, tc := range cases {

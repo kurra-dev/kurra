@@ -295,7 +295,7 @@ func (s *Store) ListDistinctVersions(ctx context.Context, ecosystem string, filt
 // image of ListDistinctVersions: that method fans an ecosystem out to
 // every distinct package/version cached anywhere, this one narrows one
 // exact package/version down to the tenants actually caching it, for a
-// targeted advisory-quarantine re-evaluation instead of a system-wide
+// targeted advisory block re-evaluation instead of a system-wide
 // sweep.
 func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, version string, filter catalog.DistinctVersionFilter) (catalog.TenantsForVersionPage, error) {
 	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)

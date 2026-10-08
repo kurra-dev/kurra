@@ -67,7 +67,7 @@ func BenchmarkGateway_Fetch_CacheHit(b *testing.B) {
 // BenchmarkGateway_Fetch_CacheHit but with a Gateway.Blocklist wired in
 // whose Check call costs realLatency — measured from a real Postgres
 // round trip (see enterprise/artifactgovernance/postgres's
-// BenchmarkStore_GetOverride_Miss and enterprise/advisoryquarantine/
+// BenchmarkStore_GetOverride_Miss and enterprise/advisoryblock/
 // postgres's BenchmarkStore_GetVerdict_Miss, run against local dev-db).
 // This quantifies, in this package's own units, what cmd/kurra's
 // compositeBlocklistChecker (both stores composed) actually costs on
@@ -78,7 +78,7 @@ func BenchmarkGateway_Fetch_CacheHit(b *testing.B) {
 func BenchmarkGateway_Fetch_CacheHit_WithBlocklistLatency(b *testing.B) {
 	// Sum of BenchmarkStore_GetOverride_Miss (artifactgovernance,
 	// measured 461726 ns/op against local dev-db) + BenchmarkStore_
-	// GetVerdict_Miss (advisoryquarantine, measured 433098 ns/op) — the
+	// GetVerdict_Miss (advisoryblock,measured 433098 ns/op) — the
 	// worst case for a cargo/go/maven/nuget fetch, which pays both
 	// sequentially against local (same-host) Postgres; a real deployment's
 	// network RTT to Postgres only adds to this. Kept as a benchmark-local

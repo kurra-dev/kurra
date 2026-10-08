@@ -10,7 +10,7 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/kurra-dev/kurra/enterprise/advisoryquarantine"
+	"github.com/kurra-dev/kurra/enterprise/advisoryblock"
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -63,21 +63,21 @@ func (f *fakeOnChangeTenancyStore) GetTenant(ctx context.Context, id string) (te
 	return tenancy.Tenant{ID: id, OrganizationID: orgID}, nil
 }
 
-// fakeQuarantineEntitlement records every organizationID HasFeature was
+// fakeBlockEntitlement records every organizationID HasFeature was
 // called with, in call order — Evaluate always calls this first, so
-// correlating this slice's order against fakeQuarantineStore.calls'
+// correlating this slice's order against fakeBlockStore.calls'
 // order recovers each Evaluate call's (orgID, tenantID) pair, since the
 // fan-out closure evaluates tenants strictly sequentially (no
 // concurrency).
-type fakeQuarantineEntitlement struct {
+type fakeBlockEntitlement struct {
 	orgIDs []string
 }
 
-func (f *fakeQuarantineEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
+func (f *fakeBlockEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
 	return entitlement.Limits{}, nil
 }
 
-func (f *fakeQuarantineEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
+func (f *fakeBlockEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
 	f.orgIDs = append(f.orgIDs, organizationID)
 	// Unlicensed: Evaluate fails open to a policy.Allow verdict right
 	// after this call, but — critically — still reaches Store.SetVerdict
@@ -86,43 +86,43 @@ func (f *fakeQuarantineEntitlement) HasFeature(ctx context.Context, organization
 	return false, nil
 }
 
-var _ entitlement.Checker = (*fakeQuarantineEntitlement)(nil)
+var _ entitlement.Checker = (*fakeBlockEntitlement)(nil)
 
-// fakeQuarantineStore is an advisoryquarantine.Store double exercising
+// fakeBlockStore is an advisoryblock.Store double exercising
 // only SetVerdict (the one method Evaluate always calls, regardless of
 // which fail-open branch it takes).
-type fakeQuarantineStore struct {
+type fakeBlockStore struct {
 	calls       []string // tenantIDs, in call order
 	errByTenant map[string]error
 }
 
-func (f *fakeQuarantineStore) SetVerdict(ctx context.Context, tenantID string, v advisoryquarantine.Verdict) (advisoryquarantine.Verdict, error) {
+func (f *fakeBlockStore) SetVerdict(ctx context.Context, tenantID string, v advisoryblock.Verdict) (advisoryblock.Verdict, error) {
 	f.calls = append(f.calls, tenantID)
 	if err, ok := f.errByTenant[tenantID]; ok {
-		return advisoryquarantine.Verdict{}, err
+		return advisoryblock.Verdict{}, err
 	}
 	return v, nil
 }
 
-func (f *fakeQuarantineStore) GetVerdict(ctx context.Context, tenantID string, art registry.Artifact) (advisoryquarantine.Verdict, bool, error) {
-	panic("not used by newAdvisoryQuarantineOnChange")
+func (f *fakeBlockStore) GetVerdict(ctx context.Context, tenantID string, art registry.Artifact) (advisoryblock.Verdict, bool, error) {
+	panic("not used by newAdvisoryBlockOnChange")
 }
 
-func (f *fakeQuarantineStore) ListVerdicts(ctx context.Context, tenantID string) ([]advisoryquarantine.Verdict, error) {
-	panic("not used by newAdvisoryQuarantineOnChange")
+func (f *fakeBlockStore) ListVerdicts(ctx context.Context, tenantID string) ([]advisoryblock.Verdict, error) {
+	panic("not used by newAdvisoryBlockOnChange")
 }
 
-// fakeQuarantineSettings is a SettingsResolver double — never actually
-// invoked in these tests, since fakeQuarantineEntitlement always reports
+// fakeBlockSettings is a SettingsResolver double — never actually
+// invoked in these tests, since fakeBlockEntitlement always reports
 // unlicensed and Evaluate returns before ever calling Settings in that
 // case (see Evaluator.Evaluate's doc).
-type fakeQuarantineSettings struct{}
+type fakeBlockSettings struct{}
 
-func (fakeQuarantineSettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
+func (fakeBlockSettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
 	return nil, nil
 }
 
-func TestNewAdvisoryQuarantineOnChange_FansOutToEveryAffectedTenant(t *testing.T) {
+func TestNewAdvisoryBlockOnChange_FansOutToEveryAffectedTenant(t *testing.T) {
 	reader := &fakeOnChangeCatalogReader{
 		pages: []catalog.TenantsForVersionPage{
 			{TenantIDs: []string{"t1", "t2"}, NextCursor: "page2", HasMore: true},
@@ -132,15 +132,15 @@ func TestNewAdvisoryQuarantineOnChange_FansOutToEveryAffectedTenant(t *testing.T
 	tenants := &fakeOnChangeTenancyStore{
 		orgByTenant: map[string]string{"t1": "org1", "t2": "org2", "t3": "org3"},
 	}
-	entitlementChecker := &fakeQuarantineEntitlement{}
-	store := &fakeQuarantineStore{}
-	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: fakeQuarantineSettings{}, Entitlement: entitlementChecker}
+	entitlementChecker := &fakeBlockEntitlement{}
+	store := &fakeBlockStore{}
+	evaluator := &advisoryblock.Evaluator{Store: store, Settings: fakeBlockSettings{}, Entitlement: entitlementChecker}
 
-	onChange := newAdvisoryQuarantineOnChange(reader, tenants, evaluator, testLogger())
+	onChange := newAdvisoryBlockOnChange(reader, tenants, evaluator, testLogger())
 	onChange(context.Background(), "npm", advisory.NameVersion{Name: "left-pad", Version: "1.3.0"}, true, json.RawMessage(`[]`), json.RawMessage(`[{"id":1}]`))
 
 	// Every affected tenant (t1, t2, t3) got exactly one Evaluate call —
-	// Store.SetVerdict is the observable signal (see fakeQuarantineStore's
+	// Store.SetVerdict is the observable signal (see fakeBlockStore's
 	// doc).
 	if len(store.calls) != 3 {
 		t.Fatalf("expected 3 Evaluate calls (one per affected tenant), got %d: %v", len(store.calls), store.calls)
@@ -177,7 +177,7 @@ func TestNewAdvisoryQuarantineOnChange_FansOutToEveryAffectedTenant(t *testing.T
 	}
 }
 
-func TestNewAdvisoryQuarantineOnChange_UnaffectedTenantNeverEvaluated(t *testing.T) {
+func TestNewAdvisoryBlockOnChange_UnaffectedTenantNeverEvaluated(t *testing.T) {
 	reader := &fakeOnChangeCatalogReader{
 		pages: []catalog.TenantsForVersionPage{
 			{TenantIDs: []string{"t1"}, HasMore: false},
@@ -186,11 +186,11 @@ func TestNewAdvisoryQuarantineOnChange_UnaffectedTenantNeverEvaluated(t *testing
 	tenants := &fakeOnChangeTenancyStore{
 		orgByTenant: map[string]string{"t1": "org1", "t-unaffected": "org-unaffected"},
 	}
-	entitlementChecker := &fakeQuarantineEntitlement{}
-	store := &fakeQuarantineStore{}
-	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: fakeQuarantineSettings{}, Entitlement: entitlementChecker}
+	entitlementChecker := &fakeBlockEntitlement{}
+	store := &fakeBlockStore{}
+	evaluator := &advisoryblock.Evaluator{Store: store, Settings: fakeBlockSettings{}, Entitlement: entitlementChecker}
 
-	onChange := newAdvisoryQuarantineOnChange(reader, tenants, evaluator, testLogger())
+	onChange := newAdvisoryBlockOnChange(reader, tenants, evaluator, testLogger())
 	onChange(context.Background(), "npm", advisory.NameVersion{Name: "left-pad", Version: "1.3.0"}, false, nil, json.RawMessage(`[]`))
 
 	if len(store.calls) != 1 || store.calls[0] != "t1" {
@@ -203,7 +203,7 @@ func TestNewAdvisoryQuarantineOnChange_UnaffectedTenantNeverEvaluated(t *testing
 	}
 }
 
-func TestNewAdvisoryQuarantineOnChange_OneTenantFailureDoesNotStopOthers(t *testing.T) {
+func TestNewAdvisoryBlockOnChange_OneTenantFailureDoesNotStopOthers(t *testing.T) {
 	reader := &fakeOnChangeCatalogReader{
 		pages: []catalog.TenantsForVersionPage{
 			{TenantIDs: []string{"t1", "t2", "t3"}, HasMore: false},
@@ -213,13 +213,13 @@ func TestNewAdvisoryQuarantineOnChange_OneTenantFailureDoesNotStopOthers(t *test
 		orgByTenant: map[string]string{"t1": "org1", "t3": "org3"},
 		errByTenant: map[string]error{"t2": errors.New("tenancy lookup exploded")}, // t2 fails to resolve its org
 	}
-	entitlementChecker := &fakeQuarantineEntitlement{}
-	store := &fakeQuarantineStore{
+	entitlementChecker := &fakeBlockEntitlement{}
+	store := &fakeBlockStore{
 		errByTenant: map[string]error{"t3": errors.New("store write exploded")}, // t3's own Evaluate call fails inside Store
 	}
-	evaluator := &advisoryquarantine.Evaluator{Store: store, Settings: fakeQuarantineSettings{}, Entitlement: entitlementChecker}
+	evaluator := &advisoryblock.Evaluator{Store: store, Settings: fakeBlockSettings{}, Entitlement: entitlementChecker}
 
-	onChange := newAdvisoryQuarantineOnChange(reader, tenants, evaluator, testLogger())
+	onChange := newAdvisoryBlockOnChange(reader, tenants, evaluator, testLogger())
 	onChange(context.Background(), "npm", advisory.NameVersion{Name: "left-pad", Version: "1.3.0"}, false, nil, json.RawMessage(`[]`))
 
 	// t1 must still succeed despite t2's tenancy lookup failure and t3's

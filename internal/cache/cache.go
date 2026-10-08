@@ -28,6 +28,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -36,6 +37,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
+	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/telemetry"
@@ -819,13 +821,28 @@ type BlobInfo struct {
 	SRI    string // "sha512-<base64>"
 }
 
-// catalogArtifact is art as its catalog row records it: an npm tarball's
-// version lives only in its file name, so it is filled in here rather than
-// on art itself, whose empty Version keeps the storage key unchanged.
+// catalogArtifact is art as its catalog row records it: an npm, PyPI or
+// RubyGems file's version lives only in its file name, so it is filled in
+// here rather than on art itself, whose empty Version keeps the storage
+// key unchanged.
 func catalogArtifact(art registry.Artifact) registry.Artifact {
-	if art.Version == "" && art.Ecosystem == "npm" {
+	if art.Version != "" {
+		return art
+	}
+	switch art.Ecosystem {
+	case "npm":
 		if v, ok := npm.TarballVersion(art.Name, art.Path); ok {
 			art.Version = v
+		}
+	case "pypi":
+		if v, ok := advisory.VersionFromPyPIFilename(art.Name, art.Path); ok {
+			art.Version = v
+		}
+	case "rubygems":
+		if v, ok := (&rubygems.Adapter{}).ReleaseVersion(art); ok {
+			// A platform gem's file name appends the platform after a hyphen,
+			// which a gem version never contains.
+			art.Version, _, _ = strings.Cut(v, "-")
 		}
 	}
 	return art
@@ -902,7 +919,7 @@ func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, 
 }
 
 // CheckReputation runs art's name through Gateway.Reputation, if
-// configured, and returns the full Verdict — including a Quarantine
+// configured, and returns the full Verdict — including a Warn
 // ("suspicious") decision, which internal/api surfaces as a response
 // header rather than a hard block (see the typosquatting design). This is the
 // entry point internal/api's ecosystem handlers call directly, before
@@ -938,7 +955,7 @@ func (g *Gateway) CheckReputation(ctx context.Context, principal auth.Principal,
 // than one that never existed. See the typosquatting design's "Fail-secure is a
 // deliberate deviation from this repo's norm" section before changing
 // this to match checkBlocklist for consistency's sake — that would
-// silently reopen the exact hole this gate exists to close. A Quarantine
+// silently reopen the exact hole this gate exists to close. A Warn
 // verdict is not fatal here (see CheckReputation's doc for where that's
 // handled) since there's no HTTP context at this layer to attach a
 // warning to, and no reason to fail a request policy says should still
@@ -988,7 +1005,7 @@ func (g *Gateway) checkBlocklist(ctx context.Context, principal auth.Principal, 
 		return nil
 	}
 	span.SetAttributes(attribute.String("blocklist.decision", verdict.Decision.String()))
-	if verdict.Decision != policy.Allow {
+	if verdict.Decision == policy.Block {
 		span.SetStatus(codes.Error, "blocked")
 		g.recordRefusal(ctx, principal, art, verdict, policy.GateGovernance)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
@@ -1010,9 +1027,7 @@ func recordBestEffortError(ctx context.Context, err error) {
 // gate runs the just-written key back through Scanner+Policy, deleting it
 // and returning ErrArtifactBlocked if the verdict isn't policy.Allow.
 // Only reached when both Scanner and Policy are configured (see populate)
-// — Quarantine is treated the same as Block for now: no manual-review
-// workflow exists yet to make the two behave differently, so neither
-// decision serves the artifact. See the architecture doc.
+// — only Allow serves the artifact.
 func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art registry.Artifact) (err error) {
 	ctx, span := g.tracer.Start(ctx, "cache.gate", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 	defer func() {
@@ -1039,7 +1054,7 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 		return fmt.Errorf("cache: policy evaluate: %w", err)
 	}
 	span.SetAttributes(attribute.String("gate.decision", verdict.Decision.String()))
-	if verdict.Decision != policy.Allow {
+	if verdict.Decision == policy.Block {
 		_ = store.Delete(ctx, key)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
 	}
@@ -1062,7 +1077,7 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 // reason populate's own comment gives — neither depends on the
 // artifact's content (a name/version lookup, not a scan), so there's no
 // "caller already has the bytes" tradeoff excusing skipping them, and an
-// isolated/denylisted/quarantined artifact must not stream straight
+// isolated/denylisted artifact must not stream straight
 // through just because this tenant's fetch_mode is "direct". Checked
 // before spending rate-limit budget or an upstream credential on a
 // fetch that's about to be rejected anyway, same ordering as populate.

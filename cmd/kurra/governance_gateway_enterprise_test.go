@@ -8,7 +8,7 @@ package main
 // (TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream etc.) is proven
 // against a synthetic fakeBlocklistChecker, never a real one; each real
 // implementation (enterprise/artifactgovernance.Checker,
-// enterprise/advisoryquarantine.Checker, and this package's own
+// enterprise/advisoryblock.Checker, and this package's own
 // compositeBlocklistChecker in artifactgovernance_enterprise.go) is
 // proven in isolation against fakes on its *other* side (a fake Store, a
 // fake cache.BlocklistChecker). Nothing wires the real, non-fake pieces
@@ -28,7 +28,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/kurra-dev/kurra/enterprise/advisoryquarantine"
+	"github.com/kurra-dev/kurra/enterprise/advisoryblock"
 	"github.com/kurra-dev/kurra/enterprise/artifactgovernance"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
@@ -106,36 +106,35 @@ func (f *governanceFakeStore) GetOverride(ctx context.Context, tenantID string, 
 
 var _ artifactgovernance.Store = (*governanceFakeStore)(nil)
 
-// quarantineFakeStore is a full in-memory advisoryquarantine.Store —
-// same shape as that package's own fakeStore (advisoryquarantine_test.go,
-// equally unimportable from here).
-type quarantineFakeStore struct {
-	verdicts map[[3]string]advisoryquarantine.Verdict
+// blockFakeStore is a full in-memory advisoryblock.Store — same shape as
+// that package's own fakeStore, equally unimportable from here.
+type blockFakeStore struct {
+	verdicts map[[3]string]advisoryblock.Verdict
 }
 
-func newQuarantineFakeStore() *quarantineFakeStore {
-	return &quarantineFakeStore{verdicts: make(map[[3]string]advisoryquarantine.Verdict)}
+func newBlockFakeStore() *blockFakeStore {
+	return &blockFakeStore{verdicts: make(map[[3]string]advisoryblock.Verdict)}
 }
 
-func (f *quarantineFakeStore) SetVerdict(ctx context.Context, tenantID string, v advisoryquarantine.Verdict) (advisoryquarantine.Verdict, error) {
+func (f *blockFakeStore) SetVerdict(ctx context.Context, tenantID string, v advisoryblock.Verdict) (advisoryblock.Verdict, error) {
 	f.verdicts[[3]string{v.Ecosystem, v.Name, v.Version}] = v
 	return v, nil
 }
 
-func (f *quarantineFakeStore) GetVerdict(ctx context.Context, tenantID string, art registry.Artifact) (advisoryquarantine.Verdict, bool, error) {
+func (f *blockFakeStore) GetVerdict(ctx context.Context, tenantID string, art registry.Artifact) (advisoryblock.Verdict, bool, error) {
 	v, ok := f.verdicts[[3]string{art.Ecosystem, art.Name, art.Version}]
 	return v, ok, nil
 }
 
-func (f *quarantineFakeStore) ListVerdicts(ctx context.Context, tenantID string) ([]advisoryquarantine.Verdict, error) {
-	out := make([]advisoryquarantine.Verdict, 0, len(f.verdicts))
+func (f *blockFakeStore) ListVerdicts(ctx context.Context, tenantID string) ([]advisoryblock.Verdict, error) {
+	out := make([]advisoryblock.Verdict, 0, len(f.verdicts))
 	for _, v := range f.verdicts {
 		out = append(out, v)
 	}
 	return out, nil
 }
 
-var _ advisoryquarantine.Store = (*quarantineFakeStore)(nil)
+var _ advisoryblock.Store = (*blockFakeStore)(nil)
 
 // gatewayFakeAdapter is a minimal registry.Adapter double — same shape as
 // internal/cache/cache_test.go's own fakeAdapter, reimplemented here
@@ -205,23 +204,23 @@ func TestGatewayFetch_RealManualOverride_BlocksFetch(t *testing.T) {
 	}
 }
 
-// TestGatewayFetch_RealAutomatedQuarantine_BlocksFetch wires the same
+// TestGatewayFetch_RealAutomatedBlock_BlocksFetch wires the same
 // compositeBlocklistChecker with no manual override configured, so it
-// falls through to a real advisoryquarantine.Checker backed by a real,
+// falls through to a real advisoryblock.Checker backed by a real,
 // populated Store — proving an automated verdict alone (no admin ever
 // touched artifactgovernance for this package) is enough to stop a real
 // Gateway.Fetch, and that the block correctly reports Source=automated,
 // not manual.
-func TestGatewayFetch_RealAutomatedQuarantine_BlocksFetch(t *testing.T) {
-	qStore := newQuarantineFakeStore()
-	_, err := qStore.SetVerdict(context.Background(), "t1", advisoryquarantine.Verdict{
+func TestGatewayFetch_RealAutomatedBlock_BlocksFetch(t *testing.T) {
+	qStore := newBlockFakeStore()
+	_, err := qStore.SetVerdict(context.Background(), "t1", advisoryblock.Verdict{
 		Ecosystem: "npm", Name: "event-stream", Version: "3.3.6",
-		Decision: policy.Quarantine, Reasons: []string{"CVE-2018-XXXX: injected crypto-stealing payload"},
+		Decision: policy.Block, Reasons: []string{"CVE-2018-XXXX: injected crypto-stealing payload"},
 	})
 	if err != nil {
 		t.Fatalf("SetVerdict: %v", err)
 	}
-	auto := &advisoryquarantine.Checker{Store: qStore, Entitlement: alwaysLicensedEntitlement{}}
+	auto := &advisoryblock.Checker{Store: qStore, Entitlement: alwaysLicensedEntitlement{}}
 
 	checker := &compositeBlocklistChecker{manualStore: newGovernanceFakeStore(), autos: []cache.BlocklistChecker{auto}}
 
@@ -237,15 +236,15 @@ func TestGatewayFetch_RealAutomatedQuarantine_BlocksFetch(t *testing.T) {
 	_, _, err = gw.Fetch(context.Background(), principal, art)
 	var blocked *cache.ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
-		t.Fatalf("expected ErrArtifactBlocked for the quarantined version, got %v", err)
+		t.Fatalf("expected ErrArtifactBlocked for the blocked version, got %v", err)
 	}
-	if blocked.Verdict.Decision != policy.Quarantine {
-		t.Fatalf("Decision = %v, want %v", blocked.Verdict.Decision, policy.Quarantine)
+	if blocked.Verdict.Decision != policy.Block {
+		t.Fatalf("Decision = %v, want %v", blocked.Verdict.Decision, policy.Block)
 	}
 	if blocked.Verdict.Source != policy.SourceAutomated {
 		t.Fatalf("Source = %q, want %q", blocked.Verdict.Source, policy.SourceAutomated)
 	}
 	if adapter.calls != 0 {
-		t.Fatalf("expected upstream never called for a quarantined artifact, got %d calls", adapter.calls)
+		t.Fatalf("expected upstream never called for a blocked artifact, got %d calls", adapter.calls)
 	}
 }

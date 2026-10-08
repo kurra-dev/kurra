@@ -1,12 +1,9 @@
-// Package advisory is the shared, non-tenant-scoped cache in front of
-// npm's advisories/bulk and audits/quick security-advisory endpoints
-// (internal/api/npm.go's proxyNpmSecurity) — see internal/db/migrations'
-// npm_advisory_cache migration for why this is deliberately NOT
-// tenant-scoped, a considered exception to CLAUDE.md's "tenant-scope
-// from the start" rule: a CVE against a public package@version is the
-// same fact for every tenant that has it cached, so keying this per-
-// tenant would just mean paying the same upstream lookup N times instead
-// of once.
+// Package advisory is the shared, non-tenant-scoped advisory cache: npm's
+// advisories/bulk and audits/quick endpoints (internal/api/npm.go's
+// proxyNpmSecurity) for npm, and OSVIndexer's matches against synced OSV
+// data for every other indexed ecosystem. It is deliberately not
+// tenant-scoped: a CVE against a public package@version is the same fact
+// for every tenant that has it cached.
 //
 // The cache grain is (ecosystem, package, version) → advisories, not the
 // whole request/response body — a full npm audit body is near-certain to
@@ -53,10 +50,8 @@ type Entry struct {
 // catalog.DistinctVersionFilter; Limit <= 0 means the implementation's
 // own default page size.
 type TenantAdvisoryFilter struct {
-	// Ecosystem, when set, narrows to one ecosystem — "" matches every
-	// ecosystem this package has ever cached (today, only EcosystemNPM
-	// has any data at all, but this filter and TenantAdvisoryRow both
-	// stay ecosystem-agnostic rather than hardcoding "npm").
+	// Ecosystem, when set, narrows to one ecosystem; "" matches every
+	// ecosystem.
 	Ecosystem string
 	// Ecosystems, when it has entries, narrows to any of them (IN
 	// semantics) and takes precedence over Ecosystem.
@@ -104,6 +99,9 @@ type Store interface {
 	// ones that came back with zero advisories (see Entry.Advisories'
 	// doc on why an empty result is still worth writing).
 	Set(ctx context.Context, ecosystem, name, version string, advisories json.RawMessage, checkedAt time.Time) error
+	// Delete removes the rows for versions of (ecosystem, name); a version
+	// with no row is ignored.
+	Delete(ctx context.Context, ecosystem, name string, versions []string) error
 	// ListForTenant keyset-paginates every (ecosystem, name, version)
 	// tenantID currently has cached (per the catalog package's
 	// cached_artifacts) that also has 1+ advisory cached here — the

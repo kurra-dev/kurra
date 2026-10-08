@@ -25,7 +25,7 @@ import (
 type reputationStatus struct {
 	Status   string   `json:"status"`             // "evaluated" | "not_available" | "error"
 	Reason   string   `json:"reason,omitempty"`   // set when Status != "evaluated"
-	Decision string   `json:"decision,omitempty"` // set when Status == "evaluated": "allow" | "block" | "quarantine"
+	Decision string   `json:"decision,omitempty"` // set when Status == "evaluated": "allow" | "block"
 	Reasons  []string `json:"reasons,omitempty"`  // set when Status == "evaluated" and Decision != "allow"; redacted, see redactReputationReasons
 	Source   string   `json:"source,omitempty"`   // "automated_detector"; set when Status == "evaluated"
 } //@name ReputationStatus
@@ -87,8 +87,8 @@ func redactReputationReasons(verdict policy.Verdict) []string {
 	switch verdict.Decision {
 	case policy.Block:
 		return []string{"name closely resembles a well-known package (automated similarity check)"}
-	case policy.Quarantine:
-		return []string{"name closely resembles a well-known package; flagged for review (automated similarity check)"}
+	case policy.Warn:
+		return []string{"name resembles a well-known package; served with a warning (automated similarity check)"}
 	default:
 		return nil
 	}

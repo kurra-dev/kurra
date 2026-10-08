@@ -236,10 +236,10 @@ A generic fallback API also exists
 attaching evidence out-of-band: a tenant whose CI produced a bundle a
 different way, or any other ecosystem's evidence.
 
-### Advisory-driven quarantine: enterprise-only
+### Advisory-driven blocking: enterprise-only
 
-Automatically quarantines or blocks a specific (package, version) tarball
-fetch, driven by the advisory cache above: `enterprise/advisoryquarantine`.
+Automatically blocks a specific (package, version) tarball
+fetch, driven by the advisory cache above: `enterprise/advisoryblock`.
 A version's cached npm advisories changing (the periodic sweep, or a
 live fetch: `internal/advisory.Resolver.OnChange`) re-evaluates a
 `Verdict` for every tenant already caching that exact version
@@ -249,29 +249,23 @@ manual overrides (`compositeBlocklistChecker`,
 `cmd/kurra/artifactgovernance_enterprise.go`): a manual override always
 wins over an automated one, in either direction.
 
-Opt-in per tenant, off by default, five `tenancy.EffectiveSettings` keys
+Opt-in per tenant, off by default, four `tenancy.EffectiveSettings` keys
 (org always overrides tenant per key, same as every other settings key;
 see the settings API in api.md):
 
-- `npm_advisory_quarantine_enabled` (bool): must be explicitly `true`;
+- `npm_advisory_block_enabled` (bool): must be explicitly `true`;
   missing, `false`, or wrong-typed all mean disabled (every version
   Allow).
-- `npm_advisory_quarantine_severity` (`"low"` / `"moderate"` / `"high"` /
-  `"critical"`): the minimum advisory severity that quarantines a
-  version (held back, not served, pending review). Missing or
-  unrecognized: disabled.
-- `npm_advisory_block_severity` (same four values, optional): the
-  minimum severity that outright blocks a version instead of merely
-  quarantining it; must be set at or above `npm_advisory_quarantine_severity`.
-  Unset, unparseable, or set *below* the quarantine severity is treated
-  as unset: quarantine-only, never auto-block.
-- `npm_advisory_quarantine_block_first_pull` (bool, default `false`):
+- `npm_advisory_block_severity` (`"low"` / `"moderate"` / `"high"` /
+  `"critical"`): the minimum advisory severity that blocks a
+  version. Missing or unrecognized: disabled.
+- `npm_advisory_block_first_pull` (bool, default `false`):
   see "Blocking on the *first* pull of a version" below. Deliberately
-  separate from `npm_advisory_quarantine_enabled`: turning on
-  sweep/live-audit-driven quarantine must never silently start adding
+  separate from `npm_advisory_block_enabled`: turning on
+  sweep/live-audit-driven blocking must never silently start adding
   latency to every cold pull.
-- `npm_advisory_quarantine_fail_closed` (bool, default `false`): only
-  consulted when `npm_advisory_quarantine_block_first_pull` is also
+- `npm_advisory_fail_closed` (bool, default `false`): only
+  consulted when `npm_advisory_block_first_pull` is also
   `true`; see the same section below.
 
 No dedicated write endpoint for these: set them through the existing
@@ -279,11 +273,11 @@ generic `PUT /api/v1/tenants/{tenant_id}/settings` (or
 `.../organizations/{org_id}/settings`), the same "New settings key"
 mechanism every other tenant setting uses; a third bespoke endpoint would
 just be another way to write the same raw settings map. `GET
-/api/v1/tenants/{tenant_id}/security/advisory-quarantine` lists a
+/api/v1/tenants/{tenant_id}/security/advisory-verdicts` lists a
 tenant's current computed verdicts, so an admin can see why a version is
-quarantined. See api.md.
+blocked. See api.md.
 
-Every sweep-driven quarantine/block *transition*, the decision on a
+Every sweep-driven block *transition*, the decision on a
 (package, version) actually changing, not every re-evaluation, writes an
 `audit.Logger` entry (`Actor: "system:advisory-sweep"`, since there's no
 authenticated principal behind a background sweep).
@@ -298,10 +292,10 @@ the last step of `npm install`, confirmed live against npm 11.19.0), so
 without this setting, a genuinely new `(package, version)`'s *very
 first* pull through kurra (by any tenant) is served unconditionally
 before kurra has any opinion on it. Every pull after that is
-blocked/quarantined correctly, before either a cache-hit is streamed
+blocked correctly, before either a cache-hit is streamed
 back or a cache-miss fetch is even attempted.
 
-Setting `npm_advisory_quarantine_block_first_pull: true` closes that
+Setting `npm_advisory_block_first_pull: true` closes that
 gap: on a cache-miss verdict lookup (`Store.GetVerdict` reports nothing
 computed yet), `Checker.Check` (which skips a mirror whose `upstream_url` is
 not the public npm registry, since the shared advisory data does not apply
@@ -315,12 +309,12 @@ this request to it), this is a pure cache read: no extra upstream
 latency at all.
 
 A timeout or upstream error on that inline fetch fails toward
-`npm_advisory_quarantine_enabled`'s existing degrade-gracefully posture
+`npm_advisory_block_enabled`'s existing degrade-gracefully posture
 by default: **fail-open** (Allow, logged at warn level): the guarantee
 becomes "very likely blocked on first pull," not airtight; a
 flaky/slow `registry.npmjs.org` can still let one instance of a bad
 package through once, caught by the very next pull or the next
-completed sweep. Set `npm_advisory_quarantine_fail_closed: true` for the
+completed sweep. Set `npm_advisory_fail_closed: true` for the
 opposite, airtight-but-less-available tradeoff instead: a timeout
 blocks the pull outright (Block, no verdict persisted, since there's
 nothing real to record, so the very next pull retries the check from
@@ -328,7 +322,7 @@ scratch) rather than risk letting a vulnerable package through.
 
 **Rollout wrinkle:** turning this setting on for a tenant with an
 already-large existing npm cache means every cache-*hit* request for an
-artifact cached before quarantine (or this setting) existed also lacks
+artifact cached before advisory blocking (or this setting) existed also lacks
 a computed verdict: this compute-on-miss branch fires on cache-hit
 reads too, not just cache-miss fetches, until each already-cached
 artifact has been hit once after the setting flips on. Self-healing

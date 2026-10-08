@@ -197,7 +197,7 @@ test.describe("table", () => {
     page,
   }) => {
     await mockAdvisories(page, {
-      entitlements: { ...entitlementsCore, advisory_quarantine: false },
+      entitlements: { ...entitlementsCore, advisory_block: false },
     });
     await page.goto(BASE);
     await expect(page.getByText("Decisions are not shown")).toBeVisible();
@@ -501,7 +501,7 @@ for (const mode of ["light", "dark"] as const) {
       await theme(page, mode);
       await mockAdvisories(page, {
         rows: [],
-        entitlements: { ...entitlementsCore, advisory_quarantine: false },
+        entitlements: { ...entitlementsCore, advisory_block: false },
       });
       await page.goto(BASE);
       await expect(page.getByText("No known advisories")).toBeVisible();

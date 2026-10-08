@@ -127,7 +127,7 @@ export async function mockAdvisories(
       const url = new URL(route.request().url());
       const p = url.pathname;
       const q = url.searchParams;
-      if (p.endsWith("/security/advisory-quarantine")) {
+      if (p.endsWith("/security/advisory-verdicts")) {
         return route.fulfill({ json: { data: verdicts } });
       }
       if (!p.endsWith("/security/advisories")) return route.fallback();

@@ -129,7 +129,7 @@ export function Policies({
   const own: SettingsMap = rawKnown
     ? (ownMap ?? {})
     : (tenantSettings.data?.effective ?? {});
-  const withSources = entitlements.data?.advisory_quarantine ?? true;
+  const withSources = entitlements.data?.advisory_block ?? true;
   const withMinAge = entitlements.data?.minimum_age ?? true;
 
   const states = useMemo(

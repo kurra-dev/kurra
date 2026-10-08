@@ -22,7 +22,7 @@ const npmTarballSuffix = ".tgz"
 // "<unscoped-name>-<version>.tgz" shape (e.g. path is empty — a
 // metadata-fetch checkpoint has no specific version at all).
 //
-// enterprise/advisoryquarantine's own versionFromTarballPath delegates
+// enterprise/advisoryblock's own versionFromTarballPath delegates
 // here rather than keeping a second copy — this package (OSS-tier) is
 // where every non-enterprise caller of the same logic already lives.
 func VersionFromNPMTarballPath(name, path string) (version string, ok bool) {

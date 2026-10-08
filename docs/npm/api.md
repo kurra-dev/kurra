@@ -111,15 +111,14 @@ A mirror's upstream and credential are fields of its registry:
   `bearer` or `raw` scheme; the secret is never returned). One credential can
   be shared by several mirrors. A mirror with no credential fetches
   anonymously, which only suits a public upstream.
-- Advisory-driven quarantine (enterprise-only, opt-in): the same generic
-  tenant/org settings endpoints set `npm_advisory_quarantine_enabled` /
-  `npm_advisory_quarantine_severity` / `npm_advisory_block_severity`: no
-  dedicated write route. See README.md's "Advisory-driven quarantine"
-  section for what each key means.
+- Advisory-driven blocking (enterprise-only, opt-in): the same generic
+  tenant/org settings endpoints set `npm_advisory_block_enabled` /
+  `npm_advisory_block_severity`: no dedicated write route. See README.md's
+  "Advisory-driven blocking" section for what each key means.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/api/v1/tenants/{tenant_id}/security/advisory-quarantine` | Lists the tenant's current auto-quarantine/block verdicts (`enterprise/advisoryquarantine`): why a version is held back. Gated `governance:read` (the same permission `enterprise/artifactgovernance`'s manual-override list uses). Enterprise-only. |
+| `GET` | `/api/v1/tenants/{tenant_id}/security/advisory-verdicts` | Lists the tenant's current automatic advisory block verdicts (`enterprise/advisoryblock`): why a version is blocked. Gated `governance:read` (the same permission `enterprise/artifactgovernance`'s manual-override list uses). Enterprise-only. |
 
 The registries themselves (create a hosted registry, list, remove) are
 managed through the shared registries admin API,

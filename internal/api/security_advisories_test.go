@@ -38,6 +38,9 @@ func (f *fakeTenantAdvisoryStore) Get(context.Context, string, string, string) (
 func (f *fakeTenantAdvisoryStore) Set(context.Context, string, string, string, json.RawMessage, time.Time) error {
 	panic("not used by listSecurityAdvisoriesHandler")
 }
+func (f *fakeTenantAdvisoryStore) Delete(context.Context, string, string, []string) error {
+	panic("not used by listSecurityAdvisoriesHandler")
+}
 func (f *fakeTenantAdvisoryStore) ListForTenant(_ context.Context, tenantID string, filter advisory.TenantAdvisoryFilter) (advisory.TenantAdvisoryPage, error) {
 	f.gotTenant = tenantID
 	f.gotFilter = filter
@@ -86,7 +89,7 @@ func TestListSecurityAdvisoriesHandler(t *testing.T) {
 		store := &fakeTenantAdvisoryStore{page: advisory.TenantAdvisoryPage{Rows: []advisory.TenantAdvisoryRow{row}}}
 		deps := Deps{
 			Advisory:    advisory.NewResolver(store, time.Hour, nil),
-			Blocklist:   &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine}},
+			Blocklist:   &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block}},
 			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{}}, // unlicensed
 		}
 		w := newRequest(deps, "")
@@ -114,7 +117,7 @@ func TestListSecurityAdvisoriesHandler(t *testing.T) {
 			t.Fatalf("WorstSeverity = %q, want critical", got.WorstSeverity)
 		}
 		if got.Decision != nil {
-			t.Fatalf("Decision = %v, want nil when the org isn't licensed for advisory_quarantine", got.Decision)
+			t.Fatalf("Decision = %v, want nil when the org isn't licensed for advisory_block", got.Decision)
 		}
 		if store.gotTenant != "t1" {
 			t.Fatalf("ListForTenant called with tenant %q, want t1", store.gotTenant)
@@ -125,8 +128,8 @@ func TestListSecurityAdvisoriesHandler(t *testing.T) {
 		store := &fakeTenantAdvisoryStore{page: advisory.TenantAdvisoryPage{Rows: []advisory.TenantAdvisoryRow{row}}}
 		deps := Deps{
 			Advisory:    advisory.NewResolver(store, time.Hour, nil),
-			Blocklist:   &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Quarantine}},
-			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryQuarantine: true}},
+			Blocklist:   &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block}},
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryBlock: true}},
 		}
 		w := newRequest(deps, "")
 
@@ -136,8 +139,8 @@ func TestListSecurityAdvisoriesHandler(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 			t.Fatalf("unmarshal: %v", err)
 		}
-		if len(body.Data) != 1 || body.Data[0].Decision == nil || *body.Data[0].Decision != "quarantine" {
-			t.Fatalf("expected Decision=quarantine when licensed, got %+v", body.Data)
+		if len(body.Data) != 1 || body.Data[0].Decision == nil || *body.Data[0].Decision != "block" {
+			t.Fatalf("expected Decision=block when licensed, got %+v", body.Data)
 		}
 	})
 
@@ -220,7 +223,7 @@ func TestListSecurityAdvisoriesHandler_RowAdvisoriesTotalAndDecisionFilter(t *te
 		mk("d", `[`+strings.Join(many, ",")+`]`),
 		mk("e", `[{"id":5,"severity":"high"}]`),
 	}
-	decisions := decisionByName{"a": policy.Block, "b": policy.Allow, "c": policy.Block, "d": policy.Block, "e": policy.Quarantine}
+	decisions := decisionByName{"a": policy.Block, "b": policy.Allow, "c": policy.Block, "d": policy.Block, "e": policy.Allow}
 
 	run := func(store advisory.Store, licensed bool, query string) (int, struct {
 		Data []securityAdvisoryRow `json:"data"`
@@ -229,7 +232,7 @@ func TestListSecurityAdvisoriesHandler_RowAdvisoriesTotalAndDecisionFilter(t *te
 		deps := Deps{
 			Advisory:    advisory.NewResolver(store, time.Hour, nil),
 			Blocklist:   decisions,
-			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryQuarantine: licensed}},
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryBlock: licensed}},
 		}
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -296,7 +299,7 @@ func TestListSecurityAdvisoriesHandler_RowAdvisoriesTotalAndDecisionFilter(t *te
 	})
 
 	t.Run("decision filter with no match returns an empty array and total 0", func(t *testing.T) {
-		_, body := run(&pagingAdvisoryStore{rows: rows[:2]}, true, "decision=quarantine")
+		_, body := run(&pagingAdvisoryStore{rows: rows[:1]}, true, "decision=allow")
 		if body.Data == nil || len(body.Data) != 0 || body.Meta.Total == nil || *body.Meta.Total != 0 || body.Meta.HasMore {
 			t.Fatalf("body = %+v", body)
 		}
@@ -334,7 +337,7 @@ func TestListSecurityAdvisoriesHandler_MultiValueFilters(t *testing.T) {
 			Entry: advisory.Entry{Advisories: json.RawMessage(`[{"id":1,"severity":"high"}]`), CheckedAt: time.Now()}}
 	}
 	rows := []advisory.TenantAdvisoryRow{mk("a"), mk("b"), mk("c"), mk("d")}
-	decisions := decisionByName{"a": policy.Block, "b": policy.Allow, "c": policy.Quarantine, "d": policy.Block}
+	decisions := decisionByName{"a": policy.Block, "b": policy.Allow, "c": policy.Block, "d": policy.Block}
 
 	run := func(store advisory.Store, licensed bool, query string) (*httptest.ResponseRecorder, struct {
 		Data []securityAdvisoryRow `json:"data"`
@@ -343,7 +346,7 @@ func TestListSecurityAdvisoriesHandler_MultiValueFilters(t *testing.T) {
 		deps := Deps{
 			Advisory:    advisory.NewResolver(store, time.Hour, nil),
 			Blocklist:   decisions,
-			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryQuarantine: licensed}},
+			Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureAdvisoryBlock: licensed}},
 		}
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
@@ -374,7 +377,7 @@ func TestListSecurityAdvisoriesHandler_MultiValueFilters(t *testing.T) {
 	})
 
 	t.Run("repeated and comma-separated decisions are one IN set", func(t *testing.T) {
-		for _, q := range []string{"decision=block&decision=quarantine", "decision=block,quarantine", "decision=block,%20quarantine&decision=block"} {
+		for _, q := range []string{"decision=block&decision=not_evaluated", "decision=block,not_evaluated", "decision=block,%20not_evaluated&decision=block"} {
 			_, body := run(&pagingAdvisoryStore{rows: rows}, true, q)
 			if names(body.Data) != "a,c,d" || body.Meta.Total == nil || *body.Meta.Total != 3 {
 				t.Fatalf("%s: rows = %s meta %+v", q, names(body.Data), body.Meta)
@@ -384,11 +387,11 @@ func TestListSecurityAdvisoriesHandler_MultiValueFilters(t *testing.T) {
 
 	t.Run("a decision set pages and counts correctly", func(t *testing.T) {
 		store := &pagingAdvisoryStore{rows: rows}
-		_, p1 := run(store, true, "decision=block,quarantine&limit=2")
+		_, p1 := run(store, true, "decision=block,not_evaluated&limit=2")
 		if names(p1.Data) != "a,c" || !p1.Meta.HasMore || *p1.Meta.Total != 3 {
 			t.Fatalf("page 1 = %s %+v", names(p1.Data), p1.Meta)
 		}
-		_, p2 := run(store, true, "decision=block,quarantine&limit=2&cursor="+p1.Meta.NextCursor)
+		_, p2 := run(store, true, "decision=block,not_evaluated&limit=2&cursor="+p1.Meta.NextCursor)
 		if names(p2.Data) != "d" || p2.Meta.HasMore {
 			t.Fatalf("page 2 = %s %+v", names(p2.Data), p2.Meta)
 		}

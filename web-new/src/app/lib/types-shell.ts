@@ -51,7 +51,7 @@ export interface Entitlements {
   custom_roles: boolean;
   typosquat_detection: boolean;
   minimum_age: boolean;
-  advisory_quarantine: boolean;
+  advisory_block: boolean;
   osv_proactive_sync: boolean;
   private_registry: boolean;
   distributed_runtime: boolean;

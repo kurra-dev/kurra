@@ -12,7 +12,7 @@ import (
 )
 
 // newArtifactGovernanceChecker is nil in the OSS build — manual artifact
-// block/quarantine overrides are an enterprise-only capability. See the
+// block overrides are an enterprise-only capability. See the
 // enterprise-tagged twin of this file and cache.BlocklistChecker's doc.
 // autos is accepted (and ignored) only to keep this twin's signature
 // matching the enterprise build's; same for the two-phase

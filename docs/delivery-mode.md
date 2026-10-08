@@ -87,7 +87,7 @@ sequenceDiagram
     participant K as kurra
     participant S as Storage (public endpoint)
     C->>K: GET artifact (with credentials)
-    K->>K: authenticate, governance (deny, isolate, quarantine, reputation)
+    K->>K: authenticate, governance (deny, isolate, reputation)
     K->>K: object cached or published, size >= KURRA_REDIRECT_MIN_BYTES
     K-->>C: 307 Location: https://storage.example.com/bucket/key?X-Amz-...  (Cache-Control: no-store)
     C->>S: GET presigned URL (no kurra credentials)

@@ -105,7 +105,7 @@ func TestFetchWithAdapterMode_DirectSkipsTheGateAndCacheFirstKeepsIt(t *testing.
 	reg.Register(adapter)
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{{Severity: scan.SeverityCritical}}}}
-	gw.Policy = policy.SeverityThreshold{MaxSeverity: scan.SeverityMedium}
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aa"}
 

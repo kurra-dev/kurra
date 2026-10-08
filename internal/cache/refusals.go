@@ -33,7 +33,7 @@ func (g *Gateway) recordAgeRefusal(ctx context.Context, principal auth.Principal
 }
 
 func (g *Gateway) recordRefusalUntil(ctx context.Context, principal auth.Principal, art registry.Artifact, verdict policy.Verdict, fallbackGate string, availableAt *time.Time) {
-	if g.Refusals == nil || verdict.Decision == policy.Allow {
+	if g.Refusals == nil || verdict.Decision != policy.Block {
 		return
 	}
 	art = catalogArtifact(art)

@@ -68,7 +68,7 @@ const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   custom_roles: true,
   typosquat_detection: true,
   minimum_age: true,
-  advisory_quarantine: true,
+  advisory_block: true,
   osv_proactive_sync: true,
   private_registry: true,
   distributed_runtime: true,

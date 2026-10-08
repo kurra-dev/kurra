@@ -106,9 +106,7 @@ func checkEcosystemEnabled(c *gin.Context, deps Deps, principal auth.Principal, 
 }
 
 // reputationWarningHeader carries a Suspicious verdict's reasons to the
-// client on an otherwise-normal 200 response — see checkReputationGate
-// and the typosquatting design's "Suspicious survives the existing
-// Quarantine==Block posture" section.
+// client on an otherwise-normal 200 response — see checkReputationGate.
 const reputationWarningHeader = "X-Kurra-Security-Warning"
 
 // checkReputationGate runs art's name through deps.Gateway.CheckReputation
@@ -132,7 +130,7 @@ func checkReputationGate(c *gin.Context, deps Deps, principal auth.Principal, ar
 		slog.WarnContext(c.Request.Context(), "artifact blocked: typosquat/name-abuse risk", "ecosystem", art.Ecosystem, "name", art.Name, "reasons", verdict.Reasons)
 		writeReputationBlocked(c, art, verdict.Reasons)
 		return false
-	case policy.Quarantine:
+	case policy.Warn:
 		slog.WarnContext(c.Request.Context(), "artifact flagged suspicious: possible typosquat/name-abuse", "ecosystem", art.Ecosystem, "name", art.Name, "reasons", verdict.Reasons)
 		c.Header(reputationWarningHeader, strings.Join(verdict.Reasons, "; "))
 	}

@@ -58,12 +58,11 @@ func TestStore_UpsertCountsAndReactivates(t *testing.T) {
 	at := time.Date(2026, 10, 8, 9, 0, 0, 0, time.UTC)
 	e := blockindex.Event{
 		TenantID: tenantID, Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz",
-		Gate: policy.GateAdvisory, Decision: policy.Quarantine, Reasons: []string{"moderate"}, References: []string{"GHSA-1"},
+		Gate: policy.GateAdvisory, Decision: policy.Block, Reasons: []string{"high"}, References: []string{"GHSA-1"},
 	}
 	if err := store.Upsert(ctx, e, 1, at); err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
-	e.Decision = policy.Block
 	if err := store.Upsert(ctx, e, 3, at.Add(time.Minute)); err != nil {
 		t.Fatalf("second Upsert: %v", err)
 	}
@@ -73,7 +72,7 @@ func TestStore_UpsertCountsAndReactivates(t *testing.T) {
 		t.Fatalf("List = %+v, %v; want one entry", page, err)
 	}
 	got := page.Entries[0]
-	if got.BlockCount != 4 || got.Decision != "block" || got.Status != blockindex.StatusActive ||
+	if got.BlockCount != 4 || got.Status != blockindex.StatusActive ||
 		!got.FirstBlockedAt.Equal(at) || !got.LastBlockedAt.Equal(at.Add(time.Minute)) || got.References[0] != "GHSA-1" {
 		t.Fatalf("entry = %+v", got)
 	}
@@ -150,7 +149,7 @@ func TestStore_ActiveVersions(t *testing.T) {
 	for _, ev := range []blockindex.Event{
 		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Block},
 		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateLicense, Decision: policy.Block},
-		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "2.0.0", Path: "pkg-2.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Quarantine},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "2.0.0", Path: "pkg-2.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Block},
 		{TenantID: tenantID, Ecosystem: "npm", Name: "other", Version: "1.0.0", Gate: policy.GateAdvisory, Decision: policy.Block},
 	} {
 		if err := store.Upsert(ctx, ev, 1, time.Now()); err != nil {
