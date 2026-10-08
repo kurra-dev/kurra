@@ -23,7 +23,6 @@ const entry = (over: Partial<BlockedEntry> = {}): BlockedEntry => ({
   name: "left-pad",
   version: "1.0.0",
   gate: "advisory",
-  decision: "block",
   reasons: [],
   reference_ids: ["GHSA-aaaa", "GHSA-bbbb"],
   first_blocked_at: "2026-10-01T00:00:00Z",

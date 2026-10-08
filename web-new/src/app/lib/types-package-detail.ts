@@ -84,7 +84,7 @@ export type AttestationStatus =
   | TerraformGPGSignatureAttestation
   | SLSAProvenanceAttestation;
 
-export type Decision = "allow" | "block" | "quarantine";
+export type Decision = "allow" | "block";
 
 // source: "manual" = a stored override exists (Clear/Escalate act on it); "automated" = a checker decided.
 export interface GovernanceStatus {
@@ -123,7 +123,8 @@ export interface ReputationNotAvailable {
 
 export interface ReputationEvaluated {
   status: "evaluated";
-  decision: Decision;
+  /** `warn`: a likely lookalike that is served with a warning rather than blocked. */
+  decision: Decision | "warn";
   reasons?: string[];
   source: "automated_detector";
 }
@@ -227,8 +228,8 @@ export interface ChartMetadata {
   dependencies: ChartDependency[];
 }
 
-// What an override can set ("allow" is the absence of one).
-export type GovernanceDecision = "block" | "quarantine";
+// What an override can set: a block, or an allow (an exception to a block).
+export type GovernanceDecision = "block" | "allow";
 
 export interface GovernanceOverride {
   ecosystem: string;
@@ -240,7 +241,7 @@ export interface GovernanceOverride {
   set_at: string;
 }
 
-export interface AdvisoryQuarantineVerdict {
+export interface AdvisoryVerdict {
   ecosystem: string;
   name: string;
   version: string;

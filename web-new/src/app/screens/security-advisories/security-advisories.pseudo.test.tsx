@@ -33,7 +33,7 @@ const rows: SecurityAdvisoryRow[] = [
     worst_severity: "moderate",
     advisory_count: 12,
     checked_at: "2026-09-29T10:00:00Z",
-    decision: "quarantine",
+    decision: "block",
     advisories: [
       {
         id: "1096482",
@@ -82,7 +82,7 @@ function stubApi(world: {
               ecosystem: "npm",
               name: "express",
               version: "4.17.1",
-              decision: "quarantine",
+              decision: "block",
               reasons: ["GHSA-wc9g-mqfw-jrwm"],
               matched_advisory_ids: ["GHSA-wc9g-mqfw-jrwm"],
               evaluated_at: "2026-09-29T10:00:00Z",

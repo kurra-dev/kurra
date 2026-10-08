@@ -9,40 +9,27 @@ import type {
   OverrideInput,
   OverrideRef,
 } from "../../lib/queries/governance";
-import type { GovernanceMessages } from "./governance.messages";
-import { isAutomated, type GovernanceRow, type Lens } from "./governance-state";
+import { isAutomated, type OverrideRow } from "./override-state";
+import type { OverrideMessages } from "./overrides.messages";
 
-export const RELEASE_ID = "release";
-export const ESCALATE_ID = "escalate";
+export const CLEAR_ID = "clear";
 
-/** The bulk actions of a lens: Clear everywhere; Block only for the quarantined list (a blocked package is already blocked). */
+/** The one bulk action of the manual blocks list. */
 export function bulkActions(
-  t: GovernanceMessages,
-  lens: Lens,
-  /** The server records a reason when a decision is cleared: Clear then confirms, with a Reason field. */
+  t: OverrideMessages,
+  /** The server records a reason when a block is cleared: Clear then confirms, with a Reason field. */
   reasonSupported = false,
 ): readonly FilterBulkAction[] {
-  const release: FilterBulkAction = {
-    id: RELEASE_ID,
-    label: t.bulkClear,
-    doneLabel: t.bulkCleared,
-    alreadyLabel: "",
-    variant: "secondary",
-    pinned: true,
-    effect: t.bulkClearEffect,
-    ...(reasonSupported ? { confirm: true } : {}),
-  };
-  if (lens === "block") return [release];
   return [
-    release,
     {
-      id: ESCALATE_ID,
-      label: t.bulkBlock,
-      doneLabel: t.bulkBlocked,
+      id: CLEAR_ID,
+      label: t.bulkClear,
+      doneLabel: t.bulkCleared,
       alreadyLabel: "",
-      variant: "danger",
+      variant: "secondary",
       pinned: true,
-      effect: t.bulkBlockEffect,
+      effect: t.bulkClearEffect,
+      ...(reasonSupported ? { confirm: true } : {}),
     },
   ];
 }
@@ -61,21 +48,17 @@ export interface BulkOptions {
   /** The reason typed in the Clear confirmation (read when the action runs); empty or absent means none. */
   reason?: () => string;
   /** The page's copy, and the way an API failure becomes a sentence. */
-  messages: GovernanceMessages;
+  messages: OverrideMessages;
   describeError: (error: unknown) => string;
 }
 
-const refOf = (r: GovernanceRow): OverrideRef => ({
+export const refOf = (r: OverrideRow): OverrideRef => ({
   ecosystem: r.ecosystem,
   name: r.name,
   version: r.version,
 });
-const restoreOf = (r: GovernanceRow): OverrideInput => ({
-  ...refOf(r),
-  decision: r.decision,
-  reason: r.reason,
-});
-const escalateOf = (r: GovernanceRow): OverrideInput => ({
+/** The write that puts a cleared block back. */
+export const restoreOf = (r: OverrideRow): OverrideInput => ({
   ...refOf(r),
   decision: "block",
   reason: r.reason,
@@ -83,11 +66,11 @@ const escalateOf = (r: GovernanceRow): OverrideInput => ({
 
 /** Runs `step` for every row, a few at a time (a server without the batch route); resolves with the rows that failed. */
 async function runAll(
-  rows: readonly GovernanceRow[],
-  step: (row: GovernanceRow) => Promise<unknown>,
-): Promise<{ done: GovernanceRow[]; failed: GovernanceRow[]; error: unknown }> {
-  const done: GovernanceRow[] = [];
-  const failed: GovernanceRow[] = [];
+  rows: readonly OverrideRow[],
+  step: (row: OverrideRow) => Promise<unknown>,
+): Promise<{ done: OverrideRow[]; failed: OverrideRow[]; error: unknown }> {
+  const done: OverrideRow[] = [];
+  const failed: OverrideRow[] = [];
   let error: unknown;
   const queue = [...rows];
   const worker = async () => {
@@ -106,46 +89,38 @@ async function runAll(
 }
 
 /**
- * The FilterBulk `perform` for the visible rows. Clear skips rows with no person recorded and Block skips what is
- * not quarantined (counted, never an error). Undo is the exact inverse: Clear sets the decision again with its
- * reason, Block puts the package back into quarantine. The original `set_by` is not restorable (the API stamps the
- * caller).
+ * The FilterBulk `perform` for the visible rows. Clear skips rows with no person recorded (counted, never an error).
+ * Undo is the exact inverse: the block is set again with its reason. The original `set_by` is not restorable (the API
+ * stamps the caller).
  */
 export function makePerform(
-  rows: readonly GovernanceRow[],
+  rows: readonly OverrideRow[],
   writes: BulkWrites,
   options: BulkOptions,
 ) {
   const t = options.messages;
   const byId = new Map(rows.map((r) => [r.id, r]));
   return async (
-    action: FilterBulkAction,
+    _action: FilterBulkAction,
     selection: BulkSelection,
   ): Promise<BulkResult> => {
     const ids =
       selection.mode === "ids" ? selection.ids : rows.map((r) => r.id);
     const picked = ids
       .map((id) => byId.get(id))
-      .filter((r): r is GovernanceRow => r !== undefined);
-    const release = action.id === RELEASE_ID;
-    const eligible = picked.filter((r) =>
-      release ? !isAutomated(r) : r.decision === "quarantine",
-    );
+      .filter((r): r is OverrideRow => r !== undefined);
+    const eligible = picked.filter((r) => !isAutomated(r));
     const skipped = ids.length - eligible.length;
     if (eligible.length === 0) return { status: "unchanged", skipped };
 
     const reason = options.reason?.().trim() || undefined;
-    const inverse = (r: GovernanceRow): OverrideInput =>
-      release ? restoreOf(r) : { ...restoreOf(r), decision: "quarantine" };
 
     if (options.batch) {
       // One transaction: every row changed or none did, so a failure keeps the whole selection for Retry.
       try {
         await writes.batch(
-          eligible.map((r): BatchEntry =>
-            release
-              ? { action: "clear", ...refOf(r), reason }
-              : { action: "set", ...escalateOf(r) },
+          eligible.map(
+            (r): BatchEntry => ({ action: "clear", ...refOf(r), reason }),
           ),
         );
       } catch (e) {
@@ -160,7 +135,9 @@ export function makePerform(
       const undo = async () => {
         try {
           await writes.batch(
-            eligible.map((r): BatchEntry => ({ action: "set", ...inverse(r) })),
+            eligible.map(
+              (r): BatchEntry => ({ action: "set", ...restoreOf(r) }),
+            ),
           );
         } finally {
           await writes.refresh();
@@ -170,13 +147,11 @@ export function makePerform(
     }
 
     const { done, failed, error } = await runAll(eligible, (r) =>
-      release
-        ? writes.clear({ ...refOf(r), reason })
-        : writes.set(escalateOf(r)),
+      writes.clear({ ...refOf(r), reason }),
     );
     await writes.refresh();
     const undo = async () => {
-      const back = await runAll(done, (r) => writes.set(inverse(r)));
+      const back = await runAll(done, (r) => writes.set(restoreOf(r)));
       await writes.refresh();
       if (back.failed.length > 0) throw back.error;
     };
@@ -192,5 +167,3 @@ export function makePerform(
     return { status: "applied", changed: done.length, skipped, undo };
   };
 }
-
-export { refOf, restoreOf, escalateOf };

@@ -185,11 +185,11 @@ describe("router wiring", () => {
 
   it("a gated page without the permission: 403 inside the frame, naming the area", async () => {
     stubBackend({ me: { ...baseMe, permissions: ["artifacts:read"] } });
-    renderAt("/dashboard/compliance/governance");
+    renderAt("/dashboard/compliance/blocked");
     await h1("You don't have access to this page");
     expect(nav()).not.toBeNull();
     expect(
-      screen.getByText(/Your account can't use Governance\./),
+      screen.getByText(/Your account can't use Blocked packages\./),
     ).toBeInTheDocument();
     expect(
       screen.getByText("Permission needed: governance:read"),
@@ -198,7 +198,7 @@ describe("router wiring", () => {
 
   it("a gated page with the permission renders", async () => {
     stubBackend({ me: baseMe });
-    renderAt("/dashboard/compliance/governance");
+    renderAt("/dashboard/compliance/blocked");
     await waitFor(() =>
       expect(
         screen.queryByRole("heading", {

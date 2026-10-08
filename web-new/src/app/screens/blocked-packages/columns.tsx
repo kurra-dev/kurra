@@ -6,7 +6,6 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuRowActionsTrigger,
-  DropdownMenuSeparator,
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
@@ -23,7 +22,6 @@ import {
   statusLabel,
   useBlockedMessages,
 } from "./blocked-packages.messages";
-import { BlockDecisionPill } from "./decision-pill";
 
 const PLAIN_CLICK = (event: {
   button: number;
@@ -47,7 +45,6 @@ export interface BlockedColumnOptions {
   canWrite?: boolean;
   onRecheck?: (entry: BlockedEntry) => void;
   onAddException?: (entry: BlockedEntry) => void;
-  onBlock?: (entry: BlockedEntry) => void;
 }
 
 /** Columns in the order a reviewer reads a row: what, which check, what happened, whether it still holds, when. */
@@ -59,7 +56,6 @@ export function useBlockedColumns(
     canWrite = false,
     onRecheck,
     onAddException,
-    onBlock,
   }: BlockedColumnOptions,
 ): readonly TableColumn<BlockedEntry>[] {
   const t = useBlockedMessages();
@@ -106,13 +102,6 @@ export function useBlockedColumns(
         priority: 2,
         minWidth: 170,
         cell: (e) => gateLabel(e.gate),
-      },
-      {
-        id: "decision",
-        header: t.colDecision,
-        priority: 1,
-        minWidth: 190,
-        cell: (e) => <BlockDecisionPill decision={e.decision} />,
       },
       {
         id: "status",
@@ -185,18 +174,6 @@ export function useBlockedColumns(
                     {t.removeExceptionAction}
                   </DropdownMenuItem>
                 ) : null}
-                {can.block && onBlock ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      variant="danger"
-                      icon={<Icon name="octagon-stop" size={16} />}
-                      onSelect={() => onBlock(e)}
-                    >
-                      {t.blockAction}
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
           );
@@ -211,6 +188,5 @@ export function useBlockedColumns(
     canWrite,
     onRecheck,
     onAddException,
-    onBlock,
   ]);
 }

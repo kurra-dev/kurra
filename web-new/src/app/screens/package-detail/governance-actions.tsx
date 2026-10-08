@@ -48,7 +48,7 @@ function ReasonForm({
   run,
   onDone,
 }: {
-  kind: "block" | "quarantine";
+  kind: "block" | "exception";
   a: ArtifactDetail;
   version: string;
   scope: DecisionScope;
@@ -67,13 +67,13 @@ function ReasonForm({
     setError(null);
     try {
       await run(reason);
-      toast.success(block ? t.blockedDone : t.quarantinedDone);
+      toast.success(block ? t.blockedDone : t.exceptionDone);
       onDone();
     } catch (err) {
       setError({
         title: block
           ? t.blockFailedTitle(scope)
-          : t.quarantineFailedTitle(scope),
+          : t.exceptionFailedTitle(scope),
         reason: apiError(err).reason,
       });
       setPending(false);
@@ -85,22 +85,24 @@ function ReasonForm({
         scope={scope === "package" ? t.scopePackage : t.scopeVersion}
       >
         <DialogTitle>
-          {block ? t.blockTitle(scope) : t.quarantineTitle(scope)}
+          {block ? t.blockTitle(scope) : t.exceptionTitle(scope)}
         </DialogTitle>
         <DialogDescription>
-          {block ? t.blockEffect(subject) : t.quarantineEffect(subject)}
+          {block ? t.blockEffect(subject) : t.exceptionEffect(subject)}
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
         {error ? <ErrorAlert error={error} /> : null}
-        <Field optional>
+        <Field optional={block}>
           <FieldLabel>{t.reasonLabel}</FieldLabel>
           <Textarea
             value={reason}
             onValueChange={setReason}
             placeholder={t.reasonPlaceholder}
           />
-          <FieldDescription>{t.reasonHelp}</FieldDescription>
+          <FieldDescription>
+            {block ? t.reasonHelp : t.exceptionReasonHelp}
+          </FieldDescription>
         </Field>
       </DialogBody>
       <DialogFooter>
@@ -110,9 +112,10 @@ function ReasonForm({
         <Button
           variant={block ? "danger" : "primary"}
           loading={pending}
+          disabled={!block && reason.trim() === ""}
           onClick={() => void submit()}
         >
-          {block ? t.blockAction(scope) : t.quarantineAction(scope)}
+          {block ? t.blockAction(scope) : t.exceptionAction}
         </Button>
       </DialogFooter>
     </>
@@ -142,12 +145,23 @@ export function GovernanceDialogs({
   const scopeLabel = scope === "package" ? t.scopePackage : t.scopeVersion;
   const subject = version ? `${name} ${version}` : name;
   const reasonKind =
-    action === "block" || action === "quarantine" ? action : null;
+    action === "block" || action === "exception" ? action : null;
 
-  const change = (decision: "block" | "quarantine", reason: string) =>
-    setOverride.mutateAsync({ ecosystem, name, version, decision, reason });
+  const change = (kind: "block" | "exception", reason: string) =>
+    setOverride.mutateAsync(
+      kind === "block"
+        ? { ecosystem, name, version, decision: "block", reason }
+        : {
+            ecosystem,
+            name,
+            version,
+            decision: "allow",
+            scope: "all",
+            reason: reason.trim(),
+          },
+    );
 
-  const confirmProps = (a2: "escalate" | "clear") => ({
+  const confirmProps = (a2: "clear") => ({
     open: action === a2,
     onOpenChange: (next: boolean) => {
       if (!next) {
@@ -182,23 +196,6 @@ export function GovernanceDialogs({
           ) : null}
         </DialogContent>
       </Dialog>
-      <ConfirmDialog
-        {...confirmProps("escalate")}
-        title={t.blockTitle(scope)}
-        effect={t.blockEffect(subject)}
-        confirmLabel={t.blockAction(scope)}
-        onConfirm={async () => {
-          setError(null);
-          await change("block", a.governance.reasons?.join("; ") ?? "");
-          toast.success(t.blockedDone);
-        }}
-        onError={(err) =>
-          setError({
-            title: t.blockFailedTitle(scope),
-            reason: apiError(err).reason,
-          })
-        }
-      />
       <ConfirmDialog
         {...confirmProps("clear")}
         title={t.clearTitle}

@@ -93,11 +93,11 @@ test.describe("403", () => {
     page,
   }) => {
     await mockApi(page, { me: viewerMe });
-    await page.goto("/dashboard/compliance/governance");
+    await page.goto("/dashboard/compliance/blocked");
     await expect(h1(page)).toHaveText("You don't have access to this page");
     await expect(page.getByText("Error 403")).toBeVisible();
     await expect(
-      page.getByText(/Your account can't use Governance\./),
+      page.getByText(/Your account can't use Blocked packages\./),
     ).toBeVisible();
     await expect(
       page.getByText("Permission needed: governance:read"),
@@ -203,7 +203,7 @@ test.describe("accessibility and layout", () => {
       await expect(h1(page)).toHaveText("Page not found");
       await axeClean(page);
 
-      await page.goto("/dashboard/compliance/governance");
+      await page.goto("/dashboard/compliance/blocked");
       await expect(h1(page)).toHaveText("You don't have access to this page");
       await axeClean(page);
 
@@ -229,7 +229,7 @@ test.describe("accessibility and layout", () => {
     await page.goto("/dashboard/nope");
     await expect(h1(page)).toHaveText("Page not found");
     await noHorizontalScroll(page);
-    await page.goto("/dashboard/compliance/governance");
+    await page.goto("/dashboard/compliance/blocked");
     await expect(h1(page)).toHaveText("You don't have access to this page");
     await noHorizontalScroll(page);
 

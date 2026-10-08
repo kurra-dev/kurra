@@ -62,56 +62,40 @@ describe("detail copy controls (G-21)", () => {
 });
 
 describe("governanceEntries", () => {
-  it("offers Quarantine and Block on an allowed package, block in danger", async () => {
+  it("offers only Block on an allowed package, in danger", async () => {
     const t = await messages();
     const e = governanceEntries(
       { decision: "allow", source: "allow" },
       "version",
       t,
     );
-    expect(e.map((x) => x.label)).toEqual([
-      "Quarantine version",
-      "Block version",
-    ]);
-    expect(e.map((x) => !!x.danger)).toEqual([false, true]);
+    expect(e.map((x) => x.label)).toEqual(["Block version"]);
+    expect(e.map((x) => !!x.danger)).toEqual([true]);
   });
   it("names the package when the ecosystem records no version", async () => {
     const t = await messages();
     const e = governanceEntries({ decision: "allow" }, "package", t);
-    expect(e.map((x) => x.label)).toEqual([
-      "Quarantine package",
-      "Block package",
-    ]);
+    expect(e.map((x) => x.label)).toEqual(["Block package"]);
   });
-  it("offers Block and Clear on a manual quarantine", async () => {
+  it("offers only Clear on a manual block", async () => {
     const t = await messages();
     const e = governanceEntries(
-      { decision: "quarantine", source: "manual" },
+      { decision: "block", source: "manual" },
       "version",
       t,
     );
-    expect(e.map((x) => x.action)).toEqual(["escalate", "clear"]);
-    expect(e.map((x) => x.label)).toEqual([
-      "Block version",
-      "Clear manual decision",
-    ]);
+    expect(e.map((x) => x.action)).toEqual(["clear"]);
+    expect(e.map((x) => x.label)).toEqual(["Clear manual decision"]);
   });
-  it("offers only Clear on a manual block and nothing on an automatic block", async () => {
+  it("offers Add exception on an automatic block", async () => {
     const t = await messages();
-    expect(
-      governanceEntries(
-        { decision: "block", source: "manual" },
-        "version",
-        t,
-      ).map((x) => x.action),
-    ).toEqual(["clear"]);
-    expect(
-      governanceEntries(
-        { decision: "block", source: "automated" },
-        "version",
-        t,
-      ),
-    ).toEqual([]);
+    const e = governanceEntries(
+      { decision: "block", source: "automated" },
+      "version",
+      t,
+    );
+    expect(e.map((x) => x.action)).toEqual(["exception"]);
+    expect(e.map((x) => x.label)).toEqual(["Add exception"]);
   });
 });
 
@@ -152,12 +136,17 @@ describe("version labels with a file count", () => {
 });
 
 describe("governance entry icons", () => {
-  it("gives every entry its own glyph, and Clear is not a pause", async () => {
+  it("gives every entry its own glyph", async () => {
     const t = await messages();
     const all = [
       ...governanceEntries({ decision: "allow" }, "version", t),
       ...governanceEntries(
-        { decision: "quarantine", source: "manual" },
+        { decision: "block", source: "manual" },
+        "version",
+        t,
+      ),
+      ...governanceEntries(
+        { decision: "block", source: "automated" },
         "version",
         t,
       ),
@@ -165,9 +154,8 @@ describe("governance entry icons", () => {
     const icons = all.map((e) => e.icon);
     expect(new Set(icons).size).toBe(icons.length);
     expect(all.find((e) => e.action === "clear")?.icon).toBe("undo");
-    expect(all.find((e) => e.action === "quarantine")?.icon).toBe("attention");
     expect(all.find((e) => e.action === "block")?.icon).toBe("octagon-stop");
-    expect(all.find((e) => e.action === "escalate")?.icon).toBe("warning");
+    expect(all.find((e) => e.action === "exception")?.icon).toBe("plus");
   });
 });
 

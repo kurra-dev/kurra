@@ -88,9 +88,8 @@ test.describe("editing", () => {
     expect(world.puts).toHaveLength(1);
     expect(world.puts[0]?.body.settings).toEqual({
       keep: 1,
-      npm_advisory_quarantine_enabled: true,
-      npm_advisory_quarantine_severity: "high",
-      npm_advisory_block_severity: "critical",
+      npm_advisory_block_enabled: true,
+      npm_advisory_block_severity: "high",
     });
     await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   });
@@ -99,7 +98,7 @@ test.describe("editing", () => {
     page,
   }) => {
     const world = newWorld({
-      tenant: { npm_advisory_quarantine_enabled: true },
+      tenant: { npm_advisory_block_enabled: true },
     });
     await mockPolicies(page, world);
     await page.goto(BASE);
@@ -120,7 +119,7 @@ test.describe("editing", () => {
       .click();
     await expect(page.getByText("Policy saved", { exact: true })).toBeVisible();
     expect(world.puts[0]?.body.settings).toEqual({
-      npm_advisory_quarantine_enabled: false,
+      npm_advisory_block_enabled: false,
     });
   });
 

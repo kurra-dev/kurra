@@ -65,12 +65,12 @@ describe("status pages", () => {
 
   it("403: names the area and the permission when known", () => {
     renderWithProviders(
-      <ForbiddenPage navId="governance" permission="governance:read" />,
+      <ForbiddenPage navId="compliance.blocked" permission="governance:read" />,
     );
     expect(heading()).toHaveTextContent("You don't have access to this page");
     expect(
       screen.getByText(
-        "Your account can't use Governance. Ask an administrator to give you access.",
+        "Your account can't use Blocked packages. Ask an administrator to give you access.",
       ),
     ).toBeInTheDocument();
     expect(

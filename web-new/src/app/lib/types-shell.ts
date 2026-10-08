@@ -75,7 +75,7 @@ export interface IdRow {
 }
 
 // GET /api/v1/tenants/{tenant}/artifacts/governance -> {"data": GovernanceOverride[]}
-export type GovernanceDecision = "block" | "quarantine";
+export type GovernanceDecision = "block" | "allow";
 export interface GovernanceOverride {
   ecosystem: string;
   name: string;
@@ -95,10 +95,11 @@ export interface GovernanceOverride {
   expires_at?: string;
 }
 
-/** An `allow` override: it lets a blocked package through. Kept apart from GovernanceOverride, the queue's block and quarantine rows. */
-export type GovernanceException = Omit<GovernanceOverride, "decision"> & {
-  decision: "allow";
-};
+/** An `allow` override: it lets a blocked package through. */
+export type GovernanceException = GovernanceOverride & { decision: "allow" };
+
+/** A `block` override: a person refused the package (or every version of it). */
+export type GovernanceBlock = GovernanceOverride & { decision: "block" };
 
 /** `meta` of the governance list. A server without the filtered/paged list sends none of it (or no `meta` at all). */
 export interface GovernanceListMeta {
@@ -126,6 +127,4 @@ export interface ShellCounts {
   members?: number;
   tokens?: number;
   tenants?: number;
-  /** Isolated (quarantined) overrides awaiting review. */
-  governance?: number;
 }

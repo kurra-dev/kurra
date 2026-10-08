@@ -1,5 +1,5 @@
 // Fixtures for Compliance > Security advisories, shaped like the real API (internal/api security_advisories.go,
-// enterprise/advisoryquarantine). Layered on the shell fixture: any path this one does not own falls back to it.
+// enterprise/advisoryblock). Layered on the shell fixture: any path this one does not own falls back to it.
 import type { Page } from "@playwright/test";
 
 import { adminPermissions, me, mockApi as mockShell } from "./shell";
@@ -24,7 +24,7 @@ export interface AdvisoryRow {
     published?: string;
     modified?: string;
   }[];
-  decision?: "allow" | "block" | "quarantine";
+  decision?: "allow" | "block";
 }
 
 const SEVERITIES = ["critical", "high", "moderate", "low", "info"];
@@ -66,7 +66,7 @@ export const rows: AdvisoryRow[] = Array.from({ length: 60 }, (_, i) => ({
           severity: SEVERITIES[i % SEVERITIES.length] as string,
         })),
   ...(i % 3 === 0
-    ? { decision: i % 6 === 0 ? ("quarantine" as const) : ("allow" as const) }
+    ? { decision: i % 6 === 0 ? ("block" as const) : ("allow" as const) }
     : {}),
 }));
 

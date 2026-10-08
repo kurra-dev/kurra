@@ -35,17 +35,14 @@ import {
   rowActions,
 } from "./blocked-logic";
 import {
-  decisionLabel,
   gateExplanation,
   gateLabel,
   statusLabel,
   useBlockedMessages,
 } from "./blocked-packages.messages";
 import { AdvisoryRef } from "./advisory-ref";
-import { BlockDecisionPill } from "./decision-pill";
 import {
   AddExceptionDialog,
-  BlockDialog,
   RemoveExceptionDialog,
 } from "./exception-dialogs";
 import { exceptionSupported, matchOverride } from "./exception-logic";
@@ -74,7 +71,7 @@ export function EntryDrawer({
   const apiError = useApiErrorCopy();
   const entry = useBlockedArtifact(tenantID, entryID);
   const data = entry.data;
-  const [dialog, setDialog] = useState<"add" | "remove" | "block" | null>(null);
+  const [dialog, setDialog] = useState<"add" | "remove" | null>(null);
   const exceptions = usePackageExceptions(
     tenantID,
     data?.ecosystem ?? "",
@@ -88,7 +85,6 @@ export function EntryDrawer({
   const gone = entry.error instanceof APIError && entry.error.status === 404;
   const recheck = useRecheckAction(tenantID);
   const canRecheck = data !== undefined && rowActions(data, canWrite).recheck;
-  const canBlock = data !== undefined && rowActions(data, canWrite).block;
   const runRecheck = () => recheck.run(entryID);
 
   return (
@@ -105,7 +101,6 @@ export function EntryDrawer({
             {data ? packageIdentity(data) : t.pageTitle}
           </DrawerTitle>
           <DrawerDescription>{t.drawerDescription}</DrawerDescription>
-          {data ? <BlockDecisionPill decision={data.decision} /> : null}
         </DrawerHeader>
         <DrawerBody>
           {entry.isPending ? (
@@ -160,11 +155,6 @@ export function EntryDrawer({
               {t.recheckAction}
             </Button>
           ) : null}
-          {data && canBlock ? (
-            <Button variant="secondary" onClick={() => setDialog("block")}>
-              {t.blockAction}
-            </Button>
-          ) : null}
           {data && !unsupported && canWrite && data.status === "active" ? (
             <Button onClick={() => setDialog("add")}>
               {t.addExceptionAction}
@@ -189,19 +179,10 @@ export function EntryDrawer({
             onClose={() => setDialog(null)}
           />
         ) : null}
-        {data && dialog === "block" ? (
-          <BlockDialog
-            tenantID={tenantID}
-            tenantName={tenantName}
-            entry={data}
-            onClose={() => setDialog(null)}
-          />
-        ) : null}
         {data && dialog === "remove" && exception ? (
           <RemoveExceptionDialog
             tenantID={tenantID}
             tenantName={tenantName}
-            entry={data}
             exception={exception}
             onClose={() => setDialog(null)}
           />
@@ -322,9 +303,6 @@ function EntryDetail({
               {gateExplanation(entry.gate)}
             </span>
           </span>
-        </DescriptionListItem>
-        <DescriptionListItem term={t.factDecision}>
-          {decisionLabel(entry.decision)}
         </DescriptionListItem>
         <DescriptionListItem term={t.factStatus}>
           {statusLabel(entry.status)}

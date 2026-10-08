@@ -3,10 +3,11 @@
 export type AdvisorySeverity =
   "info" | "low" | "moderate" | "high" | "critical";
 
-export type AdvisoryDecision = "allow" | "block" | "quarantine";
+export type AdvisoryDecision = "allow" | "block";
 
-/** One advisory of a row (up to 10 per row, worst first). Absent on servers that predate the list. */
+/** One advisory of a row (up to 10 per row, worst first). */
 export interface RowAdvisory {
+  /** A source id such as GHSA-xxxx, RUSTSEC-xxxx or PYSEC-xxxx; its `url` is https://osv.dev/vulnerability/<id> for OSV rows. */
   id: string;
   title?: string;
   url?: string;
@@ -34,7 +35,7 @@ export interface AdvisoryCvss {
 
 // GET /api/v1/tenants/{tenant}/security/advisories -> {"data": SecurityAdvisoryRow[], "meta": AdvisoriesMeta}
 // (internal/api/security_advisories.go). `decision` is absent when the organization is not licensed for advisory
-// quarantine (or the build has no checker): "not evaluated", never a silent allow.
+// blocking (or the build has no checker): "not evaluated", never a silent allow.
 export interface SecurityAdvisoryRow {
   ecosystem: string;
   name: string;
@@ -68,6 +69,6 @@ export interface AdvisoriesFilters {
   /** Several values go out as repeated params (IN). */
   ecosystem?: string[];
   min_severity?: string;
-  /** `allow`, `quarantine`, `block` or `not_evaluated`. An older server ignores it (the list stays unfiltered). */
+  /** `allow`, `block` or `not_evaluated`. An older server ignores it (the list stays unfiltered). */
   decision?: string[];
 }

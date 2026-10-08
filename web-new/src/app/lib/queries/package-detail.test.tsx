@@ -47,11 +47,11 @@ describe("governance mutations", () => {
       <QueryClientProvider client={client}>{children}</QueryClientProvider>
     );
     const { result } = renderHook(() => useSetGovernanceOverride("t1"), { wrapper });
-    result.current.mutate({ ecosystem: "npm", name: "x", version: "1", decision: "quarantine", reason: "r" });
+    result.current.mutate({ ecosystem: "npm", name: "x", version: "1", decision: "block", reason: "r" });
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/v1/tenants/t1/artifacts/governance");
     expect((init.headers as Record<string, string>)["X-Kurra-Session"]).toBe("1");
-    expect(JSON.parse(init.body as string)).toEqual({ ecosystem: "npm", name: "x", version: "1", decision: "quarantine", reason: "r" });
+    expect(JSON.parse(init.body as string)).toEqual({ ecosystem: "npm", name: "x", version: "1", decision: "block", reason: "r" });
   });
 });

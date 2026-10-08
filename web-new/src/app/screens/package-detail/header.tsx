@@ -29,7 +29,7 @@ export interface HeaderActions {
   downloadDisabled: boolean;
   downloadTitle?: string;
   installCommand?: string;
-  /** The governance entries this verdict allows (Quarantine/Block, or Escalate/Clear on a decided package). */
+  /** The governance entries this verdict allows (Block, Add exception or Clear). */
   governance: GovernanceEntry[];
   onGovernance: (action: GovernanceAction) => void;
   /** Why governance entries are unavailable to this person, if they are. */

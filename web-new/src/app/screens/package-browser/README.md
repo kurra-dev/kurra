@@ -95,7 +95,7 @@ places those exist are per-artifact (`ArtifactDetail`: `vulnerabilities`, `gover
 need N requests, which we do not do. Needed on `PackageSummary` (internal/api/artifacts.go, from the catalog
 aggregate):
 
-- `decision`: the most restrictive decision across the package's cached versions (`allow` | `quarantine` | `block`), so
+- `decision`: the most restrictive decision across the package's cached versions (`allow` | `block`), so
   rows can render the decision pill.
 - `advisory_count` (or `vulnerability_count`): distinct advisories across cached versions, plus ideally
   `max_severity`, for a small count badge with accessible text.

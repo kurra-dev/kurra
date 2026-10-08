@@ -14,12 +14,12 @@ function look(registry: Registry, now: Date): Look {
     return {
       icon: "clock",
       tone: isRestorable(registry, now)
-        ? "text-verdict-quarantine"
+        ? "text-severity-moderate"
         : "text-fg-muted",
       key: "removed",
     };
   if (registry.warnings?.length)
-    return { icon: "warning", tone: "text-verdict-quarantine", key: "warning" };
+    return { icon: "warning", tone: "text-severity-moderate", key: "warning" };
   return { icon: "check", tone: "text-verdict-allow", key: "active" };
 }
 

@@ -4,14 +4,14 @@ import type {
   PackageDetailMessages,
 } from "./package-detail.messages";
 
-export type GovernanceAction = "block" | "quarantine" | "escalate" | "clear";
+export type GovernanceAction = "block" | "exception" | "clear";
 
 export interface GovernanceEntry {
   action: GovernanceAction;
   label: string;
   danger?: boolean;
-  /** Registry glyph: a distinct one per action (pause = hold, stop = block, triangle = escalate, undo = clear). */
-  icon: "attention" | "octagon-stop" | "warning" | "undo";
+  /** Registry glyph: a distinct one per action (stop = block, plus = exception, undo = clear). */
+  icon: "octagon-stop" | "plus" | "undo";
 }
 
 /** The chip on the decision row: only a stored manual decision or an automatic decision earns one, never the default. */
@@ -24,19 +24,17 @@ export function governanceKind(
   return undefined;
 }
 
-/** The Actions-menu entries the current decision allows. Automatic decisions have nothing to clear. */
+/**
+ * The Actions-menu entries the current decision allows: Block on an allowed package, Add exception on an automatic
+ * block, Clear on a manual one. A manual decision is cleared rather than excepted.
+ */
 export function governanceEntries(
   g: GovernanceStatus,
   scope: DecisionScope,
-  t: Pick<PackageDetailMessages, "quarantineMenu" | "blockMenu" | "clearMenu">,
+  t: Pick<PackageDetailMessages, "blockMenu" | "exceptionMenu" | "clearMenu">,
 ): GovernanceEntry[] {
   if (g.decision === "allow") {
     return [
-      {
-        action: "quarantine",
-        label: t.quarantineMenu(scope),
-        icon: "attention",
-      },
       {
         action: "block",
         label: t.blockMenu(scope),
@@ -46,14 +44,13 @@ export function governanceEntries(
     ];
   }
   const entries: GovernanceEntry[] = [];
-  if (g.decision === "quarantine")
-    entries.push({
-      action: "escalate",
-      label: t.blockMenu(scope),
-      danger: true,
-      icon: "warning",
-    });
   if (g.source === "manual")
     entries.push({ action: "clear", label: t.clearMenu, icon: "undo" });
+  else
+    entries.push({
+      action: "exception",
+      label: t.exceptionMenu,
+      icon: "plus",
+    });
   return entries;
 }

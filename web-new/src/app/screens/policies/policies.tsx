@@ -68,7 +68,7 @@ type Pending = {
 const forbidden = (e: unknown) => e instanceof APIError && e.status === 403;
 
 /**
- * Compliance > Policies: the enforcement policy of this tenant (vulnerability auto-quarantine, ecosystem access) with
+ * Compliance > Policies: the enforcement policy of this tenant (advisory blocking, release age, ecosystem access) with
  * the organization's minimums shown beside each value, and the same rows at organization level for those who may
  * set them. Plain props, not the router, so it tests without one. See ./README.md.
  */
@@ -193,10 +193,8 @@ export function Policies({
       );
     }
     const result = applyTenantChanges(own, org, states, changes, {
-      belowFloor: (source, field, floor) =>
-        t.belowFloor(t.sourceName(source), field, t.severityLabel(floor)),
-      blockBelowQuarantine: (source) =>
-        t.blockBelowQuarantine(t.sourceName(source)),
+      belowFloor: (source, floor) =>
+        t.belowFloor(t.sourceName(source), t.severityLabel(floor)),
       minAgeBelowFloor: (eco, floor) =>
         t.minAgeBelowFloor(eco === null ? null : t.ecosystemName(eco), floor),
     });

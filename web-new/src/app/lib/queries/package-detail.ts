@@ -12,7 +12,7 @@ import { APIError, request, unwrap } from "../api";
 import { useAuth } from "../auth";
 import { entitlementsQuery, planRoute } from "./shell";
 import type {
-  AdvisoryQuarantineVerdict,
+  AdvisoryVerdict,
   ArtifactDetail,
   ArtifactDownload,
   ArtifactSummary,
@@ -129,6 +129,8 @@ export const detailApi = {
       version?: string;
       decision: GovernanceDecision;
       reason?: string;
+      /** Exceptions (`allow`) only: the checks it covers. */
+      scope?: "all";
     },
   ) =>
     request<GovernanceOverride>(
@@ -151,7 +153,7 @@ export const detailApi = {
       `${t(tenantID)}/artifacts/governance?${qs({ ...params })}`,
     ),
   advisoryVerdicts: (tenantID: string) =>
-    request<{ data: AdvisoryQuarantineVerdict[] }>(
+    request<{ data: AdvisoryVerdict[] }>(
       "GET",
       `${t(tenantID)}/security/advisory-verdicts`,
     ).then(unwrap),
@@ -357,6 +359,7 @@ export function useSetGovernanceOverride(tenantID: string) {
       version?: string;
       decision: GovernanceDecision;
       reason?: string;
+      scope?: "all";
     }) => detailApi.setGovernance(tenantID, body),
     onSuccess: () => invalidateArtifacts(queryClient, tenantID),
   });
@@ -374,16 +377,13 @@ export function useClearGovernanceOverride(tenantID: string) {
   });
 }
 
-export const advisoryQuarantineVerdictsKey = (tenantID: string) =>
-  ["advisory-quarantine-verdicts", tenantID] as const;
+export const advisoryVerdictsKey = (tenantID: string) =>
+  ["advisory-verdicts", tenantID] as const;
 
 // Every verdict the tenant has computed (enterprise only; 404s on OSS); callers filter to one artifact.
-export function useAdvisoryQuarantineVerdicts(
-  tenantID: string,
-  enabled = true,
-) {
+export function useAdvisoryVerdicts(tenantID: string, enabled = true) {
   return useQuery({
-    queryKey: advisoryQuarantineVerdictsKey(tenantID),
+    queryKey: advisoryVerdictsKey(tenantID),
     queryFn: () =>
       detailApi.advisoryVerdicts(tenantID).then((data) => data ?? []),
     enabled,

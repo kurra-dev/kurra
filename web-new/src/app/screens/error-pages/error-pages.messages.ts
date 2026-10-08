@@ -116,7 +116,7 @@ export function useErrorPagesMessages() {
           id: "error-pages.forbidden-body-area",
           message: `Your account can't use ${area}. Ask an administrator to give you access.`,
           comment:
-            "Explains the no access heading when the page is known. The placeholder is the name of a page or area, such as Governance. An administrator is a person in the organization who manages access.",
+            "Explains the no access heading when the page is known. The placeholder is the name of a page or area, such as Blocked packages. An administrator is a person in the organization who manages access.",
         }),
       forbiddenPermission: (permission: string) =>
         t({

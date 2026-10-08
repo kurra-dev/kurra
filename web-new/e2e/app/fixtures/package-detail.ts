@@ -1,5 +1,5 @@
 // Fixtures shaped like the real API (internal/api handlers) for the package detail pane: versions, lookup,
-// download, oci-images/*, sbom, governance, advisory-quarantine, entitlements. mockDetailApi answers by pathname and
+// download, oci-images/*, sbom, governance, advisory-verdicts, entitlements. mockDetailApi answers by pathname and
 // keeps governance overrides in memory so a refetch after set/clear shows the change, like the server.
 import type { Page } from "@playwright/test";
 
@@ -186,8 +186,8 @@ export type World = {
   versionsFail?: boolean;
   versionsDelayMs?: number;
   lookupFail?: boolean;
-  /** Names whose lookup should report "quarantine" (manual) or "block" (automated) from the start. */
-  governance?: Record<string, { decision: "quarantine" | "block"; source: "manual" | "automated"; reasons?: string[] }>;
+  /** Names whose lookup should report a block (manual or automated) from the start. */
+  governance?: Record<string, { decision: "block"; source: "manual" | "automated"; reasons?: string[] }>;
   reputation?: Record<string, unknown>;
   sbom?: { status: string; error?: string };
   advisoryVerdicts?: unknown[];

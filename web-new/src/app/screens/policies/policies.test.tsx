@@ -228,7 +228,7 @@ const row = (label: string) => {
 describe("Policies (tenant level)", () => {
   it("renders the groups with their sources and the organization's values", async () => {
     stubApi({
-      orgSettings: { npm_advisory_quarantine_severity: "moderate" },
+      orgSettings: { npm_advisory_block_severity: "moderate" },
       tenantSettings: { disabled_ecosystems: ["go"] },
     });
     renderPolicies();
@@ -254,7 +254,7 @@ describe("Policies (tenant level)", () => {
     const fn = stubApi({ tenantSettings: { keep: 1 } });
     const { user } = renderPolicies();
     await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("npm: advisory check");
+    const r = row("npm: block on advisories");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -263,9 +263,8 @@ describe("Policies (tenant level)", () => {
     );
     expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
       keep: 1,
-      npm_advisory_quarantine_enabled: true,
-      npm_advisory_quarantine_severity: "high",
-      npm_advisory_block_severity: "critical",
+      npm_advisory_block_enabled: true,
+      npm_advisory_block_severity: "high",
     });
     expect(await screen.findByText("Settings saved")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Save changes" })).toBeNull();
@@ -273,11 +272,11 @@ describe("Policies (tenant level)", () => {
 
   it("asks before a weaker policy is saved; cancel keeps the draft and sends nothing, confirm sends it", async () => {
     const fn = stubApi({
-      tenantSettings: { npm_advisory_quarantine_enabled: true },
+      tenantSettings: { npm_advisory_block_enabled: true },
     });
     const { user } = renderPolicies();
     await screen.findByRole("heading", { name: /npm advisories/ });
-    const r = row("npm: advisory check");
+    const r = row("npm: block on advisories");
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const dialog = await screen.findByRole("alertdialog");
@@ -297,7 +296,7 @@ describe("Policies (tenant level)", () => {
       expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(1),
     );
     expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
-      npm_advisory_quarantine_enabled: false,
+      npm_advisory_block_enabled: false,
     });
   });
 
@@ -353,7 +352,7 @@ describe("Policies (tenant level)", () => {
   it("lets a role with settings:write but not org_tenants:read edit, from the server's own map", async () => {
     const fn = stubApi({
       ownField: true,
-      orgSettings: { npm_advisory_quarantine_severity: "moderate" },
+      orgSettings: { npm_advisory_block_severity: "moderate" },
       tenantSettings: { keep: 1 },
     });
     const { user } = renderPolicies({
@@ -373,7 +372,7 @@ describe("Policies (tenant level)", () => {
           "/api/v1/organizations/o1/tenants",
       ),
     ).toBe(false);
-    const r = row("npm: advisory check");
+    const r = row("npm: block on advisories");
     await user.click(within(r).getByRole("button", { name: /Override/ }));
     await user.click(within(r).getByRole("switch"));
     await user.click(screen.getByRole("button", { name: "Save changes" }));
@@ -383,9 +382,8 @@ describe("Policies (tenant level)", () => {
     // Only the tenant's own keys plus the edit: nothing inherited from the organization is copied in.
     expect(puts(fn, "/api/v1/tenants/t1/settings")[0]).toEqual({
       keep: 1,
-      npm_advisory_quarantine_enabled: true,
-      npm_advisory_quarantine_severity: "high",
-      npm_advisory_block_severity: "critical",
+      npm_advisory_block_enabled: true,
+      npm_advisory_block_severity: "high",
     });
   });
 
@@ -757,7 +755,7 @@ describe("Policies (pseudo-locale)", () => {
     );
 
   it("has no untranslated text at tenant level", async () => {
-    stubApi({ orgSettings: { npm_advisory_quarantine_severity: "moderate" } });
+    stubApi({ orgSettings: { npm_advisory_block_severity: "moderate" } });
     const { container } = renderPolicies(admin, {}, undefined, "en-XA");
     await settled(container);
     expect(untranslatedText(container, { allow })).toEqual([]);
@@ -795,7 +793,7 @@ describe("Policies (pseudo-locale)", () => {
   });
 
   it("has no untranslated text in the looser settings confirmation", async () => {
-    stubApi({ tenantSettings: { npm_advisory_quarantine_enabled: true } });
+    stubApi({ tenantSettings: { npm_advisory_block_enabled: true } });
     const { container, user } = renderPolicies(admin, {}, undefined, "en-XA");
     await settled(container);
     const toggle = container.querySelector(

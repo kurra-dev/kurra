@@ -11,7 +11,7 @@ const TONE_CLASS: Record<JobStateTone, string> = {
   neutral: "pill-border bg-bg-subtle text-fg-muted",
   muted:
     "border border-dashed border-border-default bg-bg-subtle text-fg-subtle",
-  warning: "pill-border bg-verdict-quarantine-bg text-verdict-quarantine",
+  warning: "pill-border bg-severity-moderate-bg text-severity-moderate",
   success: "pill-border bg-verdict-allow-bg text-verdict-allow",
   danger: "pill-border bg-verdict-block-bg text-verdict-block",
 };

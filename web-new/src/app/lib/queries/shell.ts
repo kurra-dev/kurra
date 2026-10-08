@@ -74,26 +74,15 @@ export const shellApi = {
       "GET",
       tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
     ),
-  /** Every override of the tenant. `meta` is only there on a server with the filtered list (docs: GET .../governance). */
-  governance: (tenantId: string) =>
+  /** The tenant's overrides, only those of one decision when given. `meta` is only there on a server with the filtered list. */
+  governance: (tenantId: string, decision?: "block" | "allow") =>
     request<{ data: GovernanceOverride[]; meta?: GovernanceListMeta }>(
       "GET",
-      tenantPath(tenantId, "artifacts/governance"),
+      tenantPath(
+        tenantId,
+        `artifacts/governance${decision ? `?decision=${decision}` : ""}`,
+      ),
     ),
-  /** The Isolated total for the menu: one cheap row plus `meta.total` where the server has it. */
-  governanceIsolated: async (tenantId: string): Promise<number> => {
-    const res = await request<{
-      data: GovernanceOverride[];
-      meta?: GovernanceListMeta;
-    }>(
-      "GET",
-      tenantPath(tenantId, "artifacts/governance?decision=quarantine&limit=1"),
-    );
-    // An older server ignores the params and sends the whole list: count it here.
-    return typeof res.meta?.total === "number"
-      ? res.meta.total
-      : res.data.filter((o) => o.decision === "quarantine").length;
-  },
   // Re-scopes the session cookie to another tenant; the caller then reloads.
   switchTenant: (tenantId: string) =>
     request<TenantSession>("POST", tenantPath(tenantId, "sessions")),
@@ -232,7 +221,7 @@ export function planAllows(
   return plan === null || plan?.[flag] === true;
 }
 
-/** Whether the caller can read a count source: the permission, and (Governance) the entitlement. */
+/** Whether the caller can read a count source: the permission and, where a plan gates it, the entitlement. */
 export interface CountAccess {
   permissions: readonly string[];
   entitlements?: Entitlements;
@@ -242,8 +231,6 @@ export interface CountAccess {
 export interface CountVisibility {
   /** Sections whose sub-links (and their counts) are on screen: expanded and the full menu or open drawer showing. */
   sections: readonly ShellSectionId[];
-  /** The Governance attention count also shows on a collapsed heading and the rail dot, so it needs a visible menu of any form. */
-  attention: boolean;
 }
 
 const can = (a: CountAccess, permission: string) =>
@@ -260,8 +247,8 @@ export async function firstPageCount(
 const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
 
 /**
- * The count queries the menu needs now. Lists that pages already load (mirrors, hosted registries, credentials, governance,
- * organization tenants) reuse the pages' query keys and fetchers, so a page load and a count share one request (Governance is the exception: its count asks the server for just the total);
+ * The count queries the menu needs now. Lists that pages already load (mirrors, hosted registries, credentials,
+ * organization tenants) reuse the pages' query keys and fetchers, so a page load and a count share one request;
  * Members and Tokens read one page of 200 and stay unknown when there is more, never following cursors.
  * A source is fetched only when its section is visible and the caller may read it (no 403 noise).
  */
@@ -272,10 +259,6 @@ export function shellCountQueries(
 ) {
   const { tenantId, orgId } = scope;
   const shown = (section: ShellSectionId) => visible.sections.includes(section);
-  const governanceOn =
-    visible.attention &&
-    can(access, "governance:read") &&
-    access.entitlements?.artifact_governance === true;
   return {
     // The active registries of each kind: the same key and fetcher as the Mirrors and Hosted pages, so one request serves both.
     mirrors: {
@@ -308,13 +291,6 @@ export function shellCountQueries(
       queryFn: () => firstPageCount(() => shellApi.tokens(tenantId)),
       enabled: shown("access") && can(access, "tokens:read"),
     },
-    governance: {
-      ...base,
-      // Under the overrides key's prefix, so every governance write (here or on a package page) refreshes it.
-      queryKey: ["governance-overrides", tenantId, "isolated-count"] as const,
-      queryFn: () => shellApi.governanceIsolated(tenantId),
-      enabled: governanceOn,
-    },
     tenants: {
       ...base,
       queryKey: ["org-tenants", orgId] as const,
@@ -331,18 +307,16 @@ export function useShellCounts(
   visible: CountVisibility,
 ): ShellCounts {
   const q = shellCountQueries(scope, access, visible);
-  const [mirrors, hosted, credentials, members, tokens, governance, tenants] =
-    useQueries({
-      queries: [
-        q.mirrors,
-        q.hosted,
-        q.credentials,
-        q.members,
-        q.tokens,
-        q.governance,
-        q.tenants,
-      ],
-    });
+  const [mirrors, hosted, credentials, members, tokens, tenants] = useQueries({
+    queries: [
+      q.mirrors,
+      q.hosted,
+      q.credentials,
+      q.members,
+      q.tokens,
+      q.tenants,
+    ],
+  });
   const known = (n: number | null | undefined) => n ?? undefined;
   return {
     mirrors: mirrors.data?.length,
@@ -355,7 +329,6 @@ export function useShellCounts(
     credentials: credentials.data?.length,
     members: known(members.data),
     tokens: known(tokens.data),
-    governance: governance.data,
     tenants: tenants.data,
   };
 }

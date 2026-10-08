@@ -8,11 +8,11 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 - **Version** is the real version everywhere (picker labels, selected value, header). `format.ts` `rowVersion` uses the
   API's `version` when present, else parses npm tarballs and PyPI filenames. The filename lives in the Path row, never
   in the Version field.
-- **Decisions** are Allowed, Quarantined and Blocked. Manual decisions are set only from the header's Actions menu:
-  "Quarantine version" and "Block version" ("package" when the row records no version, so the decision covers every
-  version) open a modal dialog with an optional Reason textarea (`governance-actions.tsx`). Block is the danger
-  action; Quarantine is the dialog's primary. A quarantined package's menu offers "Block version" (or "Block package")
-  and, when the decision is manual, "Clear manual decision", each behind a confirm dialog. Entries stay visible but
+- **Decisions** are Allowed and Blocked. Manual decisions are set only from the header's Actions menu:
+  "Block version" ("package" when the row records no version, so the decision covers every version) opens a modal
+  dialog with an optional Reason textarea (`governance-actions.tsx`); Block is the danger action. A package that an
+  automatic check blocks offers "Add exception", a dialog with a required Reason that posts an `allow` override
+  covering every check. A manual block offers "Clear manual decision" behind a confirm dialog. Entries stay visible but
   unavailable, with the reason, without `governance:write` or the plan. Which entries exist is `governance-entries.ts`.
   The plan is the organization's (`entitlements:read`, an organization key) or else the tenant's view
   (`GET /tenants/{t}/entitlements`, `tenants:read`); with neither it is unknown and nothing is marked locked (`entitled()` in
@@ -21,9 +21,8 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   always rendered, as a combobox with a single option when only one version exists (tags for images). The subtitle is
   the ecosystem name, then, for a package on a well-known registry, a "View on <registry>" link. The ecosystem tile is
   the `lg` (32px) tile stretched to the height of the title and subtitle lines and 40px wide from a 480px pane (32 below).
-- **Actions menu glyphs** are one per entry (`governance-entries.ts`): Quarantine `attention` (pause, the quarantine
-  decision's own shape), Block `octagon-stop`, Block on a quarantined package `warning`, Clear manual decision `undo`
-  ("back to the automatic rules"). Decision glyphs stay reserved to the decision pill (ICN-07).
+- **Actions menu glyphs** are one per entry (`governance-entries.ts`): Block `octagon-stop`, Add exception `plus`,
+  Clear manual decision `undo` ("back to the automatic rules"). Decision glyphs stay reserved to the decision pill (ICN-07).
 - **Upstream provenance.** The API returns `upstream {id?, name, host, well_known}` on the artifact summary and detail.
   `well_known` is decided server-side (`internal/api/artifact_upstream.go`): an ecosystem with one built-in registry
   (npm, PyPI, Maven Central, crates.io, NuGet, the Go module proxy, RubyGems, Terraform) reports that registry when the cached row
@@ -49,7 +48,7 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   it shortens to 19 characters whatever the room.
 - **Manual decision** chip appears only when `governance.source === "manual"` (a stored manual decision). Automatic
   decisions get "Automatic decision"; the default allow gets no chip.
-- **Trust** holds no controls. Its Governance row appears only for a blocked or quarantined package and shows the
+- **Trust** holds no controls. Its Governance row appears only for a blocked package and shows the
   recorded reason (the API carries no who/when). It shows a decision pill on a row only when that row's decision differs from the header decision. With nothing
   to verify, signature verification is one muted row in Trust; the Signature card appears only for real data
   (Terraform GPG).

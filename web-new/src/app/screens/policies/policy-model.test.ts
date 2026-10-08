@@ -19,9 +19,7 @@ import {
 } from "./policy-model";
 
 const m = {
-  belowFloor: (source: string, field: string, floor: string) =>
-    `${source} ${field} < ${floor}`,
-  blockBelowQuarantine: (source: string) => `${source} block below quarantine`,
+  belowFloor: (source: string, floor: string) => `${source} block < ${floor}`,
   minAgeBelowFloor: (eco: string | null, floor: number) =>
     `${eco ?? "days"} < ${floor}`,
 };
@@ -42,7 +40,7 @@ describe("tenantStates", () => {
       kind: "inherited",
       inherited: false,
     });
-    expect(s[settingId("npm", "quarantine")]).toEqual({
+    expect(s[settingId("npm", "block")]).toEqual({
       kind: "inherited",
       inherited: "high",
     });
@@ -51,10 +49,10 @@ describe("tenantStates", () => {
 
   it("shows the organization's floor as the inherited value and applies it to a lower own value", () => {
     const s = tenantStates(
-      { npm_advisory_quarantine_severity: "low" },
-      { npm_advisory_quarantine_severity: "moderate" },
+      { npm_advisory_block_severity: "low" },
+      { npm_advisory_block_severity: "moderate" },
     );
-    expect(s[settingId("npm", "quarantine")]).toEqual({
+    expect(s[settingId("npm", "block")]).toEqual({
       kind: "overridden",
       value: "moderate",
       inherited: "moderate",
@@ -63,8 +61,8 @@ describe("tenantStates", () => {
 
   it("locks a boolean the organization sets, and every ecosystem when it sets a list", () => {
     const s = tenantStates(
-      { osv_quarantine_enabled: true },
-      { osv_quarantine_enabled: false, disabled_ecosystems: ["pypi"] },
+      { osv_block_enabled: true },
+      { osv_block_enabled: false, disabled_ecosystems: ["pypi"] },
     );
     expect(s[settingId("osv", "enabled")]).toMatchObject({
       kind: "locked",
@@ -91,7 +89,7 @@ describe("applyTenantChanges", () => {
     changes: { id: string; value: string | boolean }[],
   ) => applyTenantChanges(own, org, tenantStates(own, org), changes, m);
 
-  it("writes both thresholds when turning a source on with none set, and keeps unknown keys", () => {
+  it("writes the threshold when turning a source on with none set, and keeps unknown keys", () => {
     const r = apply({ other: 1 }, {}, [
       { id: settingId("npm", "enabled"), value: true },
     ]);
@@ -99,31 +97,23 @@ describe("applyTenantChanges", () => {
       ok: true,
       value: {
         other: 1,
-        npm_advisory_quarantine_enabled: true,
-        npm_advisory_quarantine_severity: "high",
-        npm_advisory_block_severity: "critical",
+        npm_advisory_block_enabled: true,
+        npm_advisory_block_severity: "high",
       },
     });
   });
 
-  it("refuses a value below the organization's floor", () => {
-    const r = apply({}, { osv_quarantine_severity: "high" }, [
-      { id: settingId("osv", "quarantine"), value: "low" },
-    ]);
-    expect(r.ok).toBe(false);
-  });
-
-  it("refuses a block threshold below the quarantine threshold", () => {
+  it("accepts any block threshold when the organization sets no floor", () => {
     const r = apply({}, {}, [
       { id: settingId("npm", "block"), value: "moderate" },
     ]);
     expect(r).toEqual({
-      ok: false,
-      message: "npm block below quarantine",
+      ok: true,
+      value: { npm_advisory_block_severity: "moderate" },
     });
   });
 
-  it("names the source, field and minimum when a value is below the organization's floor", () => {
+  it("names the source and minimum when a value is below the organization's floor", () => {
     const r = apply({}, { osv_block_severity: "high" }, [
       { id: settingId("osv", "block"), value: "moderate" },
     ]);
@@ -203,8 +193,8 @@ describe("organization level", () => {
 describe("weakens", () => {
   const states = tenantStates(
     {
-      npm_advisory_quarantine_enabled: true,
-      npm_advisory_quarantine_fail_closed: true,
+      npm_advisory_block_enabled: true,
+      npm_advisory_fail_closed: true,
     },
     {},
   );
@@ -216,12 +206,10 @@ describe("weakens", () => {
       weakens(states, [{ id: settingId("npm", "failClosed"), value: false }]),
     ).toBe(true);
     expect(
-      weakens(states, [
-        { id: settingId("npm", "quarantine"), value: "critical" },
-      ]),
+      weakens(states, [{ id: settingId("npm", "block"), value: "critical" }]),
     ).toBe(true);
     expect(
-      weakens(states, [{ id: settingId("npm", "quarantine"), value: "low" }]),
+      weakens(states, [{ id: settingId("npm", "block"), value: "low" }]),
     ).toBe(false);
     expect(
       weakens(states, [{ id: settingId("osv", "enabled"), value: true }]),

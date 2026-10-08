@@ -37,7 +37,7 @@ export function usePoliciesMessages() {
       description: t({
         id: "policies.description",
         message:
-          "Set which advisories quarantine or block a package, how long a version must have been published before it can be used, and which ecosystems this tenant can use. Advisory checks include npm, Go, Cargo, Maven and NuGet. Other ecosystems aren't listed here.",
+          "Set which advisories block a package, how long a version must have been published before it can be used, and which ecosystems this tenant can use. Advisory blocking covers npm through its own advisory feed and every other ecosystem through OSV.dev.",
         comment:
           "Page description under the heading. Ecosystem names are product names and stay as written.",
       }),
@@ -342,58 +342,38 @@ export function usePoliciesMessages() {
       enabledLabel: (source: string) =>
         t({
           id: "policies.enabled-label",
-          message: `${{ source }}: advisory check`,
+          message: `${{ source }}: block on advisories`,
           comment:
-            "Label of the switch that turns an advisory check on or off. The placeholder is the advisory source, npm or OSV.dev.",
+            "Label of the switch that turns advisory blocking on or off. The placeholder is the advisory source, npm or OSV.dev.",
         }),
       enabledHelp: (source: SourceId) =>
         source === "npm"
           ? t({
             id: "policies.enabled-help-npm",
             message:
-              "Quarantines or blocks npm versions that have an advisory at or above a threshold. When off, kurra doesn't use npm advisories.",
-            comment: "Help text under the npm advisory check switch.",
+              "Blocks npm versions that have an advisory at or above the threshold. When off, kurra doesn't use npm advisories.",
+            comment: "Help text under the npm advisory blocking switch.",
           })
           : t({
             id: "policies.enabled-help-osv",
             message:
-              "Quarantines or blocks Cargo, Go, Maven and NuGet versions that have an OSV.dev advisory at or above a threshold. When off, kurra doesn't use OSV.dev advisories.",
+              "Blocks Cargo, Go, Maven, NuGet, PyPI and RubyGems versions that have an OSV.dev advisory at or above the threshold. When off, kurra doesn't use OSV.dev advisories.",
             comment:
-              "Help text under the OSV.dev advisory check switch. Ecosystem names are product names.",
+              "Help text under the OSV.dev advisory blocking switch. Ecosystem names are product names.",
           }),
-      quarantineLabel: (source: string) =>
-        t({
-          id: "policies.quarantine-label",
-          message: `${{ source }}: quarantine threshold`,
-          comment:
-            "Label of the severity threshold from which versions are quarantined. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
-      quarantineHelp: t({
-        id: "policies.quarantine-help",
-        message:
-          "A version with an advisory at this severity or higher is quarantined, and clients can't install it. Applies only while the advisory check is on.",
-        comment: "Help text under the quarantine threshold.",
-      }),
       blockLabel: (source: string) =>
         t({
           id: "policies.block-label",
-          message: `${{ source }}: block threshold`,
+          message: `${{ source }}: block at or above severity`,
           comment:
             "Label of the severity threshold from which versions are blocked. The placeholder is the advisory source, npm or OSV.dev.",
         }),
       blockHelp: t({
         id: "policies.block-help",
         message:
-          "A version with an advisory at this severity or higher is blocked. kurra ignores a block threshold that applies to less severe advisories than the quarantine threshold.",
+          "A version with an advisory at this severity or higher is blocked, and clients can't install it. Applies only while advisory blocking is on.",
         comment: "Help text under the block threshold.",
       }),
-      floorQuarantineLabel: (source: string) =>
-        t({
-          id: "policies.floor-quarantine-label",
-          message: `${{ source }}: minimum quarantine threshold`,
-          comment:
-            "Label of the organization's lowest allowed quarantine threshold. The placeholder is the advisory source, npm or OSV.dev.",
-        }),
       floorBlockLabel: (source: string) =>
         t({
           id: "policies.floor-block-label",
@@ -585,7 +565,7 @@ export function usePoliciesMessages() {
       advisoryLockedDescription: t({
         id: "policies.advisory-locked-description",
         message:
-          "Without them, kurra doesn't quarantine or block packages for advisories. Ecosystem access still applies.",
+          "Without them, kurra doesn't block packages for advisories. Ecosystem access still applies.",
         comment: "Body of the locked state for advisory checks.",
       }),
       belowMinimum: t({
@@ -652,30 +632,12 @@ export function usePoliciesMessages() {
           comment:
             "Error when saving fails. The placeholder is a sentence that explains why and what to do.",
         }),
-      belowFloor: (
-        source: string,
-        field: "quarantine" | "block",
-        floor: string,
-      ) =>
-        field === "block"
-          ? t({
-            id: "policies.below-floor-block",
-            message: `The ${{ source }} block threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
-            comment:
-              "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
-          })
-          : t({
-            id: "policies.below-floor-quarantine",
-            message: `The ${{ source }} quarantine threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
-            comment:
-              "Error when a tenant's quarantine threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
-          }),
-      blockBelowQuarantine: (source: string) =>
+      belowFloor: (source: string, floor: string) =>
         t({
-          id: "policies.block-below-quarantine",
-          message: `The ${{ source }} block threshold can't be less severe than its quarantine threshold. Choose the same severity or a more severe one for blocking.`,
+          id: "policies.below-floor-block",
+          message: `The ${{ source }} block threshold can't be less severe than the organization's minimum of ${{ floor }}. Choose ${{ floor }} or a more severe level.`,
           comment:
-            "Error when the block threshold applies to less severe advisories than the quarantine threshold. The placeholder is the advisory source.",
+            "Error when a tenant's block threshold is below the organization's minimum. The first placeholder is the advisory source, the second a severity level.",
         }),
       resetFailed: (reason: string) =>
         t({

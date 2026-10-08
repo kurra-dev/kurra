@@ -4,8 +4,8 @@ import type { AdvisoryDecision } from "../../lib/types-advisories";
 import { useAdvisoriesMessages } from "./advisories.messages";
 
 /**
- * The decision of a row: the shared verdict pill, or plain "Not evaluated" (never a silent allow). A quarantine or
- * block carries a reason (VerdictPill): the verdict's own when known, else `fallbackReason`. `compact` drops the
+ * The decision of a row: the shared verdict pill, or plain "Not evaluated" (never a silent allow). A block
+ * carries a reason (VerdictPill): the verdict's own when known, else `fallbackReason`. `compact` drops the
  * reason where the row already shows it, such as the table beside its severity column.
  */
 export function DecisionCell({
@@ -27,10 +27,5 @@ export function DecisionCell({
     : reasons && reasons.length > 0
       ? t.reasonList(reasons)
       : fallbackReason;
-  return (
-    <VerdictPill
-      verdict={decision === "block" ? "blocked" : "quarantined"}
-      reason={reason}
-    />
-  );
+  return <VerdictPill verdict="blocked" reason={reason} />;
 }

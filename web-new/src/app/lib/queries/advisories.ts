@@ -1,6 +1,6 @@
 // Security advisories queries. The endpoint and keys follow web/src/lib (api.tenants.securityAdvisories,
 // queries/advisories.ts). The enterprise verdict list is shared with the package detail
-// (`useAdvisoryQuarantineVerdicts` in ./package-detail).
+// (`useAdvisoryVerdicts` in ./package-detail).
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { APIError, request } from "../api";

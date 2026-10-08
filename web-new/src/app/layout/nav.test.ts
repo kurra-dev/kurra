@@ -100,7 +100,7 @@ describe("nav table", () => {
       ["Access", ["Members", "Tokens", "Service principals", "Roles"]],
       [
         "Compliance",
-        ["Governance", "Security advisories", "Blocked packages", "Policies"],
+        ["Security advisories", "Blocked packages", "Policies"],
       ],
       [
         "Organization",
@@ -129,8 +129,15 @@ describe("nav table", () => {
       "Organization",
     ]);
     expect(
-      keywordsOf(NAV_ITEMS.find((i) => i.id === "governance") ?? {}),
-    ).toEqual(["quarantine", "block", "allow", "manual decision"]);
+      keywordsOf(NAV_ITEMS.find((i) => i.id === "compliance.blocked") ?? {}),
+    ).toEqual([
+      "refused",
+      "denied",
+      "gate",
+      "exception",
+      "manual block",
+      "allow",
+    ]);
   });
 
   it("links only to pages that exist: an item that is not implemented has no link", () => {
@@ -155,7 +162,6 @@ describe("nav table", () => {
       "access.members",
       "access.service-principals",
       "access.roles",
-      "governance",
       "compliance.advisories",
       "compliance.blocked",
       "compliance.policies",
@@ -298,7 +304,7 @@ describe("permission gating (SHL-08)", () => {
 
   it("visibleItems follows the same gate", () => {
     expect(visibleItems({ permissions: [] }).map((i) => i.id)).not.toContain(
-      "governance",
+      "compliance.blocked",
     );
     expect(visibleItems({ permissions: ALL }).map((i) => i.id)).toContain(
       "organization.members",
@@ -307,22 +313,29 @@ describe("permission gating (SHL-08)", () => {
 });
 
 describe("entitlement locked state", () => {
-  const governance = NAV_ITEMS.find((i) => i.id === "governance");
+  const roles = NAV_ITEMS.find((i) => i.id === "access.roles");
   const members = NAV_ITEMS.find((i) => i.id === "access.members");
+  const blocked = NAV_ITEMS.find((i) => i.id === "compliance.blocked");
 
   it("is unknown (not locked) while entitlements load", () => {
-    expect(governance && isLocked(governance, { permissions: ALL })).toBe(
-      false,
-    );
+    expect(roles && isLocked(roles, { permissions: ALL })).toBe(false);
   });
 
   it("locks an item whose entitlement is off, and only that item", () => {
     const access = {
       permissions: ALL,
+      entitlements: licensed({ custom_roles: false }),
+    };
+    expect(roles && isLocked(roles, access)).toBe(true);
+    expect(members && isLocked(members, access)).toBe(false);
+  });
+
+  it("never locks Blocked packages: its Blocked and History views work on every plan", () => {
+    const access = {
+      permissions: ALL,
       entitlements: licensed({ artifact_governance: false }),
     };
-    expect(governance && isLocked(governance, access)).toBe(true);
-    expect(members && isLocked(members, access)).toBe(false);
+    expect(blocked && isLocked(blocked, access)).toBe(false);
   });
 
   it("marks Hosted locked on a plan without hosted registries, and Mirrors never", () => {
@@ -343,20 +356,17 @@ describe("entitlement locked state", () => {
     const sections = buildSections(
       {
         permissions: ALL,
-        entitlements: licensed({ artifact_governance: false }),
+        entitlements: licensed({ custom_roles: false }),
       },
       {},
     );
-    expect(labels(sections)[2]?.[1]).toContain("Governance");
+    expect(labels(sections)[1]?.[1]).toContain("Roles");
   });
 });
 
 describe("counts (SHL-06, SHL-20)", () => {
   const item = (id: string) =>
-    buildSections(
-      { permissions: ALL },
-      { members: 24, governance: 5, tenants: 0 },
-    )
+    buildSections({ permissions: ALL }, { members: 24, tenants: 0 })
       .flatMap((s) => s.items)
       .find((i) => i.id === id);
 
@@ -365,16 +375,9 @@ describe("counts (SHL-06, SHL-20)", () => {
     expect(item("access.tokens")).not.toHaveProperty("count");
   });
 
-  it("gives Governance the attention count, not a plain count", () => {
-    expect(item("governance")?.attention).toEqual({ count: 5 });
-    expect(item("governance")).not.toHaveProperty("count");
-  });
-
-  it("gives no attention for zero or unknown Governance", () => {
-    const none = buildSections({ permissions: ALL }, { governance: 0 })
-      .flatMap((s) => s.items)
-      .find((i) => i.id === "governance");
-    expect(none).not.toHaveProperty("attention");
+  it("gives Blocked packages no count", () => {
+    expect(item("compliance.blocked")).not.toHaveProperty("count");
+    expect(item("compliance.blocked")).not.toHaveProperty("attention");
   });
 });
 
@@ -389,7 +392,7 @@ describe("active state", () => {
       "organization.members",
     );
     expect(currentNavId("/organization/tenants")).toBe("organization.tenants");
-    expect(currentNavId("/compliance/governance")).toBe("governance");
+    expect(currentNavId("/compliance/blocked")).toBe("compliance.blocked");
   });
   it("nothing for a page outside the menu", () => {
     expect(currentNavId("/account/general")).toBeNull();

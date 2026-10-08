@@ -59,13 +59,12 @@ export interface RowActions {
   view: boolean;
   recheck: boolean;
   addException: boolean;
-  block: boolean;
   removeException: boolean;
 }
 
 /** Which row actions an entry offers: writes need governance:write, and each also depends on the entry's state. */
 export function rowActions(
-  e: Pick<BlockedEntry, "gate" | "status" | "decision">,
+  e: Pick<BlockedEntry, "gate" | "status">,
   canWrite: boolean,
 ): RowActions {
   const active = e.status === "active";
@@ -76,7 +75,6 @@ export function rowActions(
       recheckSupported(e.gate) &&
       (active || e.status === "excepted"),
     addException: canWrite && exceptionSupported(e.gate) && active,
-    block: canWrite && e.decision === "quarantine" && active,
     removeException: canWrite && e.status === "excepted",
   };
 }

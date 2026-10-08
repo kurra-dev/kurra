@@ -33,13 +33,9 @@ export function DecisionPill({
   if (decision === "allow")
     return <VerdictPill variant={variant} verdict="allowed" />;
   const reason =
-    reasons && reasons.length > 0 ? reasons.join("; ") : t.noReason(decision);
+    reasons && reasons.length > 0 ? reasons.join("; ") : t.noReason;
   return (
-    <VerdictPill
-      variant={variant}
-      verdict={decision === "block" ? "blocked" : "quarantined"}
-      reason={reason}
-    />
+    <VerdictPill variant={variant} verdict="blocked" reason={reason} />
   );
 }
 
@@ -103,7 +99,7 @@ function DecisionRow({ a }: { a: ArtifactDetail }) {
   const reason =
     g.reasons && g.reasons.length > 0
       ? g.reasons.join("; ")
-      : t.noReason(g.decision);
+      : t.noReason;
   return (
     <LedgerRow
       id="governance-panel"
@@ -142,7 +138,9 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
             : t.repNotAvailable
       }
       verdict={
-        evaluated && rep.decision !== a.governance.decision ? (
+        evaluated &&
+        rep.decision !== "warn" &&
+        rep.decision !== a.governance.decision ? (
           <DecisionPill decision={rep.decision} reasons={rep.reasons} />
         ) : undefined
       }
@@ -226,12 +224,23 @@ function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   );
 }
 
+// Ecosystems whose versions are checked against advisories.
+const ADVISORY_ECOSYSTEMS = new Set([
+  "npm",
+  "cargo",
+  "go",
+  "maven",
+  "nuget",
+  "pypi",
+  "rubygems",
+]);
+
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
   const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
   return (
     <LedgerRow
-      id="advisory-quarantine-panel"
+      id="advisory-panel"
       name={t.aqName}
       kind={t.kindAutomatic}
       description={
@@ -387,7 +396,9 @@ export function TrustSection({
         <DecisionRow a={a} />
         {a.reputation ? <ReputationRow m={m} a={a} /> : null}
         {a.release_age ? <MinimumAgeRow m={m} a={a} /> : null}
-        {m.isNpm ? <AdvisoryRow m={m} a={a} /> : null}
+        {ADVISORY_ECOSYSTEMS.has(m.ecosystem) ? (
+          <AdvisoryRow m={m} a={a} />
+        ) : null}
         {m.isNpmPublished ? <ProvenanceRow m={m} a={a} /> : null}
         {noSignature ? (
           <LedgerRow

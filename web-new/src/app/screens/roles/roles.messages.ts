@@ -64,7 +64,7 @@ export function useRolesMessages() {
         message:
           "Owns governance, license policy and provenance. Can’t pull packages.",
         comment:
-          "One-line summary of the Security manager system role. Governance is the allow, quarantine and block decisions on packages. Provenance is where a package was built.",
+          "One-line summary of the Security manager system role. Governance is the allow and block decisions on packages. Provenance is where a package was built.",
       }),
       publisher: t({
         id: "roles.system-blurb.publisher",

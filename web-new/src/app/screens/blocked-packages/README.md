@@ -1,92 +1,118 @@
 # Blocked packages page (`/compliance/blocked`)
 
-Compliance > Blocked packages: every package version a gate refused (blocked or quarantined), including ones that were
-never cached because the refusal stopped the first pull. Route: `routes/_authenticated.compliance.blocked.tsx`
+Compliance > Blocked packages: the package versions kurra refuses to serve (including ones never cached because the
+refusal stopped the first pull), the exceptions that let some through, and the blocks people set by hand. A package is
+blocked or it is not; there is no in-between state. Route: `routes/_authenticated.compliance.blocked.tsx`
 (`validateSearch` = `validateBlockedSearch`, guard `requirePermission(..., "governance:read", "compliance.blocked")`).
 `BlockedPackages` takes plain props (`search`, `onSearchChange`), so it tests without a router. Nav:
 `compliance.blocked` in `layout/nav.ts`, right after Security advisories, gated on `governance:read`.
+`/compliance/governance` redirects to `?view=manual` (`routes/_authenticated.compliance.governance.tsx`).
 
 ## Layout
 
-Page header > toolbar (name search, Status, Gate, Decision and Ecosystem filters, Refresh, applied chips) > ledger
-(cursor pagination in the footer). A row opens an inspector drawer.
+Page header (title, description, primary action **Block a package**) > view switch (`segmented-control`) > the view.
 
-| Element     | Component                                                                                      |
-| ----------- | ---------------------------------------------------------------------------------------------- |
-| Header      | `page-header` (list variant)                                                                   |
-| Filter bar  | `toolbar` (sticky), `ToolbarSearch`, four `ToolbarFilter`s with the shared multi-select        |
-| Entries     | `table` ledger, `pagination` (cursor, page size), `VerdictPill` (`decision-pill.tsx`), `badge` |
-| Drawer      | `drawer` inspector, `description-list`, `link` (external) for advisory ids                     |
-| Unavailable | `empty-state` `no-permission`; empty and filtered-empty through the table's `empty`            |
+| Element     | Component                                                                                  |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| Header      | `page-header` (list variant) with `PageHeaderActions`                                      |
+| Views       | `segmented-control`: Blocked, Exceptions, Manual blocks, History                           |
+| Ledger      | `toolbar` (search, Gate, Ecosystem, Refresh, applied chips), `table` ledger, `pagination`  |
+| Overrides   | `filter-bulk` (toolbar, bulk bar), `table` ledger                                          |
+| Drawer      | `drawer` inspector, `description-list`, `link` (external) for advisory ids                 |
+| Unavailable | `empty-state` `no-permission` and `locked`; empty and filtered-empty through table `empty` |
 
-Columns: Package (ecosystem tile and `name@version`, or `name (file)` when there is no version), Gate, Decision (block is
-the blocked verdict, quarantine the quarantined one, with the gate as its reason), Status (subtle badge), Last blocked,
-Blocked pulls (the exact `block_count`: refused downloads of the version), and a last Actions column. The drawer also
-shows "Hidden from listings" (`hidden_count`: times a package listing left the version out, so clients picked another).
+Files: `blocked-packages.tsx` (header, switch, gating), `ledger-view.tsx` (Blocked and History), `overrides-view.tsx`
+(Exceptions and Manual blocks), `columns.tsx` / `override-columns.tsx`, `entry-drawer.tsx`, `exception-dialogs.tsx` (add
+or remove an exception, block a package), `override-dialogs.tsx` (clear a manual block), `override-bulk.ts`,
+`blocked-state.ts` and `override-state.ts` (URL and filter logic), `*.messages.ts` (copy).
+
+## Views
+
+`view` in the URL; Blocked is the default and has no param.
+
+- **Blocked** (`status=active`): the ledger of versions refused now. Columns: Package (ecosystem tile and `name@version`,
+  or `name (file)` when there is no version), Gate, Status, Last blocked, Blocked pulls (the exact `block_count`) and an
+  Actions menu. The drawer also shows "Hidden from listings" (`hidden_count`: times a package listing left the version
+  out, so clients picked another).
+- **Exceptions**: governance overrides with decision `allow`. Columns: Package, Version ("All versions" when absent),
+  Checks covered (scope), Accepted advisories, Expires, Reason, Set by, Date set. Row menu: View package, Remove exception
+  (confirmation with an optional reason).
+- **Manual blocks**: governance overrides with decision `block`. Same columns without the exception-only ones. Row menu:
+  View package, Clear (confirmation with an optional reason, success toast with Undo). A block with no person recorded
+  as setting it has no Clear. With `governance:write` rows have checkboxes and a bulk **Clear** (the batch route when the
+  list's `meta.batch` is true, else one call per row; Undo sets the blocks again).
+- **History** (`status=resolved,excepted`): the ledger of blocks that no longer apply.
+
+Exceptions and Manual blocks read the whole override list (`GET .../artifacts/governance?decision=allow|block`) and filter
+client side: search (name, version, reason, who set it, ecosystem), Ecosystem, Set by (people, plus "Not recorded"). They
+are sorted newest first. The ledger views page with a cursor and filter server side (search, Gate, Ecosystem).
 
 The table's `onRowActivate` fires on Enter only, never on a click, so a click needs a real control. The Package cell is
-a link to the package browser (a plain click navigates through the router, a modified one opens a new tab). The row
-menu has View details (opens the drawer), Re-check now, Add exception, Remove exception (opens the
-drawer, which holds the fetched exception) and Block this version. Which items show is `rowActions` in
-`blocked-logic.ts`; Block (an active quarantine only) opens a confirmation with a required reason and POSTs
-`decision: "block"` to `.../artifacts/governance`, omitting the version when the entry has none (then every version is
-blocked). The drawer footer offers the same Block button; it has no Close button (the drawer's own close, Escape and an
-outside click close it).
+a link to the package browser (a plain click navigates through the router, a modified one opens a new tab).
+
+## Block a package
+
+The header action (needs `governance:write` and the `artifact_governance` entitlement; unavailable with a reason on a
+plan without it) opens a form: Ecosystem, Package name, optional Version (empty blocks every version) and a required
+Reason (at most 1000 characters). It POSTs `decision: "block"` to `.../artifacts/governance` and refreshes the ledger and
+override lists. A 422's `details` show inline on the matching field.
 
 ## Data
 
-`GET /api/v1/tenants/{tenant}/security/blocked-artifacts?status&gate&decision&ecosystem&q&cursor&limit` (comma lists,
-newest refusal first) and `GET .../blocked-artifacts/{id}` (`internal/api/blocked_artifacts.go`). Queries:
-`lib/queries/blocked-artifacts.ts`, keyed under `["blocked-artifacts", tenantID]`. Types are hand-written in
-`lib/types-blocked.ts`. An unknown status, gate or decision is a 422 and a bad cursor a 400; the URL validation drops
-unknown values first, so neither happens from a link.
+`GET /api/v1/tenants/{tenant}/security/blocked-artifacts?status&gate&ecosystem&q&cursor&limit` (comma lists, newest
+refusal first) and `GET .../blocked-artifacts/{id}` (`internal/api/blocked_artifacts.go`). Every entry is a block, so there
+is no decision field. Queries: `lib/queries/blocked-artifacts.ts`, keyed under `["blocked-artifacts", tenantID]`;
+overrides: `lib/queries/governance.ts` (list per decision, set, clear, batch) and `governance-exceptions.ts` (add and
+remove an exception, block a package). Types are hand-written in `lib/types-blocked.ts` and `lib/types-shell.ts`. An
+unknown status or gate is a 422 and a bad cursor a 400; the URL validation drops unknown values first, so neither happens
+from a link.
 
 ## Access
 
-`governance:read`. The route guard sends a person without it to the no-access page; the screen also shows its own
-no-access state on a 403.
+`governance:read` to see the page (the route guard sends a person without it to the no-access page; the screen also shows
+its own no-access state on a 403). `governance:write` for every action. The `artifact_governance` entitlement gates the
+Exceptions and Manual blocks views and the Block a package action: with it off those views show the locked empty state
+(also when the list answers 404, as on a build without the routes), while Blocked and History keep working. Nothing is
+requested for the overrides before the plan is known.
 
 ## URL
 
-`status`, `gate`, `decision`, `ecosystem` (comma lists), `q` (name substring), `after` (cursor), `limit` and `entry`
-(the open drawer's id). The drawer is URL state, so a link opens it and Back closes it. A filter, search or page-size
-change drops `after`. The search text commits after a pause and replaces the entry.
-
-With no `status` the page shows every status; that default is not counted as an applied filter and has no chip.
-Emptying the Status filter means "any status", which is the same default. Clear all returns to the default view.
+`view`, `gate` (ledger), `ecosystem`, `by` (overrides, comma list of user ids; `-` for no one recorded), `q` (name
+substring or search text), `after` (cursor), `limit` and `entry` (the open drawer's id). The drawer is URL state, so a link
+opens it and Back closes it. Changing the view drops `gate`, `by`, `after` and `entry`. A filter, search or page-size
+change drops `after`. The search text commits after a pause and replaces the entry. Clear all returns to the view's
+unfiltered list.
 
 ## Exceptions
 
-A false positive is let through with an exception, an `allow` override on the governance API
-(`lib/queries/governance-exceptions.ts`; pure logic in `exception-logic.ts`, dialogs in `exception-dialogs.tsx`).
-The drawer footer offers, only with `governance:write`:
+A false positive is let through with an exception, an `allow` override on the governance API (pure logic in
+`exception-logic.ts`, dialogs in `exception-dialogs.tsx`). The drawer footer and the Blocked row menu offer, only with
+`governance:write`:
 
-- **Add exception** (status active; every gate): a form with Applies to
-  (this version, or every version; the whole package when the entry has no version), Checks covered (only this check,
-  or all; the narrow scopes are advisory, license, min_age and reputation, so governance and advisory_unavailable only
-  offer "all"; "all" also covers release age and reputation), for an advisory exception a switch to accept only the
-  listed advisories (all checked; off accepts any and omits `accepted_advisory_ids`), Expires (never, 30 days, 90 days
-  default, 1 year, a custom number of days from 1 to 3650, or a custom date that must be in the future) and a required
-  reason (at most 1000 characters). Each advisory shows as its id (a new-tab link when the server gave a url) plus its
-  title and severity; the dialog fetches the entry detail for the `references`, and shows bare ids until it loads.
-  `POST .../artifacts/governance`; a 422's `details` show inline on the matching field.
-- **Remove exception** (status excepted): the covering exception is read with
-  `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=` and matched to the entry (its exact version, else
-  the whole-package row) and shown under "Exception" (reason, applies to, checks, accepted advisories, expiry, who and
-  when). Remove asks for an optional reason, then `DELETE .../artifacts/governance` with the exception's own version.
+- **Add exception** (status active; every gate): a form with Applies to (this version, or every version; the whole
+  package when the entry has no version), Checks covered (only this check, or all; the narrow scopes are advisory,
+  license, min_age and reputation, so governance and advisory_unavailable only offer "all"; "all" also covers release age
+  and reputation), for an advisory exception a switch to accept only the listed advisories (all checked; off accepts any
+  and omits `accepted_advisory_ids`), Expires (never, 30 days, 90 days default, 1 year, a custom number of days from 1 to
+  3650, or a custom date that must be in the future) and a required reason (at most 1000 characters). Each advisory shows
+  as its id (a new-tab link when the server gave a url) plus its title and severity; the dialog fetches the entry detail
+  for the `references`, and shows bare ids until it loads. `POST .../artifacts/governance`.
+- **Remove exception** (status excepted, or a row of the Exceptions view): the covering exception is read with
+  `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=` and matched to the entry (its exact version, else the
+  whole-package row) and shown under "Exception" in the drawer. Remove asks for an optional reason, then
+  `DELETE .../artifacts/governance` with the exception's own version.
 - A gate this app does not know cannot be excepted: the footer shows a muted note instead.
 
-The server flips matching entries to excepted (or back to active), so each write only invalidates the blocked-artifacts,
+The server flips matching entries to excepted (or back to active), so each write invalidates the blocked-artifacts,
 governance and artifact queries. Excepted rows show an outline "Excepted" badge in the table.
 
 ## Re-check
 
 "Re-check now" (governance:write; active or excepted entries on governance, advisory, advisory_unavailable, license and
-reputation; `recheckSupported`) calls
-`POST .../blocked-artifacts/{id}/recheck`, which re-runs the refusing gate against current advisories, policy and
-overrides and returns the entry with its new status: resolved, excepted or active. A 502 means the advisory data could
-not be read. The same re-check runs hourly (`blockindex.recheck`), and entries resolved more than 30 days ago are pruned
-daily (`blockindex.prune`).
+reputation; `recheckSupported`) calls `POST .../blocked-artifacts/{id}/recheck`, which re-runs the refusing gate against
+current advisories, policy and overrides and returns the entry with its new status: resolved, excepted or active. A 502
+means the advisory data could not be read. The same re-check runs hourly (`blockindex.recheck`), and entries resolved more
+than 30 days ago are pruned daily (`blockindex.prune`).
 
 Release-age (min_age) entries have no re-check (the server answers 422): they resolve by themselves, hourly, once their
 `available_at` passes. While active the drawer shows "Clears the release-age policy" with that time and the note
@@ -101,8 +127,8 @@ packument), so a blocked version does not show up in a client's version list.
 
 ## Gates
 
-`blocked-packages.messages.ts` names each gate and gives the drawer's one-line explanation: governance (manual
-decision), advisory, advisory_unavailable (the check failed and the tenant fails closed), license, reputation and
-min_age. A gate the app does not know shows as the server sent it. Pure helpers (`referenceViews`, `packageIdentity`)
-are in `blocked-logic.ts`: the single-entry response's `references` (id, title, severity, url) describe each reference id;
-a reference with a web url links out in a new tab, one without shows id and title as text.
+`blocked-packages.messages.ts` names each gate and gives the drawer's one-line explanation: governance (manual block),
+advisory, advisory_unavailable (the check failed and the tenant fails closed), license, reputation and min_age. A gate the
+app does not know shows as the server sent it. Pure helpers (`referenceViews`, `packageIdentity`) are in
+`blocked-logic.ts`: the single-entry response's `references` (id, title, severity, url) describe each reference id; a
+reference with a web url links out in a new tab, one without shows id and title as text.

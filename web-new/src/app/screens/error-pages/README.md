@@ -62,10 +62,10 @@ The chrome is not a prop people have to remember: `AppLayout` mounts `ShellChrom
 
 ```ts
 beforeLoad: ({ context }) =>
-  requirePermission(context.me, "governance:read", "governance"),
+  requirePermission(context.me, "governance:read", "compliance.blocked"),
 ```
 
-It is applied to the routes whose menu item has a permission in `layout/nav.ts` and that exist in this app: Governance,
+It is applied to the routes whose menu item has a permission in `layout/nav.ts` and that exist in this app: Blocked packages,
 Security advisories and Policies (`governance:read`). Settings and Tenants are not built here yet; add the call when their routes
 land. The menu still hides what a person can't use, and pages keep their own in-page forbidden states for 403 answers from the
 API. The guard is UX; the server is the gate.
