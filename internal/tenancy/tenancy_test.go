@@ -50,10 +50,10 @@ func TestEffectiveSettings_NonFloorKey_OrganizationAlwaysOverrides(t *testing.T)
 	// other key — a plain boolean toggle like this one keeps the
 	// original flat-override rule exactly.
 	effective := effectiveSettingsFor(t,
-		map[string]any{"npm_advisory_block_enabled": false},
-		map[string]any{"npm_advisory_block_enabled": true},
+		map[string]any{"advisory_block_enabled": false},
+		map[string]any{"advisory_block_enabled": true},
 	)
-	if got := effective["npm_advisory_block_enabled"]; got != true {
+	if got := effective["advisory_block_enabled"]; got != true {
 		t.Fatalf("expected the organization's value to win outright, got %v", got)
 	}
 }
@@ -76,9 +76,9 @@ func TestEffectiveSettings_NonFloorKey_TenantOnlyKeepsTenantValue(t *testing.T) 
 func TestEffectiveSettings_FloorKey_OrgFloor_PullsBelowFloorTenantUp(t *testing.T) {
 	effective := effectiveSettingsFor(t,
 		map[string]any{},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "high" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "high" {
 		t.Fatalf("expected the org's floor to apply to an unset tenant, got %v", got)
 	}
 }
@@ -89,10 +89,10 @@ func TestEffectiveSettings_FloorKey_OrgFloor_PullsBelowFloorTenantUp(t *testing.
 // different one.
 func TestEffectiveSettings_FloorKey_TenantAlreadyAtFloor_TenantValueStands(t *testing.T) {
 	effective := effectiveSettingsFor(t,
-		map[string]any{OSVBlockSeverityKey: "high"},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "high" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "high" {
 		t.Fatalf("expected the tenant's at-the-floor value to stand, got %v", got)
 	}
 }
@@ -104,10 +104,10 @@ func TestEffectiveSettings_FloorKey_TenantAlreadyAtFloor_TenantValueStands(t *te
 // past it is untouched.
 func TestEffectiveSettings_FloorKey_TenantAboveFloor_TenantValueStands(t *testing.T) {
 	effective := effectiveSettingsFor(t,
-		map[string]any{OSVBlockSeverityKey: "critical"},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "critical"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "critical" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "critical" {
 		t.Fatalf("expected the tenant's above-the-floor value to stand, got %v", got)
 	}
 }
@@ -119,20 +119,20 @@ func TestEffectiveSettings_FloorKey_TenantAboveFloor_TenantValueStands(t *testin
 // vocabulary) gets overridden up to the floor.
 func TestEffectiveSettings_FloorKey_TenantBelowFloor_OrgFloorWins(t *testing.T) {
 	effective := effectiveSettingsFor(t,
-		map[string]any{OSVBlockSeverityKey: "low"},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "low"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "high" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "high" {
 		t.Fatalf("expected the org's floor to override the tenant's below-floor choice, got %v", got)
 	}
 }
 
 func TestEffectiveSettings_FloorKey_EqualValues_EitherWayIsFine(t *testing.T) {
 	effective := effectiveSettingsFor(t,
-		map[string]any{OSVBlockSeverityKey: "high"},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "high" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "high" {
 		t.Fatalf("expected \"high\" either way, got %v", got)
 	}
 }
@@ -143,10 +143,10 @@ func TestEffectiveSettings_FloorKey_EqualValues_EitherWayIsFine(t *testing.T) {
 // let a config mistake override every tenant's real, valid choice.
 func TestEffectiveSettings_FloorKey_MalformedOrgValue_FallsBackToTenant(t *testing.T) {
 	effective := effectiveSettingsFor(t,
-		map[string]any{OSVBlockSeverityKey: "high"},
-		map[string]any{OSVBlockSeverityKey: "crtical"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "crtical"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "high" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "high" {
 		t.Fatalf("expected a malformed org value to fall back to the tenant's own, got %v", got)
 	}
 }
@@ -158,49 +158,29 @@ func TestEffectiveSettings_FloorKey_MalformedOrgValue_FallsBackToTenant(t *testi
 // somehow beats the org's real floor.
 func TestEffectiveSettings_FloorKey_MalformedTenantValue_OrgFloorApplies(t *testing.T) {
 	effective := effectiveSettingsFor(t,
-		map[string]any{OSVBlockSeverityKey: true},
-		map[string]any{OSVBlockSeverityKey: "critical"},
+		map[string]any{AdvisoryBlockSeverityKey: true},
+		map[string]any{AdvisoryBlockSeverityKey: "critical"},
 	)
-	if got := effective[OSVBlockSeverityKey]; got != "critical" {
+	if got := effective[AdvisoryBlockSeverityKey]; got != "critical" {
 		t.Fatalf("expected the org's floor to apply over a malformed tenant value, got %v", got)
-	}
-}
-
-func TestEffectiveSettings_FloorKey_AppliesToBothKeys(t *testing.T) {
-	for _, key := range []string{
-		NpmAdvisoryBlockSeverityKey,
-		OSVBlockSeverityKey,
-	} {
-		t.Run(key, func(t *testing.T) {
-			// "low" sits below the "moderate" floor's position in the
-			// vocabulary — the org's floor must win over the tenant's
-			// below-floor choice.
-			effective := effectiveSettingsFor(t,
-				map[string]any{key: "low"},
-				map[string]any{key: "moderate"},
-			)
-			if got := effective[key]; got != "moderate" {
-				t.Fatalf("expected the org floor (moderate) over the tenant's below-floor low, got %v", got)
-			}
-		})
 	}
 }
 
 func TestValidateSeverityFloors_BelowFloor_ReportsAViolation(t *testing.T) {
 	violations := ValidateSeverityFloors(
-		map[string]any{OSVBlockSeverityKey: "low"},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "low"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
-	if len(violations) != 1 || violations[0].Key != OSVBlockSeverityKey || violations[0].Floor != "high" {
-		t.Fatalf("expected one violation naming %s with floor \"high\", got %#v", OSVBlockSeverityKey, violations)
+	if len(violations) != 1 || violations[0].Key != AdvisoryBlockSeverityKey || violations[0].Floor != "high" {
+		t.Fatalf("expected one violation naming %s with floor \"high\", got %#v", AdvisoryBlockSeverityKey, violations)
 	}
 }
 
 func TestValidateSeverityFloors_AtOrAboveFloor_NoViolation(t *testing.T) {
 	for _, tenantVal := range []string{"high", "critical"} {
 		violations := ValidateSeverityFloors(
-			map[string]any{OSVBlockSeverityKey: tenantVal},
-			map[string]any{OSVBlockSeverityKey: "high"},
+			map[string]any{AdvisoryBlockSeverityKey: tenantVal},
+			map[string]any{AdvisoryBlockSeverityKey: "high"},
 		)
 		if len(violations) != 0 {
 			t.Fatalf("tenant value %q: expected no violation, got %#v", tenantVal, violations)
@@ -210,7 +190,7 @@ func TestValidateSeverityFloors_AtOrAboveFloor_NoViolation(t *testing.T) {
 
 func TestValidateSeverityFloors_NoOrgFloorForThatKey_NoViolation(t *testing.T) {
 	violations := ValidateSeverityFloors(
-		map[string]any{OSVBlockSeverityKey: "low"},
+		map[string]any{AdvisoryBlockSeverityKey: "low"},
 		map[string]any{}, // org hasn't set a floor for this key
 	)
 	if len(violations) != 0 {
@@ -224,16 +204,16 @@ func TestValidateSeverityFloors_MalformedValueOnEitherSide_NoViolation(t *testin
 	// value, just a validly-ranked one that's genuinely below a
 	// validly-ranked floor.
 	violations := ValidateSeverityFloors(
-		map[string]any{OSVBlockSeverityKey: true},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: true},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
 	if len(violations) != 0 {
 		t.Fatalf("expected no violation for a malformed tenant value, got %#v", violations)
 	}
 
 	violations = ValidateSeverityFloors(
-		map[string]any{OSVBlockSeverityKey: "low"},
-		map[string]any{OSVBlockSeverityKey: "crtical"},
+		map[string]any{AdvisoryBlockSeverityKey: "low"},
+		map[string]any{AdvisoryBlockSeverityKey: "crtical"},
 	)
 	if len(violations) != 0 {
 		t.Fatalf("expected no violation for a malformed org floor value, got %#v", violations)
@@ -245,25 +225,19 @@ func TestValidateSeverityFloors_KeyNotInProposedSettings_NoViolation(t *testing.
 	// rejected over a floor it isn't even proposing to change.
 	violations := ValidateSeverityFloors(
 		map[string]any{"disabled_ecosystems": []string{"cargo"}},
-		map[string]any{OSVBlockSeverityKey: "high"},
+		map[string]any{AdvisoryBlockSeverityKey: "high"},
 	)
 	if len(violations) != 0 {
 		t.Fatalf("expected no violation when the key isn't in the proposed settings, got %#v", violations)
 	}
 }
 
-func TestValidateSeverityFloors_MultipleViolations_ReportsEachOne(t *testing.T) {
+func TestValidateSeverityFloors_OtherKeysIgnored(t *testing.T) {
 	violations := ValidateSeverityFloors(
-		map[string]any{
-			NpmAdvisoryBlockSeverityKey: "low",
-			OSVBlockSeverityKey:         "moderate",
-		},
-		map[string]any{
-			NpmAdvisoryBlockSeverityKey: "high",
-			OSVBlockSeverityKey:         "high",
-		},
+		map[string]any{"some_other_severity": "low"},
+		map[string]any{"some_other_severity": "high"},
 	)
-	if len(violations) != 2 {
-		t.Fatalf("expected two violations, got %#v", violations)
+	if len(violations) != 0 {
+		t.Fatalf("expected only the advisory severity key to be floored, got %#v", violations)
 	}
 }

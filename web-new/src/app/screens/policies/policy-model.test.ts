@@ -19,7 +19,7 @@ import {
 } from "./policy-model";
 
 const m = {
-  belowFloor: (source: string, floor: string) => `${source} block < ${floor}`,
+  belowFloor: (floor: string) => `block < ${floor}`,
   minAgeBelowFloor: (eco: string | null, floor: number) =>
     `${eco ?? "days"} < ${floor}`,
 };
@@ -36,11 +36,11 @@ describe("floorMerge", () => {
 describe("tenantStates", () => {
   it("is inherited with the defaults when nothing is set", () => {
     const s = tenantStates({}, {});
-    expect(s[settingId("npm", "enabled")]).toEqual({
+    expect(s[settingId("enabled")]).toEqual({
       kind: "inherited",
       inherited: false,
     });
-    expect(s[settingId("npm", "block")]).toEqual({
+    expect(s[settingId("block")]).toEqual({
       kind: "inherited",
       inherited: "high",
     });
@@ -49,10 +49,10 @@ describe("tenantStates", () => {
 
   it("shows the organization's floor as the inherited value and applies it to a lower own value", () => {
     const s = tenantStates(
-      { npm_advisory_block_severity: "low" },
-      { npm_advisory_block_severity: "moderate" },
+      { advisory_block_severity: "low" },
+      { advisory_block_severity: "moderate" },
     );
-    expect(s[settingId("npm", "block")]).toEqual({
+    expect(s[settingId("block")]).toEqual({
       kind: "overridden",
       value: "moderate",
       inherited: "moderate",
@@ -61,10 +61,10 @@ describe("tenantStates", () => {
 
   it("locks a boolean the organization sets, and every ecosystem when it sets a list", () => {
     const s = tenantStates(
-      { osv_block_enabled: true },
-      { osv_block_enabled: false, disabled_ecosystems: ["pypi"] },
+      { advisory_block_enabled: true },
+      { advisory_block_enabled: false, disabled_ecosystems: ["pypi"] },
     );
-    expect(s[settingId("osv", "enabled")]).toMatchObject({
+    expect(s[settingId("enabled")]).toMatchObject({
       kind: "locked",
       value: false,
     });
@@ -89,35 +89,33 @@ describe("applyTenantChanges", () => {
     changes: { id: string; value: string | boolean }[],
   ) => applyTenantChanges(own, org, tenantStates(own, org), changes, m);
 
-  it("writes the threshold when turning a source on with none set, and keeps unknown keys", () => {
+  it("writes the threshold when turning blocking on with none set, and keeps unknown keys", () => {
     const r = apply({ other: 1 }, {}, [
-      { id: settingId("npm", "enabled"), value: true },
+      { id: settingId("enabled"), value: true },
     ]);
     expect(r).toEqual({
       ok: true,
       value: {
         other: 1,
-        npm_advisory_block_enabled: true,
-        npm_advisory_block_severity: "high",
+        advisory_block_enabled: true,
+        advisory_block_severity: "high",
       },
     });
   });
 
   it("accepts any block threshold when the organization sets no floor", () => {
-    const r = apply({}, {}, [
-      { id: settingId("npm", "block"), value: "moderate" },
-    ]);
+    const r = apply({}, {}, [{ id: settingId("block"), value: "moderate" }]);
     expect(r).toEqual({
       ok: true,
-      value: { npm_advisory_block_severity: "moderate" },
+      value: { advisory_block_severity: "moderate" },
     });
   });
 
-  it("names the source and minimum when a value is below the organization's floor", () => {
-    const r = apply({}, { osv_block_severity: "high" }, [
-      { id: settingId("osv", "block"), value: "moderate" },
+  it("names the minimum when a value is below the organization's floor", () => {
+    const r = apply({}, { advisory_block_severity: "high" }, [
+      { id: settingId("block"), value: "moderate" },
     ]);
-    expect(r).toEqual({ ok: false, message: "osv block < high" });
+    expect(r).toEqual({ ok: false, message: "block < high" });
   });
 
   it("adds and removes ecosystems from the tenant's list, deleting the key when empty", () => {
@@ -137,8 +135,8 @@ describe("resetTenantSetting", () => {
   it("removes one key, or one ecosystem from the list", () => {
     expect(
       resetTenantSetting(
-        { npm_advisory_block_severity: "high", x: 1 },
-        settingId("npm", "block"),
+        { advisory_block_severity: "high", x: 1 },
+        settingId("block"),
       ),
     ).toEqual({ x: 1 });
     expect(
@@ -154,19 +152,21 @@ describe("organization level", () => {
       organization_id: "o",
       name: "a",
       slug: "a",
-      settings: { osv_block_severity: "high", disabled_ecosystems: ["go"] },
+      settings: { advisory_block_severity: "high", disabled_ecosystems: ["go"] },
     },
     { id: "b", organization_id: "o", name: "b", slug: "b" },
   ];
 
   it("counts the tenants that set their own value", () => {
-    const s = orgStates({ osv_block_severity: "critical" }, tenants);
-    expect(s[settingId("osv", "block")]).toEqual({
+    const s = orgStates({ advisory_block_severity: "critical" }, tenants);
+    expect(s[settingId("block")]).toEqual({
       kind: "source",
       value: "critical",
       tenants: { total: 2, overriding: 1 },
     });
-    expect(s[settingId("npm", "block")]).toMatchObject({ value: "none" });
+    expect(orgStates({}, tenants)[settingId("block")]).toMatchObject({
+      value: "none",
+    });
     expect(s[ecoId("go")]).toMatchObject({
       value: true,
       tenants: { total: 2, overriding: 1 },
@@ -175,8 +175,8 @@ describe("organization level", () => {
 
   it("removes a floor set to none and the denylist key when it empties", () => {
     expect(
-      applyOrgChanges({ osv_block_severity: "high", keep: 1 }, [
-        { id: settingId("osv", "block"), value: "none" },
+      applyOrgChanges({ advisory_block_severity: "high", keep: 1 }, [
+        { id: settingId("block"), value: "none" },
       ]),
     ).toEqual({ keep: 1 });
     expect(
@@ -193,26 +193,26 @@ describe("organization level", () => {
 describe("weakens", () => {
   const states = tenantStates(
     {
-      npm_advisory_block_enabled: true,
-      npm_advisory_fail_closed: true,
+      advisory_block_enabled: true,
+      advisory_fail_closed: true,
     },
     {},
   );
   it("flags turning enforcement off or a laxer threshold, not the reverse", () => {
     expect(
-      weakens(states, [{ id: settingId("npm", "enabled"), value: false }]),
+      weakens(states, [{ id: settingId("enabled"), value: false }]),
     ).toBe(true);
     expect(
-      weakens(states, [{ id: settingId("npm", "failClosed"), value: false }]),
+      weakens(states, [{ id: settingId("failClosed"), value: false }]),
     ).toBe(true);
     expect(
-      weakens(states, [{ id: settingId("npm", "block"), value: "critical" }]),
+      weakens(states, [{ id: settingId("block"), value: "critical" }]),
     ).toBe(true);
+    expect(weakens(states, [{ id: settingId("block"), value: "low" }])).toBe(
+      false,
+    );
     expect(
-      weakens(states, [{ id: settingId("npm", "block"), value: "low" }]),
-    ).toBe(false);
-    expect(
-      weakens(states, [{ id: settingId("osv", "enabled"), value: true }]),
+      weakens(states, [{ id: settingId("firstPull"), value: true }]),
     ).toBe(false);
     expect(weakens(states, [{ id: ecoId("npm"), value: false }])).toBe(false);
   });

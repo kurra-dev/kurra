@@ -1,6 +1,6 @@
 // The pure part of Policies: which settings keys the page owns, how a settings map becomes inheritance rows, and how
 // edited rows become the next map to PUT. The merge rules mirror internal/tenancy (EffectiveSettings): the
-// organization's value wins per key, except the two severity keys, where it is a floor the tenant may only tighten.
+// organization's value wins per key, except the severity key, where it is a floor the tenant may only tighten.
 import type {
   SettingChange,
   SettingState,
@@ -38,32 +38,13 @@ export const DEFAULT_BLOCK: Severity = "high";
 /** The org-level value that means "no floor": the key is removed. */
 export const NO_FLOOR = "none";
 
-export type SourceId = "npm" | "osv";
-
-export interface SourceDef {
-  id: SourceId;
-  enabledKey: string;
-  blockKey: string;
-  firstPullKey: string;
-  failClosedKey: string;
-}
-
-export const SOURCES: readonly SourceDef[] = [
-  {
-    id: "npm",
-    enabledKey: "npm_advisory_block_enabled",
-    blockKey: "npm_advisory_block_severity",
-    firstPullKey: "npm_advisory_block_first_pull",
-    failClosedKey: "npm_advisory_fail_closed",
-  },
-  {
-    id: "osv",
-    enabledKey: "osv_block_enabled",
-    blockKey: "osv_block_severity",
-    firstPullKey: "osv_block_first_pull",
-    failClosedKey: "osv_fail_closed",
-  },
-];
+/** The one set of advisory settings: it applies to every advisory source (npm advisories and OSV data). */
+export const ADVISORY_KEYS = {
+  enabled: "advisory_block_enabled",
+  block: "advisory_block_severity",
+  firstPull: "advisory_block_first_pull",
+  failClosed: "advisory_fail_closed",
+} as const;
 
 /** Ecosystems with one fixed public upstream and no upstream row of their own: the only ones a denylist can switch off. */
 export const ECOSYSTEMS = [
@@ -78,18 +59,12 @@ export const ECOSYSTEMS = [
 
 export const DISABLED_KEY = "disabled_ecosystems";
 
-/** Setting ids: `<source>.<field>` and `eco.<ecosystem>`. */
-export type Field = "enabled" | "block" | "firstPull" | "failClosed";
-export const settingId = (source: string, field: Field) => `${source}.${field}`;
+/** Setting ids: `advisory.<field>` and `eco.<ecosystem>`. */
+export type Field = keyof typeof ADVISORY_KEYS;
+export const settingId = (field: Field) => `advisory.${field}`;
 export const ecoId = (eco: string) => `eco.${eco}`;
 
-const keyOf = (s: SourceDef, field: Field) =>
-  ({
-    enabled: s.enabledKey,
-    block: s.blockKey,
-    firstPull: s.firstPullKey,
-    failClosed: s.failClosedKey,
-  })[field];
+const keyOf = (field: Field) => ADVISORY_KEYS[field];
 
 /**
  * Minimum release age. Every key merges toward the stricter side (tenancy/minage.go): the organization sets a floor and
@@ -130,12 +105,7 @@ export const NOT_SET = "unset";
 export const OWNED_KEYS: readonly string[] = [
   DISABLED_KEY,
   ...Object.values(MIN_AGE_KEYS),
-  ...SOURCES.flatMap((s) => [
-    s.enabledKey,
-    s.blockKey,
-    s.firstPullKey,
-    s.failClosedKey,
-  ]),
+  ...Object.values(ADVISORY_KEYS),
 ];
 
 const BOOLEAN_FIELDS: readonly Field[] = ["enabled", "firstPull", "failClosed"];
@@ -300,30 +270,28 @@ function orgMinAgeStates(
 /** The tenant's own rows: every value is the tenant's, the organization's, or the default, in that order of precedence. */
 export function tenantStates(own: SettingsMap, org: SettingsMap): States {
   const out: States = {};
-  for (const s of SOURCES) {
-    for (const f of BOOLEAN_FIELDS) {
-      const k = keyOf(s, f);
-      const orgVal = org[k];
-      const id = settingId(s.id, f);
-      if (typeof orgVal === "boolean") {
-        out[id] = { kind: "locked", value: orgVal, lockedBy: "organization" };
-      } else if (typeof own[k] === "boolean") {
-        out[id] = {
-          kind: "overridden",
-          value: own[k] as boolean,
-          inherited: false,
-        };
-      } else out[id] = { kind: "inherited", inherited: false };
-    }
-    for (const f of SEVERITY_FIELDS) {
-      const k = keyOf(s, f);
-      const floor = isSeverity(org[k]) ? org[k] : undefined;
-      const inherited = floor ?? DEFAULT_BLOCK;
-      const effective = floorMerge(floor, own[k]);
-      out[settingId(s.id, f)] = isSeverity(own[k])
-        ? { kind: "overridden", value: effective ?? inherited, inherited }
-        : { kind: "inherited", inherited };
-    }
+  for (const f of BOOLEAN_FIELDS) {
+    const k = keyOf(f);
+    const orgVal = org[k];
+    const id = settingId(f);
+    if (typeof orgVal === "boolean") {
+      out[id] = { kind: "locked", value: orgVal, lockedBy: "organization" };
+    } else if (typeof own[k] === "boolean") {
+      out[id] = {
+        kind: "overridden",
+        value: own[k] as boolean,
+        inherited: false,
+      };
+    } else out[id] = { kind: "inherited", inherited: false };
+  }
+  for (const f of SEVERITY_FIELDS) {
+    const k = keyOf(f);
+    const floor = isSeverity(org[k]) ? org[k] : undefined;
+    const inherited = floor ?? DEFAULT_BLOCK;
+    const effective = floorMerge(floor, own[k]);
+    out[settingId(f)] = isSeverity(own[k])
+      ? { kind: "overridden", value: effective ?? inherited, inherited }
+      : { kind: "inherited", inherited };
   }
   const orgList = disabledList(org);
   const ownList = disabledList(own);
@@ -341,25 +309,23 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
   return { ...out, ...tenantMinAgeStates(own, org) };
 }
 
-/** The organization's rows: the two severity floors and the ecosystem denylist, with how many tenants set their own. */
+/** The organization's rows: the severity floor and the ecosystem denylist, with how many tenants set their own. */
 export function orgStates(
   org: SettingsMap,
   tenants: readonly TenantWithSettings[],
 ): States {
   const out: States = {};
   const total = tenants.length;
-  for (const s of SOURCES) {
-    for (const f of SEVERITY_FIELDS) {
-      const k = keyOf(s, f);
-      out[settingId(s.id, f)] = {
-        kind: "source",
-        value: isSeverity(org[k]) ? org[k] : NO_FLOOR,
-        tenants: {
-          total,
-          overriding: tenants.filter((x) => isSeverity(x.settings?.[k])).length,
-        },
-      };
-    }
+  for (const f of SEVERITY_FIELDS) {
+    const k = keyOf(f);
+    out[settingId(f)] = {
+      kind: "source",
+      value: isSeverity(org[k]) ? org[k] : NO_FLOOR,
+      tenants: {
+        total,
+        overriding: tenants.filter((x) => isSeverity(x.settings?.[k])).length,
+      },
+    };
   }
   const orgList = disabledList(org);
   for (const eco of ECOSYSTEMS) {
@@ -383,7 +349,7 @@ const savedValue = (s: SettingState): SettingValue =>
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string };
 
 export interface PolicyMessages {
-  belowFloor: (source: SourceId, floor: Severity) => string;
+  belowFloor: (floor: Severity) => string;
   /** `ecosystem` is null for the base days. */
   minAgeBelowFloor: (ecosystem: string | null, floor: number) => string;
 }
@@ -404,33 +370,28 @@ export function applyTenantChanges(
   let list = disabledList(own);
   let listTouched = false;
 
-  for (const s of SOURCES) {
-    for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS]) {
-      const v = byId.get(settingId(s.id, f));
-      if (v !== undefined) next[keyOf(s, f)] = v;
+  for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS]) {
+    const v = byId.get(settingId(f));
+    if (v !== undefined) next[keyOf(f)] = v;
+  }
+  const enabling = byId.get(settingId("enabled")) === true;
+  for (const f of SEVERITY_FIELDS) {
+    const k = keyOf(f);
+    if (enabling && !isSeverity(next[k])) {
+      const st = states[settingId(f)]!;
+      next[k] = savedValue(st);
     }
-    const enabling = byId.get(settingId(s.id, "enabled")) === true;
-    for (const f of SEVERITY_FIELDS) {
-      const k = keyOf(s, f);
-      if (enabling && !isSeverity(next[k])) {
-        const st = states[settingId(s.id, f)]!;
-        next[k] = savedValue(st);
-      }
-    }
-    for (const f of SEVERITY_FIELDS) {
-      const k = keyOf(s, f);
-      const floor = org[k];
-      if (
-        byId.has(settingId(s.id, f)) &&
-        isSeverity(floor) &&
-        isSeverity(next[k]) &&
-        RANK[next[k]] < RANK[floor]
-      ) {
-        return {
-          ok: false,
-          message: m.belowFloor(s.id, floor),
-        };
-      }
+  }
+  for (const f of SEVERITY_FIELDS) {
+    const k = keyOf(f);
+    const floor = org[k];
+    if (
+      byId.has(settingId(f)) &&
+      isSeverity(floor) &&
+      isSeverity(next[k]) &&
+      RANK[next[k]] < RANK[floor]
+    ) {
+      return { ok: false, message: m.belowFloor(floor) };
     }
   }
 
@@ -492,10 +453,8 @@ function setOrDelete(map: SettingsMap, key: string, value: unknown) {
 /** The tenant's own map with one row's override removed (it inherits again). */
 export function resetTenantSetting(own: SettingsMap, id: string): SettingsMap {
   const next: SettingsMap = { ...own };
-  for (const s of SOURCES) {
-    for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS]) {
-      if (settingId(s.id, f) === id) delete next[keyOf(s, f)];
-    }
+  for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS]) {
+    if (settingId(f) === id) delete next[keyOf(f)];
   }
   for (const eco of ECOSYSTEMS) {
     if (ecoId(eco) !== id) continue;
@@ -515,12 +474,10 @@ export function applyOrgChanges(
 ): SettingsMap {
   const next: SettingsMap = { ...org };
   const byId = new Map(changes.map((c) => [c.id, c.value]));
-  for (const s of SOURCES) {
-    for (const f of SEVERITY_FIELDS) {
-      const v = byId.get(settingId(s.id, f));
-      if (v === undefined) continue;
-      setOrDelete(next, keyOf(s, f), v === NO_FLOOR ? undefined : v);
-    }
+  for (const f of SEVERITY_FIELDS) {
+    const v = byId.get(settingId(f));
+    if (v === undefined) continue;
+    setOrDelete(next, keyOf(f), v === NO_FLOOR ? undefined : v);
   }
   let list: string[] | undefined;
   for (const eco of ECOSYSTEMS) {

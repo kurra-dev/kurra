@@ -32,7 +32,7 @@ test.describe("page", () => {
   test("is reached from the Compliance menu and shows the tenant's policy", async ({
     page,
   }) => {
-    await mockPolicies(page, newWorld({ org: { osv_block_severity: "high" } }));
+    await mockPolicies(page, newWorld({ org: { advisory_block_severity: "high" } }));
     await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
@@ -43,7 +43,7 @@ test.describe("page", () => {
       page.getByRole("heading", { level: 1, name: "Policies" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: /OSV\.dev/ }),
+      page.getByRole("heading", { level: 2, name: "Security advisories" }),
     ).toBeVisible();
     await expect(
       page.getByRole("heading", { level: 2, name: "Ecosystem access" }),
@@ -79,7 +79,7 @@ test.describe("editing", () => {
     const world = newWorld({ tenant: { keep: 1 } });
     await mockPolicies(page, world);
     await page.goto(BASE);
-    const r = row(page, "npm.enabled");
+    const r = row(page, "advisory.enabled");
     await r.getByRole("button", { name: /^Override/ }).click();
     await r.getByRole("switch").click();
     await expect(page.getByText("Unsaved changes")).toBeVisible();
@@ -88,8 +88,8 @@ test.describe("editing", () => {
     expect(world.puts).toHaveLength(1);
     expect(world.puts[0]?.body.settings).toEqual({
       keep: 1,
-      npm_advisory_block_enabled: true,
-      npm_advisory_block_severity: "high",
+      advisory_block_enabled: true,
+      advisory_block_severity: "high",
     });
     await expect(page.getByText("Unsaved changes")).toHaveCount(0);
   });
@@ -98,11 +98,11 @@ test.describe("editing", () => {
     page,
   }) => {
     const world = newWorld({
-      tenant: { npm_advisory_block_enabled: true },
+      tenant: { advisory_block_enabled: true },
     });
     await mockPolicies(page, world);
     await page.goto(BASE);
-    await row(page, "npm.enabled").getByRole("switch").click();
+    await row(page, "advisory.enabled").getByRole("switch").click();
     await page.getByRole("button", { name: "Save changes" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText("Weaken enforcement?");
@@ -119,7 +119,7 @@ test.describe("editing", () => {
       .click();
     await expect(page.getByText("Policy saved", { exact: true })).toBeVisible();
     expect(world.puts[0]?.body.settings).toEqual({
-      npm_advisory_block_enabled: false,
+      advisory_block_enabled: false,
     });
   });
 
@@ -197,7 +197,7 @@ test.describe("permissions", () => {
       },
     });
     await page.goto(BASE);
-    const switchRow = row(page, "npm.enabled");
+    const switchRow = row(page, "advisory.enabled");
     await switchRow.getByRole("button", { name: /^Override/ }).click();
     await switchRow.getByRole("switch").click();
     await page.getByRole("button", { name: "Save changes" }).click();

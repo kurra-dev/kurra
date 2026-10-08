@@ -18,13 +18,13 @@ import {
   switchControl,
 } from "./policy-controls";
 import {
+  ADVISORY_KEYS,
   BYPASS_MODES,
   ECOSYSTEMS,
   MIN_AGE_ECOSYSTEMS,
   MIN_AGE_IDS,
   MIN_AGE_KEYS,
   NOT_SET,
-  SOURCES,
   UNKNOWN_ACTIONS,
   daysOf,
   decodeOverrides,
@@ -33,7 +33,6 @@ import {
   isSeverity,
   overridesOf,
   settingId,
-  type Field,
 } from "./policy-model";
 import type { SettingsMap } from "../../lib/types-policies";
 
@@ -106,20 +105,16 @@ export function tenantGroups(
     });
   };
   if (withSources) {
-    for (const s of SOURCES) {
-      const f = (field: Field) => settingId(s.id, field);
-      const name = m.sourceName(s.id);
-      groups.push({
-        id: s.id,
-        title: m.sourceGroup(s.id),
-        settings: [
-          bool(f("enabled"), m.enabledLabel(name), m.enabledHelp(s.id)),
-          sev(f("block"), m.blockLabel(name), m.blockHelp, s.blockKey),
-          bool(f("firstPull"), m.firstPullLabel(name), m.firstPullHelp(s.id)),
-          bool(f("failClosed"), m.failClosedLabel(name), m.failClosedHelp),
-        ],
-      });
-    }
+    groups.push({
+      id: "advisory",
+      title: m.groupAdvisories,
+      settings: [
+        bool(settingId("enabled"), m.enabledLabel, m.enabledHelp),
+        sev(settingId("block"), m.blockLabel, m.blockHelp, ADVISORY_KEYS.block),
+        bool(settingId("firstPull"), m.firstPullLabel, m.firstPullHelp),
+        bool(settingId("failClosed"), m.failClosedLabel, m.failClosedHelp),
+      ],
+    });
   }
   if (withMinAge) {
     const orgDays = daysOf(org[MIN_AGE_KEYS.days]);
@@ -218,16 +213,11 @@ export function organizationGroups(
       control: floorControl(m.lockedReason, m.severityLabel),
     });
   if (withSources) {
-    for (const s of SOURCES) {
-      const name = m.sourceName(s.id);
-      groups.push({
-        id: s.id,
-        title: m.sourceGroup(s.id),
-        settings: [
-          floor(settingId(s.id, "block"), m.floorBlockLabel(name)),
-        ],
-      });
-    }
+    groups.push({
+      id: "advisory",
+      title: m.groupAdvisories,
+      settings: [floor(settingId("block"), m.floorBlockLabel)],
+    });
   }
   if (withMinAge) {
     groups.push({

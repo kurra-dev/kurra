@@ -14,7 +14,7 @@ surfaces only inside Organization > Tenants > tenant settings (`web/src/screens/
 
 | Policy                                                                                      | Keys                                                                                                                | Merge rule (internal/tenancy)                                                                                                                |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Advisory blocking, per source (npm advisories; OSV.dev for every other ecosystem)           | `npm_advisory_block_enabled`, `npm_advisory_block_severity`, `npm_advisory_block_first_pull`, `npm_advisory_fail_closed`, and `osv_block_enabled`, `osv_block_severity`, `osv_block_first_pull`, `osv_fail_closed` | the two severities are a floor (a lower tenant value is raised to the organization's); the booleans: the organization's value wins when set |
+| Advisory blocking (one set, applied to every advisory source: npm advisories and OSV data)  | `advisory_block_enabled`, `advisory_block_severity`, `advisory_block_first_pull`, `advisory_fail_closed` | the severity is a floor (a lower tenant value is raised to the organization's); the booleans: the organization's value wins when set |
 | Ecosystem access                                                                            | `disabled_ecosystems` (list; only ecosystems with one fixed upstream: npm, pypi, nuget, go, cargo, maven, rubygems) | the organization's list replaces the tenant's whole list when present                                                                        |
 | Minimum release age (entitlement `minimum_age`)                                             | `min_age_days`, `min_age_overrides` (ecosystem to days; npm, pypi, maven, nuget, go, cargo, rubygems, composer), `min_age_unknown_action` (`block` default, `allow`), `min_age_security_fix_bypass` (`off` default, `auto`; never `approval`) | all four are a floor the tenant may only tighten (`tenancy/minage.go`): the larger days, per-ecosystem maximum, `block` and `off` win; a looser tenant write is a 422 with per-field messages |
 
@@ -29,7 +29,7 @@ Data and gates the old UI used, all kept:
   (`org_settings:read/write`, owner role to write). Entitlement `advisory_block` gates the vulnerability groups (old UI: a locked
   `EnterprisePanel` with an upsell); ecosystem access is ungated. PUT validates severity floors (422 with per-field messages) and
   audits (`tenant_settings.update`, `organization_settings.update`); a build without the advisory check never evaluates the vulnerability keys.
-- Old UI behaviours: turning a source on writes the threshold (default high) so the shown values are what is
+- Old UI behaviours: turning advisory blocking on writes the threshold (default high) so the shown values are what is
   enforced; a threshold below the org floor is unselectable and shows "your organization requires at least X"; the org floor is shown
   read-only on the tenant; editing is only for the tenant you are in; a live "what this does" preview strip (severity to decision).
 - Edge cases: writing a merged read back would copy org values into the tenant (hence the raw map); an org list present, even empty,
@@ -48,7 +48,7 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
   shown only to people who may read org settings and tenants. The level is in the URL, so a link opens the right scope. Both
   keys come only from an organization role (owner, auditor or viewer; only owner writes): a link to the organization level opened
   without one shows this tenant's policies with an info alert saying so, and no organization route is called.
-- **Tenant level**: groups npm advisories and OSV.dev (each: block on advisories, block at or above severity, check on first pull, fail closed), Minimum release age, Ecosystem access. Each row says where its value comes from (Inherited, Overridden,
+- **Tenant level**: groups Security advisories (block on advisories, block at or above severity, check on first pull, fail closed; one set for every advisory source), Minimum release age, Ecosystem access. Each row says where its value comes from (Inherited, Overridden,
   Set by Organization chips); the organization's value is always written under the row. Override edits a draft; Save changes and
   Discard appear in a sticky bar only while dirty; Reset to inherited applies at once with a toast and Undo.
   Severity is a four-segment control (SEL-01) whose options below the organization's minimum are unavailable with a reason.
@@ -63,9 +63,9 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
   the draft but only with what the tenant sets: an ecosystem the organization alone raises is never copied in, and an empty
   list removes the key. Weakening (lowering or removing days or an override, block to allow, off to automatic) asks for the
   confirmation. Without `minimum_age` a locked empty state names the feature and plan, as for advisory checks.
-- **Organization level**: the two severity minimums (Select with "No minimum", which removes the key) and the same ecosystem switches. Each row
+- **Organization level**: the severity minimum (Select with "No minimum", which removes the key) and the same ecosystem switches. Each row
   says how many tenants set their own value ("Applies to 3 tenants, 1 override").
-- Risky changes: a change that weakens enforcement on a tenant (source off, fail-closed off, a laxer threshold, an ecosystem allowed
+- Risky changes: a change that weakens enforcement on a tenant (advisory blocking off, fail-closed off, a laxer threshold, an ecosystem allowed
   again) opens a confirm dialog before it is saved (one click, CFM); any organization change opens a typed confirmation (the
   organization's name, G-58 more than one tenant) that names the rows and the tenant count. The server audits both writes; the dialog
   says so. Reset has Undo instead of a dialog (SIH-04).
