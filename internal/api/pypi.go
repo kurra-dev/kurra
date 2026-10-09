@@ -453,7 +453,7 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
 	cacheKey := registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Path: art.Path}.CacheKey()
-	art.StorageKey = registries.StoragePrefix(reg.ID) + cacheKey
+	art.StorageKey = registries.MirrorPrefix(reg) + cacheKey
 	serveArtifactWithAdapter(c, deps, art, adapter, pypiRouteClass(art.Path), http.StatusNotFound)
 }
 

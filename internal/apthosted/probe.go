@@ -314,7 +314,7 @@ func (p *Prober) storedIndexes(ctx context.Context, tenantID string, m registrie
 	if !ok {
 		return nil
 	}
-	storagePrefix := registries.StoragePrefix(m.ID) + prefix
+	storagePrefix := registries.MirrorPrefix(m) + prefix
 	var found []storage.ListedObject
 	cursor := ""
 	for page := 0; page < maxListPages; page++ {

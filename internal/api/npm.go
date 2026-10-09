@@ -432,7 +432,7 @@ func serveNpmTarball(c *gin.Context, deps Deps, principal auth.Principal, reg re
 	}
 	art := npmMirrorArtifact(reg, name)
 	art.Path = tarball
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.Ecosystem + "/" + name + "/" + tarball
+	art.StorageKey = registries.MirrorPrefix(reg) + art.Ecosystem + "/" + name + "/" + tarball
 	serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact)
 }
 

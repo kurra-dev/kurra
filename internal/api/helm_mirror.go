@@ -381,7 +381,7 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 		file += ".prov"
 	}
 	art := helmMirrorArtifact(reg, name, version, file)
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}

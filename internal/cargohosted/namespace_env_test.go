@@ -341,7 +341,7 @@ func (e *env) govEvents(action string) []string {
 func (e *env) recordCachedCrate(t *testing.T, name string) {
 	t.Helper()
 	n := e.namespace
-	key := registries.StoragePrefix(n.mirror.ID) + "cargo/" + name + "/1.0.0/" + name + "-1.0.0.crate"
+	key := registries.MirrorPrefix(n.mirror) + "cargo/" + name + "/1.0.0/" + name + "-1.0.0.crate"
 	if e.database != nil {
 		art := registry.Artifact{Ecosystem: "cargo", Name: name, Version: "1.0.0", Path: name + "-1.0.0.crate"}
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {

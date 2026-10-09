@@ -356,7 +356,7 @@ func (e *env) recordCachedFile(t *testing.T, group, artifact string) {
 	n := e.namespace
 	ga := group + ":" + artifact
 	path := strings.ReplaceAll(group, ".", "/") + "/" + artifact + "/1.0.0/" + artifact + "-1.0.0.jar"
-	key := registries.StoragePrefix(n.mirror.ID) + registry.Artifact{Ecosystem: "maven", Name: ga, Version: "1.0.0", Path: path}.CacheKey()
+	key := registries.MirrorPrefix(n.mirror) + registry.Artifact{Ecosystem: "maven", Name: ga, Version: "1.0.0", Path: path}.CacheKey()
 	if e.database != nil {
 		art := registry.Artifact{Ecosystem: "maven", RegistryID: n.mirror.ID, Name: ga, Version: "1.0.0", Path: path}
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {

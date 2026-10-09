@@ -6,8 +6,11 @@ package registries
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -193,6 +196,17 @@ type Environment struct {
 // objects in its tenant's bucket. Deleting a registry's content is a delete
 // of this prefix.
 func StoragePrefix(registryID string) string { return registryID + "/" }
+
+// MirrorPrefix is the key prefix under which a mirror caches what it fetches:
+// its storage prefix plus a component naming its current upstream. Pointing
+// the mirror at another upstream therefore starts an empty cache instead of
+// serving what the old upstream sent. It is under StoragePrefix, so deleting
+// the registry's content still deletes it.
+func MirrorPrefix(r Registry) string {
+	u := strings.ToLower(strings.TrimRight(strings.TrimSpace(r.UpstreamURL), "/"))
+	sum := sha256.Sum256([]byte(u))
+	return StoragePrefix(r.ID) + "u" + hex.EncodeToString(sum[:6]) + "/"
+}
 
 // ValidateRetentionDays reports whether d is an allowed retention period.
 func ValidateRetentionDays(d int) error {

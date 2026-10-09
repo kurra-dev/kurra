@@ -325,7 +325,7 @@ func (e *env) govEvents(action string) []string {
 func (e *env) recordCachedFile(t *testing.T, name string) {
 	t.Helper()
 	n := e.namespace
-	key := registries.StoragePrefix(n.mirror.ID) + "pypi/" + name + "/" + name + "-1.0.0.tar.gz"
+	key := registries.MirrorPrefix(n.mirror) + "pypi/" + name + "/" + name + "-1.0.0.tar.gz"
 	if e.database != nil {
 		art := registry.Artifact{Ecosystem: "pypi", Name: name, Path: name + "-1.0.0.tar.gz"}
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {

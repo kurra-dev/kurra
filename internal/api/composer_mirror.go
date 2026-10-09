@@ -275,7 +275,7 @@ func composerServeDistByReference(c *gin.Context, deps Deps, adapter *composerre
 	}
 
 	art := composerMirrorArtifact(reg, "dists/"+name+"/"+ref+"."+typ)
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	adapter.Resolve = func(ctx context.Context, _ registry.Artifact) (string, error) {
 		for _, suffix := range []string{"", "~dev"} {
 			doc := composerMirrorArtifact(reg, "p2/"+name+suffix+".json")
@@ -334,7 +334,7 @@ func composerServeDistByToken(c *gin.Context, deps Deps, adapter *composerregist
 	}
 	adapter.RateHost = u.Host
 	art := composerMirrorArtifact(reg, upstreamURL)
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	composerSetDistVersion(c, deps, principal, reg, adapter, &art, name, func(dist map[string]any) bool {
 		u, _ := dist["url"].(string)
 		return u == upstreamURL

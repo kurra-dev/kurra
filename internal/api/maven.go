@@ -303,7 +303,7 @@ func serveMavenMirror(c *gin.Context, deps Deps, reg registries.Registry, path s
 	art.Name, art.Version = name, version
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
-	art.StorageKey = registries.StoragePrefix(reg.ID) + registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Version: version, Path: path}.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Version: version, Path: path}.CacheKey()
 
 	// Maven and Gradle probe optional files and repositories, and treat a 404
 	// or 410 as "not in this repository".

@@ -373,7 +373,7 @@ func (e *env) recordCachedPackage(t *testing.T, id string) {
 	n := e.namespace
 	id = strings.ToLower(id)
 	art := registry.Artifact{Ecosystem: "nuget", RegistryID: n.mirror.ID, Name: id, Version: "1.0.0", Path: "1.0.0/" + id + ".1.0.0.nupkg"}
-	key := registries.StoragePrefix(n.mirror.ID) + art.CacheKey()
+	key := registries.MirrorPrefix(n.mirror) + art.CacheKey()
 	if e.database != nil {
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {
 			t.Fatal(err)

@@ -245,7 +245,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 		if p.Cache == nil {
 			continue
 		}
-		base := registries.StoragePrefix(m.ID) + mirrorArtifact(m, name, "").CacheKey() + "v"
+		base := registries.MirrorPrefix(m) + mirrorArtifact(m, name, "").CacheKey() + "v"
 		for digit := '0'; digit <= '9'; digit++ {
 			ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, base+string(digit))
 			if err != nil {

@@ -348,7 +348,7 @@ func (e *env) recordCachedDist(t *testing.T, name string) {
 	t.Helper()
 	n := e.namespace
 	art := registry.Artifact{Ecosystem: "composer", RegistryID: n.mirror.ID, Path: "dists/" + name + "/" + publicReference + ".zip"}
-	key := registries.StoragePrefix(n.mirror.ID) + art.CacheKey()
+	key := registries.MirrorPrefix(n.mirror) + art.CacheKey()
 	if e.database != nil {
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {
 			t.Fatal(err)

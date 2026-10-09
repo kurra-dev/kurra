@@ -373,7 +373,7 @@ func (e *env) recordCachedModule(t *testing.T, modulePath string) {
 		t.Fatal(err)
 	}
 	art := registry.Artifact{Ecosystem: "go", Name: escaped, Version: "v1.0.0", Path: "zip", RegistryID: n.mirror.ID}
-	key := registries.StoragePrefix(n.mirror.ID) + art.CacheKey()
+	key := registries.MirrorPrefix(n.mirror) + art.CacheKey()
 	if e.database != nil {
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {
 			t.Fatal(err)

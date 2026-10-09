@@ -344,7 +344,7 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 		return
 	}
 	art := nugetMirrorArtifact(reg, id, version, version+"/"+filename)
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	if !checkEcosystemEnabled(c, m.deps, principal, art) || !checkReputationGate(c, m.deps, principal, art) {
 		return
 	}

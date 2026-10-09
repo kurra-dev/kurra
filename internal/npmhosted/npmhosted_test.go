@@ -625,6 +625,7 @@ type npmEnv struct {
 	// points at.
 	upstream    *fakeNpmUpstream
 	mirrorRegID string
+	mirror      registries.Registry
 
 	// The namespace and trust stores (see wireNamespace).
 	reservations reservations.Store
@@ -667,7 +668,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	regs := &fakeRegistries{}
 	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	upstream := newFakeNpmUpstream(t)
-	regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: upstream.URL})
+	mirrorReg := regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: upstream.URL})
 	resolver := registries.NewResolver(regs)
 
 	rbacStore := rbactest.NewStore()
@@ -710,7 +711,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	env := &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits, ent: ent, upstream: upstream, mirrorRegID: mirrorID}
+	env := &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits, ent: ent, upstream: upstream, mirrorRegID: mirrorID, mirror: mirrorReg}
 	env.wireNamespace(&fakeReservations{regs: regs}, &fakeEverHosted{}, &fakeOverrides{})
 	return env
 }
