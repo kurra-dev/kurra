@@ -105,10 +105,17 @@ var mintAllowlist = map[string]string{
 	"cmd/bootstrapreset/main.go:main": "bootstrap: operator CLI with database access; refuses when a real admin exists unless --force, revokes the old bootstrap token",
 	"cmd/devseed/main.go:main":        "bootstrap: local development seeding, never part of the server; the dev login user owns the seeded organization",
 
+	// Dev tooling: a separate binary, never linked into kurra, run by hand or
+	// by the dev compose against a throwaway database.
+	"cmd/devpersonas/main.go:seed":             "dev-only command (not part of the kurra binary): grants fixed persona users fixed roles in the local dev stack's seeded tenants",
+	"cmd/devpersonas/main.go:ensureCustomRole": "dev-only command (not part of the kurra binary): creates the fixed persona roles and re-syncs their permission bundles in the local dev stack",
+
 	// Enterprise.
 	"enterprise/customroles/routes.go:createRoleHandler":                     "RequireAdminPermission, licence check, escalatedKeys (no permission the caller lacks)",
 	"enterprise/customroles/routes.go:updateRoleHandler":                     "licence check, escalatedKeys on the permissions being added",
 	"enterprise/sso/handler.go:Handler.provision":                            "TODO: provisions with the connection's DefaultRole without checking it against the permissions of the admin who configured the connection; seat limit applies",
+	"enterprise/sso/handler.go:Handler.reconcileMemberships":                 "TODO: grants come from the connection's rules and default mapping, each checked with refuseEscalation against the configuring admin when written (routes.go), but not again at login, so an admin who has since lost those permissions leaves their rules in force; seat limit applies (AddMemberWithinLimit)",
+	"enterprise/sso/handler.go:Handler.changeRole":                           "TODO: moves a member to the role a rule now grants, with the same write-time-only escalation check as reconcileMemberships; only a membership SSO granted and the member's role still matches the record is touched",
 	"enterprise/workloadidentity/routes.go:Handler.createTrustPolicyHandler": "RequireAdminPermission, licence check, RequireOrgPermission(workload_identity:write, owner only), tenant must be the caller's own, service_principals:write there, live principal of that tenant, api.ServicePrincipalScope (registry permissions held by the caller and within the principal's role, registries of the tenant the caller may use); every refusal audited",
 	"enterprise/workloadidentity/routes.go:Handler.exchangeHandler":          "licence check, verified provider token, most-specific live policy (deleted principals never match); mints through api.MintServicePrincipalToken a token owned by the policy's service principal holding exactly the policy's subset and registry scope, bounded by the principal's live role, refused when disabled, deleted or narrowed; lifetime is the organization's workload-identity TTL; refusals and the mint audited naming the principal",
 }

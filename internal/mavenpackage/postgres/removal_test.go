@@ -32,6 +32,15 @@ func (f fixture) release(t *testing.T, registryID, version, digest string) {
 	f.commit(t, registryID, p1, version)
 }
 
+// signatureReq claims the detached signature of billing-<version>.jar. A ready
+// release takes no new content file, but a signature for a file it holds may
+// still arrive, which is how a ready version comes to have a pending claim.
+func signatureReq(version, digest string) mavenpackage.ClaimRequest {
+	req := claimReq(version, "billing-"+version+".jar.asc", digest, p1)
+	req.File.Kind = mavenpackage.KindSignature
+	return req
+}
+
 func (f fixture) tombstoneKinds(t *testing.T, registryID string) map[string]tombstones.Kind {
 	t.Helper()
 	page, err := f.tombs.List(context.Background(), f.tenant, registryID, tombstones.Filter{Limit: 100})
@@ -218,9 +227,9 @@ func TestStore_PurgeVersion_DropsPendingClaims(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	f.release(t, f.a, "1.0.0", hexDigest("a"))
-	late, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("1.0.0", "billing-1.0.0-sources.jar", hexDigest("b"), p1))
+	late, err := f.store.ClaimFile(ctx, f.tenant, f.a, signatureReq("1.0.0", hexDigest("b")))
 	if err != nil {
-		t.Fatalf("a new file of a ready release: %v", err)
+		t.Fatalf("a signature for a file of a ready release: %v", err)
 	}
 	if _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "1.0.0", "admin", "", nil); err != nil {
 		t.Fatal(err)
@@ -400,7 +409,7 @@ func TestStore_Reaper(t *testing.T) {
 	}
 	// A ready release with a stalled extra file, a removed and a purged one.
 	f.release(t, f.a, "2.0.0", hexDigest("b"))
-	extra, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("2.0.0", "billing-2.0.0-sources.jar", hexDigest("c"), p1))
+	extra, err := f.store.ClaimFile(ctx, f.tenant, f.a, signatureReq("2.0.0", hexDigest("c")))
 	if err != nil {
 		t.Fatal(err)
 	}
