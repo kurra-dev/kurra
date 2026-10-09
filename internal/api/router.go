@@ -444,6 +444,10 @@ type Deps struct {
 	// path-addressed ecosystem routes (npm). Nil leaves those routes
 	// unregistered.
 	RegistryResolver *registries.Resolver
+	// TrustedProxies are the proxies (IPs or CIDRs) whose X-Forwarded-For is
+	// believed when working out a client's address. Empty trusts none, so
+	// the client is the connection's own peer.
+	TrustedProxies []string
 	// BaseURL is this instance's public base URL (KURRA_BASE_URL), used
 	// to build the registry URLs written into generated metadata. Empty
 	// (tests only) falls back to the request's own scheme and host.
@@ -828,7 +832,7 @@ func init() {
 
 // NewRouter builds the top-level HTTP handler for the kurra API.
 func NewRouter(deps Deps) http.Handler {
-	engine := gin.New()
+	engine := newEngine(deps)
 	engine.HandleMethodNotAllowed = true
 	// TracingMiddleware outermost of all — the span should encompass the
 	// whole request, including whatever gin.Recovery() has to step in for,
@@ -837,7 +841,7 @@ func NewRouter(deps Deps) http.Handler {
 	// exist in context) and before RequestLogger/Recovery (the header has
 	// to be queued before any handler starts writing a body) — gin's
 	// c.Next() cascade makes both hold given this order.
-	engine.Use(SecurityHeaders())
+	engine.Use(SecurityHeaders(httpsBase(deps)))
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
 
 	engine.GET("/healthz", handleHealth)

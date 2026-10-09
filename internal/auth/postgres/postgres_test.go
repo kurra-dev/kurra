@@ -74,6 +74,31 @@ func TestVerifyToken_TenantSoftDeleted(t *testing.T) {
 // tenant's tokens without gaps or duplicates across page boundaries, and
 // that a garbage cursor is rejected as ErrInvalidCursor rather than
 // reaching Postgres as a raw value.
+// A token that does not exist, or whose id is not even a UUID, is not found:
+// it is not a failure of the store.
+func TestRevokeToken_UnknownIDIsNotFound(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = database.Close() })
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatal(err)
+	}
+	tokenStore := authpg.New(database, rbacpg.New(database))
+
+	for _, id := range []string{"00000000-0000-0000-0000-000000000abc", "not-a-uuid", ""} {
+		if err := tokenStore.RevokeToken(ctx, "00000000-0000-0000-0000-0000000000f1", id); !errors.Is(err, tenancy.ErrNotFound) {
+			t.Errorf("RevokeToken(%q) = %v, want tenancy.ErrNotFound", id, err)
+		}
+	}
+}
+
 func TestListTokens_Pagination(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {

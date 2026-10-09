@@ -15,17 +15,18 @@ const apiCSP = "default-src 'none'; frame-ancestors 'none'; sandbox"
 
 // SecurityHeaders sets baseline response headers on every route. A handler
 // that serves its own page overrides Content-Security-Policy by setting it
-// (the middleware sets it first). Strict-Transport-Security is sent only when
-// the connection itself is TLS: X-Forwarded-Proto is client-controlled unless
-// a trusted proxy sets it, so it is not consulted.
-func SecurityHeaders() gin.HandlerFunc {
+// (the middleware sets it first). Strict-Transport-Security is sent when the
+// connection itself is TLS, or when httpsBase says kurra's configured base URL
+// is HTTPS (a proxy ends TLS in front of it). X-Forwarded-Proto is
+// client-controlled unless a trusted proxy sets it, so it is not consulted.
+func SecurityHeaders(httpsBase bool) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		h := c.Writer.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("Content-Security-Policy", apiCSP)
-		if c.Request.TLS != nil {
+		if c.Request.TLS != nil || httpsBase {
 			h.Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}
 		c.Next()

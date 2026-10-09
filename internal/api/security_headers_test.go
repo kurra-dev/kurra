@@ -16,7 +16,7 @@ import (
 func TestSecurityHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := gin.New()
-	engine.Use(SecurityHeaders())
+	engine.Use(SecurityHeaders(false))
 	engine.GET("/x", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	engine.GET("/page", func(c *gin.Context) {
 		c.Header("Content-Security-Policy", "default-src 'self'")
@@ -63,12 +63,59 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 }
 
+// Behind a proxy that ends TLS the connection is plain HTTP; a base URL that
+// says https is what tells kurra to send HSTS, not a request header.
+func TestSecurityHeaders_HSTSFollowsAnHTTPSBaseURL(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for base, want := range map[string]bool{
+		"https://kurra.example.com": true,
+		"HTTPS://kurra.example.com": true,
+		"http://kurra.example.com":  false,
+		"":                          false,
+	} {
+		deps := Deps{BaseURL: base}
+		engine := gin.New()
+		engine.Use(SecurityHeaders(httpsBase(deps)))
+		engine.GET("/x", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
+		if got := rec.Header().Get("Strict-Transport-Security") != ""; got != want {
+			t.Errorf("base URL %q: HSTS sent = %v, want %v", base, got, want)
+		}
+	}
+}
+
+// Only the proxies named are believed about a client's address.
+func TestNewEngine_TrustsOnlyNamedProxies(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for name, tc := range map[string]struct {
+		trusted []string
+		peer    string
+		want    string
+	}{
+		"no proxies named: the forwarded address is ignored": {nil, "203.0.113.9:4000", "203.0.113.9"},
+		"a named proxy is believed":                          {[]string{"10.0.0.0/8"}, "10.1.2.3:4000", "198.51.100.7"},
+		"an unnamed peer is not":                             {[]string{"10.0.0.0/8"}, "203.0.113.9:4000", "203.0.113.9"},
+	} {
+		engine := newEngine(Deps{TrustedProxies: tc.trusted})
+		var got string
+		engine.GET("/x", func(c *gin.Context) { got = c.ClientIP(); c.Status(http.StatusNoContent) })
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.RemoteAddr = tc.peer
+		req.Header.Set("X-Forwarded-For", "198.51.100.7")
+		engine.ServeHTTP(httptest.NewRecorder(), req)
+		if got != tc.want {
+			t.Errorf("%s: ClientIP = %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
 func TestSPAServesHashedCSP(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	script := "(function(){})();"
 	index := `<html><head><script>` + script + `</script><script type="module" src="/dashboard/assets/a.js"></script></head></html>`
 	engine := gin.New()
-	engine.Use(SecurityHeaders())
+	engine.Use(SecurityHeaders(false))
 	registerSPARoutes(engine, fstest.MapFS{"index.html": {Data: []byte(index)}})
 
 	rec := httptest.NewRecorder()

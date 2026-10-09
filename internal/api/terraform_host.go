@@ -37,8 +37,9 @@ func terraformError(c *gin.Context, status int, message string) {
 // archive downloads authenticate with the signed token in their URL, because
 // Terraform sends no credentials to them.
 func NewTerraformHostHandler(deps Deps) http.Handler {
-	engine := gin.New()
+	engine := newEngine(deps)
 	engine.HandleMethodNotAllowed = true
+	engine.Use(SecurityHeaders(httpsBase(deps)))
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithAuditLogger(deps.Audit))
 	engine.Use(terraformHostRegistry)
 

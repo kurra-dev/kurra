@@ -5,8 +5,10 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -311,6 +313,14 @@ type Config struct {
 	// KURRA_BASE_URL, now that both need it.
 	BaseURL string
 
+	// TrustedProxies (KURRA_TRUSTED_PROXIES, comma-separated IPs or CIDRs)
+	// are the reverse proxies and load balancers in front of kurra whose
+	// X-Forwarded-For is believed when working out a client's address, which
+	// audit events, session records and per-IP limits record. Empty, the
+	// default, trusts none: the client is the connection's own peer, and a
+	// forwarded header cannot make up an address.
+	TrustedProxies []string
+
 	// RegistryBaseDomain is the DNS domain hostname-addressed registries
 	// (OCI/Docker, Helm OCI, Terraform) are served under, as
 	// <slug>.<RegistryBaseDomain> (KURRA_REGISTRY_BASE_DOMAIN). Empty
@@ -448,6 +458,12 @@ func (c Config) Validate() error {
 	}
 	if c.SettingsCacheTTL <= 0 {
 		errs = append(errs, errors.New("KURRA_SETTINGS_CACHE_TTL must be a duration greater than zero, such as 30s"))
+	}
+	for _, p := range c.TrustedProxies {
+		if _, _, err := net.ParseCIDR(p); err == nil || net.ParseIP(p) != nil {
+			continue
+		}
+		errs = append(errs, fmt.Errorf("KURRA_TRUSTED_PROXIES: %q is not an IP address or a CIDR range", p))
 	}
 	return errors.Join(errs...)
 }
@@ -652,6 +668,8 @@ func Load() Config {
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 
+		TrustedProxies: getEnvList("KURRA_TRUSTED_PROXIES"),
+
 		RegistryBaseDomain: getEnv("KURRA_REGISTRY_BASE_DOMAIN", ""),
 
 		RegistryListenAddr:  getEnv("KURRA_REGISTRY_LISTEN_ADDR", ""),
@@ -697,6 +715,17 @@ func getEnv(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+// getEnvList reads a comma-separated list, dropping blanks.
+func getEnvList(key string) []string {
+	var out []string
+	for item := range strings.SplitSeq(os.Getenv(key), ",") {
+		if item = strings.TrimSpace(item); item != "" {
+			out = append(out, item)
+		}
+	}
+	return out
 }
 
 func getEnvFloat(key string, fallback float64) float64 {

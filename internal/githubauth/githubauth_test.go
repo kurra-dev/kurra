@@ -103,6 +103,32 @@ func TestLoginHandler_SetsNextCookieOnlyWhenSafe(t *testing.T) {
 	})
 }
 
+// The login-flow cookies are Secure whenever kurra's base URL is HTTPS, as it
+// is behind a proxy that ends TLS, and stay usable on a plain-HTTP dev setup.
+func TestLoginHandler_CookiesAreSecureOnAnHTTPSBaseURL(t *testing.T) {
+	for base, want := range map[string]bool{"https://kurra.example.com": true, "http://localhost:8080": false, "": false} {
+		h := &Handler{Config: Config{ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1", BaseURL: base}}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/oauth/github/login?next="+url.QueryEscape("/dashboard/"), nil)
+		h.LoginHandler()(c)
+
+		seen := 0
+		for _, ck := range rec.Result().Cookies() {
+			if ck.Name != oauthStateCookie && ck.Name != oauthNextCookie {
+				continue
+			}
+			seen++
+			if ck.Secure != want || !ck.HttpOnly {
+				t.Errorf("base %q: cookie %s Secure=%v HttpOnly=%v, want Secure=%v HttpOnly=true", base, ck.Name, ck.Secure, ck.HttpOnly, want)
+			}
+		}
+		if seen != 2 {
+			t.Errorf("base %q: saw %d login cookies, want 2", base, seen)
+		}
+	}
+}
+
 // findCookie returns name's cookie value, unescaped the same way gin's
 // own Context.Cookie does on read (SetCookie url.QueryEscapes the value
 // going out).
