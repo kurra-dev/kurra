@@ -135,7 +135,7 @@ func TestProber_FailedUpstreamsUseCacheRecords(t *testing.T) {
 	}
 
 	// A catalog record (a cached tarball) counts too.
-	prober.Cache = &fakePrefixCache{keys: []string{registries.StoragePrefix(m1.ID) + "npm/other/other-1.0.0.tgz"}}
+	prober.Cache = &fakePrefixCache{keys: []string{registries.MirrorPrefix(m1) + "npm/other/other-1.0.0.tgz"}}
 	broken.setStatus("other", http.StatusInternalServerError)
 	res, err = prober.Probe(t.Context(), "", "t1", registries.NPM, "other")
 	if err != nil || res.Outcome != reservations.ProbePublic || !res.FromCache {

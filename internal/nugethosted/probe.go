@@ -201,7 +201,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 	if p.Cache == nil {
 		return false
 	}
-	prefix := registries.StoragePrefix(m.ID) + mirrorArtifact(m, id, "").CacheKey()
+	prefix := registries.MirrorPrefix(m) + mirrorArtifact(m, id, "").CacheKey()
 	ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, prefix)
 	if err != nil {
 		slog.WarnContext(ctx, "nuget id probe: cache lookup failed", "registry_id", m.ID, "id", id, "err", err)

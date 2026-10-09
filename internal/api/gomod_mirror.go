@@ -228,7 +228,7 @@ func serveGoMirrorContent(c *gin.Context, deps Deps, reg registries.Registry, es
 	art := goMirrorArtifact(reg, escapedModule, version, ext)
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	class := registries.RouteMetadata
 	if ext == "zip" {
 		class = registries.RouteArtifact

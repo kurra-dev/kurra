@@ -100,6 +100,7 @@ func newPostgresNpmEnv(t *testing.T) *npmEnv {
 		t.Fatalf("create mirror registry: %v", err)
 	}
 	env.mirrorRegID = mirror.ID
+	env.mirror = mirror
 	env.wireNamespace(reservationspg.New(database), reservationspg.NewEverHosted(database), reservationspg.NewOverrides(database))
 	env.prober.Cache = catalogpg.New(database)
 	env.database = database

@@ -70,7 +70,7 @@ func MirrorArtifact(reg registries.Registry, name, version, p string) registry.A
 		Ecosystem: "apk", Name: name, Version: version, Path: p,
 		RegistryID: reg.ID, UpstreamCredentialID: reg.UpstreamCredentialID,
 	}
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	return art
 }
 

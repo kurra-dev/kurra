@@ -2,6 +2,7 @@ package registries
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -83,6 +84,31 @@ func TestRetentionEnd(t *testing.T) {
 	}
 	if !RetentionEnd(Registry{State: StateActive}).IsZero() {
 		t.Error("RetentionEnd of an active registry should be zero")
+	}
+}
+
+func TestMirrorPrefix(t *testing.T) {
+	r := Registry{ID: "abc", UpstreamURL: "https://registry.npmjs.org"}
+	got := MirrorPrefix(r)
+	// Under the registry's storage prefix, so deleting its content deletes it.
+	if !strings.HasPrefix(got, StoragePrefix("abc")) || !strings.HasSuffix(got, "/") || got == StoragePrefix("abc") {
+		t.Fatalf("MirrorPrefix = %q", got)
+	}
+	// Spelling that names the same upstream keeps the same cache.
+	for _, same := range []string{"https://registry.npmjs.org/", " HTTPS://Registry.NPMJS.org ", "https://registry.npmjs.org//"} {
+		if MirrorPrefix(Registry{ID: "abc", UpstreamURL: same}) != got {
+			t.Errorf("MirrorPrefix(%q) differs from the canonical spelling", same)
+		}
+	}
+	// A different upstream, or a different registry, never shares one.
+	for name, other := range map[string]Registry{
+		"other upstream": {ID: "abc", UpstreamURL: "https://registry.example.com"},
+		"other path":     {ID: "abc", UpstreamURL: "https://registry.npmjs.org/other"},
+		"other registry": {ID: "abd", UpstreamURL: "https://registry.npmjs.org"},
+	} {
+		if MirrorPrefix(other) == got {
+			t.Errorf("%s shares the cache prefix %q", name, got)
+		}
 	}
 }
 

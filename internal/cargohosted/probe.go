@@ -245,7 +245,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 		if p.Cache == nil {
 			continue
 		}
-		prefix := registries.StoragePrefix(m.ID) + "cargo/" + name + "/"
+		prefix := registries.MirrorPrefix(m) + "cargo/" + name + "/"
 		ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, prefix)
 		if err != nil {
 			slog.WarnContext(ctx, "cargo name probe: cache lookup failed", "registry_id", m.ID, "name", name, "err", err)

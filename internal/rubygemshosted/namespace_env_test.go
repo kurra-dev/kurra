@@ -354,7 +354,7 @@ func (e *env) recordCachedGem(t *testing.T, name string) {
 	n := e.namespace
 	file := name + "-1.0.0.gem"
 	art := registry.Artifact{Ecosystem: "rubygems", RegistryID: n.mirror.ID, Path: file}
-	key := registries.StoragePrefix(n.mirror.ID) + art.CacheKey()
+	key := registries.MirrorPrefix(n.mirror) + art.CacheKey()
 	if e.database != nil {
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {
 			t.Fatal(err)

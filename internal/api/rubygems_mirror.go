@@ -451,7 +451,7 @@ func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 	art := rubygemsMirrorArtifact(reg, "", filename)
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
-	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	if !checkEcosystemEnabled(c, deps, principal, art) {
 		return
 	}

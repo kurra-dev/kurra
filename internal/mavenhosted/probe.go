@@ -222,7 +222,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 	}
 	// A file's object is keyed without the registry id: its prefix is already
 	// the registry's own.
-	prefix := registries.StoragePrefix(m.ID) + registry.Artifact{Ecosystem: "maven", Name: name}.CacheKey()
+	prefix := registries.MirrorPrefix(m) + registry.Artifact{Ecosystem: "maven", Name: name}.CacheKey()
 	ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, prefix)
 	if err != nil {
 		slog.WarnContext(ctx, "maven name probe: cache lookup failed", "registry_id", m.ID, "name", name, "err", err)

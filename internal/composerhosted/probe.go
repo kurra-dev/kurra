@@ -200,7 +200,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 	if p.Cache == nil {
 		return false
 	}
-	prefix := registries.StoragePrefix(m.ID) + mirrorArtifact(m, "dists/"+name+"/", "").CacheKey()
+	prefix := registries.MirrorPrefix(m) + mirrorArtifact(m, "dists/"+name+"/", "").CacheKey()
 	ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, prefix)
 	if err != nil {
 		slog.WarnContext(ctx, "composer name probe: cache lookup failed", "registry_id", m.ID, "package", name, "err", err)

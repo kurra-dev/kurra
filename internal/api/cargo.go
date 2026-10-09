@@ -481,7 +481,7 @@ func serveCargoMirrorDownload(c *gin.Context, deps Deps, reg registries.Registry
 	art.Path = crate + "-" + version + ".crate"
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
-	art.StorageKey = registries.StoragePrefix(reg.ID) + registry.Artifact{Ecosystem: art.Ecosystem, Name: crate, Version: version, Path: art.Path}.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + registry.Artifact{Ecosystem: art.Ecosystem, Name: crate, Version: version, Path: art.Path}.CacheKey()
 
 	ctx := c.Request.Context()
 	if !checkEcosystemEnabled(c, deps, principal, art) {

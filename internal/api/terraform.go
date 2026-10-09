@@ -648,7 +648,7 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 		}
 		// The object lives under the registry's own prefix, so removing the
 		// registry removes it.
-		art.StorageKey = registries.StoragePrefix(reg.ID) + registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Version: art.Version, Path: upstreamURL}.CacheKey()
+		art.StorageKey = registries.MirrorPrefix(reg) + registry.Artifact{Ecosystem: art.Ecosystem, Name: name, Version: art.Version, Path: upstreamURL}.CacheKey()
 
 		if !checkTerraformMirrorDenied(c, deps, principal, reg, denyName) || !checkEcosystemEnabled(c, deps, principal, art) {
 			return

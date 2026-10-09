@@ -39,7 +39,7 @@ func (f *fakePrefixCache) HasPrefix(_ context.Context, _, prefix string) (bool, 
 // once fetched a tarball of name.
 func (e *npmEnv) recordCachedTarball(t *testing.T, name string) {
 	t.Helper()
-	key := registries.StoragePrefix(e.mirrorRegID) + "npm/" + name + "/" + name + "-1.0.0.tgz"
+	key := registries.MirrorPrefix(e.mirror) + "npm/" + name + "/" + name + "-1.0.0.tgz"
 	if e.pgStore != nil {
 		art := registry.Artifact{Ecosystem: "npm", Name: name, Version: "1.0.0", Path: name + "-1.0.0.tgz"}
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenantID, key, art, 1, "a", "b", "c"); err != nil {
