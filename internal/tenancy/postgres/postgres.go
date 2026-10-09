@@ -499,23 +499,24 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 // name — see dbPendingInvite's doc. isUniqueViolation on the insert
 // means pending_invites_tenant_login_pending_idx already has a live row
 // for this (tenant_id, lower(github_login)) pair.
-func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
-	return s.insertInvite(ctx, s.db, tenantID, githubLogin, role, invitedBy)
+func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
+	return s.insertInvite(ctx, s.db, tenantID, githubLogin, role, invitedBy, tenancy.NewInviteSpec(opts))
 }
 
 // insertInvite is CreateInvite on any db handle, so
 // CreateInviteWithinLimit can run it inside its transaction.
-func (s *Store) insertInvite(ctx context.Context, idb bun.IDB, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+func (s *Store) insertInvite(ctx context.Context, idb bun.IDB, tenantID, githubLogin string, role tenancy.Role, invitedBy string, spec tenancy.InviteSpec) (tenancy.Invite, error) {
 	resolved, err := s.rbac.ResolveRoleForTenant(ctx, tenantID, string(role))
 	if err != nil {
 		return tenancy.Invite{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
 	}
 
 	row := &dbPendingInvite{
-		TenantID:    tenantID,
-		GitHubLogin: strings.ToLower(githubLogin),
-		RoleID:      resolved.ID,
-		ExpiresAt:   time.Now().Add(tenancy.DefaultInviteExpiry),
+		TenantID:     tenantID,
+		GitHubLogin:  strings.ToLower(githubLogin),
+		GitHubUserID: spec.GitHubUserID,
+		RoleID:       resolved.ID,
+		ExpiresAt:    time.Now().Add(tenancy.DefaultInviteExpiry),
 	}
 	if invitedBy != "" {
 		row.InvitedBy = &invitedBy

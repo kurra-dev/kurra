@@ -405,7 +405,7 @@ WHERE m.user_id = ? AND t.organization_id = ? AND t.deleted_at IS NULL)`, row.ID
 	return out, nil
 }
 
-func (s *Store) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int) (tenancy.Invite, error) {
+func (s *Store) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
 	var out tenancy.Invite
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if err := lockOrgMembers(ctx, tx, organizationID); err != nil {
@@ -420,7 +420,7 @@ func (s *Store) CreateInviteWithinLimit(ctx context.Context, organizationID, ten
 				return &tenancy.SeatLimitError{Limit: maxMembers, Used: members + invites}
 			}
 		}
-		inv, err := s.insertInvite(ctx, tx, tenantID, githubLogin, role, invitedBy)
+		inv, err := s.insertInvite(ctx, tx, tenantID, githubLogin, role, invitedBy, tenancy.NewInviteSpec(opts))
 		if err != nil {
 			return err
 		}

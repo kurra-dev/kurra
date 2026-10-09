@@ -36,7 +36,7 @@ func newInviteTestDeps() (Deps, *inviteTenancyStore, *fakeSwitchSessionStore) {
 	base := newOnboardingTenancyStore()
 	base.tenants["invited-tenant"] = tenancy.Tenant{ID: "invited-tenant", OrganizationID: "org-x", Name: "Platform"}
 	ts := &inviteTenancyStore{onboardingTenancyStore: base, invite: tenancy.Invite{
-		ID: "inv-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RolePublisher,
+		ID: "inv-1", TenantID: "invited-tenant", GitHubLogin: "octocat", GitHubUserID: "42", Role: tenancy.RolePublisher,
 		InvitedByEmail: "admin@example.com", ExpiresAt: time.Now().Add(time.Hour),
 	}}
 	sessions := newFakeSwitchSessionStore()
@@ -104,6 +104,39 @@ func TestGithubAcceptInviteHandler(t *testing.T) {
 			acceptInviteBody{Token: token, InviteID: "inv-1"})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("retry with the right id: status = %d (body: %s)", rec.Code, rec.Body.String())
+		}
+	})
+
+	// The invite was made for the account that had the login then (id 42). A
+	// different account holding the same login now, after a rename or a
+	// deletion freed it, is not that account.
+	t.Run("another account holding the invited login cannot see or accept it", func(t *testing.T) {
+		deps, ts, sessions := newInviteTestDeps()
+		token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "99", Email: "squatter@example.com", Login: "octocat"})
+
+		info := doJSONRequest(githubOnboardingInfoHandler(deps), http.MethodGet, "/oauth/github/onboarding?token="+token, nil)
+		if strings.Contains(info.Body.String(), "pending_invite") {
+			t.Fatalf("the invite is offered to another account: %s", info.Body.String())
+		}
+		rec := doJSONRequest(githubAcceptInviteHandler(deps), http.MethodPost, "/oauth/github/onboarding/accept-invite",
+			acceptInviteBody{Token: token, InviteID: "inv-1"})
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if ts.consumed != "" || len(sessions.created) != 0 {
+			t.Fatalf("consumed=%q sessions=%d, want nothing", ts.consumed, len(sessions.created))
+		}
+	})
+
+	t.Run("an invite that recorded no id is offered to no one", func(t *testing.T) {
+		deps, ts, _ := newInviteTestDeps()
+		ts.invite.GitHubUserID = ""
+		token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "p@example.com", Login: "octocat"})
+
+		rec := doJSONRequest(githubAcceptInviteHandler(deps), http.MethodPost, "/oauth/github/onboarding/accept-invite",
+			acceptInviteBody{Token: token, InviteID: "inv-1"})
+		if rec.Code != http.StatusNotFound || ts.consumed != "" {
+			t.Fatalf("status = %d consumed=%q, want 404 and nothing consumed", rec.Code, ts.consumed)
 		}
 	})
 

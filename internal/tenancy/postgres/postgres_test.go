@@ -483,6 +483,49 @@ func TestInvite_ListFindRevoke(t *testing.T) {
 	}
 }
 
+// An invite keeps the GitHub id its login resolved to, through every read, and
+// one made without it reads back with none.
+func TestInvite_KeepsTheGitHubUserID(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	bound, unbound := uniqueSlug("bound"), uniqueSlug("unbound")
+	inv, err := tenancyStore.CreateInvite(ctx, tenant.ID, bound, tenancy.RolePublisher, "", tenancy.WithGitHubUserID("583231"))
+	if err != nil || inv.GitHubUserID != "583231" {
+		t.Fatalf("CreateInvite = %+v, %v; want the id kept", inv, err)
+	}
+	if _, err := tenancyStore.CreateInvite(ctx, tenant.ID, unbound, tenancy.RolePublisher, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	found, err := tenancyStore.FindPendingInviteByLogin(ctx, bound)
+	if err != nil || found.GitHubUserID != "583231" {
+		t.Fatalf("FindPendingInviteByLogin = %+v, %v", found, err)
+	}
+	listed, err := tenancyStore.ListPendingInvitesByLogin(ctx, bound)
+	if err != nil || len(listed) != 1 || listed[0].GitHubUserID != "583231" {
+		t.Fatalf("ListPendingInvitesByLogin = %+v, %v", listed, err)
+	}
+	if page, err := tenancyStore.ListInvites(ctx, tenant.ID); err != nil || len(page) != 2 {
+		t.Fatalf("ListInvites = %+v, %v", page, err)
+	} else {
+		for _, p := range page {
+			if (p.GitHubLogin == bound) != (p.GitHubUserID == "583231") || (p.GitHubLogin == unbound && p.GitHubUserID != "") {
+				t.Fatalf("ListInvites row %+v has the wrong id", p)
+			}
+		}
+	}
+}
+
 // TestFindPendingInviteByLogin_Expired confirms an expired invite is
 // indistinguishable from "no invite" to FindPendingInviteByLogin, even
 // though it's still a live (unconsumed) row for ListInvites — expiry is

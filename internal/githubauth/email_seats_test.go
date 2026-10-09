@@ -112,7 +112,7 @@ func (s *seatTenancy) RemoveMember(ctx context.Context, tenantID, userID string)
 func (s *seatTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {
 	return 0, 0, nil
 }
-func (s *seatTenancy) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int) (tenancy.Invite, error) {
+func (s *seatTenancy) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
 	return tenancy.Invite{}, nil
 }
 

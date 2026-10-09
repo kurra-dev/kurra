@@ -534,7 +534,7 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 
 // createInviteWithMembers is createInviteHandler's write on a MemberStore:
 // the role may not exceed the caller's and a live invite takes a seat.
-func createInviteWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, tenantID, githubLogin, roleName string) {
+func createInviteWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, tenantID, githubLogin, githubUserID, roleName string) {
 	role, ok := resolveRoleForWrite(c, deps, tenantID, roleName)
 	if !ok {
 		return
@@ -549,7 +549,7 @@ func createInviteWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, 
 		WriteInternalError(c, err, "member limit lookup")
 		return
 	}
-	invite, err := ms.CreateInviteWithinLimit(ctx, principal.OrganizationID, tenantID, githubLogin, tenancy.Role(roleName), principal.UserID, maxMembers)
+	invite, err := ms.CreateInviteWithinLimit(ctx, principal.OrganizationID, tenantID, githubLogin, tenancy.Role(roleName), principal.UserID, maxMembers, tenancy.WithGitHubUserID(githubUserID))
 	var lim *tenancy.SeatLimitError
 	switch {
 	case errors.Is(err, tenancy.ErrInviteAlreadyPending):

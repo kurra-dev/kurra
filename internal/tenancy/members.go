@@ -257,7 +257,7 @@ type MemberStore interface {
 	// CreateInviteWithinLimit is CreateInvite that refuses with
 	// *SeatLimitError when members plus live invites already reach
 	// maxMembers (0 = unlimited), serialized per organization.
-	CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role Role, invitedBy string, maxMembers int) (Invite, error)
+	CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role Role, invitedBy string, maxMembers int, opts ...InviteOption) (Invite, error)
 }
 
 // PendingInviteLister lists every live invite a GitHub login holds, across

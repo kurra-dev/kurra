@@ -106,12 +106,12 @@ func (f *fakeMemberTenancy) RemoveMember(ctx context.Context, tenantID, userID s
 func (f *fakeMemberTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {
 	return f.seatsMembers, f.seatsInvites, nil
 }
-func (f *fakeMemberTenancy) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int) (tenancy.Invite, error) {
+func (f *fakeMemberTenancy) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
 	f.inviteMax = maxMembers
 	if f.inviteErr != nil {
 		return tenancy.Invite{}, f.inviteErr
 	}
-	return tenancy.Invite{ID: "inv", TenantID: tenantID, GitHubLogin: githubLogin, Role: role, InvitedBy: invitedBy, ExpiresAt: time.Now().Add(time.Hour)}, nil
+	return tenancy.Invite{ID: "inv", TenantID: tenantID, GitHubLogin: githubLogin, GitHubUserID: tenancy.NewInviteSpec(opts).GitHubUserID, Role: role, InvitedBy: invitedBy, ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
 var _ tenancy.MemberStore = (*fakeMemberTenancy)(nil)
@@ -160,7 +160,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 
 	t.Run("create user: cannot grant a role beyond the caller's", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "x@example.com", "role": "admin"}, caller, nil)
 		createTenantUserHandler(deps)(c)
 		if rec.Code != http.StatusForbidden {
@@ -177,7 +177,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 
 	t.Run("create user: even reader is beyond a caller who lacks some of its permissions", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "x@example.com", "role": "reader"}, caller, nil)
 		createTenantUserHandler(deps)(c)
 		// reader holds permissions the user-admin custom role lacks.
@@ -188,7 +188,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 
 	t.Run("create user: the system admin may grant any role", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "x@example.com", "role": "admin"}, principalWithRole(t, store, "admin", uidAlice), nil)
 		createTenantUserHandler(deps)(c)
 		if rec.Code != http.StatusCreated {
@@ -199,7 +199,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 	t.Run("role change: cannot demote or promote a more powerful member", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
 		ft.member(uidBob, "t1", "admin")
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "user-admin"}, caller, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
@@ -213,7 +213,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 	t.Run("role change: cannot grant above the caller", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
 		ft.member(uidBob, "t1", userAdmin)
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "admin"}, caller, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
@@ -224,7 +224,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 	t.Run("role change: an equal-or-lower member may be changed to a role the caller holds", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
 		ft.member(uidBob, "t1", userAdmin)
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		// A custom role identical to the caller's: nothing escalates.
 		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "user-admin"}, caller, gin.Params{{Key: "user_id", Value: uidBob}})
 		ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "user-admin"}, Changed: false}
@@ -237,7 +237,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 	t.Run("remove: cannot remove a more powerful member", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
 		ft.member(uidBob, "t1", "admin")
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, caller, gin.Params{{Key: "user_id", Value: uidBob}})
 		removeTenantUserHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
@@ -251,7 +251,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 	t.Run("remove: the system admin may remove anyone", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
 		ft.member(uidBob, "t1", "admin")
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, _ := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, principalWithRole(t, store, "admin", uidAlice), gin.Params{{Key: "user_id", Value: uidBob}})
 		removeTenantUserHandler(deps)(c)
 		if ft.removeUser != uidBob || c.Writer.Status() != http.StatusNoContent {
@@ -261,7 +261,7 @@ func TestEscalation_GrantAndModify(t *testing.T) {
 
 	t.Run("invite: cannot invite into a role beyond the caller's", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "admin"}, caller, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
@@ -311,7 +311,7 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 
 	t.Run("unlimited when nothing sets a limit", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, _ := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "new@example.com"}, admin, nil)
 		createTenantUserHandler(deps)(c)
 		if ft.addParams.MaxMembers != 0 {
@@ -322,7 +322,7 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 	t.Run("an existing member is a 409 on the email field", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.addErr = tenancy.ErrMemberExists
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "dup@example.com"}, admin, nil)
 		createTenantUserHandler(deps)(c)
 		e := decodeErr(t, rec)
@@ -334,7 +334,7 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 	t.Run("the seat limit is a 403 quota_exceeded", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.addErr = &tenancy.SeatLimitError{Limit: 5, Used: 5}
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "new@example.com"}, admin, nil)
 		createTenantUserHandler(deps)(c)
 		e := decodeErr(t, rec)
@@ -366,7 +366,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 	t.Run("parses filters, sort and paging into the store filter", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.listPage = tenancy.MemberPage{Total: 0}
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodGet, "/users?q=%20Ali%20&role=admin,publisher&role=auditor&activity=never&activity=inactive&sort=last_active_at&dir=asc&limit=25&cursor=abc", nil, reader, nil)
 		listTenantUsersHandler(deps)(c)
 		// "abc" is the fake's problem, not the parser's: the store is asked.
@@ -382,7 +382,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 
 	t.Run("without limit or cursor the whole list is asked for", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, _ := memberRequest(t, http.MethodGet, "/users", nil, reader, nil)
 		listTenantUsersHandler(deps)(c)
 		if !ft.listFilter.All {
@@ -393,7 +393,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 	t.Run("unknown values are 422 on the field", func(t *testing.T) {
 		for _, q := range []string{"role=nope", "activity=sometimes", "sort=name", "dir=up", "q=" + strings.Repeat("x", 201)} {
 			ft := newFakeMemberTenancy()
-			deps := Deps{Tenancy: ft, RBAC: store}
+			deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 			c, rec := memberRequest(t, http.MethodGet, "/users?"+q, nil, reader, nil)
 			listTenantUsersHandler(deps)(c)
 			if rec.Code != http.StatusUnprocessableEntity || decodeErr(t, rec).Error.Code != CodeValidationError {
@@ -405,7 +405,7 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 	t.Run("an invalid cursor is a 400", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.listErr = errInvalidCursor
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodGet, "/users?cursor=zzz", nil, reader, nil)
 		listTenantUsersHandler(deps)(c)
 		if rec.Code != http.StatusBadRequest {
@@ -491,7 +491,7 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
 		ft.member(uidBob, "t1", "admin")
 		ft.changeErr = tenancy.ErrLastAdmin
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "publisher"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		e := decodeErr(t, rec)
@@ -504,7 +504,7 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidAlice, OrganizationID: "org1", Email: "a@example.com"})
 		ft.member(uidAlice, "t1", "admin")
 		ft.changeErr = tenancy.ErrLastAdmin
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidAlice+"/role", map[string]string{"role": "reader"}, admin, gin.Params{{Key: "user_id", Value: uidAlice}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusConflict {
@@ -514,7 +514,7 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 
 	t.Run("non-members, bad ids and bad roles", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "publisher"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 		if rec.Code != http.StatusNotFound {
@@ -558,7 +558,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
 		ft.member(uidBob, "t1", "admin")
 		ft.removeErr = tenancy.ErrLastAdmin
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		removeTenantUserHandler(deps)(c)
 		if rec.Code != http.StatusConflict || decodeErr(t, rec).Error.Code != CodeConflict {
@@ -568,7 +568,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 
 	t.Run("cannot remove yourself", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodDelete, "/users/"+uidAlice, nil, admin, gin.Params{{Key: "user_id", Value: uidAlice}})
 		removeTenantUserHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeForbidden {
@@ -788,7 +788,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 
 	t.Run("a created invite carries the inviter's email and expired=false", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidAlice, OrganizationID: "org1", Email: "alice@example.com"})
-		deps := Deps{Tenancy: ft, RBAC: store, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 4}}}}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 4}}}}
 		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusCreated {
@@ -807,7 +807,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 	t.Run("the seat limit is a 403 quota_exceeded", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.inviteErr = &tenancy.SeatLimitError{Limit: 3, Used: 3}
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeQuotaExceeded {
@@ -818,7 +818,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 	t.Run("a duplicate login is still a 409", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		ft.inviteErr = tenancy.ErrInviteAlreadyPending
-		deps := Deps{Tenancy: ft, RBAC: store}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
 		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusConflict {

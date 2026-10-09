@@ -157,7 +157,12 @@ type Invite struct {
 	ID          string `json:"id"`
 	TenantID    string `json:"tenant_id"`
 	GitHubLogin string `json:"github_login"`
-	Role        Role   `json:"role"`
+	// GitHubUserID is GitHub's numeric id of the account the login named when
+	// the invite was made. The invite is accepted by that account, not by
+	// whoever holds the login later; empty for an invite made before it was
+	// recorded, which no one can accept.
+	GitHubUserID string `json:"github_user_id,omitempty"`
+	Role         Role   `json:"role"`
 	// RoleID is the resolved roles.id backing Role — same internal
 	// wiring detail as Membership.RoleID, never serialized.
 	RoleID     string     `json:"-"`
@@ -173,6 +178,30 @@ type Invite struct {
 	// but is still listed so it can be revoked.
 	Expired bool `json:"expired"`
 } //@name Invite
+
+// InviteOption adjusts a new invite.
+type InviteOption func(*InviteSpec)
+
+// InviteSpec is what InviteOptions set; a Store reads it when it inserts the
+// invite.
+type InviteSpec struct {
+	GitHubUserID string
+}
+
+// WithGitHubUserID records the numeric GitHub id the invited login resolved
+// to, which is what the invite is later matched on.
+func WithGitHubUserID(id string) InviteOption {
+	return func(s *InviteSpec) { s.GitHubUserID = id }
+}
+
+// NewInviteSpec applies opts.
+func NewInviteSpec(opts []InviteOption) InviteSpec {
+	var s InviteSpec
+	for _, o := range opts {
+		o(&s)
+	}
+	return s
+}
 
 // TenantListFilter narrows ListTenantsForOrg/ListSwitchableTenants's
 // results. Limit <= 0 means the default page size
@@ -361,7 +390,7 @@ type Store interface {
 	// (GitHub logins are case-insensitive). Returns
 	// ErrInviteAlreadyPending if tenantID already has a live pending
 	// invite for the same login.
-	CreateInvite(ctx context.Context, tenantID, githubLogin string, role Role, invitedBy string) (Invite, error)
+	CreateInvite(ctx context.Context, tenantID, githubLogin string, role Role, invitedBy string, opts ...InviteOption) (Invite, error)
 	// ListInvites returns tenantID's live (unconsumed) pending invites —
 	// backs the web console's Users screen "Pending invites" section.
 	ListInvites(ctx context.Context, tenantID string) ([]Invite, error)
