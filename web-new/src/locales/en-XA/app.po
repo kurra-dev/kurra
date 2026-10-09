@@ -10241,7 +10241,7 @@ msgstr ""
 msgid "org-settings.allowlist.problem-required"
 msgstr ""
 
-#. Error under the range or hostname field for a name such as localhost that can never be allowed.
+#. Error under the range or hostname field for the local host (localhost, a loopback address) or a name such as host.docker.internal that can never be allowed.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
 msgid "org-settings.allowlist.problem-reserved"

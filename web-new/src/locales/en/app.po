@@ -10241,17 +10241,17 @@ msgstr "This range includes a cloud metadata address, which can never be allowed
 msgid "org-settings.allowlist.problem-required"
 msgstr "Enter a range or a hostname."
 
-#. Error under the range or hostname field for a name such as localhost that can never be allowed.
+#. Error under the range or hostname field for the local host (localhost, a loopback address) or a name such as host.docker.internal that can never be allowed.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
 msgid "org-settings.allowlist.problem-reserved"
-msgstr "This name can't be allowed."
+msgstr "This address or name can't be allowed."
 
 #. Error under the range or hostname field when the range is too broad.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
 msgid "org-settings.allowlist.problem-too-broad"
-msgstr "This range includes public addresses. Only private, loopback and link-local ranges can be allowed."
+msgstr "This range includes public addresses. Only private and link-local ranges can be allowed."
 
 #. Last line of a confirmation: the action is audited.
 #. js-lingui-explicit-id

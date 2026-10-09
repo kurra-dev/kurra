@@ -135,6 +135,14 @@ const METADATA: readonly Range[] = [
   range(addr4("100.100.100.200"), 32, V4),
 ];
 
+/** The local host: loopback and the unspecified address, which connects to it. Never allowlistable. */
+const LOCALHOST: readonly Range[] = [
+  range(addr4("127.0.0.0"), 8, V4),
+  range(addr6("::1"), 128, V6),
+  range(addr4("0.0.0.0"), 32, V4),
+  range(addr6("::"), 128, V6),
+];
+
 function contains(outer: Range, inner: Range): boolean {
   if (outer.bits !== inner.bits || inner.ones < outer.ones) return false;
   const shift = BigInt(outer.bits - outer.ones);
@@ -162,8 +170,8 @@ function checkHost(raw: string): PrefixCheck {
 
 /**
  * Checks what the person typed the way the server does: a CIDR (a bare address becomes /32 or /128) that lies entirely
- * inside the private, loopback, link-local and similar ranges and never covers a cloud metadata address, or else a
- * hostname pattern (an exact name, or `*.domain` for the domain and everything under it).
+ * inside the private, link-local and similar ranges and never covers a cloud metadata address or the local host, or
+ * else a hostname pattern (an exact name, or `*.domain` for the domain and everything under it).
  */
 export function checkPrefix(input: string): PrefixCheck {
   const raw = input.trim();
@@ -189,6 +197,8 @@ export function checkPrefix(input: string): PrefixCheck {
     return { ok: false, problem: "too-broad" };
   if (METADATA.some((m) => contains(candidate, m)))
     return { ok: false, problem: "metadata" };
+  if (LOCALHOST.some((l) => contains(candidate, l) || contains(l, candidate)))
+    return { ok: false, problem: "reserved" };
   const text =
     bits === V4 ? formatV4(candidate.base) : formatV6(candidate.base);
   return { ok: true, prefix: `${text}/${ones}`, kind: "cidr" };
