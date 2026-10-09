@@ -2,8 +2,20 @@ package osv
 
 import (
 	"context"
+	"strings"
 	"time"
 )
+
+// NoSummary stands in for the summary of an advisory whose source gave none.
+const NoSummary = "No summary provided by the advisory source"
+
+// SummaryOrDefault returns summary, or NoSummary when it is blank.
+func SummaryOrDefault(summary string) string {
+	if strings.TrimSpace(summary) == "" {
+		return NoSummary
+	}
+	return summary
+}
 
 // AffectedRecord is one Store.FindAffecting result: an Affected entry
 // paired with the identifying/decision-relevant fields of its parent

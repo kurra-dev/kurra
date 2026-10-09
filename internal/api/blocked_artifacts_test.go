@@ -45,6 +45,10 @@ func (f *fakeBlockedStore) MarkExcepted(context.Context, string, string, string,
 	return nil
 }
 
+func (f *fakeBlockedStore) Resolve(context.Context, string, string, string, string, []string) error {
+	return nil
+}
+
 func (f *fakeBlockedStore) ListOpen(context.Context, []string, string, int) ([]blockindex.Entry, error) {
 	return nil, nil
 }

@@ -23,6 +23,9 @@ tests/terraform/.terraform/
 tests/terraform/.terraform.lock.hcl
 tests/terraform/credentials.tfrc.json
 
+# Failure artifacts from the ecosystem conformance suite.
+tests/conformance/conformance-artifacts/
+
 # Bootstrap admin token (secret) and vite temp config bundles
 bootstrap-admin-token
 vite.config.ts.timestamp-*

@@ -82,12 +82,31 @@ ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
     available_at    = EXCLUDED.available_at,
     last_blocked_at = GREATEST(b.last_blocked_at, EXCLUDED.last_blocked_at),
     block_count     = b.block_count + EXCLUDED.block_count,
-    status          = 'active',
-    resolved_at     = NULL`,
+    status          = CASE WHEN ? THEN b.status ELSE 'active' END,
+    resolved_at     = CASE WHEN ? THEN b.resolved_at ELSE NULL END`,
 		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, reasons, refs,
-		at, at, max(count, 1), e.AvailableAt).Exec(ctx)
+		at, at, max(count, 1), e.AvailableAt, e.Backlog, e.Backlog).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("blockindex: upsert: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string) error {
+	if len(gates) == 0 {
+		return nil
+	}
+	q := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
+		Set("status = ?", blockindex.StatusResolved).
+		Set("resolved_at = now()").
+		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
+		Where("gate IN (?)", bun.List(gates)).
+		Where("status IN (?)", bun.List([]string{blockindex.StatusActive, blockindex.StatusExcepted}))
+	if version != "" {
+		q = q.Where("version = ?", version)
+	}
+	if _, err := q.Exec(ctx); err != nil {
+		return fmt.Errorf("blockindex: resolve: %w", err)
 	}
 	return nil
 }

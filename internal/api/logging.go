@@ -8,7 +8,8 @@ import (
 )
 
 // RequestLogger logs one line per request: method, path, status, and
-// latency, plus trace_id when tracing produced a real one — see TraceID —
+// latency, plus cache_status when the handler set one (see setCacheStatus)
+// and trace_id when tracing produced a real one — see TraceID —
 // so a log line and its trace can be cross-referenced. Deliberately not
 // headers or the request/response body — those can carry credentials
 // (Authorization, HTTP Basic) or artifact bytes, neither of which belongs
@@ -25,6 +26,9 @@ func RequestLogger() gin.HandlerFunc {
 			"path", path,
 			"status", c.Writer.Status(),
 			"duration", time.Since(start),
+		}
+		if status := c.GetString(cacheStatusKey); status != "" {
+			attrs = append(attrs, "cache_status", status)
 		}
 		if id, ok := TraceID(c.Request.Context()); ok {
 			attrs = append(attrs, "trace_id", id)

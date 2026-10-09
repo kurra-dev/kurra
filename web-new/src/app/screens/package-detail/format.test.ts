@@ -102,6 +102,12 @@ describe("filename parsing", () => {
       tag: "",
     });
     expect(parsePyPIFilename("x", "x-1.0.exe").type).toBe("other");
+    expect(
+      parsePyPIFilename("requests", "requests-2.34.2-py3-none-any.whl.metadata"),
+    ).toEqual({ version: "2.34.2", type: "other", tag: "" });
+    expect(parsePyPIFilename("requests", "requests-2.31.0.tar.gz.asc").version).toBe(
+      "2.31.0",
+    );
   });
   it("recovers an npm version, scoped or not", () => {
     expect(npmVersionFromFilename("lodash", "lodash-4.17.21.tgz")).toBe(

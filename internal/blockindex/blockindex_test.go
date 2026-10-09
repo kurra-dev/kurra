@@ -75,6 +75,10 @@ func (f *fakeStore) MarkExcepted(context.Context, string, string, string, string
 	return nil
 }
 
+func (f *fakeStore) Resolve(context.Context, string, string, string, string, []string) error {
+	return nil
+}
+
 func (f *fakeStore) List(context.Context, string, Filter) (Page, error) { return Page{}, nil }
 func (f *fakeStore) Get(context.Context, string, string) (Entry, error) { return Entry{}, ErrNotFound }
 
@@ -237,6 +241,39 @@ func TestRecorder_FlushWritesHeldCounts(t *testing.T) {
 	}
 	if want := []string{"multer:1", "multer:1"}; !slices.Equal(store.touched, want) {
 		t.Errorf("listing writes = %v, want %v", store.touched, want)
+	}
+}
+
+// A flush writes refusals counted earlier; it must not undo an exception or a
+// resolution that has happened since, which a write for a new refusal does.
+func TestRecorder_FlushIsBacklogNotAFreshRefusal(t *testing.T) {
+	store := &fakeStore{}
+	r := NewRecorder(store, nil)
+	now := time.Date(2026, 10, 8, 12, 0, 0, 0, time.UTC)
+	r.now = func() time.Time { return now }
+	ctx := context.Background()
+	e := Event{TenantID: "t1", Ecosystem: "npm", Name: "multer", Version: "2.2.0", Gate: policy.GateAdvisory, Decision: policy.Block}
+
+	r.Record(ctx, e) // a fresh refusal, written at once
+	r.Record(ctx, e) // held back
+	r.Flush(ctx)
+
+	if len(store.calls) != 2 {
+		t.Fatalf("writes = %+v, want the fresh refusal and the flush", store.calls)
+	}
+	if store.calls[0].event.Backlog {
+		t.Error("a fresh refusal must reactivate its entry")
+	}
+	if !store.calls[1].event.Backlog {
+		t.Error("a flush of held-back counts must not reactivate its entry")
+	}
+
+	// Once the interval has passed the next refusal is fresh again, and it
+	// carries any counts still held.
+	now = now.Add(2 * recordInterval)
+	r.Record(ctx, e)
+	if last := store.calls[len(store.calls)-1]; last.event.Backlog {
+		t.Error("a refusal after the interval is a fresh refusal")
 	}
 }
 

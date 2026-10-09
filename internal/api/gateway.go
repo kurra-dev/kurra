@@ -18,12 +18,38 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// setStaleHeaders marks a stale-if-error metadata response (RFC 9111):
-// Warning 110, Age, and X-Kurra-Stale. No-op for a fresh response.
-func setStaleHeaders(c *gin.Context, res cache.MetadataResponse) {
-	if !res.Stale {
+// cacheStatusHeader reports how a response was served: HIT or MISS for an
+// artifact, LIVE (revalidated against the upstream) or STALE for metadata.
+const cacheStatusHeader = "X-Kurra-Cache"
+
+// cacheStatusKey carries the same value to RequestLogger.
+const cacheStatusKey = "kurra.cache_status"
+
+// setCacheStatus sets cacheStatusHeader and records the value for the
+// request log.
+func setCacheStatus(c *gin.Context, status string) {
+	c.Header(cacheStatusHeader, status)
+	c.Set(cacheStatusKey, status)
+}
+
+// setArtifactCacheStatus reports an artifact response as a HIT or a MISS.
+func setArtifactCacheStatus(c *gin.Context, hit bool) {
+	if hit {
+		setCacheStatus(c, "HIT")
 		return
 	}
+	setCacheStatus(c, "MISS")
+}
+
+// setStaleHeaders marks a stale-if-error metadata response (RFC 9111):
+// Warning 110, Age, and X-Kurra-Stale. A fresh response only gets the LIVE
+// cache status.
+func setStaleHeaders(c *gin.Context, res cache.MetadataResponse) {
+	if !res.Stale {
+		setCacheStatus(c, "LIVE")
+		return
+	}
+	setCacheStatus(c, "STALE")
 	c.Header("Warning", `110 - "Response is Stale"`)
 	c.Header("Age", strconv.FormatInt(int64(res.Age/time.Second), 10))
 	c.Header("X-Kurra-Stale", "true")
@@ -67,6 +93,7 @@ func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art 
 // streamFetched copies a fetched artifact to the response and records usage
 // and health.
 func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, rc io.Reader, hit bool) {
+	setArtifactCacheStatus(c, hit)
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)

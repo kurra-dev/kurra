@@ -35,6 +35,8 @@ func TestCatalogArtifact_FillsPyPIAndRubyGemsVersions(t *testing.T) {
 	}{
 		{registry.Artifact{Ecosystem: "pypi", Name: "requests", Path: "https/files.pythonhosted.org/packages/ab/cd/requests-2.31.0-py3-none-any.whl"}, "2.31.0"},
 		{registry.Artifact{Ecosystem: "pypi", Name: "requests", Path: "requests-2.31.0.tar.gz"}, "2.31.0"},
+		{registry.Artifact{Ecosystem: "pypi", Name: "requests", Path: "https/files.pythonhosted.org/packages/ab/cd/requests-2.34.2-py3-none-any.whl.metadata"}, "2.34.2"},
+		{registry.Artifact{Ecosystem: "pypi", Name: "requests", Path: "requests-2.31.0.tar.gz.asc"}, "2.31.0"},
 		{registry.Artifact{Ecosystem: "rubygems", Name: "rack", Path: "rack-3.0.8.gem"}, "3.0.8"},
 		{registry.Artifact{Ecosystem: "rubygems", Name: "nokogiri", Path: "nokogiri-1.16.0-x86_64-linux.gem"}, "1.16.0"},
 	} {

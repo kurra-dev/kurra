@@ -15,6 +15,15 @@ REST API is designed — casing, error shape, status codes:
 `contributing/api.md`. Read those, not this file, for context on the
 product or the code — this file is only about how to work in the repo.
 
+## Critical: `local/legacy/` is history, not authority
+
+Anything under `local/legacy/` is a past idea, an earlier implementation, or
+a problem statement as it was understood then. It explains how things got
+here; it is **not** the authority on how a technical domain works or should
+work. Never cite it as the reason something is correct, and verify any claim
+in it against the code and the current source before relying on it. When it
+conflicts with the code or a current document, the legacy document loses.
+
 ## How to operate here
 
 - **Use Makefile targets** for anything reproducible — build, test, run,
@@ -22,6 +31,13 @@ product or the code — this file is only about how to work in the repo.
   `make/Makefile.<domain>.mk`, grouped by `##@` category; if a task is
   worth repeating and doesn't have one yet, add it to the matching domain
   file (or a new one) instead of running the raw command ad hoc.
+- **A variant of a target is a variable, not a new target.** `EDITION=`
+  (oss/enterprise/saas) picks the build, `E=` the ecosystems a test target
+  runs, `DEVLOGIN=1`, `STACK=isolated`, `RESET=1` and `HTML=1` switch a
+  mode; they're documented at the top of `Makefile`. Add an ecosystem to
+  the `FUNCTIONAL_ECOSYSTEMS`/`PUBLISH_ECOSYSTEMS`/`MX_SUITES` list, not a
+  target, and keep helpers that only another target runs out of `make help`
+  (no `##` comment).
 - **Keep comments short.** Don't restate what the code already says. A
   real design decision or tradeoff belongs in `local/ARCHITECTURE.md`, not
   a paragraph inline — link to it if the "why" matters, don't re-explain it.
@@ -37,17 +53,17 @@ product or the code — this file is only about how to work in the repo.
   plain clone. `make build`/`make test`/`make ci` never touch it — that's
   intentional, not a bug. See `local/ARCHITECTURE.md`'s "Extending kurra"
   section for the build-tag mechanism, and `make submodule-init` /
-  `make build-enterprise` if you have access.
+  `make build EDITION=enterprise` if you have access.
 
 ## Commands
 
 `make help` is the source of truth. The common loop:
 
 ```sh
-make dev-db     # start local PostgreSQL
+make dev-deps   # start local PostgreSQL and rustfs
 make db-migrate # apply pending migrations (the server also does this at startup)
 make run        # start the API server (prints a one-time admin token on first run)
-make test       # go test ./... — Postgres-backed tests self-skip without dev-db
+make test       # go test ./... — Postgres-backed tests self-skip without dev-deps
 make ci         # fmt-check + vet + lint + test
 ```
 
@@ -60,7 +76,7 @@ go test ./internal/cache/ -run TestGatewayFetch_MissThenHit
 `lint`/`ci` need `golangci-lint` installed locally (https://golangci-lint.run).
 
 `make ci` self-skips Postgres/S3-backed integration tests without a live
-`dev-db`/`dev-rustfs` — `make ci-full` (what `.github/workflows/ci.yml`
+`make dev-deps` — `make ci-full` (what `.github/workflows/ci.yml`
 actually runs) adds those in. Real-client, per-ecosystem functional
 tests (`tests/scripts/`, driven against `make dev-up`) run as `make
-test-functional`; see `tests/README.md`.
+test-functional` (one ecosystem: `E=npm`); see `tests/README.md`.

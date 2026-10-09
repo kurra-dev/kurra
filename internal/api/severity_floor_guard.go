@@ -2,11 +2,31 @@ package api
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
+
+// validateAdvisorySeveritySetting rejects a tenant or organization settings
+// write whose advisory_block_severity is not a severity that can be a block
+// threshold. An unrecognised value would otherwise be stored silently and
+// left to whatever the evaluator does with a threshold it can't rank. Writes
+// a 422 and returns false on rejection.
+func validateAdvisorySeveritySetting(c *gin.Context, settings map[string]any) bool {
+	v, set := settings[tenancy.AdvisoryBlockSeverityKey]
+	if !set {
+		return true
+	}
+	if s, ok := v.(string); ok && tenancy.ValidSeverity(s) {
+		return true
+	}
+	message := "must be one of " + strings.Join(tenancy.SeverityLevels(), ", ")
+	WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, tenancy.AdvisoryBlockSeverityKey+" "+message,
+		FieldError{Field: tenancy.AdvisoryBlockSeverityKey, Message: message})
+	return false
+}
 
 // validateSeverityFloors rejects a tenant settings write that would set
 // one of tenancy's severityFloorKeys below the organization's floor for

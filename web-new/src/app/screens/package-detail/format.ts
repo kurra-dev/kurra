@@ -118,6 +118,12 @@ export function parsePyPIFilename(
   filename: string,
 ): { version: string; type: "sdist" | "wheel" | "other"; tag: string } {
   let type: "sdist" | "wheel" | "other" = "other";
+  // A .metadata or .asc sibling shares its file's version.
+  const sibling = /\.(metadata|asc)$/.exec(filename);
+  if (sibling) {
+    const own = parsePyPIFilename(pkgName, filename.slice(0, sibling.index));
+    return { version: own.version, type, tag: "" };
+  }
   let stem = filename;
   if (filename.endsWith(".whl")) {
     type = "wheel";

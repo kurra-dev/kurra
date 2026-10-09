@@ -1,0 +1,208 @@
+package scenarios
+
+import (
+	"context"
+	"time"
+
+	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
+)
+
+func governanceScenarios() []*engine.Scenario {
+	return []*engine.Scenario{
+		{
+			Name:        "governance-block-version",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "A manually blocked version is refused with 451, is not fetched from the upstream, and shows in the blocked-packages index.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				res := artifactResource(ref)
+				setGovernance(c, governanceEntry{Name: ref.Name, Version: "1.0.0", Decision: "block", Reason: "conformance block"})
+
+				run := require451(c, res, "blocked by policy")
+				engine.RequireNoUpstreamRequest(c.T, run, upstreamArtifact(res))
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Absent)
+				requireBlockedEntry(c, ref.Name, "governance", "active")
+			},
+		},
+		{
+			Name:     "governance-block-then-listing-steers-clients-away",
+			Category: "governance",
+			Profile:  "enterprise",
+			Description: "Blocking a package's newest version: the first client to resolve it is refused, " +
+				"after which the package's listing omits the version and clients resolve to an allowed one.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureMultiVersion)
+				older, newer := ref.At(ref.Releases[0]), ref.At(ref.Releases[1])
+				setGovernance(c, governanceEntry{Name: ref.Name, Version: "2.0.0", Decision: "block"})
+
+				first := c.RunRef(engine.OpInstall, ref)
+				engine.RequireFailure(c.T, first)
+				engine.RequireProxyRequest(c.T, first, artifact(c, newer.Resources[0]).Status(451))
+
+				c.FreshClient()
+				second := c.RunRef(engine.OpInstall, ref)
+				engine.RequireSuccess(c.T, second)
+				engine.RequirePresence(c.T, c, older, engine.Intact)
+
+				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata, Body: true})
+				engine.RequireHTTPStatus(c.T, listing, 200)
+				engine.RequireBodyNotContains(c.T, listing, `"2.0.0"`)
+				engine.RequireBodyContains(c.T, listing, `"1.0.0"`)
+			},
+		},
+		{
+			Name:        "governance-block-all-versions",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "A block with no version refuses every version of the package.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureMultiVersion)
+				setGovernance(c, governanceEntry{Name: ref.Name, Decision: "block"})
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				for _, rel := range ref.Releases {
+					require451(c, engine.Resource{Artifact: rel.Artifact}, "")
+				}
+			},
+		},
+		{
+			Name:        "governance-release-version",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "Clearing a block on one version takes effect at once: the version that was refused installs.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				setGovernance(c, governanceEntry{Name: ref.Name, Version: "1.0.0", Decision: "block"})
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				requireBlockedEntry(c, ref.Name, "governance", "active")
+
+				clearGovernance(c, ref.Name, "1.0.0")
+				c.FreshClient()
+				run := c.RunRef(engine.OpInstall, ref)
+				engine.RequireSuccess(c.T, run)
+				engine.RequirePresence(c.T, c, ref, engine.Intact)
+			},
+		},
+		{
+			Name:        "governance-release-whole-package",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "Clearing a whole-package block takes effect at once, and the blocked-packages index stops listing the package as active.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				setGovernance(c, governanceEntry{Name: ref.Name, Decision: "block"})
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				requireBlockedEntry(c, ref.Name, "governance", "active")
+
+				clearGovernance(c, ref.Name, "")
+				for _, e := range blockedEntries(c, ref.Name) {
+					c.T.Logf("index after release: %+v", e)
+				}
+				c.FreshClient()
+				run := c.RunRef(engine.OpInstall, ref)
+				engine.RequireSuccess(c.T, run)
+				engine.RequirePresence(c.T, c, ref, engine.Intact)
+				for _, e := range blockedEntries(c, ref.Name) {
+					if e.Status == "active" {
+						c.T.Errorf("the index still lists %s as actively blocked after the block was cleared: %+v", ref.Name, e)
+						c.T.FailNow()
+					}
+				}
+			},
+		},
+		{
+			Name:        "governance-block-applies-to-cached-artifacts",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "Blocking an artifact that is already cached stops it being served.",
+			Run: func(c *engine.Ctx) {
+				ref := warm(c, engine.FixtureSimple)
+				setGovernance(c, governanceEntry{Name: ref.Name, Decision: "block"})
+				run := require451(c, artifactResource(ref), "")
+				engine.RequireNoUpstreamRequest(c.T, run)
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+			},
+		},
+		{
+			Name:        "governance-block-reaches-dependants",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "Blocking a dependency stops its dependants installing, while unrelated packages are unaffected.",
+			Run: func(c *engine.Ctx) {
+				dep := c.Fixture(engine.FixtureSimple)
+				setGovernance(c, governanceEntry{Name: dep.Name, Decision: "block"})
+
+				engine.RequireFailure(c.T, c.Run(engine.OpInstall, engine.FixtureTransitive))
+				c.FreshClient()
+				other := c.Run(engine.OpInstall, engine.FixtureLarge)
+				engine.RequireSuccess(c.T, other)
+				engine.RequirePresence(c.T, c, other.Ref, engine.Intact)
+			},
+		},
+		{
+			Name:        "governance-block-expires",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Serial:      true,
+			Description: "An exception with an expiry stops applying once it has passed.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureFresh)
+				res := artifactResource(ref)
+				c.Settings(minAge)
+
+				until := time.Now().Add(6 * time.Second).UTC().Format(time.RFC3339)
+				c.Admin("POST", "/artifacts/governance", map[string]any{
+					"ecosystem": ecosystem(c), "name": ref.Name, "decision": "allow", "scope": "min_age",
+					"reason": "short-lived exception", "expires_at": until,
+				}, nil)
+				c.Cleanup(func(ctx context.Context) error {
+					_, err := c.Stack.Admin(ctx, "DELETE", governancePath(c, ref.Name, ""), nil, nil)
+					return err
+				})
+
+				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
+
+				c.Sleep(8 * time.Second)
+				require451(c, res, "7 days")
+			},
+		},
+		{
+			Name:        "governance-block-enforced-in-direct-fetch-mode",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "Streaming straight from the upstream (fetch_mode=direct) does not let a manually blocked package past the block.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				c.Settings(map[string]any{"fetch_mode": "direct"})
+				setGovernance(c, governanceEntry{Name: ref.Name, Decision: "block"})
+				run := require451(c, artifactResource(ref), "")
+				engine.RequireNoUpstreamRequest(c.T, run, upstreamArtifact(artifactResource(ref)))
+			},
+		},
+		{
+			Name:        "governance-invalid-entries-rejected",
+			Category:    "governance",
+			Profile:     "enterprise",
+			Description: "Malformed governance entries are refused rather than stored.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+				for name, body := range map[string]map[string]any{
+					"unknown decision": {"ecosystem": ecosystem(c), "name": ref.Name, "decision": "maybe"},
+					"unknown scope":    {"ecosystem": ecosystem(c), "name": ref.Name, "decision": "allow", "scope": "vibes"},
+					"expiry in past":   {"ecosystem": ecosystem(c), "name": ref.Name, "decision": "allow", "expires_at": past},
+					"no name":          {"ecosystem": ecosystem(c), "decision": "block"},
+				} {
+					status, err := c.AdminStatus("POST", "/artifacts/governance", body, nil)
+					if err == nil || (status != 400 && status != 422) {
+						c.T.Errorf("%s: POST = %d (%v), want a 4xx refusal", name, status, err)
+						c.T.FailNow()
+					}
+				}
+				run := c.RunRef(engine.OpInstall, ref)
+				engine.RequireSuccess(c.T, run)
+			},
+		},
+	}
+}

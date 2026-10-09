@@ -1129,7 +1129,8 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
+		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) ||
+			!validateAdvisorySeveritySetting(c, req.Settings) {
 			return
 		}
 		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateWorkloadIdentityTTLSetting(c, req.Settings) {
@@ -1451,7 +1452,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if !validateSeverityFloors(c, deps, tenantID, req.Settings) {
+		if !validateAdvisorySeveritySetting(c, req.Settings) || !validateSeverityFloors(c, deps, tenantID, req.Settings) {
 			return
 		}
 		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
