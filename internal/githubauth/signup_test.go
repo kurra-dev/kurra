@@ -3,6 +3,7 @@ package githubauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -184,7 +185,7 @@ func TestCompleteOnboarding_FreshSignup(t *testing.T) {
 	store := &profileStore{}
 	tenancyFake := &signupTenancy{}
 	orgFake := &signupOrg{}
-	h := &Handler{Store: store, Tenancy: tenancyFake, Org: orgFake}
+	h := &Handler{Store: store, Tenancy: tenancyFake, Org: orgFake, Config: Config{AllowSignup: true}}
 
 	token := OnboardingToken{Subject: "42", Email: "person@example.com", Login: "octocat", Name: "The Octocat"}
 	userID, tenantID, err := h.CompleteOnboarding(context.Background(), token, "Acme Corp", "Production")
@@ -215,6 +216,26 @@ func TestCompleteOnboarding_FreshSignup(t *testing.T) {
 	}
 }
 
+// TestCompleteOnboarding_RefusedWhenSignupDisabled confirms a deployment
+// that turned self-signup off creates no organization, for a first
+// organization or an additional one.
+func TestCompleteOnboarding_RefusedWhenSignupDisabled(t *testing.T) {
+	for _, additional := range []bool{false, true} {
+		tenancyFake := &signupTenancy{}
+		orgFake := &signupOrg{}
+		h := &Handler{Store: &profileStore{}, Tenancy: tenancyFake, Org: orgFake}
+
+		token := OnboardingToken{Subject: "42", Email: "person@example.com", Login: "octocat", IsAdditionalOrganization: additional}
+		_, _, err := h.CompleteOnboarding(context.Background(), token, "Acme Corp", "Production")
+		if !errors.Is(err, ErrSignupDisabled) {
+			t.Fatalf("additional=%v: err = %v, want ErrSignupDisabled", additional, err)
+		}
+		if tenancyFake.provisioned.Name != "" {
+			t.Fatalf("additional=%v: provisioned %q, want no organization", additional, tenancyFake.provisioned.Name)
+		}
+	}
+}
+
 // TestCompleteOnboarding_AdditionalOrgForExistingUser confirms the
 // "+ Create a new organization" path (IsAdditionalOrganization set):
 // CompleteOnboarding ALWAYS creates a brand-new, organization-scoped
@@ -227,7 +248,7 @@ func TestCompleteOnboarding_AdditionalOrgForExistingUser(t *testing.T) {
 	store := &profileStore{}
 	tenancyFake := &signupTenancy{}
 	orgFake := &signupOrg{}
-	h := &Handler{Store: store, Tenancy: tenancyFake, Org: orgFake}
+	h := &Handler{Store: store, Tenancy: tenancyFake, Org: orgFake, Config: Config{AllowSignup: true}}
 
 	token := OnboardingToken{Subject: "42", Email: "person@example.com", Login: "octocat", IsAdditionalOrganization: true}
 	userID, tenantID, err := h.CompleteOnboarding(context.Background(), token, "Widget Co", "Production")

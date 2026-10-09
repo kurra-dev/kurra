@@ -74,7 +74,7 @@ func TestCallbackHandler_NoVerifiedEmailIsRefused(t *testing.T) {
 func TestCompleteOnboarding_RefusesEmptyEmail(t *testing.T) {
 	ts := &signupTenancy{}
 	orgs := &signupOrg{}
-	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: orgs}
+	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: orgs, Config: Config{AllowSignup: true}}
 
 	_, _, err := h.CompleteOnboarding(context.Background(), OnboardingToken{Subject: "7", Login: "noemail"}, "Acme", "Prod")
 	if !errors.Is(err, ErrEmailRequired) {

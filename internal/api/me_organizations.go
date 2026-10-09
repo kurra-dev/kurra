@@ -57,6 +57,10 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "an unattributed token can't create an organization")
 			return
 		}
+		if deps.GitHubAuth == nil || !deps.GitHubAuth.Config.AllowSignup {
+			WriteError(c, http.StatusForbidden, CodeForbidden, "creating an organization is not enabled on this deployment")
+			return
+		}
 
 		ctx := c.Request.Context()
 		me, err := deps.Tenancy.GetUser(ctx, principal.UserID)

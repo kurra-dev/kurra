@@ -955,11 +955,12 @@ func NewRouter(deps Deps) http.Handler {
 		// ErrSelectOrganizationRequired's docs and
 		// github_onboarding.go's package doc.
 		githubGroup.GET("/onboarding", githubOnboardingInfoHandler(deps))
-		githubGroup.POST("/onboarding", githubCompleteOnboardingHandler(deps))
-		githubGroup.POST("/onboarding/accept-invite", githubAcceptInviteHandler(deps))
+		onboardingGuard := onboardingPostGuard(deps)
+		githubGroup.POST("/onboarding", onboardingGuard, githubCompleteOnboardingHandler(deps))
+		githubGroup.POST("/onboarding/accept-invite", onboardingGuard, githubAcceptInviteHandler(deps))
 		githubGroup.GET("/select-organization", githubSelectOrganizationInfoHandler(deps))
-		githubGroup.POST("/select-organization", githubCompleteSelectOrganizationHandler(deps))
-		githubGroup.POST("/select-organization/new-organization", githubSelectOrganizationNewOrgHandler)
+		githubGroup.POST("/select-organization", onboardingGuard, githubCompleteSelectOrganizationHandler(deps))
+		githubGroup.POST("/select-organization/new-organization", onboardingGuard, githubSelectOrganizationNewOrgHandler)
 	}
 
 	// Logout is independent of GitHubAuth — it ends whatever session

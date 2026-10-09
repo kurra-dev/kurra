@@ -120,6 +120,39 @@ func TestService_OrganizationScopeSeesOnlyItsTenants(t *testing.T) {
 	}
 }
 
+func TestService_ViewDeploymentScopeBelongsToOperatorOrganization(t *testing.T) {
+	s, ctx := newTestService(t)
+	var exists bool
+	if err := s.pool.QueryRow(ctx, `SELECT to_regclass('organizations') IS NOT NULL`).Scan(&exists); err != nil || !exists {
+		t.Skip("organizations table not migrated")
+	}
+	var operator, other string
+	if err := s.pool.QueryRow(ctx,
+		`INSERT INTO organizations (name, created_at) VALUES ('jobadmin-op', '1990-01-01') RETURNING id::text`).Scan(&operator); err != nil {
+		t.Fatalf("insert operator org: %v", err)
+	}
+	if err := s.pool.QueryRow(ctx,
+		`INSERT INTO organizations (name, created_at) VALUES ('jobadmin-other', '1991-01-01') RETURNING id::text`).Scan(&other); err != nil {
+		t.Fatalf("insert other org: %v", err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.pool.Exec(context.Background(), `DELETE FROM organizations WHERE id = ANY($1::uuid[])`, []string{operator, other})
+	})
+
+	s.orgScopeOnly = false
+	if v, err := s.View(ctx, operator); err != nil || v.Scope != ScopeDeployment {
+		t.Errorf("operator org view = %+v, %v; want deployment scope", v, err)
+	}
+	if v, err := s.View(ctx, other); err != nil || v.Scope != ScopeOrganization {
+		t.Errorf("other org view = %+v, %v; want organization scope", v, err)
+	}
+
+	s.orgScopeOnly = true
+	if v, err := s.View(ctx, operator); err != nil || v.Scope != ScopeOrganization {
+		t.Errorf("orgScopeOnly operator view = %+v, %v; want organization scope", v, err)
+	}
+}
+
 func TestService_CancelRetryAndPaging(t *testing.T) {
 	s, ctx := newTestService(t)
 	dep := View{Scope: ScopeDeployment}

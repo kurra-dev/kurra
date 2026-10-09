@@ -36,7 +36,7 @@ func TestCreateMyOrganizationOnboardingTokenHandler(t *testing.T) {
 		identityStore := &fakeGithubIdentityStore{identities: []githubauth.Identity{
 			{ExternalSubject: "42", TenancyUserID: "u1", ExternalLogin: "jchen"},
 		}}
-		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: identityStore}}
+		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: identityStore, Config: githubauth.Config{AllowSignup: true}}}
 		c, rec := newMyOrgTokenRequest(auth.Principal{UserID: "u1"})
 
 		createMyOrganizationOnboardingTokenHandler(deps)(c)
@@ -76,9 +76,9 @@ func TestCreateMyOrganizationOnboardingTokenHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
 			"u1": {ID: "u1", OrganizationID: "org1", Email: "jchen@example.com"},
 		}}
-		// deps.GitHubAuth intentionally left nil — an SSO-only or
-		// token-provisioned account has no GitHub identity to resolve.
-		deps := Deps{Tenancy: tenancyStore}
+		// An SSO-only or token-provisioned account has no GitHub identity
+		// to resolve.
+		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: &fakeGithubIdentityStore{}, Config: githubauth.Config{AllowSignup: true}}}
 		c, rec := newMyOrgTokenRequest(auth.Principal{UserID: "u1"})
 
 		createMyOrganizationOnboardingTokenHandler(deps)(c)
@@ -88,6 +88,29 @@ func TestCreateMyOrganizationOnboardingTokenHandler(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "onboarding_token") {
 			t.Fatalf("expected an onboarding_token in the response, got: %s", rec.Body.String())
+		}
+	})
+
+	t.Run("refuses to mint when signup is disabled or GitHub login is not configured", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", OrganizationID: "org1", Email: "jchen@example.com"},
+		}}
+		for name, gh := range map[string]*githubauth.Handler{
+			"signup disabled": {Store: &fakeGithubIdentityStore{}},
+			"no github auth":  nil,
+		} {
+			t.Run(name, func(t *testing.T) {
+				c, rec := newMyOrgTokenRequest(auth.Principal{UserID: "u1"})
+
+				createMyOrganizationOnboardingTokenHandler(Deps{Tenancy: tenancyStore, GitHubAuth: gh})(c)
+
+				if rec.Code != http.StatusForbidden {
+					t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+				}
+				if strings.Contains(rec.Body.String(), "onboarding_token") {
+					t.Fatalf("a refused request returned a token: %s", rec.Body.String())
+				}
+			})
 		}
 	})
 

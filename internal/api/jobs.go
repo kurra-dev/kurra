@@ -235,8 +235,8 @@ func jobAuditMetadata(j jobadmin.Job) map[string]any {
 // listJobQueuesHandler lists queues with job counts per state.
 //
 // @Summary		List background job queues
-// @Description	Requires `org_jobs:read`. Counts cover every job when meta.scope is "deployment" (any self-hosted
-// @Description	deployment), otherwise (SaaS) only jobs belonging to the organization's tenants.
+// @Description	Requires `org_jobs:read`. Counts cover every job when meta.scope is "deployment" (the operator's
+// @Description	organization on a self-hosted deployment), otherwise only jobs belonging to the organization's tenants.
 // @Tags			jobs
 // @Produce		json
 // @Security		BearerAuth
@@ -269,7 +269,7 @@ func listJobQueuesHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Pause a background job queue
 // @Description	Requires `org_jobs:write`. Jobs already running finish; no new jobs start until the queue is resumed.
-// @Description	Not available in the SaaS edition.
+// @Description	Only the operator's organization may do this (403 otherwise); never available in the SaaS edition.
 // @Tags			jobs
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
@@ -287,7 +287,8 @@ func pauseJobQueueHandler(deps Deps) gin.HandlerFunc {
 // resumeJobQueueHandler resumes a paused queue.
 //
 // @Summary		Resume a background job queue
-// @Description	Requires `org_jobs:write`. Not available in the SaaS edition.
+// @Description	Requires `org_jobs:write`. Only the operator's organization may do this (403 otherwise); never
+// @Description	available in the SaaS edition.
 // @Tags			jobs
 // @Security		BearerAuth
 // @Param			org_id	path	string	true	"Organization ID"
@@ -567,7 +568,7 @@ func listPeriodicJobsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Run a periodic background job now
 // @Description	Requires `org_jobs:write`. Inserts the job immediately; the regular schedule is unchanged. Not
-// @Description	available in the SaaS edition.
+// @Description	available in the SaaS edition, or to any organization other than the operator's.
 // @Tags			jobs
 // @Produce		json
 // @Security		BearerAuth
