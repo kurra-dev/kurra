@@ -1380,6 +1380,533 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/job-kinds": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:read`. The values the jobs list's kind filter accepts.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "List background job kinds",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobKindListResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/job-queues": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:read`. Counts cover every job when meta.scope is \"deployment\" (the operator's\norganization on a self-hosted deployment), otherwise only jobs belonging to the organization's tenants.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "List background job queues",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobQueueListResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/job-queues/{queue}/pause": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:write`. Jobs already running finish; no new jobs start until the queue is resumed.\nOnly the operator's organization may do this (403 otherwise); never available in the SaaS edition.",
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Pause a background job queue",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Queue name",
+                        "name": "queue",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/job-queues/{queue}/resume": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:write`. Only the operator's organization may do this (403 otherwise); never\navailable in the SaaS edition.",
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Resume a background job queue",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Queue name",
+                        "name": "queue",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/jobs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:read`. Newest first, cursor-paginated. queue, state and kind each accept a\ncomma-separated or repeated list; an unknown value is a 422. Args and attempt errors are only\nreturned by the single-job route.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "List background jobs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Queue names",
+                        "name": "queue",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "pending",
+                            "scheduled",
+                            "available",
+                            "running",
+                            "retryable",
+                            "completed",
+                            "cancelled",
+                            "discarded"
+                        ],
+                        "type": "string",
+                        "description": "Job states",
+                        "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Job kinds",
+                        "name": "kind",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque cursor from meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobListResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/jobs/{job_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:read`. A job outside the organization's view is a 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Get a background job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "job_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/jobs/{job_id}/cancel": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:write`. A running job is asked to stop and is cancelled when it returns.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Cancel a background job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "job_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: already finished",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/jobs/{job_id}/retry": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:write`. Works on any job not already running or waiting to run; a job that used\nall its attempts gets one more.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Retry a background job",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Job ID",
+                        "name": "job_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: running or already waiting to run",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/members": {
             "get": {
                 "security": [
@@ -1679,7 +2206,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the\norganization to be licensed for the private network allowlist (403 otherwise).\n`prefix` is a CIDR (e.g. \"10.20.0.0/16\", a bare IP becoming /32 or /128) or a hostname pattern\n(e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR must be entirely within a\nprivate, loopback or link-local range (so \"0.0.0.0/0\" is refused) and can never include a\ncloud-metadata address. The stored prefix is the canonical form. `description` is at most 200 characters.\nAn organization holds at most 100 entries (403 `quota_exceeded`).",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the\norganization to be licensed for the private network allowlist (403 otherwise).\n`prefix` is a CIDR (e.g. \"10.20.0.0/16\", a bare IP becoming /32 or /128) or a hostname pattern\n(e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR must be entirely within a\nprivate or link-local range (so \"0.0.0.0/0\" is refused) and can never include a\ncloud-metadata address or the local host (loopback, unspecified). The stored prefix is the canonical form. `description` is at most 200 characters.\nAn organization holds at most 100 entries (403 `quota_exceeded`).",
                 "produces": [
                     "application/json"
                 ],
@@ -1790,6 +2317,236 @@
                     },
                     "404": {
                         "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/periodic-jobs": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:read`. Periodic jobs are deployment-wide, so the list is empty unless meta.scope is\n\"deployment\". next_run_at is estimated from the latest run and the interval.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "List periodic background jobs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.periodicJobListResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/periodic-jobs/{kind}/runs": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_jobs:write`. Inserts the job immediately; the regular schedule is unchanged. Not\navailable in the SaaS edition, or to any organization other than the operator's.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "jobs"
+                ],
+                "summary": "Run a periodic background job now",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Periodic job kind",
+                        "name": "kind",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.jobResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/security/blocked-artifacts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `org_security:read` (owner and auditor organization roles). The tenant route's list across\nevery tenant of the organization, newest refusal first; each entry names its tenant_id. The same filters\napply, plus tenant (tenant ids, comma-separated or repeated; one outside the organization is a 422).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "security"
+                ],
+                "summary": "List blocked artifacts across an organization",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tenant IDs",
+                        "name": "tenant",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "active",
+                            "resolved",
+                            "excepted"
+                        ],
+                        "type": "string",
+                        "description": "Statuses",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "governance",
+                            "advisory",
+                            "advisory_unavailable",
+                            "license",
+                            "reputation",
+                            "min_age"
+                        ],
+                        "type": "string",
+                        "description": "Gates",
+                        "name": "gate",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystems",
+                        "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Substring of the package name",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque cursor from meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.blockedArtifactListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -1994,7 +2751,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles, and the `sso` entitlement (403 otherwise).\nSecrets are never included. An organization has a handful of connections: the list is not paged.",
+                "description": "Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles, and the `sso` entitlement.\nSecrets are never included. An organization has a handful of connections: the list is not paged.",
                 "produces": [
                     "application/json"
                 ],
@@ -2048,6 +2805,9 @@
                     }
                 ],
                 "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement (403 otherwise).\nThe client secret is write-only: never echoed back, here or by GET; the response is metadata plus the URLs to enter at the identity provider.\nThe default mapping is optional; without one, a login no rule matches is refused. Setting one requires holding every permission of its role (403 permission_escalation).",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -2110,38 +2870,55 @@
         },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}": {
             "get": {
-                "security": [{"BearerAuth": []}],
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement.",
-                "produces": ["application/json"],
-                "tags": ["sso", "enterprise"],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
                 "summary": "Get an SSO connection",
                 "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true}
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    }
                 ],
                 "responses": {
-                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoConnection"}},
-                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
-                }
-            },
-            "patch": {
-                "security": [{"BearerAuth": []}],
-                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`.\nChanging the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.",
-                "consumes": ["application/json"],
-                "produces": ["application/json"],
-                "tags": ["sso", "enterprise"],
-                "summary": "Update an SSO connection",
-                "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
-                    {"description": "Fields to change", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/UpdateSsoConnectionRequest"}}
-                ],
-                "responses": {
-                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoConnection"}},
-                    "403": {"description": "forbidden, permission_escalation", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SsoConnection"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
                 }
             },
             "delete": {
@@ -2192,103 +2969,420 @@
                         }
                     }
                 }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`.\nChanging the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
+                "summary": "Update an SSO connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateSsoConnectionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SsoConnection"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden, permission_escalation",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-preview": {
             "post": {
-                "security": [{"BearerAuth": []}],
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Evaluates a sample set of attributes against the connection's rules and default mapping without changing anything, returning the (tenant, role) pairs a person holding those attributes would get. The seat limit is not applied.",
-                "consumes": ["application/json"],
-                "produces": ["application/json"],
-                "tags": ["sso", "enterprise"],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
                 "summary": "Preview what a sign-in would receive",
                 "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
-                    {"description": "Sample attributes", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/PreviewSsoMappingRequest"}}
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Sample attributes",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/PreviewSsoMappingRequest"
+                        }
+                    }
                 ],
                 "responses": {
-                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoMappingPreview"}},
-                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SsoMappingPreview"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
                 }
             }
         },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules": {
             "get": {
-                "security": [{"BearerAuth": []}],
-                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. At most 200 rules per connection, so not paged. Ordered by attribute, then value.",
-                "produces": ["application/json"],
-                "tags": ["sso", "enterprise"],
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. At most 200 rules per connection: not paged. Ordered by attribute, then value.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
                 "summary": "List a connection's mapping rules",
                 "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true}
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    }
                 ],
                 "responses": {
-                    "200": {"description": "OK", "schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/definitions/SsoMappingRule"}}}}},
-                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/SsoMappingRule"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
                 }
             },
             "post": {
-                "security": [{"BearerAuth": []}],
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. One request maps one attribute value to one or more (tenant, role) targets and stores one rule per target; they are created together or not at all.\nEvery tenant must belong to this organization and every role must be a system role or one of that tenant's own custom roles (422, field `targets[i].tenant_id` or `targets[i].role`). The caller must hold every permission of each role (403 permission_escalation). A rule for the same attribute, value and tenant already existing is 409. A connection holds at most 200 rules.",
-                "consumes": ["application/json"],
-                "produces": ["application/json"],
-                "tags": ["sso", "enterprise"],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
                 "summary": "Map an attribute value to tenants and roles",
                 "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
-                    {"description": "Attribute value and targets", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/CreateSsoMappingRulesRequest"}}
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Attribute value and targets",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateSsoMappingRulesRequest"
+                        }
+                    }
                 ],
                 "responses": {
-                    "201": {"description": "Created", "schema": {"type": "object", "properties": {"data": {"type": "array", "items": {"$ref": "#/definitions/SsoMappingRule"}}}}},
-                    "403": {"description": "forbidden, permission_escalation", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "409": {"description": "conflict: a rule already exists", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/SsoMappingRule"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden, permission_escalation",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: a rule already exists",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
                 }
             }
         },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules/{rule_id}": {
             "delete": {
-                "security": [{"BearerAuth": []}],
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. Members already provisioned by the rule lose that access at their next sign-in, when the connection's grants are reconciled; manually granted memberships are never touched.",
-                "tags": ["sso", "enterprise"],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
                 "summary": "Delete a mapping rule",
                 "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Rule ID", "name": "rule_id", "in": "path", "required": true}
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Rule ID",
+                        "name": "rule_id",
+                        "in": "path",
+                        "required": true
+                    }
                 ],
                 "responses": {
-                    "204": {"description": "no body"},
-                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
                 }
             }
         },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/rotate-secret": {
             "post": {
-                "security": [{"BearerAuth": []}],
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
                 "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. OIDC connections only. The new secret is write-only and replaces the stored one at once.",
-                "consumes": ["application/json"],
-                "produces": ["application/json"],
-                "tags": ["sso", "enterprise"],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
                 "summary": "Rotate an SSO connection's client secret",
                 "parameters": [
-                    {"type": "string", "description": "Organization ID", "name": "org_id", "in": "path", "required": true},
-                    {"type": "string", "description": "Connection ID", "name": "connection_id", "in": "path", "required": true},
-                    {"description": "New secret", "name": "body", "in": "body", "required": true, "schema": {"$ref": "#/definitions/RotateSsoSecretRequest"}}
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "New secret",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/RotateSsoSecretRequest"
+                        }
+                    }
                 ],
                 "responses": {
-                    "200": {"description": "OK", "schema": {"$ref": "#/definitions/SsoConnection"}},
-                    "403": {"description": "forbidden", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "404": {"description": "not_found", "schema": {"$ref": "#/definitions/ApiErrorResponse"}},
-                    "422": {"description": "validation_error", "schema": {"$ref": "#/definitions/ApiErrorResponse"}}
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/SsoConnection"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
                 }
             }
         },
@@ -2929,77 +4023,6 @@
                 }
             }
         },
-        "/api/v1/organizations/{org_id}/workload-identity/trust-policies/test": {
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `workload_identity:read` permission on `org_id`. Mints nothing and verifies no\ntoken: it runs the sample claims through the same matching an exchange uses and reports, per\npolicy of the provider, whether it matches and the first condition that fails, plus the\nwinning policy. Not audited.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workload-identity",
-                    "enterprise"
-                ],
-                "summary": "Try claims against the trust policies",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Sample claims",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: unknown provider, malformed policy_id or an overlong value",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/organizations/{org_id}/workload-identity/trust-policies": {
             "get": {
                 "security": [
@@ -3105,7 +4128,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in `tenant_id`, which must be the caller's current\ntenant: an owner manages another tenant's policies by switching to it.\nA matching workload gets a token owned by `service_principal_id` (a service principal\nof the tenant) holding exactly `permissions` and the registry scope. `permissions`:\nregistry permissions only, each held by the caller (403 permission_escalation\notherwise) and granted by the principal's role (422 otherwise). `registry_scope`:\n`all`, or `selected` with `registry_ids` of the tenant that the caller may use.\n`role` is no longer accepted (422). `repository` is required and must name a repository\nor its owner (422 for an empty or all-wildcard value); \"[\", \"]\" and \"\\\" are refused.\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.\nEvery refusal after the organization checks is audited as\n`workload_identity.trust_policy.create_refused`.",
+                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in `tenant_id`, which must be the caller's current\ntenant: an owner manages another tenant's policies by switching to it.\nA matching workload gets a token owned by `service_principal_id` (a service principal\nof the tenant) holding exactly `permissions` and the registry scope. `permissions`:\nregistry permissions only, each held by the caller (403 permission_escalation\notherwise) and granted by the principal's role (422 otherwise). `registry_scope`:\n`all`, or `selected` with `registry_ids` of the tenant that the caller may use.\n`role` is no longer accepted (422).\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.\nEvery refusal after the organization checks is audited as\n`workload_identity.trust_policy.create_refused`.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3175,7 +4198,133 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/workload-identity/trust-policies/test": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:read` permission on `org_id`. Mints nothing and verifies no\ntoken: it runs the sample claims through the same matching an exchange uses and reports, per\npolicy of the provider, whether it matches and the first condition that fails, plus the\nwinning policy. Not audited.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Try claims against the trust policies",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Sample claims",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown provider, malformed policy_id or an overlong value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Remove a CI workload-identity trust policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust policy ID",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
             "patch": {
                 "security": [
                     {
@@ -3252,61 +4401,6 @@
                     },
                     "422": {
                         "description": "validation_error: as on create, or a provider or tenant change",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.\nAudited with the policy's provider, patterns, tenant, service principal, permissions and registry scope.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workload-identity",
-                    "enterprise"
-                ],
-                "summary": "Remove a CI workload-identity trust policy",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trust policy ID",
-                        "name": "policy_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "403": {
-                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "not_found",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -3787,7 +4881,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=quarantine is a cheap count.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=block is a cheap count.",
                 "produces": [
                     "application/json"
                 ],
@@ -3806,7 +4900,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Filter by decision, comma-separated or repeated (block, quarantine, allow)",
+                        "description": "Filter by decision, comma-separated or repeated (block, allow)",
                         "name": "decision",
                         "in": "query"
                     },
@@ -3897,7 +4991,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`. decision is \"block\" (denylist: permanent deny), \"quarantine\" (isolate: deny pending review), or \"allow\" (explicitly allow, overriding any automated quarantine); re-setting an existing override replaces it.",
+                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`. decision is \"block\" (refuse every pull) or \"allow\" (an exception that lets the artifact through despite an automated block, optionally scoped and expiring); re-setting an existing override replaces it.",
                 "produces": [
                     "application/json"
                 ],
@@ -7617,6 +8711,82 @@
                     },
                     "422": {
                         "description": "validation_error: a signature does not verify",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registries/{registry_id}/cache/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes every\nobject the mirror cached and forgets its catalog entries; the registry stays as it is and\nrefills from its upstream on the next pull. Needed before a mirror's `upstream_url` can\nchange. Mirrors only (a hosted registry's content is what was published, a 422). Fails with\n501 when the tenant's storage backend cannot delete by prefix.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Purge a mirror's cached content",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Registry ID",
+                        "name": "registry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "deleted_objects": {
+                                    "type": "integer"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: not a mirror",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented: storage cannot delete by prefix",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -14199,7 +15369,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-verdicts uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory blocking.\nThe `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.",
                 "produces": [
                     "application/json"
                 ],
@@ -14221,7 +15391,7 @@
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "Filter by ecosystem (today, only \\",
+                        "description": "Filter by ecosystem; repeatable or comma-separated (IN semantics, max 20 values)",
                         "name": "ecosystem",
                         "in": "query"
                     },
@@ -14237,7 +15407,7 @@
                             "type": "string"
                         },
                         "collectionFormat": "multi",
-                        "description": "Filter by decision: allow|quarantine|block|not_evaluated (rows without a decision); repeatable or comma-separated (IN semantics, max 20 values)",
+                        "description": "Filter by decision: allow|block|not_evaluated (rows without a decision); repeatable or comma-separated (IN semantics, max 20 values)",
                         "name": "decision",
                         "in": "query"
                     },
@@ -14293,22 +15463,22 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/security/advisory-quarantine": {
+        "/api/v1/tenants/{tenant_id}/security/advisory-verdicts": {
             "get": {
                 "security": [
                     {
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns\nevery (ecosystem, name, version) this tenant has evaluated advisories for,\nincluding entries that were allowed rather than blocked or quarantined.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns\nevery (ecosystem, name, version) this tenant has evaluated advisories for,\nincluding entries that were allowed rather than blocked.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "advisory-quarantine",
+                    "advisory-verdicts",
                     "enterprise"
                 ],
-                "summary": "List a tenant's automatic advisory-quarantine verdicts",
+                "summary": "List a tenant's automatic advisory block verdicts",
                 "parameters": [
                     {
                         "type": "string",
@@ -14327,7 +15497,7 @@
                                 "data": {
                                     "type": "array",
                                     "items": {
-                                        "$ref": "#/definitions/AdvisoryQuarantineVerdict"
+                                        "$ref": "#/definitions/AdvisoryVerdict"
                                     }
                                 }
                             }
@@ -14335,6 +15505,249 @@
                     },
                     "500": {
                         "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/security/blocked-artifacts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory\nchecks, license policy, typosquat reputation, minimum release age), including ones never cached because\nthe block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated\nor repeated list; an unknown status or gate is a 422. block_count counts refused downloads and\nhidden_count package listings that left the version out.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "security"
+                ],
+                "summary": "List blocked artifacts",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "active",
+                            "resolved",
+                            "excepted"
+                        ],
+                        "type": "string",
+                        "description": "Statuses",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "governance",
+                            "advisory",
+                            "advisory_unavailable",
+                            "license",
+                            "reputation",
+                            "min_age"
+                        ],
+                        "type": "string",
+                        "description": "Gates",
+                        "name": "gate",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystems",
+                        "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Substring of the package name",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque cursor from meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.blockedArtifactListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/security/blocked-artifacts/{entry_id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `governance:read`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "security"
+                ],
+                "summary": "Get a blocked artifact",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Entry ID",
+                        "name": "entry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.blockedArtifactResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/security/blocked-artifacts/{entry_id}/recheck": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires `governance:write`. Re-runs the gate that refused the artifact against current data\n(advisories, policy, overrides) and returns the entry with its new status: resolved when it is no\nlonger refused, excepted when an exception covers it, otherwise active. The same re-check runs hourly.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "security"
+                ],
+                "summary": "Re-check a blocked artifact",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Entry ID",
+                        "name": "entry_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_api.blockedArtifactResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: this gate cannot be re-checked",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "bad_gateway: advisory data could not be read",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -15534,6 +16947,12 @@
                 "responses": {
                     "204": {
                         "description": "no body"
+                    },
+                    "404": {
+                        "description": "not_found: no such token",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
                     },
                     "500": {
                         "description": "internal_error",
@@ -21789,7 +23208,7 @@
                 }
             }
         },
-        "AdvisoryQuarantineVerdict": {
+        "AdvisoryVerdict": {
             "type": "object",
             "properties": {
                 "decision": {
@@ -22228,10 +23647,19 @@
         "ArtifactGovernanceOverride": {
             "type": "object",
             "properties": {
+                "accepted_advisory_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "decision": {
                     "type": "string"
                 },
                 "ecosystem": {
+                    "type": "string"
+                },
+                "expires_at": {
                     "type": "string"
                 },
                 "name": {
@@ -22239,6 +23667,17 @@
                 },
                 "reason": {
                     "type": "string"
+                },
+                "scope": {
+                    "description": "Scope is the gate an allow is limited to, or all.",
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "advisory",
+                        "license",
+                        "min_age",
+                        "reputation"
+                    ]
                 },
                 "set_at": {
                     "type": "string"
@@ -22912,59 +24351,77 @@
         "CreateSsoConnectionRequest": {
             "type": "object",
             "properties": {
-                "default_role": {"description": "Default mapping, with default_tenant_id; both or neither.", "type": "string"},
-                "default_tenant_id": {"type": "string"},
-                "enabled": {"type": "boolean"},
-                "name": {"type": "string"},
-                "oidc_client_id": {"type": "string"},
-                "oidc_client_secret": {"description": "Write-only, required for oidc.", "type": "string"},
-                "oidc_issuer": {"type": "string"},
-                "oidc_scopes": {"type": "array", "items": {"type": "string"}},
-                "protocol": {"type": "string"},
-                "saml_idp_cert_pem": {"type": "string"},
-                "saml_idp_entity_id": {"type": "string"},
-                "saml_idp_metadata_xml": {"description": "Fills the saml_idp_* fields not given.", "type": "string"},
-                "saml_idp_sso_url": {"type": "string"},
-                "saml_sp_entity_id": {"type": "string"}
+                "default_role": {
+                    "type": "string"
+                },
+                "default_tenant_id": {
+                    "description": "DefaultTenantID and DefaultRole are the default mapping, granted when\nno rule matches. Send both, or both empty to clear it (then no match\nmeans no access).",
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "oidc_client_id": {
+                    "type": "string"
+                },
+                "oidc_client_secret": {
+                    "description": "OIDCClientSecret is write-only, required for oidc.",
+                    "type": "string"
+                },
+                "oidc_issuer": {
+                    "type": "string"
+                },
+                "oidc_scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "protocol": {
+                    "type": "string"
+                },
+                "saml_idp_cert_pem": {
+                    "type": "string"
+                },
+                "saml_idp_entity_id": {
+                    "type": "string"
+                },
+                "saml_idp_metadata_xml": {
+                    "type": "string"
+                },
+                "saml_idp_sso_url": {
+                    "type": "string"
+                },
+                "saml_sp_entity_id": {
+                    "type": "string"
+                }
             }
         },
         "CreateSsoMappingRulesRequest": {
             "type": "object",
             "properties": {
-                "attribute": {"description": "The OIDC claim or SAML attribute to read, such as groups.", "type": "string"},
-                "match": {"description": "\"exact\" (the default).", "type": "string"},
-                "targets": {"description": "The (tenant, role) pairs the value grants; one rule is stored per\ntarget.", "type": "array", "items": {"$ref": "#/definitions/SsoMappingTarget"}},
-                "value": {"type": "string"}
-            }
-        },
-        "PreviewSsoMappingRequest": {
-            "type": "object",
-            "properties": {
-                "attributes": {"description": "A sample login: attribute name to the values it holds.", "type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}}
-            }
-        },
-        "RotateSsoSecretRequest": {
-            "type": "object",
-            "properties": {
-                "oidc_client_secret": {"type": "string"}
-            }
-        },
-        "UpdateSsoConnectionRequest": {
-            "description": "Every field is optional; one left out keeps its value. Send default_tenant_id and default_role both empty to remove the default mapping.",
-            "type": "object",
-            "properties": {
-                "default_role": {"type": "string"},
-                "default_tenant_id": {"type": "string"},
-                "enabled": {"type": "boolean"},
-                "name": {"type": "string"},
-                "oidc_client_id": {"type": "string"},
-                "oidc_issuer": {"type": "string"},
-                "oidc_scopes": {"type": "array", "items": {"type": "string"}},
-                "saml_idp_cert_pem": {"type": "string"},
-                "saml_idp_entity_id": {"type": "string"},
-                "saml_idp_metadata_xml": {"type": "string"},
-                "saml_idp_sso_url": {"type": "string"},
-                "saml_sp_entity_id": {"type": "string"}
+                "attribute": {
+                    "description": "Attribute is the OIDC claim or SAML attribute to read, such as groups.",
+                    "type": "string"
+                },
+                "match": {
+                    "description": "Match is \"exact\" (the default).",
+                    "type": "string"
+                },
+                "targets": {
+                    "description": "Targets are the (tenant, role) pairs the value grants; one rule is\nstored per target.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SsoMappingTarget"
+                    }
+                },
+                "value": {
+                    "description": "Value is compared byte for byte with each value the attribute holds.",
+                    "type": "string"
+                }
             }
         },
         "CreateTenantRequest": {
@@ -23324,7 +24781,7 @@
                 "advanced_rbac": {
                     "type": "boolean"
                 },
-                "advisory_quarantine": {
+                "advisory_block": {
                     "type": "boolean"
                 },
                 "artifact_governance": {
@@ -23642,6 +25099,10 @@
                     "type": "string"
                 },
                 "github_login": {
+                    "type": "string"
+                },
+                "github_user_id": {
+                    "description": "GitHubUserID is GitHub's numeric id of the account the login named when\nthe invite was made. The invite is accepted by that account, not by\nwhoever holds the login later; empty for an invite made before it was\nrecorded, which no one can accept.",
                     "type": "string"
                 },
                 "id": {
@@ -23970,32 +25431,6 @@
                 }
             }
         },
-        "NetworkAllowlistList": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/NetworkAllowlistEntry"
-                    }
-                },
-                "meta": {
-                    "$ref": "#/definitions/NetworkAllowlistListMeta"
-                }
-            }
-        },
-        "NetworkAllowlistListMeta": {
-            "type": "object",
-            "properties": {
-                "limit": {
-                    "description": "Limit is the most entries one organization may hold.",
-                    "type": "integer"
-                },
-                "total": {
-                    "type": "integer"
-                }
-            }
-        },
         "NetworkAllowlistEntry": {
             "type": "object",
             "properties": {
@@ -24021,6 +25456,32 @@
                 },
                 "prefix": {
                     "type": "string"
+                }
+            }
+        },
+        "NetworkAllowlistList": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/NetworkAllowlistEntry"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/NetworkAllowlistListMeta"
+                }
+            }
+        },
+        "NetworkAllowlistListMeta": {
+            "type": "object",
+            "properties": {
+                "limit": {
+                    "description": "Limit is the most entries one organization may hold.",
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
                 }
             }
         },
@@ -24565,6 +26026,21 @@
                 }
             }
         },
+        "PreviewSsoMappingRequest": {
+            "type": "object",
+            "properties": {
+                "attributes": {
+                    "description": "Attributes is a sample login: attribute name to the values it holds.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "ProvenanceBuilder": {
             "type": "object",
             "properties": {
@@ -24956,7 +26432,7 @@
             "type": "object",
             "properties": {
                 "decision": {
-                    "description": "set when Status == \"evaluated\": \"allow\" | \"block\" | \"quarantine\"",
+                    "description": "set when Status == \"evaluated\": \"allow\" | \"block\"",
                     "type": "string"
                 },
                 "reason": {
@@ -25055,6 +26531,14 @@
                 }
             }
         },
+        "RotateSsoSecretRequest": {
+            "type": "object",
+            "properties": {
+                "oidc_client_secret": {
+                    "type": "string"
+                }
+            }
+        },
         "RubyGemsAdminResult": {
             "type": "object",
             "properties": {
@@ -25137,7 +26621,7 @@
                     "type": "string"
                 },
                 "decision": {
-                    "description": "Decision is omitted when the caller's organization isn't licensed\nfor advisory quarantine, meaning \"not evaluated,\" distinct from\nan explicit \"allow,\" and never a silent allow. When present, it\nreflects the same governance decision returned in an artifact's\ndetail view for this exact (ecosystem, name, version), so a manual\noverride is honored here too.",
+                    "description": "Decision is omitted when the caller's organization isn't licensed\nfor advisory blocking, meaning \"not evaluated,\" distinct from\nan explicit \"allow,\" and never a silent allow. When present, it\nreflects the same governance decision returned in an artifact's\ndetail view for this exact (ecosystem, name, version), so a manual\noverride is honored here too.",
                     "type": "string"
                 },
                 "ecosystem": {
@@ -25297,10 +26781,21 @@
         "SetArtifactGovernanceOverrideRequest": {
             "type": "object",
             "properties": {
+                "accepted_advisory_ids": {
+                    "description": "AcceptedAdvisoryIDs limits an advisory-scoped exception to these\nadvisories; another advisory still refuses the artifact.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "decision": {
                     "type": "string"
                 },
                 "ecosystem": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "description": "ExpiresAt ends the override; it must be in the future.",
                     "type": "string"
                 },
                 "name": {
@@ -25308,6 +26803,17 @@
                 },
                 "reason": {
                     "type": "string"
+                },
+                "scope": {
+                    "description": "Scope limits an allow (an exception) to one gate: all (default),\nadvisory, license, min_age (minimum release age) or reputation\n(typosquat detection).",
+                    "type": "string",
+                    "enum": [
+                        "all",
+                        "advisory",
+                        "license",
+                        "min_age",
+                        "reputation"
+                    ]
                 },
                 "version": {
                     "description": "\"\" = every version",
@@ -25475,79 +26981,216 @@
         "SsoConnection": {
             "type": "object",
             "properties": {
-                "acs_url": {"description": "SAML assertion consumer service URL to enter at the identity provider.", "type": "string"},
-                "callback_url": {"description": "OIDC redirect URI to enter at the identity provider.", "type": "string"},
-                "created_at": {"type": "string"},
-                "created_by": {"type": "string"},
-                "default_role": {"$ref": "#/definitions/TenantRole"},
-                "default_tenant_id": {"type": "string"},
-                "enabled": {"type": "boolean"},
-                "has_client_secret": {"type": "boolean"},
-                "id": {"type": "string"},
-                "login_url": {"type": "string"},
-                "metadata_url": {"description": "SAML service provider metadata document.", "type": "string"},
-                "name": {"type": "string"},
-                "oidc_client_id": {"type": "string"},
-                "oidc_issuer": {"type": "string"},
-                "oidc_scopes": {"type": "array", "items": {"type": "string"}},
-                "organization_id": {"type": "string"},
-                "protocol": {"type": "string", "enum": ["oidc", "saml"]},
-                "saml_idp_cert_expires_at": {"type": "string"},
-                "saml_idp_cert_pem": {"type": "string"},
-                "saml_idp_entity_id": {"type": "string"},
-                "saml_idp_sso_url": {"type": "string"},
-                "saml_sp_entity_id": {"description": "The entity id kurra presents; the metadata URL when none was configured.", "type": "string"},
-                "status": {"type": "string", "enum": ["active", "disabled"]},
-                "updated_at": {"type": "string"}
+                "acs_url": {
+                    "description": "saml assertion consumer service URL",
+                    "type": "string"
+                },
+                "callback_url": {
+                    "description": "oidc redirect URI",
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "default_role": {
+                    "$ref": "#/definitions/TenantRole"
+                },
+                "default_tenant_id": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "has_client_secret": {
+                    "type": "boolean"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "login_url": {
+                    "description": "The values the administrator enters at the identity provider.",
+                    "type": "string"
+                },
+                "metadata_url": {
+                    "description": "saml service provider metadata",
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "oidc_client_id": {
+                    "type": "string"
+                },
+                "oidc_issuer": {
+                    "type": "string"
+                },
+                "oidc_scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "protocol": {
+                    "type": "string",
+                    "enum": [
+                        "oidc",
+                        "saml"
+                    ]
+                },
+                "saml_idp_cert_expires_at": {
+                    "description": "SAMLIdPCertExpiresAt is the identity provider certificate's expiry.",
+                    "type": "string"
+                },
+                "saml_idp_cert_pem": {
+                    "type": "string"
+                },
+                "saml_idp_entity_id": {
+                    "type": "string"
+                },
+                "saml_idp_sso_url": {
+                    "type": "string"
+                },
+                "saml_sp_entity_id": {
+                    "description": "SAMLSPEntityID is the entity id kurra presents: the configured one, else\nthe metadata URL.",
+                    "type": "string"
+                },
+                "status": {
+                    "description": "Status is \"active\", or \"disabled\" when Enabled is false.",
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "disabled"
+                    ]
+                },
+                "updated_at": {
+                    "type": "string"
+                }
             }
         },
         "SsoMappingPreview": {
             "type": "object",
             "properties": {
-                "access": {"description": "Access is false when the login would be refused.", "type": "boolean"},
-                "grants": {"type": "array", "items": {"$ref": "#/definitions/SsoPreviewGrant"}},
-                "matched_rule_ids": {"description": "Every rule that matched, including those whose role lost to a broader role in the same tenant.", "type": "array", "items": {"type": "string"}},
-                "skipped": {"type": "array", "items": {"$ref": "#/definitions/SsoPreviewSkipped"}},
-                "used_default": {"type": "boolean"}
+                "access": {
+                    "description": "Access is false when the login would be refused.",
+                    "type": "boolean"
+                },
+                "grants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SsoPreviewGrant"
+                    }
+                },
+                "matched_rule_ids": {
+                    "description": "MatchedRuleIDs lists every rule that matched, including those whose\nrole lost to a broader role in the same tenant.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "skipped": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SsoPreviewSkipped"
+                    }
+                },
+                "used_default": {
+                    "type": "boolean"
+                }
             }
         },
         "SsoMappingRule": {
             "type": "object",
             "properties": {
-                "attribute": {"type": "string"},
-                "connection_id": {"type": "string"},
-                "created_at": {"type": "string"},
-                "created_by": {"type": "string"},
-                "id": {"type": "string"},
-                "match": {"type": "string"},
-                "organization_id": {"type": "string"},
-                "role": {"type": "string"},
-                "tenant_id": {"type": "string"},
-                "value": {"type": "string"}
+                "attribute": {
+                    "type": "string"
+                },
+                "connection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "match": {
+                    "type": "string"
+                },
+                "organization_id": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "value": {
+                    "type": "string"
+                }
             }
         },
         "SsoMappingTarget": {
             "type": "object",
             "properties": {
-                "role": {"type": "string"},
-                "tenant_id": {"type": "string"}
+                "role": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
             }
         },
         "SsoPreviewGrant": {
             "type": "object",
             "properties": {
-                "role": {"type": "string"},
-                "rule_ids": {"type": "array", "items": {"type": "string"}},
-                "source": {"type": "string", "enum": ["rule", "default"]},
-                "tenant_id": {"type": "string"}
+                "role": {
+                    "type": "string"
+                },
+                "rule_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "description": "Source is \"rule\" or \"default\".",
+                    "type": "string",
+                    "enum": [
+                        "rule",
+                        "default"
+                    ]
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
             }
         },
         "SsoPreviewSkipped": {
             "type": "object",
             "properties": {
-                "reason": {"type": "string", "enum": ["tenant_unavailable", "role_unavailable"]},
-                "role": {"type": "string"},
-                "tenant_id": {"type": "string"}
+                "reason": {
+                    "type": "string",
+                    "enum": [
+                        "tenant_unavailable",
+                        "role_unavailable"
+                    ]
+                },
+                "role": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
             }
         },
         "SubmitProvenanceRequest": {
@@ -25615,7 +27258,7 @@
                 "advanced_rbac": {
                     "type": "boolean"
                 },
-                "advisory_quarantine": {
+                "advisory_block": {
                     "type": "boolean"
                 },
                 "artifact_governance": {
@@ -25855,6 +27498,82 @@
                 }
             }
         },
+        "TestWorkloadIdentityTrustPolicyRequest": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "policy_id": {
+                    "description": "PolicyID, when set, narrows results to that policy; the winner is still\nthe one an exchange would pick among all of them.",
+                    "type": "string"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "ref": {
+                    "type": "string"
+                },
+                "repository": {
+                    "type": "string"
+                },
+                "repository_id": {
+                    "type": "string"
+                },
+                "repository_owner_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "TestWorkloadIdentityTrustPolicyResponse": {
+            "type": "object",
+            "properties": {
+                "matched": {
+                    "description": "Matched is true when an exchange with these claims would find a policy.",
+                    "type": "boolean"
+                },
+                "results": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyResult"
+                    }
+                },
+                "winner": {
+                    "description": "Winner is that policy.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
+                        }
+                    ]
+                }
+            }
+        },
+        "TestWorkloadIdentityTrustPolicyResult": {
+            "type": "object",
+            "properties": {
+                "actual": {
+                    "type": "string"
+                },
+                "failed_condition": {
+                    "description": "FailedCondition is the first condition the sample does not meet:\nprovider, service_principal_deleted, repository, ref, environment,\nrepository_id or repository_owner_id; empty when the policy matches.",
+                    "type": "string"
+                },
+                "matches": {
+                    "type": "boolean"
+                },
+                "pattern": {
+                    "description": "Pattern is the policy's value for that condition, Actual the sample's.",
+                    "type": "string"
+                },
+                "policy_id": {
+                    "type": "string"
+                },
+                "selected": {
+                    "description": "Selected is true for the policy an exchange would use.",
+                    "type": "boolean"
+                }
+            }
+        },
         "Tombstone": {
             "type": "object",
             "properties": {
@@ -25952,6 +27671,51 @@
                 }
             }
         },
+        "UpdateSsoConnectionRequest": {
+            "type": "object",
+            "properties": {
+                "default_role": {
+                    "type": "string"
+                },
+                "default_tenant_id": {
+                    "description": "DefaultTenantID and DefaultRole are the default mapping, granted when\nno rule matches. Send both, or both empty to clear it (then no match\nmeans no access).",
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "oidc_client_id": {
+                    "type": "string"
+                },
+                "oidc_issuer": {
+                    "type": "string"
+                },
+                "oidc_scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "saml_idp_cert_pem": {
+                    "type": "string"
+                },
+                "saml_idp_entity_id": {
+                    "type": "string"
+                },
+                "saml_idp_metadata_xml": {
+                    "type": "string"
+                },
+                "saml_idp_sso_url": {
+                    "type": "string"
+                },
+                "saml_sp_entity_id": {
+                    "type": "string"
+                }
+            }
+        },
         "UpdateTenantRequest": {
             "type": "object",
             "properties": {
@@ -25976,6 +27740,46 @@
                     "type": "string"
                 },
                 "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "UpdateWorkloadIdentityTrustPolicyRequest": {
+            "type": "object",
+            "properties": {
+                "environment": {
+                    "type": "string"
+                },
+                "permissions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "ref": {
+                    "type": "string"
+                },
+                "registry_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "registry_scope": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
+                },
+                "repository": {
+                    "type": "string"
+                },
+                "repository_id": {
+                    "description": "RepositoryID and RepositoryOwnerID: \"\" unbinds. When the repository\nchanges and these are not sent, any binding is dropped (the ids belong\nto the old repository) and an exact-repository policy records new ones\non first use.",
+                    "type": "string"
+                },
+                "repository_owner_id": {
+                    "type": "string"
+                },
+                "service_principal_id": {
+                    "description": "ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are\nchecked as on create (the policy's tenant is the caller's current one)\nwhen any of them changes.",
                     "type": "string"
                 }
             }
@@ -26200,6 +28004,65 @@
                 }
             }
         },
+        "WorkloadIdentityProvider": {
+            "type": "object",
+            "properties": {
+                "audience": {
+                    "description": "Audience is the exact `aud` every token must be requested with.",
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "environment": {
+                    "description": "Environment is nil where the platform has no environment claim.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/WorkloadIdentityProviderField"
+                        }
+                    ]
+                },
+                "example_subject": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "immutable_ids": {
+                    "description": "ImmutableIDs is true where a policy may be bound to the platform's\nimmutable repository and owner ids.",
+                    "type": "boolean"
+                },
+                "issuer": {
+                    "description": "Issuer is the token issuer: the exact URL, or a pattern when the\nplatform has one issuer per customer (IssuerIsPattern).",
+                    "type": "string"
+                },
+                "issuer_is_pattern": {
+                    "type": "boolean"
+                },
+                "ref": {
+                    "$ref": "#/definitions/WorkloadIdentityProviderField"
+                },
+                "repository": {
+                    "$ref": "#/definitions/WorkloadIdentityProviderField"
+                }
+            }
+        },
+        "WorkloadIdentityProviderField": {
+            "type": "object",
+            "properties": {
+                "claim": {
+                    "description": "Claim is the token claim the value is read from.",
+                    "type": "string"
+                },
+                "example": {
+                    "type": "string"
+                },
+                "label": {
+                    "description": "Label is the platform's own word for it (\"Project path\").",
+                    "type": "string"
+                }
+            }
+        },
         "WorkloadIdentityTrustPolicy": {
             "type": "object",
             "properties": {
@@ -26207,6 +28070,9 @@
                     "type": "string"
                 },
                 "created_by": {
+                    "type": "string"
+                },
+                "created_by_email": {
                     "type": "string"
                 },
                 "environment": {
@@ -26263,9 +28129,6 @@
                 },
                 "tenant_name": {
                     "type": "string"
-                },
-                "created_by_email": {
-                    "type": "string"
                 }
             }
         },
@@ -26281,170 +28144,6 @@
                 "total": {
                     "description": "Total counts every policy matching the filters, whatever the page.",
                     "type": "integer"
-                }
-            }
-        },
-        "WorkloadIdentityProviderField": {
-            "type": "object",
-            "properties": {
-                "claim": {
-                    "description": "Claim is the token claim the value is read from.",
-                    "type": "string"
-                },
-                "example": {
-                    "type": "string"
-                },
-                "label": {
-                    "description": "Label is the platform's own word for it (\"Project path\").",
-                    "type": "string"
-                }
-            }
-        },
-        "WorkloadIdentityProvider": {
-            "type": "object",
-            "properties": {
-                "audience": {
-                    "description": "Audience is the exact `aud` every token must be requested with.",
-                    "type": "string"
-                },
-                "display_name": {
-                    "type": "string"
-                },
-                "environment": {
-                    "$ref": "#/definitions/WorkloadIdentityProviderField"
-                },
-                "example_subject": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "immutable_ids": {
-                    "description": "ImmutableIDs is true where a policy may be bound to the platform's immutable repository and owner ids.",
-                    "type": "boolean"
-                },
-                "issuer": {
-                    "description": "Issuer is the token issuer, or a pattern when the platform has one issuer per customer.",
-                    "type": "string"
-                },
-                "issuer_is_pattern": {
-                    "type": "boolean"
-                },
-                "ref": {
-                    "$ref": "#/definitions/WorkloadIdentityProviderField"
-                },
-                "repository": {
-                    "$ref": "#/definitions/WorkloadIdentityProviderField"
-                }
-            }
-        },
-        "UpdateWorkloadIdentityTrustPolicyRequest": {
-            "type": "object",
-            "properties": {
-                "environment": {
-                    "type": "string"
-                },
-                "permissions": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "ref": {
-                    "type": "string"
-                },
-                "registry_ids": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "registry_scope": {
-                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope"
-                },
-                "repository": {
-                    "type": "string"
-                },
-                "repository_id": {
-                    "description": "RepositoryID and RepositoryOwnerID unbind with \"\". A repository change without them drops any binding.",
-                    "type": "string"
-                },
-                "repository_owner_id": {
-                    "type": "string"
-                },
-                "service_principal_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "TestWorkloadIdentityTrustPolicyRequest": {
-            "type": "object",
-            "properties": {
-                "environment": {
-                    "type": "string"
-                },
-                "policy_id": {
-                    "description": "PolicyID narrows results to that policy; the winner is still the one an exchange would pick.",
-                    "type": "string"
-                },
-                "provider": {
-                    "type": "string"
-                },
-                "ref": {
-                    "type": "string"
-                },
-                "repository": {
-                    "type": "string"
-                },
-                "repository_id": {
-                    "type": "string"
-                },
-                "repository_owner_id": {
-                    "type": "string"
-                }
-            }
-        },
-        "TestWorkloadIdentityTrustPolicyResult": {
-            "type": "object",
-            "properties": {
-                "actual": {
-                    "description": "Actual is the sample's value for the failed condition.",
-                    "type": "string"
-                },
-                "failed_condition": {
-                    "description": "The first condition the sample does not meet: provider, service_principal_deleted, repository, ref, environment, repository_id or repository_owner_id; empty when the policy matches.",
-                    "type": "string"
-                },
-                "matches": {
-                    "type": "boolean"
-                },
-                "pattern": {
-                    "description": "Pattern is the policy's value for the failed condition.",
-                    "type": "string"
-                },
-                "policy_id": {
-                    "type": "string"
-                },
-                "selected": {
-                    "description": "Selected is true for the policy an exchange would use.",
-                    "type": "boolean"
-                }
-            }
-        },
-        "TestWorkloadIdentityTrustPolicyResponse": {
-            "type": "object",
-            "properties": {
-                "matched": {
-                    "type": "boolean"
-                },
-                "results": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyResult"
-                    }
-                },
-                "winner": {
-                    "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
                 }
             }
         },
@@ -26539,6 +28238,358 @@
                 "KindRemoved",
                 "KindPurged"
             ]
+        },
+        "internal_api.blockedArtifactListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.blockedArtifactResponse"
+                    }
+                },
+                "meta": {
+                    "type": "object",
+                    "properties": {
+                        "has_more": {
+                            "type": "boolean"
+                        },
+                        "limit": {
+                            "type": "integer"
+                        },
+                        "next_cursor": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "internal_api.blockedArtifactResponse": {
+            "type": "object",
+            "properties": {
+                "available_at": {
+                    "description": "AvailableAt is when a version refused for its release age clears the\npolicy; the entry resolves then.",
+                    "type": "string"
+                },
+                "block_count": {
+                    "description": "BlockCount counts refused downloads; HiddenCount counts package\nlistings that left the version out.",
+                    "type": "integer"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "first_blocked_at": {
+                    "type": "string"
+                },
+                "gate": {
+                    "description": "Gate is the check that refused the artifact.",
+                    "type": "string",
+                    "enum": [
+                        "governance",
+                        "advisory",
+                        "advisory_unavailable",
+                        "license",
+                        "reputation",
+                        "min_age"
+                    ]
+                },
+                "hidden_count": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "last_blocked_at": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "reasons": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reference_ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "references": {
+                    "description": "References describes each reference id (title, severity and a link),\non the single-entry and re-check routes only.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.blockedReferenceResponse"
+                    }
+                },
+                "resolved_at": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string",
+                    "enum": [
+                        "active",
+                        "resolved",
+                        "excepted"
+                    ]
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.blockedReferenceResponse": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "severity": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "url": {
+                    "description": "URL is where the advisory is described; absent when none is known.",
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.jobAttemptErrorResponse": {
+            "type": "object",
+            "properties": {
+                "at": {
+                    "type": "string"
+                },
+                "attempt": {
+                    "type": "integer"
+                },
+                "error": {
+                    "type": "string"
+                },
+                "trace": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.jobKindListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.jobKindResponse"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/internal_api.jobScopeMeta"
+                }
+            }
+        },
+        "internal_api.jobKindResponse": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string"
+                },
+                "queue": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.jobListMeta": {
+            "type": "object",
+            "properties": {
+                "has_more": {
+                    "type": "boolean"
+                },
+                "limit": {
+                    "type": "integer"
+                },
+                "next_cursor": {
+                    "type": "string"
+                },
+                "scope": {
+                    "type": "string",
+                    "enum": [
+                        "deployment",
+                        "organization"
+                    ]
+                }
+            }
+        },
+        "internal_api.jobListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.jobResponse"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/internal_api.jobListMeta"
+                }
+            }
+        },
+        "internal_api.jobQueueListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.jobQueueResponse"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/internal_api.jobScopeMeta"
+                }
+            }
+        },
+        "internal_api.jobQueueResponse": {
+            "type": "object",
+            "properties": {
+                "counts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "paused_at": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.jobResponse": {
+            "type": "object",
+            "properties": {
+                "args": {
+                    "type": "object"
+                },
+                "attempt": {
+                    "type": "integer"
+                },
+                "attempted_at": {
+                    "type": "string"
+                },
+                "attempted_by": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "errors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.jobAttemptErrorResponse"
+                    }
+                },
+                "finalized_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "max_attempts": {
+                    "type": "integer"
+                },
+                "priority": {
+                    "type": "integer"
+                },
+                "queue": {
+                    "type": "string"
+                },
+                "scheduled_at": {
+                    "type": "string"
+                },
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "pending",
+                        "scheduled",
+                        "available",
+                        "running",
+                        "retryable",
+                        "completed",
+                        "cancelled",
+                        "discarded"
+                    ]
+                },
+                "tags": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "tenant_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_api.jobScopeMeta": {
+            "type": "object",
+            "properties": {
+                "scope": {
+                    "description": "Scope is \"deployment\" (every job, queue-wide actions allowed) or\n\"organization\" (only the organization's own tenant jobs).",
+                    "type": "string",
+                    "enum": [
+                        "deployment",
+                        "organization"
+                    ]
+                }
+            }
+        },
+        "internal_api.periodicJobListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_api.periodicJobResponse"
+                    }
+                },
+                "meta": {
+                    "$ref": "#/definitions/internal_api.jobScopeMeta"
+                }
+            }
+        },
+        "internal_api.periodicJobResponse": {
+            "type": "object",
+            "properties": {
+                "interval_seconds": {
+                    "type": "integer"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "last_job": {
+                    "$ref": "#/definitions/internal_api.jobResponse"
+                },
+                "next_run_at": {
+                    "type": "string"
+                },
+                "queue": {
+                    "type": "string"
+                }
+            }
         }
     },
     "securityDefinitions": {
@@ -26642,8 +28693,8 @@
             "name": "license-policy"
         },
         {
-            "description": "Automatic quarantine verdicts for packages with known advisories.",
-            "name": "advisory-quarantine"
+            "description": "Automatic block verdicts for packages with known advisories.",
+            "name": "advisory-verdicts"
         },
         {
             "description": "Generated SBOM status, download and retry.",
@@ -26766,7 +28817,7 @@
                 "governance",
                 "provenance",
                 "license-policy",
-                "advisory-quarantine",
+                "advisory-verdicts",
                 "sbom",
                 "network-allowlist",
                 "access-control",

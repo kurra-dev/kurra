@@ -81,7 +81,7 @@ definitions:
       url:
         type: string
     type: object
-  AdvisoryQuarantineVerdict:
+  AdvisoryVerdict:
     properties:
       decision:
         type: string
@@ -421,13 +421,28 @@ definitions:
     type: object
   ArtifactGovernanceOverride:
     properties:
+      accepted_advisory_ids:
+        items:
+          type: string
+        type: array
       decision:
         type: string
       ecosystem:
         type: string
+      expires_at:
+        type: string
       name:
         type: string
       reason:
+        type: string
+      scope:
+        description: Scope is the gate an allow is limited to, or all.
+        enum:
+        - all
+        - advisory
+        - license
+        - min_age
+        - reputation
         type: string
       set_at:
         type: string
@@ -1002,9 +1017,12 @@ definitions:
   CreateSsoConnectionRequest:
     properties:
       default_role:
-        description: Default mapping, with default_tenant_id; both or neither.
         type: string
       default_tenant_id:
+        description: |-
+          DefaultTenantID and DefaultRole are the default mapping, granted when
+          no rule matches. Send both, or both empty to clear it (then no match
+          means no access).
         type: string
       enabled:
         type: boolean
@@ -1013,7 +1031,7 @@ definitions:
       oidc_client_id:
         type: string
       oidc_client_secret:
-        description: Write-only, required for oidc.
+        description: OIDCClientSecret is write-only, required for oidc.
         type: string
       oidc_issuer:
         type: string
@@ -1028,7 +1046,6 @@ definitions:
       saml_idp_entity_id:
         type: string
       saml_idp_metadata_xml:
-        description: Fills the saml_idp_* fields not given.
         type: string
       saml_idp_sso_url:
         type: string
@@ -1038,19 +1055,22 @@ definitions:
   CreateSsoMappingRulesRequest:
     properties:
       attribute:
-        description: The OIDC claim or SAML attribute to read, such as groups.
+        description: Attribute is the OIDC claim or SAML attribute to read, such as
+          groups.
         type: string
       match:
-        description: '"exact" (the default).'
+        description: Match is "exact" (the default).
         type: string
       targets:
         description: |-
-          The (tenant, role) pairs the value grants; one rule is stored per
-          target.
+          Targets are the (tenant, role) pairs the value grants; one rule is
+          stored per target.
         items:
           $ref: '#/definitions/SsoMappingTarget'
         type: array
       value:
+        description: Value is compared byte for byte with each value the attribute
+          holds.
         type: string
     type: object
   CreateTenantRequest:
@@ -1334,7 +1354,7 @@ definitions:
     properties:
       advanced_rbac:
         type: boolean
-      advisory_quarantine:
+      advisory_block:
         type: boolean
       artifact_governance:
         type: boolean
@@ -1569,6 +1589,13 @@ definitions:
       expires_at:
         type: string
       github_login:
+        type: string
+      github_user_id:
+        description: |-
+          GitHubUserID is GitHub's numeric id of the account the login named when
+          the invite was made. The invite is accepted by that account, not by
+          whoever holds the login later; empty for an invite made before it was
+          recorded, which no one can accept.
         type: string
       id:
         type: string
@@ -2249,6 +2276,17 @@ definitions:
         - admin
         type: string
     type: object
+  PreviewSsoMappingRequest:
+    properties:
+      attributes:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        description: 'Attributes is a sample login: attribute name to the values it
+          holds.'
+        type: object
+    type: object
   ProvenanceBuilder:
     properties:
       id:
@@ -2559,7 +2597,7 @@ definitions:
   ReputationStatus:
     properties:
       decision:
-        description: 'set when Status == "evaluated": "allow" | "block" | "quarantine"'
+        description: 'set when Status == "evaluated": "allow" | "block"'
         type: string
       reason:
         description: set when Status != "evaluated"
@@ -2633,6 +2671,11 @@ definitions:
           this system role, under the same rules as on create.
         type: string
     type: object
+  RotateSsoSecretRequest:
+    properties:
+      oidc_client_secret:
+        type: string
+    type: object
   RubyGemsAdminResult:
     properties:
       name:
@@ -2698,7 +2741,7 @@ definitions:
       decision:
         description: |-
           Decision is omitted when the caller's organization isn't licensed
-          for advisory quarantine, meaning "not evaluated," distinct from
+          for advisory blocking, meaning "not evaluated," distinct from
           an explicit "allow," and never a silent allow. When present, it
           reflects the same governance decision returned in an artifact's
           detail view for this exact (ecosystem, name, version), so a manual
@@ -2829,13 +2872,35 @@ definitions:
     type: object
   SetArtifactGovernanceOverrideRequest:
     properties:
+      accepted_advisory_ids:
+        description: |-
+          AcceptedAdvisoryIDs limits an advisory-scoped exception to these
+          advisories; another advisory still refuses the artifact.
+        items:
+          type: string
+        type: array
       decision:
         type: string
       ecosystem:
         type: string
+      expires_at:
+        description: ExpiresAt ends the override; it must be in the future.
+        type: string
       name:
         type: string
       reason:
+        type: string
+      scope:
+        description: |-
+          Scope limits an allow (an exception) to one gate: all (default),
+          advisory, license, min_age (minimum release age) or reputation
+          (typosquat detection).
+        enum:
+        - all
+        - advisory
+        - license
+        - min_age
+        - reputation
         type: string
       version:
         description: '"" = every version'
@@ -2958,11 +3023,10 @@ definitions:
   SsoConnection:
     properties:
       acs_url:
-        description: SAML assertion consumer service URL to enter at the identity
-          provider.
+        description: saml assertion consumer service URL
         type: string
       callback_url:
-        description: OIDC redirect URI to enter at the identity provider.
+        description: oidc redirect URI
         type: string
       created_at:
         type: string
@@ -2979,9 +3043,10 @@ definitions:
       id:
         type: string
       login_url:
+        description: The values the administrator enters at the identity provider.
         type: string
       metadata_url:
-        description: SAML service provider metadata document.
+        description: saml service provider metadata
         type: string
       name:
         type: string
@@ -3001,6 +3066,7 @@ definitions:
         - saml
         type: string
       saml_idp_cert_expires_at:
+        description: SAMLIdPCertExpiresAt is the identity provider certificate's expiry.
         type: string
       saml_idp_cert_pem:
         type: string
@@ -3009,61 +3075,17 @@ definitions:
       saml_idp_sso_url:
         type: string
       saml_sp_entity_id:
-        description: The entity id kurra presents; the metadata URL when none was
-          configured.
+        description: |-
+          SAMLSPEntityID is the entity id kurra presents: the configured one, else
+          the metadata URL.
         type: string
       status:
+        description: Status is "active", or "disabled" when Enabled is false.
         enum:
         - active
         - disabled
         type: string
       updated_at:
-        type: string
-    type: object
-  PreviewSsoMappingRequest:
-    properties:
-      attributes:
-        additionalProperties:
-          items:
-            type: string
-          type: array
-        description: 'A sample login: attribute name to the values it holds.'
-        type: object
-    type: object
-  RotateSsoSecretRequest:
-    properties:
-      oidc_client_secret:
-        type: string
-    type: object
-  UpdateSsoConnectionRequest:
-    description: Every field is optional; one left out keeps its value. Send default_tenant_id
-      and default_role both empty to remove the default mapping.
-    properties:
-      default_role:
-        type: string
-      default_tenant_id:
-        type: string
-      enabled:
-        type: boolean
-      name:
-        type: string
-      oidc_client_id:
-        type: string
-      oidc_issuer:
-        type: string
-      oidc_scopes:
-        items:
-          type: string
-        type: array
-      saml_idp_cert_pem:
-        type: string
-      saml_idp_entity_id:
-        type: string
-      saml_idp_metadata_xml:
-        type: string
-      saml_idp_sso_url:
-        type: string
-      saml_sp_entity_id:
         type: string
     type: object
   SsoMappingPreview:
@@ -3076,8 +3098,9 @@ definitions:
           $ref: '#/definitions/SsoPreviewGrant'
         type: array
       matched_rule_ids:
-        description: Every rule that matched, including those whose role lost to
-          a broader role in the same tenant.
+        description: |-
+          MatchedRuleIDs lists every rule that matched, including those whose
+          role lost to a broader role in the same tenant.
         items:
           type: string
         type: array
@@ -3127,6 +3150,7 @@ definitions:
           type: string
         type: array
       source:
+        description: Source is "rule" or "default".
         enum:
         - rule
         - default
@@ -3189,7 +3213,7 @@ definitions:
     properties:
       advanced_rbac:
         type: boolean
-      advisory_quarantine:
+      advisory_block:
         type: boolean
       artifact_governance:
         type: boolean
@@ -3377,6 +3401,63 @@ definitions:
           it is empty; restore requires it.
         type: string
     type: object
+  TestWorkloadIdentityTrustPolicyRequest:
+    properties:
+      environment:
+        type: string
+      policy_id:
+        description: |-
+          PolicyID, when set, narrows results to that policy; the winner is still
+          the one an exchange would pick among all of them.
+        type: string
+      provider:
+        type: string
+      ref:
+        type: string
+      repository:
+        type: string
+      repository_id:
+        type: string
+      repository_owner_id:
+        type: string
+    type: object
+  TestWorkloadIdentityTrustPolicyResponse:
+    properties:
+      matched:
+        description: Matched is true when an exchange with these claims would find
+          a policy.
+        type: boolean
+      results:
+        items:
+          $ref: '#/definitions/TestWorkloadIdentityTrustPolicyResult'
+        type: array
+      winner:
+        allOf:
+        - $ref: '#/definitions/WorkloadIdentityTrustPolicy'
+        description: Winner is that policy.
+    type: object
+  TestWorkloadIdentityTrustPolicyResult:
+    properties:
+      actual:
+        type: string
+      failed_condition:
+        description: |-
+          FailedCondition is the first condition the sample does not meet:
+          provider, service_principal_deleted, repository, ref, environment,
+          repository_id or repository_owner_id; empty when the policy matches.
+        type: string
+      matches:
+        type: boolean
+      pattern:
+        description: Pattern is the policy's value for that condition, Actual the
+          sample's.
+        type: string
+      policy_id:
+        type: string
+      selected:
+        description: Selected is true for the policy an exchange would use.
+        type: boolean
+    type: object
   Tombstone:
     properties:
       created_at:
@@ -3446,6 +3527,39 @@ definitions:
       role:
         type: string
     type: object
+  UpdateSsoConnectionRequest:
+    properties:
+      default_role:
+        type: string
+      default_tenant_id:
+        description: |-
+          DefaultTenantID and DefaultRole are the default mapping, granted when
+          no rule matches. Send both, or both empty to clear it (then no match
+          means no access).
+        type: string
+      enabled:
+        type: boolean
+      name:
+        type: string
+      oidc_client_id:
+        type: string
+      oidc_issuer:
+        type: string
+      oidc_scopes:
+        items:
+          type: string
+        type: array
+      saml_idp_cert_pem:
+        type: string
+      saml_idp_entity_id:
+        type: string
+      saml_idp_metadata_xml:
+        type: string
+      saml_idp_sso_url:
+        type: string
+      saml_sp_entity_id:
+        type: string
+    type: object
   UpdateTenantRequest:
     properties:
       name:
@@ -3462,6 +3576,40 @@ definitions:
       secret:
         type: string
       username:
+        type: string
+    type: object
+  UpdateWorkloadIdentityTrustPolicyRequest:
+    properties:
+      environment:
+        type: string
+      permissions:
+        items:
+          type: string
+        type: array
+      ref:
+        type: string
+      registry_ids:
+        items:
+          type: string
+        type: array
+      registry_scope:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+      repository:
+        type: string
+      repository_id:
+        description: |-
+          RepositoryID and RepositoryOwnerID: "" unbinds. When the repository
+          changes and these are not sent, any binding is dropped (the ids belong
+          to the old repository) and an exact-repository policy records new ones
+          on first use.
+        type: string
+      repository_owner_id:
+        type: string
+      service_principal_id:
+        description: |-
+          ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are
+          checked as on create (the policy's tenant is the caller's current one)
+          when any of them changes.
         type: string
     type: object
   UpstreamAllowlistEntry:
@@ -3631,6 +3779,49 @@ definitions:
       token:
         type: string
     type: object
+  WorkloadIdentityProvider:
+    properties:
+      audience:
+        description: Audience is the exact `aud` every token must be requested with.
+        type: string
+      display_name:
+        type: string
+      environment:
+        allOf:
+        - $ref: '#/definitions/WorkloadIdentityProviderField'
+        description: Environment is nil where the platform has no environment claim.
+      example_subject:
+        type: string
+      id:
+        type: string
+      immutable_ids:
+        description: |-
+          ImmutableIDs is true where a policy may be bound to the platform's
+          immutable repository and owner ids.
+        type: boolean
+      issuer:
+        description: |-
+          Issuer is the token issuer: the exact URL, or a pattern when the
+          platform has one issuer per customer (IssuerIsPattern).
+        type: string
+      issuer_is_pattern:
+        type: boolean
+      ref:
+        $ref: '#/definitions/WorkloadIdentityProviderField'
+      repository:
+        $ref: '#/definitions/WorkloadIdentityProviderField'
+    type: object
+  WorkloadIdentityProviderField:
+    properties:
+      claim:
+        description: Claim is the token claim the value is read from.
+        type: string
+      example:
+        type: string
+      label:
+        description: Label is the platform's own word for it ("Project path").
+        type: string
+    type: object
   WorkloadIdentityTrustPolicy:
     properties:
       created_at:
@@ -3689,123 +3880,6 @@ definitions:
         description: Total counts every policy matching the filters, whatever the
           page.
         type: integer
-    type: object
-  WorkloadIdentityProviderField:
-    properties:
-      claim:
-        description: Claim is the token claim the value is read from.
-        type: string
-      example:
-        type: string
-      label:
-        description: Label is the platform's own word for it ("Project path").
-        type: string
-    type: object
-  WorkloadIdentityProvider:
-    properties:
-      audience:
-        description: Audience is the exact `aud` every token must be requested with.
-        type: string
-      display_name:
-        type: string
-      environment:
-        $ref: '#/definitions/WorkloadIdentityProviderField'
-      example_subject:
-        type: string
-      id:
-        type: string
-      immutable_ids:
-        description: ImmutableIDs is true where a policy may be bound to the platform's
-          immutable repository and owner ids.
-        type: boolean
-      issuer:
-        description: Issuer is the token issuer, or a pattern when the platform has
-          one issuer per customer.
-        type: string
-      issuer_is_pattern:
-        type: boolean
-      ref:
-        $ref: '#/definitions/WorkloadIdentityProviderField'
-      repository:
-        $ref: '#/definitions/WorkloadIdentityProviderField'
-    type: object
-  UpdateWorkloadIdentityTrustPolicyRequest:
-    properties:
-      environment:
-        type: string
-      permissions:
-        items:
-          type: string
-        type: array
-      ref:
-        type: string
-      registry_ids:
-        items:
-          type: string
-        type: array
-      registry_scope:
-        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
-      repository:
-        type: string
-      repository_id:
-        description: RepositoryID and RepositoryOwnerID unbind with "". A repository
-          change without them drops any binding.
-        type: string
-      repository_owner_id:
-        type: string
-      service_principal_id:
-        type: string
-    type: object
-  TestWorkloadIdentityTrustPolicyRequest:
-    properties:
-      environment:
-        type: string
-      policy_id:
-        description: PolicyID narrows results to that policy; the winner is still
-          the one an exchange would pick.
-        type: string
-      provider:
-        type: string
-      ref:
-        type: string
-      repository:
-        type: string
-      repository_id:
-        type: string
-      repository_owner_id:
-        type: string
-    type: object
-  TestWorkloadIdentityTrustPolicyResult:
-    properties:
-      actual:
-        description: Actual is the sample's value for the failed condition.
-        type: string
-      failed_condition:
-        description: 'The first condition the sample does not meet: provider, service_principal_deleted,
-          repository, ref, environment, repository_id or repository_owner_id; empty
-          when the policy matches.'
-        type: string
-      matches:
-        type: boolean
-      pattern:
-        description: Pattern is the policy's value for the failed condition.
-        type: string
-      policy_id:
-        type: string
-      selected:
-        description: Selected is true for the policy an exchange would use.
-        type: boolean
-    type: object
-  TestWorkloadIdentityTrustPolicyResponse:
-    properties:
-      matched:
-        type: boolean
-      results:
-        items:
-          $ref: '#/definitions/TestWorkloadIdentityTrustPolicyResult'
-        type: array
-      winner:
-        $ref: '#/definitions/WorkloadIdentityTrustPolicy'
     type: object
   github_com_kurra-dev_kurra_internal_auth.RegistryScope:
     enum:
@@ -3876,6 +3950,251 @@ definitions:
     x-enum-varnames:
     - KindRemoved
     - KindPurged
+  internal_api.blockedArtifactListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_api.blockedArtifactResponse'
+        type: array
+      meta:
+        properties:
+          has_more:
+            type: boolean
+          limit:
+            type: integer
+          next_cursor:
+            type: string
+        type: object
+    type: object
+  internal_api.blockedArtifactResponse:
+    properties:
+      available_at:
+        description: |-
+          AvailableAt is when a version refused for its release age clears the
+          policy; the entry resolves then.
+        type: string
+      block_count:
+        description: |-
+          BlockCount counts refused downloads; HiddenCount counts package
+          listings that left the version out.
+        type: integer
+      ecosystem:
+        type: string
+      first_blocked_at:
+        type: string
+      gate:
+        description: Gate is the check that refused the artifact.
+        enum:
+        - governance
+        - advisory
+        - advisory_unavailable
+        - license
+        - reputation
+        - min_age
+        type: string
+      hidden_count:
+        type: integer
+      id:
+        type: string
+      last_blocked_at:
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+      reasons:
+        items:
+          type: string
+        type: array
+      reference_ids:
+        items:
+          type: string
+        type: array
+      references:
+        description: |-
+          References describes each reference id (title, severity and a link),
+          on the single-entry and re-check routes only.
+        items:
+          $ref: '#/definitions/internal_api.blockedReferenceResponse'
+        type: array
+      resolved_at:
+        type: string
+      status:
+        enum:
+        - active
+        - resolved
+        - excepted
+        type: string
+      tenant_id:
+        type: string
+      version:
+        type: string
+    type: object
+  internal_api.blockedReferenceResponse:
+    properties:
+      id:
+        type: string
+      severity:
+        type: string
+      title:
+        type: string
+      url:
+        description: URL is where the advisory is described; absent when none is known.
+        type: string
+    type: object
+  internal_api.jobAttemptErrorResponse:
+    properties:
+      at:
+        type: string
+      attempt:
+        type: integer
+      error:
+        type: string
+      trace:
+        type: string
+    type: object
+  internal_api.jobKindListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_api.jobKindResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/internal_api.jobScopeMeta'
+    type: object
+  internal_api.jobKindResponse:
+    properties:
+      kind:
+        type: string
+      queue:
+        type: string
+    type: object
+  internal_api.jobListMeta:
+    properties:
+      has_more:
+        type: boolean
+      limit:
+        type: integer
+      next_cursor:
+        type: string
+      scope:
+        enum:
+        - deployment
+        - organization
+        type: string
+    type: object
+  internal_api.jobListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_api.jobResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/internal_api.jobListMeta'
+    type: object
+  internal_api.jobQueueListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_api.jobQueueResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/internal_api.jobScopeMeta'
+    type: object
+  internal_api.jobQueueResponse:
+    properties:
+      counts:
+        additionalProperties:
+          type: integer
+        type: object
+      name:
+        type: string
+      paused_at:
+        type: string
+    type: object
+  internal_api.jobResponse:
+    properties:
+      args:
+        type: object
+      attempt:
+        type: integer
+      attempted_at:
+        type: string
+      attempted_by:
+        items:
+          type: string
+        type: array
+      created_at:
+        type: string
+      errors:
+        items:
+          $ref: '#/definitions/internal_api.jobAttemptErrorResponse'
+        type: array
+      finalized_at:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      max_attempts:
+        type: integer
+      priority:
+        type: integer
+      queue:
+        type: string
+      scheduled_at:
+        type: string
+      state:
+        enum:
+        - pending
+        - scheduled
+        - available
+        - running
+        - retryable
+        - completed
+        - cancelled
+        - discarded
+        type: string
+      tags:
+        items:
+          type: string
+        type: array
+      tenant_id:
+        type: string
+    type: object
+  internal_api.jobScopeMeta:
+    properties:
+      scope:
+        description: |-
+          Scope is "deployment" (every job, queue-wide actions allowed) or
+          "organization" (only the organization's own tenant jobs).
+        enum:
+        - deployment
+        - organization
+        type: string
+    type: object
+  internal_api.periodicJobListResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/internal_api.periodicJobResponse'
+        type: array
+      meta:
+        $ref: '#/definitions/internal_api.jobScopeMeta'
+    type: object
+  internal_api.periodicJobResponse:
+    properties:
+      interval_seconds:
+        type: integer
+      kind:
+        type: string
+      last_job:
+        $ref: '#/definitions/internal_api.jobResponse'
+      next_run_at:
+        type: string
+      queue:
+        type: string
+    type: object
 info:
   contact: {}
   description: |
@@ -5050,6 +5369,362 @@ paths:
       summary: Get an organization's entitlements
       tags:
       - organizations
+  /api/v1/organizations/{org_id}/job-kinds:
+    get:
+      description: Requires `org_jobs:read`. The values the jobs list's kind filter
+        accepts.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.jobKindListResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List background job kinds
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/job-queues:
+    get:
+      description: |-
+        Requires `org_jobs:read`. Counts cover every job when meta.scope is "deployment" (the operator's
+        organization on a self-hosted deployment), otherwise only jobs belonging to the organization's tenants.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.jobQueueListResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List background job queues
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/job-queues/{queue}/pause:
+    post:
+      description: |-
+        Requires `org_jobs:write`. Jobs already running finish; no new jobs start until the queue is resumed.
+        Only the operator's organization may do this (403 otherwise); never available in the SaaS edition.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Queue name
+        in: path
+        name: queue
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Pause a background job queue
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/job-queues/{queue}/resume:
+    post:
+      description: |-
+        Requires `org_jobs:write`. Only the operator's organization may do this (403 otherwise); never
+        available in the SaaS edition.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Queue name
+        in: path
+        name: queue
+        required: true
+        type: string
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Resume a background job queue
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/jobs:
+    get:
+      description: |-
+        Requires `org_jobs:read`. Newest first, cursor-paginated. queue, state and kind each accept a
+        comma-separated or repeated list; an unknown value is a 422. Args and attempt errors are only
+        returned by the single-job route.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Queue names
+        in: query
+        name: queue
+        type: string
+      - description: Job states
+        enum:
+        - pending
+        - scheduled
+        - available
+        - running
+        - retryable
+        - completed
+        - cancelled
+        - discarded
+        in: query
+        name: state
+        type: string
+      - description: Job kinds
+        in: query
+        name: kind
+        type: string
+      - description: Opaque cursor from meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.jobListResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List background jobs
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/jobs/{job_id}:
+    get:
+      description: Requires `org_jobs:read`. A job outside the organization's view
+        is a 404.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Job ID
+        in: path
+        name: job_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.jobResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a background job
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/jobs/{job_id}/cancel:
+    post:
+      description: Requires `org_jobs:write`. A running job is asked to stop and is
+        cancelled when it returns.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Job ID
+        in: path
+        name: job_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.jobResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: already finished'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Cancel a background job
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/jobs/{job_id}/retry:
+    post:
+      description: |-
+        Requires `org_jobs:write`. Works on any job not already running or waiting to run; a job that used
+        all its attempts gets one more.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Job ID
+        in: path
+        name: job_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.jobResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: running or already waiting to run'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Retry a background job
+      tags:
+      - jobs
   /api/v1/organizations/{org_id}/members:
     get:
       description: |-
@@ -5257,8 +5932,8 @@ paths:
         organization to be licensed for the private network allowlist (403 otherwise).
         `prefix` is a CIDR (e.g. "10.20.0.0/16", a bare IP becoming /32 or /128) or a hostname pattern
         (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR must be entirely within a
-        private, loopback or link-local range (so "0.0.0.0/0" is refused) and can never include a
-        cloud-metadata address. The stored prefix is the canonical form. `description` is at most 200 characters.
+        private or link-local range (so "0.0.0.0/0" is refused) and can never include a
+        cloud-metadata address or the local host (loopback, unspecified). The stored prefix is the canonical form. `description` is at most 200 characters.
         An organization holds at most 100 entries (403 `quota_exceeded`).
       parameters:
       - description: Organization ID
@@ -5348,6 +6023,164 @@ paths:
       tags:
       - network-allowlist
       - enterprise
+  /api/v1/organizations/{org_id}/periodic-jobs:
+    get:
+      description: |-
+        Requires `org_jobs:read`. Periodic jobs are deployment-wide, so the list is empty unless meta.scope is
+        "deployment". next_run_at is estimated from the latest run and the interval.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.periodicJobListResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List periodic background jobs
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/periodic-jobs/{kind}/runs:
+    post:
+      description: |-
+        Requires `org_jobs:write`. Inserts the job immediately; the regular schedule is unchanged. Not
+        available in the SaaS edition, or to any organization other than the operator's.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Periodic job kind
+        in: path
+        name: kind
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/internal_api.jobResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Run a periodic background job now
+      tags:
+      - jobs
+  /api/v1/organizations/{org_id}/security/blocked-artifacts:
+    get:
+      description: |-
+        Requires `org_security:read` (owner and auditor organization roles). The tenant route's list across
+        every tenant of the organization, newest refusal first; each entry names its tenant_id. The same filters
+        apply, plus tenant (tenant ids, comma-separated or repeated; one outside the organization is a 422).
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Tenant IDs
+        in: query
+        name: tenant
+        type: string
+      - description: Statuses
+        enum:
+        - active
+        - resolved
+        - excepted
+        in: query
+        name: status
+        type: string
+      - description: Gates
+        enum:
+        - governance
+        - advisory
+        - advisory_unavailable
+        - license
+        - reputation
+        - min_age
+        in: query
+        name: gate
+        type: string
+      - description: Ecosystems
+        in: query
+        name: ecosystem
+        type: string
+      - description: Substring of the package name
+        in: query
+        name: q
+        type: string
+      - description: Opaque cursor from meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.blockedArtifactListResponse'
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List blocked artifacts across an organization
+      tags:
+      - security
   /api/v1/organizations/{org_id}/settings:
     get:
       description: Requires the `org_settings:read` permission on `org_id`, held by
@@ -5480,7 +6313,7 @@ paths:
   /api/v1/organizations/{org_id}/sso-connections:
     get:
       description: |-
-        Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles, and the `sso` entitlement (403 otherwise).
+        Requires the `sso_connections:read` permission on `org_id`, held by the owner and auditor organization roles, and the `sso` entitlement.
         Secrets are never included. An organization has a handful of connections: the list is not paged.
       parameters:
       - description: Organization ID
@@ -5515,6 +6348,8 @@ paths:
       - sso
       - enterprise
     post:
+      consumes:
+      - application/json
       description: |-
         Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement (403 otherwise).
         The client secret is write-only: never echoed back, here or by GET; the response is metadata plus the URLs to enter at the identity provider.
@@ -5561,6 +6396,40 @@ paths:
       - sso
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
+    delete:
+      description: Requires the `sso_connections:write` permission on `org_id` and
+        the `sso` entitlement. Its mapping rules go with it; members it provisioned
+        keep their memberships, which then count as granted by hand.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Delete an SSO connection
+      tags:
+      - sso
+      - enterprise
     get:
       description: Requires the `sso_connections:read` permission on `org_id` and
         the `sso` entitlement.
@@ -5597,6 +6466,8 @@ paths:
       - sso
       - enterprise
     patch:
+      consumes:
+      - application/json
       description: |-
         Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`.
         Changing the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.
@@ -5617,8 +6488,6 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/UpdateSsoConnectionRequest'
-      consumes:
-      - application/json
       produces:
       - application/json
       responses:
@@ -5644,49 +6513,15 @@ paths:
       tags:
       - sso
       - enterprise
-    delete:
-      description: Requires the `sso_connections:write` permission on `org_id` and
-        the `sso` entitlement. Its mapping rules go with it; members it provisioned
-        keep their memberships, which then count as granted by hand.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Connection ID
-        in: path
-        name: connection_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "403":
-          description: forbidden
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Delete an SSO connection
-      tags:
-      - sso
-      - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-preview:
     post:
+      consumes:
+      - application/json
       description: Requires the `sso_connections:read` permission on `org_id` and
         the `sso` entitlement. Evaluates a sample set of attributes against the connection's
         rules and default mapping without changing anything, returning the (tenant,
         role) pairs a person holding those attributes would get. The seat limit is
         not applied.
-      consumes:
-      - application/json
       parameters:
       - description: Organization ID
         in: path
@@ -5731,9 +6566,9 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules:
     get:
-      description: Requires the `sso_connections:read` permission on `org_id` and
-        the `sso` entitlement. At most 200 rules per connection, so not paged. Ordered
-        by attribute, then value.
+      description: 'Requires the `sso_connections:read` permission on `org_id` and
+        the `sso` entitlement. At most 200 rules per connection: not paged. Ordered
+        by attribute, then value.'
       parameters:
       - description: Organization ID
         in: path
@@ -5772,11 +6607,11 @@ paths:
       - sso
       - enterprise
     post:
+      consumes:
+      - application/json
       description: |-
         Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. One request maps one attribute value to one or more (tenant, role) targets and stores one rule per target; they are created together or not at all.
         Every tenant must belong to this organization and every role must be a system role or one of that tenant's own custom roles (422, field `targets[i].tenant_id` or `targets[i].role`). The caller must hold every permission of each role (403 permission_escalation). A rule for the same attribute, value and tenant already existing is 409. A connection holds at most 200 rules.
-      consumes:
-      - application/json
       parameters:
       - description: Organization ID
         in: path
@@ -5869,11 +6704,11 @@ paths:
       - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}/rotate-secret:
     post:
+      consumes:
+      - application/json
       description: Requires the `sso_connections:write` permission on `org_id` and
         the `sso` entitlement. OIDC connections only. The new secret is write-only
         and replaces the stored one at once.
-      consumes:
-      - application/json
       parameters:
       - description: Organization ID
         in: path
@@ -6335,6 +7170,41 @@ paths:
       tags:
       - workload-identity
       - enterprise
+  /api/v1/organizations/{org_id}/workload-identity/providers:
+    get:
+      description: |-
+        Requires the `workload_identity:read` permission on `org_id` and the workload_identity entitlement.
+        Only providers this server has registered are listed. Each carries its issuer, the audience
+        every token must be requested with, what each policy field means for it and an example.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/WorkloadIdentityProvider'
+                type: array
+            type: object
+        "403":
+          description: 'forbidden: organization mismatch, insufficient permission
+            or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the CI providers trust policies can name
+      tags:
+      - workload-identity
+      - enterprise
   /api/v1/organizations/{org_id}/workload-identity/trust-policies:
     get:
       description: |-
@@ -6417,8 +7287,7 @@ paths:
         registry permissions only, each held by the caller (403 permission_escalation
         otherwise) and granted by the principal's role (422 otherwise). `registry_scope`:
         `all`, or `selected` with `registry_ids` of the tenant that the caller may use.
-        `role` is no longer accepted (422). `repository` is required and must name a repository
-        or its owner (422 for an empty or all-wildcard value); "[", "]" and "\" are refused.
+        `role` is no longer accepted (422).
         repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
         crosses a "/"); environment is exact-match only. A policy that would tie an existing
         one's specificity score while still able to match overlapping claims is rejected.
@@ -6475,81 +7344,33 @@ paths:
       tags:
       - workload-identity
       - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/providers:
-    get:
-      description: |-
-        Requires the `workload_identity:read` permission on `org_id` and the workload_identity entitlement.
-        Only providers this server has registered are listed. Each carries its issuer, the audience
-        every token must be requested with, what each policy field means for it and an example.
+  /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
+    delete:
+      description: Requires the `workload_identity:write` permission on `org_id`,
+        held by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
         name: org_id
         required: true
         type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/WorkloadIdentityProvider'
-                type: array
-            type: object
-        "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List the CI providers trust policies can name
-      tags:
-      - workload-identity
-      - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/trust-policies/test:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Requires the `workload_identity:read` permission on `org_id`. Mints nothing and verifies no
-        token: it runs the sample claims through the same matching an exchange uses and reports, per
-        policy of the provider, whether it matches and the first condition that fails, plus the
-        winning policy. Not audited.
-      parameters:
-      - description: Organization ID
+      - description: Trust policy ID
         in: path
-        name: org_id
+        name: policy_id
         required: true
         type: string
-      - description: Sample claims
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/TestWorkloadIdentityTrustPolicyRequest'
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/TestWorkloadIdentityTrustPolicyResponse'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
+        "204":
+          description: no body
         "403":
           description: 'forbidden: organization mismatch, insufficient permission
             or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: unknown provider, malformed policy_id or
-            an overlong value'
+        "404":
+          description: not_found
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6558,11 +7379,10 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Try claims against the trust policies
+      summary: Remove a CI workload-identity trust policy
       tags:
       - workload-identity
       - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
     patch:
       consumes:
       - application/json
@@ -6631,33 +7451,46 @@ paths:
       tags:
       - workload-identity
       - enterprise
-    delete:
+  /api/v1/organizations/{org_id}/workload-identity/trust-policies/test:
+    post:
+      consumes:
+      - application/json
       description: |-
-        Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.
-        Audited with the policy's provider, patterns, tenant, service principal, permissions and registry scope.
+        Requires the `workload_identity:read` permission on `org_id`. Mints nothing and verifies no
+        token: it runs the sample claims through the same matching an exchange uses and reports, per
+        policy of the provider, whether it matches and the first condition that fails, plus the
+        winning policy. Not audited.
       parameters:
       - description: Organization ID
         in: path
         name: org_id
         required: true
         type: string
-      - description: Trust policy ID
-        in: path
-        name: policy_id
+      - description: Sample claims
+        in: body
+        name: body
         required: true
-        type: string
+        schema:
+          $ref: '#/definitions/TestWorkloadIdentityTrustPolicyRequest'
       produces:
       - application/json
       responses:
-        "204":
-          description: no body
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TestWorkloadIdentityTrustPolicyResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: organization mismatch, insufficient permission
             or unlicensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: not_found
+        "422":
+          description: 'validation_error: unknown provider, malformed policy_id or
+            an overlong value'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6666,7 +7499,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Remove a CI workload-identity trust policy
+      summary: Try claims against the trust policies
       tags:
       - workload-identity
       - enterprise
@@ -7051,16 +7884,15 @@ paths:
       description: |-
         Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).
         With no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.
-        Filters: decision (block, quarantine, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
-        sort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1&decision=quarantine is a cheap count.
+        Filters: decision (block, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
+        sort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1&decision=block is a cheap count.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: Filter by decision, comma-separated or repeated (block, quarantine,
-          allow)
+      - description: Filter by decision, comma-separated or repeated (block, allow)
         in: query
         name: decision
         type: string
@@ -7127,10 +7959,10 @@ paths:
       - governance
       - enterprise
     post:
-      description: 'Requires the `security_manager` role (or the `admin` role) on
-        `tenant_id`. decision is "block" (denylist: permanent deny), "quarantine"
-        (isolate: deny pending review), or "allow" (explicitly allow, overriding any
-        automated quarantine); re-setting an existing override replaces it.'
+      description: Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
+        decision is "block" (refuse every pull) or "allow" (an exception that lets
+        the artifact through despite an automated block, optionally scoped and expiring);
+        re-setting an existing override replaces it.
       parameters:
       - description: Tenant ID
         in: path
@@ -9831,6 +10663,60 @@ paths:
       summary: Upload the signatures of a suite's pending Release file
       tags:
       - publish
+  /api/v1/tenants/{tenant_id}/registries/{registry_id}/cache/purge:
+    post:
+      description: |-
+        Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes every
+        object the mirror cached and forgets its catalog entries; the registry stays as it is and
+        refills from its upstream on the next pull. Needed before a mirror's `upstream_url` can
+        change. Mirrors only (a hosted registry's content is what was published, a 422). Fails with
+        501 when the tenant's storage backend cannot delete by prefix.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Registry ID
+        in: path
+        name: registry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              deleted_objects:
+                type: integer
+            type: object
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: not a mirror'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: 'not_implemented: storage cannot delete by prefix'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Purge a mirror's cached content
+      tags:
+      - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}:
     delete:
       description: |-
@@ -14760,7 +15646,7 @@ paths:
   /api/v1/tenants/{tenant_id}/security/advisories:
     get:
       description: |-
-        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-quarantine uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory quarantine.
+        Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles), the same permission GET .../security/advisory-verdicts uses. Returns every (ecosystem, name, version) this tenant currently has cached that also has one or more advisories on file; this data is available regardless of license tier. decision is only populated when the organization is licensed for advisory blocking.
         The `decision` filter is evaluated in Go per row (not SQL), so it reads at most 5000 rows per request; paging stays correct (a page may be short only when that bound is hit, with has_more true) and meta.total is omitted past the bound. Without the filter meta.total is always present.
       parameters:
       - description: Tenant ID
@@ -14769,7 +15655,8 @@ paths:
         required: true
         type: string
       - collectionFormat: multi
-        description: Filter by ecosystem (today, only \
+        description: Filter by ecosystem; repeatable or comma-separated (IN semantics,
+          max 20 values)
         in: query
         items:
           type: string
@@ -14780,9 +15667,8 @@ paths:
         name: min_severity
         type: string
       - collectionFormat: multi
-        description: 'Filter by decision: allow|quarantine|block|not_evaluated (rows
-          without a decision); repeatable or comma-separated (IN semantics, max 20
-          values)'
+        description: 'Filter by decision: allow|block|not_evaluated (rows without
+          a decision); repeatable or comma-separated (IN semantics, max 20 values)'
         in: query
         items:
           type: string
@@ -14828,12 +15714,12 @@ paths:
       summary: List this tenant's cached packages with known advisories
       tags:
       - security
-  /api/v1/tenants/{tenant_id}/security/advisory-quarantine:
+  /api/v1/tenants/{tenant_id}/security/advisory-verdicts:
     get:
       description: |-
         Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles). Returns
         every (ecosystem, name, version) this tenant has evaluated advisories for,
-        including entries that were allowed rather than blocked or quarantined.
+        including entries that were allowed rather than blocked.
       parameters:
       - description: Tenant ID
         in: path
@@ -14849,7 +15735,7 @@ paths:
             properties:
               data:
                 items:
-                  $ref: '#/definitions/AdvisoryQuarantineVerdict'
+                  $ref: '#/definitions/AdvisoryVerdict'
                 type: array
             type: object
         "500":
@@ -14858,10 +15744,178 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: List a tenant's automatic advisory-quarantine verdicts
+      summary: List a tenant's automatic advisory block verdicts
       tags:
-      - advisory-quarantine
+      - advisory-verdicts
       - enterprise
+  /api/v1/tenants/{tenant_id}/security/blocked-artifacts:
+    get:
+      description: |-
+        Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory
+        checks, license policy, typosquat reputation, minimum release age), including ones never cached because
+        the block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated
+        or repeated list; an unknown status or gate is a 422. block_count counts refused downloads and
+        hidden_count package listings that left the version out.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Statuses
+        enum:
+        - active
+        - resolved
+        - excepted
+        in: query
+        name: status
+        type: string
+      - description: Gates
+        enum:
+        - governance
+        - advisory
+        - advisory_unavailable
+        - license
+        - reputation
+        - min_age
+        in: query
+        name: gate
+        type: string
+      - description: Ecosystems
+        in: query
+        name: ecosystem
+        type: string
+      - description: Substring of the package name
+        in: query
+        name: q
+        type: string
+      - description: Opaque cursor from meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.blockedArtifactListResponse'
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List blocked artifacts
+      tags:
+      - security
+  /api/v1/tenants/{tenant_id}/security/blocked-artifacts/{entry_id}:
+    get:
+      description: Requires `governance:read`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Entry ID
+        in: path
+        name: entry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.blockedArtifactResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a blocked artifact
+      tags:
+      - security
+  /api/v1/tenants/{tenant_id}/security/blocked-artifacts/{entry_id}/recheck:
+    post:
+      description: |-
+        Requires `governance:write`. Re-runs the gate that refused the artifact against current data
+        (advisories, policy, overrides) and returns the entry with its new status: resolved when it is no
+        longer refused, excepted when an exception covers it, otherwise active. The same re-check runs hourly.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Entry ID
+        in: path
+        name: entry_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_api.blockedArtifactResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: this gate cannot be re-checked'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "501":
+          description: not_implemented
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "502":
+          description: 'bad_gateway: advisory data could not be read'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Re-check a blocked artifact
+      tags:
+      - security
   /api/v1/tenants/{tenant_id}/service-principals:
     get:
       description: Requires `service_principals:read`. Oldest first; deleted principals
@@ -15705,6 +16759,10 @@ paths:
       responses:
         "204":
           description: no body
+        "404":
+          description: 'not_found: no such token'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -20622,8 +21680,8 @@ tags:
   name: provenance
 - description: The SPDX license allow/deny policy enforced on a tenant's cached packages.
   name: license-policy
-- description: Automatic quarantine verdicts for packages with known advisories.
-  name: advisory-quarantine
+- description: Automatic block verdicts for packages with known advisories.
+  name: advisory-verdicts
 - description: Generated SBOM status, download and retry.
   name: sbom
 - description: Org-scoped allowlist permitting upstreams that resolve to private/internal
@@ -20730,7 +21788,7 @@ x-tagGroups:
   - governance
   - provenance
   - license-policy
-  - advisory-quarantine
+  - advisory-verdicts
   - sbom
   - network-allowlist
   - access-control
