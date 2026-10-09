@@ -136,6 +136,24 @@ func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
 	})
 }
 
+func (st *Store) Forget(ctx context.Context, v helmhosted.Version) error {
+	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
+			v.RegistryID+"\x00"+v.Name+"\x00"+v.VersionKey).Exec(ctx); err != nil {
+			return err
+		}
+		if _, err := tx.NewRaw(`DELETE FROM helm_chart_versions
+			WHERE tenant_id = ? AND registry_id = ? AND repo = ? AND manifest_digest = ?`,
+			v.TenantID, v.RegistryID, v.Repo, v.ManifestDigest).Exec(ctx); err != nil {
+			return err
+		}
+		_, err := tx.NewRaw(`DELETE FROM helm_chart_repos r WHERE r.tenant_id = ? AND r.registry_id = ? AND r.chart_name = ?
+			AND NOT EXISTS (SELECT 1 FROM helm_chart_versions hv WHERE hv.registry_id = r.registry_id AND hv.chart_name = r.chart_name)`,
+			v.TenantID, v.RegistryID, v.Name).Exec(ctx)
+		return err
+	})
+}
+
 // liveJoin keeps the pushes whose tag still points at their manifest and whose
 // manifest is not removed.
 const liveJoin = ` FROM helm_chart_versions hv

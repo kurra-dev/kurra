@@ -3,6 +3,7 @@ package mavenhosted_test
 import (
 	"bytes"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -283,6 +284,53 @@ func TestSignatures_RequireCompletedByTheLastSignature(t *testing.T) {
 		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".asc"), tokenA, s.sign(t, jar)), http.StatusCreated)
 		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusNotFound)
 		requireStatus(t, put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0")), http.StatusCreated)
+		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusOK)
+	})
+}
+
+// Replacing a signed file while its write is in flight, with the commit
+// arriving meanwhile, must not leave the version served with bytes its
+// signature does not cover: the verdict on the pair moves with the new digest.
+func TestSignatures_ReplacedContentIsNotCoveredByTheOldVerdict(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		strict := e.newHosted("signed", map[string]any{"signature_policy": "require"})
+		s := newSigner(t)
+		s.register(e, strict.ID)
+		router := e.router()
+		base := "/maven/" + strict.Slug + "/"
+		pom, jar, tampered := []byte("<project/>"), []byte("jar"), []byte("tampered jar")
+
+		for name, body := range map[string][]byte{sigPom: pom, sigJar: jar} {
+			requireStatus(t, put(router, base+filePath("1.0.0", name), tokenA, body), http.StatusCreated)
+			requireStatus(t, put(router, base+filePath("1.0.0", name+".asc"), tokenA, s.sign(t, body)), http.StatusCreated)
+		}
+
+		store := flaky(e)
+		entered, release := store.hold()
+		done := make(chan *httptest.ResponseRecorder, 1)
+		go func() { done <- put(router, base+filePath("1.0.0", sigJar), tokenA, tampered) }()
+		<-entered
+
+		rec := put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0"))
+		requireStatus(t, rec, http.StatusCreated)
+		if !strings.Contains(rec.Body.String(), "becomes available when its files finish uploading") {
+			t.Fatalf("metadata body = %q", rec.Body.String())
+		}
+
+		release()
+		requireStatus(t, <-done, http.StatusCreated)
+		_, sig, err := e.packages.GetFile(t.Context(), e.tenant, strict.ID, groupID, artifact, "1.0.0", filePath("1.0.0", sigJar+".asc"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sig.SigState == mavenpackage.SigValid {
+			t.Fatalf("the signature of the old jar is %q for the replaced one", sig.SigState)
+		}
+		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusNotFound)
+		requireStatus(t, get(router, base+filePath("1.0.0", sigPom)), http.StatusNotFound)
+
+		// A signature that covers the new bytes makes the version available.
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".asc"), tokenA, s.sign(t, tampered)), http.StatusCreated)
 		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusOK)
 	})
 }

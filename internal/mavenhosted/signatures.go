@@ -69,9 +69,14 @@ type pairCheck struct {
 	// signature: valid, invalid, or unverified when there was nothing to
 	// verify against.
 	state string
-	// sigFileID and sigState update the stored signature when the deployed
-	// file is the content it signs.
-	sigFileID string
+	// verifiedDigest is the content digest state was judged against, when
+	// the deployed file is a signature.
+	verifiedDigest string
+	// sigPath, sigDigest and sigState are the verdict on the stored
+	// signature when the deployed file is the content it signs; sigDigest
+	// is the digest of the signature bytes that were verified.
+	sigPath   string
+	sigDigest string
 	sigState  string
 	// failure is why the pair does not verify, empty if it does or was not
 	// checked.
@@ -113,6 +118,7 @@ func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg
 		}
 		defer func() { _ = rc.Close() }()
 		res.counterpartReady = v.State == mavenpackage.StateReady
+		res.verifiedDigest = content.ContentDigest
 		if failure := verifyReader(keys, rc, sig); failure != "" {
 			res.state, res.failure = mavenpackage.SigInvalid, fmt.Sprintf("%s does not verify against %s: %s", p.FilePath, contentPath, failure)
 			return res, nil
@@ -135,7 +141,7 @@ func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg
 		if err != nil {
 			return res, err
 		}
-		res.sigFileID = sigFile.ID
+		res.sigPath, res.sigDigest = sigFile.Path, sigFile.ContentDigest
 		res.counterpartReady = v.State == mavenpackage.StateReady
 		if failure := verifyReader(keys, data, sig); failure != "" {
 			res.sigState, res.failure = mavenpackage.SigInvalid, fmt.Sprintf("%s does not verify against %s: %s", sigFile.Path, p.FilePath, failure)
@@ -167,11 +173,16 @@ func (e *Handler) reverify(ctx context.Context, principal auth.Principal, reg re
 		byPath[f.Path] = f
 	}
 	for _, sig := range files {
-		if sig.Kind != mavenpackage.KindSignature || sig.SigState == mavenpackage.SigValid {
+		if sig.Kind != mavenpackage.KindSignature {
 			continue
 		}
 		content, ok := byPath[strings.TrimSuffix(sig.Path, signatureSuffix)]
-		if !ok {
+		// A file still being written has no bytes to verify yet; its
+		// claim records the verdict, and its completion promotes.
+		if !ok || content.State != mavenpackage.FileStateComplete {
+			continue
+		}
+		if sig.SigState == mavenpackage.SigValid && sig.SigCurrent(content) {
 			continue
 		}
 		sigBytes, err := e.readSignature(ctx, principal, reg, groupID, artifactID, version, sig)
@@ -187,8 +198,8 @@ func (e *Handler) reverify(ctx context.Context, principal auth.Principal, reg re
 			state = mavenpackage.SigInvalid
 		}
 		_ = rc.Close()
-		if state != sig.SigState {
-			if err := e.Store.SetSignatureState(ctx, reg.TenantID, reg.ID, sig.ID, state); err != nil {
+		if state != sig.SigState || !sig.SigCurrent(content) {
+			if err := e.Store.SetSignatureState(ctx, reg.TenantID, reg.ID, sig.ID, state, content.ContentDigest); err != nil {
 				return err
 			}
 		}
@@ -202,13 +213,27 @@ func (e *Handler) reverify(ctx context.Context, principal auth.Principal, reg re
 func promotionCheck(reg registries.Registry) mavenpackage.PromotionCheck {
 	require := registries.MavenSignaturePolicy(reg.Settings) == registries.SignaturePolicyRequire
 	return func(_ mavenpackage.Version, files []mavenpackage.File) error {
+		contents := map[string]mavenpackage.File{}
+		for _, f := range files {
+			if f.Kind == mavenpackage.KindContent {
+				contents[f.Path] = f
+			}
+		}
 		sigs := map[string]mavenpackage.File{}
 		for _, f := range files {
 			if f.Kind != mavenpackage.KindSignature {
 				continue
 			}
-			if f.SigState == mavenpackage.SigInvalid {
+			content, covers := contents[strings.TrimSuffix(f.Path, signatureSuffix)]
+			// A verdict reached about other bytes than the ones stored is
+			// not a verdict on them. Refused rather than guessed at: the
+			// next commit verifies the pair again.
+			stale := covers && f.SigState != mavenpackage.SigUnverified && !f.SigCurrent(content)
+			switch {
+			case f.SigState == mavenpackage.SigInvalid && !stale:
 				return &mavenpackage.PromotionError{Reason: f.Path + " does not verify against the signing keys registered on this registry"}
+			case stale && (f.SigState == mavenpackage.SigInvalid || require):
+				return &mavenpackage.PromotionError{Reason: f.Path + " was verified against an earlier version of " + content.Path + " and must be verified again"}
 			}
 			sigs[strings.TrimSuffix(f.Path, signatureSuffix)] = f
 		}
@@ -223,7 +248,7 @@ func promotionCheck(reg registries.Registry) mavenpackage.PromotionCheck {
 			switch {
 			case !ok:
 				return &mavenpackage.PromotionError{Reason: "this registry requires signatures: " + f.Path + signatureSuffix + " is missing"}
-			case sig.SigState != mavenpackage.SigValid:
+			case sig.SigState != mavenpackage.SigValid || !sig.SigCurrent(f):
 				return &mavenpackage.PromotionError{Reason: "this registry requires signatures: " + sig.Path + " has not been verified against a registered signing key"}
 			}
 		}

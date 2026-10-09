@@ -200,11 +200,21 @@ type File struct {
 	// build.
 	BuildID    string
 	BuildState string
-	// SigState is the verification result of a signature file.
-	SigState  string
-	ClaimedBy string
-	ClaimedAt time.Time
-	CreatedAt time.Time
+	// SigState is the verification result of a signature file, and
+	// SigVerifiedDigest the ContentDigest of the file it was judged against.
+	// A valid or invalid state means nothing once the covered file has
+	// another digest: see SigCurrent.
+	SigState          string
+	SigVerifiedDigest string
+	ClaimedBy         string
+	ClaimedAt         time.Time
+	CreatedAt         time.Time
+}
+
+// SigCurrent reports whether the signature's state was judged against the
+// bytes of content as they are now.
+func (f File) SigCurrent(content File) bool {
+	return f.SigVerifiedDigest == content.ContentDigest
 }
 
 // Served reports whether readers see the file: it is complete, its version
@@ -233,6 +243,11 @@ type ClaimRequest struct {
 	Principal string
 	// File carries the path, kind and the digests computed from the bytes.
 	File File
+	// Signature, set when File is the content a signature covers, is the
+	// verdict on that pair. The claim applies it to the signature's row in
+	// the same transaction that changes the content's digest, so no reader
+	// or commit sees the new content next to a verdict about the old.
+	Signature *SignatureVerdict
 	// BuildTimestamp and BuildNumber name the timestamped snapshot build the
 	// file belongs to; empty for a release file and a non-unique snapshot
 	// file.
@@ -242,6 +257,18 @@ type ClaimRequest struct {
 	// last write, and ClaimGrace how long an unfinished claim blocks others.
 	LeaseTTL   time.Duration
 	ClaimGrace time.Duration
+}
+
+// SignatureVerdict is the result of verifying a content file against the
+// signature stored beside it.
+type SignatureVerdict struct {
+	// Path is the signature's path and SignatureDigest the digest of the
+	// signature bytes that were verified. The verdict applies only while the
+	// stored signature still has that digest.
+	Path            string
+	SignatureDigest string
+	// State is SigValid or SigInvalid, judged against the claimed content.
+	State string
 }
 
 // Claim is a held claim on a file path.
@@ -399,8 +426,9 @@ type Store interface {
 	// build, version and package rows when nothing else is left in them.
 	AbandonFile(ctx context.Context, claim Claim)
 
-	// SetSignatureState records the verification result of a signature file.
-	SetSignatureState(ctx context.Context, tenantID, registryID, fileID, state string) error
+	// SetSignatureState records the verification result of a signature file,
+	// judged against the content file with digest contentDigest.
+	SetSignatureState(ctx context.Context, tenantID, registryID, fileID, state, contentDigest string) error
 
 	// CommitVersions handles the client's artifact-level maven-metadata.xml:
 	// every listed staged version held by the principal is committed, and

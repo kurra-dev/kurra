@@ -56,6 +56,11 @@ type Store interface {
 	// a version that exists with another chart digest is ErrVersionConflict.
 	// Recording the same push again changes nothing.
 	Record(ctx context.Context, v Version) error
+	// Forget removes the push Record stored for v, and the binding of its
+	// chart name to a repository when no version of the name is left. For
+	// a push whose manifest then could not be stored. Forgetting a push
+	// that is not recorded is not an error.
+	Forget(ctx context.Context, v Version) error
 	// Live returns the chart versions the repository index lists: the newest
 	// push of each version whose tag still points at it and whose manifest is
 	// not removed.

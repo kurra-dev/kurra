@@ -247,7 +247,7 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 			c.String(http.StatusBadRequest, "signature check failed: "+pair.failure)
 			return
 		}
-		file.SigState = pair.state
+		file.SigState, file.SigVerifiedDigest = pair.state, pair.verifiedDigest
 	}
 
 	req := mavenpackage.ClaimRequest{
@@ -255,6 +255,12 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 		Principal: principalKey(principal), File: file,
 		BuildTimestamp: p.BuildTimestamp, BuildNumber: p.BuildNumber,
 		LeaseTTL: e.leaseTTL(), ClaimGrace: e.claimGrace(),
+	}
+	if pair.sigPath != "" {
+		// Recorded by the claim itself: written afterwards, the stored
+		// signature would vouch for the old bytes while the new ones are
+		// already served.
+		req.Signature = &mavenpackage.SignatureVerdict{Path: pair.sigPath, SignatureDigest: pair.sigDigest, State: pair.sigState}
 	}
 	claim, err := e.Store.ClaimFile(ctx, reg.TenantID, reg.ID, req)
 	switch {
@@ -278,11 +284,6 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 		return
 	}
 
-	if pair.sigFileID != "" {
-		if err := e.Store.SetSignatureState(ctx, reg.TenantID, reg.ID, pair.sigFileID, pair.sigState); err != nil {
-			slog.WarnContext(ctx, "maven deploy: record signature state failed", "path", p.FilePath, "err", err)
-		}
-	}
 	e.ingestSigstore(ctx, principal, reg, p)
 	c.String(http.StatusCreated, "deployed")
 }
