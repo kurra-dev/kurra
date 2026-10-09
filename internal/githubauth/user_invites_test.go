@@ -100,8 +100,8 @@ func newInviteHandler() (*Handler, *inviteStore, *inviteTenancy) {
 	tn := &inviteTenancy{
 		member: map[string]bool{},
 		invites: []tenancy.Invite{
-			{ID: "inv-own", TenantID: "t-own", GitHubLogin: "octo", Role: tenancy.RoleAdmin, ExpiresAt: time.Now().Add(time.Hour)},
-			{ID: "inv-other", TenantID: "t-other", GitHubLogin: "octo", Role: tenancy.RoleAdmin, ExpiresAt: time.Now().Add(time.Hour)},
+			{ID: "inv-own", TenantID: "t-own", GitHubLogin: "octo", GitHubUserID: "42", Role: tenancy.RoleAdmin, ExpiresAt: time.Now().Add(time.Hour)},
+			{ID: "inv-other", TenantID: "t-other", GitHubLogin: "octo", GitHubUserID: "42", Role: tenancy.RoleAdmin, ExpiresAt: time.Now().Add(time.Hour)},
 		},
 	}
 	return &Handler{Store: store, Tenancy: tn, Org: namedOrg{}}, store, tn
@@ -109,6 +109,30 @@ func newInviteHandler() (*Handler, *inviteStore, *inviteTenancy) {
 
 func TestInvitesForUser(t *testing.T) {
 	ctx := context.Background()
+
+	// Invites were made for the account with id 42. Another account that now
+	// has the login "octo" (a rename or deletion freed it) is not offered them.
+	t.Run("an account that merely holds the login is offered nothing", func(t *testing.T) {
+		h, store, _ := newInviteHandler()
+		store.identity.ExternalSubject = "99"
+		got, err := h.InvitesForUser(ctx, "me")
+		if err != nil || len(got) != 0 {
+			t.Fatalf("offers = %+v, %v; want none", got, err)
+		}
+		if _, err := h.AcceptInviteForUser(ctx, "me", "inv-own"); !errors.Is(err, ErrInviteNotFound) {
+			t.Fatalf("AcceptInviteForUser by that account: %v, want ErrInviteNotFound", err)
+		}
+	})
+
+	t.Run("an invite that recorded no id is offered to no one", func(t *testing.T) {
+		h, _, tn := newInviteHandler()
+		for i := range tn.invites {
+			tn.invites[i].GitHubUserID = ""
+		}
+		if got, err := h.InvitesForUser(ctx, "me"); err != nil || len(got) != 0 {
+			t.Fatalf("offers = %+v, %v; want none", got, err)
+		}
+	})
 
 	t.Run("lists offers with tenant and organization names", func(t *testing.T) {
 		h, _, _ := newInviteHandler()

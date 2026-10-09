@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -11,14 +12,74 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
+// fakeGitHubUsers gives every login the id "gh-<login>", except the ones that
+// name no account or make GitHub fail.
+type fakeGitHubUsers struct{}
+
+func (fakeGitHubUsers) ResolveUserID(_ context.Context, login string) (string, error) {
+	switch login {
+	case "ghost":
+		return "", githubauth.ErrGitHubUserNotFound
+	case "github-down":
+		return "", errors.New("github is down")
+	}
+	return "gh-" + login, nil
+}
+
+// An invite is bound to the account that has the login when it is made.
+func TestCreateInviteHandler_BindsTheLoginToItsGitHubID(t *testing.T) {
+	post := func(deps Deps, login string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/invites", adminJSONBody(map[string]string{"github_login": login, "role": "publisher"}))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, UserID: "admin-1"})
+		createInviteHandler(deps)(c)
+		return rec
+	}
+	deps := func(store *fakeAdminTenancyStore) Deps {
+		return Deps{Tenancy: store, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
+	}
+
+	store := &fakeAdminTenancyStore{}
+	rec := post(deps(store), "octocat")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
+	}
+	var got tenancy.Invite
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.GitHubUserID != "gh-octocat" {
+		t.Fatalf("invite = %+v, %v; want it bound to gh-octocat", got, err)
+	}
+
+	for name, tc := range map[string]struct {
+		deps   Deps
+		login  string
+		status int
+	}{
+		"a login no account has":    {deps(&fakeAdminTenancyStore{}), "ghost", http.StatusUnprocessableEntity},
+		"GitHub cannot be asked":    {deps(&fakeAdminTenancyStore{}), "github-down", http.StatusBadGateway},
+		"GitHub sign-in is not set": {Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}, "octocat", http.StatusNotImplemented},
+	} {
+		store := tc.deps.Tenancy.(*fakeAdminTenancyStore)
+		if rec := post(tc.deps, tc.login); rec.Code != tc.status {
+			t.Errorf("%s: status = %d, want %d (%s)", name, rec.Code, tc.status, rec.Body)
+		}
+		if len(store.invites) != 0 {
+			t.Errorf("%s: an invite was created: %v", name, store.invites)
+		}
+	}
+}
+
 func TestCreateInviteHandler(t *testing.T) {
 	t.Run("creates a pending invite", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -42,7 +103,7 @@ func TestCreateInviteHandler(t *testing.T) {
 	})
 
 	t.Run("rejects a missing github_login", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -59,7 +120,7 @@ func TestCreateInviteHandler(t *testing.T) {
 	})
 
 	t.Run("rejects an invalid role", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -77,7 +138,7 @@ func TestCreateInviteHandler(t *testing.T) {
 
 	t.Run("409s a duplicate pending invite for the same login", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec1 := httptest.NewRecorder()
 		c1, _ := gin.CreateTestContext(rec1)
@@ -107,7 +168,7 @@ func TestCreateInviteHandler(t *testing.T) {
 func TestListInvitesHandler(t *testing.T) {
 	t.Run("lists tenant-scoped pending invites, excluding another tenant's", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RolePublisher, "admin-1"); err != nil {
 			t.Fatalf("seed invite t1: %v", err)
@@ -144,7 +205,7 @@ func TestRevokeInviteHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("seed invite: %v", err)
 		}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -168,7 +229,7 @@ func TestRevokeInviteHandler(t *testing.T) {
 		if err != nil {
 			t.Fatalf("seed invite: %v", err)
 		}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -184,7 +245,7 @@ func TestRevokeInviteHandler(t *testing.T) {
 	})
 
 	t.Run("404s an unknown invite id", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -205,7 +266,7 @@ func TestRevokeInviteHandler(t *testing.T) {
 func TestInviteHandlers_RecordAudit(t *testing.T) {
 	t.Run("create", func(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), Audit: auditLogger}
+		deps := Deps{Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}, Audit: auditLogger}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
@@ -230,7 +291,7 @@ func TestInviteHandlers_RecordAudit(t *testing.T) {
 	t.Run("create records nothing on a duplicate pending invite", func(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{}
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}, Audit: auditLogger}
 
 		if _, err := tenancyStore.CreateInvite(context.Background(), "t1", "octocat", tenancy.RolePublisher, "admin-1"); err != nil {
 			t.Fatalf("seed invite: %v", err)
@@ -260,7 +321,7 @@ func TestInviteHandlers_RecordAudit(t *testing.T) {
 			t.Fatalf("seed invite: %v", err)
 		}
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}, Audit: auditLogger}
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)

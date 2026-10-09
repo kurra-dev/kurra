@@ -622,6 +622,10 @@ type Deps struct {
 	// above, this isn't an enterprise-only capability — it's core OSS
 	// behavior that just happens to be off until configured.
 	GitHubAuth *githubauth.Handler
+	// GitHubUsers resolves an invited GitHub login to the numeric id the
+	// invite is bound to. nil uses GitHubAuth; with neither, invites cannot
+	// be created.
+	GitHubUsers GitHubUserResolver
 
 	// Sessions backs the browser-cookie half of withAdminAuth (see
 	// internal/session) — nil (the default) means the admin API accepts

@@ -286,7 +286,7 @@ func (f *fakeAdminTenancyStore) DeleteUser(ctx context.Context, id string) error
 	return nil
 }
 
-func (f *fakeAdminTenancyStore) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+func (f *fakeAdminTenancyStore) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
 	login := strings.ToLower(githubLogin)
 	for _, inv := range f.invites {
 		if inv.TenantID == tenantID && inv.GitHubLogin == login && inv.ConsumedAt == nil {
@@ -298,13 +298,14 @@ func (f *fakeAdminTenancyStore) CreateInvite(ctx context.Context, tenantID, gith
 	}
 	id := "invite-" + strconv.Itoa(len(f.invites))
 	inv := tenancy.Invite{
-		ID:          id,
-		TenantID:    tenantID,
-		GitHubLogin: login,
-		Role:        role,
-		InvitedBy:   invitedBy,
-		ExpiresAt:   time.Now().Add(tenancy.DefaultInviteExpiry),
-		CreatedAt:   time.Now(),
+		ID:           id,
+		TenantID:     tenantID,
+		GitHubLogin:  login,
+		GitHubUserID: tenancy.NewInviteSpec(opts).GitHubUserID,
+		Role:         role,
+		InvitedBy:    invitedBy,
+		ExpiresAt:    time.Now().Add(tenancy.DefaultInviteExpiry),
+		CreatedAt:    time.Now(),
 	}
 	f.invites[id] = inv
 	return inv, nil

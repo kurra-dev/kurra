@@ -209,7 +209,7 @@ func (fakeTenancy) ListTenantsForOrg(ctx context.Context, organizationID string,
 func (fakeTenancy) GetUserByEmail(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	return tenancy.User{}, tenancy.ErrNotFound
 }
-func (fakeTenancy) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string) (tenancy.Invite, error) {
+func (fakeTenancy) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
 	return tenancy.Invite{}, nil
 }
 func (fakeTenancy) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Invite, error) {
@@ -591,7 +591,7 @@ func TestCallbackHandler_PendingInviteDoesNotAutoProvision(t *testing.T) {
 	defer github.Close()
 
 	tenancyStore := &invitedTenancy{fakeTenancy: fakeTenancy{invite: &tenancy.Invite{
-		ID: "invite-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RoleSecurityManager,
+		ID: "invite-1", TenantID: "invited-tenant", GitHubLogin: "octocat", GitHubUserID: "42", Role: tenancy.RoleSecurityManager,
 	}}}
 	sessions := &capturingSessions{}
 	h := &Handler{
@@ -634,7 +634,7 @@ func TestCallbackHandler_PendingInviteDoesNotAutoProvision(t *testing.T) {
 func TestAcceptInvite(t *testing.T) {
 	newHandler := func() (*Handler, *invitedTenancy) {
 		ts := &invitedTenancy{fakeTenancy: fakeTenancy{invite: &tenancy.Invite{
-			ID: "invite-1", TenantID: "invited-tenant", GitHubLogin: "octocat", Role: tenancy.RoleSecurityManager,
+			ID: "invite-1", TenantID: "invited-tenant", GitHubLogin: "octocat", GitHubUserID: "42", Role: tenancy.RoleSecurityManager,
 		}}}
 		return &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}}, ts
 	}

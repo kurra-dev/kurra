@@ -22,15 +22,20 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/otel/codes"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -165,18 +170,110 @@ var ErrInviteNotFound = errors.New("githubauth: no matching pending invite")
 // (an additional-organization token): joining an invite is only offered
 // to a brand-new identity.
 func (h *Handler) PendingInvite(ctx context.Context, t OnboardingToken) (invite tenancy.Invite, tenant tenancy.Tenant, ok bool) {
-	if t.IsAdditionalOrganization || t.Login == "" {
+	if t.IsAdditionalOrganization || t.Login == "" || t.Subject == "" {
 		return tenancy.Invite{}, tenancy.Tenant{}, false
 	}
-	invite, err := h.Tenancy.FindPendingInviteByLogin(ctx, t.Login)
-	if err != nil {
+	invites, err := h.invitesFor(ctx, t.Login, t.Subject)
+	if err != nil || len(invites) == 0 {
 		return tenancy.Invite{}, tenancy.Tenant{}, false
 	}
+	invite = invites[0]
 	tenant, err = h.Tenancy.GetTenant(ctx, invite.TenantID)
 	if err != nil {
 		return tenancy.Invite{}, tenancy.Tenant{}, false
 	}
 	return invite, tenant, true
+}
+
+// ErrGitHubUserNotFound is returned by ResolveUserID when no GitHub account
+// has the login.
+var ErrGitHubUserNotFound = errors.New("githubauth: no GitHub account has that login")
+
+// githubLoginPattern is what GitHub allows as a login: letters, digits and
+// single hyphens, up to 39 characters. Checked before the login is put into a
+// URL.
+var githubLoginPattern = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9]|-[A-Za-z0-9]){0,38}$`)
+
+// ResolveUserID returns GitHub's numeric id of the account that has login now:
+// the identity an invite for that login is bound to. ErrGitHubUserNotFound if
+// there is no such account; any other error means GitHub could not say. It
+// asks as the OAuth app, which lifts the rate limit well above an anonymous
+// caller's.
+func (h *Handler) ResolveUserID(ctx context.Context, login string) (id string, err error) {
+	if !githubLoginPattern.MatchString(login) {
+		return "", ErrGitHubUserNotFound
+	}
+	ctx, span := h.tracer().Start(ctx, "githubauth.resolve_user")
+	defer func() {
+		if err != nil && !errors.Is(err, ErrGitHubUserNotFound) {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.End()
+	}()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/users/"+login, nil)
+	if err != nil {
+		return "", err
+	}
+	if h.Config.ClientID != "" && h.Config.ClientSecret != "" {
+		req.SetBasicAuth(h.Config.ClientID, h.Config.ClientSecret)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
+	req.Header.Set("User-Agent", "kurra")
+	resp, err := h.client().Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return "", ErrGitHubUserNotFound
+	default:
+		return "", fmt.Errorf("github users lookup: unexpected status %d", resp.StatusCode)
+	}
+	var user githubUser
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&user); err != nil {
+		return "", err
+	}
+	if user.ID == 0 {
+		return "", errors.New("github user response had no id")
+	}
+	return strconv.FormatInt(user.ID, 10), nil
+}
+
+// invitesFor returns the live invites addressed to login that were made for
+// the GitHub account with the numeric id subject, oldest first. A login names
+// whoever holds it now; the id names who held it when the invite was made, and
+// only that account may take the invite. An invite that recorded no id
+// (made before it was) is offered to no one.
+func (h *Handler) invitesFor(ctx context.Context, login, subject string) ([]tenancy.Invite, error) {
+	var candidates []tenancy.Invite
+	if lister, ok := h.Tenancy.(tenancy.PendingInviteLister); ok {
+		all, err := lister.ListPendingInvitesByLogin(ctx, login)
+		if err != nil {
+			return nil, err
+		}
+		candidates = all
+	} else {
+		invite, err := h.Tenancy.FindPendingInviteByLogin(ctx, login)
+		switch {
+		case errors.Is(err, tenancy.ErrNotFound):
+		case err != nil:
+			return nil, err
+		default:
+			candidates = []tenancy.Invite{invite}
+		}
+	}
+	var out []tenancy.Invite
+	for _, invite := range candidates {
+		if invite.GitHubUserID != "" && invite.GitHubUserID == subject {
+			out = append(out, invite)
+		}
+	}
+	return out, nil
 }
 
 // AcceptInvite is the explicit acceptance of the pending invite
@@ -216,15 +313,14 @@ func (h *Handler) userInvites(ctx context.Context, userID string) (tenancy.User,
 	if err != nil {
 		return tenancy.User{}, Identity{}, nil, err
 	}
-	lister, ok := h.Tenancy.(tenancy.PendingInviteLister)
-	if !ok || identity.ExternalLogin == "" {
+	if identity.ExternalLogin == "" || identity.ExternalSubject == "" {
 		return tenancy.User{}, identity, nil, nil
 	}
 	user, err := h.Tenancy.GetUser(ctx, userID)
 	if err != nil {
 		return tenancy.User{}, identity, nil, err
 	}
-	invites, err := lister.ListPendingInvitesByLogin(ctx, identity.ExternalLogin)
+	invites, err := h.invitesFor(ctx, identity.ExternalLogin, identity.ExternalSubject)
 	if err != nil {
 		return tenancy.User{}, identity, nil, err
 	}

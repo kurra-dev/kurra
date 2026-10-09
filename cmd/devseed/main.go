@@ -45,6 +45,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/devlogin"
+	"github.com/kurra-dev/kurra/internal/githubauth"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
@@ -162,7 +163,11 @@ func main() {
 		log.Fatalf("write %s: %v", tokenFilePath, err)
 	}
 
-	if _, err := tenancyStore.CreateInvite(ctx, tenant.ID, githubInviteLogin, tenancy.RoleAdmin, ""); err != nil {
+	// An invite belongs to the GitHub account that has the login now, so the
+	// login is resolved to its id; offline, there is no one to invite.
+	if githubID, err := (&githubauth.Handler{}).ResolveUserID(ctx, githubInviteLogin); err != nil {
+		log.Printf("skipping the GitHub invite for %s: %v", githubInviteLogin, err)
+	} else if _, err := tenancyStore.CreateInvite(ctx, tenant.ID, githubInviteLogin, tenancy.RoleAdmin, "", tenancy.WithGitHubUserID(githubID)); err != nil {
 		log.Fatalf("create github invite for %s: %v", githubInviteLogin, err)
 	}
 

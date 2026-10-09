@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -63,8 +65,12 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 				FieldError{Field: "github_login", Message: "is required"})
 			return
 		}
+		githubUserID, ok := resolveInviteGitHubID(c, deps, req.GitHubLogin)
+		if !ok {
+			return
+		}
 		if ms := memberStoreOf(deps); ms != nil {
-			createInviteWithMembers(c, deps, ms, tenantID, req.GitHubLogin, req.Role)
+			createInviteWithMembers(c, deps, ms, tenantID, req.GitHubLogin, githubUserID, req.Role)
 			return
 		}
 		ctx := c.Request.Context()
@@ -76,7 +82,7 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		invitedBy := PrincipalFrom(c).UserID
-		invite, err := deps.Tenancy.CreateInvite(ctx, tenantID, req.GitHubLogin, role, invitedBy)
+		invite, err := deps.Tenancy.CreateInvite(ctx, tenantID, req.GitHubLogin, role, invitedBy, tenancy.WithGitHubUserID(githubUserID))
 		if errors.Is(err, tenancy.ErrInviteAlreadyPending) {
 			WriteError(c, http.StatusConflict, CodeConflict, "this tenant already has a pending invite for this github login")
 			return
@@ -96,6 +102,41 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 		}
 		c.JSON(http.StatusCreated, invite)
 	}
+}
+
+// GitHubUserResolver finds the numeric id of the GitHub account that has a
+// login, satisfied by *githubauth.Handler.
+type GitHubUserResolver interface {
+	ResolveUserID(ctx context.Context, login string) (string, error)
+}
+
+// resolveInviteGitHubID binds an invite to the account that has login now: a
+// login can change hands before the invite is taken, the id cannot. It
+// returns false after writing the response when the login names no account or
+// GitHub cannot be asked.
+func resolveInviteGitHubID(c *gin.Context, deps Deps, login string) (string, bool) {
+	var resolver GitHubUserResolver
+	switch {
+	case deps.GitHubUsers != nil:
+		resolver = deps.GitHubUsers
+	case deps.GitHubAuth != nil:
+		resolver = deps.GitHubAuth
+	default:
+		WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "invites need GitHub sign-in, which is not configured on this deployment")
+		return "", false
+	}
+	id, err := resolver.ResolveUserID(c.Request.Context(), login)
+	switch {
+	case errors.Is(err, githubauth.ErrGitHubUserNotFound):
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "no GitHub account has this login",
+			FieldError{Field: "github_login", Message: "no GitHub account has this login"})
+		return "", false
+	case err != nil:
+		slog.WarnContext(c.Request.Context(), "invite: resolving the GitHub login failed", "err", err)
+		WriteError(c, http.StatusBadGateway, CodeBadGateway, "could not check the GitHub login with GitHub; try again shortly")
+		return "", false
+	}
+	return id, true
 }
 
 // listInvitesHandler lists tenantID's live (unconsumed) pending invites

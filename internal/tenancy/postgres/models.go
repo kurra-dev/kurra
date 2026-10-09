@@ -110,14 +110,17 @@ func (m dbMembership) toDomain() tenancy.Membership {
 type dbPendingInvite struct {
 	bun.BaseModel `bun:"table:pending_invites,alias:pi"`
 
-	ID          string     `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID    string     `bun:"tenant_id,notnull"`
-	GitHubLogin string     `bun:"github_login,notnull"`
-	RoleID      string     `bun:"role_id,notnull"`
-	InvitedBy   *string    `bun:"invited_by"`
-	ExpiresAt   time.Time  `bun:"expires_at,notnull"`
-	ConsumedAt  *time.Time `bun:"consumed_at"`
-	CreatedAt   time.Time  `bun:"created_at,notnull,default:now()"`
+	ID          string `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID    string `bun:"tenant_id,notnull"`
+	GitHubLogin string `bun:"github_login,notnull"`
+	// GitHubUserID is the numeric id the login resolved to when the invite
+	// was made; empty for an invite made before it was recorded.
+	GitHubUserID string     `bun:"github_user_id,notnull,default:''"`
+	RoleID       string     `bun:"role_id,notnull"`
+	InvitedBy    *string    `bun:"invited_by"`
+	ExpiresAt    time.Time  `bun:"expires_at,notnull"`
+	ConsumedAt   *time.Time `bun:"consumed_at"`
+	CreatedAt    time.Time  `bun:"created_at,notnull,default:now()"`
 	// InvitedByEmail is joined in by ListInvites only.
 	InvitedByEmail string `bun:"invited_by_email,scanonly"`
 }
@@ -133,6 +136,7 @@ func (i dbPendingInvite) toDomain() tenancy.Invite {
 		ID:             i.ID,
 		TenantID:       i.TenantID,
 		GitHubLogin:    i.GitHubLogin,
+		GitHubUserID:   i.GitHubUserID,
 		RoleID:         i.RoleID,
 		InvitedBy:      invitedBy,
 		InvitedByEmail: i.InvitedByEmail,
