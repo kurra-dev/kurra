@@ -341,7 +341,8 @@ describe("Network allowlist: add", () => {
     ["8.8.8.0/24", "This range includes public addresses."],
     ["169.254.0.0/16", "includes a cloud metadata address"],
     ["10.0.0.0/33", "Enter a range such as 10.20.0.0/16"],
-    ["localhost", "This name can't be allowed."],
+    ["localhost", "This address or name can't be allowed."],
+    ["127.0.0.1", "This address or name can't be allowed."],
   ])(
     "refuses %j on the field without calling the server",
     async (typed, problem) => {

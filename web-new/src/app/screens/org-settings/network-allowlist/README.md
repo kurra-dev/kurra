@@ -34,9 +34,10 @@ tenant of the organization, which is why the add dialog warns about broad ranges
 Fields: range or hostname (mono), description (optional, 200 characters). The range is checked as the user types the same
 way the server checks it (`network-allowlist-model.ts`, mirroring `enterprise/netallowlist` `ParsePrefix`):
 
-- a CIDR, or a bare address that becomes /32 or /128, lying entirely inside the private, loopback, link-local, CGNAT,
-  multicast and unspecified ranges the guard blocks (`0.0.0.0/0`, a public range: "too broad"), and never covering a cloud
-  metadata address (`169.254.0.0/16` and `100.64.0.0/10` both contain one);
+- a CIDR, or a bare address that becomes /32 or /128, lying entirely inside the private, link-local, CGNAT and
+  multicast ranges the guard blocks (`0.0.0.0/0`, a public range: "too broad"), and never covering a cloud
+  metadata address (`169.254.0.0/16` and `100.64.0.0/10` both contain one) or the local host (loopback `127.0.0.0/8` and
+  `::1`, and the unspecified `0.0.0.0` and `::`: "reserved");
 - else a hostname pattern: an exact name or `*.domain`, labels of letters, digits, hyphens and underscores; `localhost`
   and `host.docker.internal` are refused.
 

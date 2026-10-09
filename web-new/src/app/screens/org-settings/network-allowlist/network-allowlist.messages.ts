@@ -226,7 +226,7 @@ export function useAllowlistMessages() {
           "too-broad": t({
             id: "org-settings.allowlist.problem-too-broad",
             message:
-              "This range includes public addresses. Only private, loopback and link-local ranges can be allowed.",
+              "This range includes public addresses. Only private and link-local ranges can be allowed.",
             comment:
               "Error under the range or hostname field when the range is too broad.",
           }),
@@ -239,9 +239,9 @@ export function useAllowlistMessages() {
           }),
           reserved: t({
             id: "org-settings.allowlist.problem-reserved",
-            message: "This name can't be allowed.",
+            message: "This address or name can't be allowed.",
             comment:
-              "Error under the range or hostname field for a name such as localhost that can never be allowed.",
+              "Error under the range or hostname field for the local host (localhost, a loopback address) or a name such as host.docker.internal that can never be allowed.",
           }),
         })[problem],
       duplicate: t({
