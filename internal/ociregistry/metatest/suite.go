@@ -44,6 +44,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		"upload lease commit and finish":          uploadLifecycle,
 		"upload lease is exclusive":               uploadLease,
 		"upload expiry":                           uploadExpiry,
+		"upload belongs to its actor":             uploadActor,
 		"manifest put is atomic":                  manifestAtomic,
 		"manifest put links tags and children":    manifestTags,
 		"tag listing pages in byte order":         tagPaging,
@@ -281,10 +282,54 @@ func uploadExpiry(t *testing.T, e Env) {
 	if len(list) != 1 || list[0].ID != u.ID || list[0].Repo != "app" {
 		t.Fatalf("expired = %+v", list)
 	}
-	must(t, e.Store.DeleteUpload(ctx, e.A, u.ID))
+	deleted, err := e.Store.DeleteUpload(ctx, e.A, u.ID)
+	must(t, err)
+	if !deleted {
+		t.Fatal("DeleteUpload of a live session reported nothing deleted")
+	}
 	list, _ = e.Store.ExpiredUploads(ctx, e.A, now.Add(2*time.Hour), 10)
 	if len(list) != 0 {
 		t.Fatalf("deleted upload still listed: %v", list)
+	}
+	// Deleting it again, or one that finished meanwhile, deletes nothing: the
+	// caller then leaves the session's chunks alone.
+	if deleted, err := e.Store.DeleteUpload(ctx, e.A, u.ID); err != nil || deleted {
+		t.Fatalf("second DeleteUpload = %v, %v; want false, nil", deleted, err)
+	}
+}
+
+// An upload session is for the actor that started it: another actor that
+// learns the id can neither see nor lease it, and a session with no recorded
+// actor stays open to a context with none.
+func uploadActor(t *testing.T, e Env) {
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	alice := ociregistry.WithActor(context.Background(), "alice")
+	bob := ociregistry.WithActor(context.Background(), "bob")
+
+	owned := ociregistry.Upload{ID: uuid.NewString(), Repo: "app", Actor: "alice", CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(time.Hour)}
+	must(t, e.Store.CreateUpload(alice, e.A, owned))
+
+	got, err := e.Store.GetUpload(alice, e.A, "app", owned.ID, now)
+	must(t, err)
+	if got.Actor != "alice" {
+		t.Fatalf("session actor = %q, want alice", got.Actor)
+	}
+	for name, ctx := range map[string]context.Context{"another actor": bob, "no actor": context.Background()} {
+		if _, err := e.Store.GetUpload(ctx, e.A, "app", owned.ID, now); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+			t.Errorf("GetUpload by %s = %v, want ErrUploadNotFound", name, err)
+		}
+		if _, err := e.Store.LeaseUpload(ctx, e.A, "app", owned.ID, now, time.Minute); !errors.Is(err, ociregistry.ErrUploadNotFound) {
+			t.Errorf("LeaseUpload by %s = %v, want ErrUploadNotFound", name, err)
+		}
+	}
+	// The refused attempts took no lease: the owner is not locked out.
+	if _, err := e.Store.LeaseUpload(alice, e.A, "app", owned.ID, now, time.Minute); err != nil {
+		t.Fatalf("the owner's lease after another actor's attempts: %v", err)
+	}
+
+	open := newUpload(t, e, now) // no actor recorded
+	if _, err := e.Store.LeaseUpload(context.Background(), e.A, "app", open.ID, now, time.Minute); err != nil {
+		t.Fatalf("a session with no actor, leased by a context with none: %v", err)
 	}
 }
 

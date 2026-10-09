@@ -212,18 +212,20 @@ func (s *Store) CreateUpload(_ context.Context, sc ociregistry.Scope, u ociregis
 	return nil
 }
 
-func (s *Store) liveUpload(sc ociregistry.Scope, repo, id string, now time.Time) (*upload, error) {
+// liveUpload finds the unexpired session of repo that actor may use: one it
+// started, or one with no recorded actor.
+func (s *Store) liveUpload(sc ociregistry.Scope, repo, id string, now time.Time, actor string) (*upload, error) {
 	u, ok := s.uploads[id]
-	if !ok || u.scope != sc || u.Repo != repo || !u.ExpiresAt.After(now) {
+	if !ok || u.scope != sc || u.Repo != repo || !u.ExpiresAt.After(now) || (u.Actor != "" && u.Actor != actor) {
 		return nil, ociregistry.ErrUploadNotFound
 	}
 	return u, nil
 }
 
-func (s *Store) GetUpload(_ context.Context, sc ociregistry.Scope, repo, id string, now time.Time) (ociregistry.Upload, error) {
+func (s *Store) GetUpload(ctx context.Context, sc ociregistry.Scope, repo, id string, now time.Time) (ociregistry.Upload, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u, err := s.liveUpload(sc, repo, id, now)
+	u, err := s.liveUpload(sc, repo, id, now, ociregistry.ActorFrom(ctx))
 	if err != nil {
 		return ociregistry.Upload{}, err
 	}
@@ -232,10 +234,10 @@ func (s *Store) GetUpload(_ context.Context, sc ociregistry.Scope, repo, id stri
 	return out, nil
 }
 
-func (s *Store) LeaseUpload(_ context.Context, sc ociregistry.Scope, repo, id string, now time.Time, ttl time.Duration) (ociregistry.Upload, error) {
+func (s *Store) LeaseUpload(ctx context.Context, sc ociregistry.Scope, repo, id string, now time.Time, ttl time.Duration) (ociregistry.Upload, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	u, err := s.liveUpload(sc, repo, id, now)
+	u, err := s.liveUpload(sc, repo, id, now, ociregistry.ActorFrom(ctx))
 	if err != nil {
 		return ociregistry.Upload{}, err
 	}
@@ -283,13 +285,14 @@ func (s *Store) FinishUpload(_ context.Context, sc ociregistry.Scope, repo strin
 	return stored, nil
 }
 
-func (s *Store) DeleteUpload(_ context.Context, sc ociregistry.Scope, id string) error {
+func (s *Store) DeleteUpload(_ context.Context, sc ociregistry.Scope, id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if u, ok := s.uploads[id]; ok && u.scope == sc {
 		delete(s.uploads, id)
+		return true, nil
 	}
-	return nil
+	return false, nil
 }
 
 func (s *Store) ExpiredUploads(_ context.Context, sc ociregistry.Scope, now time.Time, limit int) ([]ociregistry.Upload, error) {

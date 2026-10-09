@@ -1,14 +1,17 @@
 package ociregistry_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/ociregistry/memory"
 )
 
 // recordingGate refuses pushes to the repository it is told to and records
@@ -123,6 +126,65 @@ func TestGateReservesBeforeStoring(t *testing.T) {
 	}
 	if len(gate.stored) != 1 {
 		t.Fatalf("stored hook ran for a refused reservation: %v", gate.stored)
+	}
+}
+
+// finishDuringCancel lets a test finish an upload in the gap between the moment
+// a cancel reads its session and the moment it deletes it.
+type finishDuringCancel struct {
+	*memory.Store
+	hook func()
+}
+
+func (s *finishDuringCancel) GetUpload(ctx context.Context, sc ociregistry.Scope, repo, id string, now time.Time) (ociregistry.Upload, error) {
+	u, err := s.Store.GetUpload(ctx, sc, repo, id, now)
+	if h := s.hook; h != nil {
+		s.hook = nil
+		h()
+	}
+	return u, err
+}
+
+// A single-chunk upload's one chunk becomes the blob itself when the upload
+// finishes. A cancel that read the session before the finish must not then
+// delete that object: the session was already gone, so it is not the cancel's
+// to clean up.
+func TestCancelThatLostTheRaceToAFinishKeepsTheBlob(t *testing.T) {
+	f := newFixture()
+	ctx := context.Background()
+	data := []byte("a blob that arrived in one chunk")
+
+	finisher := f.engine(t)
+	u, err := finisher.StartUpload(ctx, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := finisher.AppendUpload(ctx, "app", u.ID, bytes.NewReader(data), 0); err != nil {
+		t.Fatal(err)
+	}
+
+	racing := &finishDuringCancel{Store: f.meta}
+	racing.hook = func() {
+		if _, err := finisher.FinishUpload(ctx, "app", u.ID, digestOf(data), nil); err != nil {
+			t.Errorf("finish inside the race: %v", err)
+		}
+	}
+	canceller := f.engine(t, func(c *ociregistry.Config) { c.Meta = racing })
+	if err := canceller.CancelUpload(ctx, "app", u.ID); err != nil {
+		t.Fatalf("cancel: %v", err)
+	}
+
+	b, err := finisher.StatBlob(ctx, "app", digestOf(data))
+	if err != nil {
+		t.Fatalf("the finished blob is gone: %v", err)
+	}
+	rc, err := finisher.OpenBlob(ctx, b, 0, -1)
+	if err != nil {
+		t.Fatalf("the finished blob's object was deleted by the cancel: %v", err)
+	}
+	defer func() { _ = rc.Close() }()
+	if got, _ := io.ReadAll(rc); !bytes.Equal(got, data) {
+		t.Fatalf("blob reads back as %q", got)
 	}
 }
 

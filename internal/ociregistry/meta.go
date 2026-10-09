@@ -92,6 +92,12 @@ type Upload struct {
 	UpdatedAt time.Time
 	ExpiresAt time.Time
 
+	// Actor is who started the session (WithActor's identity). Only that
+	// actor's context can read or lease it: an upload id names a session but
+	// does not entitle its holder to it. Empty for a session started with no
+	// actor, which any context without one may continue.
+	Actor string
+
 	// LeaseToken is set on the copy LeaseUpload returns and must be passed
 	// back to CommitUpload, ReleaseUpload and FinishUpload.
 	LeaseToken string
@@ -122,7 +128,8 @@ type MetaStore interface {
 
 	// CreateUpload starts a session, creating the repo.
 	CreateUpload(ctx context.Context, s Scope, u Upload) error
-	// GetUpload returns a live session of repo.
+	// GetUpload returns a live session of repo started by ctx's actor (see
+	// Upload.Actor); ErrUploadNotFound for anyone else's.
 	GetUpload(ctx context.Context, s Scope, repo, id string, now time.Time) (Upload, error)
 	// LeaseUpload takes the session's lease for ttl and returns the session
 	// with LeaseToken set. A held lease gives ErrUploadBusy together with the
@@ -136,8 +143,10 @@ type MetaStore interface {
 	// FinishUpload records b into repo and deletes the session in one
 	// transaction. Semantics of the returned blob are those of RecordBlob.
 	FinishUpload(ctx context.Context, s Scope, repo string, b Blob, id, token string) (Blob, error)
-	// DeleteUpload removes a session.
-	DeleteUpload(ctx context.Context, s Scope, id string) error
+	// DeleteUpload removes a session and reports whether it was there to
+	// remove. A session finished meanwhile is not, and whoever deleted it
+	// must then leave its chunks alone: one of them may now be a blob.
+	DeleteUpload(ctx context.Context, s Scope, id string) (bool, error)
 	// ExpiredUploads lists up to limit sessions whose expiry has passed.
 	ExpiredUploads(ctx context.Context, s Scope, now time.Time, limit int) ([]Upload, error)
 
