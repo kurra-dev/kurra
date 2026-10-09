@@ -105,6 +105,9 @@ type SelectOrganizationToken struct {
 // (tenancy.OrganizationProvisioner), so the creator owns what they
 // created from the first moment it exists.
 func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, orgName, tenantName string) (userID, tenantID string, err error) {
+	if !h.Config.AllowSignup {
+		return "", "", ErrSignupDisabled
+	}
 	if t.Email == "" {
 		return "", "", ErrEmailRequired
 	}

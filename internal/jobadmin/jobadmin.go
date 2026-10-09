@@ -1,10 +1,10 @@
 // Package jobadmin inspects and controls kurra's background jobs for the
 // organization admin API.
 //
-// Most jobs are deployment-wide system jobs with no tenant. A self-hosted
-// deployment shows every job; the SaaS edition, where organizations share
-// the deployment, shows an organization only the jobs stamped with one of
-// its own tenants (jobqueue.TenantMetadataKey).
+// Most jobs are deployment-wide system jobs with no tenant. The operator's
+// organization (the first one created) sees every job; any other
+// organization, and every organization on the SaaS edition, sees only the
+// jobs stamped with one of its own tenants (jobqueue.TenantMetadataKey).
 package jobadmin
 
 import (
@@ -126,18 +126,27 @@ type Service struct {
 	client   *river.Client[pgx.Tx]
 	registry *jobqueue.Registry
 	pool     *pgxpool.Pool
-	// multiOrg forces organization scope regardless of org count (SaaS).
-	multiOrg bool
+	// orgScopeOnly gives every organization organization scope, the
+	// operator's included (SaaS).
+	orgScopeOnly bool
 }
 
-func New(client *river.Client[pgx.Tx], registry *jobqueue.Registry, pool *pgxpool.Pool, multiOrg bool) *Service {
-	return &Service{client: client, registry: registry, pool: pool, multiOrg: multiOrg}
+func New(client *river.Client[pgx.Tx], registry *jobqueue.Registry, pool *pgxpool.Pool, orgScopeOnly bool) *Service {
+	return &Service{client: client, registry: registry, pool: pool, orgScopeOnly: orgScopeOnly}
 }
 
-// View resolves what orgID may see.
+// View resolves what orgID may see. Deployment scope belongs to the
+// operator's organization, the first one created (bootstrap makes it); any
+// other organization, however it came to exist, sees only its own tenants.
 func (s *Service) View(ctx context.Context, orgID string) (View, error) {
-	if !s.multiOrg {
-		return View{Scope: ScopeDeployment}, nil
+	if !s.orgScopeOnly {
+		operatorOrg, err := s.operatorOrganization(ctx)
+		if err != nil {
+			return View{}, err
+		}
+		if orgID == operatorOrg {
+			return View{Scope: ScopeDeployment}, nil
+		}
 	}
 	rows, err := s.pool.Query(ctx, `SELECT id::text FROM tenants WHERE organization_id = $1`, orgID)
 	if err != nil {
@@ -148,6 +157,18 @@ func (s *Service) View(ctx context.Context, orgID string) (View, error) {
 		return View{}, fmt.Errorf("jobadmin: list org tenants: %w", err)
 	}
 	return View{Scope: ScopeOrganization, tenantIDs: ids}, nil
+}
+
+func (s *Service) operatorOrganization(ctx context.Context) (string, error) {
+	var id string
+	err := s.pool.QueryRow(ctx, `SELECT id::text FROM organizations ORDER BY created_at, id LIMIT 1`).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("jobadmin: operator organization: %w", err)
+	}
+	return id, nil
 }
 
 // Kinds lists the job kinds v can see.

@@ -257,8 +257,34 @@ func newOnboardingTestHandler() (*githubauth.Handler, *onboardingOrgStore, *onbo
 		Tenancy:  tenancyStore,
 		Org:      orgStore,
 		Sessions: sessions,
+		Config:   githubauth.Config{AllowSignup: true},
 	}
 	return gh, orgStore, tenancyStore, sessions, identityStore
+}
+
+func TestGithubCompleteOnboardingHandler_SignupDisabled(t *testing.T) {
+	gh, orgStore, _, _, _ := newOnboardingTestHandler()
+	gh.Config.AllowSignup = false
+	deps := Deps{GitHubAuth: gh}
+
+	for name, tok := range map[string]githubauth.OnboardingToken{
+		"fresh signup":   {Subject: "42", Email: "person@example.com", Login: "octocat"},
+		"additional org": {Subject: "42", Email: "person@example.com", Login: "octocat", IsAdditionalOrganization: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := doJSONRequest(githubCompleteOnboardingHandler(deps), http.MethodPost, "/oauth/github/onboarding",
+				completeOnboardingBody{Token: githubauth.SignOnboardingToken(tok), OrgName: "Acme", TenantName: "Production"})
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if rec.Header().Get("Set-Cookie") != "" {
+				t.Fatalf("a refused onboarding set a cookie")
+			}
+			if len(orgStore.organizations) != 0 {
+				t.Fatalf("organizations = %d, want none created", len(orgStore.organizations))
+			}
+		})
+	}
 }
 
 // fakeGithubIdentityStore is a minimal githubauth.Store. A subject can

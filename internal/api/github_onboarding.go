@@ -196,7 +196,7 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		userID, tenantID, err := deps.GitHubAuth.CompleteOnboarding(ctx, t, orgName, tenantName)
-		if errors.Is(err, githubauth.ErrEmailRequired) {
+		if errors.Is(err, githubauth.ErrEmailRequired) || errors.Is(err, githubauth.ErrSignupDisabled) {
 			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
 			return
 		}
