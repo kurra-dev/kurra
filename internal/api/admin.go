@@ -701,6 +701,7 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			token_id	path	string	true	"Token ID"
 // @Success		204	"no body"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: no such token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/tokens/{token_id} [delete]
 func revokeTokenHandler(deps Deps) gin.HandlerFunc {
@@ -712,7 +713,10 @@ func revokeTokenHandler(deps Deps) gin.HandlerFunc {
 
 		ctx := c.Request.Context()
 		tokenID := c.Param("token_id")
-		if err := deps.Tokens.RevokeToken(ctx, tenantID, tokenID); err != nil {
+		if err := deps.Tokens.RevokeToken(ctx, tenantID, tokenID); errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "token not found")
+			return
+		} else if err != nil {
 			WriteInternalError(c, err, "revoke token")
 			return
 		}

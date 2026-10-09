@@ -1,6 +1,8 @@
 package config
 
 import (
+	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -128,6 +130,28 @@ func TestLoad_PublishLimitsOverride(t *testing.T) {
 func TestValidate_DefaultConfigIsValid(t *testing.T) {
 	if err := Load().Validate(); err != nil {
 		t.Fatalf("Validate() = %v", err)
+	}
+}
+
+func TestLoad_TrustedProxies(t *testing.T) {
+	t.Setenv("KURRA_TRUSTED_PROXIES", "")
+	if got := Load().TrustedProxies; len(got) != 0 {
+		t.Fatalf("default TrustedProxies = %v, want none", got)
+	}
+
+	t.Setenv("KURRA_TRUSTED_PROXIES", " 10.0.0.0/8, 192.0.2.1 ,,fd00::/8 ")
+	c := Load()
+	if want := []string{"10.0.0.0/8", "192.0.2.1", "fd00::/8"}; !slices.Equal(c.TrustedProxies, want) {
+		t.Fatalf("TrustedProxies = %v, want %v", c.TrustedProxies, want)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate on addresses and CIDRs: %v", err)
+	}
+
+	t.Setenv("KURRA_TRUSTED_PROXIES", "10.0.0.0/8,not-an-address")
+	err := Load().Validate()
+	if err == nil || !strings.Contains(err.Error(), "not-an-address") {
+		t.Fatalf("Validate = %v, want the bad entry named", err)
 	}
 }
 

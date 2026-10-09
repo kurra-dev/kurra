@@ -1435,6 +1435,7 @@ func main() {
 		// uses, sourced from cfg directly since that handler isn't a
 		// githubauth.Handler method.
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
+		TrustedProxies:     cfg.TrustedProxies,
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 
 		// Constructed above, shared with newAuditExportExtension.

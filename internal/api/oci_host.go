@@ -38,7 +38,8 @@ const ociTokenPath = "/v2/token"
 // the push permission and the license for writes; a mirror is a pull-through
 // cache of its upstream and refuses every write.
 func NewOCIHostHandler(deps Deps) http.Handler {
-	engine := gin.New()
+	engine := newEngine(deps)
+	engine.Use(SecurityHeaders(httpsBase(deps)))
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithAuditLogger(deps.Audit))
 	engine.Use(ociHostRegistry)
 	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), ociSameTenant, ociRegistryAccess, ociReadPermission,

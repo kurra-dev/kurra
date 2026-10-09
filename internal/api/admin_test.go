@@ -1377,6 +1377,33 @@ func TestTokenHandlers_RecordAudit(t *testing.T) {
 	})
 }
 
+// revokeNotFoundStore reports every token as unknown.
+type revokeNotFoundStore struct{ fakeAdminTokenStore }
+
+func (*revokeNotFoundStore) RevokeToken(context.Context, string, string) error {
+	return tenancy.ErrNotFound
+}
+
+func TestRevokeTokenHandler_UnknownTokenIs404(t *testing.T) {
+	auditLogger, auditStore := newRecordingAudit()
+	deps := Deps{Tokens: &revokeNotFoundStore{}, Audit: auditLogger}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/tokens/missing", nil)
+	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "token_id", Value: "missing"}}
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
+
+	revokeTokenHandler(deps)(c)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if len(auditStore.events) != 0 {
+		t.Fatalf("a revoke that found nothing was audited: %+v", auditStore.events)
+	}
+}
+
 // fakeListTokensStore extends fakeAdminTokenStore's CreateToken/VerifyToken/
 // RevokeToken no-ops with a canned ListTokens result.
 type fakeListTokensStore struct {

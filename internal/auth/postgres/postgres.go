@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
@@ -407,6 +408,10 @@ func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.Tok
 }
 
 func (s *Store) RevokeToken(ctx context.Context, tenantID, id string) error {
+	// An id that is not a UUID names no token, the same as one nothing has.
+	if _, err := uuid.Parse(id); err != nil {
+		return tenancy.ErrNotFound
+	}
 	res, err := s.db.NewUpdate().Model((*apiToken)(nil)).
 		Set("revoked_at = now()").
 		Where("id = ?", id).

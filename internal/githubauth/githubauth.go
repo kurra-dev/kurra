@@ -267,6 +267,14 @@ func (h *Handler) tracer() trace.Tracer {
 	return tracenoop.NewTracerProvider().Tracer("kurra/githubauth")
 }
 
+// secureCookies reports whether the login-flow cookies should carry the Secure
+// attribute: they should whenever kurra is served over HTTPS, which its
+// configured base URL says (a proxy may end TLS, so the connection cannot).
+// A plain-HTTP base URL, local development, keeps them usable.
+func (h *Handler) secureCookies() bool {
+	return strings.HasPrefix(strings.ToLower(h.Config.BaseURL), "https://")
+}
+
 func (h *Handler) client() *http.Client {
 	if h.httpClient != nil {
 		return h.httpClient
@@ -330,10 +338,11 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		state := randomToken()
 		// Lax: GitHub redirects back cross-site, so Strict would drop the cookie.
 		c.SetSameSite(http.SameSiteLaxMode)
-		c.SetCookie(oauthStateCookie, state, 600, "/", "", false, true)
+		secure := h.secureCookies()
+		c.SetCookie(oauthStateCookie, state, 600, "/", "", secure, true)
 
 		if next := c.Query("next"); isSafeRedirectPath(next) {
-			c.SetCookie(oauthNextCookie, next, 600, "/", "", false, true)
+			c.SetCookie(oauthNextCookie, next, 600, "/", "", secure, true)
 		}
 
 		authURL := url.URL{Scheme: "https", Host: "github.com", Path: "/login/oauth/authorize"}
@@ -390,8 +399,8 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			return
 		}
 		c.SetSameSite(http.SameSiteLaxMode)
-		c.SetCookie(oauthStateCookie, "", -1, "/", "", false, true) // one-time use
-		c.SetCookie(oauthNextCookie, "", -1, "/", "", false, true)  // one-time use
+		c.SetCookie(oauthStateCookie, "", -1, "/", "", h.secureCookies(), true) // one-time use
+		c.SetCookie(oauthNextCookie, "", -1, "/", "", h.secureCookies(), true)  // one-time use
 
 		if errParam := c.Query("error"); errParam != "" {
 			span.SetStatus(codes.Error, "github authorization denied: "+errParam)
