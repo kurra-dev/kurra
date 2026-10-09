@@ -293,7 +293,8 @@ func (f *fakeStore) ClaimFile(_ context.Context, tenantID, registryID string, re
 	file := mavenpackage.File{
 		Path: req.File.Path, Kind: req.File.Kind, State: mavenpackage.FileStatePending, ContentDigest: req.File.ContentDigest,
 		SHA1: req.File.SHA1, MD5: req.File.MD5, SHA512: req.File.SHA512, SizeBytes: req.File.SizeBytes,
-		SigState: req.File.SigState, ClaimedBy: req.Principal, ClaimedAt: time.Now(), CreatedAt: time.Now(),
+		SigState: req.File.SigState, SigVerifiedDigest: req.File.SigVerifiedDigest,
+		ClaimedBy: req.Principal, ClaimedAt: time.Now(), CreatedAt: time.Now(),
 	}
 	if file.SigState == "" {
 		file.SigState = mavenpackage.SigUnverified
@@ -363,6 +364,7 @@ func (f *fakeStore) ClaimFile(_ context.Context, tenantID, registryID string, re
 		file.ID = f.id("file")
 		ver.files[req.File.Path] = &fakeFile{f: file, token: token}
 		claim.FileID = file.ID
+		ver.applyVerdict(file.BuildID, req.Signature, file.ContentDigest)
 		commit()
 		return claim, nil
 	}
@@ -379,8 +381,22 @@ func (f *fakeStore) ClaimFile(_ context.Context, tenantID, registryID string, re
 	file.ID = existing.f.ID
 	file.BuildID = existing.f.BuildID
 	existing.f, existing.token = file, token
+	ver.applyVerdict(file.BuildID, req.Signature, file.ContentDigest)
 	commit()
 	return claim, nil
+}
+
+// applyVerdict mirrors the real store: the verdict on a pair lands with the
+// content's new digest, and only while the signature is the one verified.
+func (v *fakeVersion) applyVerdict(buildID string, verdict *mavenpackage.SignatureVerdict, contentDigest string) {
+	if verdict == nil {
+		return
+	}
+	sig := v.files[verdict.Path]
+	if sig == nil || sig.f.Kind != mavenpackage.KindSignature || sig.f.BuildID != buildID || sig.f.ContentDigest != verdict.SignatureDigest {
+		return
+	}
+	sig.f.SigState, sig.f.SigVerifiedDigest = verdict.State, contentDigest
 }
 
 func (f *fakeStore) pending(v *fakeVersion, inBuild string) int {
@@ -502,7 +518,7 @@ func (f *fakeStore) AbandonFile(_ context.Context, claim mavenpackage.Claim) {
 	}
 }
 
-func (f *fakeStore) SetSignatureState(_ context.Context, tenantID, registryID, fileID, state string) error {
+func (f *fakeStore) SetSignatureState(_ context.Context, tenantID, registryID, fileID, state, contentDigest string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, p := range f.pkgs {
@@ -512,7 +528,7 @@ func (f *fakeStore) SetSignatureState(_ context.Context, tenantID, registryID, f
 		for _, v := range p.versions {
 			for _, file := range v.files {
 				if file.f.ID == fileID && file.f.Kind == mavenpackage.KindSignature {
-					file.f.SigState = state
+					file.f.SigState, file.f.SigVerifiedDigest = state, contentDigest
 					return nil
 				}
 			}

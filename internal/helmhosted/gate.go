@@ -200,25 +200,46 @@ func (g *gate) checkArchive(ctx context.Context, p ociregistry.ManifestPush, dig
 	return nil
 }
 
-// ManifestStored records an accepted chart push once its version tag points
-// at the manifest. A digest push alone records nothing: the version is not
-// published until it has its tag, so a push that never gets that far leaves
-// no claim on the version.
-func (g *gate) ManifestStored(ctx context.Context, p ociregistry.ManifestPush) {
+// ReserveManifest records an accepted chart push before its version tag moves.
+// Two clients publishing the first push of a chart name or version at the same
+// moment both pass CheckManifest; the store serialises their claims and the
+// later one is refused here, while the tag still points where it did, so the
+// tag only ever names a manifest that is recorded. A digest push alone records
+// nothing: the version is not published until it has its tag, so a push that
+// never gets that far leaves no claim on the version. If storing the manifest
+// then fails, the claim is given back.
+func (g *gate) ReserveManifest(ctx context.Context, p ociregistry.ManifestPush) (func(), error) {
 	v := g.pending
 	g.pending = nil
 	if v == nil || p.Tag == "" {
-		return
+		return nil, nil
 	}
-	// Two clients publishing the first push of a chart name or version at
-	// the same moment both pass the checks; the store serialises them and the
-	// later one is refused here, after its manifest is stored. Its version is
-	// then never listed by the repository index, and the log says why.
-	if err := g.h.cfg.Charts.Record(ctx, *v); err != nil {
-		slog.ErrorContext(ctx, "helm push: recording the chart failed; the chart is not listed", "name", v.Name, "version", v.Version,
-			"registry_id", g.reg.ID, "err", err)
+	_, already, err := g.h.cfg.Charts.ByManifest(ctx, v.TenantID, v.RegistryID, v.Repo, v.ManifestDigest)
+	if err != nil {
+		return nil, err
 	}
+	switch err := g.h.cfg.Charts.Record(ctx, *v); {
+	case errors.Is(err, ErrVersionConflict):
+		return nil, denied("version %s of the chart %q is already published with other content, and a published version cannot change", v.Version, v.Name)
+	case errors.Is(err, ErrRepoBound):
+		return nil, denied("the chart %q lives in another repository of this registry; a chart name has one repository", v.Name)
+	case err != nil:
+		return nil, err
+	}
+	if already {
+		return nil, nil
+	}
+	return func() {
+		if err := g.h.cfg.Charts.Forget(context.WithoutCancel(ctx), *v); err != nil {
+			slog.ErrorContext(ctx, "helm push: giving back the claim on a chart version failed", "name", v.Name, "version", v.Version,
+				"registry_id", g.reg.ID, "err", err)
+		}
+	}, nil
 }
+
+// ManifestStored has nothing left to do: the push was recorded by
+// ReserveManifest, before the tag moved.
+func (g *gate) ManifestStored(context.Context, ociregistry.ManifestPush) {}
 
 // ManifestRemoved hears that a DELETE request removed a manifest. A chart
 // version has no tags of its own to remove: removing its manifest removes the

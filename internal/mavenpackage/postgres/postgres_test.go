@@ -627,11 +627,11 @@ func TestStore_SignatureState(t *testing.T) {
 	req := claimReq("1.0.0", "billing-1.0.0.jar.asc", "ss", p1)
 	req.File.Kind = mavenpackage.KindSignature
 	claim := f.deploy(t, f.a, req)
-	if err := f.store.SetSignatureState(ctx, f.tenant, f.a, claim.FileID, mavenpackage.SigValid); err != nil {
+	if err := f.store.SetSignatureState(ctx, f.tenant, f.a, claim.FileID, mavenpackage.SigValid, "content-1"); err != nil {
 		t.Fatal(err)
 	}
 	_, file, err := f.store.GetFile(ctx, f.tenant, f.a, group, artifact, "1.0.0", req.File.Path)
-	if err != nil || file.SigState != mavenpackage.SigValid {
+	if err != nil || file.SigState != mavenpackage.SigValid || file.SigVerifiedDigest != "content-1" {
 		t.Fatalf("file = %+v, %v", file, err)
 	}
 	req.File.ContentDigest = "other"
@@ -639,10 +639,56 @@ func TestStore_SignatureState(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, file, _ = f.store.GetFile(ctx, f.tenant, f.a, group, artifact, "1.0.0", req.File.Path)
-	if file.SigState != mavenpackage.SigUnverified {
-		t.Fatalf("a replaced signature is %q, want unverified", file.SigState)
+	if file.SigState != mavenpackage.SigUnverified || file.SigVerifiedDigest != "" {
+		t.Fatalf("a replaced signature is %q judged against %q, want unverified against nothing", file.SigState, file.SigVerifiedDigest)
 	}
-	if err := f.store.SetSignatureState(ctx, "00000000-0000-0000-0000-0000000000f1", f.a, claim.FileID, mavenpackage.SigValid); !errors.Is(err, mavenpackage.ErrNotFound) {
+	if err := f.store.SetSignatureState(ctx, "00000000-0000-0000-0000-0000000000f1", f.a, claim.FileID, mavenpackage.SigValid, "content-1"); !errors.Is(err, mavenpackage.ErrNotFound) {
 		t.Fatalf("another tenant sets a state: %v", err)
+	}
+}
+
+// Replacing a content file moves the verdict on its signature in the same
+// transaction as its digest, so the signature never vouches for bytes it was
+// not verified against; and a verdict reached against a signature that has
+// been replaced since is not applied.
+func TestStore_ContentClaimAppliesTheSignatureVerdict(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	const base = "com/acme/billing/1.0.0/"
+	const jar, asc = base + "billing-1.0.0.jar", base + "billing-1.0.0.jar.asc"
+
+	sigReq := claimReq("1.0.0", "billing-1.0.0.jar.asc", "sig-1", p1)
+	sigReq.File.Kind = mavenpackage.KindSignature
+	sigReq.File.SigState, sigReq.File.SigVerifiedDigest = mavenpackage.SigValid, "jar-1"
+	f.deploy(t, f.a, sigReq)
+	jarReq := claimReq("1.0.0", "billing-1.0.0.jar", "jar-1", p1)
+	f.deploy(t, f.a, jarReq)
+
+	state := func() (string, string) {
+		t.Helper()
+		_, file, err := f.store.GetFile(ctx, f.tenant, f.a, group, artifact, "1.0.0", asc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file.SigState, file.SigVerifiedDigest
+	}
+	if s, d := state(); s != mavenpackage.SigValid || d != "jar-1" {
+		t.Fatalf("before the replacement: %s against %q", s, d)
+	}
+
+	// The content is rebuilt; the new bytes do not verify against sig-1.
+	jarReq.File.ContentDigest = "jar-2"
+	jarReq.Signature = &mavenpackage.SignatureVerdict{Path: asc, SignatureDigest: "sig-1", State: mavenpackage.SigInvalid}
+	f.deploy(t, f.a, jarReq)
+	if s, d := state(); s != mavenpackage.SigInvalid || d != "jar-2" {
+		t.Fatalf("after the replacement: %s against %q, want invalid against jar-2", s, d)
+	}
+
+	// A verdict about a signature that is no longer the stored one is dropped.
+	jarReq.File.ContentDigest = "jar-3"
+	jarReq.Signature = &mavenpackage.SignatureVerdict{Path: asc, SignatureDigest: "some-other-sig", State: mavenpackage.SigValid}
+	f.deploy(t, f.a, jarReq)
+	if s, d := state(); s != mavenpackage.SigInvalid || d != "jar-2" {
+		t.Fatalf("a verdict on another signature changed it: %s against %q", s, d)
 	}
 }

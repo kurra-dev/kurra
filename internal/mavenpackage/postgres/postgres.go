@@ -92,31 +92,34 @@ func (b dbBuild) toDomain() mavenpackage.Build {
 type dbFile struct {
 	bun.BaseModel `bun:"table:maven_package_files,alias:f"`
 
-	ID            string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID      string    `bun:"tenant_id,notnull"`
-	RegistryID    string    `bun:"registry_id,notnull"`
-	VersionID     string    `bun:"version_id,notnull"`
-	BuildID       *string   `bun:"build_id"`
-	Path          string    `bun:"path,notnull"`
-	Kind          string    `bun:"kind,notnull"`
-	State         string    `bun:"state,notnull,default:'pending'"`
-	ContentDigest string    `bun:"content_digest,notnull"`
-	SHA1          string    `bun:"sha1,notnull"`
-	MD5           string    `bun:"md5,notnull"`
-	SHA512        string    `bun:"sha512,notnull"`
-	SizeBytes     int64     `bun:"size_bytes,notnull"`
-	SigState      string    `bun:"sig_state,notnull,default:'unverified'"`
-	ClaimedBy     string    `bun:"claimed_by,notnull"`
-	ClaimedAt     time.Time `bun:"claimed_at,notnull,default:now()"`
-	ClaimToken    string    `bun:"claim_token,notnull"`
-	CreatedAt     time.Time `bun:"created_at,notnull,default:now()"`
+	ID            string  `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID      string  `bun:"tenant_id,notnull"`
+	RegistryID    string  `bun:"registry_id,notnull"`
+	VersionID     string  `bun:"version_id,notnull"`
+	BuildID       *string `bun:"build_id"`
+	Path          string  `bun:"path,notnull"`
+	Kind          string  `bun:"kind,notnull"`
+	State         string  `bun:"state,notnull,default:'pending'"`
+	ContentDigest string  `bun:"content_digest,notnull"`
+	SHA1          string  `bun:"sha1,notnull"`
+	MD5           string  `bun:"md5,notnull"`
+	SHA512        string  `bun:"sha512,notnull"`
+	SizeBytes     int64   `bun:"size_bytes,notnull"`
+	SigState      string  `bun:"sig_state,notnull,default:'unverified'"`
+	// SigVerifiedDigest is the content digest SigState was judged against.
+	SigVerifiedDigest string    `bun:"sig_verified_digest,notnull,default:''"`
+	ClaimedBy         string    `bun:"claimed_by,notnull"`
+	ClaimedAt         time.Time `bun:"claimed_at,notnull,default:now()"`
+	ClaimToken        string    `bun:"claim_token,notnull"`
+	CreatedAt         time.Time `bun:"created_at,notnull,default:now()"`
 }
 
 func (f dbFile) toDomain() mavenpackage.File {
 	out := mavenpackage.File{
 		ID: f.ID, Path: f.Path, Kind: f.Kind, State: f.State, ContentDigest: f.ContentDigest,
 		SHA1: f.SHA1, MD5: f.MD5, SHA512: f.SHA512, SizeBytes: f.SizeBytes, SigState: f.SigState,
-		ClaimedBy: f.ClaimedBy, ClaimedAt: f.ClaimedAt, CreatedAt: f.CreatedAt,
+		SigVerifiedDigest: f.SigVerifiedDigest,
+		ClaimedBy:         f.ClaimedBy, ClaimedAt: f.ClaimedAt, CreatedAt: f.CreatedAt,
 	}
 	if f.BuildID != nil {
 		out.BuildID = *f.BuildID
@@ -289,6 +292,7 @@ type joinedFile struct {
 	SHA512        string    `bun:"f_sha512"`
 	SizeBytes     int64     `bun:"f_size_bytes"`
 	SigState      string    `bun:"f_sig_state"`
+	SigVerified   string    `bun:"f_sig_verified_digest"`
 	ClaimedBy     string    `bun:"f_claimed_by"`
 	ClaimedAt     time.Time `bun:"f_claimed_at"`
 	CreatedAt     time.Time `bun:"f_created_at"`
@@ -303,7 +307,8 @@ func (j joinedFile) domain() (mavenpackage.Version, mavenpackage.File) {
 	f := mavenpackage.File{
 		ID: j.ID, Path: j.Path, Kind: j.Kind, State: j.State, ContentDigest: j.ContentDigest,
 		SHA1: j.SHA1, MD5: j.MD5, SHA512: j.SHA512, SizeBytes: j.SizeBytes, SigState: j.SigState,
-		ClaimedBy: j.ClaimedBy, ClaimedAt: j.ClaimedAt, CreatedAt: j.CreatedAt,
+		SigVerifiedDigest: j.SigVerified,
+		ClaimedBy:         j.ClaimedBy, ClaimedAt: j.ClaimedAt, CreatedAt: j.CreatedAt,
 	}
 	if j.BuildID != nil {
 		f.BuildID = *j.BuildID
@@ -327,7 +332,7 @@ func (s *Store) GetFile(ctx context.Context, tenantID, registryID, groupID, arti
 			v.created_at AS v_created_at, b.state AS b_state,
 			f.id AS f_id, f.build_id AS f_build_id, f.path AS f_path, f.kind AS f_kind, f.state AS f_state,
 			f.content_digest AS f_content_digest, f.sha1 AS f_sha1, f.md5 AS f_md5, f.sha512 AS f_sha512,
-			f.size_bytes AS f_size_bytes, f.sig_state AS f_sig_state, f.claimed_by AS f_claimed_by,
+			f.size_bytes AS f_size_bytes, f.sig_state AS f_sig_state, f.sig_verified_digest AS f_sig_verified_digest, f.claimed_by AS f_claimed_by,
 			f.claimed_at AS f_claimed_at, f.created_at AS f_created_at
 		FROM maven_package_files f
 		JOIN maven_package_versions v ON v.id = f.version_id
@@ -521,7 +526,8 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 			TenantID: tenantID, RegistryID: registryID, VersionID: ver.ID, Path: req.File.Path, Kind: req.File.Kind,
 			State: mavenpackage.FileStatePending, ContentDigest: req.File.ContentDigest, SHA1: req.File.SHA1, MD5: req.File.MD5,
 			SHA512: req.File.SHA512, SizeBytes: req.File.SizeBytes, SigState: sigState(req.File.SigState),
-			ClaimedBy: req.Principal, ClaimToken: uuid.NewString(),
+			SigVerifiedDigest: req.File.SigVerifiedDigest,
+			ClaimedBy:         req.Principal, ClaimToken: uuid.NewString(),
 		}
 		claim = mavenpackage.Claim{
 			TenantID: tenantID, RegistryID: registryID, PackageID: pkg.ID, VersionID: ver.ID,
@@ -585,7 +591,7 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 				return err
 			}
 			claim.FileID = file.ID
-			return nil
+			return applySignatureVerdict(ctx, tx, ver.ID, file.BuildID, req.Signature, file.ContentDigest)
 		case err != nil:
 			return err
 		}
@@ -614,11 +620,15 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 			Set("size_bytes = ?", file.SizeBytes).
 			Set("kind = ?", file.Kind).
 			Set("sig_state = ?", file.SigState).
+			Set("sig_verified_digest = ?", file.SigVerifiedDigest).
 			Set("claimed_by = ?", file.ClaimedBy).
 			Set("claimed_at = now()").
 			Set("claim_token = ?", file.ClaimToken).
 			Where("id = ?", existing.ID).Exec(ctx)
-		return err
+		if err != nil {
+			return err
+		}
+		return applySignatureVerdict(ctx, tx, ver.ID, file.BuildID, req.Signature, file.ContentDigest)
 	})
 	if err != nil {
 		return mavenpackage.Claim{}, err
@@ -627,6 +637,32 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 		return claim, mavenpackage.ErrUnchanged
 	}
 	return claim, nil
+}
+
+// applySignatureVerdict records, on the signature stored beside a content file
+// being claimed, the verdict reached on the pair. It runs in the transaction
+// that gives the content its new digest, so the signature's judgement never
+// describes bytes other than the ones now stored. The verdict was reached
+// against a particular signature; if that has been replaced since, the row is
+// left as its own claim set it, which a commit judges stale.
+func applySignatureVerdict(ctx context.Context, tx bun.Tx, versionID string, buildID *string, v *mavenpackage.SignatureVerdict, contentDigest string) error {
+	if v == nil {
+		return nil
+	}
+	q := tx.NewUpdate().Model((*dbFile)(nil)).
+		Set("sig_state = ?", v.State).
+		Set("sig_verified_digest = ?", contentDigest).
+		Where("version_id = ?", versionID).
+		Where("path = ?", v.Path).
+		Where("kind = ?", mavenpackage.KindSignature).
+		Where("content_digest = ?", v.SignatureDigest)
+	if buildID != nil {
+		q = q.Where("build_id = ?", *buildID)
+	} else {
+		q = q.Where("build_id IS NULL")
+	}
+	_, err := q.Exec(ctx)
+	return err
 }
 
 // hasSignedFile reports whether f is a signature or bundle whose content file
@@ -861,9 +897,10 @@ func (s *Store) AbandonFile(ctx context.Context, claim mavenpackage.Claim) {
 	}
 }
 
-func (s *Store) SetSignatureState(ctx context.Context, tenantID, registryID, fileID, state string) error {
+func (s *Store) SetSignatureState(ctx context.Context, tenantID, registryID, fileID, state, contentDigest string) error {
 	res, err := s.db.NewUpdate().Model((*dbFile)(nil)).
 		Set("sig_state = ?", state).
+		Set("sig_verified_digest = ?", contentDigest).
 		Where("id = ?", fileID).
 		Where("tenant_id = ?", tenantID).
 		Where("registry_id = ?", registryID).

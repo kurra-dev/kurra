@@ -28,6 +28,13 @@ type ManifestGate interface {
 	// children are known to exist and before anything is stored. An *Error
 	// refuses the push with its status and code; any other error is a 500.
 	CheckManifest(ctx context.Context, push ManifestPush) error
+	// ReserveManifest runs after CheckManifest, immediately before the
+	// manifest and its tag are stored. A gate that publishes something of
+	// its own on a push claims it here: pushes racing for the same thing
+	// pass CheckManifest together, and only one may reserve it, the others
+	// being refused (as for CheckManifest) before their tag moves. release,
+	// when not nil, undoes the claim if storing the manifest then fails.
+	ReserveManifest(ctx context.Context, push ManifestPush) (release func(), err error)
 	// ManifestStored runs after the manifest and its tag are stored.
 	ManifestStored(ctx context.Context, push ManifestPush)
 	// ManifestRemoved runs after a DELETE request removed the manifest with

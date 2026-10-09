@@ -64,15 +64,24 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 		tag = ref
 	}
 	var push ManifestPush
+	release := func() {}
 	if e.cfg.Gate != nil {
 		push = e.push(repo, tag, digest, p, body)
 		if err := e.cfg.Gate.CheckManifest(ctx, push); err != nil {
 			return PutResult{}, err
 		}
+		undo, err := e.cfg.Gate.ReserveManifest(ctx, push)
+		if err != nil {
+			return PutResult{}, err
+		}
+		if undo != nil {
+			release = undo
+		}
 	}
 
 	key := e.manifestKey(digest)
 	if _, err := e.blobs.Put(ctx, key, bytes.NewReader(body)); err != nil {
+		release()
 		return PutResult{}, err
 	}
 	m := Manifest{
@@ -81,6 +90,7 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 	}
 	stored, err := e.meta.PutManifest(ctx, e.scope, repo, m, tag)
 	if err != nil {
+		release()
 		e.discard(key)
 		var missing *MissingRefError
 		var removed *ManifestRemovedError

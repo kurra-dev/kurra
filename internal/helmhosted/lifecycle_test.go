@@ -3,8 +3,10 @@ package helmhosted_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/helmhosted"
@@ -40,6 +42,119 @@ func TestADigestPushAloneIsNotPublished(t *testing.T) {
 	}
 	if rec := s.do(s.regA.Hostname, http.MethodPut, "/v2/mychart/manifests/1.0.0", "member", m, "Content-Type", ociregistry.MediaTypeOCIManifest); rec.Code != http.StatusConflict {
 		t.Fatalf("tagging the abandoned push after another took the version = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Two clients tagging different archives as one chart version at the same
+// moment both pass the checks. One must win and the other be refused before
+// its tag moves, so the tag, the record and what index.yaml lists agree; a
+// pull by tag must never serve a manifest the registry has no record of.
+func TestConcurrentPushesOfOneVersionLeaveOneRecordedManifest(t *testing.T) {
+	s := newStack(t)
+	ctx := context.Background()
+
+	for i := range 8 {
+		name := fmt.Sprintf("race%d", i)
+		charts := []chart{newChart(t, name, "1.0.0", "a"), newChart(t, name, "1.0.0", "b")}
+		manifests := make([][]byte, len(charts))
+		for j, c := range charts {
+			for _, blob := range [][]byte{c.config, c.archive} {
+				start := s.do(s.regA.Hostname, http.MethodPost, "/v2/"+name+"/blobs/uploads/", "member", nil)
+				if put := s.do(s.regA.Hostname, http.MethodPut, start.Header().Get("Location")+"?digest="+sum(blob), "member", blob); put.Code != http.StatusCreated {
+					t.Fatalf("blob upload = %d %s", put.Code, put.Body)
+				}
+			}
+			manifests[j] = c.manifest(created1)
+		}
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		codes := make([]int, len(charts))
+		for j := range charts {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				codes[j] = s.do(s.regA.Hostname, http.MethodPut, "/v2/"+name+"/manifests/1.0.0", "member", manifests[j],
+					"Content-Type", ociregistry.MediaTypeOCIManifest).Code
+			}()
+		}
+		close(start)
+		wg.Wait()
+
+		won := -1
+		for j, code := range codes {
+			switch code {
+			case http.StatusCreated:
+				if won != -1 {
+					t.Fatalf("%s: both pushes succeeded: %v", name, codes)
+				}
+				won = j
+			case http.StatusConflict:
+			default:
+				t.Fatalf("%s: push %d = %d", name, j, code)
+			}
+		}
+		if won == -1 {
+			t.Fatalf("%s: no push succeeded: %v", name, codes)
+		}
+
+		live, ok, err := s.charts.LiveVersion(ctx, s.tenantID, s.regA.ID, name, "1.0.0")
+		if err != nil || !ok {
+			t.Fatalf("%s: the pushed version is not live: %v %v", name, ok, err)
+		}
+		if live.ManifestDigest != sum(manifests[won]) {
+			t.Fatalf("%s: live manifest %s is not the winner's %s", name, live.ManifestDigest, sum(manifests[won]))
+		}
+		pulled := s.do(s.regA.Hostname, http.MethodGet, "/v2/"+name+"/manifests/1.0.0", "member", nil)
+		if got := pulled.Header().Get("Docker-Content-Digest"); pulled.Code != http.StatusOK || got != live.ManifestDigest {
+			t.Fatalf("%s: a pull by tag serves %s (%d), the recorded manifest is %s", name, got, pulled.Code, live.ManifestDigest)
+		}
+	}
+}
+
+// A claim taken for a push whose manifest could not be stored is given back,
+// leaving nothing that blocks the chart name or version.
+func TestStoreForgetGivesBackAClaim(t *testing.T) {
+	s := newStack(t)
+	ctx := context.Background()
+	v := helmhosted.Version{
+		TenantID: s.tenantID, RegistryID: s.regA.ID, Name: "forgotten", Version: "1.0.0", VersionKey: "1.0.0", Repo: "a/forgotten", Tag: "1.0.0",
+		ManifestDigest: sum([]byte("m1")), ChartDigest: sum([]byte("chart")), ChartSize: 5, Metadata: map[string]any{"name": "forgotten"},
+	}
+	if err := s.charts.Record(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.charts.Forget(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	if vs, err := s.charts.Versions(ctx, s.tenantID, s.regA.ID, "forgotten", "1.0.0"); err != nil || len(vs) != 0 {
+		t.Fatalf("versions after forgetting the only push = %v %v", vs, err)
+	}
+	if _, bound, _ := s.charts.ChartRepo(ctx, s.tenantID, s.regA.ID, "forgotten"); bound {
+		t.Fatal("the name is still bound to a repository after its only push was forgotten")
+	}
+	if err := s.charts.Forget(ctx, v); err != nil {
+		t.Fatalf("forgetting a push that is not recorded: %v", err)
+	}
+
+	// Another push of the name keeps the binding.
+	other := v
+	other.ManifestDigest = sum([]byte("m2"))
+	if err := s.charts.Record(ctx, v); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.charts.Record(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.charts.Forget(ctx, other); err != nil {
+		t.Fatal(err)
+	}
+	if repo, bound, err := s.charts.ChartRepo(ctx, s.tenantID, s.regA.ID, "forgotten"); err != nil || !bound || repo != "a/forgotten" {
+		t.Fatalf("chart repo after forgetting one of two pushes = %q %v %v", repo, bound, err)
+	}
+	if vs, _ := s.charts.Versions(ctx, s.tenantID, s.regA.ID, "forgotten", "1.0.0"); len(vs) != 1 {
+		t.Fatalf("versions = %v, want the one that was kept", vs)
 	}
 }
 

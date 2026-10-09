@@ -18,6 +18,19 @@ type recordingGate struct {
 	checked []ociregistry.ManifestPush
 	stored  []string
 	removed []string
+	// reserveErr refuses every reservation; reserved and released record
+	// the digests reserved and given back.
+	reserveErr error
+	reserved   []string
+	released   []string
+}
+
+func (g *recordingGate) ReserveManifest(_ context.Context, p ociregistry.ManifestPush) (func(), error) {
+	if g.reserveErr != nil {
+		return nil, g.reserveErr
+	}
+	g.reserved = append(g.reserved, p.Digest)
+	return func() { g.released = append(g.released, p.Digest) }, nil
 }
 
 func (g *recordingGate) CheckManifest(_ context.Context, p ociregistry.ManifestPush) error {
@@ -72,6 +85,44 @@ func TestGateRefusesBeforeAnythingIsStored(t *testing.T) {
 	pushImage(t, e, "ok", "", "z")
 	if got := gate.checked[len(gate.checked)-1].Tag; got != "" {
 		t.Fatalf("tag of a push by digest is %q", got)
+	}
+}
+
+// A push the gate cannot reserve is refused before its manifest or tag is
+// stored, and a push that is reserved but then fails to store gives the
+// reservation back.
+func TestGateReservesBeforeStoring(t *testing.T) {
+	f := newFixture()
+	gate := &recordingGate{}
+	e := f.engine(t, func(c *ociregistry.Config) { c.Gate = gate; c.TagDeleteRemoves = true })
+	ctx := context.Background()
+
+	digest := pushImage(t, e, "app", "v1", "a")
+	if len(gate.reserved) != 1 || gate.reserved[0] != digest || len(gate.released) != 0 {
+		t.Fatalf("reserved %v, released %v after a good push", gate.reserved, gate.released)
+	}
+
+	// A removed digest cannot be pushed again; that fails inside the store,
+	// after the gate reserved it, and the reservation is given back.
+	if err := e.DeleteManifest(ctx, "app", "v1"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, layer := pushLayers(t, e, "app", "a")
+	_, err := e.PutManifest(ctx, "app", "v1", "", manifestBody(cfg, layer))
+	wantError(t, err, http.StatusConflict, "DENIED")
+	if len(gate.released) != 1 || gate.released[0] != digest {
+		t.Fatalf("released %v after a push the store refused, want [%s]", gate.released, digest)
+	}
+
+	gate.reserveErr = ociregistry.NewError(http.StatusConflict, ociregistry.CodeDenied, "lost the race")
+	cfg, layer = pushLayers(t, e, "app", "b")
+	_, err = e.PutManifest(ctx, "app", "v2", "", manifestBody(cfg, layer))
+	wantError(t, err, http.StatusConflict, "DENIED")
+	if _, err := e.StatManifest(ctx, "app", "v2"); err == nil {
+		t.Fatal("a push whose reservation was refused is served")
+	}
+	if len(gate.stored) != 1 {
+		t.Fatalf("stored hook ran for a refused reservation: %v", gate.stored)
 	}
 }
 
