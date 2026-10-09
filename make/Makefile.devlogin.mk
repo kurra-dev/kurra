@@ -11,9 +11,9 @@ dev-personas-seed: ## Re-seed the persona users (dev-up already does) after edit
 	$(DEV_COMPOSE) --profile oss --profile personas run --rm --no-deps devpersonas
 
 .PHONY: check-no-devlogin
-check-no-devlogin: ## Fail if the dev login/persona code is reachable from a default build or the built web-new app
-	@if go list -deps ./cmd/kurra | grep -q 'kurra/internal/devlogin'; then \
-		echo "internal/devlogin is linked into a default build" >&2; exit 1; fi
+check-no-devlogin: $(EDITION_DEPS) ## Fail if the dev login/persona code is reachable from the EDITION's default build (no DEVLOGIN) or the built web-new app
+	@if go list -deps $(if $(GO_TAGS_$(EDITION)),-tags $(GO_TAGS_$(EDITION))) ./cmd/kurra | grep -q 'kurra/internal/devlogin'; then \
+		echo "internal/devlogin is linked into a default $(EDITION) build" >&2; exit 1; fi
 	@if [ -d web-new/dist-app/assets ] && grep -rlE 'oauth/devlogin' web-new/dist-app/assets >/dev/null 2>&1; then \
 		echo "persona switcher code found in web-new/dist-app" >&2; exit 1; fi
 	@echo "ok: no dev login code in default builds"

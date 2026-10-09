@@ -28,6 +28,9 @@ lint: $(EDITION_DEPS) ## Run golangci-lint (requires it installed: https://golan
 # enterprise additions live in enterprise/make/, which only exists where the
 # submodule is checked out.
 CI_EXTRA_oss := check-no-devlogin
+# += because the enterprise makefile, included first, may already set these.
+CI_EXTRA_enterprise += check-no-devlogin
+CI_EXTRA_saas       += check-no-devlogin
 CI_CHECKS     = fmt-check vet lint $(CI_EXTRA_$(EDITION))
 
 .PHONY: ci

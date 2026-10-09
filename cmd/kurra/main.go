@@ -1547,6 +1547,7 @@ func main() {
 	var metricsServer *http.Server
 	var metricsServeErr chan error
 	if cfg.MetricsAddr != "" {
+		warnIfExposed("metrics", cfg.MetricsAddr)
 		metricsServer = &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
 		metricsServeErr = startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", "")
 	}
@@ -1559,6 +1560,7 @@ func main() {
 	var riverUIServer *http.Server
 	var riverUIServeErr chan error
 	if cfg.RiverUIAddr != "" {
+		warnIfExposed("riverui", cfg.RiverUIAddr)
 		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), nil, providers.TracerProvider, logger, nil)
 		if err != nil {
 			log.Fatalf("build job queue client for riverui: %v", err)
