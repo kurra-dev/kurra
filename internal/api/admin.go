@@ -1133,7 +1133,8 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			!validateAdvisorySeveritySetting(c, req.Settings) {
 			return
 		}
-		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateWorkloadIdentityTTLSetting(c, req.Settings) {
+		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateWorkloadIdentityTTLSetting(c, req.Settings) ||
+			!validateSessionLifetimeSettings(c, deps, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -1458,7 +1459,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
-		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) {
+		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) || !validateSessionLifetimeSettings(c, deps, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()

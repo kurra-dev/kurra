@@ -337,6 +337,9 @@ func (s *Store) CountSeats(ctx context.Context, organizationID string) (int, int
 }
 
 func (s *Store) AddMember(ctx context.Context, p tenancy.AddMemberParams) (tenancy.User, error) {
+	if strings.TrimSpace(p.Email) == "" {
+		return tenancy.User{}, tenancy.ErrEmailRequired
+	}
 	resolved, err := s.rbac.ResolveRoleForTenant(ctx, p.TenantID, string(p.Role))
 	if err != nil {
 		return tenancy.User{}, fmt.Errorf("resolve role %q for tenant %q: %w", p.Role, p.TenantID, err)

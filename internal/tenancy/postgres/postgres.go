@@ -315,6 +315,9 @@ func (s *Store) ListOrganizationsForUser(ctx context.Context, userID string, fil
 }
 
 func (s *Store) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
+	if strings.TrimSpace(email) == "" {
+		return tenancy.User{}, tenancy.ErrEmailRequired
+	}
 	row := &dbUser{OrganizationID: organizationID, Email: email}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return tenancy.User{}, err

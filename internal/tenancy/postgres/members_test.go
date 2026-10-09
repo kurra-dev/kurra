@@ -521,6 +521,30 @@ func TestRemoveMember_RevokesOnlyThisTenantsAccess(t *testing.T) {
 	}
 }
 
+// A member needs an email: with none, every such person of the organization
+// would resolve to the first one's user row.
+func TestAddMember_RefusesAnEmptyEmail(t *testing.T) {
+	e := newMembersEnv(t)
+	ctx := context.Background()
+	orgID, t1 := e.orgAndTenant(t)
+
+	for _, email := range []string{"", "  "} {
+		_, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t1, Email: email, Role: tenancy.RoleReader})
+		if !errors.Is(err, tenancy.ErrEmailRequired) {
+			t.Fatalf("AddMember(%q): %v, want ErrEmailRequired", email, err)
+		}
+		if _, err := e.tenancy.CreateUser(ctx, orgID, email); !errors.Is(err, tenancy.ErrEmailRequired) {
+			t.Fatalf("CreateUser(%q): %v, want ErrEmailRequired", email, err)
+		}
+		if _, err := tenancy.AddMemberWithinLimit(ctx, e.tenancy, nil, nil, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t1, Email: email, Role: tenancy.RoleReader}); !errors.Is(err, tenancy.ErrEmailRequired) {
+			t.Fatalf("AddMemberWithinLimit(%q): %v, want ErrEmailRequired", email, err)
+		}
+	}
+	if _, err := e.tenancy.GetUserByEmail(ctx, orgID, ""); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("a user with an empty email exists: %v", err)
+	}
+}
+
 func TestAddMember_DuplicatesAndSeatLimit(t *testing.T) {
 	e := newMembersEnv(t)
 	ctx := context.Background()

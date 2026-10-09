@@ -104,7 +104,8 @@ func patchOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		set, remove := splitSettingsPatch(req.Settings)
 		if !validateTokenLifetimeSetting(c, deps, "", set) || !validateDeliveryModeSetting(c, set) ||
 			!validateAdvisorySeveritySetting(c, set) ||
-			!validateMinAgeSettings(c, deps, "", set) || !validateWorkloadIdentityTTLSetting(c, set) {
+			!validateMinAgeSettings(c, deps, "", set) || !validateWorkloadIdentityTTLSetting(c, set) ||
+			!validateSessionLifetimeSettings(c, deps, set) {
 			return
 		}
 

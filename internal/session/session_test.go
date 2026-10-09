@@ -55,6 +55,33 @@ func TestResolveLifetimes(t *testing.T) {
 			wantMax:  defaultMax,
 			wantIdle: defaultIdle,
 		},
+		{
+			name: "a longer value than the deployment's policy is held to it",
+			settings: map[string]any{
+				SettingMaxLifetimeMinutesKey: float64(10 * 365 * 24 * 60),
+				SettingIdleTimeoutMinutesKey: float64(7 * 24 * 60),
+			},
+			wantMax:  defaultMax,
+			wantIdle: defaultIdle,
+		},
+		{
+			name: "a value too large to be a Duration is held to the policy, not wrapped around",
+			settings: map[string]any{
+				SettingMaxLifetimeMinutesKey: 1e300,
+				SettingIdleTimeoutMinutesKey: 1e300,
+			},
+			wantMax:  defaultMax,
+			wantIdle: defaultIdle,
+		},
+		{
+			name: "the idle timeout never exceeds the lifetime",
+			settings: map[string]any{
+				SettingMaxLifetimeMinutesKey: float64(30),
+				SettingIdleTimeoutMinutesKey: float64(600),
+			},
+			wantMax:  30 * time.Minute,
+			wantIdle: 30 * time.Minute,
+		},
 	}
 
 	for _, tc := range cases {

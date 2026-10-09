@@ -188,30 +188,32 @@ const (
 // ResolveLifetimes reads SettingMaxLifetimeMinutesKey/
 // SettingIdleTimeoutMinutesKey out of settings (as returned by
 // tenancy.EffectiveSettings — not imported here to keep this package
-// dependency-free of tenancy; a caller passes the already-resolved map),
-// falling back to defaultMaxLifetime/defaultIdleTimeout for a key
-// that's absent, not a JSON number, or not positive. A login flow
-// should call this rather than reading its own configured defaults
-// directly, so an org-level override in Settings always applies
-// regardless of which flow signed the user in.
-func ResolveLifetimes(settings map[string]any, defaultMaxLifetime, defaultIdleTimeout time.Duration) (maxLifetime, idleTimeout time.Duration) {
-	return positiveMinutes(settings, SettingMaxLifetimeMinutesKey, defaultMaxLifetime),
-		positiveMinutes(settings, SettingIdleTimeoutMinutesKey, defaultIdleTimeout)
+// dependency-free of tenancy; a caller passes the already-resolved map).
+// maxLifetime and idleTimeout are the deployment's policy
+// (KURRA_SESSION_*): a tenant or organization may shorten a session below
+// it, never lengthen it, and a key that's absent, not a JSON number, or
+// not positive leaves the policy as it is. The idle timeout never exceeds
+// the lifetime. A login flow should call this rather than reading its own
+// configured values directly, so the same limits apply whichever flow
+// signed the user in.
+func ResolveLifetimes(settings map[string]any, maxLifetime, idleTimeout time.Duration) (time.Duration, time.Duration) {
+	maxLifetime = shortenedByMinutes(settings, SettingMaxLifetimeMinutesKey, maxLifetime)
+	idleTimeout = shortenedByMinutes(settings, SettingIdleTimeoutMinutesKey, idleTimeout)
+	return maxLifetime, min(idleTimeout, maxLifetime)
 }
 
-// positiveMinutes reads settings[key] as minutes, converting to a
-// time.Duration. Settings values come from JSON (PUT .../settings'
-// request body, decoded into map[string]any), so a number always
-// arrives as float64 — never int — regardless of how it was written in
-// the request.
-func positiveMinutes(settings map[string]any, key string, fallback time.Duration) time.Duration {
-	v, ok := settings[key]
-	if !ok {
-		return fallback
-	}
-	minutes, ok := v.(float64)
+// shortenedByMinutes reads settings[key] as minutes and returns it when it is
+// shorter than policy, else policy. Settings values come from JSON (PUT
+// .../settings' request body, decoded into map[string]any), so a number
+// always arrives as float64 — never int. The comparison is made before the
+// conversion to a Duration, which overflows for a large enough number.
+func shortenedByMinutes(settings map[string]any, key string, policy time.Duration) time.Duration {
+	minutes, ok := settings[key].(float64)
 	if !ok || minutes <= 0 {
-		return fallback
+		return policy
 	}
-	return time.Duration(minutes * float64(time.Minute))
+	if d := minutes * float64(time.Minute); d < float64(policy) {
+		return time.Duration(d)
+	}
+	return policy
 }
