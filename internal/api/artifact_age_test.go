@@ -170,6 +170,19 @@ func TestReleaseAgeForDetail_NotAMirrorOrNotCovered(t *testing.T) {
 		t.Fatalf("a since-removed mirror has nothing to say: %+v %v", status, at)
 	}
 
+	// A row that names no mirror is not the ecosystem's public registry's:
+	// asking it would send the package name to a third party.
+	env.rec.UpstreamID, env.rec.RegistryID = "", ""
+	if _, _, mirror := releaseTarget(context.Background(), env.deps, "t1", env.rec); mirror {
+		t.Fatal("a row naming no mirror resolved to one")
+	}
+	if status, at := env.run(true); status != nil || !at.IsZero() {
+		t.Fatalf("a row naming no mirror has nothing to say: %+v %v", status, at)
+	}
+	if n := env.packuments.Load(); n != 0 {
+		t.Fatalf("a row naming no mirror still reached an upstream (%d requests)", n)
+	}
+
 	docker, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror, Slug: "docker-age", DisplayName: "docker", UpstreamURL: "https://registry-1.docker.io"})
 	if err != nil {
 		t.Fatal(err)

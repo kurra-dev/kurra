@@ -38,8 +38,11 @@ type Record struct {
 	// Terraform's provider archives; when non-empty, it's the real
 	// dimension distinguishing rows that otherwise share Ecosystem/Name/
 	// Version, not something derived from Path.
-	Platform       string
-	UpstreamID     string
+	Platform   string
+	UpstreamID string
+	// RegistryID is the mirror registry that fetched the file; empty for a
+	// hosted registry's file and for rows cached before it was recorded.
+	RegistryID     string
 	SizeBytes      int64
 	SHA256         string
 	SHA1           string
@@ -47,6 +50,16 @@ type Record struct {
 	CachedAt       time.Time
 	LastAccessedAt time.Time
 	DownloadCount  int64
+}
+
+// MirrorID is the id of the mirror registry that fetched the file: the one
+// recorded for it, which docker and helm rows have always carried as their
+// upstream. Empty when no mirror is known.
+func (r Record) MirrorID() string {
+	if r.RegistryID != "" {
+		return r.RegistryID
+	}
+	return r.UpstreamID
 }
 
 // ListFilter narrows List's results. Limit <= 0 means the default page
@@ -247,6 +260,12 @@ type Reader interface {
 // fetched a package.
 type PrefixChecker interface {
 	HasPrefix(ctx context.Context, tenantID, prefix string) (bool, error)
+}
+
+// PrefixForgetter drops the catalog rows of every object whose storage key
+// starts with prefix, for a registry whose cached content was deleted.
+type PrefixForgetter interface {
+	ForgetPrefix(ctx context.Context, tenantID, prefix string) (int, error)
 }
 
 // ContentChecker answers whether the tenant has anything in storage: a

@@ -7,6 +7,77 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
+func TestForgetPrefix_ScopedToTenantAndPrefix(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenantA := newTenant(t, orgStore, tenancyStore)
+	tenantB := newTenant(t, orgStore, tenancyStore)
+
+	reg := uniqueSlug("reg")
+	art := registry.Artifact{Ecosystem: "npm", Name: "left_pad", Version: "1.0.0", Path: "left_pad-1.0.0.tgz"}
+	for tenant, key := range map[string]string{
+		tenantA: reg + "/npm/left_pad/a.tgz",
+		tenantB: reg + "-b/npm/left_pad/b.tgz",
+	} {
+		if err := store.RecordCache(ctx, tenant, key, art, 1, "a", "b", "c"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Same registry id, different tenant: not this tenant's to forget.
+	if err := store.RecordCache(ctx, tenantB, reg+"/npm/left_pad/theirs.tgz", art, 1, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	// A lookalike prefix shares the id as a string but not as a path.
+	if err := store.RecordCache(ctx, tenantA, reg+"0/npm/left_pad/lookalike.tgz", art, 1, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+
+	n, err := store.ForgetPrefix(ctx, tenantA, reg+"/")
+	if err != nil || n != 1 {
+		t.Fatalf("ForgetPrefix = %d, %v; want 1", n, err)
+	}
+	for _, tc := range []struct {
+		tenant, prefix string
+		want           bool
+	}{
+		{tenantA, reg + "/", false},
+		{tenantA, reg + "0/", true},
+		{tenantB, reg + "/", true},
+		{tenantB, reg + "-b/", true},
+	} {
+		if got, err := store.HasPrefix(ctx, tc.tenant, tc.prefix); err != nil || got != tc.want {
+			t.Errorf("HasPrefix(%q) = %v, %v; want %v", tc.prefix, got, err, tc.want)
+		}
+	}
+}
+
+func TestRecordCache_KeepsTheMirrorRegistry(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenant := newTenant(t, orgStore, tenancyStore)
+
+	regID := "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+	key := uniqueSlug("reg") + "/npm/left_pad/left_pad-1.0.0.tgz"
+	art := registry.Artifact{Ecosystem: "npm", Name: "left_pad", Version: "1.0.0", Path: "left_pad-1.0.0.tgz", RegistryID: regID}
+	if err := store.RecordCache(ctx, tenant, key, art, 1, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := store.GetByKey(ctx, tenant, key)
+	if err != nil || rec.RegistryID != regID || rec.MirrorID() != regID {
+		t.Fatalf("record = %+v, %v; want registry %s", rec, err, regID)
+	}
+
+	// A hosted registry's file, or one cached before the column, names none.
+	art.RegistryID = ""
+	key2 := uniqueSlug("reg") + "/npm/left_pad/left_pad-1.0.0.tgz"
+	if err := store.RecordCache(ctx, tenant, key2, art, 1, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := store.GetByKey(ctx, tenant, key2); err != nil || rec.MirrorID() != "" {
+		t.Fatalf("record = %+v, %v; want no mirror", rec, err)
+	}
+}
+
 func TestHasPrefix_ScopedToTenantAndPrefix(t *testing.T) {
 	store, orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()

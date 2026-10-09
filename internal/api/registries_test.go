@@ -367,6 +367,24 @@ type registryEnv struct {
 	// in a store without the prefix seam or one that fails.
 	content    storage.Store
 	contentErr error
+	// cache says which registries' prefixes hold catalogued content.
+	cache *fakeMirrorCache
+}
+
+// fakeMirrorCache is a MirrorCache over a set of prefixes holding content.
+type fakeMirrorCache struct {
+	prefixes  map[string]bool
+	forgotten []string
+}
+
+func (f *fakeMirrorCache) HasPrefix(_ context.Context, _, prefix string) (bool, error) {
+	return f.prefixes[prefix], nil
+}
+
+func (f *fakeMirrorCache) ForgetPrefix(_ context.Context, _, prefix string) (int, error) {
+	f.forgotten = append(f.forgotten, prefix)
+	delete(f.prefixes, prefix)
+	return 1, nil
 }
 
 func (e *registryEnv) contentStore() (storage.Store, error) {
@@ -420,6 +438,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	e := &registryEnv{
 		store: newFakeRegistryStore(), creds: newFakeUpstreamCredStore(),
 		ent: &fakeEntitlement{licensed: true}, content: memstore.New(),
+		cache: &fakeMirrorCache{prefixes: map[string]bool{}},
 	}
 	// t1 and t2 share an organization; t3 is in another.
 	e.rs = newFakeReservationStore(e.store, map[string]string{"t1": "o1", "t2": "o1", "t3": "o2"})
@@ -439,6 +458,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 		UpstreamCredentials:  e.creds,
 		Entitlement:          e.ent,
 		Audit:                auditLogger,
+		MirrorCache:          e.cache,
 		RegistryContent: func(context.Context, string) (storage.Store, error) {
 			return e.contentStore()
 		},

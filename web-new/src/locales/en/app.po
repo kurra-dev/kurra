@@ -1387,6 +1387,12 @@ msgstr "Ran periodic job"
 msgid "activity.action.registry-blob-fetch-mode"
 msgstr "Fetch mode changed"
 
+#. Name of an event in the activity feed: the files a mirror had cached were deleted. The mirror stays and refills from its upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-cache-purge"
+msgstr "Mirror cache purged"
+
 #. Name of an event in the activity feed: the list of hosts a Helm registry may fetch charts from.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts

@@ -50,6 +50,7 @@ const (
 	ActionRegistryRestore            = "registry.restore"
 	ActionRegistryPurge              = "registry.purge"
 	ActionRegistryRetentionPurge     = "registry.retention_purge"
+	ActionRegistryCachePurge         = "registry.cache_purge"
 	ActionRegistryStrictMode         = "registry.strict_mode"
 	ActionRegistryBlobFetchMode      = "registry.blob_fetch_mode"
 	ActionRegistryDeliveryMode       = "registry.delivery_mode" // detail carries the new value, "inherit" when unset

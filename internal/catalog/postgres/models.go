@@ -21,6 +21,7 @@ type dbCachedArtifact struct {
 	Path           string    `bun:"path,notnull"`
 	Platform       *string   `bun:"platform"`
 	UpstreamID     *string   `bun:"upstream_id"`
+	RegistryID     *string   `bun:"registry_id"`
 	SizeBytes      int64     `bun:"size_bytes,notnull"`
 	SHA256         string    `bun:"sha256,notnull"`
 	SHA1           string    `bun:"sha1,notnull"`
@@ -39,6 +40,7 @@ func (r dbCachedArtifact) toDomain() catalog.Record {
 		Path:           r.Path,
 		Platform:       strVal(r.Platform),
 		UpstreamID:     strVal(r.UpstreamID),
+		RegistryID:     strVal(r.RegistryID),
 		SizeBytes:      r.SizeBytes,
 		SHA256:         r.SHA256,
 		SHA1:           r.SHA1,

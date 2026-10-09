@@ -36,6 +36,18 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pathMirror := func(eco, slug, name, upstreamURL string) registries.Registry {
+		reg, err := regs.Create(ctx, registries.Registry{
+			TenantID: "t1", Ecosystem: eco, Kind: registries.KindMirror,
+			Slug: slug, DisplayName: name, UpstreamURL: upstreamURL,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return reg
+	}
+	npmPublic := pathMirror(registries.NPM, "npmjs", "npm mirror", "https://registry.npmjs.org")
+	npmPrivate := pathMirror(registries.NPM, "internal", "Internal npm", "https://npm.corp.example")
 	deps := Deps{Registries: regs}
 
 	cases := []struct {
@@ -43,9 +55,11 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 		rec  catalog.Record
 		want *artifactUpstream
 	}{
-		{"npm default", catalog.Record{Ecosystem: "npm"}, &artifactUpstream{Name: "npm Registry", Host: "registry.npmjs.org", WellKnown: true}},
-		{"pypi", catalog.Record{Ecosystem: "pypi"}, &artifactUpstream{Name: "PyPI", Host: "pypi.org", WellKnown: true}},
-		{"maven", catalog.Record{Ecosystem: "maven"}, &artifactUpstream{Name: "Maven Central", Host: "repo1.maven.org", WellKnown: true}},
+		{"npm mirror of the public registry", catalog.Record{Ecosystem: "npm", RegistryID: npmPublic.ID}, &artifactUpstream{ID: npmPublic.ID, Name: "npm Registry", Host: "registry.npmjs.org", WellKnown: true}},
+		{"npm mirror of a private registry", catalog.Record{Ecosystem: "npm", RegistryID: npmPrivate.ID}, &artifactUpstream{ID: npmPrivate.ID, Name: "Internal npm", Host: "npm.corp.example"}},
+		// Not the ecosystem's public registry: the row did not come from there.
+		{"npm row naming no registry", catalog.Record{Ecosystem: "npm"}, nil},
+		{"pypi row naming no registry", catalog.Record{Ecosystem: "pypi"}, nil},
 		{"docker on docker hub", catalog.Record{Ecosystem: "docker", UpstreamID: hub.ID}, &artifactUpstream{ID: hub.ID, Name: "Docker Hub", Host: "registry-1.docker.io", WellKnown: true}},
 		{"docker custom", catalog.Record{Ecosystem: "docker", UpstreamID: priv.ID}, &artifactUpstream{ID: priv.ID, Name: "Corp registry", Host: "registry.corp.example"}},
 		{"deleted registry row", catalog.Record{Ecosystem: "docker", UpstreamID: "gone"}, nil},
@@ -93,15 +107,23 @@ func TestArtifactUpstreamResolver_DockerMirrorRegistry(t *testing.T) {
 }
 
 func TestLookupArtifactHandler_ReturnsUpstream(t *testing.T) {
+	regs := newFakeRegistryStore()
+	reg, err := regs.Create(context.Background(), registries.Registry{
+		TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		Slug: "npmjs", DisplayName: "npm mirror", UpstreamURL: "https://registry.npmjs.org",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 	reader := &fakeCatalogReader{records: map[string]catalog.Record{
-		"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": {Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"},
+		"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": {Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz", RegistryID: reg.ID},
 	}}
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz", nil)
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
-	lookupArtifactHandler(Deps{Catalog: reader})(c)
+	lookupArtifactHandler(Deps{Catalog: reader, Registries: regs})(c)
 
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d (body: %s)", w.Code, w.Body.String())
@@ -115,7 +137,7 @@ func TestLookupArtifactHandler_ReturnsUpstream(t *testing.T) {
 	if raw.Upstream["name"] != "npm Registry" || raw.Upstream["host"] != "registry.npmjs.org" || raw.Upstream["well_known"] != true {
 		t.Fatalf("unexpected upstream: %+v", raw.Upstream)
 	}
-	if _, has := raw.Upstream["id"]; has {
-		t.Fatalf("a fixed upstream has no id: %+v", raw.Upstream)
+	if raw.Upstream["id"] != reg.ID {
+		t.Fatalf("upstream id = %v, want the mirror's %s", raw.Upstream["id"], reg.ID)
 	}
 }

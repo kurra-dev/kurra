@@ -35,19 +35,16 @@ type releaseAgeStatus struct {
 
 // releaseTarget finds the adapter and artifact to ask about a cached
 // record's publish time: the mirror registry that fetched it. mirror is false
-// for a hosted registry or a since-removed mirror, which the policy has
-// nothing to say about; a mirror whose ecosystem states no release times has
-// mirror true and a nil adapter.
+// for a hosted registry, a since-removed mirror, or a row that names no mirror,
+// which the policy has nothing to say about (never the ecosystem's public
+// registry: the row did not come from it); a mirror whose ecosystem states no
+// release times has mirror true and a nil adapter.
 func releaseTarget(ctx context.Context, deps Deps, tenantID string, rec catalog.Record) (adapter registry.Adapter, art registry.Artifact, mirror bool) {
 	art = registry.Artifact{Ecosystem: rec.Ecosystem, Name: rec.Name, Version: rec.Version, Path: rec.Path}
-	if rec.UpstreamID == "" || deps.Registries == nil {
-		if deps.Registry == nil {
-			return nil, art, false
-		}
-		adapter, _ = deps.Registry.Adapter(rec.Ecosystem)
-		return adapter, art, adapter != nil
+	if rec.MirrorID() == "" || deps.Registries == nil {
+		return nil, art, false
 	}
-	reg, err := deps.Registries.Get(ctx, tenantID, rec.UpstreamID)
+	reg, err := deps.Registries.Get(ctx, tenantID, rec.MirrorID())
 	if err != nil || reg.Kind != registries.KindMirror {
 		return nil, art, false
 	}

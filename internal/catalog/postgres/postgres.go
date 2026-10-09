@@ -46,6 +46,7 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, storageKey string, ar
 		Path:       art.Path,
 		Platform:   strPtr(art.Platform),
 		UpstreamID: strPtr(art.UpstreamID),
+		RegistryID: strPtr(art.RegistryID),
 		SizeBytes:  sizeBytes,
 		SHA256:     sha256,
 		SHA1:       sha1,
@@ -63,6 +64,7 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, storageKey string, ar
 		Set("sha1 = EXCLUDED.sha1").
 		Set("sri = EXCLUDED.sri").
 		Set("platform = EXCLUDED.platform").
+		Set("registry_id = EXCLUDED.registry_id").
 		Set("last_accessed_at = now()").
 		Set("download_count = c.download_count + 1").
 		Exec(ctx)
@@ -391,6 +393,21 @@ func (s *Store) HasPrefix(ctx context.Context, tenantID, prefix string) (bool, e
 }
 
 var _ catalog.PrefixChecker = (*Store)(nil)
+
+// ForgetPrefix implements catalog.PrefixForgetter.
+func (s *Store) ForgetPrefix(ctx context.Context, tenantID, prefix string) (int, error) {
+	res, err := s.db.NewDelete().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("starts_with(storage_key, ?)", prefix).
+		Exec(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("catalog: forget prefix %s: %w", prefix, err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+var _ catalog.PrefixForgetter = (*Store)(nil)
 
 // HasAny implements catalog.ContentChecker.
 func (s *Store) HasAny(ctx context.Context, tenantID string) (bool, error) {

@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -596,6 +597,9 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.UpstreamURL != nil && !checkUpstreamURL(c, *req.UpstreamURL) {
 			return
 		}
+		if req.UpstreamURL != nil && !upstreamChangeAllowed(c, deps, current, *req.UpstreamURL) {
+			return
+		}
 		if (req.UpstreamCredentialID != nil ||
 			(req.UpstreamURL != nil && *req.UpstreamURL != current.UpstreamURL && current.UpstreamCredentialID != "")) &&
 			!requireCredentialsWrite(c) {
@@ -626,6 +630,105 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		updated.Environment = registryEnvironment(c.Request.Context(), deps, updated.TenantID)
 		c.JSON(http.StatusOK, updated)
+	}
+}
+
+// MirrorCache is what the registry routes need to know about a mirror's
+// cached content, satisfied by the catalog store.
+type MirrorCache interface {
+	catalog.PrefixChecker
+	catalog.PrefixForgetter
+}
+
+// upstreamChangeAllowed refuses, with a 409, to point a mirror at a different
+// upstream while it holds cached content: every later pull would be served
+// from the cache without asking the new upstream, so bytes fetched from one
+// upstream would pass for another's. Purge the cache first. It returns false
+// after writing the response.
+func upstreamChangeAllowed(c *gin.Context, deps Deps, current registries.Registry, newURL string) bool {
+	if current.Kind != registries.KindMirror ||
+		strings.TrimRight(newURL, "/") == strings.TrimRight(current.UpstreamURL, "/") {
+		return true
+	}
+	ctx := c.Request.Context()
+	hasContent := true
+	if deps.MirrorCache != nil {
+		var err error
+		hasContent, err = deps.MirrorCache.HasPrefix(ctx, current.TenantID, registries.StoragePrefix(current.ID))
+		if err != nil {
+			WriteInternalError(c, err, "registry cache lookup")
+			return false
+		}
+	}
+	if !hasContent {
+		return true
+	}
+	recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, current, " refused=upstream_url_with_cached_content")
+	WriteError(c, http.StatusConflict, CodeConflict,
+		"this mirror has cached content from its current upstream; purge its cache (POST .../cache/purge) before changing the upstream URL")
+	return false
+}
+
+// purgeRegistryCacheHandler deletes an active mirror's cached content.
+//
+// @Summary		Purge a mirror's cached content
+// @Description	Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes every
+// @Description	object the mirror cached and forgets its catalog entries; the registry stays as it is and
+// @Description	refills from its upstream on the next pull. Needed before a mirror's `upstream_url` can
+// @Description	change. Mirrors only (a hosted registry's content is what was published, a 422). Fails with
+// @Description	501 when the tenant's storage backend cannot delete by prefix.
+// @Tags			registries
+// @Produce		json
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			registry_id	path	string	true	"Registry ID"
+// @Success		200	{object}	object{deleted_objects=int}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: not a mirror"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		501	{object}	ErrorEnvelope	"not_implemented: storage cannot delete by prefix"
+// @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/cache/purge [post]
+func purgeRegistryCacheHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		ctx := c.Request.Context()
+		current, err := deps.Registries.Get(ctx, tenantID, c.Param("registry_id"))
+		if err != nil {
+			writeRegistryError(c, err, "purge registry cache")
+			return
+		}
+		if current.Kind != registries.KindMirror {
+			validationFailure(c, "registry_id", "only a mirror has a cache to purge")
+			return
+		}
+		if deps.MirrorCache == nil {
+			WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "this deployment cannot purge a mirror's cache")
+			return
+		}
+
+		purger := registries.Purger{Content: deps.RegistryContent}
+		deleted, err := purger.PurgeCache(ctx, current)
+		if errors.Is(err, registries.ErrContentUnsupported) {
+			WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "this deployment's storage cannot delete a registry's content by prefix")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "purge registry cache")
+			return
+		}
+		if _, err := deps.MirrorCache.ForgetPrefix(ctx, tenantID, registries.StoragePrefix(current.ID)); err != nil {
+			WriteInternalError(c, err, "forget registry cache")
+			return
+		}
+		if deps.RegistryInvalidator != nil {
+			deps.RegistryInvalidator.Invalidate(current)
+		}
+		recordRegistryAudit(c, deps, audit.ActionRegistryCachePurge, current, " deleted_objects="+strconv.Itoa(deleted))
+		c.JSON(http.StatusOK, gin.H{"deleted_objects": deleted})
 	}
 }
 
