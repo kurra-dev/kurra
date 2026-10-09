@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -42,6 +43,9 @@ func EffectiveMaxMembers(ctx context.Context, orgs org.Store, ent entitlement.Ch
 // EffectiveMaxMembers). A store without MemberStore (a test double) gets
 // the plain create-and-grant with no limit.
 func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent entitlement.Checker, p AddMemberParams) (User, error) {
+	if strings.TrimSpace(p.Email) == "" {
+		return User{}, ErrEmailRequired
+	}
 	ms, ok := store.(MemberStore)
 	if !ok {
 		user, err := store.GetUserByEmail(ctx, p.OrganizationID, p.Email)
@@ -67,6 +71,11 @@ func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent 
 // ErrLastAdmin is returned when a role change or removal would leave the
 // tenant without a holder of the system admin role.
 var ErrLastAdmin = errors.New("tenancy: change would leave the tenant without an admin")
+
+// ErrEmailRequired is returned when a user would be created or matched by an
+// empty email. Users are unique per (organization, email), so an empty one
+// would join every email-less person of the organization into one user.
+var ErrEmailRequired = errors.New("tenancy: an email address is required")
 
 // ErrMemberExists is returned by AddMember when the email already has a
 // membership in the tenant.
