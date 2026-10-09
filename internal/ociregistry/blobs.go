@@ -125,7 +125,7 @@ func (e *Engine) StartUpload(ctx context.Context, repo string) (Upload, error) {
 		return Upload{}, err
 	}
 	now := e.cfg.Now()
-	u := Upload{ID: e.cfg.NewID(), Repo: repo, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(e.cfg.UploadTTL)}
+	u := Upload{ID: e.cfg.NewID(), Repo: repo, Actor: actorFrom(ctx), CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(e.cfg.UploadTTL)}
 	if err := e.meta.CreateUpload(ctx, e.scope, u); err != nil {
 		return Upload{}, err
 	}
@@ -341,9 +341,12 @@ func (e *Engine) ReapUploads(ctx context.Context) (int, error) {
 	}
 }
 
-// abort deletes the session row, then its chunk objects.
+// abort deletes the session row, then its chunk objects. When the row was
+// already gone the session finished (or another abort won), and a single-chunk
+// upload's chunk is then the blob itself: only the request that removed the
+// row may remove what it pointed at.
 func (e *Engine) abort(ctx context.Context, u Upload) {
-	if err := e.meta.DeleteUpload(ctx, e.scope, u.ID); err != nil {
+	if deleted, err := e.meta.DeleteUpload(ctx, e.scope, u.ID); err != nil || !deleted {
 		return
 	}
 	for i := 0; i < u.Chunks; i++ {

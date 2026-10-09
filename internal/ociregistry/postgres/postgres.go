@@ -184,6 +184,7 @@ func (st *Store) BlobRefs(ctx context.Context, s ociregistry.Scope, digest strin
 type uploadRow struct {
 	ID        string    `bun:"id"`
 	Repo      string    `bun:"repo"`
+	Actor     string    `bun:"actor"`
 	Offset    int64     `bun:"offset_bytes"`
 	Chunks    int       `bun:"chunks"`
 	HashState []byte    `bun:"hash_state"`
@@ -193,11 +194,15 @@ type uploadRow struct {
 }
 
 func (r uploadRow) upload() ociregistry.Upload {
-	return ociregistry.Upload{ID: r.ID, Repo: r.Repo, Offset: r.Offset, Chunks: r.Chunks, HashState: r.HashState,
+	return ociregistry.Upload{ID: r.ID, Repo: r.Repo, Actor: r.Actor, Offset: r.Offset, Chunks: r.Chunks, HashState: r.HashState,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, ExpiresAt: r.ExpiresAt}
 }
 
-const uploadColumns = `u.id, r.name AS repo, u.offset_bytes, u.chunks, u.hash_state, u.created_at, u.updated_at, u.expires_at`
+// ownUpload keeps a query to the sessions ctx's actor may use: the ones it
+// started, and those with no recorded actor (see Upload.Actor).
+const ownUpload = ` AND (u.actor = '' OR u.actor = ?)`
+
+const uploadColumns = `u.id, r.name AS repo, u.actor, u.offset_bytes, u.chunks, u.hash_state, u.created_at, u.updated_at, u.expires_at`
 
 func validID(id string) bool {
 	_, err := uuid.Parse(id)
@@ -210,8 +215,8 @@ func (st *Store) CreateUpload(ctx context.Context, s ociregistry.Scope, u ocireg
 		if err != nil {
 			return err
 		}
-		_, err = tx.NewRaw(`INSERT INTO oci_uploads (id, tenant_id, registry_id, repo_id, created_at, updated_at, expires_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`, u.ID, s.TenantID, s.RegistryID, id, u.CreatedAt, u.UpdatedAt, u.ExpiresAt).Exec(ctx)
+		_, err = tx.NewRaw(`INSERT INTO oci_uploads (id, tenant_id, registry_id, repo_id, actor, created_at, updated_at, expires_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, u.ID, s.TenantID, s.RegistryID, id, u.Actor, u.CreatedAt, u.UpdatedAt, u.ExpiresAt).Exec(ctx)
 		return err
 	})
 }
@@ -222,8 +227,8 @@ func (st *Store) GetUpload(ctx context.Context, s ociregistry.Scope, repo, id st
 	}
 	var row uploadRow
 	err := st.db.NewRaw(`SELECT `+uploadColumns+` FROM oci_uploads u JOIN oci_repos r ON r.id = u.repo_id
-		WHERE u.id = ? AND u.tenant_id = ? AND u.registry_id = ? AND r.name = ? AND u.expires_at > ?`,
-		id, s.TenantID, s.RegistryID, repo, now).Scan(ctx, &row)
+		WHERE u.id = ? AND u.tenant_id = ? AND u.registry_id = ? AND r.name = ? AND u.expires_at > ?`+ownUpload,
+		id, s.TenantID, s.RegistryID, repo, now, ociregistry.ActorFrom(ctx)).Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ociregistry.Upload{}, ociregistry.ErrUploadNotFound
 	}
@@ -238,8 +243,8 @@ func (st *Store) LeaseUpload(ctx context.Context, s ociregistry.Scope, repo, id 
 	var row uploadRow
 	err := st.db.NewRaw(`UPDATE oci_uploads u SET lease_token = ?, lease_until = ? FROM oci_repos r
 		WHERE r.id = u.repo_id AND u.id = ? AND u.tenant_id = ? AND u.registry_id = ? AND r.name = ?
-			AND u.expires_at > ? AND (u.lease_until IS NULL OR u.lease_until <= ?)
-		RETURNING `+uploadColumns, token, now.Add(ttl), id, s.TenantID, s.RegistryID, repo, now, now).Scan(ctx, &row)
+			AND u.expires_at > ? AND (u.lease_until IS NULL OR u.lease_until <= ?)`+ownUpload+`
+		RETURNING `+uploadColumns, token, now.Add(ttl), id, s.TenantID, s.RegistryID, repo, now, now, ociregistry.ActorFrom(ctx)).Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		cur, gerr := st.GetUpload(ctx, s, repo, id, now)
 		if gerr != nil {
@@ -301,12 +306,16 @@ func (st *Store) FinishUpload(ctx context.Context, s ociregistry.Scope, repo str
 	return stored, err
 }
 
-func (st *Store) DeleteUpload(ctx context.Context, s ociregistry.Scope, id string) error {
+func (st *Store) DeleteUpload(ctx context.Context, s ociregistry.Scope, id string) (bool, error) {
 	if !validID(id) {
-		return nil
+		return false, nil
 	}
-	_, err := st.db.NewRaw(`DELETE FROM oci_uploads WHERE id = ? AND tenant_id = ? AND registry_id = ?`, id, s.TenantID, s.RegistryID).Exec(ctx)
-	return err
+	res, err := st.db.NewRaw(`DELETE FROM oci_uploads WHERE id = ? AND tenant_id = ? AND registry_id = ?`, id, s.TenantID, s.RegistryID).Exec(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (st *Store) ExpiredUploads(ctx context.Context, s ociregistry.Scope, now time.Time, limit int) ([]ociregistry.Upload, error) {
