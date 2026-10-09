@@ -1,0 +1,49 @@
+package cache
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+)
+
+// withExpectedDigest returns art with the digest its registry's metadata
+// states for it, for an adapter that publishes digests (registry.DigestAdapter)
+// when the request carried none. The bytes fetched next are then held to it
+// before they are stored, so a tampered or corrupted upstream response is
+// refused rather than cached and served to every later client.
+//
+// It runs only on a miss: a cached object was verified when it was stored.
+// The metadata comes from the copy the client's own metadata request left in
+// memory when there is one, so a download costs no extra upstream request in
+// the normal case. When the digest cannot be looked up the fetch fails: with
+// no digest to check, storing the bytes would leave them unverified.
+func (g *Gateway) withExpectedDigest(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (registry.Artifact, error) {
+	da, ok := adapter.(registry.DigestAdapter)
+	if !ok || art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "" {
+		return art, nil
+	}
+	metaArt, ok := da.DigestMetadata(art)
+	if !ok {
+		return art, nil
+	}
+
+	var body []byte
+	if cached, found := g.metaCache.get(principal.TenantID + ":" + metaArt.CacheKey()); found {
+		body = cached.body
+	} else {
+		res, err := g.FetchMetadataLiveStale(ctx, principal, metaArt, adapter)
+		if err != nil {
+			return art, fmt.Errorf("cache: look up expected digest: %w", err)
+		}
+		if res.StatusCode != http.StatusOK {
+			return art, fmt.Errorf("cache: look up expected digest: metadata for %s answered %d", art.Name, res.StatusCode)
+		}
+		body = res.Body
+	}
+
+	art.ExpectedSHA256, art.ExpectedSHA512 = da.ExpectedDigests(art, body)
+	return art, nil
+}

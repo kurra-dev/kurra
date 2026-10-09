@@ -4,18 +4,38 @@ import (
 	"context"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/org"
 )
 
-// settingsCacheTTL bounds how stale a tenant's effective-settings lookup
-// can be — the same tradeoff internal/api/oci.go's upstreamCacheTTL makes
-// for upstream lookups: short enough that a settings change (e.g. flipping
-// fetch_mode) takes effect quickly, long enough to spare a DB round trip
-// on every cache miss. Not a full invalidation design; that isn't needed
-// yet.
-const settingsCacheTTL = 30 * time.Second
+// DefaultSettingsCacheTTL bounds how stale a tenant's effective-settings
+// lookup can be — the same tradeoff internal/api/oci.go's upstreamCacheTTL
+// makes for upstream lookups: short enough that a settings change (e.g.
+// flipping fetch_mode) takes effect quickly, long enough to spare a DB
+// round trip on every cache miss. Not a full invalidation design; that
+// isn't needed yet. KURRA_SETTINGS_CACHE_TTL overrides it.
+const DefaultSettingsCacheTTL = 30 * time.Second
+
+var settingsCacheTTL atomic.Int64
+
+// SetSettingsCacheTTL changes how long every CachedEffectiveSettings keeps a
+// tenant's settings; a non-positive d restores DefaultSettingsCacheTTL. Call
+// it once at startup.
+func SetSettingsCacheTTL(d time.Duration) {
+	if d <= 0 {
+		d = DefaultSettingsCacheTTL
+	}
+	settingsCacheTTL.Store(int64(d))
+}
+
+func currentSettingsCacheTTL() time.Duration {
+	if d := settingsCacheTTL.Load(); d > 0 {
+		return time.Duration(d)
+	}
+	return DefaultSettingsCacheTTL
+}
 
 // CachedEffectiveSettings is a short-TTL read-through cache over
 // EffectiveSettings, for callers (cache.Gateway, on every miss) that can't
@@ -57,7 +77,7 @@ func (c *CachedEffectiveSettings) EffectiveSettings(ctx context.Context, tenantI
 	}
 
 	c.mu.Lock()
-	c.entries[tenantID] = cachedSettings{settings: settings, expiresAt: time.Now().Add(settingsCacheTTL)}
+	c.entries[tenantID] = cachedSettings{settings: settings, expiresAt: time.Now().Add(currentSettingsCacheTTL())}
 	c.mu.Unlock()
 
 	return settings, nil

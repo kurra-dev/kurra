@@ -295,6 +295,11 @@ func composerServeDistByReference(c *gin.Context, deps Deps, adapter *composerre
 		}
 		return "", composerregistry.ErrDistNotFound
 	}
+	composerSetDistVersion(c, deps, principal, reg, adapter, &art, name, func(dist map[string]any) bool {
+		r, _ := dist["reference"].(string)
+		t, _ := dist["type"].(string)
+		return r == ref && t == typ
+	})
 	composerServeDist(c, deps, reg, art, adapter)
 }
 
@@ -330,7 +335,39 @@ func composerServeDistByToken(c *gin.Context, deps Deps, adapter *composerregist
 	adapter.RateHost = u.Host
 	art := composerMirrorArtifact(reg, upstreamURL)
 	art.StorageKey = registries.StoragePrefix(reg.ID) + art.CacheKey()
+	composerSetDistVersion(c, deps, principal, reg, adapter, &art, name, func(dist map[string]any) bool {
+		u, _ := dist["url"].(string)
+		return u == upstreamURL
+	})
 	composerServeDist(c, deps, reg, art, adapter)
+}
+
+// composerSetDistVersion names a dist's package and version on art, as the
+// provider document lists them, so the advisory gate and the catalog can act
+// on a download that carries only a commit reference. The storage key is
+// already fixed and does not change. Only done when a gate is configured; a
+// lookup that fails leaves the version empty and the download unchecked.
+func composerSetDistVersion(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *composerregistry.Adapter, art *registry.Artifact, name string, match func(dist map[string]any) bool) {
+	if deps.Gateway.Blocklist == nil {
+		return
+	}
+	ctx := c.Request.Context()
+	for _, suffix := range []string{"", "~dev"} {
+		doc := composerMirrorArtifact(reg, "p2/"+name+suffix+".json")
+		res, err := deps.Gateway.FetchMetadataLiveStale(ctx, principal, doc, adapter)
+		if err != nil {
+			slog.WarnContext(ctx, "composer dist version lookup failed", "path", doc.Path, "err", err)
+			return
+		}
+		if res.StatusCode != http.StatusOK {
+			continue
+		}
+		if version, ok := composerFindDistVersion(res.Body, name, match); ok {
+			art.Name = name
+			art.Version = version
+			return
+		}
+	}
 }
 
 // composerServeDist fetches a dist through the cache and streams it. The
@@ -718,6 +755,42 @@ func composerFindDist(body []byte, name, ref, typ string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// composerFindDistVersion finds in a provider document the version of name
+// whose dist match accepts. Several versions can share one commit; a release
+// is preferred over a branch (dev-main, 1.x-dev), as advisories name releases.
+func composerFindDistVersion(body []byte, name string, match func(dist map[string]any) bool) (string, bool) {
+	var doc struct {
+		Minified string                      `json:"minified"`
+		Packages map[string][]map[string]any `json:"packages"`
+	}
+	if err := decodeComposerJSON(body, &doc); err != nil {
+		return "", false
+	}
+	var branch string
+	for key, versions := range doc.Packages {
+		if !strings.EqualFold(key, name) {
+			continue
+		}
+		if doc.Minified != "" {
+			versions = composerExpandVersions(versions)
+		}
+		for _, v := range versions {
+			dist, _ := v["dist"].(map[string]any)
+			version, _ := v["version"].(string)
+			if version == "" || dist == nil || !match(dist) {
+				continue
+			}
+			if !strings.HasPrefix(version, "dev-") && !strings.HasSuffix(version, "-dev") {
+				return version, true
+			}
+			if branch == "" {
+				branch = version
+			}
+		}
+	}
+	return branch, branch != ""
 }
 
 // composerExpandVersions undoes Composer's minified version lists: each entry

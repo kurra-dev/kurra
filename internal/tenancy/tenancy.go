@@ -423,6 +423,16 @@ var severityRank = map[string]int{
 	"critical": 3,
 }
 
+// SeverityLevels lists the valid block thresholds, lowest first.
+func SeverityLevels() []string { return []string{"low", "moderate", "high", "critical"} }
+
+// ValidSeverity reports whether s is a severity that can be a block
+// threshold.
+func ValidSeverity(s string) bool {
+	_, ok := severityRank[s]
+	return ok
+}
+
 // severityRankOf resolves v's severityRank, when v is a string
 // EffectiveSettings recognizes as a valid severity value — a wrong-typed
 // value (e.g. a tenant's stale bool from before this key meant anything)

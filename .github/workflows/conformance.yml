@@ -1,0 +1,71 @@
+name: Ecosystem conformance
+
+# Real package-manager clients (tests/conformance) in ephemeral containers on
+# a network whose only reachable service is kurra, asserting on client
+# results and request traces. The framework's own unit tests run on every
+# change under tests/conformance; the Docker-backed matrix runs nightly and
+# on demand because it builds the kurra image and starts a stack per cell.
+#
+# Builds the OSS image from the working tree, so no enterprise submodule or
+# secrets are needed.
+on:
+  schedule:
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+    inputs:
+      ecosystem:
+        description: "Ecosystems to run (comma-separated); empty runs everything"
+        default: ""
+      versions:
+        description: "Client versions to run (comma-separated); empty runs all"
+        default: ""
+      scenario:
+        description: "Scenarios to run (comma-separated); empty runs all"
+        default: ""
+  pull_request:
+    paths:
+      - "tests/conformance/**"
+      - "make/Makefile.conformance.mk"
+      - ".github/workflows/conformance.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tests/conformance/go.mod
+          cache-dependency-path: tests/conformance/go.sum
+      - name: Framework unit tests
+        run: make test-conformance-unit
+
+  matrix:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: tests/conformance/go.mod
+          cache-dependency-path: tests/conformance/go.sum
+      - name: Run the conformance matrix
+        env:
+          E: ${{ inputs.ecosystem }}
+          V: ${{ inputs.versions }}
+          S: ${{ inputs.scenario }}
+        run: make test-conformance FORMAT=junit OUT=${{ github.workspace }}/conformance-results.xml MATRIX=1
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-results
+          path: |
+            conformance-results.xml
+            tests/conformance/conformance-artifacts/
+          if-no-files-found: ignore

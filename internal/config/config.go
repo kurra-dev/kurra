@@ -147,6 +147,11 @@ type Config struct {
 	// the part of its one-hour session it can guarantee.
 	PresignTTL time.Duration
 
+	// SettingsCacheTTL bounds how long a tenant's effective settings are
+	// cached per process, i.e. how long a settings change can take to reach
+	// the request path. Greater than zero.
+	SettingsCacheTTL time.Duration
+
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
 	// operational/cost tuning, not a per-tenant policy knob (the cache
@@ -441,6 +446,9 @@ func (c Config) Validate() error {
 	if c.PresignTTL <= 0 || c.PresignTTL > MaxPresignTTL {
 		errs = append(errs, fmt.Errorf("KURRA_PRESIGN_TTL must be a duration greater than zero and at most %s (S3's limit), such as 15m", MaxPresignTTL))
 	}
+	if c.SettingsCacheTTL <= 0 {
+		errs = append(errs, errors.New("KURRA_SETTINGS_CACHE_TTL must be a duration greater than zero, such as 30s"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -600,6 +608,7 @@ func Load() Config {
 		AWSAssumerRoleARN:       getEnv("KURRA_AWS_ASSUMER_ROLE_ARN", ""),
 		AllowPrivateUpstreams:   getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
 		PresignTTL:              getEnvDurationChecked("KURRA_PRESIGN_TTL", DefaultPresignTTL),
+		SettingsCacheTTL:        getEnvDurationChecked("KURRA_SETTINGS_CACHE_TTL", DefaultSettingsCacheTTL),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
@@ -758,6 +767,7 @@ func getEnvDurationChecked(key string, fallback time.Duration) time.Duration {
 // Defaults of the delivery settings.
 const (
 	DefaultPresignTTL       = 15 * time.Minute
+	DefaultSettingsCacheTTL = 30 * time.Second
 	MaxPresignTTL           = 7 * 24 * time.Hour
 	DefaultRedirectMinBytes = 1 << 20
 )

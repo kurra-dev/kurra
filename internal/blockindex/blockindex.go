@@ -40,6 +40,10 @@ type Event struct {
 	// AvailableAt is when a version refused for its release age clears the
 	// policy; nil when unknown or not age-related.
 	AvailableAt *time.Time
+	// Backlog marks a write that only adds refusals counted earlier (a
+	// coalesced flush). It must not reactivate an entry: an exception or a
+	// resolution that came after those refusals still stands.
+	Backlog bool
 }
 
 // ListedGates are the gates whose refusals hide a version from package
@@ -89,8 +93,14 @@ type Page struct {
 // Store persists the index.
 type Store interface {
 	// Upsert records e, adding count to the entry's block count and making
-	// the entry active: a refusal means nothing excepted or resolved it.
+	// the entry active: a refusal means nothing excepted or resolved it. A
+	// Backlog event keeps the status of an existing entry.
 	Upsert(ctx context.Context, e Event, count int64, at time.Time) error
+	// Resolve sets the tenant's active and excepted entries for
+	// ecosystem/name in gates to resolved, for a refusal that has been
+	// lifted. version "" covers every version. A later refusal makes an
+	// entry active again.
+	Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string) error
 	// MarkExcepted sets the tenant's entries for ecosystem/name in gates to
 	// excepted (excepted true) or back to active (false). version "" covers
 	// every version. Entries in other statuses are left alone.
@@ -280,6 +290,7 @@ func (r *Recorder) Flush(ctx context.Context) {
 	}
 	r.mu.Unlock()
 	for _, it := range items {
+		it.event.Backlog = true
 		r.write(ctx, it.event, it.listing, it.count, now)
 	}
 }

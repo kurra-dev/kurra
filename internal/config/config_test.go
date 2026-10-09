@@ -42,6 +42,21 @@ func TestLoad_GitHubDefaultRoleIsReader(t *testing.T) {
 	}
 }
 
+func TestLoad_SettingsCacheTTL(t *testing.T) {
+	t.Setenv("KURRA_SETTINGS_CACHE_TTL", "")
+	if c := Load(); c.SettingsCacheTTL != DefaultSettingsCacheTTL || c.Validate() != nil {
+		t.Fatalf("default = %v (validate: %v)", c.SettingsCacheTTL, c.Validate())
+	}
+	t.Setenv("KURRA_SETTINGS_CACHE_TTL", "1s")
+	if c := Load(); c.SettingsCacheTTL != time.Second {
+		t.Fatalf("override = %v", c.SettingsCacheTTL)
+	}
+	t.Setenv("KURRA_SETTINGS_CACHE_TTL", "soon")
+	if c := Load(); c.Validate() == nil {
+		t.Fatal("an unparseable TTL must fail validation")
+	}
+}
+
 func TestLoad_MirrorCachePrune(t *testing.T) {
 	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
 		t.Setenv(k, "")

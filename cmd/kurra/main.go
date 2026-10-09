@@ -616,6 +616,7 @@ func main() {
 	// the architecture doc. Set here (rather than nearer SBOM's own wiring,
 	// where this used to live) since newProvenanceExtension below also
 	// needs it, and runs before the hosted npm handler is built.
+	tenancy.SetSettingsCacheTTL(cfg.SettingsCacheTTL)
 	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 
 	// The shared, non-tenant-scoped npm advisory cache in front of
@@ -741,7 +742,7 @@ func main() {
 	// advisoryResolver.OnChange above (unlike newAdvisorySweepExtension):
 	// this sweep evaluates directly against osvStore, with no OnChange
 	// signal of its own to race.
-	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger)
+	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, advisoryResolver, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger)
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's

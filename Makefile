@@ -10,6 +10,9 @@
 #   E=npm,pypi                    which ecosystems a test target runs
 #   DEVLOGIN=1                    the dev-only login build (run, web-e2e)
 #   STACK=isolated                the throwaway test stack (test-full)
+#   V=11 S=cache-hit CAT=cache    which client versions / scenarios / categories
+#                                 test-conformance runs (E= picks ecosystems);
+#                                 KEEP=1, VERBOSE=1, FORMAT=junit OUT=file switch a mode
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help

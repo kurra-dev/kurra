@@ -709,6 +709,10 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
 		return err
 	}
+	art, err = g.withExpectedDigest(ctx, principal, art, adapter)
+	if err != nil {
+		return err
+	}
 
 	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
 		return err
@@ -835,7 +839,10 @@ func catalogArtifact(art registry.Artifact) registry.Artifact {
 			art.Version = v
 		}
 	case "pypi":
-		if v, ok := advisory.VersionFromPyPIFilename(art.Name, art.Path); ok {
+		// A .metadata or .asc sibling belongs to the same version as the
+		// file it describes.
+		p := strings.TrimSuffix(strings.TrimSuffix(art.Path, ".metadata"), ".asc")
+		if v, ok := advisory.VersionFromPyPIFilename(art.Name, p); ok {
 			art.Version = v
 		}
 	case "rubygems":
@@ -1091,6 +1098,10 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
 		return nil, err
 	}
+	art, err := g.withExpectedDigest(ctx, principal, art, adapter)
+	if err != nil {
+		return nil, err
+	}
 
 	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
 		return nil, err
@@ -1106,15 +1117,13 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 
 	pr, pw := io.Pipe()
 	go func() {
-		// Uses ctx, not context.Background() — unlike populate, this
-		// background write is not protected from the original request's
-		// own cancellation; a disconnecting client can abort a Put that's
-		// meant to be warming the cache for the next request too. Existing
-		// behavior, unchanged here — the span below makes it visible (an
-		// early-ended span with a context.Canceled status) rather than
-		// silently swallowed, which is worth a closer look separately, not
-		// fixed in this pass.
-		putCtx, span := g.tracer.Start(ctx, "cache.background_put", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+		// Keeps ctx's values (the trace) but not its cancellation, like
+		// populate: the request ends the moment the client has the last
+		// byte, which is while the object store is still finishing this
+		// write, and cancelling it then would leave nothing cached for the
+		// next request. An incomplete download is still not stored — the
+		// reader's Close hands the pipe the error that makes the Put fail.
+		putCtx, span := g.tracer.Start(context.WithoutCancel(ctx), "cache.background_put", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 		_, putErr := store.Put(putCtx, key, pr)
 		if putErr != nil {
 			span.RecordError(putErr)

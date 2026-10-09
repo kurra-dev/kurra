@@ -89,6 +89,117 @@ func TestStore_UpsertCountsAndReactivates(t *testing.T) {
 	}
 }
 
+// Refusals counted earlier and written later must add to the count without
+// undoing an exception or a resolution that has happened since.
+func TestStore_BacklogKeepsStatus(t *testing.T) {
+	store, _, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID := newTenant()
+	at := time.Date(2026, 10, 8, 9, 0, 0, 0, time.UTC)
+	e := blockindex.Event{
+		TenantID: tenantID, Ecosystem: "npm", Name: "multer", Version: "2.2.0", Path: "multer-2.2.0.tgz",
+		Gate: policy.GateAdvisory, Decision: policy.Block,
+	}
+	if err := store.Upsert(ctx, e, 1, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkExcepted(ctx, tenantID, "npm", "multer", "", []string{policy.GateAdvisory}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	backlog := e
+	backlog.Backlog = true
+	if err := store.Upsert(ctx, backlog, 4, at.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	page, _ := store.List(ctx, tenantID, blockindex.Filter{})
+	if got := page.Entries[0]; got.Status != blockindex.StatusExcepted || got.BlockCount != 5 {
+		t.Fatalf("after a backlog write: status %s, count %d; want excepted, 5", got.Status, got.BlockCount)
+	}
+
+	// A fresh refusal still reactivates it.
+	if err := store.Upsert(ctx, e, 1, at.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = store.List(ctx, tenantID, blockindex.Filter{})
+	if got := page.Entries[0]; got.Status != blockindex.StatusActive || got.BlockCount != 6 {
+		t.Fatalf("after a fresh refusal: status %s, count %d; want active, 6", got.Status, got.BlockCount)
+	}
+}
+
+func TestStore_Resolve(t *testing.T) {
+	store, _, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID, other := newTenant(), newTenant()
+	at := time.Date(2026, 10, 8, 9, 0, 0, 0, time.UTC)
+	add := func(tenant, name, version, gate string) {
+		t.Helper()
+		err := store.Upsert(ctx, blockindex.Event{
+			TenantID: tenant, Ecosystem: "npm", Name: name, Version: version, Path: name + "-" + version + ".tgz",
+			Gate: gate, Decision: policy.Block,
+		}, 1, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(tenantID, "left-pad", "1.0.0", policy.GateGovernance)
+	add(tenantID, "left-pad", "2.0.0", policy.GateGovernance)
+	add(tenantID, "left-pad", "1.0.0", policy.GateAdvisory)
+	add(tenantID, "other", "1.0.0", policy.GateGovernance)
+	add(other, "left-pad", "1.0.0", policy.GateGovernance)
+	if err := store.MarkExcepted(ctx, tenantID, "npm", "left-pad", "2.0.0", []string{policy.GateGovernance}, true); err != nil {
+		t.Fatal(err)
+	}
+
+	status := func(tenant, name, version, gate string) string {
+		t.Helper()
+		page, err := store.List(ctx, tenant, blockindex.Filter{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range page.Entries {
+			if e.Name == name && e.Version == version && e.Gate == gate {
+				return e.Status
+			}
+		}
+		t.Fatalf("no entry %s %s %s", name, version, gate)
+		return ""
+	}
+
+	// One version of one package, one gate.
+	if err := store.Resolve(ctx, tenantID, "npm", "left-pad", "1.0.0", []string{policy.GateGovernance}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ tenant, name, version, gate, want string }{
+		{tenantID, "left-pad", "1.0.0", policy.GateGovernance, blockindex.StatusResolved},
+		{tenantID, "left-pad", "2.0.0", policy.GateGovernance, blockindex.StatusExcepted},
+		{tenantID, "left-pad", "1.0.0", policy.GateAdvisory, blockindex.StatusActive},
+		{tenantID, "other", "1.0.0", policy.GateGovernance, blockindex.StatusActive},
+		{other, "left-pad", "1.0.0", policy.GateGovernance, blockindex.StatusActive},
+	} {
+		if got := status(c.tenant, c.name, c.version, c.gate); got != c.want {
+			t.Errorf("%s %s %s: %s, want %s", c.name, c.version, c.gate, got, c.want)
+		}
+	}
+
+	// A whole package resolves every version, active or excepted.
+	if err := store.Resolve(ctx, tenantID, "npm", "left-pad", "", []string{policy.GateGovernance}); err != nil {
+		t.Fatal(err)
+	}
+	if got := status(tenantID, "left-pad", "2.0.0", policy.GateGovernance); got != blockindex.StatusResolved {
+		t.Errorf("excepted version after a whole-package resolve: %s", got)
+	}
+
+	// A resolved entry stops hiding the version, and a refusal brings it back.
+	files, err := store.ActiveVersions(ctx, tenantID, "npm", "left-pad")
+	if err != nil || len(files) != 1 || files[0].Version != "1.0.0" {
+		t.Fatalf("active versions = %+v, %v; want only the advisory-refused 1.0.0", files, err)
+	}
+	if err := store.Resolve(ctx, tenantID, "npm", "left-pad", "", nil); err != nil {
+		t.Errorf("Resolve with no gates must be a no-op, got %v", err)
+	}
+}
+
 func TestStore_OpenStatusAndPrune(t *testing.T) {
 	store, database, newTenant := setup(t)
 	ctx := context.Background()

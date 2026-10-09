@@ -278,7 +278,7 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 
 		rec := osv.AffectedRecord{
 			VulnerabilityID: r.VulnerabilityID,
-			Summary:         r.Summary,
+			Summary:         osv.SummaryOrDefault(r.Summary),
 			Severity:        severity,
 			Aliases:         r.Aliases,
 			Modified:        r.ModifiedAt,

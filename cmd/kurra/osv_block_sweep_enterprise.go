@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/enterprise/advisoryblock"
 	advisoryblockpg "github.com/kurra-dev/kurra/enterprise/advisoryblock/postgres"
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -36,6 +37,7 @@ func newOSVBlockSweepExtension(
 	tenancyStore tenancy.Store,
 	orgStore org.Store,
 	osvStore osv.Store,
+	resolver *advisory.Resolver,
 	entitlementChecker entitlement.Checker,
 	auditLogger *audit.Logger,
 	interval time.Duration,
@@ -49,6 +51,7 @@ func newOSVBlockSweepExtension(
 		Reader:    catalogReader,
 		Tenants:   tenancyStore,
 		OSVStore:  osvStore,
+		Resolver:  resolver,
 		Evaluator: evaluator,
 		Logger:    logger,
 	})

@@ -473,12 +473,14 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 		return
 	}
 
-	statusCode, body, _, err := deps.Gateway.FetchMetadataLive(c.Request.Context(), principal, art, adapter)
+	res, err := deps.Gateway.FetchMetadataLiveStale(c.Request.Context(), principal, art, adapter)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "npm metadata fetch failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}
+	statusCode, body := res.StatusCode, res.Body
+	setStaleHeaders(c, res)
 
 	if statusCode != http.StatusOK {
 		c.Data(statusCode, "application/json", body)

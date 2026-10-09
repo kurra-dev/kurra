@@ -8,6 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -27,6 +28,7 @@ func newOSVBlockSweepExtension(
 	tenancyStore tenancy.Store,
 	orgStore org.Store,
 	osvStore osv.Store,
+	resolver *advisory.Resolver,
 	entitlementChecker entitlement.Checker,
 	auditLogger *audit.Logger,
 	interval time.Duration,

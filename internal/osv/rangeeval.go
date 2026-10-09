@@ -33,6 +33,9 @@ var comparators = map[string]VersionComparator{
 	"maven": mavenComparator{},
 	"nuget": nugetComparator{},
 	"pypi":  pypiComparator{},
+
+	"rubygems": gemComparator{},
+	"composer": composerComparator{},
 }
 
 // Affects reports whether version — a real, resolved version string in

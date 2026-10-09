@@ -19,6 +19,7 @@
         --fg-muted: #4f5a6c;
         --brand: #0a6f82;
         --brand-tint: #e7f1f3;
+        --on-badge: #ffffff;
         --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
         --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
       }
@@ -33,11 +34,27 @@
           --fg-muted: #98a2b3;
           --brand: #4fc3d9;
           --brand-tint: #1b313b;
+          --on-badge: #06141a;
         }
       }
       body { margin: 0; background: var(--bg-surface); }
 
       /* Redoc exposes no theme keys for these. */
+      /* Section labels (PATH PARAMETERS, AUTHORIZATIONS, ...) are hardcoded
+         to a translucent #263238, invisible on dark. */
+      #redoc h5 { color: var(--fg-muted) !important; border-bottom-color: var(--border-default) !important; }
+      /* Verb badge text is hardcoded white; the dark verb colours are light. */
+      #redoc .http-verb, #redoc .operation-type { color: var(--on-badge) !important; }
+      #redoc label.active { background: var(--bg-subtle) !important; }
+      /* Response-sample tabs sit on the always-dark right panel, so they need
+         the light status colours in both modes. The selected tab is a light
+         pill and needs the dark ones. */
+      #redoc [role="tab"].tab-success { color: #3dd68c !important; }
+      #redoc [role="tab"].tab-error { color: #ff7b72 !important; }
+      #redoc [role="tab"].tab-redirect { color: #f5b944 !important; }
+      #redoc [role="tab"].react-tabs__tab--selected.tab-success { color: #17703d !important; }
+      #redoc [role="tab"].react-tabs__tab--selected.tab-error { color: #b42323 !important; }
+      #redoc [role="tab"].react-tabs__tab--selected.tab-redirect { color: #8a5200 !important; }
       ::selection { background: var(--brand-tint); }
       :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
       table { border-color: var(--border-default); }
@@ -121,7 +138,7 @@
         get: "#245F8F", put: "#7A3AB8", patch: "#6A4FD0",
       });
       var DARK = theme({
-        surface: "#11151D", canvas: "#0B0E14", subtle: "#1B212C", code: "#070A0F",
+        surface: "#11151D", canvas: "#0B0E14", subtle: "#1B212C", code: "#0B0E14",
         border: "#262D3A", fg: "#E7EAF0", muted: "#98A2B3",
         brand: "#4FC3D9", brandHover: "#7AD6E7", onBrand: "#06141A",
         ok: "#3DD68C", warn: "#F5B944", err: "#FF7B72",

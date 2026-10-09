@@ -76,6 +76,7 @@ func deliverOptions(c *gin.Context, deps Deps, principal auth.Principal, art reg
 func writeRedirect(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, p cache.PresignedHit, hit bool) {
 	c.Header("Location", p.URL)
 	c.Header("Cache-Control", "no-store")
+	setArtifactCacheStatus(c, hit)
 	c.AbortWithStatus(http.StatusTemporaryRedirect)
 	ctx, cancel := postResponseContext(c.Request.Context())
 	defer cancel()
