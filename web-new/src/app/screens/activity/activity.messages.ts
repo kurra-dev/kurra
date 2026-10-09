@@ -228,6 +228,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: kurra purged a removed registry when its retention ended.",
   }),
+  "registry.cache_purge": msg({
+    id: "activity.action.registry-cache-purge",
+    message: "Mirror cache purged",
+    comment:
+      "Name of an event in the activity feed: the files a mirror had cached were deleted. The mirror stays and refills from its upstream.",
+  }),
   "registry.strict_mode": msg({
     id: "activity.action.registry-strict-mode",
     message: "Strict mode changed",

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -153,6 +154,88 @@ func TestRegistries_RestoreAfterRetention(t *testing.T) {
 	e.store.ageRemoval(r.ID, 23*time.Hour)
 	if rec := e.do(http.MethodPost, registriesPath+"/"+r.ID+"/restore", "tok-admin", nil); rec.Code != http.StatusOK {
 		t.Fatalf("restore within retention: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A mirror that holds cached content keeps its upstream: bytes fetched from
+// one upstream would otherwise be served as the next one's.
+func TestRegistries_UpstreamChangeNeedsAnEmptyCache(t *testing.T) {
+	e := newRegistryEnv(t)
+	r := e.mustCreate(t, mirrorBody("npmjs"))
+	other := e.mustCreate(t, mirrorBody("other"))
+	e.putContent(t, r.ID+"/npm/left-pad/left-pad-1.0.0.tgz", other.ID+"/keep")
+	e.cache.prefixes[registries.StoragePrefix(r.ID)] = true
+	path := registriesPath + "/" + r.ID
+	repoint := map[string]any{"upstream_url": "https://93.184.216.40/"}
+
+	rec := e.do(http.MethodPatch, path, "tok-admin", repoint)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "cache/purge") {
+		t.Fatalf("repoint with cached content: %d %s", rec.Code, rec.Body.String())
+	}
+	if got, _ := e.store.GetAny(t.Context(), "t1", r.ID); got.UpstreamURL != r.UpstreamURL {
+		t.Fatalf("a refused repoint changed the upstream to %q", got.UpstreamURL)
+	}
+
+	// Anything but a different upstream still goes through.
+	for name, body := range map[string]map[string]any{
+		"rename":     {"display_name": "renamed"},
+		"same url":   {"upstream_url": r.UpstreamURL},
+		"trailing /": {"upstream_url": strings.TrimRight(r.UpstreamURL, "/") + "/"},
+		"retention":  {"retention_days": 30},
+	} {
+		if rec := e.do(http.MethodPatch, path, "tok-admin", body); rec.Code != http.StatusOK {
+			t.Fatalf("%s with cached content: %d %s", name, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Purging the cache is its own permission, and removes only this mirror's content.
+	purge := path + "/cache/purge"
+	for _, tok := range []string{"tok-publisher", "tok-reader", "tok-admin-no-purge"} {
+		if rec := e.do(http.MethodPost, purge, tok, nil); rec.Code != http.StatusForbidden {
+			t.Fatalf("cache purge as %s: %d", tok, rec.Code)
+		}
+	}
+	if rec := e.do(http.MethodPost, purge, "tok-admin-t2", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("cache purge via t2 on t1 path: %d", rec.Code)
+	}
+	if !e.hasContent(t, r.ID+"/npm/left-pad/left-pad-1.0.0.tgz") {
+		t.Fatal("a refused cache purge deleted content")
+	}
+	rec = e.do(http.MethodPost, purge, "tok-purge-only", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"deleted_objects":1`) {
+		t.Fatalf("cache purge: %d %s", rec.Code, rec.Body.String())
+	}
+	if e.hasContent(t, r.ID+"/npm/left-pad/left-pad-1.0.0.tgz") || !e.hasContent(t, other.ID+"/keep") {
+		t.Fatal("cache purge did not delete exactly this mirror's content")
+	}
+	if !slices.Equal(e.cache.forgotten, []string{registries.StoragePrefix(r.ID)}) {
+		t.Fatalf("catalog forgot %v", e.cache.forgotten)
+	}
+	if got, _ := e.store.GetAny(t.Context(), "t1", r.ID); got.State != registries.StateActive {
+		t.Fatalf("cache purge changed the registry to %q", got.State)
+	}
+	last := e.audit.events[len(e.audit.events)-1]
+	if last.Action != audit.ActionRegistryCachePurge || !strings.Contains(last.Detail, "deleted_objects=1") || last.Actor != "u-tok-purge-only" {
+		t.Fatalf("audit = %+v", last)
+	}
+
+	// Now the upstream can change.
+	if rec := e.do(http.MethodPatch, path, "tok-admin", repoint); rec.Code != http.StatusOK {
+		t.Fatalf("repoint after cache purge: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRegistries_CachePurgeRefusals(t *testing.T) {
+	e := newRegistryEnv(t)
+	hosted := e.mustCreate(t, map[string]any{"slug": "internal", "ecosystem": "npm", "kind": "hosted"})
+	if rec := e.do(http.MethodPost, registriesPath+"/"+hosted.ID+"/cache/purge", "tok-admin", nil); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("cache purge of a hosted registry: %d %s", rec.Code, rec.Body.String())
+	}
+
+	r := e.mustCreate(t, mirrorBody("npmjs"))
+	e.content = noPrefixStore{e.content}
+	if rec := e.do(http.MethodPost, registriesPath+"/"+r.ID+"/cache/purge", "tok-admin", nil); rec.Code != http.StatusNotImplemented {
+		t.Fatalf("cache purge on storage without prefix delete: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

@@ -683,6 +683,10 @@ type Deps struct {
 	// freezes its bucket: the name can't change and the config can't be
 	// deleted. nil is treated as "has content", the safe answer.
 	TenantContent catalog.ContentChecker
+	// MirrorCache answers whether a mirror has cached content and forgets it
+	// when the cache is purged. nil is treated as "has content", the safe
+	// answer for an upstream change, and makes the cache purge a 501.
+	MirrorCache MirrorCache
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string
@@ -1120,6 +1124,7 @@ func NewRouter(deps Deps) http.Handler {
 	// lifecycle actions are sub-resources.
 	tenants.POST("/registries/:registry_id/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreRegistryHandler(deps))
 	tenants.POST("/registries/:registry_id/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeRegistryHandler(deps))
+	tenants.POST("/registries/:registry_id/cache/purge", RequireAdminPermission(rbac.PermissionRegistriesHardDelete), purgeRegistryCacheHandler(deps))
 	// Reserved names of a hosted registry, unique across the organization.
 	tenants.GET("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listReservationsHandler(deps))
 	tenants.POST("/registries/:registry_id/reservations", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addReservationHandler(deps))

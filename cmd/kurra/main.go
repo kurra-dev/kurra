@@ -1474,6 +1474,7 @@ func main() {
 		BucketCache:             bucketResolver,
 		BucketTester:            bucketTester,
 		TenantContent:           catalogStore,
+		MirrorCache:             catalogStore,
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
 		PresignTTL:              cfg.PresignTTL,
 		RedirectMinBytes:        cfg.RedirectMinBytes,

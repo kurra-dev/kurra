@@ -98,6 +98,24 @@ func (p Purger) Purge(ctx context.Context, r Registry) (Registry, int, error) {
 	return done, deleted, nil
 }
 
+// PurgeCache deletes everything a mirror cached under its storage prefix and
+// leaves the registry itself as it is. The registry is not marked purged, and
+// the ecosystem hooks do not run: they delete the rows of hosted content.
+//
+// ErrContentUnsupported, before anything is deleted, if the storage cannot
+// delete by prefix. It returns the number of objects deleted.
+func (p Purger) PurgeCache(ctx context.Context, r Registry) (int, error) {
+	prefixes, err := p.prefixStore(ctx, r.TenantID)
+	if err != nil {
+		return 0, err
+	}
+	deleted, err := prefixes.DeletePrefix(ctx, StoragePrefix(r.ID))
+	if err != nil {
+		return 0, fmt.Errorf("registries: delete cache of %s: %w", r.ID, err)
+	}
+	return deleted, nil
+}
+
 func (p Purger) prefixStore(ctx context.Context, tenantID string) (storage.PrefixStore, error) {
 	if p.Content == nil {
 		return nil, ErrContentUnsupported
