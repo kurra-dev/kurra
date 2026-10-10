@@ -60,6 +60,8 @@ func newAdvisoryBlockExtension(
 		Entitlement:      entitlementChecker,
 		Resolver:         resolver,
 		OSVStore:         osvStore,
+		Releases:         store,
+		Sources:          store,
 		Evaluator:        evaluator,
 		Settings:         settings,
 		SyncCheckTimeout: syncCheckTimeout,

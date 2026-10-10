@@ -335,7 +335,7 @@ func (x *OSVIndexer) indexDistroVersion(ctx context.Context, ecosystem string, v
 			if seen[rec.VulnerabilityID] {
 				continue
 			}
-			if affected, ok := osv.AffectsIn(ecosystem, release, v.Version, rec.Affected); ok && affected {
+			if affected, ok := AffectsDistro(ecosystem, release, v.Version, rec.Affected); ok && affected {
 				seen[rec.VulnerabilityID] = true
 				matched = append(matched, advisoryFromOSV(rec))
 			}
