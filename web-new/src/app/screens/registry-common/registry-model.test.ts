@@ -170,6 +170,68 @@ describe("settings", () => {
     expect(mode.help).toMatch(/skips scanning and policy/);
   });
 
+  it("offers the advisory release on apt and rpm mirrors", () => {
+    const keys = (eco: string, kind: "mirror" | "hosted") =>
+      settingFields(eco, kind, {}).map((f) => f.key);
+    expect(keys("apt", "mirror")).toEqual(["osv_release"]);
+    expect(keys("rpm", "mirror")).toEqual(["osv_release"]);
+    // Alpine's release comes from the path of each package, so it has no setting.
+    expect(keys("apk", "mirror")).toEqual([]);
+
+    const [apt] = settingFields("apt", "mirror", {});
+    if (apt?.type !== "select") throw new Error("expected a select");
+    expect(apt.options.map((o) => o.value)).toEqual([
+      "none",
+      "Debian:11",
+      "Debian:12",
+      "Debian:13",
+    ]);
+    expect(apt.unset).toBe("none");
+    expect(apt.default).toBe("none");
+    expect(apt.options.find((o) => o.value === "Debian:12")?.label).toBe(
+      "Debian 12",
+    );
+
+    const [rpm] = settingFields("rpm", "mirror", {});
+    if (rpm?.type !== "select") throw new Error("expected a select");
+    expect(rpm.options.map((o) => o.value)).toEqual([
+      "none",
+      "Rocky Linux:8",
+      "Rocky Linux:9",
+      "Rocky Linux:10",
+      "AlmaLinux:8",
+      "AlmaLinux:9",
+      "AlmaLinux:10",
+    ]);
+  });
+
+  it("keeps a release the server holds that the list does not offer", () => {
+    const held = { osv_release: "Debian:14" };
+    const [field] = settingFields("apt", "mirror", held);
+    if (field?.type !== "select") throw new Error("expected a select");
+    expect(field.options.map((o) => o.value)).toContain("Debian:14");
+    expect(fieldValue(held, field)).toBe("Debian:14");
+  });
+
+  it("sets and clears the advisory release without touching other settings", () => {
+    const r = reg({
+      id: "m",
+      ecosystem: "apt",
+      kind: "mirror",
+      settings: { architectures: ["amd64"] },
+    });
+    const fields = settingFields("apt", "mirror", r.settings);
+    expect(mergeSettings(r, fields, { osv_release: "none" })).toBeUndefined();
+    expect(mergeSettings(r, fields, { osv_release: "Debian:12" })).toEqual({
+      architectures: ["amd64"],
+      osv_release: "Debian:12",
+    });
+    const set = { ...r, settings: { ...r.settings, osv_release: "Debian:12" } };
+    expect(mergeSettings(set, fields, { osv_release: "none" })).toEqual({
+      architectures: ["amd64"],
+    });
+  });
+
   it("offers per-ecosystem fields by kind", () => {
     const keys = (eco: string, kind: "mirror" | "hosted", s = {}) =>
       settingFields(eco, kind, s).map((f) => f.key);

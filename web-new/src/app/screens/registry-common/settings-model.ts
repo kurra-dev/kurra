@@ -195,12 +195,75 @@ export function settingFields(
   return delivery ? [...own, deliveryField(delivery)] : own;
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- distribution names and release numbers, which are product names */
+/** The releases offered for the advisory release setting, as OSV writes them (internal/registries/settings.go). */
+const OSV_RELEASES = {
+  apt: ["Debian:11", "Debian:12", "Debian:13"],
+  rpm: [
+    "Rocky Linux:8",
+    "Rocky Linux:9",
+    "Rocky Linux:10",
+    "AlmaLinux:8",
+    "AlmaLinux:9",
+    "AlmaLinux:10",
+  ],
+} as const;
+/* eslint-enable lingui/no-unlocalized-strings */
+
+/**
+ * Which release's advisories a distro mirror's packages are checked against. Unset, they aren't checked at all. A release
+ * the server already holds that the list doesn't offer (the API accepts any) stays choosable, so saving never drops it.
+ */
+function osvReleaseField(
+  ecosystem: "apt" | "rpm",
+  settings: Record<string, unknown>,
+): SettingField {
+  const offered: string[] = [...OSV_RELEASES[ecosystem]];
+  const held = settings.osv_release;
+  if (typeof held === "string" && held && !offered.includes(held))
+    offered.push(held);
+  return {
+    key: "osv_release",
+    type: "select",
+    label: t({
+      id: "registry-common.settings.advisory-release-label",
+      message: "Advisory release",
+      comment:
+        "Label of the setting that names the distribution release a Debian or RPM mirror's packages are checked against.",
+    }),
+    help: t({
+      id: "registry-common.settings.advisory-release-help",
+      message:
+        "Names the release this mirror serves, so its packages are checked against the security advisories for that release. Without one, its packages are not checked against advisories at all. Changes to this setting are recorded in the audit log.",
+      comment:
+        "Helper text of the advisory release setting. Advisories are published security notices about a package version.",
+    }),
+    options: [
+      {
+        value: "none",
+        label: t({
+          id: "registry-common.settings.advisory-release-none",
+          message: "Not set (packages are not checked)",
+          comment:
+            "Option of the advisory release setting: no release is named, so no advisory check is made.",
+        }),
+      },
+      // The label is the release's own name: a distribution and a number, not text to translate.
+      ...offered.map((value) => ({ value, label: value.replace(":", " ") })),
+    ],
+    default: "none",
+    unset: "none",
+  };
+}
+
 function ecosystemFields(
   ecosystem: string,
   kind: RegistryKind,
   settings: Record<string, unknown>,
 ): SettingField[] {
   if (kind === "mirror") {
+    if (ecosystem === "apt" || ecosystem === "rpm")
+      return [osvReleaseField(ecosystem, settings)];
     if (ecosystem === "docker")
       return [
         {
