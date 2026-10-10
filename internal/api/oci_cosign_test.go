@@ -137,7 +137,7 @@ func (e *cosignMirrorEnv) get(path string) *httptest.ResponseRecorder {
 // record is the verification kept for the manifest at digest.
 func (e *cosignMirrorEnv) record(t *testing.T, digest string) (signature.Record, bool) {
 	t.Helper()
-	page, err := e.storage.ListPrefix(context.Background(), "t1/", "", 0)
+	page, err := e.storage.ListPrefix(context.Background(), registries.StoragePrefix(e.reg.ID), "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

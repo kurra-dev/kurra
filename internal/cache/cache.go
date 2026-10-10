@@ -1839,5 +1839,10 @@ func storageKey(principal auth.Principal, art registry.Artifact) string {
 	if art.StorageKey != "" {
 		return art.StorageKey
 	}
+	// An artifact of a registry lives under that registry's prefix, as every
+	// other ecosystem's does, so removing the registry's content removes it.
+	if art.RegistryID != "" {
+		return fmt.Sprintf("%s/%s", art.RegistryID, art.CacheKey())
+	}
 	return fmt.Sprintf("%s/%s", principal.TenantID, art.CacheKey())
 }
