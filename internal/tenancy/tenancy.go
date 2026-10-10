@@ -582,7 +582,7 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 				continue
 			}
 		}
-		if mergeMinAgeSetting(effective, k, v) {
+		if mergeMinAgeSetting(effective, k, v) || mergeSignatureSetting(effective, k, v) || mergeAttestationSetting(effective, k, v) {
 			continue
 		}
 		effective[k] = v // organization always overrides

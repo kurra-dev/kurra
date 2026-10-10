@@ -56,7 +56,7 @@ func ProfileByName(name string) (Profile, bool) {
 // licence grants.
 const licenseFeatures = "sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection," +
 	"private_registry,hosted_registry,distributed_runtime,advisory_block,osv_proactive_sync," +
-	"private_network_allowlist,audit_export,workload_identity,minimum_age"
+	"private_network_allowlist,audit_export,workload_identity,minimum_age,registry_signatures"
 
 const (
 	enterpriseImage = "kurra-conformance-ee:dev"

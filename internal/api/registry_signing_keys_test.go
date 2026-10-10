@@ -39,9 +39,6 @@ func (f *fakeSigningKeyStore) Add(ctx context.Context, tenantID, registryID, lab
 	if err != nil {
 		return nil, signingkeys.ErrNotFound
 	}
-	if reg.Kind != registries.KindHosted {
-		return nil, signingkeys.ErrNotHosted
-	}
 	if reg.State != registries.StateActive {
 		return nil, signingkeys.ErrRegistryInactive
 	}
@@ -369,6 +366,46 @@ func TestSigningKeys_RemovedRegistryAndLicense(t *testing.T) {
 	e.ent.licensed = false
 	if rec := e.do(http.MethodPost, skPath("t1", reg.ID)+"/"+k.ID+"/revoke", "tok-admin", nil); rec.Code != http.StatusOK {
 		t.Fatalf("revoke in a removed registry while lapsed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A mirror's keys verify what its upstream publishes, which every build does,
+// so they need no hosted-registry licence; only the ecosystems whose upstream has
+// no list of its own take them.
+func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeysWithoutAHostedLicence(t *testing.T) {
+	e := newRegistryEnv(t)
+	hosted := e.mustCreate(t, hostedBody("terraform", "acmetf"))
+	e.ent.licensed = false
+	key := armoredPublic(t, testEntity(t, edConfig))
+
+	for _, eco := range []string{"apt", "rpm", "maven"} {
+		t.Run(eco, func(t *testing.T) {
+			body := mirrorBody("m-" + eco)
+			body["ecosystem"] = eco
+			mirror := e.mustCreate(t, body)
+			rec := e.do(http.MethodPost, skPath("t1", mirror.ID), "tok-admin", map[string]any{"public_key": armoredPublic(t, testEntity(t, edConfig))})
+			if rec.Code != http.StatusCreated {
+				t.Fatalf("add on a %s mirror while unlicensed: %d %s", eco, rec.Code, rec.Body.String())
+			}
+			if rec := e.do(http.MethodGet, skPath("t1", mirror.ID), "tok-admin", nil); rec.Code != http.StatusOK {
+				t.Fatalf("list on a %s mirror: %d", eco, rec.Code)
+			}
+		})
+	}
+
+	// An upstream that publishes its own keys, or signs nothing, takes none.
+	for _, eco := range []string{"npm", "nuget", "go", "pypi", "cargo"} {
+		body := mirrorBody("x-" + eco)
+		body["ecosystem"] = eco
+		mirror := e.mustCreate(t, body)
+		if rec := e.do(http.MethodPost, skPath("t1", mirror.ID), "tok-admin", map[string]any{"public_key": key}); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("add on a %s mirror: %d, want 422", eco, rec.Code)
+		}
+	}
+
+	// Hosting a registry is still licensed.
+	if rec := e.do(http.MethodPost, skPath("t1", hosted.ID), "tok-admin", map[string]any{"public_key": key}); rec.Code != http.StatusForbidden {
+		t.Fatalf("add on a hosted registry while unlicensed: %d, want 403", rec.Code)
 	}
 }
 

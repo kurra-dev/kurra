@@ -58,19 +58,18 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID, label, addedBy st
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// FOR SHARE keeps the registry from being removed while the keys
 		// are added.
-		var kind, state string
-		err := tx.NewRaw(`SELECT kind, state FROM registries WHERE id = ? AND tenant_id = ? FOR SHARE`,
-			registryID, tenantID).Scan(ctx, &kind, &state)
+		var state string
+		err := tx.NewRaw(`SELECT state FROM registries WHERE id = ? AND tenant_id = ? FOR SHARE`,
+			registryID, tenantID).Scan(ctx, &state)
 		if errors.Is(err, sql.ErrNoRows) || isPgError(err, "22P02") {
 			return signingkeys.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		switch {
-		case kind != string(registries.KindHosted):
-			return signingkeys.ErrNotHosted
-		case state != string(registries.StateActive):
+		// A hosted registry's keys verify what is uploaded to it; a mirror's verify
+		// what its upstream publishes. Which ecosystems take either is the API's call.
+		if state != string(registries.StateActive) {
 			return signingkeys.ErrRegistryInactive
 		}
 		out = out[:0]

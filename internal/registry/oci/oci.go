@@ -46,6 +46,9 @@ type Adapter struct {
 	// against an httptest.Server standing in for a registry.
 	Scheme string
 	Client *http.Client
+	// Lineage lets a manifest inherit the verification of a signed index that
+	// lists it. Nil means each manifest stands on its own signature.
+	Lineage Lineage
 }
 
 // New returns an Adapter for one configured mirror.
@@ -120,13 +123,20 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 // with regardless of status — callers decide what a non-200 means (fetch: an
 // error; FetchMetadata: a result or a typed error).
 func (a *Adapter) fetchResponseWith(ctx context.Context, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
+	return a.requestResponse(ctx, http.MethodGet, art, cred, extra)
+}
+
+// requestResponse is fetchResponseWith for any method; a HEAD answers whether a
+// resource exists without a body, and without counting as a pull on a registry
+// that meters them.
+func (a *Adapter) requestResponse(ctx context.Context, method string, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
 	url := a.resourceURL(art)
 	client := a.Client
 	if client == nil {
 		client = http.DefaultClient
 	}
 
-	resp, err := a.doResourceRequest(ctx, client, url, art, cred, extra)
+	resp, err := a.doResourceRequest(ctx, method, client, url, art, cred, extra)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +145,7 @@ func (a *Adapter) fetchResponseWith(ctx context.Context, art registry.Artifact, 
 			_ = resp.Body.Close()
 			if token, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
 				bearerCred := registry.Credential{Scheme: "bearer", Token: token}
-				resp, err = a.doResourceRequest(ctx, client, url, art, &bearerCred, extra)
+				resp, err = a.doResourceRequest(ctx, method, client, url, art, &bearerCred, extra)
 				if err != nil {
 					return nil, err
 				}
@@ -166,8 +176,8 @@ func (a *Adapter) resourceURL(art registry.Artifact) string {
 // doResourceRequest issues one GET against a manifest/blob URL, attaching
 // cred directly (see fetch's doc for why this is still tried before any
 // challenge).
-func (a *Adapter) doResourceRequest(ctx context.Context, client *http.Client, url string, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+func (a *Adapter) doResourceRequest(ctx context.Context, method string, client *http.Client, url string, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, nil)
 	if err != nil {
 		return nil, err
 	}

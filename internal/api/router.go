@@ -31,6 +31,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -431,6 +432,9 @@ type Deps struct {
 	// SigningKeys backs the public signing keys registered on hosted
 	// registries (internal/signingkeys).
 	SigningKeys signingkeys.Store
+	// OCILineage remembers which manifests a verified image index lists, so
+	// they inherit its verification. Nil means each manifest stands alone.
+	OCILineage ociregistry.Lineage
 	// Tombstones backs the tombstone listing of a registry.
 	Tombstones tombstones.Store
 	// RegistryContent resolves the blob store holding a tenant's registry

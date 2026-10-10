@@ -228,6 +228,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
+	"github.com/kurra-dev/kurra/internal/signature"
+	signaturepg "github.com/kurra-dev/kurra/internal/signature/postgres"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
@@ -752,6 +754,11 @@ func main() {
 	// Minimum release age is an enterprise-only capability — nil in the
 	// OSS build. See newMinAgeChecker's _oss.go/_enterprise.go twins.
 	gateway.Age = newMinAgeChecker(database, entitlementChecker, gateway.Settings, osvStore)
+	// Every build verifies a cached file's registry signature and keeps the
+	// result; only the enterprise build acts on it.
+	gateway.Signatures = signature.New(signaturepg.New(database))
+	gateway.Signature = newSignatureChecker(database, entitlementChecker, gateway.Settings, catalogStore, gateway.Signatures)
+	gateway.Attestation = newAttestationChecker(database, entitlementChecker, gateway.Settings, catalogStore, gateway.Signatures)
 
 	// SLSA/in-toto build-provenance verification for a tenant's
 	// self-produced artifacts is an enterprise-only capability — nil in
@@ -1236,10 +1243,11 @@ func main() {
 		stopRecorder()
 		<-recorderDone
 	}()
-	// The governance and reputation checkers re-evaluate open entries in the
-	// enterprise build; the OSS build only resolves aged entries and prunes.
+	// The governance, reputation and signature checkers re-evaluate open
+	// entries in the enterprise build; the OSS build only resolves aged
+	// entries and prunes.
 	var recheckers blockindex.Recheckers
-	for _, c := range []any{artifactGovernanceChecker, gateway.Reputation} {
+	for _, c := range []any{artifactGovernanceChecker, gateway.Reputation, gateway.Signature, gateway.Attestation} {
 		if rc, ok := c.(blockindex.Rechecker); ok {
 			recheckers = append(recheckers, rc)
 		}
@@ -1385,6 +1393,7 @@ func main() {
 		DenyInvalidator:       mirrorDenier,
 		MirrorDenier:          mirrorDenier,
 		SigningKeys:           signingkeyspg.New(database),
+		OCILineage:            signaturepg.NewLineage(database),
 		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,
 		RegistryPurgeHooks:    registryPurgeHooks,

@@ -255,6 +255,20 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		c.String(http.StatusUnavailableForLegalReasons, ageBlocked.Verdict.Reason+"\n")
 		return false
 	}
+	var sigBlocked *cache.ErrSignatureBlocked
+	if errors.As(err, &sigBlocked) {
+		slog.WarnContext(c.Request.Context(), "artifact blocked by registry signature policy", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", sigBlocked.Verdict.Reason)
+		auditSignatureBlocked(c, deps, PrincipalFrom(c), art, sigBlocked.Verdict)
+		c.String(http.StatusUnavailableForLegalReasons, sigBlocked.Verdict.Reason+"\n")
+		return false
+	}
+	var attBlocked *cache.ErrAttestationBlocked
+	if errors.As(err, &attBlocked) {
+		slog.WarnContext(c.Request.Context(), "artifact blocked by build attestation policy", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", attBlocked.Verdict.Reason)
+		auditAttestationBlocked(c, deps, PrincipalFrom(c), art, attBlocked.Verdict)
+		c.String(http.StatusUnavailableForLegalReasons, attBlocked.Verdict.Reason+"\n")
+		return false
+	}
 	// Defense-in-depth: checkReputationGate already runs this same check
 	// before Fetch/FetchWithMode is ever called, so this branch only
 	// fires if a verdict changed between the two calls, or a caller

@@ -188,6 +188,15 @@ type artifactDetail struct {
 	// ReleaseAge is how the minimum release age policy treats this version.
 	// Omitted entirely for a caller without governance:read, like Reputation.
 	ReleaseAge *releaseAgeStatus `json:"release_age,omitempty"`
+	// RegistrySignature is what verifying the upstream registry's signature
+	// found, for a mirror whose registry signs its metadata. The policy
+	// fields inside it are omitted for a caller without governance:read.
+	RegistrySignature *registrySignatureStatus `json:"registry_signature,omitempty"`
+	// UpstreamAttestation is what verifying the build attestation the
+	// upstream published for the file found (a signed statement of the
+	// workflow that built it), for a mirror whose registry publishes them
+	// beside its registry signature. No policy fields: nothing enforces it.
+	UpstreamAttestation *registrySignatureStatus `json:"upstream_attestation,omitempty"`
 	// Integrity is set for a chart cached by a classic Helm mirror: whether
 	// its bytes were checked against the digest the upstream's index gave.
 	Integrity *integrityStatus `json:"integrity,omitempty"`
@@ -552,6 +561,8 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		if !releasedAt.IsZero() {
 			detail.ReleasedAt = &releasedAt
 		}
+		detail.RegistrySignature = registrySignatureForDetail(ctx, deps, principal, tenantID, rec, withPolicy)
+		detail.UpstreamAttestation = upstreamAttestationForDetail(ctx, deps, principal, tenantID, rec, withPolicy)
 
 		c.JSON(http.StatusOK, detail)
 	}
@@ -728,6 +739,20 @@ func governanceRefusal(err error) (string, bool) {
 			return tooNew.Verdict.Reason, true
 		}
 		return "this version is below the minimum release age", true
+	}
+	var unsigned *cache.ErrSignatureBlocked
+	if errors.As(err, &unsigned) {
+		if unsigned.Verdict.Reason != "" {
+			return unsigned.Verdict.Reason, true
+		}
+		return "the registry signature for this version could not be verified", true
+	}
+	var unattested *cache.ErrAttestationBlocked
+	if errors.As(err, &unattested) {
+		if unattested.Verdict.Reason != "" {
+			return unattested.Verdict.Reason, true
+		}
+		return "the build attestation for this version could not be verified", true
 	}
 	return "", false
 }

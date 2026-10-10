@@ -61,6 +61,7 @@ func serveRPMMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 		return
 	}
 	adapter := rpmregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+	adapter.Keys = mirrorKeyProvider(deps, reg)
 
 	switch {
 	case rpmIsRepomd(rest):

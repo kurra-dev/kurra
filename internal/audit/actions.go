@@ -121,6 +121,16 @@ const (
 	// few minutes is recorded once, so a retrying build does not flood the
 	// trail. Detail names the reason; Metadata carries the times.
 	ActionArtifactAgeBlocked = "artifact.age_blocked"
+	// ActionArtifactSignatureBlocked records a pull refused because the
+	// upstream registry's signature for the version is missing or does not
+	// verify. Repeats are collapsed like ActionArtifactAgeBlocked. Detail
+	// names the reason.
+	ActionArtifactSignatureBlocked = "artifact.signature_blocked"
+	// ActionArtifactAttestationBlocked records a pull refused because the
+	// version's build attestation is missing where one is required, does not
+	// verify, or names a publisher the policy does not allow. Repeats are
+	// collapsed like ActionArtifactAgeBlocked. Detail names the reason.
+	ActionArtifactAttestationBlocked = "artifact.attestation_blocked"
 	// ActionAuthFailure covers every rejected authentication attempt —
 	// an invalid/expired/revoked bearer token or session cookie, a failed
 	// dev-login, a failed GitHub OAuth exchange — PCI-DSS 10.2.4's

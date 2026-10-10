@@ -1137,7 +1137,8 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			!validateAdvisorySeveritySetting(c, req.Settings) {
 			return
 		}
-		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateWorkloadIdentityTTLSetting(c, req.Settings) ||
+		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateSignatureSettings(c, deps, "", req.Settings) ||
+			!validateWorkloadIdentityTTLSetting(c, req.Settings) ||
 			!validateSessionLifetimeSettings(c, deps, req.Settings) {
 			return
 		}
@@ -1204,6 +1205,7 @@ type planFeatures struct {
 	WorkloadIdentity        bool `json:"workload_identity"`
 	HostedRegistry          bool `json:"hosted_registry"`
 	MinimumAge              bool `json:"minimum_age"`
+	RegistrySignatures      bool `json:"registry_signatures"`
 }
 
 // loadPlanFeatures reads organizationID's feature flags; all false without
@@ -1233,6 +1235,7 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 		{entitlement.FeatureWorkloadIdentity, &f.WorkloadIdentity},
 		{entitlement.FeatureHostedRegistry, &f.HostedRegistry},
 		{entitlement.FeatureMinimumAge, &f.MinimumAge},
+		{entitlement.FeatureRegistrySignatures, &f.RegistrySignatures},
 	} {
 		on, err := checker.HasFeature(ctx, organizationID, flag.feature)
 		if err != nil {
@@ -1463,7 +1466,8 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if !validateTokenLifetimeSetting(c, deps, tenantID, req.Settings) || !validateDeliveryModeSetting(c, req.Settings) {
 			return
 		}
-		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) || !validateSessionLifetimeSettings(c, deps, req.Settings) {
+		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) || !validateSignatureSettings(c, deps, tenantID, req.Settings) ||
+			!validateSessionLifetimeSettings(c, deps, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()

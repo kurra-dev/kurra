@@ -156,6 +156,14 @@ const (
 	// organizations with different licenses. The settings keys live in
 	// OSS (internal/tenancy) but have no effect without this feature.
 	FeatureMinimumAge Feature = "minimum_age"
+	// FeatureRegistrySignatures gates the registry signature policy
+	// (enterprise/registrysignature): an organization or tenant verifies the
+	// signatures an upstream registry attaches to its metadata before
+	// serving a version. Checked per organization inside the enterprise
+	// Checker on every request, like FeatureMinimumAge. The settings keys
+	// live in OSS (internal/tenancy) but have no effect without this
+	// feature.
+	FeatureRegistrySignatures Feature = "registry_signatures"
 )
 
 // Limits are ceilings a license offers, overriding the Organization/

@@ -55,6 +55,10 @@ type fakeNuGetUpstream struct {
 	noSemVer2 atomic.Bool
 	// indexBody, when set, replaces the service index document.
 	indexBody atomic.Value
+	// nupkg, when set ([]byte), is served as every package's content, and sigs,
+	// when set (string), as the repository signatures document.
+	nupkg atomic.Value
+	sigs  atomic.Value
 }
 
 var nugetFakePackages = map[string]string{"newtonsoft.json": "13.0.3", "acme.secret": "1.0.0", "other.pkg": "2.0.0"}
@@ -78,6 +82,10 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 		case len(parts) == 2 && parts[1] == "index.json":
 			_, _ = w.Write([]byte(`{"versions":["` + version + `"]}`))
 		case len(parts) == 3 && parts[1] == version && parts[2] == parts[0]+"."+version+".nupkg":
+			if b, ok := u.nupkg.Load().([]byte); ok {
+				_, _ = w.Write(b)
+				return
+			}
 			_, _ = w.Write([]byte(nugetPackageBytes(u.name, parts[0], version)))
 		case len(parts) == 3 && parts[1] == version && parts[2] == parts[0]+".nuspec":
 			_, _ = w.Write([]byte("<package><id>" + parts[0] + "</id></package>"))
@@ -131,6 +139,12 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 				return
 			}
 			_, _ = w.Write([]byte(u.serviceIndex()))
+		case r.URL.Path == "/sigs/index.json":
+			if body, ok := u.sigs.Load().(string); ok {
+				_, _ = w.Write([]byte(body))
+				return
+			}
+			http.NotFound(w, r)
 		case strings.HasPrefix(r.URL.Path, "/flat/"):
 			flat(w, r)
 		case strings.HasPrefix(r.URL.Path, "/reg1/"), strings.HasPrefix(r.URL.Path, "/reg2/"):

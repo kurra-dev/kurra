@@ -32,6 +32,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/debfile"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // Bounds on a live-proxied file. The trust roots are a few kilobytes in
@@ -54,6 +55,17 @@ type Adapter struct {
 	// MaxMetadataBytes bounds a live-proxied file other than a trust root;
 	// zero means DefaultMaxMetadataBytes.
 	MaxMetadataBytes int64
+	// Keys returns the signing keys registered on the mirror, which the
+	// repository's Release files are verified against. Nil means the adapter
+	// is not bound to a registry and verifies nothing.
+	Keys signingkeys.Provider
+	// Metadata fetches a repository-relative metadata file for verification,
+	// through the mirror's cache and credential. Nil disables verification.
+	Metadata MetadataSource
+	// Suites are the Release directories ("dists/<suite>", or "" for the root
+	// of a flat repository) that this mirror has served, which a package is
+	// looked for in.
+	Suites []string
 }
 
 // New returns an Adapter bound to one configured apt upstream.

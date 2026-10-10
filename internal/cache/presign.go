@@ -52,6 +52,12 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
 		return Hit{}, false, err
 	}
+	if err := g.checkSignature(ctx, principal, art, key, adapter, nil); err != nil {
+		return Hit{}, false, err
+	}
+	if err := g.checkAttestation(ctx, principal, art, key, adapter, nil); err != nil {
+		return Hit{}, false, err
+	}
 	if g.Catalog != nil {
 		if err := g.Catalog.RecordAccess(ctx, key); err != nil {
 			recordBestEffortError(ctx, err)

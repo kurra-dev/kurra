@@ -1,0 +1,250 @@
+package cache
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"os"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signature"
+)
+
+const (
+	// maxSpoolBytes bounds the temp file a module archive is held in while it
+	// is checked; a file larger than this is stored but not checked.
+	maxSpoolBytes = 1 << 30
+	// contentVerifyTimeout bounds one check, which may ask a remote log.
+	contentVerifyTimeout = 90 * time.Second
+)
+
+// contentVerifierFor returns the adapter's content check for art, if it has
+// one that applies.
+func contentVerifierFor(adapter registry.Adapter, art registry.Artifact) (registry.ContentVerifier, bool) {
+	cv, ok := adapter.(registry.ContentVerifier)
+	if !ok || !cv.VerifiesContent(art) {
+		return nil, false
+	}
+	return cv, true
+}
+
+// verifiable reports whether anything can judge art: signed metadata, or the
+// file's own bytes.
+func verifiable(adapter registry.Adapter, art registry.Artifact) bool {
+	if _, _, ok := signedBy(adapter, art); ok {
+		return true
+	}
+	_, ok := contentVerifierFor(adapter, art)
+	return ok
+}
+
+// schemeFor names what the adapter compares art with, or "" when nothing
+// judges it.
+func schemeFor(adapter registry.Adapter, art registry.Artifact) string {
+	if _, _, ok := signedBy(adapter, art); ok {
+		return registry.SchemeSignature
+	}
+	if cv, ok := contentVerifierFor(adapter, art); ok {
+		return cv.VerificationScheme()
+	}
+	return ""
+}
+
+// contentSpool copies a stream to a temp file as it passes, so a
+// ContentVerifier can read the whole file once it is stored. Writing to it
+// never fails the stream it copies: a spool that could not be filled just
+// leaves the file unchecked. A nil *contentSpool is a valid empty one.
+type contentSpool struct {
+	f      *os.File
+	n      int64
+	failed bool
+}
+
+// newContentSpool opens a temp file, or returns nil when it cannot.
+func newContentSpool() *contentSpool {
+	f, err := os.CreateTemp("", "kurra-verify-*")
+	if err != nil {
+		slog.Warn("verify: cannot spool a file to check it", "err", err)
+		return nil
+	}
+	return &contentSpool{f: f}
+}
+
+// newSpoolFor returns a spool when art will be checked on its bytes, else nil.
+func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *contentSpool {
+	if g.Signatures == nil {
+		return nil
+	}
+	_, judged := contentVerifierFor(adapter, art)
+	if !judged && !attestable(adapter, art) {
+		return nil
+	}
+	return newContentSpool()
+}
+
+// VerifyPopulated judges art, whose bytes were just stored by PopulateFromBytes,
+// and keeps the record with the cached file. PopulateFromBytes is for a body
+// already relayed to the client, which cannot be refused any more, so this only
+// records. It does nothing for an adapter that has nothing to judge art by.
+func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) {
+	if g.Signatures == nil {
+		return
+	}
+	cv, ok := contentVerifierFor(adapter, art)
+	if !ok {
+		return
+	}
+	spool := newContentSpool()
+	if spool == nil {
+		return
+	}
+	defer spool.Close()
+	_, _ = spool.Write(body)
+	g.saveSignature(ctx, principal, storageKey(principal, art), g.judgeContent(ctx, principal, cv, art, spool))
+}
+
+// attestable reports whether adapter can verify a build attestation for art.
+func attestable(adapter registry.Adapter, art registry.Artifact) bool {
+	av, ok := adapter.(registry.AttestationVerifier)
+	return ok && av.HasAttestations(art)
+}
+
+// verifyAttestation judges art's build attestation from the spooled file, for
+// the second record kept with it. It never refuses: ok is false when there is
+// nothing to judge.
+func (g *Gateway) verifyAttestation(ctx context.Context, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool) {
+	if g.Signatures == nil || !attestable(adapter, art) {
+		return signature.Record{}, false
+	}
+	av := adapter.(registry.AttestationVerifier)
+	path, ready := spool.ready()
+	if !ready {
+		return g.Signatures.Judge(registry.Verification{
+			State:  registry.VerificationUnverifiable,
+			Scheme: registry.SchemeAttestation,
+			Reason: "the file could not be read back to check it",
+		}), true
+	}
+	ctx, cancel := context.WithTimeout(ctx, contentVerifyTimeout)
+	defer cancel()
+	v := av.VerifyAttestation(ctx, art, registry.ContentFile{Path: path})
+	if v.Scheme == "" {
+		v.Scheme = registry.SchemeAttestation
+	}
+	if v.State == registry.VerificationNotApplicable {
+		return signature.Record{}, false
+	}
+	return g.Signatures.Judge(v), true
+}
+
+// saveAttestation keeps rec with the cached file, best-effort.
+func (g *Gateway) saveAttestation(ctx context.Context, principal auth.Principal, key string, rec signature.Record) {
+	if g.Signatures == nil {
+		return
+	}
+	if err := g.Signatures.SaveAttestation(ctx, principal.TenantID, key, rec); err != nil {
+		recordBestEffortError(ctx, err)
+	}
+}
+
+func (s *contentSpool) Write(p []byte) (int, error) {
+	if s == nil || s.failed {
+		return len(p), nil
+	}
+	if s.n+int64(len(p)) > maxSpoolBytes {
+		s.failed = true
+		return len(p), nil
+	}
+	n, err := s.f.Write(p)
+	s.n += int64(n)
+	if err != nil {
+		s.failed = true
+	}
+	return len(p), nil
+}
+
+// ready flushes the spool and returns its path, or false when it is not a
+// faithful copy of the stream.
+func (s *contentSpool) ready() (string, bool) {
+	if s == nil || s.failed {
+		return "", false
+	}
+	if err := s.f.Sync(); err != nil {
+		return "", false
+	}
+	return s.f.Name(), true
+}
+
+// Close removes the temp file.
+func (s *contentSpool) Close() {
+	if s == nil {
+		return
+	}
+	_ = s.f.Close()
+	_ = os.Remove(s.f.Name())
+}
+
+// judgeContent has cv judge the spooled file and returns the record to keep.
+func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, spool *contentSpool) signature.Record {
+	path, ok := spool.ready()
+	if !ok {
+		return g.Signatures.Judge(registry.Verification{
+			State:  registry.VerificationUnverifiable,
+			Scheme: cv.VerificationScheme(),
+			Reason: "the file could not be read back to check it",
+		})
+	}
+	ctx, cancel := context.WithTimeout(ctx, contentVerifyTimeout)
+	defer cancel()
+	v := cv.VerifyContent(ctx, art, registry.ContentFile{
+		Path: path,
+		Credential: func(ctx context.Context) (*registry.Credential, error) {
+			return g.ResolveCredential(ctx, principal, art)
+		},
+	})
+	if v.Scheme == "" {
+		v.Scheme = cv.VerificationScheme()
+	}
+	return g.Signatures.Judge(v)
+}
+
+// verifyStoredContent judges a file already cached, by reading it back. It is
+// for a cached file that has no usable record. A file that is not being cached
+// (key empty) has no bytes to read, so it cannot be judged.
+func (g *Gateway) verifyStoredContent(ctx context.Context, principal auth.Principal, art registry.Artifact, key string, cv registry.ContentVerifier) signature.Record {
+	return g.judgeStored(ctx, principal, key, cv.VerificationScheme(), func(spool *contentSpool) signature.Record {
+		return g.judgeContent(ctx, principal, cv, art, spool)
+	})
+}
+
+// judgeStored reads the cached file at key back into a temp file and has judge
+// rule on it. A file that cannot be read back is unverifiable under scheme.
+func (g *Gateway) judgeStored(ctx context.Context, principal auth.Principal, key, scheme string, judge func(*contentSpool) signature.Record) signature.Record {
+	unverifiable := func(reason string) signature.Record {
+		return g.Signatures.Judge(registry.Verification{State: registry.VerificationUnverifiable, Scheme: scheme, Reason: reason})
+	}
+	if key == "" {
+		return unverifiable("a file that is not cached cannot be checked")
+	}
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return unverifiable("the cached file could not be read to check it")
+	}
+	rc, err := store.Get(ctx, key)
+	if err != nil {
+		return unverifiable("the cached file could not be read to check it")
+	}
+	defer func() { _ = rc.Close() }()
+
+	spool := newContentSpool()
+	if spool == nil {
+		return unverifiable("the cached file could not be read to check it")
+	}
+	defer spool.Close()
+	if _, err := io.Copy(spool, rc); err != nil {
+		return unverifiable("the cached file could not be read to check it")
+	}
+	return judge(spool)
+}

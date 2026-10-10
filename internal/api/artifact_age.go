@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -10,6 +11,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	apkregistry "github.com/kurra-dev/kurra/internal/registry/apk"
+	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
+	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
+	rpmregistry "github.com/kurra-dev/kurra/internal/registry/rpm"
 )
 
 // detailAgeTimeout bounds what the detail screen waits for an upstream to
@@ -40,17 +45,79 @@ type releaseAgeStatus struct {
 // registry: the row did not come from it); a mirror whose ecosystem states no
 // release times has mirror true and a nil adapter.
 func releaseTarget(ctx context.Context, deps Deps, tenantID string, rec catalog.Record) (adapter registry.Adapter, art registry.Artifact, mirror bool) {
+	reg, art, mirror := mirrorRegistry(ctx, deps, tenantID, rec)
+	if !mirror {
+		return nil, art, false
+	}
+	adapter, _ = mirrorReleaseAdapter(deps, reg)
+	return adapter, art, true
+}
+
+// mirrorRegistry finds the mirror registry that fetched a cached record, and
+// the artifact to ask its adapter about. mirror is false for a hosted registry,
+// a since-removed mirror, or a row that names no mirror.
+func mirrorRegistry(ctx context.Context, deps Deps, tenantID string, rec catalog.Record) (reg registries.Registry, art registry.Artifact, mirror bool) {
 	art = registry.Artifact{Ecosystem: rec.Ecosystem, Name: rec.Name, Version: rec.Version, Path: rec.Path}
 	if rec.MirrorID() == "" || deps.Registries == nil {
-		return nil, art, false
+		return registries.Registry{}, art, false
 	}
 	reg, err := deps.Registries.Get(ctx, tenantID, rec.MirrorID())
 	if err != nil || reg.Kind != registries.KindMirror {
-		return nil, art, false
+		return registries.Registry{}, art, false
 	}
 	art.RegistryID, art.UpstreamCredentialID = reg.ID, reg.UpstreamCredentialID
-	adapter, _ = mirrorReleaseAdapter(deps, reg)
-	return adapter, art, true
+	return reg, art, true
+}
+
+// mirrorVerifierAdapter builds the adapter that judges reg's cached files
+// against what its upstream publishes. It is mirrorReleaseAdapter's set plus the
+// ecosystems that have no release time but do have something to verify.
+func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter, bool) {
+	if a, ok := mirrorReleaseAdapter(deps, reg); ok {
+		return a, true
+	}
+	switch reg.Ecosystem {
+	case registries.RPM:
+		if strings.TrimSpace(reg.UpstreamURL) == "" {
+			return nil, false
+		}
+		a := rpmregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+		a.Keys = mirrorKeyProvider(deps, reg)
+		return a, true
+	case registries.Docker, registries.Helm:
+		if mode, _ := registries.AddressingFor(reg.Ecosystem, reg.Settings); mode != registries.AddressingHostname {
+			return nil, false // a classic Helm repository, not an OCI registry
+		}
+		m, ok := ociMirrorOf(reg)
+		if !ok {
+			return nil, false
+		}
+		a := ociAdapterFactory(m.ecosystem, m.host)
+		if real, ok := a.(*ociregistry.Adapter); ok {
+			if deps.UpstreamHTTPClient != nil {
+				real.Client = deps.UpstreamHTTPClient
+			}
+			real.Scheme = m.scheme
+		}
+		return a, true
+	case registries.Apt:
+		if strings.TrimSpace(reg.UpstreamURL) == "" {
+			return nil, false
+		}
+		// Enough to say whether a cached package has a record; judging one
+		// needs the request's gateway access (bindAptVerification).
+		a := aptregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+		a.Keys = mirrorKeyProvider(deps, reg)
+		return a, true
+	case registries.Apk:
+		if strings.TrimSpace(reg.UpstreamURL) == "" {
+			return nil, false
+		}
+		a := apkregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+		a.Keys = mirrorKeyProvider(deps, reg)
+		return a, true
+	}
+	return nil, false
 }
 
 // mirrorReleaseAdapter builds reg's mirror adapter the way its handler does.

@@ -30,6 +30,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // DefaultMaxMetadataBytes bounds one live-proxied repodata file. Repository
@@ -47,6 +48,10 @@ type Adapter struct {
 	// MaxMetadataBytes bounds a live-proxied file; zero means
 	// DefaultMaxMetadataBytes.
 	MaxMetadataBytes int64
+	// Keys returns the signing keys registered on the mirror, which packages
+	// are verified against. Nil means the adapter is not bound to a registry
+	// and verifies nothing.
+	Keys signingkeys.Provider
 }
 
 // New returns an Adapter bound to one repository, fetching with

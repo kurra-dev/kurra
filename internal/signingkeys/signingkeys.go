@@ -1,6 +1,8 @@
 // Package signingkeys holds the public OpenPGP and RSA keys a tenant
-// registers on a hosted registry, and verifies signatures against them. kurra
-// only verifies: it never stores private keys and never signs.
+// registers on a registry, and verifies signatures against them. On a hosted
+// registry they verify what is uploaded to it; on a mirror, what its upstream
+// publishes. kurra only verifies: it never stores private keys and never
+// signs.
 package signingkeys
 
 import (
@@ -39,10 +41,6 @@ type Key struct {
 // ErrNotFound is returned when the registry or key is not the tenant's.
 var ErrNotFound = errors.New("signingkeys: not found")
 
-// ErrNotHosted is returned when adding a key to a registry that is not
-// hosted.
-var ErrNotHosted = errors.New("signingkeys: only hosted registries have signing keys")
-
 // ErrRegistryInactive is returned when adding a key to a removed or purged
 // registry.
 var ErrRegistryInactive = errors.New("signingkeys: registry is not active")
@@ -53,6 +51,30 @@ var ErrDuplicate = errors.New("signingkeys: key is already registered on this re
 
 // ErrAlreadyRevoked is returned when revoking a key twice.
 var ErrAlreadyRevoked = errors.New("signingkeys: key is already revoked")
+
+// Provider returns the keys registered on one registry, for an adapter that
+// checks what its upstream publishes against them. It is bound to the registry
+// by whoever builds the adapter.
+type Provider func(ctx context.Context) ([]Key, error)
+
+// Active returns the keys of keyType that are not revoked; an empty keyType
+// means OpenPGP, the default.
+func Active(keys []Key, keyType string) []Key {
+	if keyType == "" {
+		keyType = KeyTypeOpenPGP
+	}
+	var out []Key
+	for _, k := range keys {
+		kt := k.KeyType
+		if kt == "" {
+			kt = KeyTypeOpenPGP
+		}
+		if kt == keyType && k.RevokedAt == nil {
+			out = append(out, k)
+		}
+	}
+	return out
+}
 
 // Store persists registered keys. Methods take the tenant id and treat
 // another tenant's rows as absent.
