@@ -615,6 +615,7 @@ func main() {
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters
+	gateway.Leaser = rl.FetchLeaser
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Health = rl.Health

@@ -292,6 +292,14 @@ type Gateway struct {
 	// WithUpstreamMaxWait.
 	upstreamMaxWait time.Duration
 
+	// Leaser, when set, makes the replicas of a deployment agree on who
+	// fetches a cold artifact — see FetchLeaser. leaseTTL, leasePoll and
+	// leaseMaxWait override its timing, for tests.
+	Leaser       FetchLeaser
+	leaseTTL     time.Duration
+	leasePoll    time.Duration
+	leaseMaxWait time.Duration
+
 	// UpstreamCredentials resolves the shared credential a mirror
 	// registry references (Artifact.UpstreamCredentialID). A mirror that
 	// names a credential while this is nil fails closed.
@@ -688,7 +696,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 	// the architecture doc.
 	populateCtx := context.WithoutCancel(ctx)
 	if err := g.inflight.DoCtx(ctx, key, func() error {
-		return g.populate(populateCtx, store, key, principal, art, adapter)
+		return g.populateShared(populateCtx, store, key, principal, art, adapter)
 	}); err != nil {
 		return Delivery{}, err
 	}

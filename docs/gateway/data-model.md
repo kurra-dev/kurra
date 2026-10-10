@@ -107,8 +107,9 @@ invalidation landed, so a slow lookup cannot put a stale answer back after the e
 ### Valkey
 
 When enterprise is built and `KURRA_VALKEY_ADDR` is set, one shared Valkey client backs, on a single connection pool:
-the rate limiters, upstream quota and health, browser sessions, and the cross-instance invalidation channel
-(`kurra:invalidate`, implemented in `enterprise/invalidation/valkey`). The upstream rate limit, the invalidation channel
+the rate limiters, upstream quota and health, browser sessions, the cross-instance invalidation channel
+(`kurra:invalidate`, implemented in `enterprise/invalidation/valkey`) and the per-artifact fetch leases (`kurra:fetch:`,
+`enterprise/fetchlease/valkey`). The upstream rate limit, the invalidation channel, the fetch leases
 and sessions are not gated by an organization's license. Sharing the tenant rate limit, upstream quota and health is,
 through the distributed-runtime feature. Without Valkey every instance enforces its own view, and the lifetimes above are the
 only bound on how stale another instance can be.
