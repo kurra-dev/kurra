@@ -83,6 +83,35 @@ func (s *Store) RecordAccess(ctx context.Context, storageKey string) error {
 	return err
 }
 
+// accessRow is one row of RecordAccessBatch's VALUES list.
+type accessRow struct {
+	Key string    `bun:"key"`
+	N   int64     `bun:"n"`
+	At  time.Time `bun:"at"`
+}
+
+// RecordAccessBatch implements catalog.BatchRecorder: one statement bumps
+// every object's count and last-access time. Objects with no row are ignored,
+// as with RecordAccess.
+func (s *Store) RecordAccessBatch(ctx context.Context, batch []catalog.AccessCount) error {
+	if len(batch) == 0 {
+		return nil
+	}
+	rows := make([]accessRow, len(batch))
+	for i, a := range batch {
+		rows[i] = accessRow{Key: a.StorageKey, N: a.Count, At: a.At}
+	}
+	_, err := s.db.NewUpdate().
+		With("_data", s.db.NewValues(&rows)).
+		Model((*dbCachedArtifact)(nil)).
+		TableExpr("_data").
+		Set("download_count = c.download_count + _data.n").
+		Set("last_accessed_at = GREATEST(c.last_accessed_at, _data.at)").
+		Where("c.storage_key = _data.key").
+		Exec(ctx)
+	return err
+}
+
 // List keyset-paginates by (name, id) — id as the tiebreaker since name
 // alone isn't unique (multiple versions/paths share a name). filter.Cursor,
 // when set, is the opaque cursor a prior Page.NextCursor returned.
