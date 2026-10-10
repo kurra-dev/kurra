@@ -17,7 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/netguard"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -841,25 +841,16 @@ func gunzipBounded(body []byte, max int64) ([]byte, error) {
 // /npm/<slug>/-/npm/v1/security/* call had before the shared advisory cache
 // existed — see proxyNpmSecurity's doc for when this still applies.
 func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *npm.Adapter, subpath string, body []byte) {
-	// The organisation's private-network allowlist applies at dial time.
-	ctx := netguard.ContextWithOrgID(c.Request.Context(), principal.OrganizationID)
+	ctx := c.Request.Context()
 
 	art := npmMirrorArtifact(reg, "")
-	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-
-	cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
-	if err != nil {
-		logCredentialUnavailable(c, art, err)
-		c.String(http.StatusBadGateway, "upstream credential unavailable")
-		return
-	}
-	result, err := adapter.FetchSecurityJSON(ctx, cred, subpath, body)
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	result, err := cache.CallUpstream(ctx, deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
+		return adapter.FetchSecurityJSON(ctx, cred, subpath, body)
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "npm security fetch failed", "subpath", subpath, "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
+		handleFetchError(c, deps, art, err)
 		return
 	}
 

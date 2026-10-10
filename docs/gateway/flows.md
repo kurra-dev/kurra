@@ -168,9 +168,9 @@ Things the diagram does not say on its own:
   the slot, so neither can wedge later requests for the artifact.
 - **Why the order.** Cheap, name-only checks come first so a refused artifact costs nothing upstream. The expected
   digest is read before the fetch so the bytes are held to it as they arrive. That read reuses the copy of the
-  metadata the client's own request left in memory; when there is none it is a live metadata fetch, which spends the
-  rate budget and credential like any other read and, because it uses the non-throttled path, does not consult the
-  backoff window. If the lookup *errors* the fetch fails, because storing unverified bytes would put them in front of
+  metadata the client's own request left in memory; when there is none it is a live metadata fetch, which goes through
+  the same upstream call as any other read (backoff window, quota, rate budget, credential). If the lookup *errors* the
+  fetch fails, because storing unverified bytes would put them in front of
   every later client. If the adapter publishes no digest for the file, or the metadata names none, the fetch proceeds
   without one.
 - **A waiter is not re-checked.** A request that held the coalescing slot after another request had already stored the

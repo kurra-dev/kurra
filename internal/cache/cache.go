@@ -734,13 +734,6 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 
-	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
-		return err
-	}
-	if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
-		return fmt.Errorf("cache: rate limit: %w", err)
-	}
-
 	upstream, err := g.fetchUpstream(ctx, principal, art, adapter)
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
@@ -1200,13 +1193,6 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		return nil, err
 	}
 
-	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
-		return nil, err
-	}
-	if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
-		return nil, fmt.Errorf("cache: rate limit: %w", err)
-	}
-
 	upstream, err := g.fetchUpstream(ctx, principal, art, adapter)
 	if err != nil {
 		return nil, fmt.Errorf("cache: fetch upstream: %w", err)
@@ -1338,42 +1324,29 @@ func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string
 	return g.Health
 }
 
-func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (rc io.ReadCloser, err error) {
-	ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
-		attribute.String("ecosystem", art.Ecosystem),
-		attribute.String("adapter", adapter.Name()),
-		attribute.String("tenant_id", principal.TenantID),
-	))
-	start := time.Now()
-	defer func() {
-		g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
-		g.observeUpstream(principal.TenantID, art, adapter, err)
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+	credAdapter, credentialed := adapter.(registry.CredentialedAdapter)
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true, Anonymous: !credentialed}
+	return CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (rc io.ReadCloser, err error) {
+		ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
+			attribute.String("ecosystem", art.Ecosystem),
+			attribute.String("adapter", adapter.Name()),
+			attribute.String("tenant_id", principal.TenantID),
+		))
+		start := time.Now()
+		defer func() {
+			g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+			if err != nil {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, err.Error())
+			}
+			span.End()
+		}()
+		if cred == nil {
+			return adapter.Fetch(ctx, art)
 		}
-		span.End()
-	}()
-
-	ctx = registry.WithTenantID(ctx, principal.TenantID)
-
-	ctx, err = g.checkQuota(ctx, principal, art, adapter)
-	if err != nil {
-		return nil, err
-	}
-
-	credAdapter, ok := adapter.(registry.CredentialedAdapter)
-	if !ok {
-		return adapter.Fetch(ctx, art)
-	}
-	cred, err := g.ResolveCredential(ctx, principal, art)
-	if err != nil {
-		return nil, err
-	}
-	if cred == nil {
-		return adapter.Fetch(ctx, art)
-	}
-	return credAdapter.FetchWithCredential(ctx, art, *cred)
+		return credAdapter.FetchWithCredential(ctx, art, *cred)
+	})
 }
 
 // checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose
@@ -1399,18 +1372,13 @@ func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art 
 	return registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key}), nil
 }
 
-// ResolveCredential resolves the credential the mirror registry that art is
+// resolveCredential resolves the credential the mirror registry that art is
 // fetched through references (art.UpstreamCredentialID). None configured is
 // an anonymous fetch, (nil, nil); a configured one that cannot be resolved
 // (missing, deleted, store or decrypt error) is ErrCredentialUnavailable and
-// the caller must not contact the upstream (fail closed). Shared by
-// fetchUpstream and FetchMetadataLive so the two credential-attachment paths
-// (binary content vs. live-proxied metadata) resolve a credential
-// identically. Exported so internal/api/oci.go's live-proxied (uncached) OCI
-// routes — tags/list, tag-addressed manifest GET — can resolve the upstream
-// credential the exact same way before running registry/oci.Adapter's own
-// challenge-response fetch.
-func (g *Gateway) ResolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
+// the caller must not contact the upstream (fail closed). Only CallUpstream
+// reaches it, so every credentialed request passes the same protections.
+func (g *Gateway) resolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
 	if art.UpstreamCredentialID == "" {
 		return nil, nil
 	}
@@ -1472,21 +1440,10 @@ func (g *Gateway) ProbeExists(ctx context.Context, principal auth.Principal, art
 	if !ok {
 		return false, fmt.Errorf("cache: adapter %s does not support existence probes", adapter.Name())
 	}
-	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
-	ctx = registry.WithTenantID(ctx, principal.TenantID)
-	if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
-		return false, err
-	}
-	if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
-		return false, fmt.Errorf("cache: rate limit: %w", err)
-	}
-	cred, err := g.ResolveCredential(ctx, principal, art)
-	if err != nil {
-		return false, err
-	}
-	found, err := prober.Exists(ctx, art, cred)
-	g.observeUpstream(principal.TenantID, art, adapter, err)
-	return found, err
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	return CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (bool, error) {
+		return prober.Exists(ctx, art, cred)
+	})
 }
 
 // MetadataCached reports whether this gateway still holds the last
@@ -1623,47 +1580,33 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		}()
 
 		cached, hasCached := g.metaCache.get(key)
-		if throttled {
-			if err := g.checkBackoff(principal.TenantID, art, adapter); err != nil {
-				var backoff *ErrUpstreamBackoff
-				status := 0
-				if errors.As(err, &backoff) {
-					status = backoff.StatusCode
-				}
-				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, status, err); ok {
-					return r, nil
-				}
-				return metaFetchResult{}, err
-			}
-			// A known-exhausted upstream quota is not spent on a request
-			// the last good copy can answer.
-			var quotaErr error
-			if ctx, quotaErr = g.checkQuota(ctx, principal, art, adapter); quotaErr != nil {
-				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, quotaErr); ok {
-					return r, nil
-				}
-				return metaFetchResult{}, quotaErr
-			}
-		}
-
-		if err := g.WaitUpstream(ctx, principal, art, adapter); err != nil {
-			return metaFetchResult{}, fmt.Errorf("cache: rate limit: %w", err)
-		}
-
 		etag := ""
 		if hasCached {
 			etag = cached.etag
 		}
 
-		cred, err := g.ResolveCredential(ctx, principal, art)
+		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: throttled}
+		fetched, err := CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
+			return metaAdapter.FetchMetadata(ctx, art, cred, etag)
+		})
 		if err != nil {
-			return metaFetchResult{}, err
-		}
-		fetched, err := metaAdapter.FetchMetadata(ctx, art, cred, etag)
-		if throttled {
-			g.observeUpstream(principal.TenantID, art, adapter, err)
-		}
-		if err != nil {
+			// An upstream that asked to be left alone, or whose quota is
+			// known to be spent, is not asked again for a document the last
+			// good copy can answer.
+			var backoff *ErrUpstreamBackoff
+			var quotaErr *ErrUpstreamQuotaExhausted
+			switch {
+			case errors.As(err, &backoff):
+				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, backoff.StatusCode, err); ok {
+					return r, nil
+				}
+				return metaFetchResult{}, err
+			case errors.As(err, &quotaErr):
+				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, err); ok {
+					return r, nil
+				}
+				return metaFetchResult{}, err
+			}
 			var st *registry.ErrUpstreamStatus
 			if errors.As(err, &st) {
 				if staleStatus(st.StatusCode) {

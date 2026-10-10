@@ -18,7 +18,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	nugetreg "github.com/kurra-dev/kurra/internal/registry/nuget"
@@ -517,22 +516,15 @@ func (m *nugetMirror) serveSearch(c *gin.Context, reg registries.Registry, publi
 		return
 	}
 
-	ctx := netguard.ContextWithOrgID(c.Request.Context(), principal.OrganizationID)
-	ctx = registry.WithTenantID(ctx, principal.TenantID)
 	searchAdapter := *adapter
 	searchAdapter.RateHost = adapter.UpstreamHost() + " search"
-	if err := m.deps.Gateway.WaitUpstream(ctx, principal, art, &searchAdapter); err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
-	cred, err := m.deps.Gateway.ResolveCredential(ctx, principal, art)
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: &searchAdapter, Throttled: true}
+	res, err := cache.CallUpstream(c.Request.Context(), m.deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
+		return adapter.Search(ctx, autocomplete, params, cred)
+	})
 	if err != nil {
-		nugetUpstreamFailed(c, principal, art, err)
-		return
-	}
-	res, err := adapter.Search(ctx, autocomplete, params, cred)
-	if err != nil {
-		nugetUpstreamFailed(c, principal, art, err)
+		slog.WarnContext(c.Request.Context(), "nuget search failed", "tenant_id", principal.TenantID, "err", err)
+		handleFetchError(c, m.deps, art, err)
 		return
 	}
 	if res.StatusCode != http.StatusOK {

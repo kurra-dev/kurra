@@ -481,10 +481,6 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	}
 
 	art := composerMirrorArtifact(reg, composerAdvisoryPath)
-	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
-		c.String(http.StatusBadGateway, "upstream unavailable")
-		return
-	}
 	form := url.Values{"packages[]": names}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -494,26 +490,33 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	// The api-url can name another host; the registry credential only goes
 	// to the registry's own host.
-	if req.URL.Host == hostOfUpstream(reg.UpstreamURL) {
-		cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
-		if err != nil {
-			logCredentialUnavailable(c, art, err)
-			c.String(http.StatusBadGateway, "upstream credential unavailable")
-			return
-		}
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true,
+		Anonymous: req.URL.Host != hostOfUpstream(reg.UpstreamURL)}
+	body, err := cache.CallUpstream(ctx, deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) ([]byte, error) {
+		req := req.WithContext(ctx)
 		if cred != nil {
 			registry.ApplyCredential(req, *cred)
 		}
-	}
-	resp, err := adapter.Client.Do(req)
+		resp, err := adapter.Client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return nil, registry.NewErrUpstreamStatus(art, resp)
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, composerAdvisoryMaxResponse+1))
+		if err != nil {
+			return nil, err
+		}
+		return body, nil
+	})
 	if err != nil {
 		slog.WarnContext(ctx, "composer advisory fetch failed", "err", err)
-		c.String(http.StatusBadGateway, "upstream unavailable")
+		handleFetchError(c, deps, art, err)
 		return
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, composerAdvisoryMaxResponse+1))
-	if err != nil || resp.StatusCode != http.StatusOK || len(body) > composerAdvisoryMaxResponse || !json.Valid(body) {
+	if len(body) > composerAdvisoryMaxResponse || !json.Valid(body) {
 		c.String(http.StatusBadGateway, "upstream unavailable")
 		return
 	}

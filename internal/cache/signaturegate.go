@@ -11,7 +11,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
@@ -88,7 +87,7 @@ func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal,
 	if _, _, covered := signedBy(adapter, art); covered {
 		rec = g.Signatures.Verify(ctx, signatureScope(principal, art), newSignatureSource(g, principal, art, adapter))
 	} else if cv, ok := contentVerifierFor(adapter, art); ok {
-		rec = g.judgeContent(ctx, principal, cv, art, spool)
+		rec = g.judgeContent(ctx, principal, cv, art, adapter, spool)
 	} else {
 		return signature.Record{}, false
 	}
@@ -247,7 +246,7 @@ func (l *signatureLookup) Verify(ctx context.Context) signature.Record {
 	var rec signature.Record
 	if cv, ok := contentVerifierFor(l.adapter, l.art); ok {
 		// Judged on the file's own bytes, read back from storage.
-		rec = l.g.verifyStoredContent(ctx, l.principal, l.art, l.key, cv)
+		rec = l.g.verifyStoredContent(ctx, l.principal, l.art, l.adapter, l.key, cv)
 	} else {
 		rec, _ = l.g.verifySignature(ctx, l.principal, l.art, l.adapter, nil)
 	}
@@ -289,18 +288,10 @@ func (s *adapterSignatureSource) Keys(ctx context.Context) ([]registry.SigningKe
 	if !ok {
 		return nil, fmt.Errorf("cache: adapter %s has no signing keys", s.adapter.Name())
 	}
-	ctx = netguard.ContextWithOrgID(ctx, s.principal.OrganizationID)
-	if err := s.g.checkBackoff(s.principal.TenantID, s.art, s.adapter); err != nil {
-		return nil, err
-	}
-	if err := s.g.WaitUpstream(ctx, s.principal, s.art, s.adapter); err != nil {
-		return nil, fmt.Errorf("cache: rate limit: %w", err)
-	}
-	cred, err := s.g.ResolveCredential(ctx, s.principal, s.art)
-	if err != nil {
-		return nil, err
-	}
-	return sa.SigningKeys(ctx, s.art, cred)
+	call := UpstreamCall{Principal: s.principal, Artifact: s.art, Adapter: s.adapter, Throttled: true}
+	return CallUpstream(ctx, s.g, call, func(ctx context.Context, cred *registry.Credential) ([]registry.SigningKey, error) {
+		return sa.SigningKeys(ctx, s.art, cred)
+	})
 }
 
 func (s *adapterSignatureSource) KeysExpected() bool {

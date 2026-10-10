@@ -91,7 +91,8 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
    allows). Each is a deliberate choice recorded in [controls.md](controls.md#failure-posture), not an accident of
    error handling.
 6. **Upstreams are protected from kurra.** Concurrent requests for one cold artifact collapse into one fetch. Each
-   upstream has a rate budget, honours `Retry-After` through a backoff window, and tracks known quota.
+   upstream has a rate budget, honours `Retry-After` through a backoff window, and tracks known quota. Every request to
+   an upstream goes through one function, `CallUpstream`, so these protections cannot be skipped by a new call site.
 7. **kurra never fetches where it should not.** Outbound requests are checked against private and internal addresses at
    configuration time and again at dial time and on every redirect. An upstream credential that is configured but
    cannot be resolved fails the fetch; it never degrades to an anonymous request.
