@@ -13,27 +13,42 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// A cache that is full stays cheap per call. Evicting by scanning for the best
-// victim makes every insert into a full cache cost the size of the cache, which
-// turns the moment the cache is most needed into the moment it is slowest.
-func TestCachedBlocklist_AFullCacheStaysFastAndBounded(t *testing.T) {
-	const bound = 5000
+// fillPastTheBound inserts n distinct verdicts into a cache bounded at bound and
+// reports how long that took and how many entries it holds.
+func fillPastTheBound(t *testing.T, bound, n int) (time.Duration, int) {
+	t.Helper()
 	c := NewCachedBlocklistChecker(allowAll{}, WithBlocklistCacheMaxEntries(bound))
 	p := auth.Principal{TenantID: "t1"}
-
 	start := time.Now()
-	for i := range 300_000 {
+	for i := range n {
 		art := registry.Artifact{Ecosystem: "npm", Name: fmt.Sprint("pkg-", i), Path: "p.tgz"}
 		if _, err := c.Check(context.Background(), p, art); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
-		t.Fatalf("300,000 inserts into a full cache took %v", elapsed)
-	}
+	return time.Since(start), c.size()
+}
+
+// A cache that is full stays cheap per call, however large it is. Evicting by
+// scanning for a victim makes every insert into a full cache cost the size of
+// the cache, which turns the moment the cache is most needed into the moment it
+// is slowest. Compared across two sizes, so the check does not depend on how
+// fast the machine is.
+func TestCachedBlocklist_AFullCacheStaysFastAndBounded(t *testing.T) {
+	const n = 120_000
+	small, smallHeld := fillPastTheBound(t, 2_000, n)
+	large, largeHeld := fillPastTheBound(t, 40_000, n)
+
 	// The bound is per shard, so it holds to within a shard's rounding.
-	if n := c.size(); n > bound+64 {
-		t.Fatalf("%d entries held, bound %d", n, bound)
+	if smallHeld > 2_000+64 || largeHeld > 40_000+64 {
+		t.Fatalf("held %d and %d entries, bounds 2000 and 40000", smallHeld, largeHeld)
+	}
+	// Twenty times the cache must not cost anything like twenty times the work.
+	if floor := 50 * time.Millisecond; small < floor {
+		small = floor
+	}
+	if large > 3*small {
+		t.Fatalf("%d inserts took %v into a cache bounded at 2,000 and %v at 40,000: the cost of an insert grows with the cache", n, small, large)
 	}
 }
 
