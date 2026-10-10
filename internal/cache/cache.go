@@ -286,7 +286,10 @@ type Gateway struct {
 
 	// upstreamIdleTimeout bounds a stall in an upstream body — see
 	// WithUpstreamIdleTimeout.
-	upstreamIdleTimeout time.Duration
+	upstreamIdleTimeout  time.Duration
+	upstreamMinRate      int64
+	upstreamMinRateGrace time.Duration
+	upstreamMaxFetchTime time.Duration
 
 	// upstreamMaxWait bounds the wait for the upstream rate limit — see
 	// WithUpstreamMaxWait.
