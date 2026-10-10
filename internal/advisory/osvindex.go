@@ -17,9 +17,8 @@ import (
 
 // OSVIndexedEcosystems are the ecosystems whose cached versions are matched
 // against ingested OSV data. npm is absent: its advisories come from npm's
-// own advisory API. composer is absent: its catalog rows carry dist
-// references, not release versions.
-var OSVIndexedEcosystems = []string{"cargo", "go", "maven", "nuget", "pypi", "rubygems"}
+// own advisory API.
+var OSVIndexedEcosystems = []string{"cargo", "composer", "go", "maven", "nuget", "pypi", "rubygems"}
 
 // OSVIndexArgs is the payload of the periodic job that indexes OSV
 // advisories against every cached version.
