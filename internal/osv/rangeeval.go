@@ -1,6 +1,9 @@
 package osv
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // VersionComparator orders two version strings under one ecosystem's own
 // versioning scheme — the missing piece Range's own doc and
@@ -39,6 +42,35 @@ var comparators = map[string]VersionComparator{
 	"apt":      dpkgComparator{},
 	"apk":      apkComparator{},
 	"rpm":      rpmComparator{},
+}
+
+// StripEpochs is aff with the "N:" epoch dropped from every version it names,
+// for a package whose own epoch is not known (a distro file name omits it).
+// aff is not modified.
+func StripEpochs(aff Affected) Affected {
+	strip := func(v string) string {
+		if e, rest, ok := strings.Cut(v, ":"); ok && e != "" && strings.Trim(e, "0123456789") == "" {
+			return rest
+		}
+		return v
+	}
+	out := aff
+	out.Versions = make([]string, len(aff.Versions))
+	for i, v := range aff.Versions {
+		out.Versions[i] = strip(v)
+	}
+	out.Ranges = make([]Range, len(aff.Ranges))
+	for i, r := range aff.Ranges {
+		r.Events = slices.Clone(r.Events)
+		for j, ev := range r.Events {
+			r.Events[j] = Event{
+				Introduced: strip(ev.Introduced), Fixed: strip(ev.Fixed),
+				LastAffected: strip(ev.LastAffected), Limit: strip(ev.Limit),
+			}
+		}
+		out.Ranges[i] = r
+	}
+	return out
 }
 
 // AffectsIn is Affects for a distro package: osvEcosystem is the release the

@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/osv"
 )
 
 func TestSourceName(t *testing.T) {
@@ -23,6 +24,53 @@ func TestSourceName(t *testing.T) {
 	}
 	if !IsDistro("apt") || !IsDistro("apk") || IsDistro("npm") {
 		t.Error("IsDistro: apt and apk are distros, npm is not")
+	}
+}
+
+func TestVerdictVersionAndEpochs(t *testing.T) {
+	for _, tc := range []struct{ eco, in, want string }{
+		{"apt", "1:2.3-4", "2.3-4"},
+		{"apt", "2.3-4", "2.3-4"},
+		{"rpm", "2:1.0-1.el9", "1.0-1.el9"},
+		{"apk", "1.2.3-r0", "1.2.3-r0"},
+		{"cargo", "1:2", "1:2"},
+	} {
+		if got := VerdictVersion(tc.eco, tc.in); got != tc.want {
+			t.Errorf("VerdictVersion(%q, %q) = %q, want %q", tc.eco, tc.in, got, tc.want)
+		}
+	}
+	if !HasEpoch("1:2.0") || HasEpoch("2.0") || HasEpoch("x:2.0") || HasEpoch(":2.0") {
+		t.Error("HasEpoch: only a numeric prefix before a colon is an epoch")
+	}
+}
+
+func TestAffectsDistro_EpochIsOnlyTrustedWhenTheVersionHasOne(t *testing.T) {
+	// Debian fixed this in 1:2.3-4 (the package carries an epoch of 1).
+	aff := osv.Affected{
+		Package: osv.Package{Ecosystem: "Debian:12", Name: "x"},
+		Ranges:  []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "1:2.3-4"}}}},
+	}
+	// A pull sees "2.3-4" only; read against the epoch it would look older
+	// than the fix and a fixed package would be refused.
+	if got, ok := AffectsDistro("apt", "Debian:12", "2.3-4", aff); got || !ok {
+		t.Errorf("fixed version without a known epoch: got (%v, %v), want not affected", got, ok)
+	}
+	if got, ok := AffectsDistro("apt", "Debian:12", "2.3-3", aff); !got || !ok {
+		t.Errorf("older version without a known epoch: got (%v, %v), want affected", got, ok)
+	}
+	// Read from the package itself, the epoch is exact.
+	if got, ok := AffectsDistro("apt", "Debian:12", "1:2.3-4", aff); got || !ok {
+		t.Errorf("fixed version with its epoch: got (%v, %v), want not affected", got, ok)
+	}
+	if got, ok := AffectsDistro("apt", "Debian:12", "2:2.0-1", aff); got || !ok {
+		t.Errorf("a later epoch is newer than the fix: got (%v, %v), want not affected", got, ok)
+	}
+	if got, ok := AffectsDistro("apt", "Debian:13", "2.3-3", aff); got || !ok {
+		t.Errorf("another release's entry: got (%v, %v), want not affected", got, ok)
+	}
+	// The advisory itself is not modified.
+	if aff.Ranges[0].Events[1].Fixed != "1:2.3-4" {
+		t.Error("AffectsDistro modified the advisory")
 	}
 }
 

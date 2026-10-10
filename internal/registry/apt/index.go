@@ -32,6 +32,7 @@ func MirrorArtifact(reg registries.Registry, name, version, p string) registry.A
 	art := registry.Artifact{
 		Ecosystem: "apt", Name: name, Version: version, Path: p,
 		RegistryID: reg.ID, UpstreamCredentialID: reg.UpstreamCredentialID,
+		Release: registries.OSVRelease(reg.Settings),
 	}
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	return art

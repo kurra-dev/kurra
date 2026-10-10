@@ -47,6 +47,10 @@ type Artifact struct {
 	// (see PackageFacts): recorded on the catalog row without touching the
 	// cache key. Not part of CacheKey.
 	CatalogVersion, CatalogSource string
+	// Release is the OSV release a distro mirror serves ("Debian:12"), from
+	// its osv_release setting; empty when it has none, and for Alpine, whose
+	// path says it. Advisories apply per release. Not part of CacheKey.
+	Release string
 	// Version is the package version being requested. Empty for
 	// ecosystems with no separate version concept: npm/PyPI (the version
 	// already lives in Path's filename) and docker/helm (Path carries a

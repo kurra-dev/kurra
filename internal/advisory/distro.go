@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/osv"
 )
 
 var distroEcosystems = map[string]bool{"apt": true, "apk": true, "rpm": true}
@@ -32,7 +33,41 @@ func SourceName(ecosystem, name, sourceName, path string) string {
 	return name
 }
 
-var alpineBranch = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
+// HasEpoch reports whether a distro version carries an "N:" epoch, so was read
+// from the package itself rather than from its file name.
+func HasEpoch(version string) bool {
+	e, _, ok := strings.Cut(version, ":")
+	return ok && e != "" && strings.Trim(e, "0123456789") == ""
+}
+
+// VerdictVersion is the version a distro package's block verdict is keyed by:
+// the version without its epoch. A pull sees only the file name, which has
+// none, while the sweep reads the package itself, so both agree on this key.
+// Other ecosystems are unchanged.
+func VerdictVersion(ecosystem, version string) string {
+	if ecosystem != "apt" && ecosystem != "rpm" {
+		return version
+	}
+	if HasEpoch(version) {
+		_, rest, _ := strings.Cut(version, ":")
+		return rest
+	}
+	return version
+}
+
+// AffectsDistro reports whether a cached distro package at version falls in
+// aff, for the release it is cached for. A version with an epoch is compared
+// exactly. One without may simply not have been shown its epoch (a pull sees
+// the file name), so it is compared with epochs dropped from the advisory too:
+// it is never ahead of or behind a fix on an epoch it could not have seen.
+func AffectsDistro(ecosystem, release, version string, aff osv.Affected) (affected bool, ok bool) {
+	if (ecosystem == "apt" || ecosystem == "rpm") && !HasEpoch(version) {
+		aff = osv.StripEpochs(aff)
+	}
+	return osv.AffectsIn(ecosystem, release, version, aff)
+}
+
+var alpineBranch =regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
 
 // Release is the OSV release a cached package belongs to ("Debian:12",
 // "Alpine:v3.20"), or "" when it cannot be told. mirrorRelease is the release

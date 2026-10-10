@@ -33,6 +33,7 @@ func MirrorArtifact(reg registries.Registry, name, version, path string) registr
 		Path:                 path,
 		RegistryID:           reg.ID,
 		UpstreamCredentialID: reg.UpstreamCredentialID,
+		Release:              registries.OSVRelease(reg.Settings),
 	}
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	return art
