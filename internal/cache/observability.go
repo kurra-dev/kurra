@@ -42,6 +42,11 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 		); err == nil {
 			g.backoffEvents = c
 		}
+		if c, err := meter.Int64Counter("cache.digest_changes",
+			metric.WithDescription("Files an upstream served with different bytes than it served before, by ecosystem"),
+		); err == nil {
+			g.digestChanges = c
+		}
 	}
 }
 
@@ -56,6 +61,7 @@ func defaultObservability(g *Gateway) {
 	g.upstreamFetchDuration, _ = meter.Float64Histogram("cache.upstream_fetch.duration")
 	g.rateLimitWait, _ = meter.Float64Histogram("cache.upstream_rate_limit.wait")
 	g.backoffEvents, _ = meter.Int64Counter("cache.upstream_backoff")
+	g.digestChanges, _ = meter.Int64Counter("cache.digest_changes")
 }
 
 // recordCacheResult increments Gateway.cacheRequests (label: ecosystem,

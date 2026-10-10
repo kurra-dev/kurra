@@ -247,6 +247,14 @@ type Recorder interface {
 	RecordAccess(ctx context.Context, storageKey string) error
 }
 
+// DigestReader is an optional Recorder extension: it reads back the SHA-256
+// the catalog holds for a stored object, from before its last population.
+type DigestReader interface {
+	// StoredDigest returns storageKey's recorded SHA-256; found is false when
+	// the catalog has no row for it.
+	StoredDigest(ctx context.Context, storageKey string) (sha256 string, found bool, err error)
+}
+
 // Reader reads back the catalog for search/inspect.
 type Reader interface {
 	// List searches individual cached versions — kept for Get's sibling

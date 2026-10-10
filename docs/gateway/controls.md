@@ -236,6 +236,11 @@ There are two layers, and they are independent.
   hashes are checked after the write, against the staged file, and the file is discarded on mismatch. SHA-1 is kept only
   for display next to the others, never for a decision.
 - **Truncation.** A failed `Put` leaves nothing under the real name, so a truncated entry cannot masquerade as a hit.
+- **A changed file is reported.** When the upstream gave no digest to hold the bytes to, the SHA-256 just computed is
+  compared with the one the catalog recorded for the same key on an earlier fetch. A difference is logged at error
+  level (`an upstream served different bytes for a file it served before`) and counted (`cache.digest_changes`), with
+  both digests. It does not refuse: Maven snapshots are mutable by design, so the signal is for an operator, not a
+  gate. It sees only a file that was evicted and fetched again; a copy still in the bucket is not re-fetched.
 - **In `direct` mode** the digest is checked as the stream ends: a mismatch fails the final read and the background write
   aborts, so nothing is cached. The client may already have received bytes.
 - **Client sees** `502`. Logged as an integrity failure; counted against the upstream's health for OCI mirrors, the

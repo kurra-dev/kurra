@@ -83,6 +83,23 @@ func (s *Store) RecordAccess(ctx context.Context, storageKey string) error {
 	return err
 }
 
+// StoredDigest implements catalog.DigestReader.
+func (s *Store) StoredDigest(ctx context.Context, storageKey string) (string, bool, error) {
+	var sum string
+	err := s.db.NewSelect().
+		Model((*dbCachedArtifact)(nil)).
+		Column("sha256").
+		Where("storage_key = ?", storageKey).
+		Scan(ctx, &sum)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return sum, true, nil
+}
+
 // accessRow is one row of RecordAccessBatch's VALUES list.
 type accessRow struct {
 	Key string    `bun:"key"`
