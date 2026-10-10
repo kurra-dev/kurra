@@ -55,7 +55,7 @@ Every control decides what happens when it cannot decide. The choices differ on 
 
 | Control | Why it fails open, and what bounds it |
 | --- | --- |
-| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails", but only for an artifact with no verdict on record: a lookup that fails keeps enforcing the last verdict this instance held for it, for up to 15 minutes past its 30-second life. Only an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed, per tenant, with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
+| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails", but only for an artifact with no verdict on record: a lookup that fails keeps enforcing the last verdict this instance held for it, for up to 15 minutes past its 30-second life. A tenant can have the whole lookup fail closed with `governance_fail_closed`. Separately, an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
 | Scan and policy | An error from the scanner or the policy fails the fetch (`502`) and discards the staged file; nothing is served and nothing is stored under the real name |
 | Ecosystem disabled | A settings lookup error must not start blocking an ecosystem nobody disabled |
 | Fetch mode | An unreadable setting resolves to `cache_first`, the safer mode |
@@ -111,9 +111,8 @@ an internal one.
   it, and at the start of every live package-document fetch, so a document is refused as a file is.
 - **Client sees** `403`.
 - **On error** allows (fails open). A denylist, not an allowlist: every ecosystem stays reachable by default.
-- **Coverage note.** It is enforced per handler. npm's package-document route does not call it; only npm's tarball
-  route does. Package documents list artifacts but are not themselves artifacts, so this does not let a disabled
-  ecosystem's bytes through, but it is a difference to know about when reasoning about "disabled".
+- **Coverage.** Every route that serves an artifact or a package document is covered, npm's included, by the gateway's
+  own check; the handler check only answers sooner.
 
 ## Reputation
 
@@ -144,8 +143,12 @@ an internal one.
   [Block decisions](flows.md#block-decisions).
 - **Gates recorded** (`internal/policy`): `governance` (manual), `advisory`, `advisory_unavailable` (fail-closed advisory
   check), `license`, `reputation`, `min_age`, `signature`, `attestation`.
-- **On error** allows (fails open), with a trace attribute recording the fallback. The advisory checker has its own
-  per-tenant switch to fail closed.
+- **On error** allows (fails open) by default, with a trace attribute recording the fallback, after the last-known
+  verdict has been tried (see [freshness](#blocklist-governance-advisory-license) below). A tenant or organization can
+  set `governance_fail_closed: true` to refuse instead: the request then gets a `503` with `Retry-After`
+  (`ErrBlocklistUnavailable`) and nothing is recorded or fetched. A settings lookup that itself fails counts as not
+  set. The advisory checker has its own per-tenant switch (`advisory_fail_closed`) for its source lookup. The switch is
+  settable through the settings API; there is no control for it in the console yet.
 - **Client sees** `451` with the reasons joined.
 - **Freshness.** Decisions are cached for 30 seconds, evicted on verdict change, manual override and settings write, on
   every instance when Valkey is configured. See [Keeping decisions fresh](flows.md#keeping-decisions-fresh) and
@@ -362,8 +365,10 @@ control.
    writes no catalog row. It is a per-tenant, per-ecosystem choice; the default is `cache_first`.
 2. **The blocklist lookup fails open for an artifact with no verdict on record.** An outage of the governance store
    ungates an artifact this instance has not decided about in the last 15 minutes. One it has decided about keeps its
-   last verdict. An advisory first-pull lookup can fail closed per tenant (`advisory_fail_closed`); a failed read of a
-   stored verdict, and manual and license verdicts, cannot.
+   last verdict. A tenant can choose the other posture for the whole lookup with `governance_fail_closed`, at the price
+   of a `503` for everything not yet decided while the governance store is down; the default stays open because that
+   outage would otherwise stop a registry whose cached content is still safe to serve. An advisory first-pull lookup
+   can also fail closed on its own (`advisory_fail_closed`).
 3. **Block decisions are cached for 30 seconds per instance.** Evictions on a verdict or settings change reach every
    instance only when Valkey is configured; otherwise other instances serve their copy until it expires.
 4. **A refused first pull of a distro package is downloaded first.** Its source package is only known once the file is

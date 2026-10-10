@@ -322,6 +322,14 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		writeUpstreamThrottled(c, backoffErr.StatusCode, backoffErr.RetryAfter)
 		return false
 	}
+	var unavailable *cache.ErrBlocklistUnavailable
+	if errors.As(err, &unavailable) {
+		slog.ErrorContext(c.Request.Context(), "governance check unavailable, refusing as the tenant asked",
+			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID)
+		c.Header("Retry-After", "30")
+		c.String(http.StatusServiceUnavailable, "kurra: the governance check is unavailable, retry shortly\n")
+		return false
+	}
 	var busyErr *cache.ErrUpstreamBusy
 	if errors.As(err, &busyErr) {
 		slog.WarnContext(c.Request.Context(), "upstream rate limit saturated, request not queued",
