@@ -94,7 +94,9 @@ and the signature and attestation policies. A cold fetch, and a request that wai
 
 A streamed hit makes one request to storage: it opens the object, and a "not found" is the miss. The controls then run
 on the open object, which is closed unread if one refuses. A redirect asks for the object's size first, since the
-decision to redirect depends on it.
+decision to redirect depends on it. With a simulated 2 ms storage round trip
+(`BenchmarkHit_StreamedWithOneStorageRequest` against `BenchmarkHit_StatThenGet`) a streamed hit took about 2.4 ms and a
+stat-then-get hit about 4.9 ms.
 
 ```mermaid
 flowchart LR

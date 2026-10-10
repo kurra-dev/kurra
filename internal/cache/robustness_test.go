@@ -49,7 +49,7 @@ func (failingDeleteStore) Delete(context.Context, string) error {
 
 var criticalReport = scan.Report{Findings: []scan.Finding{{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"}}}
 
-func robustnessGateway(t *testing.T, store storage.Store, adapter registry.Adapter) *Gateway {
+func robustnessGateway(t testing.TB, store storage.Store, adapter registry.Adapter) *Gateway {
 	t.Helper()
 	reg := registry.NewManager()
 	reg.Register(adapter)
