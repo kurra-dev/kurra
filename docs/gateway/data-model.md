@@ -47,6 +47,14 @@ under its real name. Staged files left by a process that died midway are invisib
 ([`stagingsweep`](../../internal/stagingsweep/sweep.go)) removes any older than 6 hours, which is well past the longest a
 fetch may run; removing a registry's content removes them too.
 
+Staging costs one copy per cold fetch, and it is kept because the alternatives cost more or give up the guarantee.
+Measured against a local S3-compatible store (`BenchmarkStagedPutThenPromote`, no network latency, so real S3 will
+differ), the server-side copy takes about 0.55× as long as the write it follows (128 MiB: write 1.5 s, copy 0.85 s) and
+is about three times faster than copying by reading and writing (2.7 s). The copy is the cost that matters at scale, so
+it is recorded as the `cache.promote.duration` histogram (by ecosystem). A backend that can hold a finished upload back
+(S3 multipart) would avoid it, at the price of an extension every store has to implement and an abort job for the uploads
+a crash leaves open; revisit that only if the histogram shows the copy dominating a cold fetch.
+
 Every storage call first resolves the tenant's own store ([`storageFor`](../../internal/cache/storageresolver.go)). There
 is no store to fall back to for a tenant without one.
 

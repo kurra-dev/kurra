@@ -455,6 +455,7 @@ type Gateway struct {
 	cacheRequests         metric.Int64Counter
 	upstreamFetchDuration metric.Float64Histogram
 	rateLimitWait         metric.Float64Histogram
+	promoteDuration       metric.Float64Histogram
 	backoffEvents         metric.Int64Counter
 }
 
@@ -874,7 +875,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 			return err
 		}
 	}
-	if err := storage.Promote(ctx, store, staged, key); err != nil {
+	if err := g.promote(ctx, store, staged, key, art.Ecosystem); err != nil {
 		return fmt.Errorf("cache: write storage: %w", err)
 	}
 	promoted = true
@@ -1262,7 +1263,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		staged := pendingKey(key)
 		_, putErr := store.Put(putCtx, staged, pr)
 		if putErr == nil {
-			putErr = storage.Promote(putCtx, store, staged, key)
+			putErr = g.promote(putCtx, store, staged, key, art.Ecosystem)
 		}
 		if putErr != nil {
 			span.RecordError(putErr)

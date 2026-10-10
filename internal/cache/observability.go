@@ -37,6 +37,12 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 		); err == nil {
 			g.rateLimitWait = h
 		}
+		if h, err := meter.Float64Histogram("cache.promote.duration",
+			metric.WithDescription("Time to publish a checked object from its staging name to its key"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.promoteDuration = h
+		}
 		if c, err := meter.Int64Counter("cache.upstream_backoff",
 			metric.WithDescription("Upstream 429/503 backoff windows opened and fetches rejected by one, by ecosystem, status and event"),
 		); err == nil {
@@ -60,6 +66,7 @@ func defaultObservability(g *Gateway) {
 	g.cacheRequests, _ = meter.Int64Counter("cache.requests")
 	g.upstreamFetchDuration, _ = meter.Float64Histogram("cache.upstream_fetch.duration")
 	g.rateLimitWait, _ = meter.Float64Histogram("cache.upstream_rate_limit.wait")
+	g.promoteDuration, _ = meter.Float64Histogram("cache.promote.duration")
 	g.backoffEvents, _ = meter.Int64Counter("cache.upstream_backoff")
 	g.digestChanges, _ = meter.Int64Counter("cache.digest_changes")
 }
