@@ -110,14 +110,16 @@ func (b *upstreamBackoff) clear(key string) {
 	b.mu.Unlock()
 }
 
-func backoffKey(tenantID, upstream string) string {
-	return tenantID + ":" + upstream
-}
+// A window is keyed by what the upstream throttles, which is the caller it
+// sees: the credential when the request carries one, and otherwise the shared
+// egress, which every tenant's anonymous requests come from. Keying by tenant
+// would make each tenant find the throttle with a 429 of its own, so the
+// upstream is hit once per tenant before the gateway has stopped.
 
-// checkBackoff returns ErrUpstreamBackoff while art's upstream is inside
-// a throttle window for this tenant.
-func (g *Gateway) checkBackoff(tenantID string, art registry.Artifact, adapter registry.Adapter) error {
-	left, status, ok := g.backoff.remaining(backoffKey(tenantID, g.upstreamRateKey(art, adapter)), time.Now())
+// checkBackoff returns ErrUpstreamBackoff while art's upstream is inside a
+// throttle window for the caller the upstream sees.
+func (g *Gateway) checkBackoff(art registry.Artifact, adapter registry.Adapter) error {
+	left, status, ok := g.backoff.remaining(g.upstreamRateKey(art, adapter), time.Now())
 	if !ok {
 		return nil
 	}
@@ -137,7 +139,7 @@ func (g *Gateway) recordBackoff(art registry.Artifact, status int, event string)
 
 // observeUpstream opens or clears the backoff window from a fetch result.
 func (g *Gateway) observeUpstream(tenantID string, art registry.Artifact, adapter registry.Adapter, err error) {
-	key := backoffKey(tenantID, g.upstreamRateKey(art, adapter))
+	key := g.upstreamRateKey(art, adapter)
 	if err == nil {
 		g.backoff.clear(key)
 		return

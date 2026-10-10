@@ -64,7 +64,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	ctx = registry.WithTenantID(ctx, p.TenantID)
 
 	if call.Throttled {
-		if err := g.checkBackoff(p.TenantID, art, adapter); err != nil {
+		if err := g.checkBackoff(art, adapter); err != nil {
 			return ctx, nil, err
 		}
 		var err error

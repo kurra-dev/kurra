@@ -86,10 +86,43 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 		t.Fatalf("upstream hits = %d, want 1", got)
 	}
 
-	// Another tenant has its own window.
+	// The throttle is on the shared egress, not on the tenant: another tenant's
+	// anonymous fetch from the same upstream waits out the same window instead
+	// of drawing its own 429.
 	throttle.Store(false)
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t2"}, art("c")); err != nil {
-		t.Fatalf("other tenant fetch: %v", err)
+	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t2"}, art("c")); !errors.As(err, &bo) {
+		t.Fatalf("other tenant, same anonymous upstream: err = %v, want ErrUpstreamBackoff", err)
+	}
+	if got := hits.Load(); got != 1 {
+		t.Fatalf("upstream hits = %d, want 1: the other tenant reached a throttled upstream", got)
+	}
+}
+
+// A credential has a rate limit of its own at the upstream, so one tenant's
+// credential being throttled leaves another's, and the anonymous path, alone.
+func TestBackoff_IsPerCredentialNotPerTenant(t *testing.T) {
+	gw := New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	// An adapter that names its upstream host, as the real ones do: that is
+	// what lets a credential be told apart.
+	adapter := &upstreamHostQuotaAdapter{
+		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "npm"}},
+		host:                      "registry.example",
+	}
+	art := func(cred string) registry.Artifact {
+		return registry.Artifact{Ecosystem: "npm", Name: "x", Path: "x.tgz", RegistryID: "reg", UpstreamCredentialID: cred}
+	}
+	throttled := func(a registry.Artifact) error {
+		return &registry.ErrUpstreamStatus{Artifact: a, StatusCode: http.StatusTooManyRequests, RetryAfter: time.Minute}
+	}
+
+	gw.observeUpstream("t1", art("cred-1"), adapter, throttled(art("cred-1")))
+	if err := gw.checkBackoff(art("cred-1"), adapter); !errors.As(err, new(*ErrUpstreamBackoff)) {
+		t.Fatalf("the throttled credential: err = %v, want a backoff", err)
+	}
+	for name, a := range map[string]registry.Artifact{"another credential": art("cred-2"), "no credential": art("")} {
+		if err := gw.checkBackoff(a, adapter); err != nil {
+			t.Errorf("%s was held back by another credential's window: %v", name, err)
+		}
 	}
 }
 

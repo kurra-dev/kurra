@@ -63,9 +63,11 @@ func TestFetchMetadataLiveThrottled_BacksOffAfterAThrottle(t *testing.T) {
 		t.Fatalf("the upstream was contacted %d times, want 1 (none during the window)", n)
 	}
 
-	// The window is per tenant: another tenant is not held back by it.
-	if _, err := gw.FetchMetadataLiveThrottled(context.Background(), auth.Principal{TenantID: "t2"}, art, ad); errors.As(err, &backoff) && ad.calls.Load() == 1 {
-		t.Fatalf("tenant t2 was held back by tenant t1's window: %v", err)
+	// The window is on the shared egress, not the tenant: another tenant's
+	// anonymous request waits it out too instead of drawing a 429 of its own.
+	_, err = gw.FetchMetadataLiveThrottled(context.Background(), auth.Principal{TenantID: "t2"}, art, ad)
+	if !errors.As(err, &backoff) || ad.calls.Load() != 1 {
+		t.Fatalf("tenant t2: err = %v, upstream calls = %d; want it held back by the window without contacting the upstream", err, ad.calls.Load())
 	}
 }
 
