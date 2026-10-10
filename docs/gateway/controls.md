@@ -18,7 +18,7 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ● |
 | [Reputation](#reputation) | ● | ● | ● | ● |
 | [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ hides refused versions in ten ecosystems; apt, RPM, Alpine and Docker listings cannot be rewritten |
-| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions in nine of them (not Helm) |
+| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions, in the eight ecosystems the policy covers |
 | [Registry signature policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Attestation policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Expected digest](#integrity) | — verified when stored | ● before serving | ○ at end of stream | — |
@@ -196,7 +196,11 @@ omits. A name-only check cannot judge them; the file can.
 - **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure).
 - **Client sees** `451` with the reason. The refusal records when the version clears the policy, so the entry resolves
   then.
-- **Not covered:** an ecosystem that states no trustworthy publish time, or a file that is not a versioned release.
+- **Covered ecosystems:** the eight whose adapters implement `ReleaseTimeAdapter`: npm, PyPI, Maven, NuGet, Cargo,
+  RubyGems, Composer and Go.
+- **Not covered:** Terraform, Helm, Docker, apt, RPM and Alpine, whose adapters state no publish time the policy can
+  use (a Helm index does carry a `created` field, but nothing reads it yet), and any file that is not a versioned
+  release. The policy neither refuses nor hides anything there.
 
 ## Upstream verification (signature and attestation)
 
