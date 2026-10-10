@@ -84,6 +84,19 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+// Copy implements storage.Copier.
+func (s *Store) Copy(ctx context.Context, src, dst string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, ok := s.data[src]
+	if !ok {
+		return storage.ErrNotFound
+	}
+	s.data[dst] = b
+	s.mod[dst] = time.Now()
+	return nil
+}
+
 // Len returns the number of stored objects, for tests asserting that
 // nothing was written.
 func (s *Store) Len() int {
@@ -158,6 +171,7 @@ func (s *Store) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 var (
 	_ storage.Store       = (*Store)(nil)
 	_ storage.Stater      = (*Store)(nil)
+	_ storage.Copier      = (*Store)(nil)
 	_ storage.PrefixStore = (*Store)(nil)
 	_ storage.RangeGetter = (*Store)(nil)
 )

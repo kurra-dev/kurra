@@ -79,6 +79,10 @@ func (s *instrumentedStore) record(ctx context.Context, op, key string, start ti
 	_ = key // reserved: key is on the span, deliberately not a metric label — see storage.<op> span attributes below
 }
 
+// Unwrap implements Unwrapper, so optional extensions this wrapper does not
+// forward (Copier) are still reachable.
+func (s *instrumentedStore) Unwrap() Store { return s.next }
+
 func (s *instrumentedStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
 	start := time.Now()
 	ctx, span := s.tracer.Start(ctx, "storage.put", trace.WithAttributes(attribute.String("key", key)))
