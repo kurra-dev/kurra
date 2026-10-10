@@ -10,7 +10,7 @@ its shape is part of the isolation design.
 
 ```
 most mirrors:    <registry-id>/u<upstream-hash>/<ecosystem>[/<upstream-id>][/<registry-id>][/<name>][/<version>]/<path>
-OCI mirrors:     <tenant-id>/<ecosystem>[/<upstream-id>][/<registry-id>][/<name>][/<version>]/<path>
+OCI mirrors:     <registry-id>/<ecosystem>[/<upstream-id>][/<registry-id>][/<name>][/<version>]/<path>
 ```
 
 Which optional segments are present depends on the adapter. Real examples from a mirror:
@@ -22,9 +22,9 @@ Which optional segments are present depends on the adapter. Real examples from a
 
 - `<registry-id>/` is the registry's **storage prefix** ([`StoragePrefix`](../../internal/registries/registries.go)).
   Deleting a registry's content deletes everything under it, and two mirrors never share an entry even for the same
-  package name. This holds for every mirror that sets an explicit storage key, which is every ecosystem except Docker
-  and Helm OCI: their artifacts carry the registry id inside the key but start with the tenant id, so they are isolated
-  by tenant and registry, not removed by prefix.
+  package name. OCI mirrors set no explicit key, so [`storageKey`](../../internal/cache/cache.go) puts the registry id
+  first for them; they have no `u<upstream-hash>` segment, because OCI content is addressed by digest and held to it
+  as it is fetched, which makes the upstream's identity irrelevant to what a key may hold.
 - `u<upstream-hash>` is the first 6 bytes of the SHA-256 of the mirror's lower-cased upstream URL
   ([`MirrorPrefix`](../../internal/registries/registries.go)). **Pointing a mirror at a different upstream therefore starts
   an empty cache** instead of serving what the old upstream sent. Bytes can never be attributed to an upstream that did
@@ -36,7 +36,8 @@ Which optional segments are present depends on the adapter. Real examples from a
   (`catalogArtifact`), which is why a key never moves when the catalog learns more.
 - A `<path>` longer than the cache's segment bound is replaced by its SHA-256 so a key stays a valid object name.
 - [`storageKey`](../../internal/cache/cache.go) uses the artifact's explicit `StorageKey` when set (every mirror except
-  the OCI ones sets it) and falls back to `<tenant-id>/<CacheKey>` otherwise.
+  the OCI ones sets it), then `<registry-id>/<CacheKey>` for an artifact that has a registry, and `<tenant-id>/<CacheKey>`
+  for one that has none.
 
 A cold fetch is first written to a **staging key**, `<registry-id>/.pending/<random>/<rest of the key>`, and takes its
 real key only once every check has passed ([`pendingKey`](../../internal/cache/pending.go),
