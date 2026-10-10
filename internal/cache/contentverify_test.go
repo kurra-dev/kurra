@@ -234,7 +234,7 @@ func TestContentSpool(t *testing.T) {
 	}
 	none.Close()
 
-	s := newContentSpool()
+	s := newContentSpool(nil)
 	if s == nil {
 		t.Skip("no temp directory")
 	}
@@ -252,7 +252,7 @@ func TestContentSpool(t *testing.T) {
 	}
 
 	// A copy that overflowed is not a faithful one, and never fails the stream.
-	over := newContentSpool()
+	over := newContentSpool(nil)
 	defer over.Close()
 	over.n = maxSpoolBytes
 	if n, err := over.Write([]byte("more")); n != 4 || err != nil {

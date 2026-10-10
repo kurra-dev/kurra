@@ -60,23 +60,37 @@ type contentSpool struct {
 	f      *os.File
 	n      int64
 	failed bool
+	// budget is the bytes shared by every spool; held is what this one has
+	// taken from it. A nil budget is no limit.
+	budget *spoolBudget
+	held   int64
 }
 
-// newContentSpool opens a temp file, or returns nil when it cannot.
-func newContentSpool() *contentSpool {
+// newContentSpool opens a temp file, or returns nil when it cannot. Its bytes
+// are counted against budget.
+func newContentSpool(budget *spoolBudget) *contentSpool {
 	f, err := os.CreateTemp("", "kurra-verify-*")
 	if err != nil {
 		slog.Warn("verify: cannot spool a file to check it", "err", err)
 		return nil
 	}
-	return &contentSpool{f: f}
+	return &contentSpool{f: f, budget: budget}
+}
+
+// fail marks the spool as no longer a faithful copy, and gives back its disk
+// and its share of the budget at once rather than when it is closed.
+func (s *contentSpool) fail() {
+	s.failed = true
+	_ = s.f.Truncate(0)
+	s.budget.release(s.held)
+	s.held = 0
 }
 
 // newSpoolFor returns a spool when art will be checked or described on its
 // bytes, else nil.
 func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *contentSpool {
 	if _, describes := describerFor(adapter, art); describes {
-		return newContentSpool()
+		return newContentSpool(g.spoolBudget)
 	}
 	if g.Signatures == nil {
 		return nil
@@ -85,7 +99,7 @@ func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *
 	if !judged && !attestable(adapter, art) {
 		return nil
 	}
-	return newContentSpool()
+	return newContentSpool(g.spoolBudget)
 }
 
 // VerifyPopulated judges art, whose bytes were just stored by PopulateFromBytes,
@@ -100,7 +114,7 @@ func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal,
 	if !ok {
 		return
 	}
-	spool := newContentSpool()
+	spool := newContentSpool(g.spoolBudget)
 	if spool == nil {
 		return
 	}
@@ -157,14 +171,15 @@ func (s *contentSpool) Write(p []byte) (int, error) {
 	if s == nil || s.failed {
 		return len(p), nil
 	}
-	if s.n+int64(len(p)) > maxSpoolBytes {
-		s.failed = true
+	if s.n+int64(len(p)) > maxSpoolBytes || !s.budget.reserve(int64(len(p))) {
+		s.fail()
 		return len(p), nil
 	}
+	s.held += int64(len(p))
 	n, err := s.f.Write(p)
 	s.n += int64(n)
 	if err != nil {
-		s.failed = true
+		s.fail()
 	}
 	return len(p), nil
 }
@@ -188,6 +203,8 @@ func (s *contentSpool) Close() {
 	}
 	_ = s.f.Close()
 	_ = os.Remove(s.f.Name())
+	s.budget.release(s.held)
+	s.held = 0
 }
 
 // judgeContent has cv judge the spooled file and returns the record to keep.
@@ -245,7 +262,7 @@ func (g *Gateway) judgeStored(ctx context.Context, principal auth.Principal, key
 	}
 	defer func() { _ = rc.Close() }()
 
-	spool := newContentSpool()
+	spool := newContentSpool(g.spoolBudget)
 	if spool == nil {
 		return unverifiable("the cached file could not be read to check it")
 	}

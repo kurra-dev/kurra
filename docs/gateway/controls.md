@@ -215,7 +215,11 @@ There are two layers, and they are independent.
    and the result is kept with the cached file. It **never refuses**. States: `verified`, `unsigned`, `invalid`,
    `unverifiable`, `not_applicable`. Schemes: a signature over metadata (for example npm's registry signatures), a
    checksum database (the Go checksum database), a signed repository index (apt), or an attestation (for example
-   PyPI's). Adapters that judge the file's own bytes get a spooled copy as it streams.
+   PyPI's). Adapters that judge the file's own bytes get a spooled copy as it streams. The spool is a temp file, limited to 1 GiB
+   per file and, across all concurrent fetches, to a shared 4 GiB budget (`WithSpoolBudget`). A spool that would pass
+   either limit stops being a faithful copy and gives its disk back at once; the file is then recorded as unverifiable
+   (or, for a distro package whose facts cannot be read, handled by the fail-closed rules), never checked against a
+   partial copy.
 2. **Policy** (`Gateway.Signature` and `Gateway.Attestation`, enterprise). Decides from the stored record whether to
    refuse. Because it reads the record, enforcing adds no upstream dependency to a cached pull.
 
