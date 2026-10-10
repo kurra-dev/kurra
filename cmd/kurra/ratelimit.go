@@ -52,5 +52,10 @@ type rateLimitBackends struct {
 	// instance evicts only its own caches. Not entitlement-gated: like
 	// SessionStore it has no per-organization axis.
 	InvalidationBus invalidation.Bus
-	Close           func()
+	// FetchLeaser makes replicas agree on who fetches a cold artifact. Nil
+	// unless enterprise + KURRA_VALKEY_ADDR is configured, in which case each
+	// replica coalesces only its own requests. Not entitlement-gated: it
+	// protects the upstream, which has no per-organization axis.
+	FetchLeaser cache.FetchLeaser
+	Close       func()
 }

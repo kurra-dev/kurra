@@ -43,7 +43,9 @@ func (s *gatedScanner) Scan(ctx context.Context, r io.Reader) (scan.Report, erro
 // failingDeleteStore is a store whose Delete always fails.
 type failingDeleteStore struct{ storage.Store }
 
-func (failingDeleteStore) Delete(context.Context, string) error { return errors.New("delete unavailable") }
+func (failingDeleteStore) Delete(context.Context, string) error {
+	return errors.New("delete unavailable")
+}
 
 var criticalReport = scan.Report{Findings: []scan.Finding{{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"}}}
 

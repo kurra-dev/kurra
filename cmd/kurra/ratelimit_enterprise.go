@@ -10,6 +10,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	fetchleasevalkey "github.com/kurra-dev/kurra/enterprise/fetchlease/valkey"
 	healthvalkey "github.com/kurra-dev/kurra/enterprise/health/valkey"
 	invalidationvalkey "github.com/kurra-dev/kurra/enterprise/invalidation/valkey"
 	quotavalkey "github.com/kurra-dev/kurra/enterprise/quota/valkey"
@@ -103,6 +104,8 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 		// Cache invalidations reach every replica, not just the one that
 		// handled the change.
 		InvalidationBus: invalidationvalkey.New(client, timeout, slog.Default()),
+		// One upstream fetch per cold artifact across every replica.
+		FetchLeaser: fetchleasevalkey.New(client, timeout),
 		Close: func() {
 			_ = client.Close()
 		},
