@@ -9,13 +9,46 @@ import (
 	"testing"
 )
 
+func upstreamTransport(t *testing.T, c *http.Client) *http.Transport {
+	t.Helper()
+	ua, ok := c.Transport.(*userAgentTransport)
+	if !ok {
+		t.Fatalf("client.Transport is a %T, want *userAgentTransport", c.Transport)
+	}
+	return ua.base
+}
+
+func TestNewUpstreamHTTPClient_SetsUserAgentOnlyWhenAbsent(t *testing.T) {
+	var got []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.Header.Get("User-Agent"))
+	}))
+	defer srv.Close()
+
+	client := &http.Client{Transport: &userAgentTransport{base: http.DefaultTransport.(*http.Transport).Clone()}}
+	for _, ua := range []string{"", "custom/1"} {
+		req, _ := http.NewRequest(http.MethodGet, srv.URL, nil)
+		if ua != "" {
+			req.Header.Set("User-Agent", ua)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if ua == "" && req.Header.Get("User-Agent") != "" {
+			t.Fatal("the caller's request was mutated")
+		}
+	}
+	if len(got) != 2 || got[0] != UserAgent || got[1] != "custom/1" {
+		t.Fatalf("User-Agents = %q, want [%q custom/1]", got, UserAgent)
+	}
+}
+
 func TestNewUpstreamHTTPClient_TunesConnectionPool(t *testing.T) {
 	client := NewUpstreamHTTPClient()
 
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok {
-		t.Fatalf("client.Transport is a %T, want *http.Transport", client.Transport)
-	}
+	transport := upstreamTransport(t, client)
 	if transport.MaxIdleConnsPerHost != upstreamMaxIdleConnsPerHost {
 		t.Fatalf("MaxIdleConnsPerHost = %d, want %d (stdlib default is 2 — see the 2026-09-22 performance audit Finding 2)", transport.MaxIdleConnsPerHost, upstreamMaxIdleConnsPerHost)
 	}
@@ -26,7 +59,7 @@ func TestNewUpstreamHTTPClient_TunesConnectionPool(t *testing.T) {
 
 func TestNewUpstreamHTTPClient_PreservesOtherDefaultTransportSettings(t *testing.T) {
 	client := NewUpstreamHTTPClient()
-	got := client.Transport.(*http.Transport)
+	got := upstreamTransport(t, client)
 	want := http.DefaultTransport.(*http.Transport)
 
 	if got.IdleConnTimeout != want.IdleConnTimeout {
@@ -48,7 +81,7 @@ func TestNewUpstreamHTTPClient_SetsSSRFGuards(t *testing.T) {
 	if client.CheckRedirect == nil {
 		t.Fatal("CheckRedirect is nil — a redirect to an internal address would be followed unchecked")
 	}
-	transport := client.Transport.(*http.Transport)
+	transport := upstreamTransport(t, client)
 	if transport.DialContext == nil {
 		t.Fatal("DialContext is nil — DNS rebinding to an internal address would go unchecked")
 	}

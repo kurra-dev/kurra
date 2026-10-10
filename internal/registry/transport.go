@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"runtime/debug"
 
 	"github.com/kurra-dev/kurra/internal/netguard"
 )
@@ -52,9 +53,33 @@ func NewUpstreamHTTPClient() *http.Client {
 	transport.MaxIdleConns = upstreamMaxIdleConns
 	transport.DialContext = safeDialContext(transport.DialContext)
 	return &http.Client{
-		Transport:     transport,
+		Transport:     &userAgentTransport{base: transport},
 		CheckRedirect: safeCheckRedirect,
 	}
+}
+
+// UserAgent identifies kurra to upstreams. Go's default (Go-http-client/…)
+// is rejected outright by some CDNs, Maven Central's among them.
+var UserAgent = buildUserAgent()
+
+func buildUserAgent() string {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return "kurra/" + info.Main.Version
+	}
+	return "kurra"
+}
+
+// userAgentTransport sets UserAgent on requests that carry none.
+type userAgentTransport struct {
+	base *http.Transport
+}
+
+func (t *userAgentTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Header.Get("User-Agent") == "" {
+		req = req.Clone(req.Context())
+		req.Header.Set("User-Agent", UserAgent)
+	}
+	return t.base.RoundTrip(req)
 }
 
 // safeCheckRedirect replicates net/http's own zero-value CheckRedirect
