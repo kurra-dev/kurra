@@ -33,6 +33,27 @@ func TestStore_ScanGate(t *testing.T) {
 	}
 }
 
+// The gate column carries no list of values, so a new gate needs no migration;
+// the store refuses one policy.Gates does not name instead.
+func TestStore_GatesAreValidatedInGoNotByTheDatabase(t *testing.T) {
+	store, db, newTenant := setup(t)
+	ctx := context.Background()
+
+	var n int
+	if err := db.NewRaw(`SELECT count(*) FROM pg_constraint
+		WHERE conrelid = 'blocked_artifacts'::regclass AND contype = 'c' AND pg_get_constraintdef(oid) LIKE '%gate%'`).Scan(ctx, &n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Fatalf("%d CHECK constraints on gate remain", n)
+	}
+
+	ev := blockindex.Event{TenantID: newTenant(), Ecosystem: "npm", Name: "x", Version: "1.0.0", Path: "x.tgz", Gate: "not_a_gate", Decision: policy.Block}
+	if err := store.Upsert(ctx, ev, 1, time.Now()); err == nil {
+		t.Fatal("Upsert accepted a gate policy.Gates does not name")
+	}
+}
+
 // A repository index asks once for every refused version in an ecosystem:
 // active ones from the gates listings honour, for this tenant only.
 func TestStore_ActiveVersionsByEcosystem(t *testing.T) {

@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/policy"
 )
 
 type dbBlockedArtifact struct {
@@ -63,6 +64,9 @@ func New(database *bun.DB) *Store {
 var _ blockindex.Store = (*Store)(nil)
 
 func (s *Store) Upsert(ctx context.Context, e blockindex.Event, count int64, at time.Time) error {
+	if !policy.ValidGate(e.Gate) {
+		return fmt.Errorf("blockindex: upsert: unknown gate %q", e.Gate)
+	}
 	reasons, err := jsonList(e.Reasons)
 	if err != nil {
 		return err

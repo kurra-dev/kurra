@@ -92,6 +92,13 @@ because an advisory about a public package is the same fact for every tenant.
 | Signature and attestation | `cached_artifacts` verification columns | The same columns, on a cold fetch or a re-verify |
 | Cold fetch | `registries`, upstream credential store | `cached_artifacts`, the bucket |
 
+Two columns hold names that grow over time, and they are validated differently on purpose. `registries.ecosystem` is
+checked by the database against [`registries.Ecosystems`](../../internal/registries), because an unknown ecosystem there
+corrupts routing and a test pins the constraint to the list. `blocked_artifacts.gate` is free text in the database and
+is checked in Go against [`policy.Gates`](../../internal/policy/policy.go) (the recorder drops and logs an unknown gate,
+the store refuses it, the API filter and its schema use the same list), so a new gate is a constant and a list entry, not
+a migration. A test fails if a `Gate*` constant is missing from the list.
+
 ## In-process caches
 
 Short-lived copies in front of the tables above. Each exists to keep a database round trip off the hot path, so each has
