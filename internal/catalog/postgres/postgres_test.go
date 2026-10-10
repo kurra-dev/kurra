@@ -314,3 +314,22 @@ func TestListTenantsForVersion_Pagination(t *testing.T) {
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
+
+// TestListPackages_OmitsRowsWithoutAName: a mirrored index file is cached
+// with no package name and must not show up as an unopenable package.
+func TestListPackages_OmitsRowsWithoutAName(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	tenantID := newTenant(t, orgStore, tenancyStore)
+	ecosystem := "apt-" + uniqueSlug("eco")
+
+	seedCached(t, store, tenantID, ecosystem, "curl", "7.88.1")
+	seedCached(t, store, tenantID, ecosystem, "", "")
+
+	page, err := store.ListPackages(context.Background(), tenantID, catalog.ListFilter{Ecosystem: ecosystem})
+	if err != nil {
+		t.Fatalf("ListPackages: %v", err)
+	}
+	if len(page.Records) != 1 || page.Records[0].Name != "curl" {
+		t.Fatalf("ListPackages = %+v, want only curl", page.Records)
+	}
+}
