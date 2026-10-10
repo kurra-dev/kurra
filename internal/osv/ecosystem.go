@@ -26,6 +26,9 @@ var osvToKurra = map[string]string{
 	"NuGet":     "nuget",
 	"RubyGems":  "rubygems",
 	"Packagist": "composer",
+	// Debian's archive covers every release (Debian:11, Debian:12, ...); its
+	// records name the source package.
+	"Debian": "apt",
 }
 
 // NormalizeEcosystem splits raw (an OSV affected[].package.ecosystem

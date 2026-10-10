@@ -36,6 +36,19 @@ var comparators = map[string]VersionComparator{
 
 	"rubygems": gemComparator{},
 	"composer": composerComparator{},
+	"apt":      dpkgComparator{},
+}
+
+// AffectsIn is Affects for a distro package: osvEcosystem is the release the
+// package is cached for, written as OSV writes it ("Debian:12"), and only an
+// entry for that release applies. An entry for another release is a
+// confident "not affected", not an undecided one. An empty osvEcosystem
+// applies no release filter.
+func AffectsIn(kurraEcosystem, osvEcosystem, version string, aff Affected) (affected bool, ok bool) {
+	if osvEcosystem != "" && aff.Package.Ecosystem != osvEcosystem {
+		return false, true
+	}
+	return Affects(kurraEcosystem, version, aff)
 }
 
 // Affects reports whether version — a real, resolved version string in

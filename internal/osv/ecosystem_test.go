@@ -18,7 +18,8 @@ func TestNormalizeEcosystem(t *testing.T) {
 		{"RubyGems", "RubyGems", "", "rubygems"},
 		{"Packagist", "Packagist", "", "composer"},
 		{"Alpine:v3.17", "Alpine", "v3.17", ""},
-		{"Debian:11", "Debian", "11", ""},
+		{"Debian", "Debian", "", "apt"},
+		{"Debian:11", "Debian", "11", "apt"},
 		{"Hex", "Hex", "", ""}, // no kurra adapter, no colon suffix either
 	}
 
