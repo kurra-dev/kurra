@@ -22,7 +22,7 @@ Which optional segments are present depends on the adapter. Real examples from a
 
 - `<registry-id>/` is the registry's **storage prefix** ([`StoragePrefix`](../../internal/registries/registries.go)).
   Deleting a registry's content deletes everything under it, and two mirrors never share an entry even for the same
-  package name. OCI mirrors set no explicit key, so [`storageKey`](../../internal/cache/cache.go) puts the registry id
+  package name. OCI mirrors set no explicit key, so [`storageKey`](../../internal/cache/gateway.go) puts the registry id
   first for them; they have no `u<upstream-hash>` segment, because OCI content is addressed by digest and held to it
   as it is fetched, which makes the upstream's identity irrelevant to what a key may hold.
 - `u<upstream-hash>` is the first 6 bytes of the SHA-256 of the mirror's lower-cased upstream URL
@@ -35,7 +35,7 @@ Which optional segments are present depends on the adapter. Real examples from a
   version that only the file name states, a source package), the catalog row records it without changing the key
   (`catalogArtifact`), which is why a key never moves when the catalog learns more.
 - A `<path>` longer than the cache's segment bound is replaced by its SHA-256 so a key stays a valid object name.
-- [`storageKey`](../../internal/cache/cache.go) uses the artifact's explicit `StorageKey` when set (every mirror except
+- [`storageKey`](../../internal/cache/gateway.go) uses the artifact's explicit `StorageKey` when set (every mirror except
   the OCI ones sets it), then `<registry-id>/<CacheKey>` for an artifact that has a registry, and `<tenant-id>/<CacheKey>`
   for one that has none.
 

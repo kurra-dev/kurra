@@ -1,0 +1,124 @@
+package cache
+
+import (
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registry"
+)
+
+// ErrUnknownEcosystem is returned when no adapter is registered for the
+// artifact's ecosystem.
+var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
+
+// ErrCredentialUnavailable is returned when the upstream credential a
+// mirror references cannot be resolved (missing, deleted, store, decrypt or
+// KMS error). The fetch fails closed: no upstream request is made, never an
+// anonymous fallback.
+var ErrCredentialUnavailable = errors.New("cache: upstream credential unavailable")
+
+// ErrArtifactBlocked is returned when Gateway.Policy rejects a
+// newly-fetched artifact, or Gateway.Blocklist rejects one either on a
+// miss or a hit — nil by default (both gates disabled, so this never
+// fires out of the box; see the architecture doc). A populate-path block
+// (miss) is not left in storage; a fetchMode-path block (hit) leaves the
+// existing blob alone — see BlocklistChecker's doc.
+type ErrArtifactBlocked struct {
+	Artifact registry.Artifact
+	Verdict  policy.Verdict
+}
+
+func (e *ErrArtifactBlocked) Error() string {
+	reason := strings.Join(e.Verdict.Reasons, "; ")
+	if reason == "" {
+		reason = e.Verdict.Decision.String()
+	}
+	return fmt.Sprintf("cache: artifact %s blocked by policy: %s", e.Artifact.CacheKey(), reason)
+}
+
+// ErrIntegrity is returned (wrapped in *ErrIntegrityMismatch) when fetched
+// bytes don't hash to registry.Artifact.ExpectedSHA256. Nothing is left in
+// storage; internal/api answers 502.
+var ErrIntegrity = errors.New("cache: upstream bytes failed integrity check")
+
+// ErrIntegrityMismatch carries the computed digest and the one expected.
+type ErrIntegrityMismatch struct {
+	Artifact registry.Artifact
+	// Algorithm is "sha256", or "sha512" when Artifact.ExpectedSHA512 was
+	// the check that failed.
+	Algorithm string
+	Got       string
+}
+
+func (e *ErrIntegrityMismatch) Error() string {
+	expected := e.Artifact.ExpectedSHA256
+	if e.Algorithm == "sha512" {
+		expected = e.Artifact.ExpectedSHA512
+	}
+	return fmt.Sprintf("cache: artifact %s: %s %s does not match expected %s", e.Artifact.CacheKey(), e.Algorithm, e.Got, expected)
+}
+
+func (e *ErrIntegrityMismatch) Is(target error) bool { return target == ErrIntegrity }
+
+// checkSHA256 compares got (raw hash) with art.ExpectedSHA256; "" always passes.
+func checkSHA256(art registry.Artifact, got []byte) error {
+	if art.ExpectedSHA256 == "" {
+		return nil
+	}
+	gotHex := hex.EncodeToString(got)
+	if !strings.EqualFold(gotHex, art.ExpectedSHA256) {
+		return &ErrIntegrityMismatch{Artifact: art, Algorithm: "sha256", Got: gotHex}
+	}
+	return nil
+}
+
+// checkSHA512 compares got (raw hash) with art.ExpectedSHA512; "" always passes.
+func checkSHA512(art registry.Artifact, got []byte) error {
+	if art.ExpectedSHA512 == "" {
+		return nil
+	}
+	gotHex := hex.EncodeToString(got)
+	if !strings.EqualFold(gotHex, art.ExpectedSHA512) {
+		return &ErrIntegrityMismatch{Artifact: art, Algorithm: "sha512", Got: gotHex}
+	}
+	return nil
+}
+
+// ErrReputationBlocked is returned when Gateway.Reputation flags art as
+// Malicious before it's ever fetched from or served out of storage — see
+// the typosquatting design. Deliberately a distinct type from ErrArtifactBlocked:
+// internal/api maps this to 403 Forbidden with a security-specific
+// message, not the generic 451 governance-block response ErrArtifactBlocked
+// gets, since typo-squat/name-abuse detection is "this request looks like
+// an attack," not "this content is blocked by policy."
+type ErrReputationBlocked struct {
+	Artifact registry.Artifact
+	Verdict  policy.Verdict
+}
+
+func (e *ErrReputationBlocked) Error() string {
+	reason := strings.Join(e.Verdict.Reasons, "; ")
+	if reason == "" {
+		reason = e.Verdict.Decision.String()
+	}
+	return fmt.Sprintf("cache: artifact %s blocked: potential typosquat/name-abuse risk: %s", e.Artifact.CacheKey(), reason)
+}
+
+// ErrUpstreamQuotaExhausted is returned when Gateway.Quota already has a
+// still-fresh observation of the upstream reporting zero pulls remaining
+// for this tenant+upstream — checked before ever calling upstream, so a
+// tenant already told "0 remaining, resets in 20 minutes" doesn't spend
+// another real request rediscovering that. Never returned when
+// Gateway.Quota is nil (the default).
+type ErrUpstreamQuotaExhausted struct {
+	Artifact registry.Artifact
+	Quota    UpstreamQuotaSnapshot
+}
+
+func (e *ErrUpstreamQuotaExhausted) Error() string {
+	return fmt.Sprintf("cache: upstream quota exhausted for %s: resets at %s", e.Artifact.CacheKey(), e.Quota.ResetAt.Format(time.RFC3339))
+}

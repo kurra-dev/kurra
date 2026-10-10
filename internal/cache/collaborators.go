@@ -1,0 +1,111 @@
+package cache
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registry"
+)
+
+// The interfaces below are the optional collaborators a Gateway is wired with.
+// Each is nil by default, which disables what it provides.
+
+// ReputationChecker evaluates a not-yet-fetched artifact's name for
+// typo-squatting/name-abuse risk — see the typosquatting design. Distinct from
+// BlocklistChecker (a manual admin decision) and from Scanner/Policy
+// (post-fetch content scanning, needs the bytes): this runs pre-fetch,
+// on the name alone, at the same two call sites BlocklistChecker does —
+// checkReputation is what enforces it, with an explicitly different
+// (fail-secure) error posture than checkBlocklist's. The real
+// implementation is internal/typosquat.Checker; nil here (the default)
+// disables the gate entirely.
+type ReputationChecker interface {
+	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
+}
+
+// BlocklistChecker resolves a manual admin override for an artifact — the
+// enterprise-only "denylist"/"isolate" governance capability (see
+// the architecture doc's "Extending kurra" section). Distinct from the
+// Scanner+Policy gate: that pair evaluates a scan report and is nil by
+// default because no scanner ships with kurra yet, while this is a
+// direct admin decision that has nothing to do with scanning, and must
+// still work in a build with no Scanner/Policy configured at all. A
+// Verdict of policy.Allow (the default when nothing is configured) means
+// no override is in effect.
+type BlocklistChecker interface {
+	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
+}
+
+// SBOMTrigger optionally requests SBOM generation for a freshly-cached
+// docker/helm artifact — see the SBOM design. Structural, not typed
+// against internal/jobqueue.Enqueuer directly, so this package never
+// needs to construct an enterprise-only job-args value itself (which
+// would force enterprise/sbom to always compile): art is handed back
+// as-is, and the enterprise implementation decides what (if anything) to
+// enqueue — including filtering out blob-only populate calls, since a
+// docker/helm miss populates one blob or manifest at a time and only a
+// manifest represents a whole image/chart worth generating an SBOM for.
+// Trigger must never fail or block the fetch it's called alongside — same
+// best-effort posture as Catalog, so it has no error return.
+type SBOMTrigger interface {
+	Trigger(ctx context.Context, principal auth.Principal, art registry.Artifact)
+}
+
+// UpstreamQuotaSnapshot is a point-in-time upstream-reported quota state,
+// generic enough for any upstream-quota-tracking scheme to report through
+// — see UpstreamQuota. Docker Hub is the motivating case (see
+// the architecture doc's "Extending kurra" section), but nothing here
+// assumes that specifically.
+type UpstreamQuotaSnapshot struct {
+	Exhausted bool
+	Limit     int
+	Remaining int
+	ResetAt   time.Time
+}
+
+// UpstreamQuota is Gateway's optional hook for proactive upstream-quota
+// tracking (e.g. Docker Hub's RateLimit-*/Retry-After headers) — nil (the
+// default) disables it entirely, so a fetch is never short-circuited and
+// no observation is ever recorded. A real implementation (header parsing
+// + a shared store so every HA replica sees the same observation) is an
+// enterprise-only capability — see the architecture doc's "Extending
+// kurra" section.
+type UpstreamQuota interface {
+	// Check reports whether key is currently known-exhausted.
+	Check(ctx context.Context, key string) (UpstreamQuotaSnapshot, bool, error)
+	// Observe records whatever quota signal headers carries for key, if
+	// any — a no-op if the implementation finds nothing it recognizes.
+	Observe(ctx context.Context, key string, headers http.Header)
+}
+
+// HealthTracker records passive success/failure observations from real
+// upstream traffic and summarizes them over a trailing window — the
+// concrete implementation lives outside this package (internal/health),
+// same relationship UpstreamQuota has with internal/quota.Store. Unlike
+// UpstreamQuota, nothing here is consulted before a fetch — recording and
+// reading both happen in internal/api, which is the only layer that knows
+// enough about *why* a fetch failed (a genuine upstream error vs. one of
+// this package's own policy/quota decisions) to decide whether an
+// observation counts. See Gateway.Health/HealthDistributed and
+// SelectHealthTracker.
+type HealthTracker interface {
+	RecordSuccess(ctx context.Context, key string)
+	RecordFailure(ctx context.Context, key string)
+	Status(ctx context.Context, key string) (HealthSummary, error)
+}
+
+// HealthSummary is a point-in-time rollup of one key's trailing-window
+// samples.
+type HealthSummary struct {
+	Successes int
+	Failures  int
+	// Window is the tracker's configured window (e.g. 1h) — surfaced so a
+	// caller can report it without hardcoding it a second time.
+	Window time.Duration
+}
+
+// Total is the number of samples HealthSummary covers.
+func (s HealthSummary) Total() int { return s.Successes + s.Failures }
