@@ -51,6 +51,7 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, storageKey string, ar
 		SHA256:     sha256,
 		SHA1:       sha1,
 		SRI:        sri,
+		SourceName: art.CatalogSource,
 	}
 
 	// "c" is the model's bun alias (see dbCachedArtifact's bun.BaseModel
@@ -65,6 +66,7 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, storageKey string, ar
 		Set("sri = EXCLUDED.sri").
 		Set("platform = EXCLUDED.platform").
 		Set("registry_id = EXCLUDED.registry_id").
+		Set("source_name = EXCLUDED.source_name").
 		Set("last_accessed_at = now()").
 		Set("download_count = c.download_count + 1").
 		Exec(ctx)

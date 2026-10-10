@@ -50,6 +50,9 @@ type Record struct {
 	CachedAt       time.Time
 	LastAccessedAt time.Time
 	DownloadCount  int64
+	// SourceName is the source package a binary package was built from, when
+	// its file says; empty otherwise.
+	SourceName string
 }
 
 // MirrorID is the id of the mirror registry that fetched the file: the one

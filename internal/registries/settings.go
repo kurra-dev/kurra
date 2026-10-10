@@ -474,8 +474,30 @@ func AptOriginLabel(reg Registry) (origin, label string) {
 	return origin, label
 }
 
+// SettingOSVRelease is the release a distro mirror serves, written as OSV
+// writes its ecosystem ("Debian:12"). Cached packages are matched against the
+// advisories for that release only; without it they are not checked.
+const SettingOSVRelease = "osv_release"
+
+var aptOSVRelease = regexp.MustCompile(`^Debian:[0-9]{1,2}$`)
+
+// OSVRelease is the OSV release in settings, "" when unset.
+func OSVRelease(settings map[string]any) string {
+	s, _ := settings[SettingOSVRelease].(string)
+	return s
+}
+
 func validateAptSettings(kind Kind, settings map[string]any) error {
 	for key, value := range settings {
+		if key == SettingOSVRelease {
+			if kind != KindMirror {
+				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+			}
+			if s, ok := value.(string); !ok || !aptOSVRelease.MatchString(s) {
+				return &SettingsError{Key: key, Message: "must be a Debian release such as Debian:12"}
+			}
+			continue
+		}
 		if kind != KindHosted {
 			return &SettingsError{Key: key, Message: "applies to hosted registries only"}
 		}

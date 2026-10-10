@@ -818,7 +818,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		sha256Hex := hex.EncodeToString(h256.Sum(nil))
 		sha1Hex := hex.EncodeToString(h1.Sum(nil))
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(art), size, sha256Hex, sha1Hex, sri); err != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(described(ctx, adapter, art, spool)), size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}
@@ -887,6 +887,9 @@ type BlobInfo struct {
 func catalogArtifact(art registry.Artifact) registry.Artifact {
 	if art.Name == "" {
 		art.Name = art.CatalogName
+	}
+	if art.CatalogVersion != "" {
+		art.Version = art.CatalogVersion
 	}
 	if art.Version != "" {
 		return art
