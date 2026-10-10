@@ -45,3 +45,20 @@ func TestCatalogArtifact_FillsPyPIAndRubyGemsVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestCatalogArtifact_RubyGemsFileRecordsTheResolvedName(t *testing.T) {
+	art := registry.Artifact{Ecosystem: "rubygems", Path: "rails-html-sanitizer-1.4.3.gem", CatalogName: "rails-html-sanitizer"}
+	got := catalogArtifact(art)
+	if got.Name != "rails-html-sanitizer" || got.Version != "1.4.3" {
+		t.Errorf("name/version = %q/%q, want rails-html-sanitizer/1.4.3", got.Name, got.Version)
+	}
+	if art.Name != "" || art.CacheKey() != "rubygems/rails-html-sanitizer-1.4.3.gem" {
+		t.Errorf("the artifact's own Name or cache key changed: %q %q", art.Name, art.CacheKey())
+	}
+
+	// No resolved name: the row stays as it was.
+	bare := registry.Artifact{Ecosystem: "rubygems", Path: "rake-13.3.0.gem"}
+	if got := catalogArtifact(bare); got != bare {
+		t.Errorf("catalogArtifact(%+v) = %+v, want unchanged", bare, got)
+	}
+}
