@@ -44,8 +44,9 @@ func (e *ErrUpstreamBackoff) Error() string {
 // upstreamBackoff tracks, per tenant+upstream, the window during which
 // the upstream asked not to be called again.
 type upstreamBackoff struct {
-	mu sync.Mutex
-	m  map[string]*backoffState
+	mu        sync.Mutex
+	m         map[string]*backoffState
+	lastSweep time.Time
 }
 
 type backoffState struct {
@@ -88,7 +89,30 @@ func (b *upstreamBackoff) note(key string, status int, retryAfter time.Duration,
 	st.status = status
 	w := backoffWindow(retryAfter, st.fails)
 	st.until = now.Add(w)
+	if now.Sub(b.lastSweep) >= backoffSweepInterval {
+		b.sweepLocked(now)
+		b.lastSweep = now
+	}
 	return w
+}
+
+// backoffSweepInterval is how often closed windows are looked for.
+const backoffSweepInterval = time.Minute
+
+// sweep forgets windows that closed long enough ago that the next throttle
+// would start the escalation over anyway.
+func (b *upstreamBackoff) sweep(now time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.sweepLocked(now)
+}
+
+func (b *upstreamBackoff) sweepLocked(now time.Time) {
+	for key, st := range b.m {
+		if now.After(st.until.Add(maxBackoff)) {
+			delete(b.m, key)
+		}
+	}
 }
 
 // remaining reports the time left in key's window and the status that

@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -95,6 +96,39 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 	}
 	if got := hits.Load(); got != 1 {
 		t.Fatalf("upstream hits = %d, want 1: the other tenant reached a throttled upstream", got)
+	}
+}
+
+// A window nobody has needed for a while is forgotten, so the table does not
+// grow with every upstream and credential ever throttled.
+func TestBackoff_ExpiredWindowsAreForgotten(t *testing.T) {
+	b := newUpstreamBackoff()
+	t0 := time.Now()
+	for i := range 500 {
+		b.note(fmt.Sprint("upstream-", i), http.StatusTooManyRequests, 30*time.Second, t0)
+	}
+	b.sweep(t0.Add(time.Minute)) // windows have closed, but the escalation count is still remembered
+	if n := len(b.m); n != 500 {
+		t.Fatalf("%d windows after an early sweep, want all 500 kept", n)
+	}
+	b.sweep(t0.Add(time.Minute + 2*maxBackoff))
+	if n := len(b.m); n != 0 {
+		t.Fatalf("%d windows survived the sweep", n)
+	}
+}
+
+// Recording a throttle sweeps from time to time, so nothing has to run in the
+// background.
+func TestBackoff_NotingAThrottleSweepsDueWindows(t *testing.T) {
+	b := newUpstreamBackoff()
+	t0 := time.Now()
+	b.note("old", http.StatusTooManyRequests, time.Second, t0)
+	b.note("new", http.StatusTooManyRequests, time.Second, t0.Add(time.Minute+3*maxBackoff))
+	if _, ok := b.m["old"]; ok {
+		t.Fatal("the long-closed window was not swept when a later throttle was noted")
+	}
+	if _, ok := b.m["new"]; !ok {
+		t.Fatal("the new window was lost")
 	}
 }
 
