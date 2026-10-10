@@ -17,8 +17,8 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Mirror name denial](#name-denial-dependency-confusion) | ● | ● | ● | ● |
 | [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ● |
 | [Reputation](#reputation) | ● | ● | ● | ● |
-| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ hides refused versions, in the ecosystems that wire the listing filter |
-| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions, in the same ecosystems |
+| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ hides refused versions in ten ecosystems; apt, RPM, Alpine and Docker listings cannot be rewritten |
+| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions in nine of them (not Helm) |
 | [Registry signature policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Attestation policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Expected digest](#integrity) | — verified when stored | ● before serving | ○ at end of stream | — |

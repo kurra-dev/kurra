@@ -240,9 +240,14 @@ sequenceDiagram
 - **Steering instead of refusing.** [`newListingFilter`](../../internal/api/listing_filter.go) removes refused versions
   (from the blocked-artifact index) and versions inside the minimum-age window from the document, so a resolver falls
   back to an older version rather than failing. The download gate still refuses the hidden versions if asked directly.
-  A failed lookup hides nothing; the gate is the backstop. Only ecosystems whose handlers call the filter steer: npm,
-  PyPI, Maven, NuGet, Cargo, RubyGems, Composer and Go. For the others a too-new or refused version stays in the listing
-  and is refused when downloaded.
+  A failed lookup hides nothing; the gate is the backstop. Ten ecosystems steer: npm, PyPI, Maven, NuGet, Cargo,
+  RubyGems, Composer, Go, Terraform and Helm. Terraform hides refused versions in its provider and module version
+  lists. Helm hides them in the repository index, using one tenant-wide lookup rather than one per chart; it does not
+  apply the minimum-age window, since the index gives no publish times the rule can use. The other four cannot:
+  apt, RPM and Alpine serve signed indexes that a client verifies, so rewriting one would break the client, and a
+  Docker tag list names tags, not the digests refusals are recorded against. For those a refused version stays in
+  the listing and is refused when downloaded. `listingFilterCoverage` in `internal/api` records the decision for each
+  ecosystem, and a test fails when an ecosystem is added without one.
 - Ecosystems that opt in use `FetchMetadataLiveThrottled`, which also consults the upstream backoff window and known
   quota before the request and serves the last good copy while the upstream is asking to be left alone.
 - The cached copy is bounded in count and total bytes ([data-model.md](data-model.md#in-process-caches)). A stale copy

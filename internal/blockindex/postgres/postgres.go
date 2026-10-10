@@ -187,6 +187,21 @@ func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name st
 	return rows, nil
 }
 
+// ActiveVersionsByEcosystem implements blockindex.EcosystemLister.
+func (s *Store) ActiveVersionsByEcosystem(ctx context.Context, tenantID, ecosystem string) ([]blockindex.RefusedVersion, error) {
+	var rows []blockindex.RefusedVersion
+	err := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).
+		ColumnExpr("DISTINCT b.name, b.version").
+		Where("b.tenant_id = ? AND b.ecosystem = ? AND b.version <> ''", tenantID, ecosystem).
+		Where("b.status = ?", blockindex.StatusActive).
+		Where("b.gate IN (?)", bun.List(blockindex.ListedGates)).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, fmt.Errorf("blockindex: active versions by ecosystem: %w", err)
+	}
+	return rows, nil
+}
+
 func (s *Store) TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error {
 	_, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
 		Set("last_blocked_at = GREATEST(last_blocked_at, ?)", at).

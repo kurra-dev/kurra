@@ -153,6 +153,20 @@ type RefusedFile struct {
 	Path    string
 }
 
+// RefusedVersion is one actively refused version of a named package.
+type RefusedVersion struct {
+	Name    string
+	Version string
+}
+
+// EcosystemLister is an optional extension of the store: every version of any
+// package in an ecosystem that a ListedGates gate currently refuses for the
+// tenant. A repository-wide index, which lists many packages at once, hides
+// refused versions with it.
+type EcosystemLister interface {
+	ActiveVersionsByEcosystem(ctx context.Context, tenantID, ecosystem string) ([]RefusedVersion, error)
+}
+
 // Rechecker re-evaluates whether an entry's gate still refuses its artifact
 // and whether an exception covers it, returning the status the entry should
 // have, or "" when it can't tell (the entry is left as it is).

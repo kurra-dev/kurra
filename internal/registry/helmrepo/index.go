@@ -282,6 +282,14 @@ type Extra struct {
 // upstream does not list). The result is kept for the next call with the same
 // denied names and extras, so a repeated request does no work.
 func (ix *Index) Render(denied func(name string) bool, extras []Extra) []byte {
+	return ix.RenderFiltered(denied, nil, extras)
+}
+
+// RenderFiltered is Render that also leaves out the chart versions hidden
+// reports true for, from the upstream's entries and from the extras alike. A
+// chart left with no version is dropped. Each distinct set of hidden versions
+// is kept as its own rendering.
+func (ix *Index) RenderFiltered(denied func(name string) bool, hidden func(name, version string) bool, extras []Extra) []byte {
 	var deniedNames []string
 	if denied != nil {
 		for _, n := range ix.names {
@@ -302,7 +310,27 @@ func (ix *Index) Render(denied func(name string) bool, extras []Extra) []byte {
 		if (denied != nil && denied(x.Name)) || deniedSet[x.Name] {
 			continue
 		}
+		if hidden != nil && hidden(x.Name, x.Version) {
+			continue
+		}
 		kept = append(kept, x)
+	}
+	var hiddenKeys []entryKey
+	if hidden != nil {
+		for _, n := range ix.names {
+			if deniedSet[n] {
+				continue
+			}
+			for _, e := range ix.byName[n] {
+				if hidden(e.Name, e.Version) {
+					hiddenKeys = append(hiddenKeys, entryKey{n, e.Version})
+				}
+			}
+		}
+	}
+	hiddenSet := make(map[entryKey]bool, len(hiddenKeys))
+	for _, k := range hiddenKeys {
+		hiddenSet[k] = true
 	}
 	sort.Slice(kept, func(i, j int) bool {
 		if kept[i].Name != kept[j].Name {
@@ -317,6 +345,11 @@ func (ix *Index) Render(denied func(name string) bool, extras []Extra) []byte {
 		h.Write([]byte{0})
 	}
 	h.Write([]byte{1})
+	for _, k := range hiddenKeys {
+		h.Write([]byte(k.name + "\x00" + k.version))
+		h.Write([]byte{0})
+	}
+	h.Write([]byte{2})
 	for _, x := range kept {
 		h.Write([]byte(x.Name + "\x00" + x.Version))
 		h.Write([]byte{0})
@@ -332,7 +365,7 @@ func (ix *Index) Render(denied func(name string) bool, extras []Extra) []byte {
 	}
 	ix.mu.Unlock()
 
-	out := ix.render(deniedSet, kept)
+	out := ix.render(deniedSet, hiddenSet, kept)
 	ix.mu.Lock()
 	if len(ix.variants) >= maxVariants {
 		clear(ix.variants)
@@ -342,11 +375,23 @@ func (ix *Index) Render(denied func(name string) bool, extras []Extra) []byte {
 	return out
 }
 
-func (ix *Index) render(denied map[string]bool, extras []Extra) []byte {
+func (ix *Index) render(denied map[string]bool, hidden map[entryKey]bool, extras []Extra) []byte {
 	extraBy := map[string][]Extra{}
 	names := make([]string, 0, len(ix.names))
 	for _, n := range ix.names {
-		if !denied[n] {
+		if denied[n] {
+			continue
+		}
+		// A chart whose every upstream version is hidden is dropped, unless
+		// an extra keeps it.
+		visible := false
+		for _, e := range ix.byName[n] {
+			if !hidden[entryKey{n, e.Version}] {
+				visible = true
+				break
+			}
+		}
+		if visible || hasExtra(extras, n) {
 			names = append(names, n)
 		}
 	}
@@ -372,6 +417,9 @@ func (ix *Index) render(denied map[string]bool, extras []Extra) []byte {
 	for _, n := range names {
 		buf.WriteString("  " + strconv.Quote(n) + ":\n")
 		for _, e := range ix.byName[n] {
+			if hidden[entryKey{n, e.Version}] {
+				continue
+			}
 			writeItem(&buf, e.frag)
 		}
 		for _, x := range extraBy[n] {
@@ -379,6 +427,15 @@ func (ix *Index) render(denied map[string]bool, extras []Extra) []byte {
 		}
 	}
 	return buf.Bytes()
+}
+
+func hasExtra(extras []Extra, name string) bool {
+	for _, x := range extras {
+		if x.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // writeItem writes frag, a block mapping, as an item of a sequence nested under
