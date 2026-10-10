@@ -184,7 +184,8 @@ Things the diagram does not say on its own:
   only after every check below has passed. A refused file never has its real name, so it cannot be served even if
   removing the staged copy fails; a leftover staged file is invisible to clients and is removed with the registry's
   content. A stall is bounded: the upstream has 60 s to start answering and 60 s between bytes
-  (`WithUpstreamIdleTimeout`).
+  (`WithUpstreamIdleTimeout`), a body must average at least 4 KiB/s after its first 30 s, and no body may take more
+  than 2 h.
 - **What "refused" means.** The staged file is discarded before anyone is served and no catalog row is written. What
   the next request does depends on the gate. A blocklist refusal stores a verdict, so the next request stops at the
   name-only checks without fetching. Scan, signature and attestation refusals store nothing, so the next request

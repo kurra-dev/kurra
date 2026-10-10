@@ -248,6 +248,84 @@ func TestPopulate_AStalledUpstreamIsGivenUpOn(t *testing.T) {
 	}
 }
 
+// trickleAdapter sends one byte every interval, for ever.
+type trickleAdapter struct {
+	fakeAdapter
+	interval time.Duration
+}
+
+func (a *trickleAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	pr, pw := io.Pipe()
+	go func() {
+		for {
+			if _, err := pw.Write([]byte{'x'}); err != nil {
+				return
+			}
+			time.Sleep(a.interval)
+		}
+	}()
+	return pr, nil
+}
+
+// A body that keeps sending a trickle never trips the idle timeout, so a floor
+// on throughput ends it.
+func TestPopulate_ATrickleBelowTheMinimumRateIsGivenUpOn(t *testing.T) {
+	store := memstore.New()
+	gw := robustnessGateway(t, store, &trickleAdapter{fakeAdapter{name: "npm"}, 5 * time.Millisecond})
+	WithUpstreamIdleTimeout(time.Second)(gw)
+	WithUpstreamMinRate(10_000, 50*time.Millisecond)(gw)
+
+	select {
+	case r := <-fetchAsync(gw, context.Background()):
+		if !errors.Is(r.err, ErrUpstreamStalled) {
+			t.Fatalf("expected ErrUpstreamStalled, got body=%q err=%v", r.body, r.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("a trickling upstream is still holding the fetch")
+	}
+	if store.Len() != 0 {
+		t.Fatalf("a slow download left %d object(s) behind", store.Len())
+	}
+}
+
+// A body that is fast enough but never ends is cut off at the overall cap.
+func TestPopulate_AFetchPastTheOverallCapIsGivenUpOn(t *testing.T) {
+	gw := robustnessGateway(t, memstore.New(), &endlessAdapter{fakeAdapter{name: "npm"}})
+	WithUpstreamMaxFetchTime(100 * time.Millisecond)(gw)
+
+	select {
+	case r := <-fetchAsync(gw, context.Background()):
+		if !errors.Is(r.err, ErrUpstreamStalled) {
+			t.Fatalf("expected ErrUpstreamStalled, got err=%v", r.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("an endless upstream body is still being read")
+	}
+}
+
+type endlessAdapter struct{ fakeAdapter }
+
+func (a *endlessAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	return io.NopCloser(endlessReader{}), nil
+}
+
+type endlessReader struct{}
+
+func (endlessReader) Read(p []byte) (int, error) {
+	time.Sleep(time.Millisecond)
+	return len(p), nil
+}
+
+// A healthy download is left alone by both limits.
+func TestPopulate_AFastEnoughDownloadIsNotCut(t *testing.T) {
+	gw := robustnessGateway(t, memstore.New(), &fakeAdapter{name: "npm", body: "tarball"})
+	WithUpstreamMinRate(1000, time.Hour)(gw)
+	WithUpstreamMaxFetchTime(time.Minute)(gw)
+	if r := <-fetchAsync(gw, context.Background()); r.err != nil {
+		t.Fatalf("fetch: %v", r.err)
+	}
+}
+
 // Expired verdicts must not accumulate in the cache.
 func TestCachedBlocklist_ExpiredEntriesAreNotRetained(t *testing.T) {
 	c := NewCachedBlocklistChecker(allowAll{})
