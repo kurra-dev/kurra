@@ -174,7 +174,7 @@ func TestContentVerify_FileWithNoRecordIsReadBackFromStorageOnce(t *testing.T) {
 // A file that is not being cached has no bytes to read back.
 func TestContentVerify_UncachedFileCannotBeJudgedLive(t *testing.T) {
 	f := contentFile(t, registry.VerificationVerified)
-	rec := f.gw.verifyStoredContent(context.Background(), f.principal, f.art, "", f.adapter)
+	rec := f.gw.verifyStoredContent(context.Background(), f.principal, f.art, f.adapter, "", f.adapter)
 	if rec.State != signature.StateUnverifiable || rec.Scheme != registry.SchemeChecksumDatabase {
 		t.Fatalf("record = %+v", rec)
 	}

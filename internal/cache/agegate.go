@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -306,16 +305,8 @@ func (t *adapterReleaseTimer) times(ctx context.Context, art registry.Artifact) 
 	if !ok {
 		return nil, fmt.Errorf("cache: adapter %s has no release times", t.adapter.Name())
 	}
-	ctx = netguard.ContextWithOrgID(ctx, t.principal.OrganizationID)
-	if err := t.g.checkBackoff(t.principal.TenantID, art, t.adapter); err != nil {
-		return nil, err
-	}
-	if err := t.g.WaitUpstream(ctx, t.principal, art, t.adapter); err != nil {
-		return nil, fmt.Errorf("cache: rate limit: %w", err)
-	}
-	cred, err := t.g.ResolveCredential(ctx, t.principal, art)
-	if err != nil {
-		return nil, err
-	}
-	return ra.ReleaseTimes(ctx, art, cred)
+	call := UpstreamCall{Principal: t.principal, Artifact: art, Adapter: t.adapter, Throttled: true}
+	return CallUpstream(ctx, t.g, call, func(ctx context.Context, cred *registry.Credential) (map[string]time.Time, error) {
+		return ra.ReleaseTimes(ctx, art, cred)
+	})
 }

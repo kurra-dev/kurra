@@ -527,7 +527,7 @@ func TestResolveCredential_UnknownSchemeFailsClosed(t *testing.T) {
 	gw := New(registry.NewManager(), nil)
 	gw.UpstreamCredentials = creds
 
-	cred, err := gw.ResolveCredential(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", RegistryID: "r1", UpstreamCredentialID: "c1"})
+	cred, err := gw.resolveCredential(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", RegistryID: "r1", UpstreamCredentialID: "c1"})
 	if !errors.Is(err, ErrCredentialUnavailable) || cred != nil {
 		t.Fatalf("ResolveCredential = (%v, %v), want (nil, ErrCredentialUnavailable)", cred, err)
 	}
@@ -546,13 +546,13 @@ func TestResolveCredential_RegistryCredential(t *testing.T) {
 	gw.UpstreamCredentials = up
 	p := auth.Principal{TenantID: "t1"}
 
-	cred, err := gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"})
+	cred, err := gw.resolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"})
 	if err != nil || cred == nil || cred.Scheme != "basic" || cred.Username != "bob" || cred.Password != "pw" {
 		t.Fatalf("ResolveCredential = (%+v, %v), want the basic credential", cred, err)
 	}
 
 	up.gets = 0
-	cred, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1"})
+	cred, err = gw.resolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1"})
 	if err != nil || cred != nil {
 		t.Fatalf("no credential reference: (%+v, %v), want anonymous", cred, err)
 	}
@@ -561,18 +561,18 @@ func TestResolveCredential_RegistryCredential(t *testing.T) {
 	}
 
 	// A credential of another tenant is not found, and that fails closed.
-	cred, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c2"})
+	cred, err = gw.resolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c2"})
 	if !errors.Is(err, ErrCredentialUnavailable) || cred != nil {
 		t.Fatalf("other tenant's credential: (%+v, %v), want ErrCredentialUnavailable", cred, err)
 	}
 
 	up.err = errors.New("decrypt failed")
-	if _, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"}); !errors.Is(err, ErrCredentialUnavailable) {
+	if _, err = gw.resolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"}); !errors.Is(err, ErrCredentialUnavailable) {
 		t.Fatalf("store error: %v, want ErrCredentialUnavailable", err)
 	}
 
 	gw.UpstreamCredentials = nil
-	if _, err = gw.ResolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"}); !errors.Is(err, ErrCredentialUnavailable) {
+	if _, err = gw.resolveCredential(ctx, p, registry.Artifact{Ecosystem: "npm", RegistryID: "reg-1", UpstreamCredentialID: "c1"}); !errors.Is(err, ErrCredentialUnavailable) {
 		t.Fatalf("no store: %v, want ErrCredentialUnavailable", err)
 	}
 }

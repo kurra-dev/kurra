@@ -106,7 +106,7 @@ func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal,
 	}
 	defer spool.Close()
 	_, _ = spool.Write(body)
-	g.saveSignature(ctx, principal, storageKey(principal, art), g.judgeContent(ctx, principal, cv, art, spool))
+	g.saveSignature(ctx, principal, storageKey(principal, art), g.judgeContent(ctx, principal, cv, art, adapter, spool))
 }
 
 // attestable reports whether adapter can verify a build attestation for art.
@@ -191,7 +191,7 @@ func (s *contentSpool) Close() {
 }
 
 // judgeContent has cv judge the spooled file and returns the record to keep.
-func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, spool *contentSpool) signature.Record {
+func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) signature.Record {
 	path, ok := spool.ready()
 	if !ok {
 		return g.Signatures.Judge(registry.Verification{
@@ -205,7 +205,10 @@ func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv
 	v := cv.VerifyContent(ctx, art, registry.ContentFile{
 		Path: path,
 		Credential: func(ctx context.Context) (*registry.Credential, error) {
-			return g.ResolveCredential(ctx, principal, art)
+			// The verifier makes its own request next, so it is asked to
+			// stay within the same protections as any other upstream read.
+			_, cred, err := g.beforeUpstream(ctx, UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true})
+			return cred, err
 		},
 	})
 	if v.Scheme == "" {
@@ -217,9 +220,9 @@ func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv
 // verifyStoredContent judges a file already cached, by reading it back. It is
 // for a cached file that has no usable record. A file that is not being cached
 // (key empty) has no bytes to read, so it cannot be judged.
-func (g *Gateway) verifyStoredContent(ctx context.Context, principal auth.Principal, art registry.Artifact, key string, cv registry.ContentVerifier) signature.Record {
+func (g *Gateway) verifyStoredContent(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, key string, cv registry.ContentVerifier) signature.Record {
 	return g.judgeStored(ctx, principal, key, cv.VerificationScheme(), func(spool *contentSpool) signature.Record {
-		return g.judgeContent(ctx, principal, cv, art, spool)
+		return g.judgeContent(ctx, principal, cv, art, adapter, spool)
 	})
 }
 

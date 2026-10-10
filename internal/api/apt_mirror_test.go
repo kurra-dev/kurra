@@ -857,10 +857,25 @@ func TestAptMirrorDeny_PeekFailures(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
 		t.Fatalf("throttled: status = %d, Retry-After = %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
+
+	// The upstream asked to be left alone: the next peek is refused without
+	// contacting it, even for another package.
 	env.a.status.Store(0)
+	hits := env.a.hits.Load()
+	rec = env.get("/apt/mirror-a/" + aptEvilDeb)
+	if rec.Code != http.StatusTooManyRequests || env.a.hits.Load() != hits {
+		t.Fatalf("inside the window: status = %d, upstream contacted = %v", rec.Code, env.a.hits.Load() != hits)
+	}
+}
+
+func TestAptMirrorDeny_PeekWithoutACredentialFailsClosed(t *testing.T) {
+	env, _ := aptDenyEnv(t, "acme-agent")
 	env.creds.creds = map[string]upstreamcred.Resolved{}
 	if rec := env.get("/apt/mirror-a/" + aptEvilDeb); rec.Code != http.StatusBadGateway {
 		t.Fatalf("no credential: status = %d, want 502", rec.Code)
+	}
+	if env.a.hits.Load() != 0 {
+		t.Fatal("the upstream was contacted without its credential")
 	}
 }
 

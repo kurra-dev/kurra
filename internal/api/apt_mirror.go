@@ -17,7 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/debfile"
-	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
@@ -313,17 +312,10 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 // aptPeekControl reads the control file of the package on the upstream,
 // spending the same upstream budget and credential as a fetch would.
 func aptPeekControl(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter *aptregistry.Adapter) ([]byte, error) {
-	// The dial-time check reads the organization from ctx to apply its
-	// private-network allowlist, as the gateway does for a fetch.
-	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
-	if err := deps.Gateway.WaitUpstream(ctx, principal, art, adapter); err != nil {
-		return nil, err
-	}
-	cred, err := deps.Gateway.ResolveCredential(ctx, principal, art)
-	if err != nil {
-		return nil, err
-	}
-	return adapter.PeekControl(ctx, art, cred)
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	return cache.CallUpstream(ctx, deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) ([]byte, error) {
+		return adapter.PeekControl(ctx, art, cred)
+	})
 }
 
 // aptControlFailed answers a package whose control file could not be read:

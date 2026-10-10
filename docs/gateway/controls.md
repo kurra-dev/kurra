@@ -269,9 +269,16 @@ There are two layers, and they are independent.
 Failure postures: backoff and quota refuse without contacting the upstream and relay the upstream's `429`/`503` with
 `Retry-After`. The rate limit waits. The credential fails closed.
 
-The expected-digest lookup and the age gate's publish-time lookup are upstream reads too. They use the same rate
-budget and credential, but they take the non-throttled path, so they do not consult the backoff window or the known
-quota first.
+**One path to the upstream.** Every request kurra makes to an upstream on a tenant's behalf goes through
+[`CallUpstream`](../../internal/cache/upstreamcall.go): the cold fetch in both modes, live metadata, the expected-digest
+lookup, the age gate's publish-time lookup, signing-key reads, existence probes, a content verifier's credential, and
+the live-proxied npm security, Composer advisory, apt control-file and NuGet search routes. It applies, in order, the
+organization tag for the private-network allowlist, the backoff window and known quota (for a `Throttled` call), the
+rate limit and the credential, then runs the request and records a throttling answer or a success against the backoff
+window. `resolveCredential` is unexported, so nothing outside the cache package can attach a credential without it. A
+metadata call that is not `Throttled` (the `FetchMetadataLiveStale` path) skips the backoff window and quota but still
+takes the rate limit and credential. The two platform jobs in `cmd/kurra` that fetch advisory data for no tenant use
+`WaitUpstream` alone.
 
 ## Outbound address guard
 

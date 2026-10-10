@@ -46,7 +46,9 @@ func (g *Gateway) metadataBody(ctx context.Context, principal auth.Principal, me
 	if cached, found := g.metaCache.get(principal.TenantID + ":" + metaArt.CacheKey()); found {
 		return cached.body, nil
 	}
-	res, err := g.FetchMetadataLiveStale(ctx, principal, metaArt, adapter)
+	// Throttled: the digest is read just before the fetch it guards, so it
+	// stays away from an upstream that has asked to be left alone.
+	res, err := g.FetchMetadataLiveThrottled(ctx, principal, metaArt, adapter)
 	if err != nil {
 		return nil, err
 	}
