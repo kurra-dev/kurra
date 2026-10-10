@@ -322,6 +322,15 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		writeUpstreamThrottled(c, backoffErr.StatusCode, backoffErr.RetryAfter)
 		return false
 	}
+	// Another replica fetched this file and a check refused it. Answered as
+	// that replica did, without fetching the file to be refused again. An
+	// integrity refusal is a cache.ErrIntegrity and takes the 502 path below.
+	var peerRefused *cache.ErrRefusedByPeer
+	if errors.As(err, &peerRefused) && peerRefused.Kind == cache.RefusalPolicy {
+		slog.WarnContext(c.Request.Context(), "artifact refused by another replica's fetch", "ecosystem", art.Ecosystem, "name", art.Name, "reason", peerRefused.Reason)
+		c.String(http.StatusUnavailableForLegalReasons, peerRefused.Reason)
+		return false
+	}
 	var unavailable *cache.ErrBlocklistUnavailable
 	if errors.As(err, &unavailable) {
 		slog.ErrorContext(c.Request.Context(), "governance check unavailable, refusing as the tenant asked",
