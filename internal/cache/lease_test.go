@@ -3,11 +3,15 @@ package cache
 import (
 	"context"
 	"errors"
+	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
@@ -16,25 +20,41 @@ import (
 // a Valkey instance is shared by several replicas.
 type memLeaser struct {
 	mu       sync.Mutex
-	held     map[string]string
+	held     map[string]string // key -> holder
+	outcomes map[string]Outcome
+	seq      int
 	acquires int
 	err      error
 }
 
-func newMemLeaser() *memLeaser { return &memLeaser{held: map[string]string{}} }
+func newMemLeaser() *memLeaser {
+	return &memLeaser{held: map[string]string{}, outcomes: map[string]Outcome{}}
+}
 
-func (l *memLeaser) Acquire(_ context.Context, key string, _ time.Duration) (FetchLease, bool, error) {
+func (l *memLeaser) Acquire(_ context.Context, key string, _ time.Duration) (FetchLease, bool, string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.acquires++
 	if l.err != nil {
-		return nil, false, l.err
+		return nil, false, "", l.err
 	}
-	if _, taken := l.held[key]; taken {
-		return nil, false, nil
+	if holder, taken := l.held[key]; taken {
+		return nil, false, holder, nil
 	}
-	l.held[key] = key
-	return &memLease{l: l, key: key}, true, nil
+	l.seq++
+	holder := "holder-" + string(rune('a'+l.seq))
+	l.held[key] = holder
+	return &memLease{l: l, key: key, holder: holder}, true, holder, nil
+}
+
+func (l *memLeaser) Outcome(_ context.Context, holder string) (Outcome, bool, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.err != nil {
+		return Outcome{}, false, l.err
+	}
+	o, ok := l.outcomes[holder]
+	return o, ok, nil
 }
 
 func (l *memLeaser) holds(key string) bool {
@@ -44,7 +64,7 @@ func (l *memLeaser) holds(key string) bool {
 	return ok
 }
 
-// expire drops a lease as its TTL would.
+// expire drops a lease as its TTL would, leaving no outcome.
 func (l *memLeaser) expire(key string) {
 	l.mu.Lock()
 	delete(l.held, key)
@@ -52,13 +72,21 @@ func (l *memLeaser) expire(key string) {
 }
 
 type memLease struct {
-	l   *memLeaser
-	key string
+	l      *memLeaser
+	key    string
+	holder string
 }
 
 func (m *memLease) Extend(context.Context, time.Duration) bool { return m.l.holds(m.key) }
 
-func (m *memLease) Release(context.Context) { m.l.expire(m.key) }
+func (m *memLease) Release(_ context.Context, o Outcome) {
+	m.l.mu.Lock()
+	defer m.l.mu.Unlock()
+	if m.l.held[m.key] == m.holder {
+		delete(m.l.held, m.key)
+		m.l.outcomes[m.holder] = o
+	}
+}
 
 func replica(t *testing.T, store storage.Store, adapter registry.Adapter, leaser FetchLeaser) *Gateway {
 	t.Helper()
@@ -192,12 +220,12 @@ type countingExtender struct {
 	mu      *sync.Mutex
 }
 
-func (c countingExtender) Acquire(ctx context.Context, key string, ttl time.Duration) (FetchLease, bool, error) {
-	lease, ok, err := c.FetchLeaser.Acquire(ctx, key, ttl)
+func (c countingExtender) Acquire(ctx context.Context, key string, ttl time.Duration) (FetchLease, bool, string, error) {
+	lease, ok, holder, err := c.FetchLeaser.Acquire(ctx, key, ttl)
 	if !ok || err != nil {
-		return lease, ok, err
+		return lease, ok, holder, err
 	}
-	return countingLease{FetchLease: lease, extends: c.extends, mu: c.mu}, true, nil
+	return countingLease{FetchLease: lease, extends: c.extends, mu: c.mu}, true, holder, nil
 }
 
 type countingLease struct {
@@ -211,4 +239,236 @@ func (c countingLease) Extend(ctx context.Context, ttl time.Duration) bool {
 	*c.extends++
 	c.mu.Unlock()
 	return c.FetchLease.Extend(ctx, ttl)
+}
+
+// existsCountingStore counts how often the gateway asks storage whether an
+// object exists.
+type existsCountingStore struct {
+	*memstore.Store
+	n atomic.Int32
+}
+
+func (s *existsCountingStore) Exists(ctx context.Context, key string) (bool, error) {
+	s.n.Add(1)
+	return s.Store.Exists(ctx, key)
+}
+
+// failingAdapter cannot fetch.
+type failingAdapter struct{ fakeAdapter }
+
+func (a *failingAdapter) Fetch(context.Context, registry.Artifact) (io.ReadCloser, error) {
+	a.calls++
+	return nil, errors.New("upstream unreachable")
+}
+
+// When the holder's fetch is refused, the replicas waiting behind it are told
+// so by the lease store, instead of each fetching the file to be refused in turn.
+func TestLease_AWaiterIsToldARefusalWithoutFetching(t *testing.T) {
+	store := memstore.New()
+	leaser := newMemLeaser()
+
+	scanner := newGatedScanner(criticalReport)
+	holderUpstream := &fakeAdapter{name: "npm", body: "malicious-bytes"}
+	holder := replica(t, store, holderUpstream, leaser)
+	holder.Scanner = scanner
+	holder.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+
+	waiterUpstream := &fakeAdapter{name: "npm", body: "malicious-bytes"}
+	waiter := replica(t, store, waiterUpstream, leaser)
+
+	holderDone := make(chan error, 1)
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, holderUpstream, FetchModeCacheFirst) }()
+	<-scanner.entered // the holder has the lease and is scanning
+
+	waiterDone := make(chan error, 1)
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
+	time.Sleep(40 * time.Millisecond)
+	close(scanner.release)
+
+	if err := <-holderDone; !errors.As(err, new(*ErrArtifactBlocked)) {
+		t.Fatalf("holder: %v, want its own refusal", err)
+	}
+	select {
+	case err := <-waiterDone:
+		var peer *ErrRefusedByPeer
+		if !errors.As(err, &peer) || peer.Reason == "" {
+			t.Fatalf("waiter: %v, want to be told the holder's refusal", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the waiter never learned the outcome")
+	}
+	if waiterUpstream.calls != 0 {
+		t.Fatalf("the waiter fetched the refused file %d time(s)", waiterUpstream.calls)
+	}
+}
+
+// When the holder's fetch fails for a reason of its own (the upstream was
+// unreachable), a waiter tries it once rather than inheriting the failure.
+func TestLease_AFailedHolderLetsAWaiterTryOnce(t *testing.T) {
+	store := memstore.New()
+	leaser := newMemLeaser()
+
+	blocked := &blockingAdapter{name: "npm", body: "unused", release: make(chan struct{})}
+	failing := &failingAfterRelease{blockingAdapter: blocked}
+	holder := replica(t, store, failing, leaser)
+	waiterUpstream := &fakeAdapter{name: "npm", body: "good bytes"}
+	waiter := replica(t, store, waiterUpstream, leaser)
+
+	holderDone := make(chan error, 1)
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, failing, FetchModeCacheFirst) }()
+	for blocked.calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	waiterDone := make(chan error, 1)
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
+	time.Sleep(40 * time.Millisecond)
+	close(blocked.release)
+
+	if err := <-holderDone; err == nil {
+		t.Fatal("the holder's fetch should have failed")
+	}
+	select {
+	case err := <-waiterDone:
+		if err != nil {
+			t.Fatalf("waiter: %v, want it to fetch for itself", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the waiter never took over")
+	}
+	if waiterUpstream.calls != 1 {
+		t.Fatalf("the waiter made %d upstream calls, want 1", waiterUpstream.calls)
+	}
+}
+
+// failingAfterRelease blocks, then fails.
+type failingAfterRelease struct{ *blockingAdapter }
+
+func (a *failingAfterRelease) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	a.calls.Add(1)
+	<-a.release
+	return nil, errors.New("upstream unreachable")
+}
+
+// An outcome belongs to the holder that published it. A refusal left by an
+// earlier holder must not be applied to a fetch made by a later one.
+func TestLease_AnEarlierHoldersOutcomeIsNotAppliedToALaterOne(t *testing.T) {
+	store := memstore.New()
+	leaser := newMemLeaser()
+	key := storageKey(robustnessPrincipal, robustnessArtifact)
+	leaser.outcomes["old-holder"] = Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: "blocked long ago"}
+	leaser.held[key] = "new-holder"
+
+	adapter := &fakeAdapter{name: "npm", body: "bytes"}
+	gw := replica(t, store, adapter, leaser)
+	done := make(chan error, 1)
+	go func() { done <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+	time.Sleep(40 * time.Millisecond)
+	select {
+	case err := <-done:
+		t.Fatalf("returned %v while the new holder was still working", err)
+	default:
+	}
+	leaser.expire(key)
+	if err := <-done; err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+}
+
+// hookedLeaser runs beforeAcquire ahead of each Acquire, to make something
+// happen in the gap between a waiter's outcome check and its acquire.
+type hookedLeaser struct {
+	*memLeaser
+	beforeAcquire func(call int)
+	calls         int
+}
+
+func (h *hookedLeaser) Acquire(ctx context.Context, key string, ttl time.Duration) (FetchLease, bool, string, error) {
+	h.calls++
+	if h.beforeAcquire != nil {
+		h.beforeAcquire(h.calls)
+	}
+	return h.memLeaser.Acquire(ctx, key, ttl)
+}
+
+// If the holder ends between the waiter's outcome check and its acquire, the
+// waiter takes a free lease. It must still honour the outcome it just missed,
+// not fetch the refused file itself.
+func TestLease_AnOutcomeMissedByAHairIsStillHonoured(t *testing.T) {
+	mem := newMemLeaser()
+	key := storageKey(robustnessPrincipal, robustnessArtifact)
+	mem.held[key] = "holder-x"
+	h := &hookedLeaser{memLeaser: mem}
+	h.beforeAcquire = func(call int) {
+		if call == 2 { // the holder ends after the waiter looked and before it acquires
+			mem.mu.Lock()
+			delete(mem.held, key)
+			mem.outcomes["holder-x"] = Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: "scan found a critical issue"}
+			mem.mu.Unlock()
+		}
+	}
+	adapter := &fakeAdapter{name: "npm", body: "bytes"}
+	gw := replica(t, memstore.New(), adapter, h)
+
+	err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst)
+	var peer *ErrRefusedByPeer
+	if !errors.As(err, &peer) {
+		t.Fatalf("err = %v, want the holder's refusal", err)
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("the waiter fetched the refused file %d time(s)", adapter.calls)
+	}
+	if mem.holds(key) {
+		t.Fatal("the waiter kept the lease it took")
+	}
+}
+
+// A stored outcome ends the wait directly; the waiter does not poll storage for
+// the object while the lease store can say.
+func TestLease_AStoredOutcomeEndsTheWaitWithoutPollingStorage(t *testing.T) {
+	store := &existsCountingStore{Store: memstore.New()}
+	leaser := newMemLeaser()
+	upstream := &blockingAdapter{name: "npm", body: "bytes", release: make(chan struct{})}
+	holder := replica(t, store, upstream, leaser)
+	waiter := replica(t, store, upstream, leaser)
+
+	holderDone := make(chan error, 1)
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	for upstream.calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	waiterDone := make(chan error, 1)
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	time.Sleep(200 * time.Millisecond) // many polls
+	store.n.Store(0)
+	close(upstream.release)
+	if err := <-holderDone; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-waiterDone; err != nil {
+		t.Fatal(err)
+	}
+	if upstream.calls.Load() != 1 {
+		t.Fatalf("upstream calls = %d", upstream.calls.Load())
+	}
+}
+
+// The waiter checks storage only now and then, as a safety net, not on every poll.
+func TestLease_AWaiterPollsTheLeaseStoreMoreOftenThanStorage(t *testing.T) {
+	store := &existsCountingStore{Store: memstore.New()}
+	leaser := newMemLeaser()
+	key := storageKey(robustnessPrincipal, robustnessArtifact)
+	leaser.held[key] = "slow holder"
+	adapter := &fakeAdapter{name: "npm", body: "bytes"}
+	gw := replica(t, store, adapter, leaser)
+	gw.leaseMaxWait = 300 * time.Millisecond
+
+	_ = fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst)
+	polls := leaser.acquires
+	if polls < 10 {
+		t.Fatalf("only %d polls of the lease store in 300ms", polls)
+	}
+	// populate itself checks storage once; the waiting adds one per storageCheckEvery polls.
+	if got := int(store.n.Load()); got > polls/storageCheckEvery+3 {
+		t.Fatalf("%d storage checks for %d lease polls: the waiter is polling storage on every pass", got, polls)
+	}
 }
