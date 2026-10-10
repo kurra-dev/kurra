@@ -43,8 +43,9 @@ A cold fetch is first written to a **staging key**, `<registry-id>/.pending/<ran
 real key only once every check has passed ([`pendingKey`](../../internal/cache/pending.go),
 [`storage.Promote`](../../internal/storage/copy.go): a server-side copy where the store has one, a read and write
 otherwise). Nothing serves from a staging key, so a file that is refused, or whose cleanup fails, never becomes visible
-under its real name. Staged files left by a process that died midway are invisible to clients and are removed with the
-registry's content.
+under its real name. Staged files left by a process that died midway are invisible to clients. An hourly job
+([`stagingsweep`](../../internal/stagingsweep/sweep.go)) removes any older than 6 hours, which is well past the longest a
+fetch may run; removing a registry's content removes them too.
 
 Every storage call first resolves the tenant's own store ([`storageFor`](../../internal/cache/storageresolver.go)). There
 is no store to fall back to for a tenant without one.
