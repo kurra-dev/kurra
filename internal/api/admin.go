@@ -1139,7 +1139,8 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		}
 		if !validateMinAgeSettings(c, deps, "", req.Settings) || !validateSignatureSettings(c, deps, "", req.Settings) ||
 			!validateWorkloadIdentityTTLSetting(c, req.Settings) ||
-			!validateSessionLifetimeSettings(c, deps, req.Settings) {
+			!validateSessionLifetimeSettings(c, deps, req.Settings) ||
+			!validateSettingsSchema(c, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -1470,7 +1471,8 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) || !validateSignatureSettings(c, deps, tenantID, req.Settings) ||
-			!validateSessionLifetimeSettings(c, deps, req.Settings) {
+			!validateSessionLifetimeSettings(c, deps, req.Settings) ||
+			!validateSettingsSchema(c, req.Settings) {
 			return
 		}
 		ctx := c.Request.Context()

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // idPrefix marks a session id recognizably in logs, like auth's "cg_" for
@@ -181,8 +182,8 @@ func HashSessionID(plaintext string) []byte {
 // (internal/githubauth today, an enterprise SSO callback later) reads
 // the exact same key names rather than each inventing its own.
 const (
-	SettingIdleTimeoutMinutesKey = "session_idle_timeout_minutes"
-	SettingMaxLifetimeMinutesKey = "session_max_lifetime_minutes"
+	SettingIdleTimeoutMinutesKey = settings.KeySessionIdleTimeoutMinutes
+	SettingMaxLifetimeMinutesKey = settings.KeySessionMaxLifetimeMinutes
 )
 
 // ResolveLifetimes reads SettingMaxLifetimeMinutesKey/

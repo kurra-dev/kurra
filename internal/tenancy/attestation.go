@@ -3,6 +3,8 @@ package tenancy
 import (
 	"slices"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // Settings keys for build attestation verification: a signed statement, kept
@@ -12,20 +14,20 @@ const (
 	// AttestationPolicyKey is the mode for every ecosystem that publishes build
 	// attestations: "off" (default), "warn" or "require". The modes are those of
 	// the registry signature policy.
-	AttestationPolicyKey = "attestation_policy"
+	AttestationPolicyKey = settings.KeyAttestationPolicy
 	// AttestationPolicyOverridesKey maps an ecosystem to its own mode; the
 	// effective mode is the stricter of it and AttestationPolicyKey.
-	AttestationPolicyOverridesKey = "attestation_policy_overrides"
+	AttestationPolicyOverridesKey = settings.KeyAttestationPolicyOverrides
 	// AttestationScopeKey lists the packages, by name pattern, that must have a
 	// verified attestation. A package outside it may have none. An attestation
 	// that fails to verify, or names a publisher that is not allowed, is a
 	// failure for any package. Organization and tenant lists are added together.
-	AttestationScopeKey = "attestation_scope"
+	AttestationScopeKey = settings.KeyAttestationScope
 	// AttestationPublishersKey lists the publishers, by pattern, whose
 	// attestations are accepted. Empty accepts any publisher that verifies. The
 	// organization's list and the tenant's both apply: a publisher must match
 	// each list that is set.
-	AttestationPublishersKey = "attestation_publishers"
+	AttestationPublishersKey = settings.KeyAttestationPublishers
 )
 
 // Bounds on a pattern list, so a settings write cannot grow without limit.

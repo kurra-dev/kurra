@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // rateLimitConcurrencyRetryAfter is the fixed Retry-After sent when a
@@ -32,15 +33,15 @@ const rateLimitConcurrencyRetryAfter = time.Second
 // default. A present, valid 0 is not "missing" — it fully overrides the
 // default (0 disables that dimension), same as TokenBucket.Wait/Allow's
 // rate<=0 convention.
-func resolveTenantLimits(settings map[string]any, defaultRPS float64, defaultBurst, defaultConcurrency int) (rps float64, burst, concurrency int) {
+func resolveTenantLimits(effective map[string]any, defaultRPS float64, defaultBurst, defaultConcurrency int) (rps float64, burst, concurrency int) {
 	rps, burst, concurrency = defaultRPS, defaultBurst, defaultConcurrency
-	if v, ok := settings["rate_limit_rps"].(float64); ok {
+	if v, ok := settings.Number(effective, settings.KeyRateLimitRPS); ok {
 		rps = v
 	}
-	if v, ok := settings["rate_limit_burst"].(float64); ok {
+	if v, ok := settings.Number(effective, settings.KeyRateLimitBurst); ok {
 		burst = int(v)
 	}
-	if v, ok := settings["rate_limit_concurrency"].(float64); ok {
+	if v, ok := settings.Number(effective, settings.KeyRateLimitConcurrency); ok {
 		concurrency = int(v)
 	}
 	return rps, burst, concurrency

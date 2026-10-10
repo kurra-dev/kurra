@@ -3,9 +3,11 @@ package cache
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // IsEcosystemDisabled reads an EffectiveSettings map for:
@@ -20,17 +22,8 @@ import (
 // tenant's behavior before this setting existed. Malformed/unset
 // resolves to "not disabled" — the safe default for something that fails
 // open into "already worked this way."
-func IsEcosystemDisabled(settings map[string]any, ecosystem string) bool {
-	raw, ok := settings["disabled_ecosystems"].([]any)
-	if !ok {
-		return false
-	}
-	for _, v := range raw {
-		if s, ok := v.(string); ok && s == ecosystem {
-			return true
-		}
-	}
-	return false
+func IsEcosystemDisabled(effective map[string]any, ecosystem string) bool {
+	return slices.Contains(settings.StringList(effective, settings.KeyDisabledEcosystems), ecosystem)
 }
 
 // ErrEcosystemDisabled is returned when the tenant's settings disable the
@@ -48,11 +41,11 @@ func (g *Gateway) checkEcosystemEnabled(ctx context.Context, principal auth.Prin
 	if g.Settings == nil {
 		return nil
 	}
-	settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
+	effective, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
 	if err != nil {
 		return nil
 	}
-	if IsEcosystemDisabled(settings, art.Ecosystem) {
+	if IsEcosystemDisabled(effective, art.Ecosystem) {
 		return &ErrEcosystemDisabled{Ecosystem: art.Ecosystem}
 	}
 	return nil

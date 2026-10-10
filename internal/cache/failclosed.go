@@ -6,12 +6,13 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // GovernanceFailClosedKey is the tenant (or organization) setting that makes a
 // blocklist lookup which cannot answer refuse the request. The organization's
 // value wins when it sets one, like the other opt-in switches.
-const GovernanceFailClosedKey = "governance_fail_closed"
+const GovernanceFailClosedKey = settings.KeyGovernanceFailClosed
 
 // ErrBlocklistUnavailable is returned when the blocklist could not be consulted
 // and the tenant has asked for requests to be refused in that case.
@@ -30,10 +31,9 @@ func (g *Gateway) governanceFailsClosed(ctx context.Context, principal auth.Prin
 	if g.Settings == nil {
 		return false
 	}
-	settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
+	effective, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
 	if err != nil {
 		return false
 	}
-	on, _ := settings[GovernanceFailClosedKey].(bool)
-	return on
+	return settings.Bool(effective, GovernanceFailClosedKey)
 }
