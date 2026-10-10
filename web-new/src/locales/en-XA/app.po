@@ -16679,6 +16679,24 @@ msgstr ""
 msgid "registry-common.scope"
 msgstr ""
 
+#. Helper text of the advisory release setting. Advisories are published security notices about a package version.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.advisory-release-help"
+msgstr ""
+
+#. Label of the setting that names the distribution release a Debian or RPM mirror's packages are checked against.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.advisory-release-label"
+msgstr ""
+
+#. Option of the advisory release setting: no release is named, so no advisory check is made.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.advisory-release-none"
+msgstr ""
+
 #. Option of the PyPI attestations setting.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
