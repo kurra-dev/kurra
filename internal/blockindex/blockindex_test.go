@@ -1,10 +1,13 @@
 package blockindex
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -284,5 +287,20 @@ func TestRecorder_IgnoresAllowAndTenantless(t *testing.T) {
 	r.Record(context.Background(), Event{Decision: policy.Block})
 	if len(store.calls) != 0 {
 		t.Fatalf("calls = %+v, want none", store.calls)
+	}
+}
+
+// A refusal naming a gate policy.Gates does not list is dropped and logged, not
+// written: the database no longer rejects it, so this is where it is caught.
+func TestRecorder_DropsAnUnknownGate(t *testing.T) {
+	store := &fakeStore{}
+	var logs bytes.Buffer
+	r := NewRecorder(store, slog.New(slog.NewTextHandler(&logs, nil)))
+	r.Record(context.Background(), Event{TenantID: "t1", Ecosystem: "npm", Name: "x", Gate: "nonsense", Decision: policy.Block})
+	if len(store.calls) != 0 {
+		t.Fatalf("calls = %+v, want none", store.calls)
+	}
+	if !strings.Contains(logs.String(), "unknown gate") {
+		t.Fatalf("no log of the dropped refusal: %q", logs.String())
 	}
 }

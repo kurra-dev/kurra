@@ -231,6 +231,15 @@ func (r *Recorder) Record(ctx context.Context, e Event) {
 	if e.TenantID == "" || e.Decision != policy.Block {
 		return
 	}
+	if !policy.ValidGate(e.Gate) {
+		// A gate missing from policy.Gates is a programming error; say so
+		// rather than index a refusal nothing can filter or re-check.
+		if r.Logger != nil {
+			r.Logger.ErrorContext(ctx, "blockindex: refusal names an unknown gate", "gate", e.Gate,
+				"tenant_id", e.TenantID, "ecosystem", e.Ecosystem, "name", e.Name)
+		}
+		return
+	}
 	r.add(ctx, key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}, e, false)
 }
 

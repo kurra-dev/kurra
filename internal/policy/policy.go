@@ -3,6 +3,7 @@ package policy
 
 import (
 	"context"
+	"slices"
 
 	"github.com/kurra-dev/kurra/internal/scan"
 )
@@ -78,6 +79,17 @@ const (
 	GateAttestation         = "attestation"
 	GateScan                = "scan"
 )
+
+// Gates lists every gate name. It is the single list the blocked-artifact
+// index and the API validate against; the database holds the value as free
+// text, so adding a gate is a constant and an entry here, not a migration.
+var Gates = []string{
+	GateGovernance, GateAdvisory, GateAdvisoryUnavailable, GateLicense, GateReputation,
+	GateMinAge, GateSignature, GateAttestation, GateScan,
+}
+
+// ValidGate reports whether g is one of Gates.
+func ValidGate(g string) bool { return slices.Contains(Gates, g) }
 
 // Evaluator decides what to do with an artifact given its scan findings.
 type Evaluator interface {

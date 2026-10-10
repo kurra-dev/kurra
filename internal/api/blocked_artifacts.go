@@ -22,10 +22,7 @@ import (
 )
 
 var (
-	blockedArtifactGates = []string{
-		policy.GateGovernance, policy.GateAdvisory, policy.GateAdvisoryUnavailable,
-		policy.GateLicense, policy.GateReputation, policy.GateMinAge, policy.GateSignature, policy.GateAttestation, policy.GateScan,
-	}
+	blockedArtifactGates    = policy.Gates
 	blockedArtifactStatuses = []string{blockindex.StatusActive, blockindex.StatusResolved, blockindex.StatusExcepted}
 )
 
@@ -142,7 +139,7 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 // @Security		BearerAuth
 // @Param			tenant_id	path		string	true	"Tenant ID"
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
-// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature)
+// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation,scan)
 // @Param			ecosystem	query		string	false	"Ecosystems"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
@@ -180,7 +177,7 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 // @Param			org_id		path		string	true	"Organization ID"
 // @Param			tenant		query		string	false	"Tenant IDs"
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
-// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature)
+// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation,scan)
 // @Param			ecosystem	query		string	false	"Ecosystems"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
