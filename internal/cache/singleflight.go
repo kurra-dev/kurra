@@ -1,6 +1,10 @@
 package cache
 
-import "sync"
+import (
+	"context"
+	"fmt"
+	"sync"
+)
 
 // singleflightGroup deduplicates concurrent identical work by key: the
 // first caller for a key runs fn to completion; any caller that arrives
@@ -8,13 +12,16 @@ import "sync"
 // running fn itself. See Gateway.fetch's use of this to coalesce N
 // simultaneous cold-cache requests for the same artifact into one upstream
 // fetch — the architecture doc.
+//
+// A follower stops waiting when its own context ends. If fn panics, the key
+// is released, the followers get an error and the leader's panic carries on.
 type singleflightGroup struct {
 	mu    sync.Mutex
 	calls map[string]*sfCall
 }
 
 type sfCall struct {
-	wg     sync.WaitGroup
+	done   chan struct{}
 	result any
 	err    error
 }
@@ -23,45 +30,59 @@ func newSingleflightGroup() *singleflightGroup {
 	return &singleflightGroup{calls: make(map[string]*sfCall)}
 }
 
-// Do runs fn for key, or waits for and returns the error of an in-flight
-// call already running for the same key.
+// Do is DoCtx without a context to bound the wait.
 func (g *singleflightGroup) Do(key string, fn func() error) error {
-	_, err := g.doValue(key, func() (any, error) { return nil, fn() })
+	return g.DoCtx(context.Background(), key, fn)
+}
+
+// DoCtx runs fn for key, or waits for and returns the error of an in-flight
+// call already running for the same key. A waiting caller returns ctx's error
+// as soon as ctx ends; the call it was waiting on carries on.
+func (g *singleflightGroup) DoCtx(ctx context.Context, key string, fn func() error) error {
+	_, err := g.doValueCtx(ctx, key, func() (any, error) { return nil, fn() })
 	return err
 }
 
-// doValue is Do, but for callers that need fn's produced value back too,
+// doValueCtx is DoCtx, but for callers that need fn's produced value back too,
 // not just success/failure — see singleflightDoValue, the typed wrapper
 // callers actually use.
-func (g *singleflightGroup) doValue(key string, fn func() (any, error)) (any, error) {
+func (g *singleflightGroup) doValueCtx(ctx context.Context, key string, fn func() (any, error)) (any, error) {
 	g.mu.Lock()
 	if c, ok := g.calls[key]; ok {
 		g.mu.Unlock()
-		c.wg.Wait()
-		return c.result, c.err
+		select {
+		case <-c.done:
+			return c.result, c.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
 
-	c := &sfCall{}
-	c.wg.Add(1)
+	c := &sfCall{done: make(chan struct{})}
 	g.calls[key] = c
 	g.mu.Unlock()
 
+	finished := false
+	defer func() {
+		if !finished {
+			c.err = fmt.Errorf("cache: coalesced call for %q panicked", key)
+		}
+		g.mu.Lock()
+		delete(g.calls, key)
+		g.mu.Unlock()
+		close(c.done)
+	}()
 	c.result, c.err = fn()
-	c.wg.Done()
-
-	g.mu.Lock()
-	delete(g.calls, key)
-	g.mu.Unlock()
-
+	finished = true
 	return c.result, c.err
 }
 
-// singleflightDoValue is doValue with a concrete return type, for callers
+// singleflightDoValue is doValueCtx with a concrete return type, for callers
 // that need the value a coalesced call produced — e.g.
 // Gateway.FetchMetadataLive, where every coalesced caller needs the same
 // fetched body back, not just to know the fetch succeeded.
-func singleflightDoValue[T any](g *singleflightGroup, key string, fn func() (T, error)) (T, error) {
-	v, err := g.doValue(key, func() (any, error) { return fn() })
+func singleflightDoValue[T any](ctx context.Context, g *singleflightGroup, key string, fn func() (T, error)) (T, error) {
+	v, err := g.doValueCtx(ctx, key, func() (any, error) { return fn() })
 	if err != nil {
 		var zero T
 		return zero, err

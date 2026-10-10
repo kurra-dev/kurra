@@ -284,6 +284,10 @@ type Gateway struct {
 	// metaStaleTTL bounds stale-if-error serving — see WithMetadataStaleTTL.
 	metaStaleTTL time.Duration
 
+	// upstreamIdleTimeout bounds a stall in an upstream body — see
+	// WithUpstreamIdleTimeout.
+	upstreamIdleTimeout time.Duration
+
 	// UpstreamCredentials resolves the shared credential a mirror
 	// registry references (Artifact.UpstreamCredentialID). A mirror that
 	// names a credential while this is nil fails closed.
@@ -654,7 +658,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 	// others just wait on it, contributing no span of their own. See
 	// the architecture doc.
 	populateCtx := context.WithoutCancel(ctx)
-	if err := g.inflight.Do(key, func() error {
+	if err := g.inflight.DoCtx(ctx, key, func() error {
 		return g.populate(populateCtx, store, key, principal, art, adapter)
 	}); err != nil {
 		return Delivery{}, err
@@ -741,6 +745,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
 	}
+	upstream = g.withIdleTimeout(upstream)
 	defer func() { _ = upstream.Close() }()
 
 	// Hashed once, uniformly, regardless of ecosystem — every fetched
@@ -757,9 +762,22 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	}
 	tee := io.TeeReader(upstream, hashes)
 
-	size, err := store.Put(ctx, key, tee)
+	// The bytes are written under a name nothing serves from and only take
+	// key once every check below has passed, so no request can be handed a
+	// file that is about to be refused, and a refused file whose removal
+	// fails is still never served.
+	staged := pendingKey(key)
+	promoted := false
+	defer func() {
+		if !promoted {
+			if derr := store.Delete(ctx, staged); derr != nil {
+				slog.ErrorContext(ctx, "could not remove a staged file", "ecosystem", art.Ecosystem, "tenant_id", principal.TenantID, "key", staged, "err", derr)
+			}
+		}
+	}()
+
+	size, err := store.Put(ctx, staged, tee)
 	if err != nil {
-		_ = store.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
 		return fmt.Errorf("cache: write storage: %w", err)
 	}
 
@@ -768,13 +786,12 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		err = checkSHA512(art, h512.Sum(nil))
 	}
 	if err != nil {
-		_ = store.Delete(ctx, key)
 		slog.ErrorContext(ctx, "upstream bytes failed integrity check, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
 		return err
 	}
 
 	if g.Scanner != nil && g.Policy != nil {
-		if err := g.gate(ctx, store, key, art); err != nil {
+		if err := g.gate(ctx, store, staged, art); err != nil {
 			return err
 		}
 	}
@@ -788,7 +805,6 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		fresh = &sig
 	}
 	if err := g.checkSignature(ctx, principal, art, key, adapter, fresh); err != nil {
-		_ = store.Delete(ctx, key)
 		return err
 	}
 	// The build attestation is a second record where the adapter also has a
@@ -800,7 +816,6 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		freshAtt = &att
 	}
 	if err := g.checkAttestation(ctx, principal, art, key, adapter, freshAtt); err != nil {
-		_ = store.Delete(ctx, key)
 		return err
 	}
 
@@ -812,10 +827,13 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	facts := described(ctx, adapter, art, spool)
 	if facts.CatalogSource != "" || facts.CatalogVersion != "" || facts.FactsUnreadable {
 		if err := g.checkBlocklist(ctx, principal, facts); err != nil {
-			_ = store.Delete(ctx, key)
 			return err
 		}
 	}
+	if err := storage.Promote(ctx, store, staged, key); err != nil {
+		return fmt.Errorf("cache: write storage: %w", err)
+	}
+	promoted = true
 
 	// Only docker/helm ever warrant an SBOM — every other ecosystem's
 	// adapter never sets g.Jobs to anything but nil in the first place,
@@ -1136,7 +1154,6 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 	}
 	span.SetAttributes(attribute.String("gate.decision", verdict.Decision.String()))
 	if verdict.Decision == policy.Block {
-		_ = store.Delete(ctx, key)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil
@@ -1194,6 +1211,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	if err != nil {
 		return nil, fmt.Errorf("cache: fetch upstream: %w", err)
 	}
+	upstream = g.withIdleTimeout(upstream)
 
 	pr, pw := io.Pipe()
 	go func() {
@@ -1204,11 +1222,18 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		// next request. An incomplete download is still not stored — the
 		// reader's Close hands the pipe the error that makes the Put fail.
 		putCtx, span := g.tracer.Start(context.WithoutCancel(ctx), "cache.background_put", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
-		_, putErr := store.Put(putCtx, key, pr)
+		// Staged and promoted only once the whole body arrived intact, so an
+		// aborted download never touches key (a late cleanup of it could
+		// otherwise remove a good copy another request has stored since).
+		staged := pendingKey(key)
+		_, putErr := store.Put(putCtx, staged, pr)
+		if putErr == nil {
+			putErr = storage.Promote(putCtx, store, staged, key)
+		}
 		if putErr != nil {
 			span.RecordError(putErr)
 			span.SetStatus(codes.Error, putErr.Error())
-			_ = store.Delete(putCtx, key) // best-effort: don't leave a truncated background write behind
+			_ = store.Delete(putCtx, staged)
 		}
 		span.End()
 		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
@@ -1584,7 +1609,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 	key := principal.TenantID + ":" + art.CacheKey()
 	bgCtx := context.WithoutCancel(ctx)
 
-	res, err := singleflightDoValue(g.metaGroup, key, func() (metaRes metaFetchResult, err error) {
+	res, err := singleflightDoValue(ctx, g.metaGroup, key, func() (metaRes metaFetchResult, err error) {
 		ctx, span := g.tracer.Start(bgCtx, "cache.fetch_metadata_live", trace.WithAttributes(
 			attribute.String("ecosystem", art.Ecosystem),
 			attribute.String("tenant_id", principal.TenantID),

@@ -59,12 +59,27 @@ func TestFetchDirect_StoreSurvivesTheRequestEnding(t *testing.T) {
 	_ = rc.Close()
 	endRequest() // the handler returned: the request context is cancelled
 
-	waitStoreLen(t, mem, 1)
+	waitStoreHas(t, mem, storageKey(principal, art))
 	again, hit, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
 	if err != nil || !hit {
 		t.Fatalf("the next fetch: hit = %v, err = %v; want a cache hit", hit, err)
 	}
 	_ = again.Close()
+}
+
+func waitStoreHas(t *testing.T, store storage.Store, key string) {
+	t.Helper()
+	deadline := time.After(2 * time.Second)
+	for {
+		if ok, _ := store.Exists(context.Background(), key); ok {
+			return
+		}
+		select {
+		case <-deadline:
+			t.Fatalf("%s never reached storage", key)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
 }
 
 // A client that goes away partway through must still not leave a partial

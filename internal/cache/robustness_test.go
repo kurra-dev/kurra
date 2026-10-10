@@ -1,0 +1,301 @@
+package cache
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/storage"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+)
+
+// gatedScanner blocks every scan until release is closed, signalling entered
+// once the first scan has started.
+type gatedScanner struct {
+	entered chan struct{}
+	release chan struct{}
+	report  scan.Report
+	once    sync.Once
+}
+
+func newGatedScanner(report scan.Report) *gatedScanner {
+	return &gatedScanner{entered: make(chan struct{}), release: make(chan struct{}), report: report}
+}
+
+func (s *gatedScanner) Name() string { return "gated" }
+
+func (s *gatedScanner) Scan(ctx context.Context, r io.Reader) (scan.Report, error) {
+	_, _ = io.Copy(io.Discard, r)
+	s.once.Do(func() { close(s.entered) })
+	<-s.release
+	return s.report, nil
+}
+
+// failingDeleteStore is a store whose Delete always fails.
+type failingDeleteStore struct{ storage.Store }
+
+func (failingDeleteStore) Delete(context.Context, string) error { return errors.New("delete unavailable") }
+
+var criticalReport = scan.Report{Findings: []scan.Finding{{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"}}}
+
+func robustnessGateway(t *testing.T, store storage.Store, adapter registry.Adapter) *Gateway {
+	t.Helper()
+	reg := registry.NewManager()
+	reg.Register(adapter)
+	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+}
+
+var (
+	robustnessPrincipal = auth.Principal{TenantID: "t1"}
+	robustnessArtifact  = registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+)
+
+type fetchResult struct {
+	body []byte
+	err  error
+}
+
+func fetchAsync(gw *Gateway, ctx context.Context) <-chan fetchResult {
+	out := make(chan fetchResult, 1)
+	go func() {
+		rc, _, err := gw.Fetch(ctx, robustnessPrincipal, robustnessArtifact)
+		if err != nil {
+			out <- fetchResult{err: err}
+			return
+		}
+		defer func() { _ = rc.Close() }()
+		b, err := io.ReadAll(rc)
+		out <- fetchResult{body: b, err: err}
+	}()
+	return out
+}
+
+// A request that arrives while a cold fetch is still being scanned must not
+// be handed the bytes the scan is about to refuse.
+func TestPopulate_BytesAreNotServedBeforeTheScanGatePasses(t *testing.T) {
+	store := memstore.New()
+	gw := robustnessGateway(t, store, &fakeAdapter{name: "npm", body: "malicious-bytes"})
+	scanner := newGatedScanner(criticalReport)
+	gw.Scanner = scanner
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+
+	first := fetchAsync(gw, context.Background())
+	<-scanner.entered
+
+	second := fetchAsync(gw, context.Background())
+	select {
+	case r := <-second:
+		if r.err == nil {
+			t.Fatalf("served %q to a second request while the scan was still running", r.body)
+		}
+	case <-time.After(300 * time.Millisecond):
+		// Still waiting on the first fetch's verdict: acceptable.
+	}
+
+	close(scanner.release)
+	if r := <-first; !errors.As(r.err, new(*ErrArtifactBlocked)) {
+		t.Fatalf("first request: expected ErrArtifactBlocked, got body=%q err=%v", r.body, r.err)
+	}
+	if r := <-second; r.err == nil {
+		t.Fatalf("second request was served %q after the scan refused it", r.body)
+	}
+}
+
+// A refused file whose removal fails must still never be served.
+func TestPopulate_RefusedFileIsNotServedWhenItsDeleteFails(t *testing.T) {
+	store := memstore.New()
+	gw := robustnessGateway(t, failingDeleteStore{store}, &fakeAdapter{name: "npm", body: "malicious-bytes"})
+	gw.Scanner = fixedScanner{report: criticalReport}
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+
+	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); !errors.As(err, new(*ErrArtifactBlocked)) {
+		t.Fatalf("first fetch: expected ErrArtifactBlocked, got %v", err)
+	}
+	rc, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+	if err == nil {
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		t.Fatalf("second fetch served the refused file: %q", b)
+	}
+}
+
+// A scanner that errors must not leave an unscanned file to be served.
+func TestPopulate_FileIsNotServedAfterTheScanErrors(t *testing.T) {
+	store := memstore.New()
+	gw := robustnessGateway(t, store, &fakeAdapter{name: "npm", body: "unscanned-bytes"})
+	gw.Scanner = errScanner{}
+	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+
+	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); err == nil {
+		t.Fatal("first fetch: expected the scan error")
+	}
+	rc, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+	if err == nil {
+		b, _ := io.ReadAll(rc)
+		_ = rc.Close()
+		t.Fatalf("second fetch served an unscanned file: %q", b)
+	}
+}
+
+type errScanner struct{}
+
+func (errScanner) Name() string { return "err" }
+
+func (errScanner) Scan(_ context.Context, r io.Reader) (scan.Report, error) {
+	_, _ = io.Copy(io.Discard, r)
+	return scan.Report{}, errors.New("scanner unavailable")
+}
+
+// panicOnceAdapter panics on its first Fetch and serves normally afterwards.
+type panicOnceAdapter struct {
+	fakeAdapter
+	mu       sync.Mutex
+	panicked bool
+}
+
+func (a *panicOnceAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	a.mu.Lock()
+	first := !a.panicked
+	a.panicked = true
+	a.mu.Unlock()
+	if first {
+		panic("adapter bug")
+	}
+	return io.NopCloser(bytes.NewBufferString(a.body)), nil
+}
+
+// A panic in one cold fetch must not wedge every later request for the key.
+func TestSingleflight_APanicDoesNotWedgeTheKey(t *testing.T) {
+	adapter := &panicOnceAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball"}}
+	gw := robustnessGateway(t, memstore.New(), adapter)
+
+	func() {
+		defer func() { _ = recover() }()
+		_, _, _ = gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+	}()
+
+	select {
+	case r := <-fetchAsync(gw, context.Background()):
+		if r.err != nil {
+			t.Fatalf("fetch after the panic: %v", r.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a later request for the same artifact is blocked behind the panicked fetch")
+	}
+}
+
+// A request waiting on another request's fetch gives up when its own context
+// does.
+func TestSingleflight_AFollowerHonoursItsOwnContext(t *testing.T) {
+	adapter := &blockingAdapter{name: "npm", body: "tarball", release: make(chan struct{})}
+	defer close(adapter.release)
+	gw := robustnessGateway(t, memstore.New(), adapter)
+
+	_ = fetchAsync(gw, context.Background())
+	for adapter.calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	select {
+	case r := <-fetchAsync(gw, ctx):
+		if !errors.Is(r.err, context.DeadlineExceeded) {
+			t.Fatalf("expected the follower's deadline error, got body=%q err=%v", r.body, r.err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("a follower with an expired context is still waiting on the leader")
+	}
+}
+
+// stallingAdapter sends a few bytes and then nothing.
+type stallingAdapter struct{ fakeAdapter }
+
+func (a *stallingAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	pr, pw := io.Pipe()
+	go func() { _, _ = pw.Write([]byte("partial")) }()
+	return pr, nil
+}
+
+// An upstream that stops sending must not hold the fetch, and the requests
+// coalesced behind it, open for ever.
+func TestPopulate_AStalledUpstreamIsGivenUpOn(t *testing.T) {
+	store := memstore.New()
+	gw := robustnessGateway(t, store, &stallingAdapter{fakeAdapter{name: "npm"}})
+	WithUpstreamIdleTimeout(100 * time.Millisecond)(gw)
+
+	select {
+	case r := <-fetchAsync(gw, context.Background()):
+		if !errors.Is(r.err, ErrUpstreamStalled) {
+			t.Fatalf("expected ErrUpstreamStalled, got body=%q err=%v", r.body, r.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the fetch is still waiting on an upstream that stopped sending")
+	}
+	if store.Len() != 0 {
+		t.Fatalf("a stalled download left %d object(s) behind", store.Len())
+	}
+}
+
+// Expired verdicts must not accumulate in the cache.
+func TestCachedBlocklist_ExpiredEntriesAreNotRetained(t *testing.T) {
+	c := NewCachedBlocklistChecker(allowAll{})
+	past := time.Now().Add(-time.Hour)
+	for i := range 1000 {
+		c.entries[string(rune('a'+i%26))+string(rune(i))] = blocklistCacheEntry{expiresAt: past}
+	}
+	if _, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(c.entries); n > 10 {
+		t.Fatalf("%d expired entries are still held after a later check", n)
+	}
+}
+
+// A lookup that fails after its verdict expired keeps enforcing the last
+// verdict it knew.
+func TestCachedBlocklist_KeepsEnforcingTheLastVerdictWhenTheLookupFails(t *testing.T) {
+	inner := &flakyChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"manual block"}}}
+	c := NewCachedBlocklistChecker(inner)
+	if v, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact); err != nil || v.Decision != policy.Block {
+		t.Fatalf("priming check: %v %v", v, err)
+	}
+	for k, e := range c.entries {
+		e.expiresAt = time.Now().Add(-time.Minute)
+		c.entries[k] = e
+	}
+	inner.fail = true
+
+	v, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact)
+	if err == nil && v.Decision == policy.Block {
+		return
+	}
+	t.Fatalf("expected the last Block verdict while the lookup is failing, got %v / %v", v, err)
+}
+
+type allowAll struct{}
+
+func (allowAll) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	return policy.Verdict{Decision: policy.Allow}, nil
+}
+
+type flakyChecker struct {
+	verdict policy.Verdict
+	fail    bool
+}
+
+func (f *flakyChecker) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	if f.fail {
+		return policy.Verdict{}, errors.New("database unavailable")
+	}
+	return f.verdict, nil
+}
