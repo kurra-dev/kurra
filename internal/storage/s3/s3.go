@@ -488,8 +488,9 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
-// maxSingleCopyBytes is S3's size limit for one CopyObject call.
-const maxSingleCopyBytes = 5 << 30
+// maxSingleCopyBytes is S3's size limit for one CopyObject call. A variable so
+// a test can exercise the over-the-limit path without a 5 GiB object.
+var maxSingleCopyBytes int64 = 5 << 30
 
 // Copy implements storage.Copier with a server-side CopyObject. An object over
 // the single-copy limit is reported as storage.ErrCopyUnsupported.
