@@ -1547,6 +1547,12 @@ func main() {
 		MeterProvider:  providers.MeterProvider,
 	}
 
+	// Every assignment to the gateway has been made by now. Refuse to serve if a
+	// control this build depends on was left out, rather than serve without it.
+	if err := verifyControls(gateway, requiredControls); err != nil {
+		log.Fatalf("%v", err)
+	}
+
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
 	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
 	serveErr := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)

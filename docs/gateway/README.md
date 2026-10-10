@@ -120,6 +120,10 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
 
 ## Where to start in the code
 
+- Which controls are on: `Gateway.ActiveControls`. A control is switched on by wiring its field, so an unset field is a
+  control that is off. [`verifyControls`](../../cmd/kurra/controls.go) runs before the server starts and refuses to
+  serve if a control the build depends on (`requiredControls`, per edition) is missing; the active set is logged at
+  startup as `gateway controls`.
 - A request: [`registerNpmRoutes`](../../internal/api/npm.go) shows the middleware chain; every ecosystem repeats it.
 - A download: [`serveArtifactWithMode`](../../internal/api/deliver.go), then [`Gateway.deliver`](../../internal/cache/cache.go).
 - A cold fetch: [`Gateway.populate`](../../internal/cache/cache.go). Read it top to bottom; the order of the calls is the order of the controls.
