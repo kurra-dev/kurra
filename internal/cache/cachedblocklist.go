@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +23,14 @@ import (
 // (they're computed by the sweep/compute-on-miss instead — see
 // enterprise/advisoryblock's package doc).
 const blocklistCacheTTL = 30 * time.Second
+
+const (
+	// blocklistStaleTTL bounds how long past its TTL a verdict may still
+	// stand in for a lookup that is failing.
+	blocklistStaleTTL = 15 * time.Minute
+	// blocklistCacheMaxEntries bounds the cache's memory.
+	blocklistCacheMaxEntries = 100_000
+)
 
 // blocklistCacheEntry is one CachedBlocklistChecker cache row. ecosystem
 // and name are stored alongside the verdict (not derivable from the map
@@ -74,7 +83,8 @@ type CachedBlocklistChecker struct {
 	entries map[string]blocklistCacheEntry
 	// gen counts invalidations. A decision computed while one happened may
 	// have read what it invalidated, so it is returned but not cached.
-	gen uint64
+	gen       uint64
+	nextSweep time.Time
 }
 
 // NewCachedBlocklistChecker wraps inner. Panics if inner is nil —
@@ -109,24 +119,64 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 	// one caller disconnecting shouldn't abort a Blocklist lookup other
 	// coalesced callers are waiting on.
 	checkCtx := context.WithoutCancel(ctx)
-	return singleflightDoValue(c.group, key, func() (policy.Verdict, error) {
+	return singleflightDoValue(ctx, c.group, key, func() (policy.Verdict, error) {
 		c.mu.Lock()
 		gen := c.gen
 		c.mu.Unlock()
 
 		verdict, err := c.inner.Check(checkCtx, principal, art)
 		if err != nil {
+			// The last verdict still holds while the lookup is down: an
+			// outage must not lift a block that was in force a moment ago.
+			if stale, ok := c.lastKnown(key); ok {
+				slog.WarnContext(ctx, "blocklist lookup failed, using the last known verdict", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+				return stale, nil
+			}
 			return policy.Verdict{}, err
 		}
 
+		now := time.Now()
 		c.mu.Lock()
 		if c.gen == gen {
-			c.entries[key] = blocklistCacheEntry{verdict: verdict, ecosystem: art.Ecosystem, name: art.Name, expiresAt: time.Now().Add(blocklistCacheTTL)}
+			c.sweepLocked(now)
+			c.entries[key] = blocklistCacheEntry{verdict: verdict, ecosystem: art.Ecosystem, name: art.Name, expiresAt: now.Add(blocklistCacheTTL)}
 		}
 		c.mu.Unlock()
 
 		return verdict, nil
 	})
+}
+
+// lastKnown returns key's verdict if it expired no longer ago than
+// blocklistStaleTTL.
+func (c *CachedBlocklistChecker) lastKnown(key string) (policy.Verdict, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.entries[key]
+	if !ok || time.Now().After(entry.expiresAt.Add(blocklistStaleTTL)) {
+		return policy.Verdict{}, false
+	}
+	return entry.verdict, true
+}
+
+// sweepLocked drops entries too old to be of use and, if the cache is still
+// over its size bound, arbitrary others. It scans at most once a minute.
+func (c *CachedBlocklistChecker) sweepLocked(now time.Time) {
+	if now.Before(c.nextSweep) && len(c.entries) < blocklistCacheMaxEntries {
+		return
+	}
+	c.nextSweep = now.Add(time.Minute)
+	for key, entry := range c.entries {
+		if now.After(entry.expiresAt.Add(blocklistStaleTTL)) {
+			delete(c.entries, key)
+		}
+	}
+	for key := range c.entries {
+		if len(c.entries) < blocklistCacheMaxEntries {
+			break
+		}
+		delete(c.entries, key)
+	}
 }
 
 // Invalidate drops every cached verdict for tenantID+ecosystem+name,

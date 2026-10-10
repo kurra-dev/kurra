@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"runtime/debug"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/netguard"
 )
@@ -24,6 +25,10 @@ const (
 	upstreamMaxIdleConnsPerHost = 100
 	upstreamMaxIdleConns        = 500
 )
+
+// upstreamResponseHeaderTimeout is how long an upstream may take to start
+// answering a request.
+const upstreamResponseHeaderTimeout = 60 * time.Second
 
 // NewUpstreamHTTPClient returns an *http.Client tuned for kurra's real
 // upstream-fetch shape, for use in place of http.DefaultClient by every
@@ -52,6 +57,10 @@ func NewUpstreamHTTPClient() *http.Client {
 	transport.MaxIdleConnsPerHost = upstreamMaxIdleConnsPerHost
 	transport.MaxIdleConns = upstreamMaxIdleConns
 	transport.DialContext = safeDialContext(transport.DialContext)
+	// An upstream that accepts the request and never answers must not hold a
+	// fetch (and everything coalesced behind it) open for ever. The body has
+	// no overall limit, since a large artifact legitimately takes a while.
+	transport.ResponseHeaderTimeout = upstreamResponseHeaderTimeout
 	return &http.Client{
 		Transport:     &userAgentTransport{base: transport},
 		CheckRedirect: safeCheckRedirect,
