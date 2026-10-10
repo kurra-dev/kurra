@@ -167,6 +167,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cargohosted"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/composerhosted"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
@@ -530,6 +531,11 @@ func main() {
 	// probe must never share the cached per-tenant client.
 	bucketTester := bucket.NewTester(stsSource, cfg.PresignTTL)
 	catalogStore := catalogpg.New(database)
+	// Cache hits are counted in memory and written together, so a download
+	// from the cache never waits on the database to record itself.
+	accessBatcher := catalog.NewAccessBatcher(catalogStore, 5*time.Second)
+	accessBatcher.Start()
+	defer accessBatcher.Close()
 	ociImageStore := ociimagepg.New(database)
 	// Organization memberships are the only source of org-scoped
 	// permissions, in every build; see internal/orgaccess.
@@ -613,7 +619,7 @@ func main() {
 	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Health = rl.Health
 	gateway.HealthDistributed = rl.HealthDistributed
-	gateway.Catalog = catalogStore
+	gateway.Catalog = accessBatcher
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Set here (rather than nearer SBOM's own wiring,
