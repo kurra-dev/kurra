@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // Settings keys for the minimum release age policy. Every one merges
@@ -13,18 +15,18 @@ import (
 const (
 	// MinAgeDaysKey is the number of days a version must have been
 	// published before it can be consumed. 0 or unset means no policy.
-	MinAgeDaysKey = "min_age_days"
+	MinAgeDaysKey = settings.KeyMinAgeDays
 	// MinAgeOverridesKey maps an ecosystem to its own day count. The
 	// effective age for an ecosystem is the larger of this and
 	// MinAgeDaysKey, so an override can only tighten the base.
-	MinAgeOverridesKey = "min_age_overrides"
+	MinAgeOverridesKey = settings.KeyMinAgeOverrides
 	// MinAgeUnknownActionKey says what happens when an ecosystem that
 	// carries publish times has none for a version: "block" (default) or
 	// "allow".
-	MinAgeUnknownActionKey = "min_age_unknown_action"
+	MinAgeUnknownActionKey = settings.KeyMinAgeUnknownAction
 	// MinAgeSecurityFixBypassKey lets a version that fixes a known
 	// advisory skip the age check: "off" (default) or "auto".
-	MinAgeSecurityFixBypassKey = "min_age_security_fix_bypass"
+	MinAgeSecurityFixBypassKey = settings.KeyMinAgeSecurityFixBypass
 )
 
 const (

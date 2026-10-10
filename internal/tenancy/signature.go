@@ -3,6 +3,8 @@ package tenancy
 import (
 	"slices"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // Settings keys for registry signature verification. The organization sets
@@ -10,11 +12,11 @@ import (
 const (
 	// SignaturePolicyKey is the mode for every ecosystem that publishes
 	// registry signatures: "off" (default), "warn" or "require".
-	SignaturePolicyKey = "signature_policy"
+	SignaturePolicyKey = settings.KeySignaturePolicy
 	// SignaturePolicyOverridesKey maps an ecosystem to its own mode. The
 	// effective mode for an ecosystem is the stricter of this and
 	// SignaturePolicyKey, so an override can only tighten the base.
-	SignaturePolicyOverridesKey = "signature_policy_overrides"
+	SignaturePolicyOverridesKey = settings.KeySignaturePolicyOverrides
 )
 
 const (

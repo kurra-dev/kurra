@@ -124,6 +124,10 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
   control that is off. [`verifyControls`](../../cmd/kurra/controls.go) runs before the server starts and refuses to
   serve if a control the build depends on (`requiredControls`, per edition) is missing; the active set is logged at
   startup as `gateway controls`.
+- Which settings exist: [`internal/settings`](../../internal/settings/settings.go) names, types and describes every
+  tenant and organization setting the gateway reads (`governance_fail_closed`, `fetch_mode`, `disabled_ecosystems`,
+  and so on). A write that misspells a key or gives it the wrong type is refused with a `422`; a key nowhere near a
+  known one is stored and listed in the `X-Kurra-Unknown-Settings` response header.
 - A request: [`registerNpmRoutes`](../../internal/api/npm.go) shows the middleware chain; every ecosystem repeats it.
 - A download: [`serveArtifactWithMode`](../../internal/api/deliver.go), then [`Gateway.deliver`](../../internal/cache/cache.go).
 - A cold fetch: [`Gateway.populate`](../../internal/cache/cache.go). Read it top to bottom; the order of the calls is the order of the controls.

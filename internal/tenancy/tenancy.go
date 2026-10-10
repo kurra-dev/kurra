@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // ErrNotFound is returned by Store lookups when the requested row doesn't
@@ -430,7 +431,7 @@ type EffectiveSettingsResolver interface {
 // merge semantics — see severityFloorKeys and floorMergeSeverity below.
 // Defined here so this package's merge logic doesn't need to import the
 // enterprise submodule to know which key to special-case.
-const AdvisoryBlockSeverityKey = "advisory_block_severity"
+const AdvisoryBlockSeverityKey = settings.KeyAdvisoryBlockSeverity
 
 // severityFloorKeys is EffectiveSettings' exception list to "organization
 // always overrides" — see floorMergeSeverity's doc for what these keys get
@@ -594,7 +595,7 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 // in days, of a newly issued user API token. Unset means no limit. On an
 // organization it is a ceiling: a tenant may set a lower value, never a
 // higher one — see ceilingMergeDays and ValidateTokenCeiling.
-const TokenMaxLifetimeDaysKey = "token_max_lifetime_days"
+const TokenMaxLifetimeDaysKey = settings.KeyTokenMaxLifetimeDays
 
 // positiveDays reads v as a whole-or-fractional day count > 0. JSON
 // numbers arrive as float64; wrong-typed or non-positive means absent.

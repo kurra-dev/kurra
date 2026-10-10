@@ -13,12 +13,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/settings"
 )
 
 // Bounds of the workload identity exchange-token lifetime, in seconds. The
 // exchange itself falls back to 900 on an unset or out-of-range value.
 const (
-	workloadIdentityTTLKey    = "workload_identity_token_ttl_seconds"
+	workloadIdentityTTLKey    = settings.KeyWorkloadIdentityTTLSeconds
 	workloadIdentityTTLMinSec = 60
 	workloadIdentityTTLMaxSec = 3600
 )
@@ -106,7 +107,8 @@ func patchOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			!validateAdvisorySeveritySetting(c, set) ||
 			!validateMinAgeSettings(c, deps, "", set) || !validateSignatureSettings(c, deps, "", set) ||
 			!validateWorkloadIdentityTTLSetting(c, set) ||
-			!validateSessionLifetimeSettings(c, deps, set) {
+			!validateSessionLifetimeSettings(c, deps, set) ||
+			!validateSettingsSchema(c, set) {
 			return
 		}
 

@@ -1,6 +1,10 @@
 package cache
 
-import "context"
+import (
+	"context"
+
+	"github.com/kurra-dev/kurra/internal/settings"
+)
 
 // FetchMode controls what a cache miss does — see fetchWithMode's doc
 // comment and the architecture doc.
@@ -37,18 +41,16 @@ type SettingsResolver interface {
 // per key (tenancy.EffectiveSettings), "global security policy" is
 // setting fetch_mode at the organization level, and "per-upstream policy"
 // is fetch_mode_overrides at either level.
-func ResolveFetchMode(settings map[string]any, ecosystem string) FetchMode {
-	if overrides, ok := settings["fetch_mode_overrides"].(map[string]any); ok {
+func ResolveFetchMode(effective map[string]any, ecosystem string) FetchMode {
+	if overrides, ok := effective[settings.KeyFetchModeOverrides].(map[string]any); ok {
 		if v, ok := overrides[ecosystem].(string); ok {
 			if mode, ok := parseFetchMode(v); ok {
 				return mode
 			}
 		}
 	}
-	if v, ok := settings["fetch_mode"].(string); ok {
-		if mode, ok := parseFetchMode(v); ok {
-			return mode
-		}
+	if mode, ok := parseFetchMode(settings.String(effective, settings.KeyFetchMode)); ok {
+		return mode
 	}
 	return FetchModeCacheFirst
 }
