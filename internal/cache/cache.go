@@ -825,9 +825,10 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	}
 
 	if g.Scanner != nil && g.Policy != nil {
-		if err := g.gate(ctx, store, staged, art); err != nil {
+		if err := g.gate(ctx, principal, store, staged, art); err != nil {
 			return err
 		}
+		g.resolveRefusals(ctx, principal, art, policy.GateScan)
 	}
 
 	// The bytes now match the digest the upstream signed, so the signature
@@ -1162,7 +1163,7 @@ func recordBestEffortError(ctx context.Context, err error) {
 // and returning ErrArtifactBlocked if the verdict isn't policy.Allow.
 // Only reached when both Scanner and Policy are configured (see populate)
 // — only Allow serves the artifact.
-func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art registry.Artifact) (err error) {
+func (g *Gateway) gate(ctx context.Context, principal auth.Principal, store storage.Store, key string, art registry.Artifact) (err error) {
 	ctx, span := g.tracer.Start(ctx, "cache.gate", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 	defer func() {
 		if err != nil {
@@ -1189,6 +1190,7 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 	}
 	span.SetAttributes(attribute.String("gate.decision", verdict.Decision.String()))
 	if verdict.Decision == policy.Block {
+		g.recordRefusal(ctx, principal, art, verdict, policy.GateScan)
 		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
 	}
 	return nil

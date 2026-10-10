@@ -255,8 +255,8 @@ There are two layers, and they are independent.
 - **Configured only when both `Scanner` and `Policy` are set.** Neither is set by default. Either being nil disables the
   gate.
 - **Not run** on a hit or in `direct` mode. **Client sees** `451` for a `Block`, with the object deleted.
-- **Not indexed.** Unlike every other gate, a scan refusal does not call `recordRefusal`, so it does not appear in
-  `blocked_artifacts` (it is only logged).
+- **Indexed** under the `scan` gate with the verdict's reasons. When the same file later passes the scan, the entry is
+  resolved. A scan entry has no automatic recheck and does not hide the version from listings.
 - **On error** (the scanner or the policy fails) the fetch fails with `502` and the staged file is discarded. The next
   request is a miss and scans again.
 
@@ -324,7 +324,7 @@ steerable at its own network.
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Refusal index | [`recordRefusal`](../../internal/cache/refusals.go) → `blocked_artifacts` | One row per tenant, artifact and gate, with a block count, reasons and references. A refused pull never reaches the catalog, so this is the only record of it. Written for the reputation, blocklist, minimum-age, signature and attestation gates; **not** for the scan gate. Designed not to block the request |
+| Refusal index | [`recordRefusal`](../../internal/cache/refusals.go) → `blocked_artifacts` | One row per tenant, artifact and gate, with a block count, reasons and references. A refused pull never reaches the catalog, so this is the only record of it. Written for every gate: reputation, blocklist, minimum-age, signature, attestation and scan. Designed not to block the request |
 | Listing impact | `RecordListing` | Counts a listing that hid refused versions, so a resolver steered away still shows as a refused request |
 | Catalog | `catalog.Recorder` → `cached_artifacts` | Name, version, checksums, size, access count, source package. Best effort |
 | Audit | `audit` events | Minimum-age, signature and attestation refusals are audited as they happen. An advisory verdict *transition* is audited as `advisory.block` / `advisory.allow`, with the actor `system:advisory-first-pull` or `system:advisory-sweep`. Reputation and blocklist refusals are logged and indexed, not audited as events |
@@ -366,5 +366,3 @@ control.
    read, so the first-ever pull of such a package costs an upstream fetch before it is refused. Later pulls stop before
    any fetch.
 5. **A `HEAD` of an uncached artifact runs a full cold fetch**, because reading the stream is what fills the cache.
-6. **A scan refusal is not written to `blocked_artifacts`,** unlike every other gate. The gate is off unless both a
-   scanner and a policy are configured.

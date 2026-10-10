@@ -234,6 +234,19 @@ func (r *Recorder) Record(ctx context.Context, e Event) {
 	r.add(ctx, key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}, e, false)
 }
 
+// Resolve closes the tenant's open entries for the package version under
+// gates, for a refusal that no longer applies. A failure is logged, not
+// returned: it must never fail the request that noticed.
+func (r *Recorder) Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string) {
+	if tenantID == "" {
+		return
+	}
+	if err := r.Store.Resolve(context.WithoutCancel(ctx), tenantID, ecosystem, name, version, gates); err != nil && r.Logger != nil {
+		r.Logger.WarnContext(ctx, "blockindex: resolve refusal", "tenant_id", tenantID, "ecosystem", ecosystem,
+			"name", name, "gates", gates, "err", err)
+	}
+}
+
 // listingGate keys a package's listing requests apart from its per-file
 // refusals in the Recorder's coalescing map.
 const listingGate = "listing"
