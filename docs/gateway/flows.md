@@ -152,8 +152,8 @@ flowchart TD
     qu -->|known exhausted| x429
     cr -->|configured but unresolvable| x502b(["502: not contacted,<br/>no anonymous fallback"])
     fetch -->|upstream error| x502c(["502, or a relayed status<br/>such as a probed 404"])
-    integ -->|no| x502d(["502: object deleted"])
-    scan -->|block| x451b(["451: object deleted"])
+    integ -->|no| x502d(["502: staged file discarded"])
+    scan -->|block| x451b(["451: staged file discarded"])
     sig -->|block| x451b
     att -->|block| x451b
     facts -->|block| x451b
@@ -164,7 +164,8 @@ Things the diagram does not say on its own:
 - **Coalescing.** The slot is keyed by tenant and artifact. A hundred clients asking for one cold artifact trigger one
   fetch; the rest wait and then read the stored object. They share its outcome: if the winner is refused, so are they.
   The winner's fetch runs on a context that survives the winner disconnecting, so one impatient client cannot abort
-  work the others are waiting on.
+  work the others are waiting on. A waiter stops waiting when its own context ends, and a panic in the winner releases
+  the slot, so neither can wedge later requests for the artifact.
 - **Why the order.** Cheap, name-only checks come first so a refused artifact costs nothing upstream. The expected
   digest is read before the fetch so the bytes are held to it as they arrive. That read reuses the copy of the
   metadata the client's own request left in memory; when there is none it is a live metadata fetch, which spends the
@@ -175,7 +176,12 @@ Things the diagram does not say on its own:
 - **A waiter is not re-checked.** A request that held the coalescing slot after another request had already stored the
   object, and the followers of a fetch, are served on the first request's results rather than running the controls
   themselves.
-- **What "deleted" means.** The refused object is removed before anyone is served and no catalog row is written. What
+- **Staging.** The stream is written to a staging key (`<registry>/.pending/<random>/...`) and copied to its real key
+  only after every check below has passed. A refused file never has its real name, so it cannot be served even if
+  removing the staged copy fails; a leftover staged file is invisible to clients and is removed with the registry's
+  content. A stall is bounded: the upstream has 60 s to start answering and 60 s between bytes
+  (`WithUpstreamIdleTimeout`).
+- **What "refused" means.** The staged file is discarded before anyone is served and no catalog row is written. What
   the next request does depends on the gate. A blocklist refusal stores a verdict, so the next request stops at the
   name-only checks without fetching. Scan, signature and attestation refusals store nothing, so the next request
   fetches and checks the file again.
