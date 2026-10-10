@@ -2,11 +2,48 @@ package postgres_test
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
 )
+
+// Every hit recorded by many goroutines at once is counted, once, after the
+// batcher flushes: the batching loses nothing it was not told it may.
+func TestAccessBatcher_CountsEveryHitUnderConcurrency(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenant := newTenant(t, orgStore, tenancyStore)
+	ecosystem := "npm-" + uniqueSlug("eco")
+	seedCached(t, store, tenant, ecosystem, "popular", "1.0.0")
+	key := tenant + "/" + ecosystem + "/popular/1.0.0"
+
+	batcher := catalog.NewAccessBatcher(store, 20*time.Millisecond)
+	batcher.Start()
+	const goroutines, perGoroutine = 32, 500
+	var wg sync.WaitGroup
+	for range goroutines {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range perGoroutine {
+				_ = batcher.RecordAccess(ctx, key)
+			}
+		}()
+	}
+	wg.Wait()
+	batcher.Close()
+
+	page, err := store.List(ctx, tenant, catalog.ListFilter{Ecosystem: ecosystem})
+	if err != nil || len(page.Records) != 1 {
+		t.Fatalf("List = %+v, %v", page.Records, err)
+	}
+	// Seeding counted one download.
+	if got, want := page.Records[0].DownloadCount, int64(1+goroutines*perGoroutine); got != want {
+		t.Fatalf("download_count = %d, want %d", got, want)
+	}
+}
 
 func TestStoredDigest(t *testing.T) {
 	store, orgStore, tenancyStore := connectAndMigrate(t)
