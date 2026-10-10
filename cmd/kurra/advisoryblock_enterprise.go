@@ -19,7 +19,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -45,7 +44,7 @@ func newAdvisoryBlockExtension(
 	entitlementChecker entitlement.Checker,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
-	orgStore org.Store,
+	settings tenancy.EffectiveSettingsResolver,
 	auditLogger *audit.Logger,
 	resolver *advisory.Resolver,
 	osvStore osv.Store,
@@ -54,7 +53,6 @@ func newAdvisoryBlockExtension(
 	invalidator cache.BlocklistInvalidator,
 ) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage), func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := advisoryblockpg.New(database)
-	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 	evaluator := &advisoryblock.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger, Invalidator: invalidator}
 	checker := &advisoryblock.Checker{
 		Store:            store,

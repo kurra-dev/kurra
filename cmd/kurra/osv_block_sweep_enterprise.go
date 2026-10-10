@@ -17,7 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
-	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -36,7 +35,7 @@ func newOSVBlockSweepExtension(
 	database *bun.DB,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
-	orgStore org.Store,
+	settings tenancy.EffectiveSettingsResolver,
 	osvStore osv.Store,
 	resolver *advisory.Resolver,
 	entitlementChecker entitlement.Checker,
@@ -46,7 +45,6 @@ func newOSVBlockSweepExtension(
 	invalidator cache.BlocklistInvalidator,
 ) {
 	store := advisoryblockpg.New(database)
-	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
 	evaluator := &advisoryblock.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger, Invalidator: invalidator}
 
 	jobqueue.Register(reg, &advisoryblock.SweepWorker{

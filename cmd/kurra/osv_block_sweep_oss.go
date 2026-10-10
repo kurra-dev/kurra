@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
-	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -27,7 +26,7 @@ func newOSVBlockSweepExtension(
 	database *bun.DB,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
-	orgStore org.Store,
+	settings tenancy.EffectiveSettingsResolver,
 	osvStore osv.Store,
 	resolver *advisory.Resolver,
 	entitlementChecker entitlement.Checker,

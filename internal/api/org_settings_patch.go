@@ -120,6 +120,9 @@ func patchOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "patch organization settings")
 			return
 		}
+		if deps.SettingsInvalidator != nil {
+			deps.SettingsInvalidator.InvalidateAll()
+		}
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)

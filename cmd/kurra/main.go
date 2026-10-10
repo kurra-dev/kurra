@@ -181,6 +181,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	helmhostedpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobadmin"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
@@ -619,7 +620,17 @@ func main() {
 	// where this used to live) since newProvenanceExtension below also
 	// needs it, and runs before the hosted npm handler is built.
 	tenancy.SetSettingsCacheTTL(cfg.SettingsCacheTTL)
-	gateway.Settings = tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
+	// One cache of effective settings for the whole process: the gateway and
+	// the advisory block extensions read through it, and a settings write
+	// evicts from it (through invalidationHub) so a change applies at once
+	// instead of when each reader's own copy expires.
+	settingsCache := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
+	gateway.Settings = settingsCache
+	// Cache invalidations are applied here and, when KURRA_VALKEY_ADDR is
+	// configured (enterprise), on every other instance too.
+	invalidationHub := invalidation.NewHub(rl.InvalidationBus, logger)
+	invalidationHub.SetSettings(settingsCache)
+	go invalidationHub.Run(ctx)
 
 	// The shared, non-tenant-scoped npm advisory cache in front of
 	// proxyNpmSecurity's advisories/bulk and audits/quick handling — see
@@ -658,9 +669,9 @@ func main() {
 	// Resolver instance, never a second one, so a first-pull check that
 	// happens to already be cached is a pure cache read.
 	// The cache that serves block decisions is built further down, after the
-	// checkers it wraps; verdict writers reach it through this once it is set.
-	blocklistInvalidator := &lateBlocklistInvalidator{}
-	advisoryBlockChecker, advisoryBlockOnChange, extendAdvisoryBlockRoutes := newAdvisoryBlockExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger, blocklistInvalidator)
+	// checkers it wraps; verdict writers reach it through the hub, which is
+	// given it then.
+	advisoryBlockChecker, advisoryBlockOnChange, extendAdvisoryBlockRoutes := newAdvisoryBlockExtension(database, entitlementChecker, catalogStore, tenancyStore, settingsCache, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger, invalidationHub)
 	// Resolver.Resolve calls OnChange synchronously, inline, before
 	// returning — including from Checker.checkFirstPull's own
 	// request-path call (see its doc). Left synchronous, one tenant's
@@ -747,7 +758,7 @@ func main() {
 	// advisoryResolver.OnChange above (unlike newAdvisorySweepExtension):
 	// this sweep evaluates directly against osvStore, with no OnChange
 	// signal of its own to race.
-	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, advisoryResolver, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger, blocklistInvalidator)
+	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, settingsCache, osvStore, advisoryResolver, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger, invalidationHub)
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
@@ -1228,8 +1239,10 @@ func main() {
 	if artifactGovernanceChecker != nil {
 		cachedBlocklistChecker := cache.NewCachedBlocklistChecker(artifactGovernanceChecker)
 		gateway.Blocklist = cachedBlocklistChecker
-		blocklistInvalidator.Set(cachedBlocklistChecker)
-		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(cachedBlocklistChecker)
+		invalidationHub.SetBlocklist(cachedBlocklistChecker)
+		// Manual overrides invalidate through the hub as well, so they reach
+		// every instance, not only the one that handled the admin request.
+		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(invalidationHub)
 	}
 
 	// Every gate refusal is indexed, since a refused pull never reaches the
@@ -1421,6 +1434,9 @@ func main() {
 		// detail endpoint's read-only status display rather than a
 		// second enterprise-specific interface.
 		Blocklist: gateway.Blocklist,
+		// Settings and block-decision caches are told when settings are
+		// written, here and on every other instance.
+		SettingsInvalidator: invalidationHub,
 
 		HelmHosted:       helmHosted,
 		NpmHosted:        npmHosted,

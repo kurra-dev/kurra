@@ -18,24 +18,32 @@ import (
 type describingAdapter struct {
 	fakeAdapter
 	facts registry.PackageFacts
+	// unreadable makes the file refuse to give its facts.
+	unreadable bool
 }
 
 func (d *describingAdapter) DescribesContent(registry.Artifact) bool { return true }
 
 func (d *describingAdapter) DescribeContent(context.Context, registry.Artifact, registry.ContentFile) (registry.PackageFacts, bool) {
-	return d.facts, true
+	return d.facts, !d.unreadable
 }
 
 // sourceAwareBlocklist refuses a package only once it knows its source
 // package, as an advisory check does for an RPM whose file name omits it.
 type sourceAwareBlocklist struct {
 	refuseSource string
-	calls        atomic.Int32
+	// refuseUnreadable refuses a package whose file could not be read, as a
+	// tenant that fails closed does.
+	refuseUnreadable bool
+	calls            atomic.Int32
 }
 
 func (s *sourceAwareBlocklist) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
 	s.calls.Add(1)
-	if art.CatalogSource == s.refuseSource {
+	if art.FactsUnreadable && s.refuseUnreadable {
+		return policy.Verdict{Decision: policy.Block, Reasons: []string{"package could not be read"}}, nil
+	}
+	if art.CatalogSource != "" && art.CatalogSource == s.refuseSource {
 		return policy.Verdict{Decision: policy.Block, Reasons: []string{"advisory for " + s.refuseSource}}, nil
 	}
 	return policy.Verdict{Decision: policy.Allow}, nil
@@ -99,6 +107,43 @@ func TestGatewayFetch_ServesAndCataloguesWhenTheFilesFactsAreClean(t *testing.T)
 	}
 	if recorder.calls != 1 || recorder.art.Version != "1:3.0.1-43.el9_0" || recorder.art.CatalogSource != "openssl" {
 		t.Errorf("catalogued %d times as %+v, want once with the file's version and source", recorder.calls, recorder.art)
+	}
+}
+
+// A package whose file cannot be read is not waved through: the check is made
+// again, marked so, and a tenant that fails closed has it refused and not kept.
+func TestGatewayFetch_AnUnreadableFileIsCheckedAgainAndCanBeRefused(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		failClosed   bool
+		wantRefusedA bool
+	}{
+		{"fail closed", true, true},
+		{"fail open", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			gw, adapter, list, recorder, store := newDescribedGateway(t, registry.PackageFacts{}, "")
+			adapter.unreadable = true
+			list.refuseUnreadable = tc.failClosed
+			principal := auth.Principal{TenantID: "t1"}
+
+			rc, _, err := gw.Fetch(context.Background(), principal, describedArt)
+			var blocked *ErrArtifactBlocked
+			refused := errors.As(err, &blocked)
+			if rc != nil {
+				_ = rc.Close()
+			}
+			if refused != tc.wantRefusedA {
+				t.Fatalf("Fetch error = %v, refused = %v, want refused = %v", err, refused, tc.wantRefusedA)
+			}
+			if list.calls.Load() != 2 {
+				t.Errorf("blocklist consulted %d times, want the pre-fetch check and the one on the unreadable file", list.calls.Load())
+			}
+			kept, _ := store.Exists(context.Background(), storageKey(principal, describedArt))
+			if kept == tc.wantRefusedA || (recorder.calls == 1) == tc.wantRefusedA {
+				t.Errorf("kept = %v, catalogued %d times; a refused package must be neither", kept, recorder.calls)
+			}
+		})
 	}
 }
 

@@ -67,7 +67,7 @@ func AffectsDistro(ecosystem, release, version string, aff osv.Affected) (affect
 	return osv.AffectsIn(ecosystem, release, version, aff)
 }
 
-var alpineBranch =regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
+var alpineBranch = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
 
 // Release is the OSV release a cached package belongs to ("Debian:12",
 // "Alpine:v3.20"), or "" when it cannot be told. mirrorRelease is the release

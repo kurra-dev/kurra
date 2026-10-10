@@ -264,7 +264,8 @@ func describerFor(adapter registry.Adapter, art registry.Artifact) (registry.Con
 }
 
 // described is art with the facts its own spooled file states, for its
-// catalog row. A file that cannot be read back is recorded without them.
+// catalog row. A file that cannot be read back is recorded without them, and
+// marked so a check that needs them knows they are missing.
 func described(ctx context.Context, adapter registry.Adapter, art registry.Artifact, spool *contentSpool) registry.Artifact {
 	cd, ok := describerFor(adapter, art)
 	if !ok {
@@ -272,10 +273,12 @@ func described(ctx context.Context, adapter registry.Adapter, art registry.Artif
 	}
 	path, ready := spool.ready()
 	if !ready {
+		art.FactsUnreadable = true
 		return art
 	}
 	facts, ok := cd.DescribeContent(ctx, art, registry.ContentFile{Path: path})
 	if !ok {
+		art.FactsUnreadable = true
 		return art
 	}
 	art.CatalogVersion, art.CatalogSource = facts.Version, facts.SourceName
