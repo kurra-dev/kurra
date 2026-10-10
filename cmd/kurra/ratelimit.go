@@ -2,6 +2,7 @@ package main
 
 import (
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/session"
 )
@@ -46,5 +47,10 @@ type rateLimitBackends struct {
 	// enterprise + KURRA_VALKEY_ADDR is configured. Not entitlement-gated
 	// — see FeatureDistributedRuntime's doc.
 	SessionStore session.Store
-	Close        func()
+	// InvalidationBus carries cache invalidations between instances. Nil
+	// unless enterprise + KURRA_VALKEY_ADDR is configured, in which case an
+	// instance evicts only its own caches. Not entitlement-gated: like
+	// SessionStore it has no per-organization axis.
+	InvalidationBus invalidation.Bus
+	Close           func()
 }

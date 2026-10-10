@@ -11,6 +11,7 @@ import (
 	"github.com/uptrace/bun"
 
 	healthvalkey "github.com/kurra-dev/kurra/enterprise/health/valkey"
+	invalidationvalkey "github.com/kurra-dev/kurra/enterprise/invalidation/valkey"
 	quotavalkey "github.com/kurra-dev/kurra/enterprise/quota/valkey"
 	enterpriseratelimit "github.com/kurra-dev/kurra/enterprise/ratelimit"
 	valkeyrl "github.com/kurra-dev/kurra/enterprise/ratelimit/valkey"
@@ -99,6 +100,9 @@ func newRateLimitBackends(cfg config.Config, database *bun.DB) rateLimitBackends
 		// Not entitlement-gated — see rateLimitBackends' own doc.
 		UpstreamOption: cache.WithUpstreamRateLimitBackend(enterpriseratelimit.Prefixed("upstream:", tokenBackend), cfg.UpstreamRateLimit, cfg.UpstreamRateBurst),
 		SessionStore:   sessionStore,
+		// Cache invalidations reach every replica, not just the one that
+		// handled the change.
+		InvalidationBus: invalidationvalkey.New(client, timeout, slog.Default()),
 		Close: func() {
 			_ = client.Close()
 		},

@@ -47,6 +47,10 @@ type Artifact struct {
 	// (see PackageFacts): recorded on the catalog row without touching the
 	// cache key. Not part of CacheKey.
 	CatalogVersion, CatalogSource string
+	// FactsUnreadable is set when the adapter reads facts from the package's
+	// own file (see ContentDescriber) and this file's could not be read. A
+	// check that needs them cannot be answered from the file name alone.
+	FactsUnreadable bool
 	// Release is the OSV release a distro mirror serves ("Debian:12"), from
 	// its osv_release setting; empty when it has none, and for Alpine, whose
 	// path says it. Advisories apply per release. Not part of CacheKey.

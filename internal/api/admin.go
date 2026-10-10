@@ -1147,6 +1147,9 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "set organization settings")
 			return
 		}
+		if deps.SettingsInvalidator != nil {
+			deps.SettingsInvalidator.InvalidateAll()
+		}
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)
@@ -1474,6 +1477,9 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if err := deps.Tenancy.SetTenantSettings(ctx, tenantID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set tenant settings")
 			return
+		}
+		if deps.SettingsInvalidator != nil {
+			deps.SettingsInvalidator.InvalidateTenant(tenantID)
 		}
 
 		if deps.Audit != nil {

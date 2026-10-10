@@ -359,6 +359,16 @@ func (rs ProfileResolvers) ResolveProfile(ctx context.Context, userID string) (P
 	return Profile{}, false, nil
 }
 
+// SettingsInvalidator evicts what was computed from settings that have just
+// been written. *invalidation.Hub satisfies it.
+type SettingsInvalidator interface {
+	// InvalidateTenant is for a write to one tenant's settings.
+	InvalidateTenant(tenantID string)
+	// InvalidateAll is for a write to an organization's settings, which every
+	// tenant of the organization inherits.
+	InvalidateAll()
+}
+
 // Deps holds every dependency the API layer routes requests to.
 type Deps struct {
 	Registry *registry.Manager
@@ -414,6 +424,11 @@ type Deps struct {
 	// hosted registry of the organization already holds
 	// (reservations.HostedNameFinders). Nil skips the check.
 	HostedNameFinders HostedNameFinder
+	// SettingsInvalidator is told when a tenant's or an organization's settings
+	// are written, so what was computed from them (effective settings, block
+	// decisions) is dropped at once, on every instance, rather than when it
+	// expires. Nil is fine when nothing caches.
+	SettingsInvalidator SettingsInvalidator
 	// DenyInvalidator is told about reservation and ever-hosted changes so
 	// cached mirror deny decisions are dropped at once. Nil is fine when
 	// nothing caches.

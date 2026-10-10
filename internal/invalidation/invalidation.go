@@ -1,0 +1,175 @@
+// Package invalidation evicts short-lived in-process caches (block decisions,
+// effective settings) when what they were computed from changes. Each instance
+// applies an invalidation to its own caches; when a Bus is configured it also
+// tells every other instance to, so a change takes effect across a deployment
+// at once instead of when each instance's copy expires. Without a bus an
+// instance only evicts its own, and the other instances' TTLs bound the lag.
+package invalidation
+
+import (
+	"context"
+	"log/slog"
+	"sync/atomic"
+	"time"
+)
+
+// Kind says what an Event invalidates.
+type Kind string
+
+const (
+	// KindPackage is one package's cached block decision in a tenant.
+	KindPackage Kind = "package"
+	// KindTenant is a tenant's effective settings and every block decision
+	// cached for it.
+	KindTenant Kind = "tenant"
+	// KindAll is every tenant's: an organization's settings changed, which
+	// every tenant of the organization inherits.
+	KindAll Kind = "all"
+)
+
+// Event is one invalidation. TenantID is set for KindPackage and KindTenant;
+// Ecosystem and Name for KindPackage.
+type Event struct {
+	Kind      Kind   `json:"kind"`
+	TenantID  string `json:"tenant_id,omitempty"`
+	Ecosystem string `json:"ecosystem,omitempty"`
+	Name      string `json:"name,omitempty"`
+}
+
+// Bus carries Events between instances. An implementation must not deliver an
+// instance's own Events back to it.
+type Bus interface {
+	// Publish sends e to the other instances. Best effort: an error means
+	// they will catch up when their entries expire.
+	Publish(ctx context.Context, e Event) error
+	// Subscribe calls handle for each Event another instance publishes, until
+	// ctx is done or the subscription fails. ready is called once, when the
+	// subscription is live: anything published before then was not heard.
+	Subscribe(ctx context.Context, ready func(), handle func(Event)) error
+}
+
+// BlocklistTarget is the cache of block decisions.
+type BlocklistTarget interface {
+	Invalidate(tenantID, ecosystem, name string)
+	InvalidateTenant(tenantID string)
+	InvalidateAll()
+}
+
+// SettingsTarget is the cache of effective settings.
+type SettingsTarget interface {
+	Invalidate(tenantID string)
+	InvalidateAll()
+}
+
+// publishTimeout bounds telling the other instances, which is never worth
+// holding a request or a sweep for.
+const publishTimeout = 250 * time.Millisecond
+
+// resubscribeDelay is the pause before a failed subscription is retried.
+const resubscribeDelay = time.Second
+
+// Hub applies invalidations to this instance's caches and publishes them to
+// the others. The caches are set after construction, since the extensions that
+// cause invalidations are built before the caches they invalidate. A Hub with
+// nothing set, or with no bus, is valid.
+type Hub struct {
+	blocklist atomic.Pointer[BlocklistTarget]
+	settings  atomic.Pointer[SettingsTarget]
+	bus       Bus
+	logger    *slog.Logger
+}
+
+// NewHub returns a Hub that publishes on bus, or applies locally only when bus
+// is nil.
+func NewHub(bus Bus, logger *slog.Logger) *Hub {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Hub{bus: bus, logger: logger}
+}
+
+// SetBlocklist sets the cache of block decisions.
+func (h *Hub) SetBlocklist(t BlocklistTarget) { h.blocklist.Store(&t) }
+
+// SetSettings sets the cache of effective settings.
+func (h *Hub) SetSettings(t SettingsTarget) { h.settings.Store(&t) }
+
+// Invalidate evicts one package's cached block decision, here and on the other
+// instances. It implements cache.BlocklistInvalidator.
+func (h *Hub) Invalidate(tenantID, ecosystem, name string) {
+	h.apply(Event{Kind: KindPackage, TenantID: tenantID, Ecosystem: ecosystem, Name: name})
+	h.publish(Event{Kind: KindPackage, TenantID: tenantID, Ecosystem: ecosystem, Name: name})
+}
+
+// InvalidateTenant evicts a tenant's effective settings and the block decisions
+// cached for it: a change to its settings can change both.
+func (h *Hub) InvalidateTenant(tenantID string) {
+	h.apply(Event{Kind: KindTenant, TenantID: tenantID})
+	h.publish(Event{Kind: KindTenant, TenantID: tenantID})
+}
+
+// InvalidateAll evicts every tenant's: an organization's settings changed.
+func (h *Hub) InvalidateAll() {
+	h.apply(Event{Kind: KindAll})
+	h.publish(Event{Kind: KindAll})
+}
+
+// apply evicts from this instance's caches. Settings go first: a block
+// decision recomputed straight after must see the new settings.
+func (h *Hub) apply(e Event) {
+	settings, blocklist := h.settings.Load(), h.blocklist.Load()
+	switch e.Kind {
+	case KindPackage:
+		if blocklist != nil {
+			(*blocklist).Invalidate(e.TenantID, e.Ecosystem, e.Name)
+		}
+	case KindTenant:
+		if settings != nil {
+			(*settings).Invalidate(e.TenantID)
+		}
+		if blocklist != nil {
+			(*blocklist).InvalidateTenant(e.TenantID)
+		}
+	case KindAll:
+		if settings != nil {
+			(*settings).InvalidateAll()
+		}
+		if blocklist != nil {
+			(*blocklist).InvalidateAll()
+		}
+	}
+}
+
+func (h *Hub) publish(e Event) {
+	if h.bus == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), publishTimeout)
+	defer cancel()
+	if err := h.bus.Publish(ctx, e); err != nil {
+		h.logger.Warn("invalidation: other instances not told, they will catch up when their entries expire", "kind", e.Kind, "err", err)
+	}
+}
+
+// Run applies the invalidations other instances publish until ctx is done. It
+// returns at once without a bus. Each time the subscription becomes live,
+// everything is evicted: events may have been missed while it was down, and
+// doing it then (not before) leaves no gap in which one could be.
+func (h *Hub) Run(ctx context.Context) {
+	if h.bus == nil {
+		return
+	}
+	flush := func() { h.apply(Event{Kind: KindAll}) }
+	for ctx.Err() == nil {
+		err := h.bus.Subscribe(ctx, flush, h.apply)
+		if ctx.Err() != nil {
+			return
+		}
+		h.logger.Warn("invalidation: subscription ended, retrying", "err", err)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(resubscribeDelay):
+		}
+	}
+}

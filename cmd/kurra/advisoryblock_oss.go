@@ -17,7 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -30,7 +29,7 @@ func newAdvisoryBlockExtension(
 	entitlementChecker entitlement.Checker,
 	catalogReader catalog.Reader,
 	tenancyStore tenancy.Store,
-	orgStore org.Store,
+	settings tenancy.EffectiveSettingsResolver,
 	auditLogger *audit.Logger,
 	resolver *advisory.Resolver,
 	osvStore osv.Store,

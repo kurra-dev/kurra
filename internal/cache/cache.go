@@ -810,7 +810,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// so it is made again with what the file states, before the first client
 	// is served; a refused package is not kept.
 	facts := described(ctx, adapter, art, spool)
-	if facts.CatalogSource != "" || facts.CatalogVersion != "" {
+	if facts.CatalogSource != "" || facts.CatalogVersion != "" || facts.FactsUnreadable {
 		if err := g.checkBlocklist(ctx, principal, facts); err != nil {
 			_ = store.Delete(ctx, key)
 			return err

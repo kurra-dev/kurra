@@ -72,6 +72,9 @@ type CachedBlocklistChecker struct {
 
 	mu      sync.Mutex
 	entries map[string]blocklistCacheEntry
+	// gen counts invalidations. A decision computed while one happened may
+	// have read what it invalidated, so it is returned but not cached.
+	gen uint64
 }
 
 // NewCachedBlocklistChecker wraps inner. Panics if inner is nil —
@@ -107,13 +110,19 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 	// coalesced callers are waiting on.
 	checkCtx := context.WithoutCancel(ctx)
 	return singleflightDoValue(c.group, key, func() (policy.Verdict, error) {
+		c.mu.Lock()
+		gen := c.gen
+		c.mu.Unlock()
+
 		verdict, err := c.inner.Check(checkCtx, principal, art)
 		if err != nil {
 			return policy.Verdict{}, err
 		}
 
 		c.mu.Lock()
-		c.entries[key] = blocklistCacheEntry{verdict: verdict, ecosystem: art.Ecosystem, name: art.Name, expiresAt: time.Now().Add(blocklistCacheTTL)}
+		if c.gen == gen {
+			c.entries[key] = blocklistCacheEntry{verdict: verdict, ecosystem: art.Ecosystem, name: art.Name, expiresAt: time.Now().Add(blocklistCacheTTL)}
+		}
 		c.mu.Unlock()
 
 		return verdict, nil
@@ -137,11 +146,35 @@ func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 	prefix := tenantID + ":"
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.gen++
 	for key, entry := range c.entries {
 		if entry.ecosystem == ecosystem && entry.name == name && strings.HasPrefix(key, prefix) {
 			delete(c.entries, key)
 		}
 	}
+}
+
+// InvalidateTenant drops every cached verdict for tenantID: a change to its
+// settings can change what any package's check concludes.
+func (c *CachedBlocklistChecker) InvalidateTenant(tenantID string) {
+	prefix := tenantID + ":"
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gen++
+	for key := range c.entries {
+		if strings.HasPrefix(key, prefix) {
+			delete(c.entries, key)
+		}
+	}
+}
+
+// InvalidateAll drops every cached verdict: an organization's settings changed,
+// which every one of its tenants inherits.
+func (c *CachedBlocklistChecker) InvalidateAll() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gen++
+	clear(c.entries)
 }
 
 // blocklistCacheKey mirrors FetchMetadataLive's own key construction
@@ -158,6 +191,9 @@ func blocklistCacheKey(tenantID string, art registry.Artifact) string {
 	key := tenantID + ":" + art.CacheKey()
 	if art.CatalogVersion != "" || art.CatalogSource != "" {
 		key += "|" + art.CatalogSource + "|" + art.CatalogVersion
+	}
+	if art.FactsUnreadable {
+		key += "|unreadable"
 	}
 	return key
 }

@@ -46,6 +46,9 @@ type CachedEffectiveSettings struct {
 
 	mu      sync.Mutex
 	entries map[string]cachedSettings
+	// gen counts invalidations. A lookup that started before one may have read
+	// what changed, so its result is returned but not cached.
+	gen uint64
 }
 
 type cachedSettings struct {
@@ -65,6 +68,7 @@ func NewCachedEffectiveSettings(tenants Store, orgs org.Store) *CachedEffectiveS
 func (c *CachedEffectiveSettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
 	c.mu.Lock()
 	entry, ok := c.entries[tenantID]
+	gen := c.gen
 	c.mu.Unlock()
 	if ok && time.Now().Before(entry.expiresAt) {
 		return entry.settings, nil
@@ -77,8 +81,28 @@ func (c *CachedEffectiveSettings) EffectiveSettings(ctx context.Context, tenantI
 	}
 
 	c.mu.Lock()
-	c.entries[tenantID] = cachedSettings{settings: settings, expiresAt: time.Now().Add(currentSettingsCacheTTL())}
+	if c.gen == gen {
+		c.entries[tenantID] = cachedSettings{settings: settings, expiresAt: time.Now().Add(currentSettingsCacheTTL())}
+	}
 	c.mu.Unlock()
 
 	return settings, nil
+}
+
+// Invalidate drops tenantID's cached settings, so the next lookup reads what
+// was just written. Call it after the write commits.
+func (c *CachedEffectiveSettings) Invalidate(tenantID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gen++
+	delete(c.entries, tenantID)
+}
+
+// InvalidateAll drops every tenant's cached settings: an organization's
+// settings changed, which each of its tenants inherits.
+func (c *CachedEffectiveSettings) InvalidateAll() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gen++
+	clear(c.entries)
 }
