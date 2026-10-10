@@ -36,6 +36,7 @@ func newAdvisoryBlockExtension(
 	osvStore osv.Store,
 	syncCheckTimeout time.Duration,
 	logger *slog.Logger,
+	invalidator cache.BlocklistInvalidator,
 ) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage), func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	return nil, nil, nil
 }

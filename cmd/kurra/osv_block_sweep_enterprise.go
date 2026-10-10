@@ -13,6 +13,7 @@ import (
 	advisoryblockpg "github.com/kurra-dev/kurra/enterprise/advisoryblock/postgres"
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
@@ -42,10 +43,11 @@ func newOSVBlockSweepExtension(
 	auditLogger *audit.Logger,
 	interval time.Duration,
 	logger *slog.Logger,
+	invalidator cache.BlocklistInvalidator,
 ) {
 	store := advisoryblockpg.New(database)
 	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
-	evaluator := &advisoryblock.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger}
+	evaluator := &advisoryblock.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger, Invalidator: invalidator}
 
 	jobqueue.Register(reg, &advisoryblock.SweepWorker{
 		Reader:    catalogReader,
