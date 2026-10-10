@@ -38,6 +38,13 @@ Which optional segments are present depends on the adapter. Real examples from a
 - [`storageKey`](../../internal/cache/cache.go) uses the artifact's explicit `StorageKey` when set (every mirror except
   the OCI ones sets it) and falls back to `<tenant-id>/<CacheKey>` otherwise.
 
+A cold fetch is first written to a **staging key**, `<registry-id>/.pending/<random>/<rest of the key>`, and takes its
+real key only once every check has passed ([`pendingKey`](../../internal/cache/pending.go),
+[`storage.Promote`](../../internal/storage/copy.go): a server-side copy where the store has one, a read and write
+otherwise). Nothing serves from a staging key, so a file that is refused, or whose cleanup fails, never becomes visible
+under its real name. Staged files left by a process that died midway are invisible to clients and are removed with the
+registry's content.
+
 Every storage call first resolves the tenant's own store ([`storageFor`](../../internal/cache/storageresolver.go)). There
 is no store to fall back to for a tenant without one.
 
@@ -82,7 +89,7 @@ a lifetime and a way to be emptied sooner.
 
 | Cache | Holds | Lifetime | Emptied sooner by |
 | --- | --- | --- | --- |
-| Block decisions ([`CachedBlocklistChecker`](../../internal/cache/cachedblocklist.go)) | The blocklist verdict per tenant and artifact (and per file facts) | 30 s | A verdict change, a manual override, a settings write: on every instance when Valkey is configured |
+| Block decisions ([`CachedBlocklistChecker`](../../internal/cache/cachedblocklist.go)) | The blocklist verdict per tenant and artifact (and per file facts) | 30 s, then kept 15 min more as the last known verdict for a lookup that is failing. At most 100,000 entries | A verdict change, a manual override, a settings write: on every instance when Valkey is configured |
 | Effective settings ([`CachedEffectiveSettings`](../../internal/tenancy/settingscache.go)) | A tenant's settings merged with its organization's | 30 s, `KURRA_SETTINGS_CACHE_TTL` | A tenant or organization settings write: on every instance when Valkey is configured |
 | Live metadata ([`metadataCache`](../../internal/cache/metadatacache.go)) | ETag, body and content type of a package document | Bounded to 4096 entries and 512 MiB in total; served stale for up to 24 h while the upstream fails | The upstream answering 404, 410, 401 or 403 |
 | Release times (display) ([`releasedAtMemo`](../../internal/cache/agegate.go)) | Publish times read for the package detail screen. The age gate itself keeps its publish times in `minage_release_times` | 24 h; an unknown time for 5 min; at most 5000 entries | Entry expiry |

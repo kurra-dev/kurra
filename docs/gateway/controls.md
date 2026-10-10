@@ -53,8 +53,8 @@ Every control decides what happens when it cannot decide. The choices differ on 
 
 | Control | Why it fails open, and what bounds it |
 | --- | --- |
-| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails". Only an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed, per tenant, with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
-| Scan and policy | An error from the scanner or the policy neither refuses nor deletes: the fetch fails, but the object is left stored, and the next request is a hit, which does not scan. See [known gaps](#known-gaps-and-by-design-differences) |
+| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails", but only for an artifact with no verdict on record: a lookup that fails keeps enforcing the last verdict this instance held for it, for up to 15 minutes past its 30-second life. Only an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed, per tenant, with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
+| Scan and policy | An error from the scanner or the policy fails the fetch (`502`) and discards the staged file; nothing is served and nothing is stored under the real name |
 | Ecosystem disabled | A settings lookup error must not start blocking an ecosystem nobody disabled |
 | Fetch mode | An unreadable setting resolves to `cache_first`, the safer mode |
 | Hidden-version lookup for listings | Hides nothing; the download gate is the backstop |
@@ -173,7 +173,7 @@ omits. A name-only check cannot judge them; the file can.
   own file implement `registry.ContentDescriber` (apt reads the `.deb` control file, apk the `.PKGINFO`, rpm the RPM
   header); [`described`](../../internal/cache/contentverify.go) calls it on the spooled copy.
 - **What happens.** The blocklist is asked again with the source package and exact version the file states. The result
-  replaces any verdict the name-only check stored. A refusal deletes the object and writes no catalog row.
+  replaces any verdict the name-only check stored. A refusal discards the staged file and writes no catalog row.
 - **If the file cannot be read** the check is made anyway, marked `FactsUnreadable`. The checker allows unless the tenant
   enabled first-pull checking *and* `advisory_fail_closed`, in which case it refuses. Nothing is recorded either way.
 - **Not run** in `direct` mode and on hits (a hit was checked when it was fetched).
@@ -216,7 +216,7 @@ There are two layers, and they are independent.
   and that verification may read the upstream's metadata, signing keys and credential. A `HEAD` of a cached file does
   not apply either policy.
 - **On error** refuses (fails secure). A `Warn` verdict serves the file and logs the reason.
-- **Client sees** `451`; the refused object is deleted on a cold fetch.
+- **Client sees** `451`; the refused file never takes its real name on a cold fetch.
 - **Evidence.** Audited, and indexed under gates `signature` and `attestation`.
 
 ## Integrity
@@ -230,9 +230,9 @@ There are two layers, and they are independent.
   the fetch fails (a throttled read is relayed as the upstream's `429`/`503`). If the adapter publishes no digest for
   the file, or the metadata names none, the fetch proceeds without one.
 - **Hashing.** On a cold fetch the stream goes through a tee into `store.Put`, SHA-256, SHA-1 and SHA-512 at once. The
-  hashes are checked after the write and the object is deleted on mismatch. SHA-1 is kept only for display next to the
-  others, never for a decision.
-- **Truncation.** A failed `Put` deletes the partial object, so a truncated entry cannot masquerade as a hit.
+  hashes are checked after the write, against the staged file, and the file is discarded on mismatch. SHA-1 is kept only
+  for display next to the others, never for a decision.
+- **Truncation.** A failed `Put` leaves nothing under the real name, so a truncated entry cannot masquerade as a hit.
 - **In `direct` mode** the digest is checked as the stream ends: a mismatch fails the final read and the background write
   aborts, so nothing is cached. The client may already have received bytes.
 - **Client sees** `502`. Logged as an integrity failure; counted against the upstream's health for OCI mirrors, the
@@ -243,15 +243,14 @@ There are two layers, and they are independent.
 **What it protects.** Optional content scanning of a freshly stored file.
 
 - **Where.** [`Gateway.gate`](../../internal/cache/cache.go), after the integrity check. It reads the stored object
-  back, scans it and evaluates the policy; a `Block` deletes it.
+  back from its staging key, scans it and evaluates the policy; a `Block` refuses it and the staged file is discarded.
 - **Configured only when both `Scanner` and `Policy` are set.** Neither is set by default. Either being nil disables the
   gate.
 - **Not run** on a hit or in `direct` mode. **Client sees** `451` for a `Block`, with the object deleted.
 - **Not indexed.** Unlike every other gate, a scan refusal does not call `recordRefusal`, so it does not appear in
   `blocked_artifacts` (it is only logged).
-- **On error** (the scanner or the policy fails) the fetch fails with `502`, but the object has already been stored and is
-  *not* deleted. The next request is a hit, and a hit does not scan, so the file is served unscanned. See
-  [known gaps](#known-gaps-and-by-design-differences).
+- **On error** (the scanner or the policy fails) the fetch fails with `502` and the staged file is discarded. The next
+  request is a miss and scans again.
 
 ## Upstream protection
 
@@ -259,7 +258,8 @@ There are two layers, and they are independent.
 
 | Control | Code | Behaviour |
 | --- | --- | --- |
-| Coalescing | `Gateway.inflight`, `metaGroup` ([singleflight](../../internal/cache/singleflight.go)) | One fetch per tenant and artifact, or per metadata document. Followers share the outcome, refusals included |
+| Coalescing | `Gateway.inflight`, `metaGroup` ([singleflight](../../internal/cache/singleflight.go)) | One fetch per tenant and artifact, or per metadata document. Followers share the outcome, refusals included. A follower gives up when its own context ends; a panic in the winner releases the key and the followers get an error |
+| Stall limits | [`withIdleTimeout`](../../internal/cache/idlereader.go), `ResponseHeaderTimeout` in [transport.go](../../internal/registry/transport.go) | An upstream has 60 s to begin answering and 60 s between bytes of a body (`WithUpstreamIdleTimeout`). A stalled body fails the fetch with `ErrUpstreamStalled` (`502`) and stores nothing. There is no overall cap on a body that keeps trickling |
 | Backoff | [`checkBackoff`, `observeUpstream`](../../internal/cache/backoff.go) | A `429` or `503` opens a window per tenant and upstream. It honours `Retry-After`, defaults to 5 s doubling per consecutive throttle, is capped at 5 min *before* up to 20% jitter is added (so the longest window is about 6 min), and the jitter is never subtracted, so `Retry-After` is always honoured |
 | Rate limit | [`upstreamLimiter`](../../internal/cache/ratelimit.go), `WaitUpstream` | A token bucket per tenant and upstream (default 5/s, burst 10) *and* a shared ceiling per upstream across all tenants (4×). It waits for a token rather than rejecting. A tenant waits on its own bucket first, so one tenant cannot make others queue. A credential gets its own budget. Valkey-backed whenever `KURRA_VALKEY_ADDR` is set (not license-gated). A cold fetch waits on a context that survives the client disconnecting, so the wait ends only when a token arrives |
 | Quota | [`checkQuota`](../../internal/cache/cache.go) | An upstream whose quota is known to be exhausted is not called. Only adapters that report quota headers feed it (OCI today) |
@@ -340,9 +340,10 @@ control.
 
 1. **`direct` fetch mode skips the content-keyed controls** (scan and policy, signature records, the facts re-check) and
    writes no catalog row. It is a per-tenant, per-ecosystem choice; the default is `cache_first`.
-2. **The blocklist lookup fails open.** An outage of the governance store ungates the registry rather than stopping it.
-   An advisory first-pull lookup can fail closed per tenant (`advisory_fail_closed`); a failed read of a stored verdict,
-   and manual and license verdicts, cannot.
+2. **The blocklist lookup fails open for an artifact with no verdict on record.** An outage of the governance store
+   ungates an artifact this instance has not decided about in the last 15 minutes. One it has decided about keeps its
+   last verdict. An advisory first-pull lookup can fail closed per tenant (`advisory_fail_closed`); a failed read of a
+   stored verdict, and manual and license verdicts, cannot.
 3. **Block decisions are cached for 30 seconds per instance.** Evictions on a verdict or settings change reach every
    instance only when Valkey is configured; otherwise other instances serve their copy until it expires.
 4. **A refused first pull of a distro package is downloaded first.** Its source package is only known once the file is
@@ -357,7 +358,5 @@ control.
 8. **A waiter is not re-checked.** The followers of a coalesced fetch, and a request that took the coalescing slot after
    another request had already stored the object, are served on the first request's results without running
    `resolveHit`. The window is the length of one fetch, for the same tenant and artifact.
-9. **The scan gate has two blind spots.** A scan refusal deletes the object but is not written to `blocked_artifacts`,
-   unlike every other gate. And a scanner or policy *error* fails the request without deleting the stored object, so the
-   next request is a hit (which does not scan) and serves the file unscanned. The gate is off unless both a scanner and
-   a policy are configured.
+9. **A scan refusal is not written to `blocked_artifacts`,** unlike every other gate. The gate is off unless both a
+   scanner and a policy are configured.
