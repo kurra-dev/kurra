@@ -19,6 +19,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
@@ -521,10 +522,16 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		vulnerabilities := func() vulnerabilityStatus {
+			if advisory.IsDistro(ecosystem) {
+				return distroVulnerabilitiesForDetail(ctx, deps, tenantID, rec)
+			}
+			return vulnerabilitiesForDetail(ctx, deps, ecosystem, name, rec.Version, rec.Path)
+		}
 		detail := artifactDetail{
 			artifactSummary: recordToSummary(rec),
 			Checksums:       checksums{SHA256: rec.SHA256, SHA1: rec.SHA1, SRI: rec.SRI},
-			Vulnerabilities: vulnerabilitiesForDetail(ctx, deps, ecosystem, name, rec.Version, rec.Path),
+			Vulnerabilities: vulnerabilities(),
 			Attestations:    attestationsForDetail(ctx, deps, tenantID, ecosystem, name, version, rec.SHA256, rec.SRI, rec.Platform),
 			Governance:      governanceStatus{Decision: policy.Allow.String()},
 		}

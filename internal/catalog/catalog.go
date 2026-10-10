@@ -191,6 +191,34 @@ type DistinctVersionPage struct {
 	HasMore    bool
 }
 
+// DistroVersion is a distinct (binary package name, version) of a distro
+// ecosystem, with what its advisories are filed against.
+type DistroVersion struct {
+	Name    string
+	Version string
+	// SourceName is the source package a cached file stated; SamplePath is one
+	// cached file's path, to recover it from when none did (see
+	// advisory.SourceName).
+	SourceName string
+	SamplePath string
+	// Releases are the OSV releases ("Debian:12") of the mirrors caching it;
+	// none when no such mirror has one set.
+	Releases []string
+}
+
+// DistroVersionPage is one page of ListDistinctDistroVersions's results.
+type DistroVersionPage struct {
+	Versions   []DistroVersion
+	NextCursor string
+	HasMore    bool
+}
+
+// DistroVersionLister is implemented by a Reader that can list a distro
+// ecosystem's cached versions with their source package and releases.
+type DistroVersionLister interface {
+	ListDistinctDistroVersions(ctx context.Context, ecosystem string, filter DistinctVersionFilter) (DistroVersionPage, error)
+}
+
 // TenantsForVersionPage is one page of TenantIDs for a given (ecosystem,
 // name, version) — see Reader.ListTenantsForVersion.
 type TenantsForVersionPage struct {

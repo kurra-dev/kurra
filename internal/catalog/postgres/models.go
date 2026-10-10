@@ -99,3 +99,12 @@ func strVal(s *string) string {
 	}
 	return *s
 }
+
+// distroVersionRow is ListDistinctDistroVersions's grouped read.
+type distroVersionRow struct {
+	Name       string   `bun:"name"`
+	Version    string   `bun:"version"`
+	SourceName string   `bun:"source_name"`
+	SamplePath string   `bun:"sample_path"`
+	Releases   []string `bun:"releases,array"`
+}

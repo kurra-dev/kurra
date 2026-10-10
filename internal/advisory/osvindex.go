@@ -18,7 +18,7 @@ import (
 // OSVIndexedEcosystems are the ecosystems whose cached versions are matched
 // against ingested OSV data. npm is absent: its advisories come from npm's
 // own advisory API.
-var OSVIndexedEcosystems = []string{"cargo", "composer", "go", "maven", "nuget", "pypi", "rubygems"}
+var OSVIndexedEcosystems = []string{"apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rubygems"}
 
 // OSVIndexArgs is the payload of the periodic job that indexes OSV
 // advisories against every cached version.
@@ -67,6 +67,13 @@ func (x *OSVIndexer) Run(ctx context.Context) error {
 }
 
 func (x *OSVIndexer) indexEcosystem(ctx context.Context, ecosystem string) error {
+	if IsDistro(ecosystem) {
+		lister, ok := x.Reader.(catalog.DistroVersionLister)
+		if !ok {
+			return fmt.Errorf("catalog reader cannot list %s versions with their releases", ecosystem)
+		}
+		return x.indexDistroEcosystem(ctx, ecosystem, lister)
+	}
 	var (
 		cursor   string
 		name     string
@@ -269,4 +276,82 @@ func (w *OSVIndexWorker) Work(ctx context.Context, _ *river.Job[OSVIndexArgs]) e
 // Timeout leaves room for a large catalog; River's default is one minute.
 func (w *OSVIndexWorker) Timeout(*river.Job[OSVIndexArgs]) time.Duration {
 	return 30 * time.Minute
+}
+
+// maxSourceRecordCache bounds the per-run memory of advisories by source
+// package, so one source's binary packages are looked up once.
+const maxSourceRecordCache = 512
+
+// indexDistroEcosystem is indexEcosystem for a distro. Advisories are filed
+// against the source package and apply to one release, so each cached version
+// is matched by its source package against the releases of the mirrors that
+// cache it. A version no mirror has a release for is left as it is: it cannot
+// be judged, and silence there is not a clean result.
+func (x *OSVIndexer) indexDistroEcosystem(ctx context.Context, ecosystem string, lister catalog.DistroVersionLister) error {
+	records := map[string][]osv.AffectedRecord{}
+	var cursor string
+	for {
+		page, err := lister.ListDistinctDistroVersions(ctx, ecosystem, catalog.DistinctVersionFilter{Cursor: cursor, Limit: sweepPageSize})
+		if err != nil {
+			return fmt.Errorf("list distinct versions (cursor=%q): %w", cursor, err)
+		}
+		for _, v := range page.Versions {
+			x.indexDistroVersion(ctx, ecosystem, v, records)
+		}
+		if !page.HasMore {
+			return nil
+		}
+		cursor = page.NextCursor
+	}
+}
+
+func (x *OSVIndexer) indexDistroVersion(ctx context.Context, ecosystem string, v catalog.DistroVersion, records map[string][]osv.AffectedRecord) {
+	if len(v.Releases) == 0 {
+		return
+	}
+	source := SourceName(ecosystem, v.Name, v.SourceName, v.SamplePath)
+	recs, cached := records[source]
+	if !cached {
+		var err error
+		if recs, err = x.OSV.FindAffecting(ctx, ecosystem, source); err != nil {
+			x.logger().ErrorContext(ctx, "advisory: osv index find affecting", "ecosystem", ecosystem, "name", source, "err", err)
+			return
+		}
+		if len(records) >= maxSourceRecordCache {
+			clear(records)
+		}
+		records[source] = recs
+	}
+
+	var matched []osvAdvisory
+	seen := map[string]bool{}
+	for _, release := range v.Releases {
+		for _, rec := range recs {
+			if seen[rec.VulnerabilityID] {
+				continue
+			}
+			if affected, ok := osv.AffectsIn(ecosystem, release, v.Version, rec.Affected); ok && affected {
+				seen[rec.VulnerabilityID] = true
+				matched = append(matched, advisoryFromOSV(rec))
+			}
+		}
+	}
+
+	now := time.Now
+	if x.Now != nil {
+		now = x.Now
+	}
+	if len(matched) == 0 {
+		if err := x.Store.Delete(ctx, ecosystem, v.Name, []string{v.Version}); err != nil {
+			x.logger().ErrorContext(ctx, "advisory: osv index clear", "ecosystem", ecosystem, "name", v.Name, "err", err)
+		}
+		return
+	}
+	raw, err := json.Marshal(matched)
+	if err != nil {
+		return
+	}
+	if err := x.Store.Set(ctx, ecosystem, v.Name, v.Version, raw, now()); err != nil {
+		x.logger().ErrorContext(ctx, "advisory: osv index write", "ecosystem", ecosystem, "name", v.Name, "version", v.Version, "err", err)
+	}
 }

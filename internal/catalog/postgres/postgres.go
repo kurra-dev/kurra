@@ -595,3 +595,52 @@ func likePatterns(csv string) []string {
 }
 
 var _ catalog.Store = (*Store)(nil)
+
+var _ catalog.DistroVersionLister = (*Store)(nil)
+
+// ListDistinctDistroVersions is ListDistinctVersions for a distro ecosystem:
+// each (name, version) also carries the source package and the OSV releases of
+// the mirrors that cache it, which advisories are matched by.
+func (s *Store) ListDistinctDistroVersions(ctx context.Context, ecosystem string, filter catalog.DistinctVersionFilter) (catalog.DistroVersionPage, error) {
+	limit := pagination.BoundLimit(filter.Limit, pagination.DefaultLimit, pagination.MaxLimit)
+
+	q := s.db.NewSelect().
+		TableExpr("cached_artifacts AS c").
+		ColumnExpr("c.name, c.version").
+		ColumnExpr("max(c.source_name) AS source_name").
+		ColumnExpr("max(c.path) AS sample_path").
+		ColumnExpr("array_remove(array_agg(DISTINCT r.settings->>'osv_release'), NULL) AS releases").
+		Join("LEFT JOIN registries AS r ON r.id = c.registry_id").
+		Where("c.ecosystem = ?", ecosystem).
+		Where("c.version <> ''").
+		GroupExpr("c.name, c.version")
+	if filter.Cursor != "" {
+		fields, err := pagination.Decode(filter.Cursor, 2)
+		if err != nil {
+			return catalog.DistroVersionPage{}, fmt.Errorf("catalog: %w", err)
+		}
+		q = q.Where("(c.name, c.version) > (?, ?)", fields[0], fields[1])
+	}
+
+	var rows []distroVersionRow
+	if err := q.OrderExpr("c.name ASC, c.version ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
+		return catalog.DistroVersionPage{}, err
+	}
+
+	hasMore := len(rows) > limit
+	if hasMore {
+		rows = rows[:limit]
+	}
+	page := catalog.DistroVersionPage{Versions: make([]catalog.DistroVersion, len(rows)), HasMore: hasMore}
+	for i, r := range rows {
+		page.Versions[i] = catalog.DistroVersion{
+			Name: r.Name, Version: r.Version,
+			SourceName: r.SourceName, SamplePath: r.SamplePath, Releases: r.Releases,
+		}
+	}
+	if hasMore {
+		last := rows[len(rows)-1]
+		page.NextCursor = pagination.Encode(last.Name, last.Version)
+	}
+	return page, nil
+}
