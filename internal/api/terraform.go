@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -252,7 +253,7 @@ func terraformProviderVersionsHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		serveTerraformMirrorDocument(c, deps, tfregistry.ProviderName(seg[0], seg[1]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1], nil)
+		serveTerraformMirrorDocument(c, deps, tfregistry.ProviderName(seg[0], seg[1]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1], terraformHideRefusedVersions(c, deps))
 	}
 }
 
@@ -279,7 +280,23 @@ func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		serveTerraformMirrorDocument(c, deps, tfregistry.ModuleName(seg[0], seg[1], seg[2]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1]+"/"+seg[2], nil)
+		serveTerraformMirrorDocument(c, deps, tfregistry.ModuleName(seg[0], seg[1], seg[2]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1]+"/"+seg[2], terraformHideRefusedVersions(c, deps))
+	}
+}
+
+// terraformHideRefusedVersions leaves out of a version list the versions a
+// download would refuse, so Terraform resolves an older one instead of
+// failing at download. The download gates enforce the policy; this only
+// steers the resolver.
+func terraformHideRefusedVersions(c *gin.Context, deps Deps) func(*tfregistry.Adapter, registry.Artifact, map[string]any) error {
+	return func(adapter *tfregistry.Adapter, art registry.Artifact, doc map[string]any) error {
+		f := newListingFilter(c.Request.Context(), deps, PrincipalFrom(c), art, adapter)
+		if !f.Active() {
+			return nil
+		}
+		times := f.Times(tfregistry.Versions(doc))
+		tfregistry.FilterVersions(doc, func(version string, _ time.Time) bool { return f.Hides(version, times[version]) })
+		return nil
 	}
 }
 
