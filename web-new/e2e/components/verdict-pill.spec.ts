@@ -81,10 +81,10 @@ test.describe("verdict-pill browser behavior", () => {
     });
   }
 
-  test("P3 VDP-08 VDP-09 [visual]: the pill leads the row; the label never truncates; the reason clamps to 2 lines", async ({
+  test("P3 VDP-08 VDP-09 [visual]: the pill leads the row; the label never truncates", async ({
     page,
   }) => {
-    await open(page, "row-clamp");
+    await open(page, "row-fit");
     const wideRow = page.locator('[data-row="wide"]');
     const wideBox = await wideRow.boundingBox();
     const wide = await wideRow
@@ -95,16 +95,6 @@ test.describe("verdict-pill browser behavior", () => {
     expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
       true,
     );
-    const clamp = wideRow.locator(".line-clamp-2");
-    const lines = await clamp.evaluate((el) => {
-      const lh = parseFloat(getComputedStyle(el).lineHeight);
-      return {
-        rows: Math.round(el.getBoundingClientRect().height / lh),
-        clipped: el.scrollHeight > el.clientHeight,
-      };
-    });
-    expect(lines).toEqual({ rows: 2, clipped: true });
-
     // A 100px host: the pill keeps its natural width, the label is whole (no ellipsis, no shrink).
     const narrow = page.locator(
       '[data-row="narrow"] [data-slot="verdict-pill"]',

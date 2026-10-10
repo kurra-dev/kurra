@@ -51,6 +51,7 @@ export interface Entitlements {
   custom_roles: boolean;
   typosquat_detection: boolean;
   minimum_age: boolean;
+  registry_signatures: boolean;
   advisory_block: boolean;
   osv_proactive_sync: boolean;
   private_registry: boolean;
@@ -89,7 +90,14 @@ export interface GovernanceOverride {
   set_by_name?: string;
   set_at: string;
   /** "allow" exceptions only: which checks it covers (absent means all). */
-  scope?: "all" | "advisory" | "license" | "min_age" | "reputation";
+  scope?:
+    | "all"
+    | "advisory"
+    | "license"
+    | "min_age"
+    | "reputation"
+    | "signature"
+    | "attestation";
   /** With scope "advisory": the advisories accepted; a later one blocks again. Empty accepts any. */
   accepted_advisory_ids?: string[];
   expires_at?: string;

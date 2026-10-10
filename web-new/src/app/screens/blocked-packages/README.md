@@ -91,8 +91,8 @@ A false positive is let through with an exception, an `allow` override on the go
 
 - **Add exception** (status active; every gate): a form with Applies to (this version, or every version; the whole
   package when the entry has no version), Checks covered (only this check, or all; the narrow scopes are advisory,
-  license, min_age and reputation, so governance and advisory_unavailable only offer "all"; "all" also covers release age
-  and reputation), for an advisory exception a switch to accept only the listed advisories (all checked; off accepts any
+  license, min_age, reputation and signature, so governance and advisory_unavailable only offer "all"; "all" also covers
+  release age, reputation and upstream verification), for an advisory exception a switch to accept only the listed advisories (all checked; off accepts any
   and omits `accepted_advisory_ids`), Expires (never, 30 days, 90 days default, 1 year, a custom number of days from 1 to
   3650, or a custom date that must be in the future) and a required reason (at most 1000 characters). Each advisory shows
   as its id (a new-tab link when the server gave a url) plus its title and severity; the dialog fetches the entry detail
@@ -108,8 +108,8 @@ governance and artifact queries. Excepted rows show an outline "Excepted" badge 
 
 ## Re-check
 
-"Re-check now" (governance:write; active or excepted entries on governance, advisory, advisory_unavailable, license and
-reputation; `recheckSupported`) calls `POST .../blocked-artifacts/{id}/recheck`, which re-runs the refusing gate against
+"Re-check now" (governance:write; active or excepted entries on governance, advisory, advisory_unavailable, license,
+reputation and signature; `recheckSupported`) calls `POST .../blocked-artifacts/{id}/recheck`, which re-runs the refusing gate against
 current advisories, policy and overrides and returns the entry with its new status: resolved, excepted or active. A 502
 means the advisory data could not be read. The same re-check runs hourly (`blockindex.recheck`), and entries resolved more
 than 30 days ago are pruned daily (`blockindex.prune`).
@@ -117,6 +117,12 @@ than 30 days ago are pruned daily (`blockindex.prune`).
 Release-age (min_age) entries have no re-check (the server answers 422): they resolve by themselves, hourly, once their
 `available_at` passes. While active the drawer shows "Clears the release-age policy" with that time and the note
 "Resolves automatically once it clears."
+
+An upstream verification (signature) re-check reads only what kurra kept when the file was cached, and contacts no upstream.
+It resolves an entry once the policy no longer requires signatures or the kept record now verifies, marks it excepted
+when an exception covers it, and leaves it active while the record still fails. A version refused on its first pull was
+never cached, so there is no record to read: the entry stays as it is until the policy is relaxed or a later pull verifies
+it, and the re-check answers with the entry unchanged.
 
 ## Drawer link and listings
 
@@ -128,7 +134,10 @@ packument), so a blocked version does not show up in a client's version list.
 ## Gates
 
 `blocked-packages.messages.ts` names each gate and gives the drawer's one-line explanation: governance (manual block),
-advisory, advisory_unavailable (the check failed and the tenant fails closed), license, reputation and min_age. A gate the
+advisory, advisory_unavailable (the check failed and the tenant fails closed), license, reputation, min_age and signature
+(shown as "Upstream verification": what the version's registry publishes for it, a signature such as npm's or a checksum
+such as Go's, is missing, does not match, or could not be checked; not specific to one ecosystem, and not hidden from
+package listings, like release age). A gate the
 app does not know shows as the server sent it. Pure helpers (`referenceViews`, `packageIdentity`) are in
 `blocked-logic.ts`: the single-entry response's `references` (id, title, severity, url) describe each reference id; a
 reference with a web url links out in a new tab, one without shows id and title as text.

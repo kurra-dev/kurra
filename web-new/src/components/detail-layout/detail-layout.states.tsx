@@ -87,14 +87,7 @@ export function PackageHeader() {
           <EcosystemTile ecosystem="npm" variant="glyph" />
         </PageHeaderLeading>
         <PageHeaderTitle mono>lodash-es</PageHeaderTitle>
-        <PageHeaderBadges
-          verdict={
-            <VerdictPill
-              verdict="quarantined"
-              reason="Flagged by typosquat heuristic"
-            />
-          }
-        />
+        <PageHeaderBadges verdict={<VerdictPill verdict="quarantined" />} />
         <PageHeaderActions primary={copyInstall} />
         <PageHeaderTabs>
           <Tabs aria-label="Package" items={tabs} current="versions" />

@@ -65,11 +65,7 @@ export function RowDetail({
           <Timestamp iso={r.checked_at} />
         </DescriptionListItem>
         <DescriptionListItem term={t.detailDecision}>
-          <DecisionCell
-            decision={r.decision}
-            reasons={verdict?.reasons}
-            fallbackReason={t.fallbackReason(t.severityLabel(r.worst_severity))}
-          />
+          <DecisionCell decision={r.decision} />
         </DescriptionListItem>
         {lookup.enabled && r.decision ? (
           <>

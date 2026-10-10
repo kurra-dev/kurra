@@ -1027,6 +1027,12 @@ msgstr ""
 msgid "activity.action.artifact-allow"
 msgstr ""
 
+#. Name of an event in the activity feed: a request for a package version was refused because the signed statement of who built it is missing where one is required, does not verify, or names a publisher the policy does not allow. Repeats of the same request are recorded once.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-attestation-blocked"
+msgstr ""
+
 #. Name of an event in the activity feed: a person set a manual Block decision on a package.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1043,6 +1049,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.artifact-exception-all"
+msgstr ""
+
+#. Name of an event in the activity feed: a person let a package through the build attestation check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-attestation"
 msgstr ""
 
 #. Name of an event in the activity feed: a person let a package through the license policy check.
@@ -1069,6 +1081,12 @@ msgstr ""
 msgid "activity.action.artifact-exception-reputation"
 msgstr ""
 
+#. Name of an event in the activity feed: a person let a package through the upstream verification check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-exception-signature"
+msgstr ""
+
 #. Name of an event in the activity feed: a person let a package through the vulnerability advisory check.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -1079,6 +1097,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.artifact-governance-clear"
+msgstr ""
+
+#. Name of an event in the activity feed: a request for a package version was refused because what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked. Repeats of the same request are recorded once.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.artifact-signature-blocked"
 msgstr ""
 
 #. Name of an event in the activity feed: a check of the audit log's integrity found a mismatch.
@@ -2136,6 +2160,12 @@ msgstr ""
 msgid "activity.meta-scope-all"
 msgstr ""
 
+#. Value in the event detail: the exception covers the build attestation check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-attestation"
+msgstr ""
+
 #. Value in the event detail: the exception covers the license policy check.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -2152,6 +2182,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.meta-scope-reputation"
+msgstr ""
+
+#. Value in the event detail: the exception covers the upstream verification check.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.meta-scope-signature"
 msgstr ""
 
 #. Value in the event detail: the exception covers one version.
@@ -3210,6 +3246,12 @@ msgstr ""
 msgid "blocked-packages.exception-scope-all-checks"
 msgstr ""
 
+#. Exception value: it covers only the build attestation check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-attestation"
+msgstr ""
+
 #. Form label: which automated checks the exception lets through.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3228,6 +3270,12 @@ msgstr ""
 msgid "blocked-packages.exception-scope-min-age"
 msgstr ""
 
+#. Form option: the exception covers only the build attestation check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-only-attestation"
+msgstr ""
+
 #. Form option: the exception covers only the minimum release age check.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3240,6 +3288,12 @@ msgstr ""
 msgid "blocked-packages.exception-scope-only-reputation"
 msgstr ""
 
+#. Form option: the exception covers only the upstream verification check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-only-signature"
+msgstr ""
+
 #. Form option: the exception covers only the check that refused the package.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3250,6 +3304,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.exception-scope-reputation"
+msgstr ""
+
+#. Exception value: it covers only the upstream verification check.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.exception-scope-signature"
 msgstr ""
 
 #. Exception label: when it was added.
@@ -3390,6 +3450,18 @@ msgstr ""
 msgid "blocked-packages.gate-advisory-unavailable-explain"
 msgstr ""
 
+#. Name of the check that refused a package: the signed statement of who built it is missing where one is required, does not verify, or names a publisher the policy does not allow.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-attestation"
+msgstr ""
+
+#. One-line explanation of the build attestation check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-attestation-explain"
+msgstr ""
+
 #. Name of the check that refused a package: a person blocked it by hand.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3436,6 +3508,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.gate-reputation-explain"
+msgstr ""
+
+#. Name of the check that refused a package: what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-signature"
+msgstr ""
+
+#. One-line explanation of the upstream verification check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-signature-explain"
 msgstr ""
 
 #. Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.
@@ -14543,6 +14627,138 @@ msgstr ""
 msgid "package-detail.trust.aq-overridden"
 msgstr ""
 
+#. Badge: the publisher attached no attestation to the file.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-badge-unattested"
+msgstr ""
+
+#. Shown when a file's attestation did not check out for the bytes kurra holds. A serious warning.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-invalid"
+msgstr ""
+
+#. Label of who built and published a file, followed by their build workflow.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-key"
+msgstr ""
+
+#. Name of the Trust row about a signed statement, published with a file, saying which project and build workflow produced it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-name"
+msgstr ""
+
+#. Shown for a private registry, which is not asked for attestations.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-not-applicable"
+msgstr ""
+
+#. Shown when no attestation check was recorded for a cached file, because it was cached before kurra made them.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-not-recorded"
+msgstr ""
+
+#. Shown when no attestation check was recorded for a cached file and the policy will make one on its next pull.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-not-recorded-pending"
+msgstr ""
+
+#. Shown under the build attestation row when the policy is off.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-policy-off"
+msgstr ""
+
+#. Shown under the build attestation row when the policy refuses versions it cannot accept.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-policy-require"
+msgstr ""
+
+#. Shown under the build attestation row when the policy only warns about versions it cannot accept.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-policy-warn"
+msgstr ""
+
+#. Shown when the registry holds no signed statement about who built a file.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-unsigned"
+msgstr ""
+
+#. Shown when the attestation could not be judged. The reason, such as the registry being unreachable, follows on its own line.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-unverifiable"
+msgstr ""
+
+#. Shown when a file's attestation verified and names who built it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.at-verified"
+msgstr ""
+
+#. Badge: the file's hash does not match the checksum database.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-badge-mismatch"
+msgstr ""
+
+#. Shown when a file's hash did not match the checksum database, or the database failed its own checks. A serious warning.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-invalid"
+msgstr ""
+
+#. Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-key"
+msgstr ""
+
+#. Name of the Trust row about comparing a downloaded file's hash with a public, signed log of every version's hash (the Go checksum database).
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-name"
+msgstr ""
+
+#. Shown for a private module registry, whose modules the public checksum database does not list.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-not-applicable"
+msgstr ""
+
+#. Shown when no checksum check was recorded for a cached file, because it was cached before kurra made them.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-not-recorded"
+msgstr ""
+
+#. Shown when no checksum check was recorded for a cached file and the policy will make one on its next pull.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-not-recorded-pending"
+msgstr ""
+
+#. Shown when the checksum database could not be asked, or has no record of this version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-unverifiable"
+msgstr ""
+
+#. Shown when a file's hash matched the one recorded in the checksum database.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.cd-verified"
+msgstr ""
+
 #. Name of the row showing the recorded decision (blocked) and its reason.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14567,6 +14783,12 @@ msgstr ""
 msgid "package-detail.trust.locked-advisory"
 msgstr ""
 
+#. Shown under the build attestation row when the plan doesn't include enforcing it. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.locked-attestations"
+msgstr ""
+
 #. Shown on the minimum release age row when the plan doesn't include it. Enterprise is a plan name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14577,6 +14799,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.locked-provenance"
+msgstr ""
+
+#. Shown under the upstream verification row when the plan doesn't include enforcing it. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.locked-registry-signatures"
 msgstr ""
 
 #. Shown on the reputation row when the plan doesn't include it. Enterprise is a plan name.
@@ -14789,6 +15017,126 @@ msgstr ""
 msgid "package-detail.trust.rep-suspicious"
 msgstr ""
 
+#. Badge: the registry's signature for this version did not verify.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-badge-invalid"
+msgstr ""
+
+#. Badge: no signature check was recorded for this cached version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-badge-not-checked"
+msgstr ""
+
+#. Badge: the registry published no signature for this version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-badge-unsigned"
+msgstr ""
+
+#. Badge: the registry's signature for this version could not be checked.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-badge-unverified"
+msgstr ""
+
+#. Badge: the registry's signature for this version verified.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-badge-verified"
+msgstr ""
+
+#. Shown when the status of checking a version against what its upstream publishes (a signature or a checksum) failed to load.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-error"
+msgstr ""
+
+#. Shown when a version has a registry signature that did not check out against the registry's published keys.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-invalid"
+msgstr ""
+
+#. Label of the registry key that made a verified signature.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-key"
+msgstr ""
+
+#. Name of the Trust row about the signature the upstream registry publishes for a version, which kurra checks against the registry's published keys. Not a signature by the package's author.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-name"
+msgstr ""
+
+#. Shown for a private registry that does not sign its metadata.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-not-applicable"
+msgstr ""
+
+#. Shown when no signature check was recorded for a cached version, because it was cached before kurra checked them.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-not-recorded"
+msgstr ""
+
+#. Shown when no signature check was recorded for a cached version and the policy will make one on its next pull.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-not-recorded-pending"
+msgstr ""
+
+#. Shown under the upstream verification row when the policy is off.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-policy-off"
+msgstr ""
+
+#. Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-policy-require"
+msgstr ""
+
+#. Shown under the upstream verification row when the policy only warns about versions that could not be verified.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-policy-warn"
+msgstr ""
+
+#. Shown when the upstream registry attached no signature to a version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-unsigned"
+msgstr ""
+
+#. Shown when the signature could not be judged. The reason, such as the registry's keys being unreachable or no key being registered on the mirror, follows on its own line.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-unverifiable"
+msgstr ""
+
+#. Shown when the registry's signature for a version checked out against the registry's published key.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rs-verified"
+msgstr ""
+
+#. Says when a version was last checked against what its upstream publishes. The placeholder is a relative time, for example 5 minutes ago.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/trust.tsx
+msgid "package-detail.trust.rs-verified-at"
+msgstr ""
+
+#. Pill on a Trust check that did not run or had nothing to decide, for example no policy is set. Not a pass or a fail.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.skipped"
+msgstr ""
+
 #. Link to the pricing page that lists the plans.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14817,6 +15165,72 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.advisory-locked-title"
+msgstr ""
+
+#. Help text under the build attestation policy.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-mode-help"
+msgstr ""
+
+#. Label of the setting that chooses what happens to a version whose build attestation is not accepted.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-mode-label"
+msgstr ""
+
+#. Help text under the per-ecosystem build attestation list. The names are product names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-overrides-help"
+msgstr ""
+
+#. Label of the list that sets a stricter build attestation policy for single ecosystems.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-overrides-label"
+msgstr ""
+
+#. Help text under the list of allowed publishers. The example is a web address and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-publishers-help"
+msgstr ""
+
+#. Label of the list of patterns for who may have built a package, matched against the workflow that did.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-publishers-label"
+msgstr ""
+
+#. Value of the list of allowed publishers when it is empty: every publisher whose attestation verifies is accepted.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-publishers-none"
+msgstr ""
+
+#. Help text under the list of allowed publishers, at organization level. The example is a web address and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-publishers-org-help"
+msgstr ""
+
+#. Help text under the list of packages that need a build attestation. The examples are package names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-scope-help"
+msgstr ""
+
+#. Label of the list of package name patterns whose versions must have a verified build attestation.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-scope-label"
+msgstr ""
+
+#. Help text under the list of packages that need a build attestation, at organization level. The examples are package names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.attestation-scope-org-help"
 msgstr ""
 
 #. Error when a tenant's block threshold is below the organization's minimum. The placeholder is a severity level.
@@ -14963,6 +15377,12 @@ msgstr ""
 msgid "policies.group-advisories"
 msgstr ""
 
+#. Heading of the group of settings for the signed statement, published with a version, of which project and workflow built it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.group-attestation"
+msgstr ""
+
 #. Heading of the group of switches that allow or turn off each ecosystem.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -14973,6 +15393,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.group-min-age"
+msgstr ""
+
+#. Heading of the group of settings for what to do with a version whose signature or checksum from its upstream registry is missing, does not match, or could not be checked.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.group-verification"
 msgstr ""
 
 #. Why a value can't be edited yet. Override is the name of a button on the same row.
@@ -15227,6 +15653,48 @@ msgstr ""
 msgid "policies.min-age-unknown-label"
 msgstr ""
 
+#. Error when a tenant's policy is less strict than the organization's. The placeholder is a policy option such as Warn or Require.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-below-floor"
+msgstr ""
+
+#. Why a policy option can't be chosen: it is less strict than the organization's.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-below-minimum"
+msgstr ""
+
+#. Error when a tenant's policy for one ecosystem is less strict than the organization's. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-eco-below-floor"
+msgstr ""
+
+#. Added to the help text of a policy. The placeholder is a policy option such as Warn or Require.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-floor-note"
+msgstr ""
+
+#. Option of a policy: the result is recorded and shown, and nothing is refused.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-off"
+msgstr ""
+
+#. Option of a policy: refuse the version when the check fails.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-require"
+msgstr ""
+
+#. Option of a policy: let the version through and write a warning in the log.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.mode-warn"
+msgstr ""
+
 #. Body shown when the person lacks the read permission. settings:read is a permission key and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -15317,6 +15785,66 @@ msgstr ""
 msgid "policies.page-title"
 msgstr ""
 
+#. Button that adds the typed pattern to the list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-add"
+msgstr ""
+
+#. Error when a pattern typed is already in the list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-duplicate"
+msgstr ""
+
+#. Accessible name of the field where a pattern is typed.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-field-label"
+msgstr ""
+
+#. Error when a list of patterns is longer than the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-list-too-long"
+msgstr ""
+
+#. Placeholder of the field where a pattern is typed.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-placeholder"
+msgstr ""
+
+#. Accessible name of the button that takes a pattern out of the list. The placeholder is the pattern.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-remove"
+msgstr ""
+
+#. Why a pattern can't be taken out of a list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-remove-blocked"
+msgstr ""
+
+#. Error when a pattern is longer than the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.pattern-too-long"
+msgstr ""
+
+#. Value of a list of patterns when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.patterns-none"
+msgstr ""
+
+#. Added to the help text of a list of patterns. The placeholder is the organization's patterns, separated by commas.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.patterns-org-note"
+msgstr ""
+
 #. Why the form can't be edited.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -15393,6 +15921,78 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.tenant-chip"
+msgstr ""
+
+#. Name of the locked feature, followed by the plan that includes it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-feature"
+msgstr ""
+
+#. Body of the locked state for the upstream verification and build attestation policies.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-locked-description"
+msgstr ""
+
+#. Heading of the locked state that replaces the upstream verification and build attestation settings.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-locked-title"
+msgstr ""
+
+#. Help text under the upstream verification policy.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-mode-help"
+msgstr ""
+
+#. Label of the setting that chooses what happens to a version whose upstream verification fails.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-mode-label"
+msgstr ""
+
+#. One entry of the per-ecosystem policy list. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-override-entry"
+msgstr ""
+
+#. Accessible name of the choice of policy for one ecosystem. The placeholder is an ecosystem name.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-override-mode-label"
+msgstr ""
+
+#. Accessible name of the button that takes an ecosystem out of the per-ecosystem policy list. The placeholder is an ecosystem name.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-override-remove"
+msgstr ""
+
+#. Why an ecosystem can't be taken out of the per-ecosystem policy list.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-override-remove-blocked"
+msgstr ""
+
+#. Help text under the per-ecosystem upstream verification list. The names are product names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-overrides-help"
+msgstr ""
+
+#. Label of the list that sets a stricter upstream verification policy for single ecosystems.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-overrides-label"
+msgstr ""
+
+#. Value of the per-ecosystem policy list when no ecosystem is in it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.verification-overrides-none"
 msgstr ""
 
 #. Option in the ecosystem list: container images, Docker and OCI compatible. The product name Docker stays as written.
@@ -17572,10 +18172,34 @@ msgstr ""
 msgid "security-advisories.any-severity"
 msgstr ""
 
+#. Why the row's block action isn't available. Enterprise is a plan name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.block-needs-plan"
+msgstr ""
+
+#. Why the row's block action isn't available. governance:write is a permission key and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.block-needs-write"
+msgstr ""
+
+#. Row menu item that stops kurra serving this package version. Opens a dialog that asks for a reason.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.block-version-action"
+msgstr ""
+
 #. An applied filter, for example Ecosystem: npm. The first placeholder is the filter name.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.chip"
+msgstr ""
+
+#. Column header of the row actions menu.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-actions"
 msgstr ""
 
 #. Table column header: how many advisories a version has.
@@ -17996,12 +18620,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.empty-title"
-msgstr ""
-
-#. Reason shown beside Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.fallback-reason"
 msgstr ""
 
 #. Name of a filter: Allowed, Blocked, Not evaluated.

@@ -130,6 +130,18 @@ describe("formatAuditAction", () => {
     expect(formatAuditAction("artifact.age_blocked")).toBe(
       "Download refused: below the minimum release age",
     );
+    expect(formatAuditAction("artifact.attestation_blocked")).toBe(
+      "Download refused: build attestation failed",
+    );
+    expect(formatAuditAction("artifact.exception.attestation")).toBe(
+      "Build-attestation exception added",
+    );
+    expect(formatAuditAction("artifact.signature_blocked")).toBe(
+      "Download refused: upstream verification failed",
+    );
+    expect(formatAuditAction("artifact.exception.signature")).toBe(
+      "Upstream-verification exception added",
+    );
     expect(formatAuditAction("osv.sync.enable")).toBe(
       "Advisory sync turned on",
     );

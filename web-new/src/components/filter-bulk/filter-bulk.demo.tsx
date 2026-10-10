@@ -157,14 +157,7 @@ const columns: TableColumn<Version>[] = [
     header: "Decision",
     priority: 1,
     width: 140,
-    cell: (r) =>
-      r.verdict === "allowed" ? (
-        <VerdictPill verdict="allowed" />
-      ) : r.verdict === "blocked" ? (
-        <VerdictPill verdict="blocked" reason={null} />
-      ) : (
-        <VerdictPill verdict="quarantined" reason={null} />
-      ),
+    cell: (r) => <VerdictPill verdict={r.verdict} />,
   },
   {
     id: "upstream",
@@ -280,9 +273,9 @@ function VersionsTable({
         {...t}
         {...(t.status === "error"
           ? {
-            status: "error" as const,
-            error: { message: "Couldn't load versions" },
-          }
+              status: "error" as const,
+              error: { message: "Couldn't load versions" },
+            }
           : { status: t.status })}
         variant="ledger"
         caption="Package versions"
@@ -307,7 +300,7 @@ function VersionsTable({
 const SLASH = { form: "key", key: { char: "/" } } as const;
 const registry: KbdRegistrySource = {
   resolve: (id) => (id === "focus-search" ? SLASH : null),
-  subscribe: () => () => { },
+  subscribe: () => () => {},
 };
 
 const pause = (ms: number) =>

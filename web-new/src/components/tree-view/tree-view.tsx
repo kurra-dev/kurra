@@ -18,7 +18,7 @@ import { CountBadge } from "@/components/count-badge";
 import { Icon } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
-import { VerdictPill, type VerdictPillProps } from "@/components/verdict-pill";
+import { VerdictPill } from "@/components/verdict-pill";
 import {
   useCoarsePointer,
   useControllableState,
@@ -116,10 +116,7 @@ function Trailing({ row }: { row: ItemRow }) {
   return (
     <span data-slot="tree-item-trailing" className={trailClass}>
       {t.kind === "verdict" ? (
-        // The reason sits in the details area (TRE-08), so the pill carries none.
-        <VerdictPill
-          {...({ verdict: t.verdict, reason: null } as VerdictPillProps)}
-        />
+        <VerdictPill verdict={t.verdict} />
       ) : (
         <>
           <CountBadge count={t.count} className={countClass} />

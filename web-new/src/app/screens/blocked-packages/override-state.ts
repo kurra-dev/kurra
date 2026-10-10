@@ -61,10 +61,11 @@ export function applyOverrideFilters(
     .map(toRow)
     .sort(
       (a, b) =>
-        Date.parse(b.set_at) - Date.parse(a.set_at) ||
-        a.id.localeCompare(b.id),
+        Date.parse(b.set_at) - Date.parse(a.set_at) || a.id.localeCompare(b.id),
     );
 }
 
 export const appliedOverrideFilterCount = (f: OverrideFilters): number =>
-  splitList(f.ecosystem).length + splitList(f.by).length + (f.q?.trim() ? 1 : 0);
+  splitList(f.ecosystem).length +
+  splitList(f.by).length +
+  (f.q?.trim() ? 1 : 0);

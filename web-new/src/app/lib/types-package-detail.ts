@@ -154,7 +154,50 @@ export interface ReleaseAge {
   waived?: string;
 }
 
+/**
+ * What verifying the upstream registry's signature found. `not_recorded` is a version cached before signatures were
+ * verified; `not_applicable` an upstream that publishes no signing keys; `error` a status that could not be read.
+ */
+export type RegistrySignatureState =
+  | "verified"
+  | "unsigned"
+  | "invalid"
+  | "unverifiable"
+  | "not_applicable"
+  | "not_recorded"
+  | "error";
+
+export type RegistrySignaturePolicy = "off" | "warn" | "require";
+
+/**
+ * What the file was compared with: `signature`, a signature over the registry's metadata (npm); or
+ * `checksum_database`, the file's hash against a signed public log (Go); or `attestation`, a signed statement from
+ * the publisher that it built the file (PyPI). It decides how the row is worded.
+ */
+export type RegistrySignatureScheme =
+  "signature" | "checksum_database" | "attestation";
+
+export interface RegistrySignature {
+  state: RegistrySignatureState;
+  /** Absent from an older server, which only ever checked signatures. */
+  scheme?: RegistrySignatureScheme;
+  /** The upstream key that made a verified signature. */
+  key_id?: string;
+  /** A human sentence from the server, for a state that is not a pass. */
+  reason?: string;
+  verified_at?: string;
+  /** The effective policy; absent without governance:read or the plan feature. */
+  policy?: RegistrySignaturePolicy;
+  /** Whether the policy stops the download. */
+  blocked: boolean;
+  /** Why the policy refuses or warns about this version, in the server's words. */
+  policy_reason?: string;
+  /** The policy has no usable record yet and will verify on the next pull, so there is no verdict. */
+  pending?: boolean;
+}
+
 // GET .../artifacts/lookup. reputation and release_age are absent for a caller without governance:read.
+// registry_signature is present for a mirror whose registry signs its metadata; its policy fields need governance:read.
 export interface ArtifactDetail extends ArtifactSummary {
   checksums: Checksums;
   vulnerabilities: VulnerabilityStatus;
@@ -164,6 +207,9 @@ export interface ArtifactDetail extends ArtifactSummary {
   /** When the upstream published this version; present when the ecosystem states it. */
   released_at?: string;
   release_age?: ReleaseAge;
+  registry_signature?: RegistrySignature;
+  /** The build attestation the upstream published beside its registry signature (npm provenance); never enforced. */
+  upstream_attestation?: RegistrySignature;
 }
 
 export type ArtifactDownload =
@@ -257,6 +303,7 @@ export interface DetailEntitlements {
   sbom: boolean;
   typosquat_detection: boolean;
   minimum_age: boolean;
+  registry_signatures: boolean;
   advisory_block: boolean;
   slsa_provenance: boolean;
 }

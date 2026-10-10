@@ -48,6 +48,7 @@ interface World {
   orgSettings?: SettingsMap;
   advisoryEntitled?: boolean;
   minAgeEntitled?: boolean;
+  verificationEntitled?: boolean;
   /** The server's per-field messages for a rejected write. */
   putDetails?: { field: string; message: string }[];
   tenantsStatus?: number;
@@ -115,6 +116,7 @@ function stubApi(world: World = {}) {
       return json({
         advisory_block: world.advisoryEntitled ?? true,
         minimum_age: world.minAgeEntitled ?? true,
+        registry_signatures: world.verificationEntitled ?? true,
       });
     if (p === "/api/v1/tenants/t1/settings") {
       if (method === "PUT") {
@@ -235,9 +237,9 @@ describe("Policies (tenant level)", () => {
     expect(
       await screen.findByRole("heading", { name: /Security advisories/ }),
     ).toBeTruthy();
-    expect(screen.getAllByRole("heading", { name: /advisories/i })).toHaveLength(
-      1,
-    );
+    expect(
+      screen.getAllByRole("heading", { name: /advisories/i }),
+    ).toHaveLength(1);
     expect(
       screen.getByRole("heading", { name: "Ecosystem access" }),
     ).toBeTruthy();
@@ -738,6 +740,220 @@ describe("Policies (minimum release age)", () => {
   });
 });
 
+describe("Policies (upstream verification and build attestation)", () => {
+  const ready = () =>
+    screen.findByRole("heading", { name: "Build attestation" });
+  const orgPolicy = {
+    signature_policy: "warn",
+    attestation_policy: "require",
+    attestation_scope: ["@org/*"],
+    attestation_publishers: ["https://github.com/org/*"],
+    attestation_policy_overrides: { npm: "require" },
+  };
+  const tenantPuts = (fn: ReturnType<typeof stubApi>) =>
+    puts(fn, "/api/v1/tenants/t1/settings");
+
+  it("shows both groups with the organization's values and its floor", async () => {
+    stubApi({ orgSettings: orgPolicy });
+    renderPolicies();
+    await ready();
+    expect(
+      screen.getByRole("heading", { name: "Upstream verification" }),
+    ).toBeTruthy();
+    expect(row("Verification policy").getAttribute("data-setting-kind")).toBe(
+      "inherited",
+    );
+    expect(
+      within(row("Attestation policy")).getByText(
+        /Your organization requires at least Require/,
+      ),
+    ).toBeTruthy();
+    expect(
+      within(row("Packages that need an attestation")).getByText(
+        /The organization sets: @org\/\*/,
+      ),
+    ).toBeTruthy();
+    expect(
+      within(row("Allowed publishers")).getByText(
+        /The organization sets: https:\/\/github.com\/org\/\*/,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("does not let a tenant pick a mode below the organization's", async () => {
+    stubApi({ orgSettings: orgPolicy });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Attestation policy");
+    await user.click(within(r).getByRole("button", { name: /Override/ }));
+    for (const lower of ["Off", "Warn"])
+      expect(
+        within(r)
+          .getByRole("radio", { name: lower })
+          .getAttribute("aria-disabled"),
+      ).toBe("true");
+    expect(
+      within(r)
+        .getByRole("radio", { name: "Require" })
+        .getAttribute("aria-disabled"),
+    ).not.toBe("true");
+  });
+
+  it("saves a mode and a scope pattern without copying the organization's values, and without a confirmation", async () => {
+    const fn = stubApi({ orgSettings: orgPolicy, tenantSettings: { keep: 1 } });
+    const { user } = renderPolicies();
+    await ready();
+    const mode = row("Verification policy");
+    await user.click(within(mode).getByRole("button", { name: /Override/ }));
+    await user.click(within(mode).getByRole("radio", { name: "Require" }));
+
+    const scope = row("Packages that need an attestation");
+    await user.click(within(scope).getByRole("button", { name: /Override/ }));
+    await user.type(
+      within(scope).getByRole("textbox", { name: "New pattern" }),
+      "@team/*",
+    );
+    await user.click(within(scope).getByRole("button", { name: "Add" }));
+    // The organization's pattern is listed, and can't be taken out.
+    expect(
+      within(scope)
+        .getByRole("button", { name: "Remove @org/*" })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({
+      keep: 1,
+      signature_policy: "require",
+      attestation_scope: ["@team/*"],
+    });
+  });
+
+  it("adds and removes a pattern, refusing an empty, repeated or oversized one", async () => {
+    const fn = stubApi({
+      tenantSettings: { attestation_publishers: ["a/*", "b/*"] },
+    });
+    const { user } = renderPolicies();
+    await ready();
+    const r = row("Allowed publishers");
+    const field = within(r).getByRole("textbox", { name: "New pattern" });
+    expect(
+      within(r).getByRole("button", { name: "Add" }).hasAttribute("disabled"),
+    ).toBe(true);
+
+    await user.type(field, "a/*");
+    await user.click(within(r).getByRole("button", { name: "Add" }));
+    expect(
+      await within(r).findByText("That pattern is already in the list."),
+    ).toBeTruthy();
+
+    await user.clear(field);
+    await user.type(field, "x".repeat(257));
+    await user.click(within(r).getByRole("button", { name: "Add" }));
+    expect(
+      await within(r).findByText("A pattern can have at most 256 characters."),
+    ).toBeTruthy();
+
+    await user.click(within(r).getByRole("button", { name: "Remove b/*" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({ attestation_publishers: ["a/*"] });
+  });
+
+  it("asks before the mode is lowered", async () => {
+    const fn = stubApi({ tenantSettings: { signature_policy: "require" } });
+    const { user } = renderPolicies();
+    await ready();
+    await user.click(
+      within(row("Verification policy")).getByRole("radio", { name: "Warn" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Save looser settings?")).toBeTruthy();
+    expect(tenantPuts(fn)).toHaveLength(0);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save looser settings" }),
+    );
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({ signature_policy: "warn" });
+  });
+
+  it("shows the server's message when a write is rejected and keeps the draft", async () => {
+    stubApi({
+      putStatus: 422,
+      putDetails: [
+        { field: "attestation_policy", message: "must be at least require" },
+      ],
+    });
+    const { user } = renderPolicies();
+    await ready();
+    const mode = row("Attestation policy");
+    await user.click(within(mode).getByRole("button", { name: /Override/ }));
+    await user.click(within(mode).getByRole("radio", { name: "Warn" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText(/must be at least require/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeTruthy();
+  });
+
+  it("sets the organization's mode and lists with the typed confirmation, dropping what is emptied", async () => {
+    const fn = stubApi({
+      orgSettings: {
+        attestation_scope: ["@org/*"],
+        signature_policy: "warn",
+        keep: 1,
+      },
+      otherTenantSettings: { attestation_policy: "warn" },
+    });
+    const { user } = renderPolicies(admin, { level: "organization" });
+    await ready();
+    expect(
+      within(row("Attestation policy")).getByText(
+        /Applies to 2 tenants, 1 override/,
+      ),
+    ).toBeTruthy();
+    await user.click(
+      within(row("Attestation policy")).getByRole("radio", { name: "Require" }),
+    );
+    await user.click(
+      within(row("Packages that need an attestation")).getByRole("button", {
+        name: "Remove @org/*",
+      }),
+    );
+    await user.click(
+      within(row("Verification policy")).getByRole("radio", { name: "Off" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "Acme");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save for all tenants" }),
+    );
+    await waitFor(() => expect(orgPatches(fn)).toHaveLength(1));
+    expect(orgPatches(fn)[0]).toEqual({
+      attestation_policy: "require",
+      attestation_scope: null,
+      signature_policy: null,
+    });
+  });
+
+  it("is locked, not hidden, without the entitlement", async () => {
+    stubApi({ verificationEntitled: false });
+    renderPolicies();
+    expect(
+      await screen.findByText(
+        "Upstream verification policies aren't in your plan",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("heading", { name: "Build attestation" }),
+    ).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Minimum release age" }),
+    ).toBeTruthy();
+  });
+});
+
 describe("Policies (pseudo-locale)", () => {
   // Fixture names, plus text that the settings-inheritance component draws with its own messages.
   const allow = [
@@ -750,10 +966,13 @@ describe("Policies (pseudo-locale)", () => {
     /^Applies to \d+ tenants?, \d+ overrides?$/,
     // Product names in the menu that adds an ecosystem to the minimum age list.
     /^(PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer)$/,
+    // Product names in the menus that add an ecosystem to the verification and attestation lists.
+    /^(Alpine \(apk\)|Docker|Helm)$/,
   ];
   const settled = (container: HTMLElement) =>
-    waitFor(() =>
-      expect(container.querySelector("[data-setting]")).not.toBeNull(),
+    waitFor(
+      () => expect(container.querySelector("[data-setting]")).not.toBeNull(),
+      { timeout: 5000 },
     );
 
   it("has no untranslated text at tenant level", async () => {

@@ -1,16 +1,22 @@
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRowActionsTrigger,
+} from "@/components/dropdown-menu";
+import { Icon } from "@/components/icon";
 import { SeverityPill } from "@/components/severity-pill";
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 import { formatNumber } from "@/lib/i18n";
 
 import { Timestamp } from "../../lib/timestamp";
+import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { EcosystemGlyphTile } from "../package-browser/ecosystems";
 import type { AdvisoriesMessages } from "./advisories.messages";
 import { DecisionCell } from "./decision-pill";
 import { coordinate, packageHref, type AdvisoryRow } from "./rows";
-
-export type ReasonsOf = (row: AdvisoryRow) => readonly string[] | undefined;
 
 /**
  * Columns in the order a reviewer reads a row. Nothing sorts: the API has one order. `onOpen` makes a plain click a
@@ -19,7 +25,9 @@ export type ReasonsOf = (row: AdvisoryRow) => readonly string[] | undefined;
 export function advisoryColumns(
   t: AdvisoriesMessages,
   onOpen: (href: string) => void,
-  reasonsOf: ReasonsOf,
+  onBlock: (row: SecurityAdvisoryRow) => void,
+  /** Why blocking isn't open to this person, or undefined when it is. */
+  blockUnavailable: string | undefined,
 ): readonly TableColumn<AdvisoryRow>[] {
   return [
     {
@@ -88,16 +96,7 @@ export function advisoryColumns(
       header: t.colDecision,
       priority: 1,
       minWidth: 150,
-      cell: (r) => (
-        <DecisionCell
-          decision={r.row.decision}
-          reasons={reasonsOf(r)}
-          fallbackReason={t.fallbackReason(
-            t.severityLabel(r.row.worst_severity),
-          )}
-          compact
-        />
-      ),
+      cell: (r) => <DecisionCell decision={r.row.decision} />,
     },
     {
       id: "checked",
@@ -105,6 +104,32 @@ export function advisoryColumns(
       priority: 3,
       minWidth: 220,
       cell: (r) => <Timestamp iso={r.row.checked_at} />,
+    },
+    {
+      id: "actions",
+      header: t.colActions,
+      kind: "actions",
+      priority: 1,
+      width: 56,
+      cell: (r) =>
+        r.row.decision === "block" ? null : (
+          <DropdownMenu>
+            <DropdownMenuRowActionsTrigger rowName={coordinate(r.row)} />
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem
+                variant="danger"
+                icon={<Icon name="octagon-stop" size={16} />}
+                disabled={blockUnavailable !== undefined}
+                unavailable={
+                  blockUnavailable ? { reason: blockUnavailable } : undefined
+                }
+                onSelect={() => onBlock(r.row)}
+              >
+                {t.blockVersionAction}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ),
     },
   ];
 }

@@ -31,53 +31,21 @@ type PillBase = Omit<
   };
 };
 
-type ReasonRequired =
-  | { verdict: "quarantined" | "blocked"; reason: ReactNode }
-  | { verdict: "allowed"; reason?: ReactNode };
-
+/**
+ * The pill is the decision and nothing else: it takes no reason. Text of arbitrary length belongs in the surface
+ * that shows the pill, never in the pill's own layout.
+ */
 export type VerdictPillProps = PillBase &
   (
-    | ({ variant?: "standard" | "header" } & ReasonRequired & {
-          label?: never;
-          glyph?: never;
-        })
-    | { variant: "glyph"; reason?: never; label?: never; glyph?: never }
-    | {
-        variant: "attention";
-        label: string;
-        glyph: ReactNode;
-        reason?: ReactNode;
-      }
+    | { variant?: "standard" | "header"; label?: never; glyph?: never }
+    | { variant: "glyph"; label?: never; glyph?: never }
+    | { variant: "attention"; label: string; glyph: ReactNode }
   );
-
-export type VerdictReasonProps = ComponentProps<"span">;
 
 const EN_DASH = "–";
 const GLYPH_SELECTOR =
   "svg.lucide-circle-check, svg.lucide-square-pause, svg.lucide-circle-slash";
 const ROW_SELECTOR = '[role="row"], li, article';
-
-const isPresent = (node: ReactNode) =>
-  node !== undefined && node !== null && node !== false && node !== "";
-
-/** The reason text beside a pill (or on the second line of a two-line row). */
-export function VerdictReason({
-  className,
-  ref,
-  ...props
-}: VerdictReasonProps) {
-  return (
-    <span
-      data-slot="verdict-reason"
-      {...props}
-      ref={ref}
-      className={cn(
-        "min-w-0 text-small text-fg-muted [&_code]:text-mono-small [&_code]:text-fg-default",
-        className,
-      )}
-    />
-  );
-}
 
 /** The loaded-state box: 84 by 20, also used by the states file. */
 export function VerdictPillSkeleton() {
@@ -90,7 +58,6 @@ export function VerdictPill(props: VerdictPillProps) {
     verdict,
     loading = false,
     empty = false,
-    reason,
     label,
     glyph,
     messages,
@@ -99,7 +66,6 @@ export function VerdictPill(props: VerdictPillProps) {
     ...rest
   } = props as PillBase & {
     variant?: "standard" | "header" | "glyph" | "attention";
-    reason?: ReactNode;
     label?: string;
     glyph?: ReactNode;
   };
@@ -116,21 +82,6 @@ export function VerdictPill(props: VerdictPillProps) {
   };
   const noDecision = empty;
   const text = m.labels[verdict];
-  const hasReason = isPresent(reason);
-  const needsReason =
-    (variant === "standard" || variant === "header") &&
-    (verdict === "quarantined" || verdict === "blocked");
-
-  useEffect(() => {
-    // TRE-08: a tree keeps the reason in its details area, so a pill in a treeitem carries none.
-    if (own.current?.closest('[role="treeitem"]')) return;
-    if (needsReason && !hasReason && !busy && !noDecision) {
-      warnOnce(
-        `verdict-pill-reason-${verdict}`,
-        `A ${text} verdict pill needs a reason beside it (VDP-04).`,
-      );
-    }
-  }, [needsReason, hasReason, busy, noDecision, verdict, text]);
 
   useEffect(() => {
     const el = own.current;
@@ -212,7 +163,7 @@ export function VerdictPill(props: VerdictPillProps) {
   }
 
   const size = variant === "header" ? 16 : 12;
-  const pill = (
+  return (
     <span
       {...common}
       {...rest}
@@ -227,21 +178,6 @@ export function VerdictPill(props: VerdictPillProps) {
       <span data-slot="verdict-pill-label">
         {variant === "attention" ? label : text}
       </span>
-    </span>
-  );
-  if (!hasReason) return pill;
-
-  return (
-    <span
-      data-slot="verdict-pill-group"
-      className={cn(
-        "flex flex-wrap items-center gap-2",
-        variant === "header" && "@max-cq-sm/vp:grid",
-      )}
-    >
-      {pill}
-      <span className="sr-only">{m.reasonSeparator}</span>
-      <VerdictReason>{reason}</VerdictReason>
     </span>
   );
 }

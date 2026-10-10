@@ -136,9 +136,7 @@ export function ClearBlockDialog({
           </InlineAlert>
         ) : null
       }
-      onError={(e) =>
-        setError(t.clearFailed(row.name, errorCopy(e).reason))
-      }
+      onError={(e) => setError(t.clearFailed(row.name, errorCopy(e).reason))}
       onConfirm={async () => {
         setError(null);
         await writes.clear({

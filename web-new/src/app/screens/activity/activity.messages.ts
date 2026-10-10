@@ -489,6 +489,18 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: a person let a package through the name reputation check.",
   }),
+  "artifact.exception.signature": msg({
+    id: "activity.action.artifact-exception-signature",
+    message: "Upstream-verification exception added",
+    comment:
+      "Name of an event in the activity feed: a person let a package through the upstream verification check.",
+  }),
+  "artifact.exception.attestation": msg({
+    id: "activity.action.artifact-exception-attestation",
+    message: "Build-attestation exception added",
+    comment:
+      "Name of an event in the activity feed: a person let a package through the build attestation check.",
+  }),
   "artifact.exception.all": msg({
     id: "activity.action.artifact-exception-all",
     message: "Exception added (all checks)",
@@ -596,6 +608,18 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     message: "Download refused: below the minimum release age",
     comment:
       "Name of an event in the activity feed: a request for a package version was refused because it was published more recently than the organization's minimum release age allows, or its publish time is unknown. Repeats of the same request are recorded once.",
+  }),
+  "artifact.signature_blocked": msg({
+    id: "activity.action.artifact-signature-blocked",
+    message: "Download refused: upstream verification failed",
+    comment:
+      "Name of an event in the activity feed: a request for a package version was refused because what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked. Repeats of the same request are recorded once.",
+  }),
+  "artifact.attestation_blocked": msg({
+    id: "activity.action.artifact-attestation-blocked",
+    message: "Download refused: build attestation failed",
+    comment:
+      "Name of an event in the activity feed: a request for a package version was refused because the signed statement of who built it is missing where one is required, does not verify, or names a publisher the policy does not allow. Repeats of the same request are recorded once.",
   }),
   "osv.sync.enable": msg({
     id: "activity.action.osv-sync-enable",
@@ -900,6 +924,18 @@ export function useActivityMessages() {
         message: "Name reputation",
         comment:
           "Value in the event detail: the exception covers the name reputation check.",
+      }),
+      metaScopeSignature: t({
+        id: "activity.meta-scope-signature",
+        message: "Upstream verification",
+        comment:
+          "Value in the event detail: the exception covers the upstream verification check.",
+      }),
+      metaScopeAttestation: t({
+        id: "activity.meta-scope-attestation",
+        message: "Build attestation",
+        comment:
+          "Value in the event detail: the exception covers the build attestation check.",
       }),
       metaAcceptedAdvisories: t({
         id: "activity.meta-accepted-advisories",

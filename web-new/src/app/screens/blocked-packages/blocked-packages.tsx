@@ -21,7 +21,12 @@ import {
   useEntitlements,
 } from "../../lib/queries/shell";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
-import { isLedgerView, viewOf, type BlockedSearch, type View } from "./blocked-state";
+import {
+  isLedgerView,
+  viewOf,
+  type BlockedSearch,
+  type View,
+} from "./blocked-state";
 import { useBlockedMessages } from "./blocked-packages.messages";
 import { BlockPackageDialog } from "./exception-dialogs";
 import { LedgerView } from "./ledger-view";

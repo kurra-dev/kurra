@@ -52,6 +52,18 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   recorded reason (the API carries no who/when). It shows a decision pill on a row only when that row's decision differs from the header decision. With nothing
   to verify, signature verification is one muted row in Trust; the Signature card appears only for real data
   (Terraform GPG).
+- **Upstream verification** is one Trust row, `RegistrySignatureRow`, driven by the API's `registry_signature` and
+  written without reference to any ecosystem: the server includes the field for a mirror whose upstream publishes
+  something a file can be checked against, so a registry that gains it gets the row with no change here. The field's
+  `scheme` says what was compared and so how the row reads: `signature` (a signature over the registry's metadata, npm)
+  is "Registry signature" with a signing key; `checksum_database` (the file's hash against a signed public log, Go) is
+  "Checksum database", a hash mismatch badge rather than "Invalid", and never "Unsigned" (a version the log does not list
+  is "Unverified"). A missing scheme, from an older server, reads as a signature. It takes the place of the muted
+  "no signature" line. The state (verified, unsigned, invalid, unverifiable, not applicable, not recorded) is shown to
+  everyone with `artifacts:read`; only enforcing it is the `registry_signatures` plan feature, so without the plan the
+  row says what was found and adds a lock footnote instead of hiding. `policy`, `blocked` and `pending` need
+  `governance:read`. The page reads only what was kept when the file was cached, so it works with the upstream down.
+  A refused version also appears on Blocked packages under the Upstream verification gate.
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).
 
 ## Backend needed

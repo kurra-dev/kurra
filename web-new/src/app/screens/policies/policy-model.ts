@@ -8,6 +8,16 @@ import type {
 } from "@/components/settings-inheritance";
 
 import type { SettingsMap, TenantWithSettings } from "../../lib/types-policies";
+import {
+  VERIFICATION_OWNED_KEYS,
+  applyOrgVerification,
+  applyTenantVerification,
+  orgVerificationStates,
+  resetVerification,
+  tenantVerificationStates,
+  verificationWeakens,
+  type VerificationMessages,
+} from "./verification-model";
 
 export const SEVERITIES = ["low", "moderate", "high", "critical"] as const;
 export type Severity = (typeof SEVERITIES)[number];
@@ -106,6 +116,7 @@ export const OWNED_KEYS: readonly string[] = [
   DISABLED_KEY,
   ...Object.values(MIN_AGE_KEYS),
   ...Object.values(ADVISORY_KEYS),
+  ...VERIFICATION_OWNED_KEYS,
 ];
 
 const BOOLEAN_FIELDS: readonly Field[] = ["enabled", "firstPull", "failClosed"];
@@ -306,7 +317,11 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
         ? { kind: "overridden", value: false, inherited: true }
         : { kind: "inherited", inherited: true };
   }
-  return { ...out, ...tenantMinAgeStates(own, org) };
+  return {
+    ...out,
+    ...tenantMinAgeStates(own, org),
+    ...tenantVerificationStates(own, org),
+  };
 }
 
 /** The organization's rows: the severity floor and the ecosystem denylist, with how many tenants set their own. */
@@ -340,7 +355,11 @@ export function orgStates(
       },
     };
   }
-  return { ...out, ...orgMinAgeStates(org, tenants) };
+  return {
+    ...out,
+    ...orgMinAgeStates(org, tenants),
+    ...orgVerificationStates(org, tenants),
+  };
 }
 
 const savedValue = (s: SettingState): SettingValue =>
@@ -348,7 +367,7 @@ const savedValue = (s: SettingState): SettingValue =>
 
 export type Result<T> = { ok: true; value: T } | { ok: false; message: string };
 
-export interface PolicyMessages {
+export interface PolicyMessages extends VerificationMessages {
   belowFloor: (floor: Severity) => string;
   /** `ecosystem` is null for the base days. */
   minAgeBelowFloor: (ecosystem: string | null, floor: number) => string;
@@ -442,6 +461,8 @@ export function applyTenantChanges(
     const v = byId.get(id);
     if (v !== undefined) next[key] = v;
   }
+  const verification = applyTenantVerification(next, own, org, byId, m);
+  if (!verification.ok) return verification;
   return { ok: true, value: next };
 }
 
@@ -464,6 +485,7 @@ export function resetTenantSetting(own: SettingsMap, id: string): SettingsMap {
   for (const k of ["days", "overrides", "unknown", "bypass"] as const) {
     if (MIN_AGE_IDS[k] === id) delete next[MIN_AGE_KEYS[k]];
   }
+  resetVerification(next, id);
   return next;
 }
 
@@ -511,6 +533,7 @@ export function applyOrgChanges(
     const v = byId.get(id);
     if (v !== undefined) setOrDelete(next, key, v === NOT_SET ? undefined : v);
   }
+  applyOrgVerification(next, byId);
   return next;
 }
 
@@ -524,6 +547,8 @@ export function weakens(
     if (!st) return false;
     const before = savedValue(st);
     if (before === c.value) return false;
+    const verification = verificationWeakens(c.id, before, c.value);
+    if (verification !== undefined) return verification;
     if (c.id === MIN_AGE_IDS.days) return daysOf(c.value) < daysOf(before);
     if (c.id === MIN_AGE_IDS.overrides) {
       const was = decodeOverrides(before);

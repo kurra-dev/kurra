@@ -347,6 +347,8 @@ function invalidateArtifacts(
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: ["artifact", tenantID] }),
     queryClient.invalidateQueries({ queryKey: overridesKey(tenantID) }),
+    queryClient.invalidateQueries({ queryKey: ["security-advisories"] }),
+    queryClient.invalidateQueries({ queryKey: advisoryVerdictsKey(tenantID) }),
   ]);
 }
 

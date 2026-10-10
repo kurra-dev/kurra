@@ -180,13 +180,5 @@ export function useBlockedColumns(
         },
       },
     ];
-  }, [
-    t,
-    zone,
-    onOpenEntry,
-    onOpenHref,
-    canWrite,
-    onRecheck,
-    onAddException,
-  ]);
+  }, [t, zone, onOpenEntry, onOpenHref, canWrite, onRecheck, onAddException]);
 }

@@ -42,6 +42,18 @@ const GATE_LABELS: Record<string, Descriptor> = {
     comment:
       "Name of the check that refused a package: it was released more recently than the minimum release age allows.",
   }),
+  signature: msg({
+    id: "blocked-packages.gate-signature",
+    message: "Upstream verification",
+    comment:
+      "Name of the check that refused a package: what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked.",
+  }),
+  attestation: msg({
+    id: "blocked-packages.gate-attestation",
+    message: "Build attestation",
+    comment:
+      "Name of the check that refused a package: the signed statement of who built it is missing where one is required, does not verify, or names a publisher the policy does not allow.",
+  }),
 };
 
 const GATE_EXPLANATIONS: Record<string, Descriptor> = {
@@ -82,6 +94,20 @@ const GATE_EXPLANATIONS: Record<string, Descriptor> = {
     message:
       "This version was released more recently than the minimum release age allows.",
     comment: "One-line explanation of the release age check, in the drawer.",
+  }),
+  signature: msg({
+    id: "blocked-packages.gate-signature-explain",
+    message:
+      "What this version's registry publishes for it, a signature or a checksum, is missing, does not match, or could not be checked.",
+    comment:
+      "One-line explanation of the upstream verification check, in the drawer.",
+  }),
+  attestation: msg({
+    id: "blocked-packages.gate-attestation-explain",
+    message:
+      "The signed statement of who built this version is missing where one is required, does not verify, or names a publisher your policy does not allow.",
+    comment:
+      "One-line explanation of the build attestation check, in the drawer.",
   }),
 };
 
@@ -611,6 +637,17 @@ export function useBlockedMessages() {
         message: "Name reputation only",
         comment: "Exception value: it covers only the name-reputation check.",
       }),
+      exceptionScopeSignature: t({
+        id: "blocked-packages.exception-scope-signature",
+        message: "Upstream verification only",
+        comment:
+          "Exception value: it covers only the upstream verification check.",
+      }),
+      exceptionScopeAttestation: t({
+        id: "blocked-packages.exception-scope-attestation",
+        message: "Build attestation only",
+        comment: "Exception value: it covers only the build attestation check.",
+      }),
 
       // Add exception dialog
       addTitle: t({
@@ -680,6 +717,18 @@ export function useBlockedMessages() {
         message: "Only the name-reputation check",
         comment:
           "Form option: the exception covers only the name reputation check.",
+      }),
+      scopeOnlySignature: t({
+        id: "blocked-packages.exception-scope-only-signature",
+        message: "Only the upstream verification check",
+        comment:
+          "Form option: the exception covers only the upstream verification check.",
+      }),
+      scopeOnlyAttestation: t({
+        id: "blocked-packages.exception-scope-only-attestation",
+        message: "Only the build attestation check",
+        comment:
+          "Form option: the exception covers only the build attestation check.",
       }),
       scopeAllChecks: t({
         id: "blocked-packages.exception-scope-all-checks",

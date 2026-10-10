@@ -68,7 +68,8 @@ type Pending = {
 const forbidden = (e: unknown) => e instanceof APIError && e.status === 403;
 
 /**
- * Compliance > Policies: the enforcement policy of this tenant (advisory blocking, release age, ecosystem access) with
+ * Compliance > Policies: the enforcement policy of this tenant (advisory blocking, release age, upstream verification,
+ * build attestation, ecosystem access) with
  * the organization's minimums shown beside each value, and the same rows at organization level for those who may
  * set them. Plain props, not the router, so it tests without one. See ./README.md.
  */
@@ -131,6 +132,7 @@ export function Policies({
     : (tenantSettings.data?.effective ?? {});
   const withSources = entitlements.data?.advisory_block ?? true;
   const withMinAge = entitlements.data?.minimum_age ?? true;
+  const withVerification = entitlements.data?.registry_signatures ?? true;
 
   const states = useMemo(
     () =>
@@ -143,10 +145,23 @@ export function Policies({
   const groups: SettingGroup[] = useMemo(
     () =>
       level === "organization"
-        ? organizationGroups(states, withSources, withMinAge, t)
-        : tenantGroups(states, org, withSources, withMinAge, t),
+        ? organizationGroups(
+            states,
+            withSources,
+            withMinAge,
+            withVerification,
+            t,
+          )
+        : tenantGroups(
+            states,
+            org,
+            withSources,
+            withMinAge,
+            withVerification,
+            t,
+          ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [level, states, withSources, withMinAge, t],
+    [level, states, withSources, withMinAge, withVerification, t],
   );
 
   const labelOf = (id: string) =>
@@ -196,6 +211,13 @@ export function Policies({
       belowFloor: (floor) => t.belowFloor(t.severityLabel(floor)),
       minAgeBelowFloor: (eco, floor) =>
         t.minAgeBelowFloor(eco === null ? null : t.ecosystemName(eco), floor),
+      modeBelowFloor: (eco, floor) =>
+        t.modeBelowFloor(
+          eco === null ? null : t.ecosystemName(eco),
+          t.modeLabel(floor),
+        ),
+      patternListTooLong: () => t.patternListTooLong,
+      patternTooLong: () => t.patternTooLong,
     });
     if (!result.ok) return { ok: false, error: result.message };
     const run = persist(putTenant.mutateAsync, result.value);
@@ -293,6 +315,17 @@ export function Policies({
               title={t.minAgeLockedTitle}
               description={t.minAgeLockedDescription}
               feature={t.minAgeFeature}
+              licenseNeed={t.advisoryLicenseNeed}
+            />
+          ) : null}
+          {!withVerification ? (
+            <EmptyState
+              variant="locked"
+              size="sm"
+              level={2}
+              title={t.verificationLockedTitle}
+              description={t.verificationLockedDescription}
+              feature={t.verificationFeature}
               licenseNeed={t.advisoryLicenseNeed}
             />
           ) : null}

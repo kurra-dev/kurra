@@ -126,6 +126,8 @@ export function RowDetail({ row }: { row: ActivityRow }) {
           license: t.metaScopeLicense,
           min_age: t.metaScopeMinAge,
           reputation: t.metaScopeReputation,
+          signature: t.metaScopeSignature,
+          attestation: t.metaScopeAttestation,
         },
       }).map((row) => (
         <DescriptionListItem

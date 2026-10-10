@@ -259,7 +259,6 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           : undefined
       }
       decision={a?.governance.decision}
-      reasons={a?.governance.reasons}
       actions={actions}
     />
   );

@@ -165,11 +165,7 @@ function Review() {
       </DrawerHeader>
       <DrawerBody>
         <div>
-          {/* The specimen pill has no reason beside it (the Policy row below carries it); VDP-04 needs one, so it is read-only. */}
-          <VerdictPill
-            verdict="quarantined"
-            reason={<span className="sr-only">quarantine-on-advisory</span>}
-          />
+          <VerdictPill verdict="quarantined" />
         </div>
         <dl className={dl}>
           <dt>Upstream</dt>

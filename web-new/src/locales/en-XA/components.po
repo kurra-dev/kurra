@@ -4273,12 +4273,6 @@ msgstr ""
 msgid "verdict-pill.quarantined"
 msgstr ""
 
-#. Read by screen readers between the decision and the reason that follows it, for example Blocked: advisory GHSA-xxxx-xxxx-xxxx.
-#. js-lingui-explicit-id
-#: src/components/verdict-pill/verdict-pill.messages.ts
-msgid "verdict-pill.reason-separator"
-msgstr ""
-
 #. Button that returns to the previous step.
 #. js-lingui-explicit-id
 #: src/components/wizard/wizard.messages.ts

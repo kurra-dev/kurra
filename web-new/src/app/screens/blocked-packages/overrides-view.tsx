@@ -113,11 +113,7 @@ export function OverridesView({
   const [text, setText] = useQueryText(search.q, (q) =>
     onSearchChange({ q, after: undefined }, { replace: true }),
   );
-  const status = list.isError
-    ? "error"
-    : list.isPending
-      ? "loading"
-      : "ready";
+  const status = list.isError ? "error" : list.isPending ? "loading" : "ready";
 
   // Announce the count once per distinct result (never on the first load: the table says it itself).
   const lastCount = useRef<string | null>(null);
@@ -219,7 +215,12 @@ export function OverridesView({
 
   const { ref: widthRef, width } = useContainerWidth("x-table");
   const narrow = width !== null && width < 720;
-  const resetKey = JSON.stringify([view, search.q, search.ecosystem, search.by]);
+  const resetKey = JSON.stringify([
+    view,
+    search.q,
+    search.ecosystem,
+    search.by,
+  ]);
   const isExceptions = view === "exceptions";
 
   // The routes exist only on a licensed enterprise build: a 404 reads the same as an unlicensed organization.

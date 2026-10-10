@@ -234,10 +234,10 @@ export function GovernanceDetail({
   const header = (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       {inDrawer ? null : title}
-      <VerdictPill
-        verdict="quarantined"
-        reason={ageText(item.age, m.ageInQuarantine)}
-      />
+      <VerdictPill verdict="quarantined" />
+      <span className="min-w-0 text-small text-fg-muted">
+        {ageText(item.age, m.ageInQuarantine)}
+      </span>
       {ecosystemChip}
       {inDrawer ? null : tenantChip}
     </div>

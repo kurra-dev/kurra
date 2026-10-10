@@ -143,8 +143,7 @@ export function useOverrideMessages() {
       colAdvisories: t({
         id: "blocked-packages.col-advisories",
         message: "Accepted advisories",
-        comment:
-          "Table column header: the advisory ids an exception accepts.",
+        comment: "Table column header: the advisory ids an exception accepts.",
       }),
       colExpires: t({
         id: "blocked-packages.col-expires",
@@ -199,7 +198,8 @@ export function useOverrideMessages() {
       neverExpires: t({
         id: "blocked-packages.never-expires-cell",
         message: "Never",
-        comment: "Shown in the expires column when an exception does not expire.",
+        comment:
+          "Shown in the expires column when an exception does not expire.",
       }),
       overrideRowLabel: (name: string, version?: string) =>
         version
@@ -244,7 +244,8 @@ export function useOverrideMessages() {
       noMatchTitle: t({
         id: "blocked-packages.overrides-no-match-title",
         message: "No matches",
-        comment: "Title when the search and filters match no exception or block.",
+        comment:
+          "Title when the search and filters match no exception or block.",
       }),
       searchLabel: t({
         id: "blocked-packages.overrides-search-label",

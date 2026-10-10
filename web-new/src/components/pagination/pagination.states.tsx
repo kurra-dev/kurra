@@ -29,10 +29,10 @@ function Panel({ children }: { children: ReactNode }) {
           <VerdictPill verdict="allowed" />
         </Row>
         <Row name="requests 2.32.9">
-          <VerdictPill verdict="quarantined" reason={null} />
+          <VerdictPill verdict="quarantined" />
         </Row>
         <Row name="left-pad 1.3.0">
-          <VerdictPill verdict="blocked" reason={null} />
+          <VerdictPill verdict="blocked" />
         </Row>
       </div>
       {children}

@@ -12,11 +12,26 @@ import {
   choiceControl,
   daysControl,
   floorControl,
+  modeControl,
+  modeOverridesControl,
   optionalChoiceControl,
   overridesControl,
+  patternListControl,
   severityControl,
   switchControl,
 } from "./policy-controls";
+import {
+  ATTESTATION_ECOSYSTEMS,
+  SIGNATURE_ECOSYSTEMS,
+  VERIFICATION_IDS,
+  VERIFICATION_KEYS,
+  decodeModes,
+  decodePatterns,
+  modeFloor,
+  modeOf,
+  modeOverridesOf,
+  patternsOf,
+} from "./verification-model";
 import {
   ADVISORY_KEYS,
   BYPASS_MODES,
@@ -58,11 +73,202 @@ const overridesLabels = (m: PoliciesMessages, reason: string) => ({
   reason,
 });
 
+const modeOverridesText = (
+  v: SettingValue,
+  ecosystems: readonly string[],
+  m: PoliciesMessages,
+): string => {
+  const map = decodeModes(v, ecosystems);
+  const parts = ecosystems
+    .filter((e) => map[e] !== undefined)
+    .map((e) =>
+      m.verificationOverrideEntry(m.ecosystemName(e), m.modeLabel(map[e]!)),
+    );
+  return parts.length ? parts.join(", ") : m.verificationOverridesNone;
+};
+
+const patternsText = (v: SettingValue, none: string): string => {
+  const list = decodePatterns(v);
+  return list.length ? list.join(", ") : none;
+};
+
+/**
+ * The upstream verification and build attestation groups. At tenant level `org` is the organization's map: a mode is
+ * never less strict than its own, and the organization's patterns show in the lists it supplies.
+ */
+function verificationGroups(
+  states: States,
+  org: SettingsMap | null,
+  m: PoliciesMessages,
+): SettingGroup[] {
+  const K = VERIFICATION_KEYS;
+  const I = VERIFICATION_IDS;
+  const tenant = org !== null;
+  const reasonOf = (id: string) => {
+    const s = states[id]!;
+    if (!tenant) return m.lockedReason;
+    return s.kind === "locked" ? m.lockedReason : m.inheritedReason;
+  };
+  const orgMap = org ?? {};
+  const mode = (
+    id: string,
+    key: string,
+    label: string,
+    help: string,
+  ): SettingDefinition => {
+    const floor = tenant ? (modeOf(orgMap[key]) ?? "off") : undefined;
+    return defineSetting({
+      id,
+      label,
+      help:
+        floor && floor !== "off"
+          ? `${help} ${m.modeFloorNote(m.modeLabel(floor))}`
+          : help,
+      state: states[id]!,
+      format: (v) => m.modeLabel(String(v)),
+      control: modeControl({
+        ...(floor ? { min: floor } : {}),
+        reason: reasonOf(id),
+        label: m.modeLabel,
+        belowMinimum: m.modeBelowMinimum,
+      }),
+    });
+  };
+  const overrides = (
+    id: string,
+    key: string,
+    baseKey: string,
+    ecosystems: readonly string[],
+    label: string,
+    help: string,
+  ): SettingDefinition => {
+    const orgOv = modeOverridesOf(orgMap[key], ecosystems);
+    return defineSetting({
+      id,
+      label,
+      help,
+      state: states[id]!,
+      format: (v) => modeOverridesText(v, ecosystems, m),
+      control: modeOverridesControl({
+        ecosystems,
+        floors: tenant
+          ? Object.fromEntries(
+              ecosystems.map((e) => [e, modeFloor(orgMap[baseKey], orgOv, e)]),
+            )
+          : {},
+        fixed: tenant ? Object.keys(orgOv) : [],
+        ecosystemName: m.ecosystemName,
+        modeLabel: m.modeLabel,
+        modeAriaLabel: (eco) =>
+          m.verificationOverrideModeLabel(m.ecosystemName(eco)),
+        removeLabel: m.verificationOverrideRemove,
+        removeBlocked: m.verificationOverrideRemoveBlocked,
+        addLabel: m.minAgeOverrideAddLabel,
+        none: m.verificationOverridesNone,
+        belowMinimum: m.modeBelowMinimum,
+        reason: reasonOf(id),
+      }),
+    });
+  };
+  const list = (
+    id: string,
+    key: string,
+    label: string,
+    help: string,
+    none: string,
+    { fixedFromOrg }: { fixedFromOrg: boolean },
+  ): SettingDefinition => {
+    const orgPatterns = patternsOf(orgMap[key]);
+    return defineSetting({
+      id,
+      label,
+      help:
+        tenant && orgPatterns.length
+          ? `${help} ${m.patternsOrgNote(orgPatterns.join(", "))}`
+          : help,
+      state: states[id]!,
+      format: (v) => patternsText(v, none),
+      control: patternListControl({
+        fixed: tenant && fixedFromOrg ? orgPatterns : [],
+        fieldLabel: m.patternFieldLabel,
+        placeholder: m.patternPlaceholder,
+        addButton: m.patternAdd,
+        removeLabel: m.patternRemove,
+        removeBlocked: m.patternRemoveBlocked,
+        none,
+        tooLong: m.patternTooLong,
+        tooMany: m.patternListTooLong,
+        duplicate: m.patternDuplicate,
+        reason: reasonOf(id),
+      }),
+    });
+  };
+  return [
+    {
+      id: "verification",
+      title: m.groupVerification,
+      settings: [
+        mode(
+          I.sigMode,
+          K.sigMode,
+          m.verificationModeLabel,
+          m.verificationModeHelp,
+        ),
+        overrides(
+          I.sigOverrides,
+          K.sigOverrides,
+          K.sigMode,
+          SIGNATURE_ECOSYSTEMS,
+          m.verificationOverridesLabel,
+          m.verificationOverridesHelp,
+        ),
+      ],
+    },
+    {
+      id: "attestation",
+      title: m.groupAttestation,
+      settings: [
+        mode(
+          I.attMode,
+          K.attMode,
+          m.attestationModeLabel,
+          m.attestationModeHelp,
+        ),
+        overrides(
+          I.attOverrides,
+          K.attOverrides,
+          K.attMode,
+          ATTESTATION_ECOSYSTEMS,
+          m.attestationOverridesLabel,
+          m.attestationOverridesHelp,
+        ),
+        list(
+          I.attScope,
+          K.attScope,
+          m.attestationScopeLabel,
+          tenant ? m.attestationScopeHelp : m.attestationScopeOrgHelp,
+          m.patternsNone,
+          { fixedFromOrg: true },
+        ),
+        list(
+          I.attPublishers,
+          K.attPublishers,
+          m.attestationPublishersLabel,
+          tenant ? m.attestationPublishersHelp : m.attestationPublishersOrgHelp,
+          m.attestationPublishersNone,
+          { fixedFromOrg: false },
+        ),
+      ],
+    },
+  ];
+}
+
 export function tenantGroups(
   states: States,
   org: SettingsMap,
   withSources: boolean,
   withMinAge: boolean,
+  withVerification: boolean,
   m: PoliciesMessages,
 ): SettingGroup[] {
   const onOff = (v: SettingValue): string => (v ? m.on : m.off);
@@ -181,6 +387,7 @@ export function tenantGroups(
       ],
     });
   }
+  if (withVerification) groups.push(...verificationGroups(states, org, m));
   groups.push({
     id: "eco",
     title: m.groupEcosystems,
@@ -200,6 +407,7 @@ export function organizationGroups(
   states: States,
   withSources: boolean,
   withMinAge: boolean,
+  withVerification: boolean,
   m: PoliciesMessages,
 ): SettingGroup[] {
   const groups: SettingGroup[] = [];
@@ -277,6 +485,7 @@ export function organizationGroups(
       ],
     });
   }
+  if (withVerification) groups.push(...verificationGroups(states, null, m));
   groups.push({
     id: "eco",
     title: m.groupEcosystems,

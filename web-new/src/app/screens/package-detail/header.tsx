@@ -42,7 +42,6 @@ export function PackageHeader({
   upstream,
   version,
   decision,
-  reasons,
   actions,
 }: {
   name: string;
@@ -50,7 +49,6 @@ export function PackageHeader({
   upstream?: ArtifactUpstream;
   version?: string;
   decision?: Decision;
-  reasons?: readonly string[];
   actions: HeaderActions | null;
 }) {
   const sourceUrl = sourcePackageUrl(ecosystem, name, upstream, version);
@@ -72,11 +70,7 @@ export function PackageHeader({
               {name}
             </h2>
             {decision ? (
-              <DecisionPill
-                variant="header"
-                decision={decision}
-                reasons={reasons}
-              />
+              <DecisionPill variant="header" decision={decision} />
             ) : null}
           </div>
           <p className="m-0 text-small text-fg-muted">

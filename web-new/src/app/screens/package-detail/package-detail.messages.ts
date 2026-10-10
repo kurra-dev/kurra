@@ -139,17 +139,17 @@ export function usePackageDetailMessages() {
       blockMenu: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.header.block-package",
-            message: "Block package",
-            comment:
-              "Menu item that blocks every version of the package. Opens a dialog.",
-          })
+              id: "package-detail.header.block-package",
+              message: "Block package",
+              comment:
+                "Menu item that blocks every version of the package. Opens a dialog.",
+            })
           : t({
-            id: "package-detail.header.block-version",
-            message: "Block version",
-            comment:
-              "Menu item that blocks the selected version. Opens a dialog.",
-          }),
+              id: "package-detail.header.block-version",
+              message: "Block version",
+              comment:
+                "Menu item that blocks the selected version. Opens a dialog.",
+            }),
       clearMenu: t({
         id: "package-detail.header.clear-decision",
         message: "Clear manual decision",
@@ -1092,6 +1092,12 @@ export function usePackageDetailMessages() {
         message: "Manual decision",
         comment: "Chip: a person set this decision.",
       }),
+      skipped: t({
+        id: "package-detail.trust.skipped",
+        message: "Skipped",
+        comment:
+          "Pill on a Trust check that did not run or had nothing to decide, for example no policy is set. Not a pass or a fail.",
+      }),
       kindAutomatic: t({
         id: "package-detail.trust.kind-automatic",
         message: "Automatic decision",
@@ -1171,6 +1177,273 @@ export function usePackageDetailMessages() {
         message: "The release age is temporarily unavailable.",
         comment: "Shown when the release age check failed to run.",
       }),
+      rsName: t({
+        id: "package-detail.trust.rs-name",
+        message: "Registry signature",
+        comment:
+          "Name of the Trust row about the signature the upstream registry publishes for a version, which kurra checks against the registry's published keys. Not a signature by the package's author.",
+      }),
+      rsVerified: t({
+        id: "package-detail.trust.rs-verified",
+        message:
+          "The signature the registry published for this version was verified.",
+        comment:
+          "Shown when the registry's signature for a version checked out against the registry's published key.",
+      }),
+      rsUnsigned: t({
+        id: "package-detail.trust.rs-unsigned",
+        message: "The registry published no signature for this version.",
+        comment:
+          "Shown when the upstream registry attached no signature to a version.",
+      }),
+      rsInvalid: t({
+        id: "package-detail.trust.rs-invalid",
+        message:
+          "The signature the registry published for this version does not verify.",
+        comment:
+          "Shown when a version has a registry signature that did not check out against the registry's published keys.",
+      }),
+      rsUnverifiable: t({
+        id: "package-detail.trust.rs-unverifiable",
+        message: "kurra couldn't verify this version's signature.",
+        comment:
+          "Shown when the signature could not be judged. The reason, such as the registry's keys being unreachable or no key being registered on the mirror, follows on its own line.",
+      }),
+      rsNotApplicable: t({
+        id: "package-detail.trust.rs-not-applicable",
+        message:
+          "This registry publishes no signing keys, so there is nothing to verify.",
+        comment:
+          "Shown for a private registry that does not sign its metadata.",
+      }),
+      rsNotRecorded: t({
+        id: "package-detail.trust.rs-not-recorded",
+        message:
+          "This version was cached before registry signatures were verified.",
+        comment:
+          "Shown when no signature check was recorded for a cached version, because it was cached before kurra checked them.",
+      }),
+      rsNotRecordedPending: t({
+        id: "package-detail.trust.rs-not-recorded-pending",
+        message:
+          "This version was cached before registry signatures were verified. kurra checks it the next time it is pulled.",
+        comment:
+          "Shown when no signature check was recorded for a cached version and the policy will make one on its next pull.",
+      }),
+      rsError: t({
+        id: "package-detail.trust.rs-error",
+        message: "The upstream verification status is temporarily unavailable.",
+        comment:
+          "Shown when the status of checking a version against what its upstream publishes (a signature or a checksum) failed to load.",
+      }),
+      rsBadgeVerified: t({
+        id: "package-detail.trust.rs-badge-verified",
+        message: "Verified",
+        comment: "Badge: the registry's signature for this version verified.",
+      }),
+      rsBadgeUnsigned: t({
+        id: "package-detail.trust.rs-badge-unsigned",
+        message: "Unsigned",
+        comment: "Badge: the registry published no signature for this version.",
+      }),
+      rsBadgeInvalid: t({
+        id: "package-detail.trust.rs-badge-invalid",
+        message: "Invalid",
+        comment:
+          "Badge: the registry's signature for this version did not verify.",
+      }),
+      rsBadgeUnverified: t({
+        id: "package-detail.trust.rs-badge-unverified",
+        message: "Unverified",
+        comment:
+          "Badge: the registry's signature for this version could not be checked.",
+      }),
+      rsBadgeNotChecked: t({
+        id: "package-detail.trust.rs-badge-not-checked",
+        message: "Not checked",
+        comment:
+          "Badge: no signature check was recorded for this cached version.",
+      }),
+      rsKey: t({
+        id: "package-detail.trust.rs-key",
+        message: "Signing key",
+        comment: "Label of the registry key that made a verified signature.",
+      }),
+      rsPolicyRequire: t({
+        id: "package-detail.trust.rs-policy-require",
+        message:
+          "Policy: versions that are not verified against their upstream are blocked.",
+        comment:
+          "Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.",
+      }),
+      rsPolicyWarn: t({
+        id: "package-detail.trust.rs-policy-warn",
+        message:
+          "Policy: versions that are not verified against their upstream are allowed, with a warning in the log.",
+        comment:
+          "Shown under the upstream verification row when the policy only warns about versions that could not be verified.",
+      }),
+      rsPolicyOff: t({
+        id: "package-detail.trust.rs-policy-off",
+        message: "Policy: upstream verification is checked but not enforced.",
+        comment:
+          "Shown under the upstream verification row when the policy is off.",
+      }),
+      atPolicyRequire: t({
+        id: "package-detail.trust.at-policy-require",
+        message:
+          "Policy: versions whose build attestation is missing where one is required, does not verify, or names a publisher that is not allowed are blocked.",
+        comment:
+          "Shown under the build attestation row when the policy refuses versions it cannot accept.",
+      }),
+      atPolicyWarn: t({
+        id: "package-detail.trust.at-policy-warn",
+        message:
+          "Policy: versions whose build attestation is not accepted are allowed, with a warning in the log.",
+        comment:
+          "Shown under the build attestation row when the policy only warns about versions it cannot accept.",
+      }),
+      atPolicyOff: t({
+        id: "package-detail.trust.at-policy-off",
+        message: "Policy: build attestations are checked but not enforced.",
+        comment:
+          "Shown under the build attestation row when the policy is off.",
+      }),
+      lockedAttestations: t({
+        id: "package-detail.trust.locked-attestations",
+        message: "Enforcing build attestations requires the Enterprise plan.",
+        comment:
+          "Shown under the build attestation row when the plan doesn't include enforcing it. Enterprise is a plan name.",
+      }),
+      lockedRegistrySignatures: t({
+        id: "package-detail.trust.locked-registry-signatures",
+        message:
+          "Enforcing upstream verification requires the Enterprise plan.",
+        comment:
+          "Shown under the upstream verification row when the plan doesn't include enforcing it. Enterprise is a plan name.",
+      }),
+      cdName: t({
+        id: "package-detail.trust.cd-name",
+        message: "Checksum database",
+        comment:
+          "Name of the Trust row about comparing a downloaded file's hash with a public, signed log of every version's hash (the Go checksum database).",
+      }),
+      cdVerified: t({
+        id: "package-detail.trust.cd-verified",
+        message:
+          "This file's hash matches the checksum database, the public log every download is checked against.",
+        comment:
+          "Shown when a file's hash matched the one recorded in the checksum database.",
+      }),
+      cdInvalid: t({
+        id: "package-detail.trust.cd-invalid",
+        message:
+          "This file's hash does not match the checksum database. The bytes differ from what the public log recorded.",
+        comment:
+          "Shown when a file's hash did not match the checksum database, or the database failed its own checks. A serious warning.",
+      }),
+      cdUnverifiable: t({
+        id: "package-detail.trust.cd-unverifiable",
+        message:
+          "kurra couldn't check this file against the checksum database, because it could not be reached or does not list this version.",
+        comment:
+          "Shown when the checksum database could not be asked, or has no record of this version.",
+      }),
+      cdNotApplicable: t({
+        id: "package-detail.trust.cd-not-applicable",
+        message:
+          "This registry's modules are not in a public checksum database, so there is nothing to compare.",
+        comment:
+          "Shown for a private module registry, whose modules the public checksum database does not list.",
+      }),
+      cdNotRecorded: t({
+        id: "package-detail.trust.cd-not-recorded",
+        message:
+          "This file was cached before it was checked against the checksum database.",
+        comment:
+          "Shown when no checksum check was recorded for a cached file, because it was cached before kurra made them.",
+      }),
+      cdNotRecordedPending: t({
+        id: "package-detail.trust.cd-not-recorded-pending",
+        message:
+          "This file was cached before it was checked against the checksum database. kurra checks it the next time it is pulled.",
+        comment:
+          "Shown when no checksum check was recorded for a cached file and the policy will make one on its next pull.",
+      }),
+      cdBadgeMismatch: t({
+        id: "package-detail.trust.cd-badge-mismatch",
+        message: "Mismatch",
+        comment: "Badge: the file's hash does not match the checksum database.",
+      }),
+      cdKey: t({
+        id: "package-detail.trust.cd-key",
+        message: "Log",
+        comment:
+          "Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.",
+      }),
+      atName: t({
+        id: "package-detail.trust.at-name",
+        message: "Publisher attestation",
+        comment:
+          "Name of the Trust row about a signed statement, published with a file, saying which project and build workflow produced it.",
+      }),
+      atVerified: t({
+        id: "package-detail.trust.at-verified",
+        message:
+          "A signed attestation shows this exact file was built and published by the publisher below.",
+        comment:
+          "Shown when a file's attestation verified and names who built it.",
+      }),
+      atUnsigned: t({
+        id: "package-detail.trust.at-unsigned",
+        message: "The publisher attached no attestation to this version.",
+        comment:
+          "Shown when the registry holds no signed statement about who built a file.",
+      }),
+      atInvalid: t({
+        id: "package-detail.trust.at-invalid",
+        message:
+          "The attestation published for this file does not verify. The file is not what the publisher attested.",
+        comment:
+          "Shown when a file's attestation did not check out for the bytes kurra holds. A serious warning.",
+      }),
+      atUnverifiable: t({
+        id: "package-detail.trust.at-unverifiable",
+        message: "kurra couldn't check this file's attestation.",
+        comment:
+          "Shown when the attestation could not be judged. The reason, such as the registry being unreachable, follows on its own line.",
+      }),
+      atNotApplicable: t({
+        id: "package-detail.trust.at-not-applicable",
+        message:
+          "This registry is not one that publishes attestations kurra can check.",
+        comment:
+          "Shown for a private registry, which is not asked for attestations.",
+      }),
+      atNotRecorded: t({
+        id: "package-detail.trust.at-not-recorded",
+        message: "This file was cached before its attestation was checked.",
+        comment:
+          "Shown when no attestation check was recorded for a cached file, because it was cached before kurra made them.",
+      }),
+      atNotRecordedPending: t({
+        id: "package-detail.trust.at-not-recorded-pending",
+        message:
+          "This file was cached before its attestation was checked. kurra checks it the next time it is pulled.",
+        comment:
+          "Shown when no attestation check was recorded for a cached file and the policy will make one on its next pull.",
+      }),
+      atKey: t({
+        id: "package-detail.trust.at-key",
+        message: "Publisher",
+        comment:
+          "Label of who built and published a file, followed by their build workflow.",
+      }),
+      atBadgeUnattested: t({
+        id: "package-detail.trust.at-badge-unattested",
+        message: "No attestation",
+        comment: "Badge: the publisher attached no attestation to the file.",
+      }),
       repName: t({
         id: "package-detail.trust.rep-name",
         message: "Reputation check",
@@ -1223,8 +1496,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.aq-clear",
         message:
           "No advisory for this version reaches this tenant's severity thresholds.",
-        comment:
-          "Result of the advisory check when it didn't block.",
+        comment: "Result of the advisory check when it didn't block.",
       }),
       aqOverridden: t({
         id: "package-detail.trust.aq-overridden",
@@ -1380,17 +1652,17 @@ export function usePackageDetailMessages() {
       exceptionTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.exception-title-package",
-            message: "Add exception for package?",
-            comment:
-              "Title of the dialog that lets every version of a blocked package through.",
-          })
+              id: "package-detail.decision.exception-title-package",
+              message: "Add exception for package?",
+              comment:
+                "Title of the dialog that lets every version of a blocked package through.",
+            })
           : t({
-            id: "package-detail.decision.exception-title-version",
-            message: "Add exception for version?",
-            comment:
-              "Title of the dialog that lets one blocked version through.",
-          }),
+              id: "package-detail.decision.exception-title-version",
+              message: "Add exception for version?",
+              comment:
+                "Title of the dialog that lets one blocked version through.",
+            }),
       exceptionEffect: (subject: string) =>
         t({
           id: "package-detail.decision.exception-effect",
@@ -1412,16 +1684,16 @@ export function usePackageDetailMessages() {
       blockTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.block-title-package",
-            message: "Block package?",
-            comment:
-              "Title of the dialog that blocks every version of a package.",
-          })
+              id: "package-detail.decision.block-title-package",
+              message: "Block package?",
+              comment:
+                "Title of the dialog that blocks every version of a package.",
+            })
           : t({
-            id: "package-detail.decision.block-title-version",
-            message: "Block version?",
-            comment: "Title of the dialog that blocks one version.",
-          }),
+              id: "package-detail.decision.block-title-version",
+              message: "Block version?",
+              comment: "Title of the dialog that blocks one version.",
+            }),
       blockEffect: (subject: string) =>
         t({
           id: "package-detail.decision.block-effect",
@@ -1432,15 +1704,15 @@ export function usePackageDetailMessages() {
       blockAction: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.block-action-package",
-            message: "Block package",
-            comment: "Button that blocks every version of a package.",
-          })
+              id: "package-detail.decision.block-action-package",
+              message: "Block package",
+              comment: "Button that blocks every version of a package.",
+            })
           : t({
-            id: "package-detail.decision.block-action-version",
-            message: "Block version",
-            comment: "Button that blocks one version.",
-          }),
+              id: "package-detail.decision.block-action-version",
+              message: "Block version",
+              comment: "Button that blocks one version.",
+            }),
       clearTitle: t({
         id: "package-detail.decision.clear-title",
         message: "Clear manual decision?",
@@ -1476,27 +1748,29 @@ export function usePackageDetailMessages() {
       exceptionFailedTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.exception-failed-package",
-            message: "Couldn't add exception for package",
-            comment: "Title of the error when adding an exception for a package failed.",
-          })
+              id: "package-detail.decision.exception-failed-package",
+              message: "Couldn't add exception for package",
+              comment:
+                "Title of the error when adding an exception for a package failed.",
+            })
           : t({
-            id: "package-detail.decision.exception-failed-version",
-            message: "Couldn't add exception for version",
-            comment: "Title of the error when adding an exception for a version failed.",
-          }),
+              id: "package-detail.decision.exception-failed-version",
+              message: "Couldn't add exception for version",
+              comment:
+                "Title of the error when adding an exception for a version failed.",
+            }),
       blockFailedTitle: (scope: DecisionScope) =>
         scope === "package"
           ? t({
-            id: "package-detail.decision.block-failed-package",
-            message: "Couldn't block package",
-            comment: "Title of the error when blocking a package failed.",
-          })
+              id: "package-detail.decision.block-failed-package",
+              message: "Couldn't block package",
+              comment: "Title of the error when blocking a package failed.",
+            })
           : t({
-            id: "package-detail.decision.block-failed-version",
-            message: "Couldn't block version",
-            comment: "Title of the error when blocking a version failed.",
-          }),
+              id: "package-detail.decision.block-failed-version",
+              message: "Couldn't block version",
+              comment: "Title of the error when blocking a version failed.",
+            }),
       clearFailedTitle: t({
         id: "package-detail.decision.clear-failed",
         message: "Couldn't clear manual decision",
