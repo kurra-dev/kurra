@@ -25,6 +25,13 @@ PUBLISH_ECOSYSTEMS := maven nuget pypi cargo gomod terraform composer rpm rubyge
 test-functional: ## Run the scripted ecosystem functional tests (cache-hit through kurra): all of them, or E=npm,pypi (names: see FUNCTIONAL_ECOSYSTEMS in make/Makefile.functional.mk). Some use curl instead of the real client — see each tests/scripts/functional-<name>.sh header
 	$(call each-ecosystem,functional,$(FUNCTIONAL_ECOSYSTEMS),./tests/scripts/functional-,.sh)
 
+PULL_ECOSYSTEMS := npm pypi nuget gomod cargo maven composer rubygems apt apk rpm
+
+.PHONY: pull
+pull: ## Warm the cache: pull a fixed set of packages per ecosystem with stock client containers against `make dev-up`. Needs KURRA_TOKEN=...; E=npm,pypi to narrow (names: PULL_ECOSYSTEMS in make/Makefile.functional.mk)
+	@test -n "$(KURRA_TOKEN)" || { echo "KURRA_TOKEN is required, e.g. make pull KURRA_TOKEN=\$$(cat .dev-admin-token)" >&2; exit 2; }
+	@PULL_ECOSYSTEMS="$(PULL_ECOSYSTEMS)" E="$(subst $(comma), ,$(E))" KURRA_TOKEN="$(KURRA_TOKEN)" ./tests/scripts/pull.sh
+
 .PHONY: test-functional-publish
 test-functional-publish: ## Run the scripted publish-flow tests (kurra as origin, not a mirror): all of them, or E=maven,cargo (names: see PUBLISH_ECOSYSTEMS in make/Makefile.functional.mk). Needs `make dev-up EDITION=enterprise`
 	$(call each-ecosystem,functional publish,$(PUBLISH_ECOSYSTEMS),./tests/scripts/functional-,-publish.sh)
