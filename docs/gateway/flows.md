@@ -117,7 +117,7 @@ is not cached is not a free probe: it runs the full cold fetch, because reading 
 
 ## Cold fetch
 
-[`Gateway.populate`](../../internal/cache/cache.go) is the heart of the proxy. The calls appear in this order in the
+[`Gateway.populate`](../../internal/cache/populate.go) is the heart of the proxy. The calls appear in this order in the
 code, and the diagram keeps it.
 
 ```mermaid

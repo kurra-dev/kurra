@@ -1,0 +1,332 @@
+package cache
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/signature"
+	"github.com/kurra-dev/kurra/internal/telemetry"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
+)
+
+// Gateway ties the registry, storage, and tenancy layers together into the
+// actual pull-through cache.
+type Gateway struct {
+	Registry *registry.Manager
+
+	// releasedAtMemo remembers publish times read for display (ReleasedAt).
+	releasedAtMu   sync.Mutex
+	releasedAtMemo map[string]releasedAtEntry
+
+	// inflight coalesces concurrent misses for the same storage key into
+	// one upstream fetch — see fetch's doc comment.
+	inflight *singleflightGroup
+	// limiter caps how often each upstream is hit, regardless of how many
+	// distinct cold artifacts are being requested from it at once.
+	limiter *upstreamLimiter
+	// backoff holds per tenant+upstream windows opened by 429/503 answers.
+	backoff *upstreamBackoff
+
+	// metaGroup coalesces concurrent FetchMetadataLive calls for the same
+	// tenant+artifact into one upstream fetch — see that method. A
+	// separate group from inflight: it coalesces around a produced value
+	// (the fetched body), not just success/failure.
+	metaGroup *singleflightGroup
+	// metaCache remembers the last ETag+body FetchMetadataLive saw per
+	// tenant+artifact, so a later call can send If-None-Match — see
+	// metadataCache's doc comment.
+	metaCache *metadataCache
+	// metaStaleTTL bounds stale-if-error serving — see WithMetadataStaleTTL.
+	metaStaleTTL time.Duration
+
+	// upstreamIdleTimeout bounds a stall in an upstream body — see
+	// WithUpstreamIdleTimeout.
+	upstreamIdleTimeout  time.Duration
+	upstreamMinRate      int64
+	upstreamMinRateGrace time.Duration
+	upstreamMaxFetchTime time.Duration
+
+	// upstreamMaxWait bounds the wait for the upstream rate limit — see
+	// WithUpstreamMaxWait.
+	upstreamMaxWait time.Duration
+
+	// spoolBudget bounds the temp disk concurrent fetches use between them to
+	// hold files while they are checked; nil is no limit — see WithSpoolBudget.
+	spoolBudget *spoolBudget
+
+	// Leaser, when set, makes the replicas of a deployment agree on who
+	// fetches a cold artifact — see FetchLeaser. leaseTTL, leasePoll and
+	// leaseMaxWait override its timing, for tests.
+	// OnDigestChange, when set, receives a DigestChange in place of the
+	// default log line.
+	OnDigestChange func(context.Context, DigestChange)
+	digestChanges  metric.Int64Counter
+
+	Leaser       FetchLeaser
+	leaseTTL     time.Duration
+	leasePoll    time.Duration
+	leaseMaxWait time.Duration
+
+	// UpstreamCredentials resolves the shared credential a mirror
+	// registry references (Artifact.UpstreamCredentialID). A mirror that
+	// names a credential while this is nil fails closed.
+	UpstreamCredentials interface {
+		Resolve(ctx context.Context, tenantID, id string) (upstreamcred.Resolved, error)
+	}
+
+	// Counters records which ecosystems are actively fetched, read by
+	// internal/telemetry.Reporter once a day and reset after each
+	// successful report — see the telemetry design. Nil (the
+	// default, e.g. every test that constructs a Gateway directly) is a
+	// safe no-op; every existing caller is unaffected.
+	Counters telemetry.Counters
+
+	// Buckets resolves the tenant's own storage bucket (see internal/bucket).
+	// Every tenant must configure one: there is no shared store to fall
+	// back to, so a tenant without a bucket (or a nil Buckets) fails every
+	// storage-touching call with ErrBucketNotConfigured. See storageFor.
+	Buckets BucketResolver
+
+	// Delivery configures redirect delivery for callers that serve from
+	// storage without their own settings, such as hosted registries.
+	Delivery DeliveryConfig
+
+	// Settings resolves a tenant's effective settings, used to pick
+	// FetchMode (see ResolveFetchMode) — only consulted by
+	// FetchWithMode/FetchWithAdapterAndMode; Fetch/FetchWithAdapter
+	// always use FetchModeCacheFirst regardless. Nil means always
+	// FetchModeCacheFirst.
+	Settings SettingsResolver
+
+	// Quota is the optional upstream-quota hook — see UpstreamQuota's doc.
+	// Nil (the default) means no proactive check and no observation is
+	// ever recorded — every existing caller/test is unaffected. Only an
+	// adapter that reports into a registry.QuotaObserver (currently just
+	// registry/oci.Adapter) ever populates this; other ecosystems'
+	// fetches just never touch it.
+	Quota UpstreamQuota
+	// QuotaDistributed is Quota's Valkey-backed alternative — non-nil
+	// only when enterprise + KURRA_VALKEY_ADDR is configured.
+	// fetchUpstream picks between the two per request via Entitlement
+	// (entitlement.FeatureDistributedRuntime), same reasoning as
+	// internal/api's checkTenantRateLimit — see that flag's own doc.
+	QuotaDistributed UpstreamQuota
+	// Entitlement resolves whether a request's own organization is
+	// licensed for QuotaDistributed — nil (the default) means
+	// QuotaDistributed is never consulted even if set, same "unset means
+	// off" posture as Scanner/Policy/Blocklist/Reputation/Jobs/Catalog
+	// below. Set via WithEntitlement.
+	Entitlement entitlement.Checker
+
+	// Health is the optional passive upstream-health hook — see
+	// HealthTracker's doc. Nil (the default) means no health is ever
+	// recorded or available — every existing caller/test is unaffected.
+	// Unlike Quota (populated from an adapter's own observed response
+	// headers), Health is recorded directly by internal/api's fetch call
+	// sites, since the failure signal it needs (a genuine upstream error
+	// vs. one of this package's own policy/quota decisions) is only
+	// distinguishable after FetchWithMode/FetchWithAdapterAndMode has
+	// already returned.
+	Health HealthTracker
+	// HealthDistributed is Health's Valkey-backed alternative
+	// (enterprise/health/valkey) — same Entitlement-gated selection
+	// posture as QuotaDistributed (see that field's doc and
+	// SelectHealthTracker). Nil unless enterprise + KURRA_VALKEY_ADDR is
+	// configured.
+	HealthDistributed HealthTracker
+
+	// Scanner and Policy gate a cache_first-mode miss before it's ever
+	// served — see populate. Both nil by default (no real scan.Scanner
+	// ships with kurra yet; this is the seam Phase 2 plugs into, per
+	// the product scope doc). Either being nil disables the gate entirely.
+	// Never applied to FetchModeDirect — see FetchMode's doc comment.
+	Scanner scan.Scanner
+	Policy  policy.Evaluator
+
+	// Blocklist optionally overrides Scanner/Policy's verdict with a
+	// manually-set one (an admin's denylist/isolate action — see
+	// BlocklistChecker's doc). Nil by default, meaning no override is
+	// possible — an enterprise-only capability, unlike Scanner/Policy
+	// this is checked unconditionally, at all three fetchMode call
+	// sites — a cache hit (fetchMode), a cache_first-mode miss
+	// (populate), and a direct-mode miss (fetchDirect) — since "prevent
+	// further downloads" has to also stop an artifact that was already
+	// cached before it was blocked, and fetch_mode is a performance
+	// knob, not a governance bypass.
+	Blocklist BlocklistChecker
+
+	// Refusals optionally indexes every artifact a gate refuses (Blocklist,
+	// Reputation, Age), since a refused pull never reaches Catalog. Nil
+	// records nothing.
+	Refusals RefusalRecorder
+
+	// Reputation optionally gates a not-yet-fetched artifact's name for
+	// typo-squatting/name-abuse risk — see ReputationChecker's doc and
+	// the typosquatting design. Nil by default (no-op); checked before
+	// Blocklist at all three call sites (see Blocklist's doc) since it's
+	// pure in-memory string comparison, cheaper than any
+	// BlocklistChecker implementation. Unlike Blocklist/Scanner/Policy's
+	// fail-open error handling elsewhere in this file, a Reputation.Check
+	// error fails secure — see checkReputation's doc comment.
+	Reputation ReputationChecker
+
+	// Age optionally enforces a minimum release age — see AgeChecker's
+	// doc. Nil by default (no policy); checked after Blocklist at the
+	// same three call sites, fail-secure on error.
+	Age AgeChecker
+
+	// Signatures optionally verifies the registry signature of each file as
+	// it is cached and keeps the result with it. Present in every build,
+	// nil by default (nothing verified); it never refuses a pull.
+	Signatures *signature.Verifier
+
+	// Signature optionally enforces the registry signature policy from the
+	// records Signatures keeps — see SignatureChecker's doc. Nil by default
+	// (no policy), an enterprise-only capability; fail-secure on error.
+	Signature SignatureChecker
+
+	// Attestation optionally enforces the build attestation policy from the
+	// records Signatures keeps — see AttestationChecker's doc. Nil by default
+	// (no policy), an enterprise-only capability; fail-secure on error.
+	Attestation AttestationChecker
+
+	// Jobs optionally requests SBOM generation after a docker/helm miss
+	// clears the Scanner/Policy gate — see SBOMTrigger's doc. Nil by
+	// default (no-op), an enterprise-only capability like Blocklist.
+	Jobs SBOMTrigger
+
+	// Catalog optionally records per-artifact cache metadata (checksums,
+	// size, access stats) for search/inspect — see catalog.Recorder. Nil
+	// by default (a no-op); every call site treats it as best-effort, so
+	// a Recorder failing never fails the fetch it's recording.
+	Catalog catalog.Recorder
+
+	// tracer/cacheRequests/upstreamFetchDuration back the fetch path's
+	// tracing and metrics — see WithObservability and observability.go.
+	// Real no-op instruments by default (set in New via
+	// defaultObservability), never nil, so every instrumented call site is
+	// unconditional.
+	tracer                trace.Tracer
+	cacheRequests         metric.Int64Counter
+	upstreamFetchDuration metric.Float64Histogram
+	rateLimitWait         metric.Float64Histogram
+	promoteDuration       metric.Float64Histogram
+	backoffEvents         metric.Int64Counter
+}
+
+// Option configures optional Gateway behavior. See New.
+type Option func(*Gateway)
+
+// WithUpstreamRateLimit caps requests to each upstream to rps per second,
+// with bursts up to burst. It overrides the package defaults
+// (defaultUpstreamRate/defaultUpstreamBurst); pass rps <= 0 to disable
+// rate limiting entirely (e.g. in tests).
+func WithUpstreamRateLimit(rps float64, burst int) Option {
+	return func(g *Gateway) {
+		g.limiter = newUpstreamLimiter(rps, float64(burst))
+	}
+}
+
+// WithUpstreamRateLimitBackend is WithUpstreamRateLimit, but against a
+// caller-supplied ratelimit.Limiter instead of the default in-memory
+// ratelimit.TokenBucket — e.g. a distributed one (an enterprise-only
+// capability, see the architecture doc's "Extending kurra" section) so
+// every HA replica shares one upstream budget instead of each enforcing
+// its own. Whichever of
+// WithUpstreamRateLimit/WithUpstreamRateLimitBackend is applied last wins,
+// same as any other Option.
+func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst int) Option {
+	return func(g *Gateway) {
+		g.limiter = newUpstreamLimiterWithBackend(backend, rps, float64(burst))
+	}
+}
+
+// WithMetadataCacheSize bounds how many distinct tenant+artifact ETag+body
+// entries FetchMetadataLive remembers at once — see metadataCache. Overrides
+// defaultMetadataCacheSize.
+func WithMetadataCacheSize(capacity int) Option {
+	return func(g *Gateway) {
+		maxBytes := g.metaCache.maxBytes
+		g.metaCache = newMetadataCache(capacity)
+		g.metaCache.maxBytes = maxBytes
+	}
+}
+
+// WithMetadataCacheBytes bounds the total size of the bodies FetchMetadataLive
+// remembers at once. Overrides defaultMetadataCacheBytes; <= 0 keeps it.
+func WithMetadataCacheBytes(n int64) Option {
+	return func(g *Gateway) {
+		if n > 0 {
+			g.metaCache.maxBytes = n
+		}
+	}
+}
+
+// WithEntitlement wires checker into Gateway.Entitlement — see that
+// field's doc. Without this option, Gateway.QuotaDistributed (if set) is
+// never consulted, same as every other optional Gateway field's
+// "unset means off" default.
+func WithEntitlement(checker entitlement.Checker) Option {
+	return func(g *Gateway) {
+		g.Entitlement = checker
+	}
+}
+
+// New returns a Gateway over the given registry, resolving each tenant's
+// store through buckets, and applies any options. With no
+// WithUpstreamRateLimit option, upstream requests are still rate-limited,
+// using package defaults — see defaultUpstreamRate.
+func New(reg *registry.Manager, buckets BucketResolver, opts ...Option) *Gateway {
+	g := &Gateway{
+		Registry:  reg,
+		Buckets:   buckets,
+		inflight:  newSingleflightGroup(),
+		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+		backoff:   newUpstreamBackoff(),
+		metaGroup: newSingleflightGroup(),
+		metaCache: newMetadataCache(defaultMetadataCacheSize),
+
+		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
+	}
+	defaultObservability(g)
+	for _, opt := range opts {
+		opt(g)
+	}
+	return g
+}
+
+// markEcosystemActive is a nil-safe wrapper over Gateway.Counters — every
+// existing caller/test that never sets Counters is unaffected.
+func (g *Gateway) markEcosystemActive(ecosystem string) {
+	if g.Counters != nil {
+		g.Counters.MarkEcosystemActive(ecosystem)
+	}
+}
+
+// storageKey scopes an artifact's cache key to a tenant. art.CacheKey
+// already folds in art.UpstreamID when set (see its doc comment) — needed
+// so two different OCI upstreams configured by the same tenant don't
+// collide on one cache entry for the same repo path.
+func storageKey(principal auth.Principal, art registry.Artifact) string {
+	if art.StorageKey != "" {
+		return art.StorageKey
+	}
+	// An artifact of a registry lives under that registry's prefix, as every
+	// other ecosystem's does, so removing the registry's content removes it.
+	if art.RegistryID != "" {
+		return fmt.Sprintf("%s/%s", art.RegistryID, art.CacheKey())
+	}
+	return fmt.Sprintf("%s/%s", principal.TenantID, art.CacheKey())
+}

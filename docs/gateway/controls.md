@@ -119,7 +119,7 @@ an internal one.
 **What it protects.** Typosquatting and name abuse (`reqests` for `requests`), judged on the name alone.
 
 - **Where.** Twice, deliberately. The API pre-gate [`checkReputationGate`](../../internal/api/gateway.go) runs before
-  the cache or upstream is touched. The gateway runs [`checkReputation`](../../internal/cache/cache.go) again on the hit
+  the cache or upstream is touched. The gateway runs [`checkReputation`](../../internal/cache/namechecks.go) again on the hit
   path, the cold-fetch path and the direct path, so a verdict that changed in between, or a caller that reaches the
   gateway directly, cannot slip a since-blocked name through.
 - **Verdicts.** `Block` refuses. `Warn` serves the request and adds an `X-Kurra-Security-Warning` header.
@@ -131,7 +131,7 @@ an internal one.
 
 **What it protects.** Known-bad or unwanted artifacts, from any of three sources, behind one call.
 
-- **Where.** [`Gateway.checkBlocklist`](../../internal/cache/cache.go) calls `Gateway.Blocklist`, which is a
+- **Where.** [`Gateway.checkBlocklist`](../../internal/cache/namechecks.go) calls `Gateway.Blocklist`, which is a
   [`CachedBlocklistChecker`](../../internal/cache/cachedblocklist.go) wrapping the composite checker built in
   `cmd/kurra`. The composite combines a **manual override** store with **automatic** checkers: the advisory checker
   (`enterprise/advisoryblock`, driven by synced OSV and npm advisories) and the license checker
@@ -175,7 +175,7 @@ Settings (tenant or organization): `advisory_block_enabled`, `advisory_block_sev
 **What it protects.** Advisories for distro packages are filed against a source package, at a version the file name
 omits. A name-only check cannot judge them; the file can.
 
-- **Where.** [`Gateway.populate`](../../internal/cache/cache.go), after the file is stored. Adapters that can read their
+- **Where.** [`Gateway.populate`](../../internal/cache/populate.go), after the file is stored. Adapters that can read their
   own file implement `registry.ContentDescriber` (apt reads the `.deb` control file, apk the `.PKGINFO`, rpm the RPM
   header); [`described`](../../internal/cache/contentverify.go) calls it on the spooled copy.
 - **What happens.** The blocklist is asked again with the source package and exact version the file states. The result
@@ -261,7 +261,7 @@ There are two layers, and they are independent.
 
 **What it protects.** Optional content scanning of a freshly stored file.
 
-- **Where.** [`Gateway.gate`](../../internal/cache/cache.go), after the integrity check. It reads the stored object
+- **Where.** [`Gateway.gate`](../../internal/cache/populate.go), after the integrity check. It reads the stored object
   back from its staging key, scans it and evaluates the policy; a `Block` refuses it and the staged file is discarded.
 - **Configured only when both `Scanner` and `Policy` are set.** Neither is set by default. Either being nil disables the
   gate.
@@ -282,9 +282,9 @@ There are two layers, and they are independent.
 | Stall limits | [`withIdleTimeout`](../../internal/cache/idlereader.go), `ResponseHeaderTimeout` in [transport.go](../../internal/registry/transport.go) | An upstream has 60 s to begin answering and 60 s between bytes of a body (`WithUpstreamIdleTimeout`). A body that sends just enough to avoid that is ended by a floor on its average rate (4 KiB/s once 30 s have passed, `WithUpstreamMinRate`) and by an overall cap of 2 h (`WithUpstreamMaxFetchTime`). Any of the three fails the fetch with `ErrUpstreamStalled` (`502`) and stores nothing |
 | Backoff | [`checkBackoff`, `observeUpstream`](../../internal/cache/backoff.go) | A `429` or `503` opens a window per credential, or per upstream for anonymous requests, so one tenant finding a throttle protects the others instead of each drawing its own `429`. It honours `Retry-After`, defaults to 5 s doubling per consecutive throttle, is capped at 5 min *before* up to 20% jitter is added (so the longest window is about 6 min), and the jitter is never subtracted, so `Retry-After` is always honoured |
 | Rate limit | [`upstreamLimiter`](../../internal/cache/ratelimit.go), `WaitUpstream` | A token bucket per tenant and upstream (default 5/s, burst 10) *and* a shared ceiling per upstream across all tenants (4×). It waits for a token rather than rejecting: a waiter reserves the next free slot and sleeps until it, so waiters leave in the order they came, one interval apart, each woken once; one that gives up returns its slot. A bucket idle for 10 minutes and back at a full burst is forgotten, as is a closed backoff window after a further few minutes, so neither table grows with every key ever seen. A tenant waits on its own bucket first, so one tenant cannot make others queue. A credential gets its own budget. Valkey-backed whenever `KURRA_VALKEY_ADDR` is set (not license-gated). A cold fetch waits on a context that survives the client disconnecting, so the wait is bounded: past 30 s (`WithUpstreamMaxWait`) the request fails with `ErrUpstreamBusy`, `503` with `Retry-After`, and a package document is served stale when a copy exists. Without the bound a burst of different cold artifacts queues every request, each holding a goroutine for a client that has usually gone |
-| Quota | [`checkQuota`](../../internal/cache/cache.go) | An upstream whose quota is known to be exhausted is not called. Only adapters that report quota headers feed it (OCI today) |
-| Credential | [`ResolveCredential`](../../internal/cache/cache.go) | The mirror's credential is attached to the request. Configured but unresolvable, or an unsupported scheme, fails the fetch with `502`. Adapters that follow redirects (apk, maven) drop the credential when a redirect leaves the upstream's origin |
-| Stale metadata | [`serveStale`](../../internal/cache/cache.go) | A last-good package document is served when the upstream is failing, for up to 24 h; never after the upstream says the document is gone |
+| Quota | [`checkQuota`](../../internal/cache/upstream.go) | An upstream whose quota is known to be exhausted is not called. Only adapters that report quota headers feed it (OCI today) |
+| Credential | [`resolveCredential`](../../internal/cache/upstream.go) | The mirror's credential is attached to the request. Configured but unresolvable, or an unsupported scheme, fails the fetch with `502`. Adapters that follow redirects (apk, maven) drop the credential when a redirect leaves the upstream's origin |
+| Stale metadata | [`serveStale`](../../internal/cache/metadata.go) | A last-good package document is served when the upstream is failing, for up to 24 h; never after the upstream says the document is gone |
 
 Failure postures: backoff and quota refuse without contacting the upstream and relay the upstream's `429`/`503` with
 `Retry-After`. The rate limit waits up to its bound and then reports itself busy. The credential fails closed.

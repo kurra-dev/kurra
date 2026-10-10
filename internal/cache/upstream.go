@@ -1,0 +1,243 @@
+package cache
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
+)
+
+// SelectHealthTracker returns g.HealthDistributed if it's set and
+// organizationID is entitled to entitlement.FeatureDistributedRuntime,
+// else g.Health (which may itself be nil, meaning no tracker is
+// configured at all) — same selection posture fetchUpstream already
+// applies to Quota/QuotaDistributed below. Exported because internal/api
+// needs this same selection both where health is recorded (gateway.go)
+// and where it's read back (admin.go's listUpstreamsHandler), and
+// shouldn't duplicate the entitlement check.
+func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string) HealthTracker {
+	if g.HealthDistributed != nil && g.Entitlement != nil {
+		if licensed, err := g.Entitlement.HasFeature(ctx, organizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
+			return g.HealthDistributed
+		}
+	}
+	return g.Health
+}
+
+// fetchUpstream calls adapter.Fetch, or FetchWithCredential if adapter
+// implements registry.CredentialedAdapter and art's mirror registry
+// references an upstream credential — see internal/upstreamcred. No
+// credential configured means an anonymous Fetch; a lookup error fails
+// closed (see ResolveCredential).
+//
+// When Gateway.Quota is set, this also checks (and, via
+// registry.WithQuotaObserver, updates) the tenant+upstream's last known
+// upstream quota — see gatewayQuotaObserver.
+//
+// Wrapped in a span + upstream-fetch-duration histogram (label: ecosystem
+// — bounded fixed set), shared by both fetch modes since both funnel
+// through here. Nests as a normal child span when ctx is a real request
+// context (fetchDirect's foreground call); becomes populate's own
+// independently-rooted trace's child when ctx is populate's
+// context.Background()-derived one — see populate's doc comment.
+func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+	credAdapter, credentialed := adapter.(registry.CredentialedAdapter)
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true, Anonymous: !credentialed}
+	return CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (rc io.ReadCloser, err error) {
+		ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
+			attribute.String("ecosystem", art.Ecosystem),
+			attribute.String("adapter", adapter.Name()),
+			attribute.String("tenant_id", principal.TenantID),
+		))
+		start := time.Now()
+		defer func() {
+			g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+			if err != nil {
+				span.RecordError(err)
+				span.SetStatus(codes.Error, err.Error())
+			}
+			span.End()
+		}()
+		if cred == nil {
+			return adapter.Fetch(ctx, art)
+		}
+		return credAdapter.FetchWithCredential(ctx, art, *cred)
+	})
+}
+
+// checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose
+// quota is already known to be exhausted, and otherwise returns ctx carrying
+// the observer that records the quota headers of the response. It does
+// nothing when no quota tracker is configured.
+func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (context.Context, error) {
+	quota := g.Quota
+	if g.QuotaDistributed != nil && g.Entitlement != nil {
+		if licensed, err := g.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
+			quota = g.QuotaDistributed
+		}
+		// An entitlement-lookup error falls back to the local default
+		// already assigned above — never fail the request over this.
+	}
+	if quota == nil {
+		return ctx, nil
+	}
+	key := g.quotaKeyFor(principal, art, adapter)
+	if snap, ok, err := quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
+		return ctx, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
+	}
+	return registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key}), nil
+}
+
+// resolveCredential resolves the credential the mirror registry that art is
+// fetched through references (art.UpstreamCredentialID). None configured is
+// an anonymous fetch, (nil, nil); a configured one that cannot be resolved
+// (missing, deleted, store or decrypt error) is ErrCredentialUnavailable and
+// the caller must not contact the upstream (fail closed). Only CallUpstream
+// reaches it, so every credentialed request passes the same protections.
+func (g *Gateway) resolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
+	if art.UpstreamCredentialID == "" {
+		return nil, nil
+	}
+	if g.UpstreamCredentials == nil {
+		return nil, fmt.Errorf("%w: no upstream credential store", ErrCredentialUnavailable)
+	}
+	resolved, err := g.UpstreamCredentials.Resolve(ctx, principal.TenantID, art.UpstreamCredentialID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
+	}
+	cred, err := toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
+	if err != nil {
+		return nil, err
+	}
+	// Best effort and debounced inside the store: no database write on the
+	// hot path, and never a reason to fail the fetch.
+	if rec, ok := g.UpstreamCredentials.(upstreamcred.UsageRecorder); ok {
+		rec.MarkUsed(principal.TenantID, art.UpstreamCredentialID)
+	}
+	return cred, nil
+}
+
+func toRegistryCredential(scheme, username, secret string) (*registry.Credential, error) {
+	// registry.ApplyCredential silently sends nothing for an unknown
+	// scheme, which would be an anonymous fetch in disguise.
+	switch scheme {
+	case "bearer", "basic", "raw":
+	default:
+		return nil, fmt.Errorf("%w: unsupported scheme %q", ErrCredentialUnavailable, scheme)
+	}
+	return &registry.Credential{
+		Scheme:   scheme,
+		Token:    secret,
+		Username: username,
+		Password: secret,
+	}, nil
+}
+
+// WaitUpstream applies the same per-upstream rate-limit budget a cached
+// fetch or FetchMetadataLive would, for a live-proxied route with no
+// artifact-shaped cache key to fetch through either of those — npm's
+// security-advisory endpoints (internal/api/npm.go) are the first
+// caller.
+func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+	start := time.Now()
+	err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter))
+	g.rateLimitWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	return err
+}
+
+// ProbeExists asks art's upstream, through adapter, whether it serves art's
+// package name. It is read traffic charged like any other upstream request:
+// it waits for the per-upstream rate-limit budget, stays away while the
+// upstream is backing off, attaches the artifact's credential (failing closed
+// when one is configured but cannot be resolved) and feeds the outcome back
+// into the backoff window. An error means the upstream could not say.
+func (g *Gateway) ProbeExists(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (bool, error) {
+	prober, ok := adapter.(registry.ExistenceAdapter)
+	if !ok {
+		return false, fmt.Errorf("cache: adapter %s does not support existence probes", adapter.Name())
+	}
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	return CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (bool, error) {
+		return prober.Exists(ctx, art, cred)
+	})
+}
+
+// quotaKey scopes an upstream quota observation to one tenant+upstream.
+// A tenant with no credential for the upstream fetches anonymously (see
+// ResolveCredential), so its observation reflects the shared egress IP's
+// quota, but is still tracked per tenant rather than shared across them.
+func quotaKey(tenantID, upstream string) string {
+	return "dockerhub-quota:" + tenantID + ":" + upstream
+}
+
+// quotaKeyFor is the quota key of a call. A mirror registry's calls are
+// metered where the upstream meters them: per upstream credential when it
+// has one, otherwise per upstream host for every tenant at once, because
+// anonymous pulls draw on one budget per egress address that all of them
+// share. Everything else is metered per tenant (see quotaKey).
+func (g *Gateway) quotaKeyFor(principal auth.Principal, art registry.Artifact, adapter registry.Adapter) string {
+	h, ok := adapter.(upstreamHoster)
+	if !ok {
+		return quotaKey(principal.TenantID, art.Ecosystem)
+	}
+	switch {
+	case art.RegistryID != "" && art.UpstreamCredentialID != "":
+		return "dockerhub-quota:credential:" + art.UpstreamCredentialID
+	case art.RegistryID != "":
+		return "dockerhub-quota:anonymous:" + h.UpstreamHost()
+	}
+	return quotaKey(principal.TenantID, h.UpstreamHost())
+}
+
+// gatewayQuotaObserver implements registry.QuotaObserver, delegating
+// whatever a response's headers contain to quota's Observe — see
+// UpstreamQuota's doc. Constructed fresh per fetchUpstream call.
+type gatewayQuotaObserver struct {
+	quota UpstreamQuota
+	key   string
+}
+
+func (o gatewayQuotaObserver) ObserveQuota(headers http.Header) {
+	// context.Background(), not the fetch's own ctx: a caller disconnecting
+	// right as the response headers land shouldn't discard an observation
+	// that's still useful for the next request — same reasoning populate
+	// already applies to running the fetch itself on Background().
+	o.quota.Observe(context.Background(), o.key, headers)
+}
+
+// upstreamHoster is implemented by adapters that front more than one real
+// upstream host under the same registered name — currently just OCI,
+// where Name() returns a shared ecosystem label ("docker"/"helm") across
+// every tenant's independently-configured registry (see
+// internal/registry/oci). Rate-limiting by Name() alone would lump all of
+// those tenants' distinct upstreams into one shared bucket.
+type upstreamHoster interface {
+	UpstreamHost() string
+}
+
+// upstreamRateKey returns the key g.limiter should bucket art's fetch
+// under: the adapter's specific upstream host if it knows one, falling
+// back to its ecosystem name (fine for every adapter but OCI's, which has
+// exactly one fixed upstream apiece). A mirror registry that authenticates
+// with an upstream credential gets that credential's own budget, so two
+// credentials for one upstream never wait on each other.
+func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapter) string {
+	if h, ok := adapter.(upstreamHoster); ok {
+		if art.RegistryID != "" && art.UpstreamCredentialID != "" {
+			return h.UpstreamHost() + "#" + art.UpstreamCredentialID
+		}
+		return h.UpstreamHost()
+	}
+	return art.Ecosystem
+}
