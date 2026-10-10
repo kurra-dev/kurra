@@ -664,8 +664,13 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 		return Delivery{}, err
 	}
 
-	// populate ran the gates and the object exists now, so a cache_first
-	// miss may redirect like a hit.
+	// The object exists now, stored by this request or by the one this waited
+	// on. It is cleared against the policy as it stands now, like any other
+	// stored object, so a request that waited is held to the same controls
+	// as one that did not. A cache_first miss may then redirect like a hit.
+	if err := g.clearToServe(ctx, principal, art, key, adapter); err != nil {
+		return Delivery{}, err
+	}
 	if opts.Redirect {
 		if size, ok, err := statKey(ctx, store, key); err == nil && ok {
 			if p, ok := g.presignForDelivery(ctx, store, key, size, opts); ok {
@@ -720,13 +725,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// below, neither of these depends on the artifact's content.
 	// Reputation runs first: it's pure in-memory string comparison,
 	// cheaper than any BlocklistChecker implementation.
-	if err := g.checkReputation(ctx, principal, art); err != nil {
-		return err
-	}
-	if err := g.checkBlocklist(ctx, principal, art); err != nil {
-		return err
-	}
-	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
+	if err := g.checkNameGates(ctx, principal, art, adapter); err != nil {
 		return err
 	}
 	art, err = g.withExpectedDigest(ctx, principal, art, adapter)
@@ -1173,19 +1172,7 @@ func (g *Gateway) gate(ctx context.Context, store storage.Store, key string, art
 // before spending rate-limit budget or an upstream credential on a
 // fetch that's about to be rejected anyway, same ordering as populate.
 func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
-	if err := g.checkReputation(ctx, principal, art); err != nil {
-		return nil, err
-	}
-	if err := g.checkBlocklist(ctx, principal, art); err != nil {
-		return nil, err
-	}
-	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
-		return nil, err
-	}
-	if err := g.checkSignature(ctx, principal, art, "", adapter, nil); err != nil {
-		return nil, err
-	}
-	if err := g.checkAttestation(ctx, principal, art, "", adapter, nil); err != nil {
+	if err := g.clearToServe(ctx, principal, art, "", adapter); err != nil {
 		return nil, err
 	}
 	art, err := g.withExpectedDigest(ctx, principal, art, adapter)
@@ -1557,6 +1544,9 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 	// adapter-touching entry point, not funneled through fetchMode, so it
 	// needs the same org tag applied independently.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
+	if err := g.checkEcosystemEnabled(ctx, principal, art); err != nil {
+		return MetadataResponse{}, err
+	}
 	g.markEcosystemActive(art.Ecosystem)
 	metaAdapter, ok := adapter.(registry.MetadataAdapter)
 	if !ok {

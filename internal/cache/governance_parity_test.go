@@ -148,7 +148,7 @@ func TestStorage_NoBucketNoFallback(t *testing.T) {
 			if _, _, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{}); !errors.Is(err, ErrBucketNotConfigured) {
 				t.Errorf("PresignGet err = %v", err)
 			}
-			if _, _, err := gw.StatHit(context.Background(), principal, art); !errors.Is(err, ErrBucketNotConfigured) {
+			if _, _, err := gw.StatHit(context.Background(), principal, art, nil); !errors.Is(err, ErrBucketNotConfigured) {
 				t.Errorf("StatHit err = %v", err)
 			}
 			if _, err := gw.GetDirect(context.Background(), principal, art); !errors.Is(err, ErrBucketNotConfigured) {

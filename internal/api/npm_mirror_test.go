@@ -249,6 +249,20 @@ func TestNpmMirrors_PackumentCacheKeyIncludesRegistry(t *testing.T) {
 	}
 }
 
+// A tenant that disabled npm gets a 403 on a package document, as it does on a
+// tarball, without the upstream being contacted.
+func TestNpmMirror_DisabledEcosystemIs403OnPackageDocuments(t *testing.T) {
+	env := newNpmMirrorEnv(t)
+	env.deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"npm"}}}
+
+	if rec := env.get("/npm/mirror-a/left-pad"); rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+	if env.a.hits.Load() != 0 {
+		t.Fatal("a disabled ecosystem reached the upstream")
+	}
+}
+
 func TestNpmMirror_RemovedMirrorIs404(t *testing.T) {
 	env := newNpmMirrorEnv(t)
 	if rec := env.get("/npm/mirror-a/lodash"); rec.Code != http.StatusOK {

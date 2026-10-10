@@ -85,8 +85,8 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
    fetch mode, which trades those controls for latency; see [Fetch modes](flows.md#fetch-modes).
 4. **Controls also govern what was cached before they tightened.** A cache hit re-runs reputation, the blocklist,
    minimum age, and the signature and attestation policies. Raising a threshold after a file was cached stops it being
-   served. Two reads skip part of this and are called out in [controls.md](controls.md#known-gaps-and-by-design-differences):
-   a `HEAD`, and a request that was waiting on another request's fetch.
+   served. So does every other way to reach a stored object: a `HEAD`, a cold fetch and a request that waited on one all
+   run the same [`clearToServe`](../../internal/cache/gates.go) before the object is served.
 5. **Every control has a stated failure posture.** Some fail secure (an error refuses), some fail open (an error
    allows). Each is a deliberate choice recorded in [controls.md](controls.md#failure-posture), not an accident of
    error handling.

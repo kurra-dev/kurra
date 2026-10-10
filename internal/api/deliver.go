@@ -121,7 +121,7 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 	}
 	ctx := c.Request.Context()
 	if c.Request.Method == http.MethodHead {
-		if writeHeadFromStat(c, deps, principal, art) {
+		if writeHeadFromStat(c, deps, principal, art, adapter) {
 			return
 		}
 		d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{Mode: mode})

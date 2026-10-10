@@ -481,7 +481,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	head := c.Request.Method == http.MethodHead
 	if head {
 		// A cached blob's HEAD is answered from its metadata.
-		size, found, err := deps.Gateway.StatHit(ctx, principal, art)
+		size, found, err := deps.Gateway.StatHit(ctx, principal, art, adapter)
 		if err != nil {
 			ociFetchError(c, deps, art, err)
 			return

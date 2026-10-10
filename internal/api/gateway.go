@@ -75,8 +75,8 @@ func writeHeadForStream(c *gin.Context, rc io.Reader) {
 // reports false, having written nothing, on a miss or when the store can't
 // report the size, so the caller fetches instead (which also fills the
 // cache).
-func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
-	size, found, err := deps.Gateway.StatHit(c.Request.Context(), principal, art)
+func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) bool {
+	size, found, err := deps.Gateway.StatHit(c.Request.Context(), principal, art, adapter)
 	if err != nil {
 		handleFetchError(c, deps, art, err)
 		return true
@@ -240,6 +240,11 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	}
 	if errors.Is(err, cache.ErrBucketNotConfigured) {
 		c.String(BucketNotConfiguredStatus, BucketNotConfiguredMessage+"\n")
+		return false
+	}
+	var disabled *cache.ErrEcosystemDisabled
+	if errors.As(err, &disabled) {
+		c.String(http.StatusForbidden, "kurra: %s is disabled for this tenant\n", disabled.Ecosystem)
 		return false
 	}
 	var blocked *cache.ErrArtifactBlocked

@@ -43,19 +43,7 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 		return hit, false, nil
 	}
 	recordCacheResult(ctx, g, art.Ecosystem, true)
-	if err := g.checkReputation(ctx, principal, art); err != nil {
-		return Hit{}, false, err
-	}
-	if err := g.checkBlocklist(ctx, principal, art); err != nil {
-		return Hit{}, false, err
-	}
-	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
-		return Hit{}, false, err
-	}
-	if err := g.checkSignature(ctx, principal, art, key, adapter, nil); err != nil {
-		return Hit{}, false, err
-	}
-	if err := g.checkAttestation(ctx, principal, art, key, adapter, nil); err != nil {
+	if err := g.clearToServe(ctx, principal, art, key, adapter); err != nil {
 		return Hit{}, false, err
 	}
 	if g.Catalog != nil {
@@ -84,12 +72,11 @@ func statKey(ctx context.Context, store storage.Store, key string) (int64, bool,
 }
 
 // StatHit is resolveHit for a caller that only needs the size, such as a
-// HEAD: found is false on a miss, and a governance denial is its error.
-//
-// It is not age-checked: a HEAD reveals only that the object exists and how
-// large it is, and the GET that follows is.
-func (g *Gateway) StatHit(ctx context.Context, principal auth.Principal, art registry.Artifact) (size int64, found bool, err error) {
-	hit, found, err := g.resolveHit(ctx, principal, art, nil)
+// HEAD: found is false on a miss, and a governance denial is its error. It is
+// held to the same controls as the GET, so a HEAD never says 200 for an
+// object the GET would refuse.
+func (g *Gateway) StatHit(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (size int64, found bool, err error) {
+	hit, found, err := g.resolveHit(ctx, principal, art, adapter)
 	return hit.Size, found, err
 }
 

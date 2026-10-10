@@ -688,7 +688,7 @@ func serveTerraformMirrorHead(c *gin.Context, deps Deps, principal auth.Principa
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
-	if writeHeadFromStat(c, deps, principal, art) {
+	if writeHeadFromStat(c, deps, principal, art, adapter) {
 		return
 	}
 	rc, _, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)

@@ -469,7 +469,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 
 	art := npmMirrorArtifact(reg, name)
 	art.Version = version
-	if !checkReputationGate(c, deps, principal, art) {
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
 
