@@ -15,7 +15,7 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Token, tenant, registry scope, permission](#identity-and-access) | ● | ● | ● | ● |
 | [Tenant rate limit](#identity-and-access) | ● | ● | ● | ● |
 | [Mirror name denial](#name-denial-dependency-confusion) | ● | ● | ● | ● |
-| [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ○ per handler |
+| [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ● |
 | [Reputation](#reputation) | ● | ● | ● | ● |
 | [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ hides refused versions, in the ecosystems that wire the listing filter |
 | [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions, in the same ecosystems |
@@ -30,8 +30,10 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Tenant-scoped storage](#storage) | ● | ● | ● | n/a |
 
 A "hit" is not exempt from anything that depends on the name or on the stored record. What a hit skips is what the
-earlier fetch already established about the bytes. Two reads get less than the table says; see
-[known gaps](#known-gaps-and-by-design-differences) 7 and 8: a `HEAD`, and a request that waited on another's fetch.
+earlier fetch already established about the bytes. The name-keyed and policy columns above are one function,
+[`clearToServe`](../../internal/cache/gates.go), run by every path that serves a stored object: a hit, a `HEAD`, a
+cold fetch and a request that waited on one. `TestNameGates_RefuseOnEveryPath` switches each name-keyed control on in
+turn and asserts that every one of those paths refuses.
 
 ## Failure posture
 
@@ -102,10 +104,11 @@ an internal one.
 
 **What it protects.** An organization can block adoption of an ecosystem until it has been reviewed.
 
-- **Where.** [`checkEcosystemEnabled`](../../internal/api/gateway.go), setting `disabled_ecosystems` (a list). An
-  organization's value overrides the tenant's.
-- **When.** For every artifact download that goes through `serveArtifactWithMode`, before reputation. Each ecosystem's
-  handler also calls it on its own artifact routes.
+- **Where.** [`checkEcosystemEnabled`](../../internal/cache/disabled_ecosystems.go) in the gateway, which is the
+  control, and a handler-level [`checkEcosystemEnabled`](../../internal/api/gateway.go) that answers before any other
+  work. Setting `disabled_ecosystems` (a list). An organization's value overrides the tenant's.
+- **When.** First among the name-keyed controls in `clearToServe`, so every path that serves or fetches an object runs
+  it, and at the start of every live package-document fetch, so a document is refused as a file is.
 - **Client sees** `403`.
 - **On error** allows (fails open). A denylist, not an allowlist: every ecosystem stays reachable by default.
 - **Coverage note.** It is enforced per handler. npm's package-document route does not call it; only npm's tarball
@@ -213,8 +216,8 @@ There are two layers, and they are independent.
   [`checkAttestation`](../../internal/cache/attestationgate.go), and [contentverify.go](../../internal/cache/contentverify.go).
 - **When.** A cold fetch judges the file after storing it and applies policy to that fresh record. A hit applies policy
   to the stored record. A file with no usable record is verified at the next pull that applies policy, which is a hit,
-  and that verification may read the upstream's metadata, signing keys and credential. A `HEAD` of a cached file does
-  not apply either policy.
+  and that verification may read the upstream's metadata, signing keys and credential. A `HEAD` of a cached file applies
+  both, as the `GET` does.
 - **On error** refuses (fails secure). A `Warn` verdict serves the file and logs the reason.
 - **Client sees** `451`; the refused file never takes its real name on a cold fetch.
 - **Evidence.** Audited, and indexed under gates `signature` and `attestation`.
@@ -356,14 +359,6 @@ control.
 4. **A refused first pull of a distro package is downloaded first.** Its source package is only known once the file is
    read, so the first-ever pull of such a package costs an upstream fetch before it is refused. Later pulls stop before
    any fetch.
-5. **The ecosystem-disabled setting is not consulted on every package-document route** (npm's is not); it is on every
-   artifact download.
-6. **A `HEAD` of an uncached artifact runs a full cold fetch**, because reading the stream is what fills the cache.
-7. **A `HEAD` of a cached artifact is not fully governed.** It reaches `resolveHit` without an adapter, so it runs
-   reputation and the blocklist but not minimum age, the signature policy or the attestation policy. It reveals that
-   the object exists and its size, nothing more; the `GET` is fully checked.
-8. **A waiter is not re-checked.** The followers of a coalesced fetch, and a request that took the coalescing slot after
-   another request had already stored the object, are served on the first request's results without running
-   `resolveHit`. The window is the length of one fetch, for the same tenant and artifact.
-9. **A scan refusal is not written to `blocked_artifacts`,** unlike every other gate. The gate is off unless both a
+5. **A `HEAD` of an uncached artifact runs a full cold fetch**, because reading the stream is what fills the cache.
+6. **A scan refusal is not written to `blocked_artifacts`,** unlike every other gate. The gate is off unless both a
    scanner and a policy are configured.

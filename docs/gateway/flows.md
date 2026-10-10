@@ -87,9 +87,10 @@ upstream's metadata and keys to do so.
 ### The hit path
 
 The one place a cached artifact is found and cleared for serving is [`resolveHit`](../../internal/cache/presign.go). A
-streamed hit, a redirect, a HEAD and a presign all go through it. Two things do not get its full treatment, both listed
-under [known gaps](controls.md#known-gaps-and-by-design-differences): a `HEAD` calls it without an adapter, and a miss
-that finds the object already stored by the time it holds the coalescing slot is served without running it.
+streamed hit, a redirect, a HEAD and a presign all go through it. What it runs is
+[`clearToServe`](../../internal/cache/gates.go): the ecosystem-enabled check, reputation, the blocklist, minimum age,
+and the signature and attestation policies. A cold fetch, and a request that waited on one, run the same
+`clearToServe` on the stored object before it is served, so no path reaches a client without it.
 
 ```mermaid
 flowchart LR
@@ -104,9 +105,8 @@ flowchart LR
 ```
 
 A refused hit leaves the object in storage. It is the request that is refused, not the cache that is purged, so lifting
-a block takes effect at once with nothing to re-fetch. A `HEAD` of a cached object is answered from its size after
-reputation and the blocklist, but without the age check or the signature and attestation policies, because it reveals
-only that the object exists and how large it is; the `GET` that follows is fully checked. A `HEAD` of an object that
+a block takes effect at once with nothing to re-fetch. A `HEAD` of a cached object is answered from its size after the
+same checks as the `GET`, so it never says 200 for an object the `GET` would refuse. A `HEAD` of an object that
 is not cached is not a free probe: it runs the full cold fetch, because reading the stream is what fills the cache.
 
 ## Cold fetch
@@ -173,9 +173,9 @@ Things the diagram does not say on its own:
   fetch fails, because storing unverified bytes would put them in front of
   every later client. If the adapter publishes no digest for the file, or the metadata names none, the fetch proceeds
   without one.
-- **A waiter is not re-checked.** A request that held the coalescing slot after another request had already stored the
-  object, and the followers of a fetch, are served on the first request's results rather than running the controls
-  themselves.
+- **A waiter is checked again.** A request that held the coalescing slot after another request had already stored the
+  object, and the followers of a fetch, run `clearToServe` on the stored object against the policy as it stands when
+  they are served, rather than inheriting the first request's results.
 - **Staging.** The stream is written to a staging key (`<registry>/.pending/<random>/...`) and copied to its real key
   only after every check below has passed. A refused file never has its real name, so it cannot be served even if
   removing the staged copy fails; a leftover staged file is invisible to clients and is removed with the registry's
@@ -307,7 +307,7 @@ published while it was down were missed.
 
 After the gateway has cleared an object (hit or fresh), the delivery layer decides how the bytes travel. Governance is
 already done by then, so a redirect never skips it: a presigned URL is minted only after the object has passed
-`resolveHit`.
+`clearToServe`.
 
 ```mermaid
 flowchart TD

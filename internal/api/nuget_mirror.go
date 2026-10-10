@@ -347,7 +347,7 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 	if !checkEcosystemEnabled(c, m.deps, principal, art) || !checkReputationGate(c, m.deps, principal, art) {
 		return
 	}
-	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, m.deps, principal, art) {
+	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, m.deps, principal, art, adapter) {
 		return
 	}
 

@@ -413,7 +413,7 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 
 	if c.Request.Method == http.MethodHead {
 		c.Header("Content-Type", helmChartContentType(prov))
-		if writeHeadFromStat(c, deps, principal, art) {
+		if writeHeadFromStat(c, deps, principal, art, adapter) {
 			return
 		}
 	}

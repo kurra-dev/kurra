@@ -198,7 +198,7 @@ func TestGatewayPresignGet_NoBucketConfigured(t *testing.T) {
 	if _, _, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{}); !errors.Is(err, ErrBucketNotConfigured) {
 		t.Fatalf("PresignGet: got %v, want ErrBucketNotConfigured", err)
 	}
-	if _, _, err := gw.StatHit(context.Background(), principal, art); !errors.Is(err, ErrBucketNotConfigured) {
+	if _, _, err := gw.StatHit(context.Background(), principal, art, nil); !errors.Is(err, ErrBucketNotConfigured) {
 		t.Fatalf("StatHit: got %v, want ErrBucketNotConfigured", err)
 	}
 	if _, err := gw.CanPresign(context.Background(), "t1"); !errors.Is(err, ErrBucketNotConfigured) {
@@ -257,7 +257,7 @@ func TestGatewayPresignGet_RunsGovernance(t *testing.T) {
 			if calls := store.Presigns(); len(calls) != 0 {
 				t.Fatalf("presigned %d URLs for a blocked artifact", len(calls))
 			}
-			if _, _, err := gw.StatHit(context.Background(), principal, art); err == nil {
+			if _, _, err := gw.StatHit(context.Background(), principal, art, nil); err == nil {
 				t.Fatal("StatHit answered a blocked artifact")
 			}
 		})
@@ -272,13 +272,13 @@ func TestGatewayStatHit(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	if _, found, err := gw.StatHit(context.Background(), principal, art); err != nil || found {
+	if _, found, err := gw.StatHit(context.Background(), principal, art, nil); err != nil || found {
 		t.Fatalf("StatHit on a miss = found %v, err %v, want a clean miss", found, err)
 	}
 	if _, err := store.Put(context.Background(), storageKey(principal, art), bytes.NewBufferString("bytes")); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	size, found, err := gw.StatHit(context.Background(), principal, art)
+	size, found, err := gw.StatHit(context.Background(), principal, art, nil)
 	if err != nil || !found || size != int64(len("bytes")) {
 		t.Fatalf("StatHit = (%d, %v, %v), want (%d, true, nil)", size, found, err, len("bytes"))
 	}
