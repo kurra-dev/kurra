@@ -137,6 +137,44 @@ func TestStore_Copy(t *testing.T) {
 	}
 }
 
+// An object past the single-copy limit is reported as unsupported, and Promote
+// then moves it by reading and writing, with the same result.
+func TestStore_CopyOverTheLimitFallsBackToReadAndWrite(t *testing.T) {
+	s := liveStore(t)
+	ctx := context.Background()
+	src, dst := t.Name()+"/.pending/abc/big.bin", t.Name()+"/big.bin"
+	t.Cleanup(func() { _ = s.Delete(ctx, src); _ = s.Delete(ctx, dst) })
+	payload := bytes.Repeat([]byte("0123456789"), 1000)
+	if _, err := s.Put(ctx, src, bytes.NewReader(payload)); err != nil {
+		t.Fatal(err)
+	}
+
+	prev := maxSingleCopyBytes
+	maxSingleCopyBytes = 100
+	t.Cleanup(func() { maxSingleCopyBytes = prev })
+
+	if err := s.Copy(ctx, src, dst); !errors.Is(err, storage.ErrCopyUnsupported) {
+		t.Fatalf("Copy over the limit: err = %v, want ErrCopyUnsupported", err)
+	}
+	if ok, _ := s.Exists(ctx, dst); ok {
+		t.Fatal("a refused copy left a destination behind")
+	}
+	if err := storage.Promote(ctx, s, src, dst); err != nil {
+		t.Fatalf("Promote over the limit: %v", err)
+	}
+	rc, err := s.Get(ctx, dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	if got, _ := io.ReadAll(rc); !bytes.Equal(got, payload) {
+		t.Fatalf("promoted %d bytes, want %d identical bytes", len(got), len(payload))
+	}
+	if ok, _ := s.Exists(ctx, src); ok {
+		t.Fatal("the staged object was not removed")
+	}
+}
+
 // TestStore_BucketExists is a live regression check for the false
 // positive Tester.Test hit before storage.BucketChecker existed: a
 // HeadObject-based key-probe (Exists) alone can't tell "the bucket itself
