@@ -627,11 +627,16 @@ func TestListMembers_SSOIdentitiesWhenTheTableExists(t *testing.T) {
 	ctx := context.Background()
 	orgID, tenantID := e.orgAndTenant(t)
 	u := e.add(t, orgID, tenantID, "sso@example.com", tenancy.RolePublisher)
-	e.exec(t, `CREATE TABLE IF NOT EXISTS sso_identities (
+	// A temporary table, on the one connection this test uses: it shadows the
+	// enterprise table of the same name for this session only. The database is
+	// shared with the enterprise stack and suites, whose real sso_identities
+	// must never be created over, filled or dropped here, and a temporary
+	// table disappears with the connection.
+	e.db.DB.SetMaxOpenConns(1)
+	e.exec(t, `CREATE TEMP TABLE sso_identities (
 connection_id uuid NOT NULL DEFAULT gen_random_uuid(), external_subject text NOT NULL,
-tenancy_user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+tenancy_user_id uuid NOT NULL,
 external_login text NOT NULL DEFAULT '', name text NOT NULL DEFAULT '', avatar_url text NOT NULL DEFAULT '')`)
-	t.Cleanup(func() { _, _ = e.db.NewRaw("DROP TABLE IF EXISTS sso_identities").Exec(ctx) })
 	e.exec(t, "INSERT INTO sso_identities (external_subject, tenancy_user_id, name) VALUES ('sub', ?, 'Sso Person')", u.ID)
 
 	fresh := tenancypg.New(e.db, rbacpg.New(e.db))
