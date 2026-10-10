@@ -1139,6 +1139,13 @@ func (g *Gateway) checkBlocklist(ctx context.Context, principal auth.Principal, 
 	verdict, err := g.Blocklist.Check(ctx, principal, art)
 	if err != nil {
 		span.RecordError(err)
+		// A lookup that cannot answer lets the request through, unless the
+		// tenant asked for the stricter posture: an outage of the governance
+		// store is not normally an outage of the registry.
+		if g.governanceFailsClosed(ctx, principal) {
+			span.SetAttributes(attribute.String("blocklist.fallback", "refuse"))
+			return &ErrBlocklistUnavailable{Artifact: art}
+		}
 		span.SetAttributes(attribute.String("blocklist.fallback", "allow"))
 		return nil
 	}
