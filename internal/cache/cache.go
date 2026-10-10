@@ -885,6 +885,9 @@ type BlobInfo struct {
 // here rather than on art itself, whose empty Version keeps the storage
 // key unchanged.
 func catalogArtifact(art registry.Artifact) registry.Artifact {
+	if art.Name == "" {
+		art.Name = art.CatalogName
+	}
 	if art.Version != "" {
 		return art
 	}

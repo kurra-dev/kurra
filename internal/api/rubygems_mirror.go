@@ -394,7 +394,7 @@ func rubygemsMirrorIndex(c *gin.Context, deps Deps, kind, name string) {
 // is tried against its live info document until a line matches. ok is false
 // when an index fetch fails outright: unverifiable bytes are refused, not
 // cached; the response has been written.
-func rubygemsMirrorChecksum(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *rubygemsreg.Adapter, names []string, filename string) (checksum string, ok bool) {
+func rubygemsMirrorChecksum(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *rubygemsreg.Adapter, names []string, filename string) (name, checksum string, ok bool) {
 	ctx := c.Request.Context()
 	for _, name := range names {
 		res, err := deps.Gateway.FetchMetadataLiveStale(ctx, principal, rubygemsMirrorArtifact(reg, name, "info/"+name), adapter)
@@ -402,24 +402,24 @@ func rubygemsMirrorChecksum(c *gin.Context, deps Deps, principal auth.Principal,
 			if errors.Is(err, cache.ErrCredentialUnavailable) {
 				logCredentialUnavailable(c, rubygemsMirrorArtifact(reg, name, "info/"+name), err)
 				c.String(http.StatusBadGateway, "upstream credential unavailable")
-				return "", false
+				return "", "", false
 			}
 			slog.WarnContext(ctx, "rubygems info fetch for checksum failed", "name", name, "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")
-			return "", false
+			return "", "", false
 		}
 		if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusNotFound {
 			slog.WarnContext(ctx, "rubygems info fetch for checksum failed", "name", name, "status", res.StatusCode)
 			c.String(http.StatusBadGateway, "upstream unavailable")
-			return "", false
+			return "", "", false
 		}
 		if res.StatusCode == http.StatusOK {
 			if sum := rubygemsChecksumFor(res.Body, name, filename); sum != "" {
-				return sum, true
+				return name, sum, true
 			}
 		}
 	}
-	return "", true
+	return "", "", true
 }
 
 // serveRubyGemsMirrorGem serves a .gem through the cache. A gem that is not
@@ -469,11 +469,12 @@ func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 			return
 		}
 	default:
-		checksum, ok := rubygemsMirrorChecksum(c, deps, principal, reg, adapter, names, filename)
+		name, checksum, ok := rubygemsMirrorChecksum(c, deps, principal, reg, adapter, names, filename)
 		if !ok {
 			return
 		}
 		art.ExpectedSHA256 = checksum
+		art.CatalogName = name
 	}
 	serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 }

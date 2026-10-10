@@ -38,6 +38,11 @@ type Artifact struct {
 	// Name is the package name (npm package, PyPI project, Maven
 	// groupId:artifactId, ...).
 	Name string
+	// CatalogName is the name the catalog row records when Name is empty
+	// because the file name alone doesn't determine it (a RubyGems .gem:
+	// "a-b-1.0.gem" is gem a-b or a). Name stays empty so the cache key
+	// and the name-keyed gates are unchanged; not part of CacheKey.
+	CatalogName string
 	// Version is the package version being requested. Empty for
 	// ecosystems with no separate version concept: npm/PyPI (the version
 	// already lives in Path's filename) and docker/helm (Path carries a
