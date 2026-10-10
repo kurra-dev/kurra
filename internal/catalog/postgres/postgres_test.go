@@ -333,3 +333,37 @@ func TestListPackages_OmitsRowsWithoutAName(t *testing.T) {
 		t.Fatalf("ListPackages = %+v, want only curl", page.Records)
 	}
 }
+
+// TestListDistinctDistroVersions_CarriesSourceAndRelease: the listing reports
+// each cached version with the source package its file stated and the OSV
+// release of the mirror that cached it.
+func TestListDistinctDistroVersions_CarriesSourceAndRelease(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenantID := newTenant(t, orgStore, tenancyStore)
+	ecosystem := "apt-" + uniqueSlug("eco")
+
+	art := registry.Artifact{
+		Ecosystem: ecosystem, Name: "libperl5.36", Version: "1:5.36.0-7",
+		Path: "pool/main/p/perl/libperl5.36_5.36.0-7_amd64.deb", CatalogSource: "perl",
+	}
+	if err := store.RecordCache(ctx, tenantID, tenantID+"/libperl", art, 1, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+
+	page, err := store.ListDistinctDistroVersions(ctx, ecosystem, catalog.DistinctVersionFilter{})
+	if err != nil {
+		t.Fatalf("ListDistinctDistroVersions: %v", err)
+	}
+	if len(page.Versions) != 1 {
+		t.Fatalf("got %+v, want one version", page.Versions)
+	}
+	got := page.Versions[0]
+	if got.Name != "libperl5.36" || got.Version != "1:5.36.0-7" || got.SourceName != "perl" || got.SamplePath != art.Path {
+		t.Errorf("got %+v", got)
+	}
+	// No registry recorded: no release to report.
+	if len(got.Releases) != 0 {
+		t.Errorf("Releases = %v, want none for a row with no mirror", got.Releases)
+	}
+}
