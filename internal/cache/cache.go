@@ -288,6 +288,10 @@ type Gateway struct {
 	// WithUpstreamIdleTimeout.
 	upstreamIdleTimeout time.Duration
 
+	// upstreamMaxWait bounds the wait for the upstream rate limit — see
+	// WithUpstreamMaxWait.
+	upstreamMaxWait time.Duration
+
 	// UpstreamCredentials resolves the shared credential a mirror
 	// registry references (Artifact.UpstreamCredentialID). A mirror that
 	// names a credential while this is nil fails closed.
@@ -1585,7 +1589,13 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 			// good copy can answer.
 			var backoff *ErrUpstreamBackoff
 			var quotaErr *ErrUpstreamQuotaExhausted
+			var busy *ErrUpstreamBusy
 			switch {
+			case errors.As(err, &busy):
+				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, err); ok {
+					return r, nil
+				}
+				return metaFetchResult{}, err
 			case errors.As(err, &backoff):
 				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, backoff.StatusCode, err); ok {
 					return r, nil

@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -71,7 +72,11 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			return ctx, nil, err
 		}
 	}
-	if err := g.WaitUpstream(ctx, p, art, adapter); err != nil {
+	if err := g.waitUpstreamBounded(ctx, p, art, adapter); err != nil {
+		var busy *ErrUpstreamBusy
+		if errors.As(err, &busy) {
+			return ctx, nil, err
+		}
 		return ctx, nil, fmt.Errorf("cache: rate limit: %w", err)
 	}
 	if call.Anonymous {

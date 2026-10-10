@@ -264,13 +264,13 @@ There are two layers, and they are independent.
 | Coalescing | `Gateway.inflight`, `metaGroup` ([singleflight](../../internal/cache/singleflight.go)) | One fetch per tenant and artifact, or per metadata document. Followers share the outcome, refusals included. A follower gives up when its own context ends; a panic in the winner releases the key and the followers get an error |
 | Stall limits | [`withIdleTimeout`](../../internal/cache/idlereader.go), `ResponseHeaderTimeout` in [transport.go](../../internal/registry/transport.go) | An upstream has 60 s to begin answering and 60 s between bytes of a body (`WithUpstreamIdleTimeout`). A stalled body fails the fetch with `ErrUpstreamStalled` (`502`) and stores nothing. There is no overall cap on a body that keeps trickling |
 | Backoff | [`checkBackoff`, `observeUpstream`](../../internal/cache/backoff.go) | A `429` or `503` opens a window per tenant and upstream. It honours `Retry-After`, defaults to 5 s doubling per consecutive throttle, is capped at 5 min *before* up to 20% jitter is added (so the longest window is about 6 min), and the jitter is never subtracted, so `Retry-After` is always honoured |
-| Rate limit | [`upstreamLimiter`](../../internal/cache/ratelimit.go), `WaitUpstream` | A token bucket per tenant and upstream (default 5/s, burst 10) *and* a shared ceiling per upstream across all tenants (4×). It waits for a token rather than rejecting. A tenant waits on its own bucket first, so one tenant cannot make others queue. A credential gets its own budget. Valkey-backed whenever `KURRA_VALKEY_ADDR` is set (not license-gated). A cold fetch waits on a context that survives the client disconnecting, so the wait ends only when a token arrives |
+| Rate limit | [`upstreamLimiter`](../../internal/cache/ratelimit.go), `WaitUpstream` | A token bucket per tenant and upstream (default 5/s, burst 10) *and* a shared ceiling per upstream across all tenants (4×). It waits for a token rather than rejecting. A tenant waits on its own bucket first, so one tenant cannot make others queue. A credential gets its own budget. Valkey-backed whenever `KURRA_VALKEY_ADDR` is set (not license-gated). A cold fetch waits on a context that survives the client disconnecting, so the wait is bounded: past 30 s (`WithUpstreamMaxWait`) the request fails with `ErrUpstreamBusy`, `503` with `Retry-After`, and a package document is served stale when a copy exists. Without the bound a burst of different cold artifacts queues every request, each holding a goroutine for a client that has usually gone |
 | Quota | [`checkQuota`](../../internal/cache/cache.go) | An upstream whose quota is known to be exhausted is not called. Only adapters that report quota headers feed it (OCI today) |
 | Credential | [`ResolveCredential`](../../internal/cache/cache.go) | The mirror's credential is attached to the request. Configured but unresolvable, or an unsupported scheme, fails the fetch with `502`. Adapters that follow redirects (apk, maven) drop the credential when a redirect leaves the upstream's origin |
 | Stale metadata | [`serveStale`](../../internal/cache/cache.go) | A last-good package document is served when the upstream is failing, for up to 24 h; never after the upstream says the document is gone |
 
 Failure postures: backoff and quota refuse without contacting the upstream and relay the upstream's `429`/`503` with
-`Retry-After`. The rate limit waits. The credential fails closed.
+`Retry-After`. The rate limit waits up to its bound and then reports itself busy. The credential fails closed.
 
 **One path to the upstream.** Every request kurra makes to an upstream on a tenant's behalf goes through
 [`CallUpstream`](../../internal/cache/upstreamcall.go): the cold fetch in both modes, live metadata, the expected-digest
@@ -338,7 +338,7 @@ steerable at its own network.
 | `451` | Refused by the blocklist, minimum age, signature policy, attestation policy, scan, or the facts re-check | Gateway |
 | `500` | A lookup in the front door itself failed: registry resolution or the IP-allowlist check | Front door |
 | `502` | Upstream error, integrity failure, unresolvable credential, a failed denial check or digest lookup. An upstream `404` is a `502` unless the ecosystem's handler relays it (npm tarballs, for one, do not) | Gateway, handler |
-| `503` | The upstream throttled with `503`, relayed with `Retry-After` | Gateway |
+| `503` | The upstream throttled with `503`, relayed with `Retry-After`; or kurra's own rate limit toward the upstream stayed saturated past its bound | Gateway |
 
 Ecosystem routes mimic each foreign registry's own wire protocol, so the *body* of an error follows that protocol (npm's
 `{"error": "..."}`, plain text elsewhere) rather than kurra's admin error envelope. See [the API guide](../../contributing/api.md).
