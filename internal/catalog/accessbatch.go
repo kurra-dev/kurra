@@ -110,6 +110,15 @@ func (b *AccessBatcher) Flush(ctx context.Context) error {
 	return nil
 }
 
+// StoredDigest implements DigestReader by asking the wrapped recorder, which
+// embedding hides from a type assertion.
+func (b *AccessBatcher) StoredDigest(ctx context.Context, storageKey string) (string, bool, error) {
+	if r, ok := b.BatchRecorder.(DigestReader); ok {
+		return r.StoredDigest(ctx, storageKey)
+	}
+	return "", false, nil
+}
+
 // Start begins flushing every interval in the background.
 func (b *AccessBatcher) Start() {
 	b.started.Store(true)

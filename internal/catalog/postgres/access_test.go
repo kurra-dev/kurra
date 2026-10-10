@@ -8,6 +8,22 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 )
 
+func TestStoredDigest(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenant := newTenant(t, orgStore, tenancyStore)
+	ecosystem := "npm-" + uniqueSlug("eco")
+	seedCached(t, store, tenant, ecosystem, "alpha", "1.0.0")
+
+	sum, found, err := store.StoredDigest(ctx, tenant+"/"+ecosystem+"/alpha/1.0.0")
+	if err != nil || !found || sum != "sha256deadbeef" {
+		t.Fatalf("StoredDigest = %q, %v, %v; want the seeded digest", sum, found, err)
+	}
+	if _, found, err := store.StoredDigest(ctx, "no/such/key"); err != nil || found {
+		t.Fatalf("unknown key: found = %v, err = %v", found, err)
+	}
+}
+
 // One statement bumps every object's count and last-access time, adds to what
 // is already there, never moves a time backwards and ignores unknown keys.
 func TestRecordAccessBatch(t *testing.T) {

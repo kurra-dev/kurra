@@ -295,6 +295,11 @@ type Gateway struct {
 	// Leaser, when set, makes the replicas of a deployment agree on who
 	// fetches a cold artifact — see FetchLeaser. leaseTTL, leasePoll and
 	// leaseMaxWait override its timing, for tests.
+	// OnDigestChange, when set, receives a DigestChange in place of the
+	// default log line.
+	OnDigestChange func(context.Context, DigestChange)
+	digestChanges  metric.Int64Counter
+
 	Leaser       FetchLeaser
 	leaseTTL     time.Duration
 	leasePoll    time.Duration
@@ -878,6 +883,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		sha256Hex := hex.EncodeToString(h256.Sum(nil))
 		sha1Hex := hex.EncodeToString(h1.Sum(nil))
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
+		g.reportDigestChange(ctx, principal, art, key, sha256Hex)
 		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(facts), size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
