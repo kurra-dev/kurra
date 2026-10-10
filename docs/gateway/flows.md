@@ -1,0 +1,342 @@
+# The gateway: flows
+
+Each diagram names the code that does the work. The order shown is the order in the code; where a diagram and the code
+disagree, the code is right and the diagram is a bug.
+
+## Request lifecycle
+
+What a request passes before the gateway sees it, and every way it can end early. The ecosystem is npm for concreteness;
+every ecosystem repeats this chain with its own auth wrapper and its own wire format for the errors.
+
+```mermaid
+flowchart TD
+    req(["GET /npm/slug/pkg/-/pkg-1.0.0.tgz"]) --> sec["Security headers, tracing,<br/>request log, panic recovery"]
+    sec --> tok{"Token valid, not revoked<br/>or expired, tenant not deleted?"}
+    tok -- no --> e401(["401"])
+    tok -- yes --> reg{"Slug resolves to a registry<br/>of the token's own tenant?"}
+    reg -- "no, or removed" --> e404(["404"])
+    reg -- yes --> scope{"Token may use this registry,<br/>holds the ecosystem pull permission?"}
+    scope -- no --> e403a(["403"])
+    scope -- yes --> ip{"Mirror: caller's IP allowed<br/>by the registry's allowlist?"}
+    ip -- no --> e403b(["403"])
+    ip -- yes --> rate{"Tenant rate limit<br/>requests per second, burst, in flight"}
+    rate -- over --> e429(["429 + Retry-After"])
+    rate -- ok --> deny{"Mirror: name reserved by a hosted<br/>registry or ever hosted by the tenant?"}
+    deny -- yes --> e403c(["403, or 404 for NuGet"])
+    deny -- no --> en{"Ecosystem enabled<br/>for the tenant?"}
+    en -- no --> e403d(["403"])
+    en -- yes --> rep{"Reputation:<br/>typosquat and name abuse"}
+    rep -- "block, or the check errored" --> e403e(["403"])
+    rep -- "ok, or warn" --> gw["Gateway.Deliver"]
+    gw --> out(["Stream the bytes, or 307 to storage.<br/>Record usage and upstream health"])
+```
+
+A failure of the lookups themselves is not a refusal: if the registry resolver or the IP-allowlist check errors, the
+request ends `500`. A tenant-settings lookup that fails inside the rate limiter falls back to the default limits, which
+are still enforced.
+
+Code: the chain is registered per ecosystem, for example [`registerNpmRoutes`](../../internal/api/npm.go): authenticate, then
+[`ResolveRegistry`](../../internal/api/registry_resolution.go), then [`TenantRateLimit`](../../internal/api/ratelimit_middleware.go),
+then the handler. The handler runs the name denial; [`serveArtifactWithMode`](../../internal/api/deliver.go) runs the
+enabled and reputation checks, then calls the gateway. A `Warn` reputation verdict does not stop the request: it adds an
+`X-Kurra-Security-Warning` header.
+
+## Artifact request: hit and miss
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant H as API handler
+    participant G as Gateway
+    participant S as Tenant bucket
+    participant U as Upstream
+
+    C->>H: GET artifact
+    Note over H: Front door and name checks have run
+    H->>G: Deliver(principal, artifact, adapter)
+    G->>S: stat the object at its tenant-scoped key
+    alt hit
+        G->>G: reputation, blocklist, minimum age,<br/>signature policy, attestation policy
+        G->>G: record the access
+        alt redirect allowed
+            G-->>H: presigned URL
+        else
+            G->>S: open the object
+            G-->>H: bytes
+        end
+    else miss
+        G->>G: take the per-key coalescing slot
+        G->>G: controls that need only the name
+        G->>U: fetch (credential, rate limit, backoff, quota)
+        U-->>G: bytes
+        G->>S: store while hashing
+        G->>G: controls that need the file
+        G->>S: open the object
+        G-->>H: bytes
+    end
+    H-->>C: 200 stream, or 307 to the presigned URL
+    H->>H: record usage, metered by bytes streamed or redirected
+```
+
+A hit does not fetch the artifact from the upstream. The policy checks on the hit path read what is already stored, so
+they normally add no upstream dependency: the registry signature policy, for instance, judges the record kept when the
+file was cached. The exception is a file with no usable record, which is verified on the hit and may read the
+upstream's metadata and keys to do so.
+
+### The hit path
+
+The one place a cached artifact is found and cleared for serving is [`resolveHit`](../../internal/cache/presign.go). A
+streamed hit, a redirect, a HEAD and a presign all go through it. Two things do not get its full treatment, both listed
+under [known gaps](controls.md#known-gaps-and-by-design-differences): a `HEAD` calls it without an adapter, and a miss
+that finds the object already stored by the time it holds the coalescing slot is served without running it.
+
+```mermaid
+flowchart LR
+    stat["Stat the object<br/>in the tenant's bucket"] --> found{"Found?"}
+    found -- no --> miss(["Miss: cold fetch"])
+    found -- yes --> r["Reputation"] --> b["Blocklist"] --> a["Minimum age"] --> sg["Signature policy<br/>from the stored record"] --> at["Attestation policy<br/>from the stored record"] --> acc["Record the access<br/>for cache pruning"] --> ok(["Cleared: stream or redirect"])
+    r -. refused .-> no(["403 or 451<br/>the object is left in place"])
+    b -. refused .-> no
+    a -. refused .-> no
+    sg -. refused .-> no
+    at -. refused .-> no
+```
+
+A refused hit leaves the object in storage. It is the request that is refused, not the cache that is purged, so lifting
+a block takes effect at once with nothing to re-fetch. A `HEAD` of a cached object is answered from its size after
+reputation and the blocklist, but without the age check or the signature and attestation policies, because it reveals
+only that the object exists and how large it is; the `GET` that follows is fully checked. A `HEAD` of an object that
+is not cached is not a free probe: it runs the full cold fetch, because reading the stream is what fills the cache.
+
+## Cold fetch
+
+[`Gateway.populate`](../../internal/cache/cache.go) is the heart of the proxy. The calls appear in this order in the
+code, and the diagram keeps it.
+
+```mermaid
+flowchart TD
+    start(["Miss: this caller won the coalescing slot for the key"]) --> exists{"Did the object appear<br/>while waiting?"}
+    exists -- yes --> served(["Serve it. The controls below<br/>are not run again"])
+    exists -- no --> rep
+
+    subgraph pre["Before the artifact is requested: name and version, plus metadata reads"]
+        rep["Reputation"] --> bl["Blocklist<br/>manual override, then automatic verdicts"]
+        bl --> age["Minimum release age"]
+        age --> dig["Expected digest, read from<br/>the registry's own metadata"]
+        dig --> bo["Upstream backoff window"]
+        bo --> rl["Per-upstream rate limit<br/>waits for a token"]
+        rl --> qu["Known upstream quota"]
+        qu --> cr["Resolve the upstream credential"]
+    end
+
+    cr --> fetch["adapter.Fetch"]
+    fetch --> put["Stream through a tee:<br/>store.Put, three hashes, a spool file"]
+
+    subgraph post["After the bytes are stored, before the first byte is served"]
+        put --> integ{"Digest matches<br/>the expected one?"}
+        integ -- yes --> scan["Scan and policy<br/>if configured"]
+        scan --> sig["Registry signature:<br/>verify, keep the record, apply policy"]
+        sig --> att["Build attestation:<br/>verify, keep the record, apply policy"]
+        att --> facts["Blocklist again, on what the<br/>file states about itself"]
+    end
+
+    facts --> rec["Catalog row, signature and<br/>attestation records"]
+    rec --> ok(["Serve"])
+
+    rep -->|block, or error| x403(["403: not fetched"])
+    bl -->|block| x451a(["451: not fetched"])
+    age -->|too new, unknown, or error| x451a
+    dig -->|lookup failed| x502a(["502, or the upstream's 429 or 503<br/>with Retry-After: not fetched"])
+    bo -->|window open| x429(["Upstream's 429 or 503<br/>with Retry-After: not contacted"])
+    qu -->|known exhausted| x429
+    cr -->|configured but unresolvable| x502b(["502: not contacted,<br/>no anonymous fallback"])
+    fetch -->|upstream error| x502c(["502, or a relayed status<br/>such as a probed 404"])
+    integ -->|no| x502d(["502: object deleted"])
+    scan -->|block| x451b(["451: object deleted"])
+    sig -->|block| x451b
+    att -->|block| x451b
+    facts -->|block| x451b
+```
+
+Things the diagram does not say on its own:
+
+- **Coalescing.** The slot is keyed by tenant and artifact. A hundred clients asking for one cold artifact trigger one
+  fetch; the rest wait and then read the stored object. They share its outcome: if the winner is refused, so are they.
+  The winner's fetch runs on a context that survives the winner disconnecting, so one impatient client cannot abort
+  work the others are waiting on.
+- **Why the order.** Cheap, name-only checks come first so a refused artifact costs nothing upstream. The expected
+  digest is read before the fetch so the bytes are held to it as they arrive. That read reuses the copy of the
+  metadata the client's own request left in memory; when there is none it is a live metadata fetch, which spends the
+  rate budget and credential like any other read and, because it uses the non-throttled path, does not consult the
+  backoff window. If the lookup *errors* the fetch fails, because storing unverified bytes would put them in front of
+  every later client. If the adapter publishes no digest for the file, or the metadata names none, the fetch proceeds
+  without one.
+- **A waiter is not re-checked.** A request that held the coalescing slot after another request had already stored the
+  object, and the followers of a fetch, are served on the first request's results rather than running the controls
+  themselves.
+- **What "deleted" means.** The refused object is removed before anyone is served and no catalog row is written. What
+  the next request does depends on the gate. A blocklist refusal stores a verdict, so the next request stops at the
+  name-only checks without fetching. Scan, signature and attestation refusals store nothing, so the next request
+  fetches and checks the file again.
+- **The second blocklist check.** The first one had only the name. A package file can say more: an RPM's or Alpine
+  package's source package, a `.deb`'s epoch. Advisories are filed against those, so once the file has been read the
+  blocklist is asked again with what it states. This is why a vulnerable package is refused on its first pull rather
+  than the second. If the file cannot be read, the check is made anyway, marked as such, and the tenant's fail-closed
+  setting decides. See [controls.md](controls.md#package-facts-re-check).
+
+## Package documents (live metadata)
+
+A package document is mutable, so it is never served as a plain cache hit: it is revalidated with the upstream on every
+request, conditionally.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant H as API handler
+    participant G as Gateway
+    participant U as Upstream
+
+    C->>H: GET package document
+    H->>H: refuse a reserved or ever-hosted name
+    H->>H: reputation
+    H->>G: FetchMetadataLiveStale(artifact)
+    G->>G: coalesce identical requests
+    G->>G: per-upstream rate limit
+    G->>G: resolve the upstream credential
+    G->>U: GET with If-None-Match, the cached ETag
+    alt 304 Not Modified
+        U-->>G: no body
+        G-->>H: the cached body
+    else 200
+        U-->>G: document and ETag
+        G->>G: remember ETag and body
+        G-->>H: the fresh body
+    else 429, 5xx or a network failure
+        G-->>H: the last good copy, marked stale, up to 24 hours old
+    else 404, 410, 401 or 403
+        G->>G: drop the cached copy
+        G-->>H: the upstream's status, never a stale copy
+    end
+    H->>H: rewrite artifact URLs to point back at kurra
+    H->>H: hide versions that are refused or too new
+    H-->>C: 200 document
+```
+
+- The artifact URLs inside the document are rewritten to kurra's configured base URL, never the request's `Host`
+  header. Without this a client would fetch the artifact straight from the upstream and bypass the cache and every
+  control in it.
+- **Steering instead of refusing.** [`newListingFilter`](../../internal/api/listing_filter.go) removes refused versions
+  (from the blocked-artifact index) and versions inside the minimum-age window from the document, so a resolver falls
+  back to an older version rather than failing. The download gate still refuses the hidden versions if asked directly.
+  A failed lookup hides nothing; the gate is the backstop. Only ecosystems whose handlers call the filter steer: npm,
+  PyPI, Maven, NuGet, Cargo, RubyGems, Composer and Go. For the others a too-new or refused version stays in the listing
+  and is refused when downloaded.
+- Ecosystems that opt in use `FetchMetadataLiveThrottled`, which also consults the upstream backoff window and known
+  quota before the request and serves the last good copy while the upstream is asking to be left alone.
+- The cached copy is bounded in count and total bytes ([data-model.md](data-model.md#in-process-caches)). A stale copy
+  is a bounded outage mitigation, not a second source of truth: it is served with `Warning: 110`, `Age` and
+  `X-Kurra-Stale: true`, and a fresh response is marked `LIVE` in the cache-status header.
+
+## Block decisions
+
+The blocklist is not one check. Three things sit behind one call.
+
+```mermaid
+flowchart TD
+    chk["Gateway.checkBlocklist"] --> cached{"Decision cached for this tenant<br/>and artifact, under 30 seconds old?"}
+    cached -- yes --> verdict
+    cached -- no --> sf["Coalesce concurrent lookups"] --> ov
+
+    subgraph composite["Composite checker  (cmd/kurra)"]
+        ov{"Manual override for tenant,<br/>ecosystem, name, version?"}
+        ov -- "allow, all gates" --> allow(["Allow<br/>source: manual"])
+        ov -- block --> block(["Block<br/>gate: governance"])
+        ov -- "none, or an allow limited to one gate" --> autos["Run every automatic checker"]
+        autos --> adv["Advisory checker<br/>stored verdict, else compute on first pull"]
+        autos --> lic["License checker"]
+        adv --> merge["Most severe decision wins;<br/>reasons come from that tier"]
+        lic --> merge
+    end
+
+    allow --> verdict(["Verdict"])
+    block --> verdict
+    merge --> verdict
+    verdict --> keep["Cache it, unless an invalidation<br/>happened while it was computed"]
+    verdict --> gate{"Block?"}
+    gate -- yes --> refuse["Index the refusal, return 451"]
+    gate -- no --> go(["Continue"])
+```
+
+- **An explicit override always wins**, in either direction. An explicit allow silences an automatic block just as an
+  explicit block overrides an automatic allow. An allow limited to one gate waives only that gate's refusals.
+- **The advisory checker** reads the verdict the sweep stored. With no stored verdict, and only if the tenant enabled
+  first-pull checking, it computes one inline against the synced OSV data and stores it. A lookup that errors or times
+  out allows, unless the tenant set `advisory_fail_closed`.
+- **Distro packages** are matched by source package and release, not by the binary name in the file name. That is why the
+  gateway asks twice; see [Cold fetch](#cold-fetch).
+
+### Keeping decisions fresh
+
+A decision is cached for 30 seconds to keep a database round trip off every fetch. Anything that changes what the answer
+should be evicts it at once, on this instance and, when Valkey is configured, on every other.
+
+```mermaid
+flowchart LR
+    e1["A stored verdict changes<br/>(sweep, recheck, first pull)"] --> hub
+    e2["A manual override is set or cleared"] --> hub
+    e3["A tenant's settings are written"] --> hub
+    e4["An organization's settings are written"] --> hub
+    hub["Invalidation hub<br/>internal/invalidation"] --> local["This instance:<br/>effective settings cache and<br/>block decision cache"]
+    hub -- "Valkey pub/sub<br/>enterprise, KURRA_VALKEY_ADDR set" --> others["Every other instance:<br/>the same two caches"]
+```
+
+Without Valkey an instance evicts only its own caches, and the others serve their cached copy until the 30 seconds
+elapse. A lookup that began before an invalidation is returned to its caller but not stored, so a slow lookup cannot put
+a stale answer back after the eviction. When a subscription (re)starts, the instance flushes both caches, because events
+published while it was down were missed.
+
+## Delivery: stream or redirect
+
+After the gateway has cleared an object (hit or fresh), the delivery layer decides how the bytes travel. Governance is
+already done by then, so a redirect never skips it: a presigned URL is minted only after the object has passed
+`resolveHit`.
+
+```mermaid
+flowchart TD
+    cleared(["Object cleared by the gateway"]) --> g{"GET of an artifact route<br/>on a registry whose effective<br/>delivery mode is redirect?"}
+    g -- no --> stream
+    g -- yes --> ua{"Client is one that<br/>can follow the redirect?"}
+    ua -- no --> stream
+    ua -- yes --> ps{"Tenant's store can presign,<br/>and the object is large enough?"}
+    ps -- no --> stream
+    ps -- yes --> redirect(["307 to a short-lived presigned URL<br/>Cache-Control: no-store"])
+    stream(["Stream through kurra"])
+```
+
+Metering follows the path taken: streamed bytes count as served, redirected bytes as redirected with the object's real
+size. The presigned URL is a bearer credential, so only the host that signed it is logged, never the URL. See
+[delivery mode](../delivery-mode.md) for the setting and the per-ecosystem capability.
+
+## Fetch modes
+
+A tenant (or organization) chooses what a cache miss does with `fetch_mode`, with an optional `fetch_mode_overrides`
+entry per ecosystem. The default is `cache_first`. A setting that is missing or unreadable resolves to `cache_first`.
+Docker and Helm OCI mirrors can also carry their own `blob_fetch_mode` on the registry, which wins over the tenant's
+setting in both directions for that registry's layers.
+
+| | `cache_first` | `direct` |
+| --- | --- | --- |
+| A miss | Store, check, then serve | Stream to the client while storing in the background |
+| Coalescing | One fetch for all concurrent callers | None: each caller fetches |
+| Reputation, blocklist, minimum age | Before the fetch | Before the fetch |
+| Signature and attestation policy | After the file is stored, from a fresh record | Before the fetch, with no record kept |
+| Expected digest | Checked after storing, before serving | Checked at end of stream; a mismatch fails the read and nothing is cached |
+| Scan and policy, package-facts re-check | Run | **Not run**: the client already has the bytes |
+| Catalog row | Written | **Not written** |
+| Redirect | Possible once stored | Not possible: bytes are already flowing |
+
+`direct` is the one place the "content-keyed controls run before the first byte" invariant does not hold. It exists for
+tenants who accept that trade for first-byte latency. Name-keyed controls still run, because they need no bytes and
+`fetch_mode` is a performance setting, not a governance bypass.

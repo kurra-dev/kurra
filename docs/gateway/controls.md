@@ -1,0 +1,363 @@
+# The gateway: controls
+
+Every control on the proxy and caching path: what it protects, where it lives, when it runs, what it does when it cannot
+decide, and what the client sees. The order within each group is the order the code runs them. For the same thing as
+diagrams see [flows.md](flows.md); for the invariants these add up to see [README.md](README.md#invariants).
+
+Paths are relative to the repository root. They name a file and a function rather than a line, because lines drift.
+
+## Which controls run where
+
+`●` runs, `○` runs in a reduced form (the cell says how), `—` does not run.
+
+| Control | Hit | Miss, `cache_first` | Miss, `direct` | Package document |
+| --- | :---: | :---: | :---: | :---: |
+| [Token, tenant, registry scope, permission](#identity-and-access) | ● | ● | ● | ● |
+| [Tenant rate limit](#identity-and-access) | ● | ● | ● | ● |
+| [Mirror name denial](#name-denial-dependency-confusion) | ● | ● | ● | ● |
+| [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ○ per handler |
+| [Reputation](#reputation) | ● | ● | ● | ● |
+| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ hides refused versions, in the ecosystems that wire the listing filter |
+| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions, in the same ecosystems |
+| [Registry signature policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
+| [Attestation policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
+| [Expected digest](#integrity) | — verified when stored | ● before serving | ○ at end of stream | — |
+| [Scan and policy](#scan-and-policy) | — | ● if configured | — | — |
+| [Package-facts re-check](#package-facts-re-check) | — | ● | — | — |
+| [Coalescing](#upstream-protection) | — | ● | — | ● |
+| [Backoff, rate limit, quota, credential](#upstream-protection) | — | ● | ● | ○ rate limit and credential; backoff and quota where the ecosystem opts in |
+| [Outbound address guard](#outbound-address-guard) | — | ● | ● | ● |
+| [Tenant-scoped storage](#storage) | ● | ● | ● | n/a |
+
+A "hit" is not exempt from anything that depends on the name or on the stored record. What a hit skips is what the
+earlier fetch already established about the bytes. Two reads get less than the table says; see
+[known gaps](#known-gaps-and-by-design-differences) 7 and 8: a `HEAD`, and a request that waited on another's fetch.
+
+## Failure posture
+
+Every control decides what happens when it cannot decide. The choices differ on purpose.
+
+**Fail secure: an error refuses the request.**
+
+| Control | Why it fails secure |
+| --- | --- |
+| Reputation | A typosquat detector that switches itself off on error is worse than none |
+| Minimum release age | A control that opens when its data is unavailable does not hold |
+| Registry signature policy, attestation policy | Same reasoning; the policy decides from a stored record, so this adds no upstream dependency to a hit |
+| Expected digest lookup | With no digest to check, storing the bytes would leave them unverified in front of every later client |
+| Upstream credential | A credential that is configured but cannot be resolved fails the fetch; it never degrades to an anonymous request |
+| Mirror name denial | If the check cannot run the request fails with `502`, rather than serve a name that might be hosted here |
+| Integrity mismatch | Never cached, never served |
+
+**Fail open, or neither: an error does not refuse.**
+
+| Control | Why it fails open, and what bounds it |
+| --- | --- |
+| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails". Only an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed, per tenant, with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
+| Scan and policy | An error from the scanner or the policy neither refuses nor deletes: the fetch fails, but the object is left stored, and the next request is a hit, which does not scan. See [known gaps](#known-gaps-and-by-design-differences) |
+| Ecosystem disabled | A settings lookup error must not start blocking an ecosystem nobody disabled |
+| Fetch mode | An unreadable setting resolves to `cache_first`, the safer mode |
+| Hidden-version lookup for listings | Hides nothing; the download gate is the backstop |
+| Catalog, usage, health, audit recording | Best effort. A bookkeeping failure never turns a served response into an error |
+
+The asymmetry is the policy: controls whose job is to *refuse* (reputation, age, signature, attestation) refuse when
+unsure. The blocklist is an operator's list of known-bad things, so an outage in the list's own store does not take the
+registry down with it.
+
+## Identity and access
+
+**What it protects.** Who may pull from which registry, and how fast.
+
+| Step | Code | Behaviour | Client sees |
+| --- | --- | --- | --- |
+| Token | [`withToken`](../../internal/api/auth_middleware.go), `VerifyToken` in [internal/auth/postgres](../../internal/auth/postgres/postgres.go) | The token is looked up by its SHA-256 hash. Revoked and expired tokens, and tokens of a deleted tenant, do not verify. A token is bounded by its owner's *live* role, so a downgrade reaches tokens already issued | `401` |
+| Registry resolution | [`ResolveRegistry`](../../internal/api/registry_resolution.go) | The slug is looked up among **the token's own tenant's** registries only. A removed registry looks like an unknown one | `404` |
+| Registry scope | `mayUseRegistry` in [registry_scope.go](../../internal/api/registry_scope.go) | A token limited to chosen registries may use only those; an unrecognised scope fails closed | `403` |
+| Permission | `RegistryPermission` | The ecosystem's pull permission, intersected with the token's own permission subset and the role ceiling | `403` |
+| IP allowlist | `checkUpstreamAccess`, [`WithUpstreamAccess`](../../internal/api/registry_resolution.go) | Per-registry caller allowlists, applied to mirrors | `403` |
+| Tenant rate limit | [`TenantRateLimit`](../../internal/api/ratelimit_middleware.go) | Token bucket (requests per second and burst) plus a cap on requests in flight, per tenant. Defaults `KURRA_TENANT_RATE_LIMIT=100`, `KURRA_TENANT_RATE_BURST=200`, `KURRA_TENANT_CONCURRENCY_LIMIT=20`; a tenant or organization overrides with `rate_limit_rps`, `rate_limit_burst`, `rate_limit_concurrency`. With Valkey and the distributed-runtime license it is shared across instances | `429`, `Retry-After`, `X-RateLimit-*` |
+
+Failure posture: a bad credential or scope is a refusal, but an *error in a lookup* is not always one. A resolver or
+allowlist lookup that errors ends the request with `500`. A tenant-settings lookup that errors inside the rate limiter
+falls back to the default limits and still enforces them. When the Valkey-backed limiter errors it falls back to the
+local one.
+
+## Name denial (dependency confusion)
+
+**What it protects.** A mirror must never answer for a name the tenant publishes itself, or a public package could shadow
+an internal one.
+
+- **Where.** [`reservations.Denier.MirrorDenied`](../../internal/reservations/deny.go), called by each ecosystem's mirror
+  handler (for npm, `checkNpmMirrorDenied` in [npm.go](../../internal/api/npm.go)).
+- **When.** Before the cache or the upstream is consulted, on packages, versions and artifacts alike. So content cached
+  before a name was reserved is not served either, and a stale document is never served for a denied name.
+- **Denied when** a reservation in the organization covers the name (`registry_reserved_names`), or the tenant has ever
+  published it to a hosted registry (`ever_hosted_names`). The reason does not say which registry or tenant. Two
+  exceptions: the ever-hosted rule is not applied to hostname-addressed registries or to classic Helm (they have their
+  own addressing), and Go's toolchain module (`golang.org/toolchain`) is never denied.
+- **Client sees** `403`; `404` for NuGet, whose clients treat a `404` as "not in this source" and try the next one.
+- **On error** the request fails with `502`. The decision is cached for 10 seconds and evicted when a reservation changes.
+
+## Ecosystem disabled
+
+**What it protects.** An organization can block adoption of an ecosystem until it has been reviewed.
+
+- **Where.** [`checkEcosystemEnabled`](../../internal/api/gateway.go), setting `disabled_ecosystems` (a list). An
+  organization's value overrides the tenant's.
+- **When.** For every artifact download that goes through `serveArtifactWithMode`, before reputation. Each ecosystem's
+  handler also calls it on its own artifact routes.
+- **Client sees** `403`.
+- **On error** allows (fails open). A denylist, not an allowlist: every ecosystem stays reachable by default.
+- **Coverage note.** It is enforced per handler. npm's package-document route does not call it; only npm's tarball
+  route does. Package documents list artifacts but are not themselves artifacts, so this does not let a disabled
+  ecosystem's bytes through, but it is a difference to know about when reasoning about "disabled".
+
+## Reputation
+
+**What it protects.** Typosquatting and name abuse (`reqests` for `requests`), judged on the name alone.
+
+- **Where.** Twice, deliberately. The API pre-gate [`checkReputationGate`](../../internal/api/gateway.go) runs before
+  the cache or upstream is touched. The gateway runs [`checkReputation`](../../internal/cache/cache.go) again on the hit
+  path, the cold-fetch path and the direct path, so a verdict that changed in between, or a caller that reaches the
+  gateway directly, cannot slip a since-blocked name through.
+- **Verdicts.** `Block` refuses. `Warn` serves the request and adds an `X-Kurra-Security-Warning` header.
+- **On error** refuses (fails secure), with the reason `reputation check failed`.
+- **Client sees** `403` in plain text (not `451`: this is a name-abuse refusal, not a legal-style block).
+- **Evidence.** Indexed in `blocked_artifacts` under gate `reputation`.
+
+## Blocklist (governance, advisory, license)
+
+**What it protects.** Known-bad or unwanted artifacts, from any of three sources, behind one call.
+
+- **Where.** [`Gateway.checkBlocklist`](../../internal/cache/cache.go) calls `Gateway.Blocklist`, which is a
+  [`CachedBlocklistChecker`](../../internal/cache/cachedblocklist.go) wrapping the composite checker built in
+  `cmd/kurra`. The composite combines a **manual override** store with **automatic** checkers: the advisory checker
+  (`enterprise/advisoryblock`, driven by synced OSV and npm advisories) and the license checker
+  (`enterprise/licensecompliance`).
+- **When.** On a hit, before a cold fetch, and before a direct fetch. A block applies to an artifact that was cached
+  before it was blocked: the object stays in storage and the request is refused.
+- **Precedence.** A manual override wins in either direction. Among automatic checkers the most severe decision wins,
+  with reasons from that tier. An allow limited to one gate waives only that gate. See
+  [Block decisions](flows.md#block-decisions).
+- **Gates recorded** (`internal/policy`): `governance` (manual), `advisory`, `advisory_unavailable` (fail-closed advisory
+  check), `license`, `reputation`, `min_age`, `signature`, `attestation`.
+- **On error** allows (fails open), with a trace attribute recording the fallback. The advisory checker has its own
+  per-tenant switch to fail closed.
+- **Client sees** `451` with the reasons joined.
+- **Freshness.** Decisions are cached for 30 seconds, evicted on verdict change, manual override and settings write, on
+  every instance when Valkey is configured. See [Keeping decisions fresh](flows.md#keeping-decisions-fresh) and
+  [data-model.md](data-model.md#in-process-caches).
+
+### Advisory blocking in detail
+
+Settings (tenant or organization): `advisory_block_enabled`, `advisory_block_severity` (`low`, `moderate`, `high`,
+`critical`; the organization sets a floor a tenant cannot go below), `advisory_block_first_pull`, `advisory_fail_closed`.
+
+- A **sweep** re-evaluates every cached version against the synced OSV data and stores a verdict per tenant, name and
+  version (`advisory_verdicts`). The check reads that stored verdict.
+- With **first-pull checking** on, a version with no stored verdict is evaluated inline, within a short timeout, before
+  it is fetched. This is what stops a vulnerable package on its first pull rather than after the sweep.
+- A timeout or error in that first-pull lookup allows by default, or refuses with `advisory_unavailable` when
+  `advisory_fail_closed` is set (and first-pull checking is on). The switch covers only that lookup and the distro
+  package that cannot be read; an error reading a stored verdict, the settings, or the entitlement allows regardless.
+- Distro packages (apt, apk, rpm) are matched by **source package** and **release**, not the binary name. A verdict is
+  keyed by the version without its epoch so a pull (which sees only the file name) and the sweep (which reads the
+  package) land on one record. A package whose release is unknown is neither refused nor recorded as clean.
+
+## Package-facts re-check
+
+**What it protects.** Advisories for distro packages are filed against a source package, at a version the file name
+omits. A name-only check cannot judge them; the file can.
+
+- **Where.** [`Gateway.populate`](../../internal/cache/cache.go), after the file is stored. Adapters that can read their
+  own file implement `registry.ContentDescriber` (apt reads the `.deb` control file, apk the `.PKGINFO`, rpm the RPM
+  header); [`described`](../../internal/cache/contentverify.go) calls it on the spooled copy.
+- **What happens.** The blocklist is asked again with the source package and exact version the file states. The result
+  replaces any verdict the name-only check stored. A refusal deletes the object and writes no catalog row.
+- **If the file cannot be read** the check is made anyway, marked `FactsUnreadable`. The checker allows unless the tenant
+  enabled first-pull checking *and* `advisory_fail_closed`, in which case it refuses. Nothing is recorded either way.
+- **Not run** in `direct` mode and on hits (a hit was checked when it was fetched).
+- **Client sees** `451`.
+
+## Minimum release age
+
+**What it protects.** A brand-new release is often the malicious one. The policy refuses a version until it has aged.
+
+- **Where.** [`Gateway.checkAge`](../../internal/cache/agegate.go). An enterprise `AgeChecker` decides; the gateway
+  supplies the publish time through the adapter's `ReleaseTimeAdapter`, spending the same backoff, rate limit and
+  credential as any upstream read. See [minimum release age](../minimum-release-age/README.md) for the policy itself.
+- **When.** Hit, cold fetch and direct fetch. Raising the threshold after caching therefore stops a cached file being
+  served.
+- **Listings.** The same decision filters package documents ([`AgeRule`](../../internal/cache/agegate.go)), so a resolver
+  falls back to an older version instead of failing.
+- **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure).
+- **Client sees** `451` with the reason. The refusal records when the version clears the policy, so the entry resolves
+  then.
+- **Not covered:** an ecosystem that states no trustworthy publish time, or a file that is not a versioned release.
+
+## Upstream verification (signature and attestation)
+
+**What it protects.** That a file is what the upstream published, and who built it.
+
+There are two layers, and they are independent.
+
+1. **Recording** (`Gateway.Signatures`, present in every build). Each file is judged against what its upstream publishes
+   and the result is kept with the cached file. It **never refuses**. States: `verified`, `unsigned`, `invalid`,
+   `unverifiable`, `not_applicable`. Schemes: a signature over metadata (for example npm's registry signatures), a
+   checksum database (the Go checksum database), a signed repository index (apt), or an attestation (for example
+   PyPI's). Adapters that judge the file's own bytes get a spooled copy as it streams.
+2. **Policy** (`Gateway.Signature` and `Gateway.Attestation`, enterprise). Decides from the stored record whether to
+   refuse. Because it reads the record, enforcing adds no upstream dependency to a cached pull.
+
+- **Where.** [`verifySignature`, `checkSignature`](../../internal/cache/signaturegate.go),
+  [`checkAttestation`](../../internal/cache/attestationgate.go), and [contentverify.go](../../internal/cache/contentverify.go).
+- **When.** A cold fetch judges the file after storing it and applies policy to that fresh record. A hit applies policy
+  to the stored record. A file with no usable record is verified at the next pull that applies policy, which is a hit,
+  and that verification may read the upstream's metadata, signing keys and credential. A `HEAD` of a cached file does
+  not apply either policy.
+- **On error** refuses (fails secure). A `Warn` verdict serves the file and logs the reason.
+- **Client sees** `451`; the refused object is deleted on a cold fetch.
+- **Evidence.** Audited, and indexed under gates `signature` and `attestation`.
+
+## Integrity
+
+**What it protects.** Bytes that are tampered with or truncated in transit never reach a client or the cache.
+
+- **Expected digest.** For adapters that publish digests ([`withExpectedDigest`](../../internal/cache/digestgate.go),
+  `registry.DigestAdapter`), the digest is read from the registry's own metadata before the fetch, reusing the copy the
+  client's own metadata request left in memory when there is one; otherwise it is a live metadata read. A protocol that
+  supplies its own digest (cargo checksums, OCI digests) sets it on the artifact directly. If the metadata read errors,
+  the fetch fails (a throttled read is relayed as the upstream's `429`/`503`). If the adapter publishes no digest for
+  the file, or the metadata names none, the fetch proceeds without one.
+- **Hashing.** On a cold fetch the stream goes through a tee into `store.Put`, SHA-256, SHA-1 and SHA-512 at once. The
+  hashes are checked after the write and the object is deleted on mismatch. SHA-1 is kept only for display next to the
+  others, never for a decision.
+- **Truncation.** A failed `Put` deletes the partial object, so a truncated entry cannot masquerade as a hit.
+- **In `direct` mode** the digest is checked as the stream ends: a mismatch fails the final read and the background write
+  aborts, so nothing is cached. The client may already have received bytes.
+- **Client sees** `502`. Logged as an integrity failure; counted against the upstream's health for OCI mirrors, the
+  only ecosystem health is tracked for.
+
+## Scan and policy
+
+**What it protects.** Optional content scanning of a freshly stored file.
+
+- **Where.** [`Gateway.gate`](../../internal/cache/cache.go), after the integrity check. It reads the stored object
+  back, scans it and evaluates the policy; a `Block` deletes it.
+- **Configured only when both `Scanner` and `Policy` are set.** Neither is set by default. Either being nil disables the
+  gate.
+- **Not run** on a hit or in `direct` mode. **Client sees** `451` for a `Block`, with the object deleted.
+- **Not indexed.** Unlike every other gate, a scan refusal does not call `recordRefusal`, so it does not appear in
+  `blocked_artifacts` (it is only logged).
+- **On error** (the scanner or the policy fails) the fetch fails with `502`, but the object has already been stored and is
+  *not* deleted. The next request is a hit, and a hit does not scan, so the file is served unscanned. See
+  [known gaps](#known-gaps-and-by-design-differences).
+
+## Upstream protection
+
+**What it protects.** Upstreams from kurra, and kurra's own credentials from misuse.
+
+| Control | Code | Behaviour |
+| --- | --- | --- |
+| Coalescing | `Gateway.inflight`, `metaGroup` ([singleflight](../../internal/cache/singleflight.go)) | One fetch per tenant and artifact, or per metadata document. Followers share the outcome, refusals included |
+| Backoff | [`checkBackoff`, `observeUpstream`](../../internal/cache/backoff.go) | A `429` or `503` opens a window per tenant and upstream. It honours `Retry-After`, defaults to 5 s doubling per consecutive throttle, is capped at 5 min *before* up to 20% jitter is added (so the longest window is about 6 min), and the jitter is never subtracted, so `Retry-After` is always honoured |
+| Rate limit | [`upstreamLimiter`](../../internal/cache/ratelimit.go), `WaitUpstream` | A token bucket per tenant and upstream (default 5/s, burst 10) *and* a shared ceiling per upstream across all tenants (4×). It waits for a token rather than rejecting. A tenant waits on its own bucket first, so one tenant cannot make others queue. A credential gets its own budget. Valkey-backed whenever `KURRA_VALKEY_ADDR` is set (not license-gated). A cold fetch waits on a context that survives the client disconnecting, so the wait ends only when a token arrives |
+| Quota | [`checkQuota`](../../internal/cache/cache.go) | An upstream whose quota is known to be exhausted is not called. Only adapters that report quota headers feed it (OCI today) |
+| Credential | [`ResolveCredential`](../../internal/cache/cache.go) | The mirror's credential is attached to the request. Configured but unresolvable, or an unsupported scheme, fails the fetch with `502`. Adapters that follow redirects (apk, maven) drop the credential when a redirect leaves the upstream's origin |
+| Stale metadata | [`serveStale`](../../internal/cache/cache.go) | A last-good package document is served when the upstream is failing, for up to 24 h; never after the upstream says the document is gone |
+
+Failure postures: backoff and quota refuse without contacting the upstream and relay the upstream's `429`/`503` with
+`Retry-After`. The rate limit waits. The credential fails closed.
+
+The expected-digest lookup and the age gate's publish-time lookup are upstream reads too. They use the same rate
+budget and credential, but they take the non-throttled path, so they do not consult the backoff window or the known
+quota first.
+
+## Outbound address guard
+
+**What it protects.** The server-side request forgery boundary: a tenant chooses an upstream URL, so kurra must not be
+steerable at its own network.
+
+- **At configuration time.** Every tenant-configured upstream passes `IsSafeUpstream*`
+  ([ssrf_guard.go](../../internal/api/ssrf_guard.go), [netguard](../../internal/netguard/netguard.go)) before it is stored.
+  Loopback, link-local, private, unspecified and multicast targets are refused by default. An organization's
+  private-network allowlist (enterprise) can except specific prefixes.
+- **At dial time.** The shared upstream client ([transport.go](../../internal/registry/transport.go)) resolves the host
+  itself, validates **every** resolved address, then dials the exact validated address. A name re-pointed at an internal
+  address after configuration, or resolved differently between a check and a connect, is refused.
+- **On every redirect.** A redirect target is revalidated and capped at 10 hops, because following redirects blindly to
+  any host is a classic SSRF route.
+- **Identification.** Requests carry `User-Agent: kurra/<version>` (plain `kurra` in a build with no version) unless an
+  adapter sets one; Go's default is rejected outright by some CDNs.
+
+## Storage
+
+**What it protects.** Tenant isolation of the bytes.
+
+- **No shared store.** [`storageFor`](../../internal/cache/storageresolver.go) resolves the tenant's own bucket. A tenant
+  with none gets `ErrBucketNotConfigured`, answered `424`. On an ecosystem route the body is plain text ("this tenant has
+  no storage configured..."); the `bucket_not_configured` error code belongs to the admin API's JSON envelope. See
+  [storage](../storage.md).
+- **Tenant-scoped keys.** Every key starts with the tenant, or with the registry's own prefix for a mirror (the
+  prefix is derived from the registry, which belongs to one tenant). Removing a registry removes its objects, and two
+  mirrors never share an entry, even for the same package name. A copy never crosses tenants. The exact layout is in
+  [data-model.md](data-model.md#storage-keys).
+- **Redirect only after governance.** A presigned URL is minted by the same `resolveHit` path as a stream, never before.
+
+## Recording and evidence
+
+| What | Where | Notes |
+| --- | --- | --- |
+| Refusal index | [`recordRefusal`](../../internal/cache/refusals.go) → `blocked_artifacts` | One row per tenant, artifact and gate, with a block count, reasons and references. A refused pull never reaches the catalog, so this is the only record of it. Written for the reputation, blocklist, minimum-age, signature and attestation gates; **not** for the scan gate. Designed not to block the request |
+| Listing impact | `RecordListing` | Counts a listing that hid refused versions, so a resolver steered away still shows as a refused request |
+| Catalog | `catalog.Recorder` → `cached_artifacts` | Name, version, checksums, size, access count, source package. Best effort |
+| Audit | `audit` events | Minimum-age, signature and attestation refusals are audited as they happen. An advisory verdict *transition* is audited as `advisory.block` / `advisory.allow`, with the actor `system:advisory-first-pull` or `system:advisory-sweep`. Reputation and blocklist refusals are logged and indexed, not audited as events |
+| Usage | [`streamFetched`](../../internal/api/gateway.go) | Requests and bytes per tenant and ecosystem; redirected bytes counted separately |
+| Upstream health | `recordHealthSuccess` / `recordHealthFailure` | Recorded for OCI mirrors only (the only ecosystem that sets an upstream id on its artifacts). Only genuine upstream trouble counts: kurra's own policy refusals say nothing about the upstream |
+| Traces and metrics | `cache.populate`, `cache.check_*`, `cache.fetch_upstream` spans; cache result, fetch duration, rate-limit wait and backoff counters | A trace id is returned in the `X-Trace-Id` response header |
+
+## What the client sees
+
+| Status | Meaning | Source |
+| --- | --- | --- |
+| `401` | Missing, malformed, invalid or revoked token | Front door |
+| `403` | Registry scope, permission or IP allowlist; ecosystem disabled; name denied; reputation block | Front door, handler, delivery |
+| `404` | Unknown or removed registry. Some ecosystems also relay the upstream's own `404` or `410` for an absent file: Go and Maven clients probe for files that legitimately do not exist | Front door, handler relay list |
+| `424` | The tenant has no storage configured | Gateway |
+| `429` | Tenant rate limit; upstream quota exhausted; the upstream throttled | Front door, gateway |
+| `451` | Refused by the blocklist, minimum age, signature policy, attestation policy, scan, or the facts re-check | Gateway |
+| `500` | A lookup in the front door itself failed: registry resolution or the IP-allowlist check | Front door |
+| `502` | Upstream error, integrity failure, unresolvable credential, a failed denial check or digest lookup. An upstream `404` is a `502` unless the ecosystem's handler relays it (npm tarballs, for one, do not) | Gateway, handler |
+| `503` | The upstream throttled with `503`, relayed with `Retry-After` | Gateway |
+
+Ecosystem routes mimic each foreign registry's own wire protocol, so the *body* of an error follows that protocol (npm's
+`{"error": "..."}`, plain text elsewhere) rather than kurra's admin error envelope. See [the API guide](../../contributing/api.md).
+
+## Known gaps and by-design differences
+
+These are not bugs in the diagrams. They are properties of the current implementation worth knowing before relying on a
+control.
+
+1. **`direct` fetch mode skips the content-keyed controls** (scan and policy, signature records, the facts re-check) and
+   writes no catalog row. It is a per-tenant, per-ecosystem choice; the default is `cache_first`.
+2. **The blocklist lookup fails open.** An outage of the governance store ungates the registry rather than stopping it.
+   An advisory first-pull lookup can fail closed per tenant (`advisory_fail_closed`); a failed read of a stored verdict,
+   and manual and license verdicts, cannot.
+3. **Block decisions are cached for 30 seconds per instance.** Evictions on a verdict or settings change reach every
+   instance only when Valkey is configured; otherwise other instances serve their copy until it expires.
+4. **A refused first pull of a distro package is downloaded first.** Its source package is only known once the file is
+   read, so the first-ever pull of such a package costs an upstream fetch before it is refused. Later pulls stop before
+   any fetch.
+5. **The ecosystem-disabled setting is not consulted on every package-document route** (npm's is not); it is on every
+   artifact download.
+6. **A `HEAD` of an uncached artifact runs a full cold fetch**, because reading the stream is what fills the cache.
+7. **A `HEAD` of a cached artifact is not fully governed.** It reaches `resolveHit` without an adapter, so it runs
+   reputation and the blocklist but not minimum age, the signature policy or the attestation policy. It reveals that
+   the object exists and its size, nothing more; the `GET` is fully checked.
+8. **A waiter is not re-checked.** The followers of a coalesced fetch, and a request that took the coalescing slot after
+   another request had already stored the object, are served on the first request's results without running
+   `resolveHit`. The window is the length of one fetch, for the same tenant and artifact.
+9. **The scan gate has two blind spots.** A scan refusal deletes the object but is not written to `blocked_artifacts`,
+   unlike every other gate. And a scanner or policy *error* fails the request without deleting the stored object, so the
+   next request is a hit (which does not scan) and serves the file unscanned. The gate is off unless both a scanner and
+   a policy are configured.
