@@ -112,6 +112,31 @@ func TestStore_Stat(t *testing.T) {
 	}
 }
 
+func TestStore_Copy(t *testing.T) {
+	s := liveStore(t)
+	ctx := context.Background()
+	src, dst := t.Name()+"/.pending/x y/pkg+1.0.tgz", t.Name()+"/pkg+1.0.tgz"
+	t.Cleanup(func() { _ = s.Delete(ctx, src); _ = s.Delete(ctx, dst) })
+
+	if err := s.Copy(ctx, src, dst); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("Copy(missing) err = %v, want storage.ErrNotFound", err)
+	}
+	if _, err := s.Put(ctx, src, bytes.NewBufferString("payload")); err != nil {
+		t.Fatalf("Put: %v", err)
+	}
+	if err := s.Copy(ctx, src, dst); err != nil {
+		t.Fatalf("Copy: %v", err)
+	}
+	rc, err := s.Get(ctx, dst)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	defer func() { _ = rc.Close() }()
+	if b, _ := io.ReadAll(rc); string(b) != "payload" {
+		t.Fatalf("copied content = %q", b)
+	}
+}
+
 // TestStore_BucketExists is a live regression check for the false
 // positive Tester.Test hit before storage.BucketChecker existed: a
 // HeadObject-based key-probe (Exists) alone can't tell "the bucket itself

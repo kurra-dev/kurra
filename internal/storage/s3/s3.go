@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -487,6 +488,43 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 	return nil
 }
 
+// maxSingleCopyBytes is S3's size limit for one CopyObject call.
+const maxSingleCopyBytes = 5 << 30
+
+// Copy implements storage.Copier with a server-side CopyObject. An object over
+// the single-copy limit is reported as storage.ErrCopyUnsupported.
+func (s *Store) Copy(ctx context.Context, src, dst string) error {
+	info, err := s.Stat(ctx, src)
+	if err != nil {
+		return err
+	}
+	if info.Size > maxSingleCopyBytes {
+		return storage.ErrCopyUnsupported
+	}
+	_, err = s.client.CopyObject(ctx, &awss3.CopyObjectInput{
+		Bucket:     aws.String(s.bucket),
+		Key:        aws.String(dst),
+		CopySource: aws.String(s.bucket + "/" + escapeKey(src)),
+	})
+	if isNotFound(err) {
+		return storage.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("storage/s3: copy %s to %s: %w", src, dst, err)
+	}
+	return nil
+}
+
+// escapeKey URL-encodes each path segment of key, as CopyObject's source
+// requires, leaving the separators.
+func escapeKey(key string) string {
+	parts := strings.Split(key, "/")
+	for i, p := range parts {
+		parts[i] = url.PathEscape(p)
+	}
+	return strings.Join(parts, "/")
+}
+
 // isNotFound covers both GetObject's typed *types.NoSuchKey and
 // HeadObject's typed *types.NotFound, plus a generic smithy APIError
 // carrying either code — some S3-compatible backends (depending on
@@ -571,4 +609,5 @@ var (
 	_ storage.BucketChecker = (*Store)(nil)
 	_ storage.PrefixStore   = (*Store)(nil)
 	_ storage.RangeGetter   = (*Store)(nil)
+	_ storage.Copier        = (*Store)(nil)
 )
