@@ -74,6 +74,8 @@ const (
 	GateLicense             = "license"
 	GateReputation          = "reputation"
 	GateMinAge              = "min_age"
+	GateSignature           = "signature"
+	GateAttestation         = "attestation"
 )
 
 // Evaluator decides what to do with an artifact given its scan findings.

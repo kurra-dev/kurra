@@ -35,6 +35,8 @@ type fakeApkUpstream struct {
 	auths []string
 	paths []string
 	hits  atomic.Int32
+	// pkg, when set, is served at apkBashPath instead of placeholder bytes.
+	pkg atomic.Value
 }
 
 func newFakeApkUpstream(t *testing.T) *fakeApkUpstream {
@@ -55,6 +57,10 @@ func newFakeApkUpstream(t *testing.T) *fakeApkUpstream {
 			}
 			_, _ = w.Write([]byte("index-bytes"))
 		case apkBashPath, apkEvilPath, "v3.20/main/aarch64/bash-5.2.26-r0.apk", "v3.19/main/x86_64/bash-5.2.26-r0.apk":
+			if pkg, ok := u.pkg.Load().([]byte); ok && r.URL.Path == "/"+apkBashPath {
+				_, _ = w.Write(pkg)
+				return
+			}
 			_, _ = w.Write([]byte("pkg:" + r.URL.Path))
 		default:
 			http.NotFound(w, r)
@@ -75,6 +81,7 @@ type apkMirrorEnv struct {
 	storage *memstore.Store
 	up      *fakeApkUpstream
 	reg     registries.Registry
+	store   *fakeRegistryStore
 }
 
 func newApkMirrorEnv(t *testing.T, settings map[string]any) *apkMirrorEnv {
@@ -82,7 +89,7 @@ func newApkMirrorEnv(t *testing.T, settings map[string]any) *apkMirrorEnv {
 	store := newFakeRegistryStore()
 	creds := &fakeUpstreamCreds{}
 	creds.put("t1", "cred-a", "bearer", "secret-a")
-	env := &apkMirrorEnv{storage: memstore.New(), up: newFakeApkUpstream(t)}
+	env := &apkMirrorEnv{storage: memstore.New(), up: newFakeApkUpstream(t), store: store}
 	reg, err := store.Create(context.Background(), registries.Registry{
 		TenantID: "t1", Ecosystem: registries.Apk, Kind: registries.KindMirror, Slug: "alpine", DisplayName: "alpine",
 		UpstreamURL: env.up.srv.URL + "/", UpstreamCredentialID: "cred-a", Settings: settings,

@@ -12,10 +12,8 @@ import (
 	"os"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
-	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 
@@ -28,7 +26,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/rpmheader"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
-	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // uploadRetryAfter is the Retry-After (seconds) of an upload that found
@@ -288,7 +285,10 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			api.WriteInternalError(c, err, "list signing keys")
 			return
 		}
-		signedBy, err := verifyPackage(keys, up.file, up.size, parsed)
+		// Fails closed: a signature that does not parse, is made by a key that is
+		// not registered, uses a weak hash or does not verify refuses the upload.
+		// An unsigned package is accepted.
+		signedBy, err := rpmheader.VerifyWithKeys(keys, up.file, up.size, parsed)
 		if err != nil {
 			invalid(err.Error())
 			return
@@ -491,81 +491,6 @@ func convertChangelog(entries []rpmheader.ChangelogEntry) []rpmpackage.Changelog
 	out := make([]rpmpackage.ChangelogEntry, len(entries))
 	for i, e := range entries {
 		out[i] = rpmpackage.ChangelogEntry{Time: e.Time, Author: e.Author, Text: e.Text}
-	}
-	return out
-}
-
-// verifyPackage checks every signature of a package against the registry's
-// keys and fails closed: a signature that does not parse, is made by a key
-// that is not registered, is made with a weak hash, or does not verify refuses
-// the upload. An unsigned package is accepted. Header signatures (RSA, DSA and
-// the v6 OPENPGP ones) are verified over the main header by internal/signingkeys;
-// a header-and-payload signature (the v3 ones older rpm versions add) by the
-// registered keys over the whole file. It returns the key ids of the
-// signatures that verified.
-func verifyPackage(keys []signingkeys.Key, file io.ReaderAt, size int64, p *rpmheader.Package) (string, error) {
-	if len(p.Signatures) == 0 {
-		return "", nil
-	}
-	var ids []string
-	payloadSigned := false
-	for _, s := range p.Signatures {
-		if s.Err != nil {
-			return "", fmt.Errorf("the package's signature cannot be read: %v", s.Err)
-		}
-		if !s.HeaderOnly {
-			payloadSigned = true
-			continue
-		}
-		header := io.NewSectionReader(file, p.HeaderStart, p.HeaderEnd-p.HeaderStart)
-		v, err := signingkeys.VerifyDetachedReader(keys, header, s.Raw)
-		if err != nil {
-			return "", fmt.Errorf("the package's signature does not verify against the registry's signing keys: %v", err)
-		}
-		ids = append(ids, fmt.Sprintf("%016X", s.KeyID))
-		_ = v
-	}
-	if payloadSigned {
-		ring, err := keyring(keys)
-		if err != nil {
-			return "", err
-		}
-		if _, err := rpmheader.Verify(file, size, ring); err != nil {
-			return "", fmt.Errorf("the package's signature does not verify against the registry's signing keys: %v", err)
-		}
-		for _, s := range p.Signatures {
-			if !s.HeaderOnly {
-				ids = append(ids, fmt.Sprintf("%016X", s.KeyID))
-			}
-		}
-	}
-	return strings.Join(uniqueStrings(ids), ","), nil
-}
-
-// keyring reads the registered, not revoked keys.
-func keyring(keys []signingkeys.Key) (openpgp.EntityList, error) {
-	var ring openpgp.EntityList
-	for _, k := range keys {
-		if k.RevokedAt != nil || k.KeyType == signingkeys.KeyTypeRSA {
-			continue
-		}
-		es, err := openpgp.ReadArmoredKeyRing(strings.NewReader(k.PublicKey))
-		if err != nil {
-			return nil, fmt.Errorf("registered key %s cannot be read: %v", k.Fingerprint, err)
-		}
-		ring = append(ring, es...)
-	}
-	return ring, nil
-}
-
-func uniqueStrings(in []string) []string {
-	seen := make(map[string]bool, len(in))
-	var out []string
-	for _, s := range in {
-		if !seen[s] {
-			seen[s] = true
-			out = append(out, s)
-		}
 	}
 	return out
 }

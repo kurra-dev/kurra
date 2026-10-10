@@ -214,8 +214,9 @@ func TestAddValidation(t *testing.T) {
 	tenantID := e.tenant(t)
 	k := []signingkeys.ParsedKey{parsedKey(t)}
 
+	// A mirror holds keys too: they verify what its upstream publishes.
 	mirror := e.registry(t, tenantID, registries.KindMirror)
-	if _, err := e.sk.Add(ctx, tenantID, mirror.ID, "", "", k); !errors.Is(err, signingkeys.ErrNotHosted) {
+	if _, err := e.sk.Add(ctx, tenantID, mirror.ID, "", "", k); err != nil {
 		t.Fatalf("mirror: %v", err)
 	}
 	if _, err := e.sk.Add(ctx, tenantID, "not-a-uuid", "", "", k); !errors.Is(err, signingkeys.ErrNotFound) {

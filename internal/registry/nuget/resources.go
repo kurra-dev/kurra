@@ -39,6 +39,9 @@ type Resources struct {
 	// Search and Autocomplete are the search and autocomplete query URLs.
 	Search       string
 	Autocomplete string
+	// RepositorySignatures is the URL of the document naming the certificates
+	// the feed signs its packages with; empty when the feed signs nothing.
+	RepositorySignatures string
 }
 
 // Preferred types, most wanted first. The plain registration hive is chosen
@@ -49,6 +52,7 @@ var (
 	registrationSemVer2  = []string{"RegistrationsBaseUrl/3.6.0"}
 	searchTypes          = []string{"SearchQueryService/3.5.0", "SearchQueryService/3.0.0-rc", "SearchQueryService/3.0.0-beta", "SearchQueryService"}
 	autocompleteTypes    = []string{"SearchAutocompleteService/3.5.0", "SearchAutocompleteService/3.0.0-rc", "SearchAutocompleteService/3.0.0-beta", "SearchAutocompleteService"}
+	repositorySigTypes   = []string{"RepositorySignatures/5.0.0", "RepositorySignatures/4.9.0", "RepositorySignatures/4.7.0"}
 	allRegistrationTypes = append(append([]string(nil), registrationTypes...), registrationSemVer2...)
 )
 
@@ -85,6 +89,8 @@ func ParseServiceIndex(body []byte) (Resources, error) {
 		RegistrationSemVer2: withSlash(first(registrationSemVer2)),
 		Search:              first(searchTypes),
 		Autocomplete:        first(autocompleteTypes),
+
+		RepositorySignatures: first(repositorySigTypes),
 	}
 	if res.PackageBase == "" {
 		return Resources{}, ErrNoPackageBase

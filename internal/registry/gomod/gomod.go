@@ -33,6 +33,9 @@ type Adapter struct {
 	// MaxMetadataBytes caps a buffered @latest or @v/list document; zero
 	// means defaultMaxMetadataBytes.
 	MaxMetadataBytes int64
+	// ChecksumDB judges downloaded modules; nil means the public checksum
+	// database for the public proxy and none for any other upstream.
+	ChecksumDB *ChecksumDB
 }
 
 // New returns an Adapter pointed at the public Go module proxy.

@@ -53,6 +53,7 @@ func serveApkMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 		return
 	}
 	adapter := apkregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+	adapter.Keys = mirrorKeyProvider(deps, reg)
 
 	if p.Kind == apkregistry.KindIndex {
 		apkMirrorMetadata(c, deps, adapter, apkregistry.MirrorArtifact(reg, "", "", rest))

@@ -272,6 +272,7 @@ func mavenMirrorAdapter(deps Deps, reg registries.Registry) (*mavenreg.Adapter, 
 	}
 	a := mavenreg.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
 	a.MaxMetadataBytes = deps.MavenMaxMetadataBytes
+	a.Keys = mirrorKeyProvider(deps, reg)
 	return a, true
 }
 

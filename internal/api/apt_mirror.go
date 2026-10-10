@@ -59,6 +59,7 @@ func serveAptMirror(c *gin.Context, deps Deps, reg registries.Registry, rest str
 		return
 	}
 	adapter := aptregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
+	bindAptVerification(deps, PrincipalFrom(c), reg, adapter)
 
 	switch aptregistry.Classify(rest) {
 	case aptregistry.KindMetadata:
@@ -121,6 +122,7 @@ func aptMirrorMetadata(c *gin.Context, deps Deps, adapter registry.Adapter, art 
 	}
 	switch res.StatusCode {
 	case http.StatusOK:
+		aptNoteServed(art.RegistryID, art.Path)
 		setStaleHeaders(c, res)
 		ct := res.ContentType
 		if ct == "" {

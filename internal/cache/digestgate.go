@@ -30,20 +30,28 @@ func (g *Gateway) withExpectedDigest(ctx context.Context, principal auth.Princip
 		return art, nil
 	}
 
-	var body []byte
-	if cached, found := g.metaCache.get(principal.TenantID + ":" + metaArt.CacheKey()); found {
-		body = cached.body
-	} else {
-		res, err := g.FetchMetadataLiveStale(ctx, principal, metaArt, adapter)
-		if err != nil {
-			return art, fmt.Errorf("cache: look up expected digest: %w", err)
-		}
-		if res.StatusCode != http.StatusOK {
-			return art, fmt.Errorf("cache: look up expected digest: metadata for %s answered %d", art.Name, res.StatusCode)
-		}
-		body = res.Body
+	body, err := g.metadataBody(ctx, principal, metaArt, adapter)
+	if err != nil {
+		return art, fmt.Errorf("cache: look up expected digest: %w", err)
 	}
 
 	art.ExpectedSHA256, art.ExpectedSHA512 = da.ExpectedDigests(art, body)
 	return art, nil
+}
+
+// metadataBody returns the body of the metadata document metaArt names: the
+// copy the client's own metadata request left in memory when there is one,
+// else a live fetch.
+func (g *Gateway) metadataBody(ctx context.Context, principal auth.Principal, metaArt registry.Artifact, adapter registry.Adapter) ([]byte, error) {
+	if cached, found := g.metaCache.get(principal.TenantID + ":" + metaArt.CacheKey()); found {
+		return cached.body, nil
+	}
+	res, err := g.FetchMetadataLiveStale(ctx, principal, metaArt, adapter)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("metadata for %s answered %d", metaArt.Name, res.StatusCode)
+	}
+	return res.Body, nil
 }

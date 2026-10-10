@@ -22,6 +22,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // DefaultMaxMetadataBytes bounds a live-proxied index.
@@ -36,6 +37,10 @@ type Adapter struct {
 	// MaxMetadataBytes bounds a live-proxied index; zero means
 	// DefaultMaxMetadataBytes.
 	MaxMetadataBytes int64
+	// Keys returns the RSA signing keys registered on the mirror, which
+	// packages are verified against. Nil means the adapter is not bound to a
+	// registry and verifies nothing.
+	Keys signingkeys.Provider
 }
 
 // NewForUpstream returns an Adapter for a mirror registry's repository root

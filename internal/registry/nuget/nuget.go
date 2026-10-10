@@ -11,12 +11,14 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -59,6 +61,12 @@ type Adapter struct {
 	// Discover returns the resources of the upstream's service index. When
 	// nil, only Upstream is known.
 	Discover func(ctx context.Context) (Resources, error)
+	// TimestampRoots are the roots a timestamp authority's certificate must
+	// chain to when a package was signed with a certificate that has since
+	// expired; nil means the system's roots.
+	TimestampRoots *x509.CertPool
+	// Now is the time signatures are judged at; nil means time.Now.
+	Now func() time.Time
 }
 
 // New returns an Adapter pointed at the public NuGet flat-container host

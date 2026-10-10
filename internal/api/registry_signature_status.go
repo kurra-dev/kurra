@@ -1,0 +1,164 @@
+package api
+
+import (
+	"context"
+	"log/slog"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/tenancy"
+)
+
+// registrySignatureStatus is artifactDetail.RegistrySignature's shape: what
+// verifying the upstream registry's signature for this cached file found, and
+// how the registry signature policy treats it. Present for a mirror whose
+// ecosystem's registry signs its metadata; omitted otherwise.
+type registrySignatureStatus struct {
+	// State is "verified", "unsigned", "invalid", "unverifiable",
+	// "not_applicable" (a private upstream that publishes no keys),
+	// "not_recorded" (cached before signatures were verified) or "error".
+	State string `json:"state" enums:"verified,unsigned,invalid,unverifiable,not_applicable,not_recorded,error"`
+	// Scheme is what the file was compared with: "signature" (a signature
+	// over the registry's metadata, such as npm's) or "checksum_database" (the
+	// file's hash against a signed log, such as Go's) or "attestation" (a signed
+	// statement from the publisher that it built the file, such as PyPI's). It
+	// decides how a screen words the result.
+	Scheme string `json:"scheme" enums:"signature,checksum_database,attestation"`
+	// KeyID is the upstream key that made a verified signature, or for an
+	// attestation the publisher's build workflow.
+	KeyID  string `json:"key_id,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	// VerifiedAt is when the signature was last verified.
+	VerifiedAt *time.Time `json:"verified_at,omitempty"`
+	// Policy is the effective registry signature policy for this ecosystem
+	// ("off", "warn" or "require"). Omitted for a caller without
+	// governance:read and for an organization without the feature.
+	Policy string `json:"policy,omitempty" enums:"off,warn,require"`
+	// Blocked is true when the policy stops the download. Pending is true
+	// when the policy has no usable record to judge and will verify the file
+	// on its next pull, so there is no verdict yet.
+	Blocked bool `json:"blocked"`
+	Pending bool `json:"pending,omitempty"`
+	// PolicyReason is why the policy refuses or warns about this version: the
+	// verdict's own words (for an attestation, for instance, that its publisher
+	// is not allowed). Omitted when the policy accepts it.
+	PolicyReason string `json:"policy_reason,omitempty"`
+} //@name RegistrySignatureStatus
+
+// upstreamAttestationForDetail is artifactDetail.UpstreamAttestation's builder.
+// Like the registry signature it reads only what was kept when the file was
+// cached. Its policy fields follow the attestation policy and need
+// governance:read, like the registry signature's.
+func upstreamAttestationForDetail(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, rec catalog.Record, withPolicy bool) *registrySignatureStatus {
+	if deps.Gateway == nil {
+		return nil
+	}
+	reg, art, mirror := mirrorRegistry(ctx, deps, tenantID, rec)
+	if !mirror {
+		return nil
+	}
+	adapter, ok := mirrorReleaseAdapter(deps, reg)
+	if !ok {
+		return nil
+	}
+	principal.TenantID = tenantID
+	st, covered, err := deps.Gateway.AttestationStatus(ctx, principal, art, rec.StorageKey, adapter)
+	if !covered {
+		return nil
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "upstream attestation status failed for detail page", "ecosystem", rec.Ecosystem, "name", rec.Name, "err", err)
+		return &registrySignatureStatus{State: "error", Scheme: registry.SchemeAttestation, Reason: "attestation status temporarily unavailable"}
+	}
+	out := statusFromRecord(st)
+	out.Scheme = registry.SchemeAttestation
+	withAttestationPolicy(ctx, deps, principal, tenantID, rec.Ecosystem, st, out, withPolicy)
+	return out
+}
+
+// statusFromRecord is the part of a registrySignatureStatus that comes from the
+// kept record.
+func statusFromRecord(st cache.SignatureStatus) *registrySignatureStatus {
+	out := &registrySignatureStatus{State: "not_recorded", Scheme: st.Scheme}
+	if st.Recorded {
+		out.State = string(st.Record.State)
+		out.KeyID = st.Record.KeyID
+		out.Reason = st.Record.Reason
+		if !st.Record.VerifiedAt.IsZero() {
+			at := st.Record.VerifiedAt
+			out.VerifiedAt = &at
+		}
+	}
+	return out
+}
+
+// withPolicyFields adds how a policy treats the record to out, for a caller who
+// may see it and an organization licensed for it. mode is the effective policy
+// mode for the ecosystem.
+func withPolicyFields(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, st cache.SignatureStatus, out *registrySignatureStatus, withPolicy bool, mode func(settings map[string]any) string) {
+	if !withPolicy || !st.Enforced || deps.Entitlement == nil {
+		return
+	}
+	if licensed, err := deps.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureRegistrySignatures); err != nil || !licensed {
+		return
+	}
+	if deps.Gateway.Settings != nil {
+		if settings, err := deps.Gateway.Settings.EffectiveSettings(ctx, tenantID); err == nil {
+			out.Policy = mode(settings)
+		}
+	}
+	out.Blocked = st.Verdict.Blocked
+	out.Pending = st.Pending
+	if st.Verdict.Blocked || st.Verdict.Warn {
+		out.PolicyReason = st.Verdict.Reason
+	}
+}
+
+func withAttestationPolicy(ctx context.Context, deps Deps, principal auth.Principal, tenantID, ecosystem string, st cache.SignatureStatus, out *registrySignatureStatus, withPolicy bool) {
+	withPolicyFields(ctx, deps, principal, tenantID, st, out, withPolicy, func(s map[string]any) string {
+		return tenancy.AttestationPolicy(s, ecosystem)
+	})
+}
+
+// registrySignatureForDetail is artifactDetail.RegistrySignature's builder.
+// It reads only what was kept when the file was cached and contacts no
+// upstream, so it costs the page nothing when an upstream is down. withPolicy
+// is whether the caller may see the organization's policy.
+func registrySignatureForDetail(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, rec catalog.Record, withPolicy bool) *registrySignatureStatus {
+	if deps.Gateway == nil {
+		return nil
+	}
+	reg, art, mirror := mirrorRegistry(ctx, deps, tenantID, rec)
+	if !mirror {
+		return nil
+	}
+	adapter, ok := mirrorVerifierAdapter(deps, reg)
+	if !ok {
+		return nil
+	}
+	principal.TenantID = tenantID
+	st, covered, err := deps.Gateway.SignatureStatus(ctx, principal, art, rec.StorageKey, adapter)
+	if !covered {
+		return nil
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "registry signature status failed for detail page", "ecosystem", rec.Ecosystem, "name", rec.Name, "err", err)
+		return &registrySignatureStatus{State: "error", Reason: "registry signature status temporarily unavailable"}
+	}
+
+	out := statusFromRecord(st)
+	if st.Scheme == registry.SchemeAttestation {
+		// An attestation is the adapter's only verification here, so the
+		// attestation policy is the one that rules on it.
+		withAttestationPolicy(ctx, deps, principal, tenantID, rec.Ecosystem, st, out, withPolicy)
+		return out
+	}
+	withPolicyFields(ctx, deps, principal, tenantID, st, out, withPolicy, func(s map[string]any) string {
+		return tenancy.SignaturePolicy(s, rec.Ecosystem)
+	})
+	return out
+}

@@ -39,6 +39,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -391,6 +392,21 @@ type Gateway struct {
 	// same three call sites, fail-secure on error.
 	Age AgeChecker
 
+	// Signatures optionally verifies the registry signature of each file as
+	// it is cached and keeps the result with it. Present in every build,
+	// nil by default (nothing verified); it never refuses a pull.
+	Signatures *signature.Verifier
+
+	// Signature optionally enforces the registry signature policy from the
+	// records Signatures keeps — see SignatureChecker's doc. Nil by default
+	// (no policy), an enterprise-only capability; fail-secure on error.
+	Signature SignatureChecker
+
+	// Attestation optionally enforces the build attestation policy from the
+	// records Signatures keeps — see AttestationChecker's doc. Nil by default
+	// (no policy), an enterprise-only capability; fail-secure on error.
+	Attestation AttestationChecker
+
 	// Jobs optionally requests SBOM generation after a docker/helm miss
 	// clears the Scanner/Policy gate — see SBOMTrigger's doc. Nil by
 	// default (no-op), an enterprise-only capability like Blocklist.
@@ -732,7 +748,14 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// there's nothing ecosystem-specific to key the hashing off of. Only
 	// meaningful once store.Put has read tee to completion below.
 	h256, h1, h512 := sha256.New(), sha1.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
-	tee := io.TeeReader(upstream, io.MultiWriter(h256, h1, h512))
+	hashes := io.MultiWriter(h256, h1, h512)
+	// A file judged on its own bytes is also copied to a temp file as it passes.
+	spool := g.newSpoolFor(adapter, art)
+	defer spool.Close()
+	if spool != nil {
+		hashes = io.MultiWriter(hashes, spool)
+	}
+	tee := io.TeeReader(upstream, hashes)
 
 	size, err := store.Put(ctx, key, tee)
 	if err != nil {
@@ -756,6 +779,31 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		}
 	}
 
+	// The bytes now match the digest the upstream signed, so the signature
+	// judged here covers exactly what was stored. A policy refusal removes
+	// the file before it gets a catalog row.
+	sig, judged := g.verifySignature(ctx, principal, art, adapter, spool)
+	var fresh *signature.Record
+	if judged {
+		fresh = &sig
+	}
+	if err := g.checkSignature(ctx, principal, art, key, adapter, fresh); err != nil {
+		_ = store.Delete(ctx, key)
+		return err
+	}
+	// The build attestation is a second record where the adapter also has a
+	// registry signature; where it is the adapter's only verification it is the
+	// record judged above.
+	att, attJudged := g.verifyAttestation(ctx, art, adapter, spool)
+	freshAtt := fresh
+	if attJudged {
+		freshAtt = &att
+	}
+	if err := g.checkAttestation(ctx, principal, art, key, adapter, freshAtt); err != nil {
+		_ = store.Delete(ctx, key)
+		return err
+	}
+
 	// Only docker/helm ever warrant an SBOM — every other ecosystem's
 	// adapter never sets g.Jobs to anything but nil in the first place,
 	// but the ecosystem check is cheap enough to keep here too rather
@@ -773,6 +821,13 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(art), size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
+	}
+	// After the catalog row exists: the record is kept on it.
+	if judged {
+		g.saveSignature(ctx, principal, key, sig)
+	}
+	if attJudged {
+		g.saveAttestation(ctx, principal, key, att)
 	}
 	return nil
 }
@@ -1096,6 +1151,12 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		return nil, err
 	}
 	if err := g.checkAge(ctx, principal, art, adapter); err != nil {
+		return nil, err
+	}
+	if err := g.checkSignature(ctx, principal, art, "", adapter, nil); err != nil {
+		return nil, err
+	}
+	if err := g.checkAttestation(ctx, principal, art, "", adapter, nil); err != nil {
 		return nil, err
 	}
 	art, err := g.withExpectedDigest(ctx, principal, art, adapter)

@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 const defaultUpstream = "https://repo1.maven.org/maven2"
@@ -26,6 +27,10 @@ type Adapter struct {
 	Client   *http.Client
 	// MaxMetadataBytes caps a buffered metadata body; zero means DefaultMaxMetadataBytes.
 	MaxMetadataBytes int64
+	// Keys returns the signing keys registered on the mirror, which files are
+	// verified against. Nil means the adapter is not bound to a registry and
+	// verifies nothing.
+	Keys signingkeys.Provider
 }
 
 // DefaultMaxMetadataBytes bounds maven-metadata.xml and its checksums;

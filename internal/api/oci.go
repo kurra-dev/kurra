@@ -238,6 +238,9 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 	if real, ok := adapter.(*ociregistry.Adapter); ok && m.scheme != "" {
 		real.Scheme = m.scheme
 	}
+	if real, ok := adapter.(*ociregistry.Adapter); ok {
+		real.Lineage = deps.OCILineage
+	}
 
 	return func(c *gin.Context) {
 		c.Set(ociMirrorContextKey, m)
@@ -894,6 +897,10 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		manifestArt := scopeOCIArtifact(c, registry.Artifact{Ecosystem: resolved, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
 		if err := deps.Gateway.PopulateFromBytes(ctx, principal, manifestArt, body); err != nil {
 			slog.WarnContext(ctx, "populate tag-resolved manifest failed", "ecosystem", resolved, "name", repo, "digest", digest, "err", err)
+		} else {
+			// Recorded here because this is the one place an index pulled by
+			// tag is seen: the manifests it lists are then pulled by digest.
+			deps.Gateway.VerifyPopulated(ctx, principal, manifestArt, adapter, body)
 		}
 	}
 }
