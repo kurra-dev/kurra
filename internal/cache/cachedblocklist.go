@@ -3,24 +3,23 @@ package cache
 import (
 	"context"
 	"log/slog"
-	"strings"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/shardmap"
 )
 
 // blocklistCacheTTL bounds how long CachedBlocklistChecker trusts a
 // cached verdict before calling through to the wrapped checker again —
 // matches internal/tenancy.CachedEffectiveSettings's existing 30s
 // precedent for the same kind of admin-configured-but-rarely-changing
-// data (see the 2026-09-22 performance audit Finding 1). Active
-// invalidation (see Invalidate) keeps a manual override change from ever
-// actually waiting out this window; this TTL only bounds the automated
-// advisory block verdicts, which have no admin write path to hook
-// (they're computed by the sweep/compute-on-miss instead — see
+// data. Active invalidation (see Invalidate) keeps a manual override
+// change from ever actually waiting out this window; this TTL only bounds
+// the automated advisory block verdicts, which have no admin write path to
+// hook (they're computed by the sweep/compute-on-miss instead — see
 // enterprise/advisoryblock's package doc).
 const blocklistCacheTTL = 30 * time.Second
 
@@ -28,17 +27,19 @@ const (
 	// blocklistStaleTTL bounds how long past its TTL a verdict may still
 	// stand in for a lookup that is failing.
 	blocklistStaleTTL = 15 * time.Minute
-	// blocklistCacheMaxEntries bounds the cache's memory.
-	blocklistCacheMaxEntries = 100_000
+	// defaultBlocklistCacheMaxEntries bounds the cache's memory.
+	defaultBlocklistCacheMaxEntries = 100_000
+	// blocklistSweepInterval is how often expired entries are removed.
+	blocklistSweepInterval = time.Minute
 )
 
-// blocklistCacheEntry is one CachedBlocklistChecker cache row. ecosystem
-// and name are stored alongside the verdict (not derivable from the map
-// key alone without reparsing it) so Invalidate can match on them
-// without depending on registry.Artifact.CacheKey()'s exact string
-// shape.
+// blocklistCacheEntry is one CachedBlocklistChecker cache row. The tenant,
+// ecosystem and name are stored alongside the verdict (not derivable from the
+// map key without reparsing it) so Invalidate can match on them without
+// depending on registry.Artifact.CacheKey()'s exact string shape.
 type blocklistCacheEntry struct {
 	verdict   policy.Verdict
+	tenantID  string
 	ecosystem string
 	name      string
 	expiresAt time.Time
@@ -59,32 +60,43 @@ type BlocklistInvalidator interface {
 }
 
 // CachedBlocklistChecker wraps a BlocklistChecker with a short-TTL,
-// per-process in-process cache — see the 2026-09-22 performance audit
-// Finding 1: Gateway.checkBlocklist runs inner.Check on every single
-// fetch, including cache hits, and a real Postgres-backed BlocklistChecker
-// (enterprise/artifactgovernance + enterprise/advisoryblock,
-// composed in cmd/kurra) turns that into a multi-hundred-microsecond
-// synchronous round trip per request — measured turning a ~770ns cache
-// hit into ~1.07ms. Concurrent misses for the same not-yet-cached key
-// are coalesced through group (the same singleflightGroup type
-// Gateway.inflight/metaGroup already use in this package), so a burst of
-// requests for a cold artifact triggers one inner.Check call, not N.
+// per-process in-process cache. Gateway.checkBlocklist runs inner.Check on
+// every single fetch, including cache hits, and a real Postgres-backed
+// BlocklistChecker turns that into a multi-hundred-microsecond synchronous
+// round trip per request — measured turning a ~770ns cache hit into ~1.07ms.
+// Concurrent misses for the same not-yet-cached key are coalesced through
+// group, so a burst of requests for a cold artifact triggers one inner.Check
+// call, not N.
 //
 // A verdict is cached regardless of its Decision (Allow/Warn/Block
-// alike) — same "don't special-case the value" posture
-// CachedEffectiveSettings takes. inner.Check errors are never cached —
-// a lookup hiccup must not calcify into a wrong answer for the next TTL
-// window.
+// alike). inner.Check errors are never cached — a lookup hiccup must not
+// calcify into a wrong answer for the next TTL window; instead the last
+// verdict is used while the lookup is failing.
+//
+// The entries are held in a sharded map: every request reads it, so one lock
+// over the whole cache would serialize them all, and a sweep or an
+// invalidation would stop them for as long as it walks the cache.
 type CachedBlocklistChecker struct {
 	inner BlocklistChecker
 	group *singleflightGroup
 
-	mu      sync.Mutex
-	entries map[string]blocklistCacheEntry
+	entries     *shardmap.Map[blocklistCacheEntry]
+	perShardMax int
 	// gen counts invalidations. A decision computed while one happened may
 	// have read what it invalidated, so it is returned but not cached.
-	gen       uint64
-	nextSweep time.Time
+	gen       atomic.Uint64
+	nextSweep atomic.Int64 // unix nanoseconds
+}
+
+// BlocklistCacheOption configures a CachedBlocklistChecker.
+type BlocklistCacheOption func(*CachedBlocklistChecker)
+
+// WithBlocklistCacheMaxEntries bounds how many verdicts the cache holds. The
+// bound is applied per shard, so it is approximate to within a shard.
+func WithBlocklistCacheMaxEntries(n int) BlocklistCacheOption {
+	return func(c *CachedBlocklistChecker) {
+		c.perShardMax = max((n+shardmap.DefaultShards-1)/shardmap.DefaultShards, 1)
+	}
 }
 
 // NewCachedBlocklistChecker wraps inner. Panics if inner is nil —
@@ -93,36 +105,41 @@ type CachedBlocklistChecker struct {
 // this capability isn't licensed/configured) rather than wrapping a nil
 // checker, so Gateway.checkBlocklist's existing "g.Blocklist == nil
 // means off" short-circuit keeps working unchanged.
-func NewCachedBlocklistChecker(inner BlocklistChecker) *CachedBlocklistChecker {
+func NewCachedBlocklistChecker(inner BlocklistChecker, opts ...BlocklistCacheOption) *CachedBlocklistChecker {
 	if inner == nil {
 		panic("cache: NewCachedBlocklistChecker: inner is nil")
 	}
-	return &CachedBlocklistChecker{inner: inner, group: newSingleflightGroup(), entries: make(map[string]blocklistCacheEntry)}
+	c := &CachedBlocklistChecker{
+		inner:   inner,
+		group:   newSingleflightGroup(),
+		entries: shardmap.New[blocklistCacheEntry](shardmap.DefaultShards),
+	}
+	WithBlocklistCacheMaxEntries(defaultBlocklistCacheMaxEntries)(c)
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
+
+// size is the number of cached verdicts, for tests.
+func (c *CachedBlocklistChecker) size() int { return c.entries.Len() }
 
 // Check implements BlocklistChecker.
 func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
 	key := blocklistCacheKey(principal.TenantID, art)
 
-	c.mu.Lock()
-	entry, ok := c.entries[key]
-	c.mu.Unlock()
-	if ok && time.Now().Before(entry.expiresAt) {
+	now := time.Now()
+	if entry, ok := c.entries.Load(key); ok && now.Before(entry.expiresAt) {
 		return entry.verdict, nil
 	}
+	c.sweepIfDue(now)
 
-	// context.WithoutCancel(ctx): a singleflight follower's own request
-	// context is never even consulted here (doValue hands followers the
-	// leader's result directly, see singleflight.go), but the leader's
-	// ctx is what inner.Check actually runs under — same reasoning as
-	// populate's own context.WithoutCancel use elsewhere in this package:
-	// one caller disconnecting shouldn't abort a Blocklist lookup other
-	// coalesced callers are waiting on.
+	// context.WithoutCancel(ctx): the leader's ctx is what inner.Check
+	// actually runs under, and one caller disconnecting shouldn't abort a
+	// Blocklist lookup other coalesced callers are waiting on.
 	checkCtx := context.WithoutCancel(ctx)
 	return singleflightDoValue(ctx, c.group, key, func() (policy.Verdict, error) {
-		c.mu.Lock()
-		gen := c.gen
-		c.mu.Unlock()
+		gen := c.gen.Load()
 
 		verdict, err := c.inner.Check(checkCtx, principal, art)
 		if err != nil {
@@ -135,14 +152,20 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 			return policy.Verdict{}, err
 		}
 
-		now := time.Now()
-		c.mu.Lock()
-		if c.gen == gen {
-			c.sweepLocked(now)
-			c.entries[key] = blocklistCacheEntry{verdict: verdict, ecosystem: art.Ecosystem, name: art.Name, expiresAt: now.Add(blocklistCacheTTL)}
+		entry := blocklistCacheEntry{
+			verdict: verdict, tenantID: principal.TenantID, ecosystem: art.Ecosystem, name: art.Name,
+			expiresAt: time.Now().Add(blocklistCacheTTL),
 		}
-		c.mu.Unlock()
-
+		// The generation is checked inside the shard's lock, so an
+		// invalidation that lands between the lookup and the store either
+		// bumps the generation first (the verdict is not stored) or deletes
+		// the entry after (it is removed): a stale verdict cannot be put back.
+		c.entries.UpdateBounded(key, c.perShardMax, func(old blocklistCacheEntry, ok bool) (blocklistCacheEntry, bool) {
+			if c.gen.Load() != gen {
+				return old, ok
+			}
+			return entry, true
+		})
 		return verdict, nil
 	})
 }
@@ -150,81 +173,56 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 // lastKnown returns key's verdict if it expired no longer ago than
 // blocklistStaleTTL.
 func (c *CachedBlocklistChecker) lastKnown(key string) (policy.Verdict, bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	entry, ok := c.entries[key]
+	entry, ok := c.entries.Load(key)
 	if !ok || time.Now().After(entry.expiresAt.Add(blocklistStaleTTL)) {
 		return policy.Verdict{}, false
 	}
 	return entry.verdict, true
 }
 
-// sweepLocked drops entries too old to be of use and, if the cache is still
-// over its size bound, arbitrary others. It scans at most once a minute.
-func (c *CachedBlocklistChecker) sweepLocked(now time.Time) {
-	if now.Before(c.nextSweep) && len(c.entries) < blocklistCacheMaxEntries {
+// sweepIfDue removes entries too old to be of use, at most once a sweep
+// interval and off the request path. The first caller past the deadline does
+// it; the rest see the deadline moved and carry on.
+func (c *CachedBlocklistChecker) sweepIfDue(now time.Time) {
+	next := c.nextSweep.Load()
+	if now.UnixNano() < next || !c.nextSweep.CompareAndSwap(next, now.Add(blocklistSweepInterval).UnixNano()) {
 		return
 	}
-	c.nextSweep = now.Add(time.Minute)
-	for key, entry := range c.entries {
-		if now.After(entry.expiresAt.Add(blocklistStaleTTL)) {
-			delete(c.entries, key)
-		}
-	}
-	for key := range c.entries {
-		if len(c.entries) < blocklistCacheMaxEntries {
-			break
-		}
-		delete(c.entries, key)
-	}
+	go c.entries.DeleteFunc(func(_ string, e blocklistCacheEntry) bool {
+		return now.After(e.expiresAt.Add(blocklistStaleTTL))
+	})
 }
 
 // Invalidate drops every cached verdict for tenantID+ecosystem+name,
-// regardless of which version/path it was cached under — see this
-// type's doc. Called from enterprise/artifactgovernance's admin routes
-// (via its CacheInvalidator interface, which this method satisfies
-// structurally) right after a manual SetOverride/ClearOverride commits,
-// so a manual block/unblock takes effect on the very next fetch instead
-// of waiting out blocklistCacheTTL. A version-less override
-// (setOverrideRequest.Version == "") affects every version's decision,
-// and the cache can't know in advance which already-cached versions
-// that covers — so this drops every entry matching the (tenant,
-// ecosystem, name) triple, not just one exact key. An O(n) scan over the
-// whole cache is the right tradeoff here: admin overrides are rare,
-// unlike the Check calls this cache exists to speed up.
+// regardless of which version/path it was cached under. Called from
+// enterprise/artifactgovernance's admin routes (via its CacheInvalidator
+// interface, which this method satisfies structurally) right after a manual
+// SetOverride/ClearOverride commits, so a manual block/unblock takes effect on
+// the very next fetch instead of waiting out blocklistCacheTTL. A version-less
+// override affects every version's decision, and the cache can't know in
+// advance which already-cached versions that covers — so this drops every
+// entry matching the (tenant, ecosystem, name) triple, not just one exact key.
+// It walks the cache one shard at a time, which is the right tradeoff here:
+// admin overrides are rare, unlike the Check calls this cache exists to speed up.
 func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
-	prefix := tenantID + ":"
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.gen++
-	for key, entry := range c.entries {
-		if entry.ecosystem == ecosystem && entry.name == name && strings.HasPrefix(key, prefix) {
-			delete(c.entries, key)
-		}
-	}
+	c.gen.Add(1)
+	c.entries.DeleteFunc(func(_ string, e blocklistCacheEntry) bool {
+		return e.tenantID == tenantID && e.ecosystem == ecosystem && e.name == name
+	})
 }
 
 // InvalidateTenant drops every cached verdict for tenantID: a change to its
 // settings can change what any package's check concludes.
 func (c *CachedBlocklistChecker) InvalidateTenant(tenantID string) {
-	prefix := tenantID + ":"
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.gen++
-	for key := range c.entries {
-		if strings.HasPrefix(key, prefix) {
-			delete(c.entries, key)
-		}
-	}
+	c.gen.Add(1)
+	c.entries.DeleteFunc(func(_ string, e blocklistCacheEntry) bool { return e.tenantID == tenantID })
 }
 
 // InvalidateAll drops every cached verdict: an organization's settings changed,
 // which every one of its tenants inherits.
 func (c *CachedBlocklistChecker) InvalidateAll() {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.gen++
-	clear(c.entries)
+	c.gen.Add(1)
+	c.entries.DeleteFunc(func(string, blocklistCacheEntry) bool { return true })
 }
 
 // blocklistCacheKey mirrors FetchMetadataLive's own key construction

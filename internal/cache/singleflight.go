@@ -3,7 +3,8 @@ package cache
 import (
 	"context"
 	"fmt"
-	"sync"
+
+	"github.com/kurra-dev/kurra/internal/shardmap"
 )
 
 // singleflightGroup deduplicates concurrent identical work by key: the
@@ -15,9 +16,11 @@ import (
 //
 // A follower stops waiting when its own context ends. If fn panics, the key
 // is released, the followers get an error and the leader's panic carries on.
+//
+// The in-flight calls are held in a sharded map, so unrelated keys do not queue
+// on one lock; only callers of the same key meet.
 type singleflightGroup struct {
-	mu    sync.Mutex
-	calls map[string]*sfCall
+	calls *shardmap.Map[*sfCall]
 }
 
 type sfCall struct {
@@ -26,8 +29,18 @@ type sfCall struct {
 	err    error
 }
 
+// wait blocks until the call finishes or ctx ends.
+func (c *sfCall) wait(ctx context.Context) (any, error) {
+	select {
+	case <-c.done:
+		return c.result, c.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func newSingleflightGroup() *singleflightGroup {
-	return &singleflightGroup{calls: make(map[string]*sfCall)}
+	return &singleflightGroup{calls: shardmap.New[*sfCall](shardmap.DefaultShards)}
 }
 
 // Do is DoCtx without a context to bound the wait.
@@ -47,29 +60,20 @@ func (g *singleflightGroup) DoCtx(ctx context.Context, key string, fn func() err
 // not just success/failure — see singleflightDoValue, the typed wrapper
 // callers actually use.
 func (g *singleflightGroup) doValueCtx(ctx context.Context, key string, fn func() (any, error)) (any, error) {
-	g.mu.Lock()
-	if c, ok := g.calls[key]; ok {
-		g.mu.Unlock()
-		select {
-		case <-c.done:
-			return c.result, c.err
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
+	if c, ok := g.calls.Load(key); ok {
+		return c.wait(ctx)
 	}
-
 	c := &sfCall{done: make(chan struct{})}
-	g.calls[key] = c
-	g.mu.Unlock()
+	if existing, loaded := g.calls.LoadOrStore(key, c); loaded {
+		return existing.wait(ctx)
+	}
 
 	finished := false
 	defer func() {
 		if !finished {
 			c.err = fmt.Errorf("cache: coalesced call for %q panicked", key)
 		}
-		g.mu.Lock()
-		delete(g.calls, key)
-		g.mu.Unlock()
+		g.calls.Delete(key)
 		close(c.done)
 	}()
 	c.result, c.err = fn()

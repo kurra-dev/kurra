@@ -119,11 +119,10 @@ func TestCachedBlocklistChecker_RefreshesAfterTTL(t *testing.T) {
 	// Force the cached entry to already be expired, rather than sleeping
 	// out the real 30s TTL.
 	key := blocklistCacheKey(principal.TenantID, art)
-	c.mu.Lock()
-	entry := c.entries[key]
-	entry.expiresAt = time.Now().Add(-time.Second)
-	c.entries[key] = entry
-	c.mu.Unlock()
+	c.entries.Update(key, func(e blocklistCacheEntry, _ bool) (blocklistCacheEntry, bool) {
+		e.expiresAt = time.Now().Add(-time.Second)
+		return e, true
+	})
 
 	if _, err := c.Check(context.Background(), principal, art); err != nil {
 		t.Fatalf("Check after expiry: %v", err)

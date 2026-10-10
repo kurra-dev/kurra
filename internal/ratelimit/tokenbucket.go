@@ -23,6 +23,8 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/shardmap"
 )
 
 // Limiter is TokenBucket's method set as an interface, so a caller
@@ -38,8 +40,7 @@ type Limiter interface {
 // TokenBucket is a per-key token bucket, created lazily on first use and
 // kept for the life of the TokenBucket. Safe for concurrent use.
 type TokenBucket struct {
-	mu      sync.Mutex
-	buckets map[string]*bucket
+	buckets *shardmap.Map[*bucket]
 }
 
 var _ Limiter = (*TokenBucket)(nil)
@@ -52,19 +53,17 @@ type bucket struct {
 
 // NewTokenBucket returns an empty TokenBucket.
 func NewTokenBucket() *TokenBucket {
-	return &TokenBucket{buckets: make(map[string]*bucket)}
+	return &TokenBucket{buckets: shardmap.New[*bucket](shardmap.DefaultShards)}
 }
 
 // bucketFor returns key's bucket, creating one seeded to a full burst on
-// first use.
+// first use. The map is sharded and the common case is a hit, so a request
+// only ever waits on the other requests of its own shard.
 func (b *TokenBucket) bucketFor(key string, burst float64) *bucket {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	e, ok := b.buckets[key]
-	if !ok {
-		e = &bucket{tokens: burst, last: time.Now()}
-		b.buckets[key] = e
+	if e, ok := b.buckets.Load(key); ok {
+		return e
 	}
+	e, _ := b.buckets.LoadOrStore(key, &bucket{tokens: burst, last: time.Now()})
 	return e
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"testing"
@@ -331,13 +332,19 @@ func TestCachedBlocklist_ExpiredEntriesAreNotRetained(t *testing.T) {
 	c := NewCachedBlocklistChecker(allowAll{})
 	past := time.Now().Add(-time.Hour)
 	for i := range 1000 {
-		c.entries[string(rune('a'+i%26))+string(rune(i))] = blocklistCacheEntry{expiresAt: past}
+		c.entries.Store(fmt.Sprint("old-", i), blocklistCacheEntry{expiresAt: past})
 	}
 	if _, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(c.entries); n > 10 {
-		t.Fatalf("%d expired entries are still held after a later check", n)
+	// The sweep runs off the request path.
+	deadline := time.After(3 * time.Second)
+	for c.size() > 10 {
+		select {
+		case <-deadline:
+			t.Fatalf("%d expired entries are still held after a later check", c.size())
+		case <-time.After(5 * time.Millisecond):
+		}
 	}
 }
 
@@ -349,10 +356,11 @@ func TestCachedBlocklist_KeepsEnforcingTheLastVerdictWhenTheLookupFails(t *testi
 	if v, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact); err != nil || v.Decision != policy.Block {
 		t.Fatalf("priming check: %v %v", v, err)
 	}
-	for k, e := range c.entries {
+	key := blocklistCacheKey(robustnessPrincipal.TenantID, robustnessArtifact)
+	c.entries.Update(key, func(e blocklistCacheEntry, _ bool) (blocklistCacheEntry, bool) {
 		e.expiresAt = time.Now().Add(-time.Minute)
-		c.entries[k] = e
-	}
+		return e, true
+	})
 	inner.fail = true
 
 	v, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact)
