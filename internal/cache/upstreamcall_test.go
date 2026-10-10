@@ -155,7 +155,7 @@ func TestCallUpstream_BackoffWindowFollowsTheOutcome(t *testing.T) {
 		t.Fatalf("a call that is not Throttled ignores the window, got %v", err)
 	}
 
-	gw.backoff.clear(backoffKey("t1", gw.upstreamRateKey(call.Artifact, adapter)))
+	gw.backoff.clear(gw.upstreamRateKey(call.Artifact, adapter))
 	if _, err := CallUpstream(ctx, gw, call, ok); err != nil {
 		t.Fatalf("after the window closes: %v", err)
 	}
