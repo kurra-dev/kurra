@@ -590,8 +590,8 @@ func Load() Config {
 		// Fallback-only defaults — see TenantRateLimit's doc comment.
 		// Moderate: roomy enough not to surprise a tenant under normal
 		// usage; revisit once real traffic data exists.
-		TenantRateLimit:        getEnvFloat("KURRA_TENANT_RATE_LIMIT", 20.0),
-		TenantRateBurst:        getEnvInt("KURRA_TENANT_RATE_BURST", 40),
+		TenantRateLimit:        getEnvFloat("KURRA_TENANT_RATE_LIMIT", 100.0),
+		TenantRateBurst:        getEnvInt("KURRA_TENANT_RATE_BURST", 200),
 		TenantConcurrencyLimit: getEnvInt("KURRA_TENANT_CONCURRENCY_LIMIT", 20),
 
 		PublishLimits: PublishLimits{
