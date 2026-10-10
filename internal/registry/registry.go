@@ -43,6 +43,10 @@ type Artifact struct {
 	// "a-b-1.0.gem" is gem a-b or a). Name stays empty so the cache key
 	// and the name-keyed gates are unchanged; not part of CacheKey.
 	CatalogName string
+	// CatalogVersion and CatalogSource are what the package's own file says
+	// (see PackageFacts): recorded on the catalog row without touching the
+	// cache key. Not part of CacheKey.
+	CatalogVersion, CatalogSource string
 	// Version is the package version being requested. Empty for
 	// ecosystems with no separate version concept: npm/PyPI (the version
 	// already lives in Path's filename) and docker/helm (Path carries a

@@ -29,6 +29,7 @@ type dbCachedArtifact struct {
 	CachedAt       time.Time `bun:"cached_at,notnull,default:now()"`
 	LastAccessedAt time.Time `bun:"last_accessed_at,notnull,default:now()"`
 	DownloadCount  int64     `bun:"download_count,notnull,default:1"`
+	SourceName     string    `bun:"source_name,notnull"`
 }
 
 func (r dbCachedArtifact) toDomain() catalog.Record {
@@ -48,6 +49,7 @@ func (r dbCachedArtifact) toDomain() catalog.Record {
 		CachedAt:       r.CachedAt,
 		LastAccessedAt: r.LastAccessedAt,
 		DownloadCount:  r.DownloadCount,
+		SourceName:     r.SourceName,
 	}
 }
 

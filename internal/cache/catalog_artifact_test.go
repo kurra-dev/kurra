@@ -62,3 +62,17 @@ func TestCatalogArtifact_RubyGemsFileRecordsTheResolvedName(t *testing.T) {
 		t.Errorf("catalogArtifact(%+v) = %+v, want unchanged", bare, got)
 	}
 }
+
+func TestCatalogArtifact_RecordsWhatThePackageFileStates(t *testing.T) {
+	art := registry.Artifact{
+		Ecosystem: "apt", Name: "libperl5.36", Path: "pool/main/p/perl/libperl5.36_5.36.0-7_amd64.deb",
+		CatalogVersion: "1:5.36.0-7", CatalogSource: "perl",
+	}
+	got := catalogArtifact(art)
+	if got.Version != "1:5.36.0-7" || got.CatalogSource != "perl" {
+		t.Errorf("version/source = %q/%q, want the file's own", got.Version, got.CatalogSource)
+	}
+	if art.Version != "" || art.CacheKey() != "apt/libperl5.36/pool/main/p/perl/libperl5.36_5.36.0-7_amd64.deb" {
+		t.Errorf("the artifact's own Version or cache key changed: %q %q", art.Version, art.CacheKey())
+	}
+}

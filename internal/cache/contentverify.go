@@ -72,8 +72,12 @@ func newContentSpool() *contentSpool {
 	return &contentSpool{f: f}
 }
 
-// newSpoolFor returns a spool when art will be checked on its bytes, else nil.
+// newSpoolFor returns a spool when art will be checked or described on its
+// bytes, else nil.
 func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *contentSpool {
+	if _, describes := describerFor(adapter, art); describes {
+		return newContentSpool()
+	}
 	if g.Signatures == nil {
 		return nil
 	}
@@ -247,4 +251,33 @@ func (g *Gateway) judgeStored(ctx context.Context, principal auth.Principal, key
 		return unverifiable("the cached file could not be read to check it")
 	}
 	return judge(spool)
+}
+
+// describerFor returns the adapter's reader of facts from art's file, if it
+// has one that applies.
+func describerFor(adapter registry.Adapter, art registry.Artifact) (registry.ContentDescriber, bool) {
+	cd, ok := adapter.(registry.ContentDescriber)
+	if !ok || !cd.DescribesContent(art) {
+		return nil, false
+	}
+	return cd, true
+}
+
+// described is art with the facts its own spooled file states, for its
+// catalog row. A file that cannot be read back is recorded without them.
+func described(ctx context.Context, adapter registry.Adapter, art registry.Artifact, spool *contentSpool) registry.Artifact {
+	cd, ok := describerFor(adapter, art)
+	if !ok {
+		return art
+	}
+	path, ready := spool.ready()
+	if !ready {
+		return art
+	}
+	facts, ok := cd.DescribeContent(ctx, art, registry.ContentFile{Path: path})
+	if !ok {
+		return art
+	}
+	art.CatalogVersion, art.CatalogSource = facts.Version, facts.SourceName
+	return art
 }

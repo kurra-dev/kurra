@@ -34,6 +34,10 @@ func TestValidateSettings_Apt(t *testing.T) {
 		{"unknown setting", registries.KindHosted, map[string]any{"compress": "zstd"}, false},
 		{"mirror with none", registries.KindMirror, nil, true},
 		{"setting on a mirror", registries.KindMirror, map[string]any{"origin": "x"}, false},
+		{"osv release on a mirror", registries.KindMirror, map[string]any{"osv_release": "Debian:12"}, true},
+		{"osv release must be a Debian release", registries.KindMirror, map[string]any{"osv_release": "Alpine:v3.20"}, false},
+		{"osv release must be text", registries.KindMirror, map[string]any{"osv_release": 12}, false},
+		{"osv release on a hosted registry", registries.KindHosted, map[string]any{"osv_release": "Debian:12"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
