@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // pendingKey names where one fetch attempt writes key's bytes while they are
@@ -18,7 +20,7 @@ func pendingKey(key string) string {
 	_, _ = rand.Read(id[:])
 	head, tail, found := strings.Cut(key, "/")
 	if !found {
-		return ".pending/" + hex.EncodeToString(id[:]) + "/" + key
+		return storage.StagingDir + "/" + hex.EncodeToString(id[:]) + "/" + key
 	}
-	return head + "/.pending/" + hex.EncodeToString(id[:]) + "/" + tail
+	return head + "/" + storage.StagingDir + "/" + hex.EncodeToString(id[:]) + "/" + tail
 }

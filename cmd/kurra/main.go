@@ -737,6 +737,10 @@ func main() {
 	}
 	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)
 
+	// Removes files a crashed fetch left staged. They are invisible to
+	// clients; this only keeps them from accumulating in the bucket.
+	newStagingSweepExtension(jobRegistry, registryStore, registryStore, gateway, providers.MeterProvider)
+
 	// Evicts cached files of mirror registries nobody has fetched for a
 	// while, so a mirror's cache does not grow without bound. A mirror
 	// fetches an evicted file again, so there is no entitlement check.

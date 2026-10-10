@@ -182,8 +182,8 @@ Things the diagram does not say on its own:
   they are served, rather than inheriting the first request's results.
 - **Staging.** The stream is written to a staging key (`<registry>/.pending/<random>/...`) and copied to its real key
   only after every check below has passed. A refused file never has its real name, so it cannot be served even if
-  removing the staged copy fails; a leftover staged file is invisible to clients and is removed with the registry's
-  content. A stall is bounded: the upstream has 60 s to start answering and 60 s between bytes
+  removing the staged copy fails; a leftover staged file is invisible to clients and is removed by an hourly sweep once it
+  is 6 hours old (or with the registry's content). A stall is bounded: the upstream has 60 s to start answering and 60 s between bytes
   (`WithUpstreamIdleTimeout`), a body must average at least 4 KiB/s after its first 30 s, and no body may take more
   than 2 h.
 - **What "refused" means.** The staged file is discarded before anyone is served and no catalog row is written. What

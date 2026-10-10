@@ -420,6 +420,10 @@ func runStoreChecks(t *testing.T, b Backend) {
 				if o.Size != 1 {
 					t.Fatalf("listed %s with size %d, want 1", o.Key, o.Size)
 				}
+				// Staging cleanup ages objects by it.
+				if o.LastModified.IsZero() {
+					t.Fatalf("listed %s without a LastModified", o.Key)
+				}
 			}
 			if page.NextCursor == "" {
 				break

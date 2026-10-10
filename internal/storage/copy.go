@@ -6,6 +6,10 @@ import (
 	"fmt"
 )
 
+// StagingDir is the directory, under a registry's or tenant's prefix, where a
+// fetch holds an object while its checks run. Nothing serves from it.
+const StagingDir = ".pending"
+
 // ErrCopyUnsupported is returned by Copier.Copy for an object the backend
 // cannot copy server side (for example one over its single-copy size limit);
 // the caller copies by reading and writing instead.
