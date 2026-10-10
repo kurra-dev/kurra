@@ -92,6 +92,10 @@ streamed hit, a redirect, a HEAD and a presign all go through it. What it runs i
 and the signature and attestation policies. A cold fetch, and a request that waited on one, run the same
 `clearToServe` on the stored object before it is served, so no path reaches a client without it.
 
+A streamed hit makes one request to storage: it opens the object, and a "not found" is the miss. The controls then run
+on the open object, which is closed unread if one refuses. A redirect asks for the object's size first, since the
+decision to redirect depends on it.
+
 ```mermaid
 flowchart LR
     stat["Stat the object<br/>in the tenant's bucket"] --> found{"Found?"}

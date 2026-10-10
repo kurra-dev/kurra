@@ -42,16 +42,25 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 	if !found {
 		return hit, false, nil
 	}
+	if err := g.clearHit(ctx, principal, art, key, adapter); err != nil {
+		return Hit{}, false, err
+	}
+	return hit, true, nil
+}
+
+// clearHit is what a found object goes through before it is served: the hit is
+// counted, the controls run, and the access is recorded.
+func (g *Gateway) clearHit(ctx context.Context, principal auth.Principal, art registry.Artifact, key string, adapter registry.Adapter) error {
 	recordCacheResult(ctx, g, art.Ecosystem, true)
 	if err := g.clearToServe(ctx, principal, art, key, adapter); err != nil {
-		return Hit{}, false, err
+		return err
 	}
 	if g.Catalog != nil {
 		if err := g.Catalog.RecordAccess(ctx, key); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}
-	return hit, true, nil
+	return nil
 }
 
 // statKey reports whether key exists and its size, in one request: Stat where

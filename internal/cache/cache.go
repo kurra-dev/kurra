@@ -624,20 +624,45 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 	// which preserves values) they're passed.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
-	hit, found, err := g.resolveHit(ctx, principal, art, adapter)
-	if err != nil {
-		return Delivery{}, err
-	}
-	store, key := hit.Store, hit.Key
-	if found {
-		if p, ok := g.presignForDelivery(ctx, store, key, hit.Size, opts); ok {
-			return Delivery{Hit: true, Redirect: &p}, nil
+	var store storage.Store
+	var key string
+	if opts.Redirect {
+		// A redirect needs the object's size, so it asks for it first.
+		hit, found, err := g.resolveHit(ctx, principal, art, adapter)
+		if err != nil {
+			return Delivery{}, err
 		}
+		store, key = hit.Store, hit.Key
+		if found {
+			if p, ok := g.presignForDelivery(ctx, store, key, hit.Size, opts); ok {
+				return Delivery{Hit: true, Redirect: &p}, nil
+			}
+			rc, err := store.Get(ctx, key)
+			// An object deleted between the Stat and the Get (evicted, or a
+			// failed write cleaned up) is served as the miss it now is.
+			if !errors.Is(err, storage.ErrNotFound) {
+				return Delivery{Body: rc, Hit: true}, err
+			}
+		}
+	} else {
+		// A stream needs nothing but the read, so it is the only request to
+		// storage: the object either opens or is a miss. The controls run on
+		// the open object before any of it is returned.
+		var err error
+		if store, err = g.storageFor(ctx, principal.TenantID); err != nil {
+			return Delivery{}, err
+		}
+		key = storageKey(principal, art)
 		rc, err := store.Get(ctx, key)
-		// An object deleted between the Stat and the Get (evicted, or a
-		// failed write cleaned up) is served as the miss it now is.
-		if !errors.Is(err, storage.ErrNotFound) {
-			return Delivery{Body: rc, Hit: true}, err
+		switch {
+		case err == nil:
+			if err := g.clearHit(ctx, principal, art, key, adapter); err != nil {
+				_ = rc.Close()
+				return Delivery{}, err
+			}
+			return Delivery{Body: rc, Hit: true}, nil
+		case !errors.Is(err, storage.ErrNotFound):
+			return Delivery{}, fmt.Errorf("cache: check storage: %w", err)
 		}
 	}
 	recordCacheResult(ctx, g, art.Ecosystem, false)
