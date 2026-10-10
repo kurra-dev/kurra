@@ -107,4 +107,5 @@ type distroVersionRow struct {
 	SourceName string   `bun:"source_name"`
 	SamplePath string   `bun:"sample_path"`
 	Releases   []string `bun:"releases,array"`
+	PathHeads  []string `bun:"path_heads,array"`
 }

@@ -1,8 +1,14 @@
 package advisory
 
-import "strings"
+import (
+	"regexp"
+	"slices"
+	"strings"
 
-var distroEcosystems = map[string]bool{"apt": true}
+	"github.com/kurra-dev/kurra/internal/catalog"
+)
+
+var distroEcosystems = map[string]bool{"apt": true, "apk": true}
 
 // IsDistro reports whether ecosystem is a distro's: its advisories are filed
 // against a source package, for one release, so a cached package is matched
@@ -24,4 +30,44 @@ func SourceName(ecosystem, name, sourceName, path string) string {
 		}
 	}
 	return name
+}
+
+var alpineBranch = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
+
+// Release is the OSV release a cached package belongs to ("Debian:12",
+// "Alpine:v3.20"), or "" when it cannot be told. mirrorRelease is the release
+// its mirror declares, which is how a Debian archive says it, since a pool
+// path names no suite. An Alpine mirror serves several branches, so the branch
+// in the path says it; edge and latest-stable have no OSV release.
+func Release(ecosystem, mirrorRelease, path string) string {
+	switch ecosystem {
+	case "apt":
+		return mirrorRelease
+	case "apk":
+		if branch, _, _ := strings.Cut(path, "/"); alpineBranch.MatchString(branch) {
+			return "Alpine:" + branch
+		}
+	}
+	return ""
+}
+
+// Releases are the OSV releases a distro version is cached for, across the
+// mirrors and branches that cache it.
+func Releases(ecosystem string, v catalog.DistroVersion) []string {
+	var out []string
+	add := func(r string) {
+		if r != "" && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	if ecosystem == "apt" {
+		for _, r := range v.Releases {
+			add(r)
+		}
+		return out
+	}
+	for _, head := range v.PathHeads {
+		add(Release(ecosystem, "", head+"/"))
+	}
+	return out
 }

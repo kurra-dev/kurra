@@ -29,6 +29,9 @@ var osvToKurra = map[string]string{
 	// Debian's archive covers every release (Debian:11, Debian:12, ...); its
 	// records name the source package.
 	"Debian": "apt",
+	// Alpine's records name the origin (source) package, one entry per branch
+	// (Alpine:v3.20).
+	"Alpine": "apk",
 }
 
 // NormalizeEcosystem splits raw (an OSV affected[].package.ecosystem
