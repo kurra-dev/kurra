@@ -103,6 +103,15 @@ a lifetime and a way to be emptied sooner.
 | Upstream rate-limit buckets | Token buckets per tenant and upstream, and the shared ceiling | Rolling | Per process, or shared across instances through Valkey whenever `KURRA_VALKEY_ADDR` is set (not license-gated) |
 | Tenant rate-limit buckets, upstream quota and passive health | Request buckets and in-flight counts per tenant; known upstream quota; OCI mirror health | Rolling | Per process, or shared through Valkey when it is configured and the organization is licensed for the distributed runtime |
 
+The state every request touches is held in a sharded map ([`shardmap`](../../internal/shardmap/shardmap.go), 64
+shards): the block-decision cache, the in-flight fetch table, the rate-limit buckets and the pending hit counts. One
+lock over any of them serializes every goroutine and lets a sweep or an invalidation stop them all; here a key meets
+only the other keys of its shard, and a walk holds one shard at a time. Measured on 12 cores against the single-lock
+versions, per operation: pending hit counts 5.5x faster, rate-limit buckets 4.9x, the in-flight table 3.5x for distinct
+keys, block-decision hits 2.4x. On one core each costs about 10% more, for the hash and the indirection. Callers of the
+same key still share a shard, so one hot artifact is not helped. A full block-decision cache evicts an arbitrary entry
+of the shard in constant time, never by scanning.
+
 Both caches that an invalidation reaches (decisions and settings) refuse to store a result that was computed while an
 invalidation landed, so a slow lookup cannot put a stale answer back after the eviction.
 

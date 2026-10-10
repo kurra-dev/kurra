@@ -16,6 +16,8 @@ type fakeRecorder struct {
 	caches   int
 	batches  [][]AccessCount
 	fail     error
+	// failAfter, when positive, fails every batch once that many have been written.
+	failAfter int
 }
 
 func (f *fakeRecorder) RecordCache(context.Context, string, string, registry.Artifact, int64, string, string, string) error {
@@ -37,6 +39,9 @@ func (f *fakeRecorder) RecordAccessBatch(_ context.Context, batch []AccessCount)
 	defer f.mu.Unlock()
 	if f.fail != nil {
 		return f.fail
+	}
+	if f.failAfter > 0 && len(f.batches) >= f.failAfter {
+		return errors.New("database down")
 	}
 	f.batches = append(f.batches, batch)
 	return nil
