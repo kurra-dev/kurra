@@ -20,6 +20,8 @@ func TestNormalizeEcosystem(t *testing.T) {
 		{"Alpine:v3.17", "Alpine", "v3.17", "apk"},
 		{"Debian", "Debian", "", "apt"},
 		{"Debian:11", "Debian", "11", "apt"},
+		{"Rocky Linux:9", "Rocky Linux", "9", "rpm"},
+		{"AlmaLinux:8", "AlmaLinux", "8", "rpm"},
 		{"Hex", "Hex", "", ""}, // no kurra adapter, no colon suffix either
 	}
 

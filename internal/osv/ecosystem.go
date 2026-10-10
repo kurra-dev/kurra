@@ -32,6 +32,11 @@ var osvToKurra = map[string]string{
 	// Alpine's records name the origin (source) package, one entry per branch
 	// (Alpine:v3.20).
 	"Alpine": "apk",
+	// RESF's Rocky Linux and AlmaLinux publish the same record shape: one
+	// entry per source package and major release (Rocky Linux:9), with
+	// epoch:version-release fixes.
+	"Rocky Linux": "rpm",
+	"AlmaLinux":   "rpm",
 }
 
 // NormalizeEcosystem splits raw (an OSV affected[].package.ecosystem
@@ -53,17 +58,26 @@ func NormalizeEcosystem(raw string) (base, release, kurraEcosystem string) {
 	return base, release, osvToKurra[base]
 }
 
-// kurraToOSV is osvToKurra's reverse — built once at package init since
-// it's a fixed, small map. Every osvToKurra entry is a distinct kurra
-// ecosystem (no two OSV families ever map to the same kurra adapter
-// name), so the reverse is lossless.
-var kurraToOSV = func() map[string]string {
-	m := make(map[string]string, len(osvToKurra))
+// kurraToOSV is osvToKurra's reverse, each kurra ecosystem's OSV families
+// sorted — built once at package init since it's a fixed, small map. Most
+// kurra ecosystems have one OSV family; rpm has several (one per distro).
+var kurraToOSV = func() map[string][]string {
+	m := make(map[string][]string, len(osvToKurra))
 	for osvEco, kurraEco := range osvToKurra {
-		m[kurraEco] = osvEco
+		m[kurraEco] = append(m[kurraEco], osvEco)
+	}
+	for _, families := range m {
+		slices.Sort(families)
 	}
 	return m
 }()
+
+// OSVFamilies resolves kurraEcosystem to every OSV ecosystem family that maps
+// to it, sorted: rpm has one per distro (Rocky Linux, AlmaLinux). Empty for an
+// ecosystem OSV has no mapping for.
+func OSVFamilies(kurraEcosystem string) []string {
+	return slices.Clone(kurraToOSV[kurraEcosystem])
+}
 
 // SyncEcosystems returns the OSV ecosystem names proactive sync supports,
 // sorted: the ecosystems kurra has an adapter for.
@@ -85,7 +99,14 @@ func SyncEcosystems() []string {
 // checked." ok is false for an ecosystem OSV has no mapping for at all
 // (npm has its own separate advisory system and never calls this; docker/
 // helm/terraform have no OSV ecosystem of their own).
+//
+// For an ecosystem with more than one OSV family (rpm) this is the first, so a
+// caller that has the package's release should use that release's family
+// instead, and one that needs them all should use OSVFamilies.
 func KurraToOSV(kurraEcosystem string) (osvEcosystem string, ok bool) {
-	osvEcosystem, ok = kurraToOSV[kurraEcosystem]
-	return osvEcosystem, ok
+	families := kurraToOSV[kurraEcosystem]
+	if len(families) == 0 {
+		return "", false
+	}
+	return families[0], true
 }

@@ -35,6 +35,8 @@ func TestRelease(t *testing.T) {
 		{"apk", "", "edge/main/x86_64/curl-8-r0.apk", ""},
 		{"apk", "", "latest-stable/main/x86_64/curl-8-r0.apk", ""},
 		{"cargo", "x", "v3.20/x", ""},
+		{"rpm", "Rocky Linux:9", "Packages/c/curl-7.76.1-26.el9.x86_64.rpm", "Rocky Linux:9"},
+		{"rpm", "", "Packages/c/curl-7.76.1-26.el9.x86_64.rpm", ""},
 	} {
 		if got := Release(tc.eco, tc.mirror, tc.path); got != tc.want {
 			t.Errorf("Release(%q, %q, %q) = %q, want %q", tc.eco, tc.mirror, tc.path, got, tc.want)

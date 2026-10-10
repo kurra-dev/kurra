@@ -8,7 +8,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 )
 
-var distroEcosystems = map[string]bool{"apt": true, "apk": true}
+var distroEcosystems = map[string]bool{"apt": true, "apk": true, "rpm": true}
 
 // IsDistro reports whether ecosystem is a distro's: its advisories are filed
 // against a source package, for one release, so a cached package is matched
@@ -41,7 +41,7 @@ var alpineBranch = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
 // in the path says it; edge and latest-stable have no OSV release.
 func Release(ecosystem, mirrorRelease, path string) string {
 	switch ecosystem {
-	case "apt":
+	case "apt", "rpm":
 		return mirrorRelease
 	case "apk":
 		if branch, _, _ := strings.Cut(path, "/"); alpineBranch.MatchString(branch) {
@@ -60,7 +60,7 @@ func Releases(ecosystem string, v catalog.DistroVersion) []string {
 			out = append(out, r)
 		}
 	}
-	if ecosystem == "apt" {
+	if ecosystem != "apk" {
 		for _, r := range v.Releases {
 			add(r)
 		}

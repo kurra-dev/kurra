@@ -390,11 +390,22 @@ func RPMSigning(settings map[string]any) string {
 	return SigningNone
 }
 
+var rpmOSVRelease = regexp.MustCompile(`^(Rocky Linux|AlmaLinux):[0-9]{1,2}$`)
+
 func validateRPMSettings(kind Kind, settings map[string]any) error {
 	for key, value := range settings {
+		if key == SettingOSVRelease {
+			if kind != KindMirror {
+				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+			}
+			if s, ok := value.(string); !ok || !rpmOSVRelease.MatchString(s) {
+				return &SettingsError{Key: key, Message: "must be a Rocky Linux or AlmaLinux release such as Rocky Linux:9"}
+			}
+			continue
+		}
 		switch {
 		case key != SettingSigning:
-			return &SettingsError{Key: key, Message: "is not a setting of an RPM registry; the only one is " + SettingSigning + " (hosted)"}
+			return &SettingsError{Key: key, Message: "is not a setting of an RPM registry; they are " + SettingSigning + " (hosted) and " + SettingOSVRelease + " (mirror)"}
 		case kind != KindHosted:
 			return &SettingsError{Key: key, Message: "applies to hosted registries only"}
 		}

@@ -18,7 +18,7 @@ import (
 // OSVIndexedEcosystems are the ecosystems whose cached versions are matched
 // against ingested OSV data. npm is absent: its advisories come from npm's
 // own advisory API.
-var OSVIndexedEcosystems = []string{"apk", "apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rubygems"}
+var OSVIndexedEcosystems = []string{"apk", "apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rpm", "rubygems"}
 
 // OSVIndexArgs is the payload of the periodic job that indexes OSV
 // advisories against every cached version.
@@ -47,16 +47,20 @@ type OSVIndexer struct {
 func (x *OSVIndexer) Run(ctx context.Context) error {
 	var errs []error
 	for _, ecosystem := range OSVIndexedEcosystems {
-		osvEcosystem, ok := osv.KurraToOSV(ecosystem)
-		if !ok {
-			continue
+		// An ecosystem with several OSV families (rpm) is indexed once any
+		// of them has synced: a release is only matched against its own.
+		synced := false
+		for _, family := range osv.OSVFamilies(ecosystem) {
+			state, found, err := x.OSV.GetSyncState(ctx, family)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("advisory: osv index %s: sync state: %w", ecosystem, err))
+				continue
+			}
+			if found && state.Enabled && !state.LastFullSyncAt.IsZero() {
+				synced = true
+			}
 		}
-		state, found, err := x.OSV.GetSyncState(ctx, osvEcosystem)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("advisory: osv index %s: sync state: %w", ecosystem, err))
-			continue
-		}
-		if !found || !state.Enabled || state.LastFullSyncAt.IsZero() {
+		if !synced {
 			continue
 		}
 		if err := x.indexEcosystem(ctx, ecosystem); err != nil {

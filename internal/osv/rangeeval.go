@@ -38,6 +38,7 @@ var comparators = map[string]VersionComparator{
 	"composer": composerComparator{},
 	"apt":      dpkgComparator{},
 	"apk":      apkComparator{},
+	"rpm":      rpmComparator{},
 }
 
 // AffectsIn is Affects for a distro package: osvEcosystem is the release the

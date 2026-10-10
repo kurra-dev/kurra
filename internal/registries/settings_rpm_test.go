@@ -24,6 +24,11 @@ func TestValidateSettings_RPM(t *testing.T) {
 		{"unknown setting", registries.KindHosted, map[string]any{"compress": "zstd"}, false},
 		{"on a mirror", registries.KindMirror, map[string]any{"signing": "tenant"}, false},
 		{"mirror with none", registries.KindMirror, nil, true},
+		{"osv release on a mirror", registries.KindMirror, map[string]any{"osv_release": "Rocky Linux:9"}, true},
+		{"osv release for AlmaLinux", registries.KindMirror, map[string]any{"osv_release": "AlmaLinux:8"}, true},
+		{"osv release must be an RPM distro", registries.KindMirror, map[string]any{"osv_release": "Debian:12"}, false},
+		{"osv release must be text", registries.KindMirror, map[string]any{"osv_release": 9}, false},
+		{"osv release on a hosted registry", registries.KindHosted, map[string]any{"osv_release": "Rocky Linux:9"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
