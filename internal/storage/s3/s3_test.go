@@ -20,7 +20,7 @@ import (
 // KURRA_TEST_S3_ENDPOINT is unset — the same live-backend-optional
 // pattern other backend-specific test suites in this repo follow. See
 // deploy/docker-compose.dev.yml (make dev-deps).
-func liveConfig(t *testing.T) Config {
+func liveConfig(t testing.TB) Config {
 	t.Helper()
 	endpoint := os.Getenv("KURRA_TEST_S3_ENDPOINT")
 	if endpoint == "" {
@@ -36,7 +36,7 @@ func liveConfig(t *testing.T) Config {
 	}
 }
 
-func liveStore(t *testing.T) *Store {
+func liveStore(t testing.TB) *Store {
 	t.Helper()
 	s, err := New(context.Background(), liveConfig(t))
 	if err != nil {

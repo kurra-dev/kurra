@@ -146,3 +146,46 @@ func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 		t.Errorf("cache.populate parent span ID = %s, want caller's %s", populateSpan.Parent().SpanID(), callerSpan.SpanContext().SpanID())
 	}
 }
+
+// A cold fetch publishes its staged object once, and the time that took is
+// recorded, so the price of staging shows up on a dashboard.
+func TestGateway_RecordsPromoteDuration(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	defer func() { _ = mp.Shutdown(context.Background()) }()
+
+	reg := registry.NewManager()
+	reg.Register(&fakeAdapter{name: "npm", body: "tarball-bytes"})
+	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
+
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+	for range 2 { // a miss, then a hit: only the miss promotes
+		if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "cache.promote.duration" {
+				continue
+			}
+			h, ok := m.Data.(metricdata.Histogram[float64])
+			if !ok || len(h.DataPoints) != 1 {
+				t.Fatalf("promote.duration = %#v, want one histogram point", m.Data)
+			}
+			if h.DataPoints[0].Count != 1 {
+				t.Fatalf("promotions recorded = %d, want 1", h.DataPoints[0].Count)
+			}
+			if eco, _ := h.DataPoints[0].Attributes.Value("ecosystem"); eco.AsString() != "npm" {
+				t.Fatalf("ecosystem attribute = %q", eco.AsString())
+			}
+			return
+		}
+	}
+	t.Fatal("cache.promote.duration was never recorded")
+}
