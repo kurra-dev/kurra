@@ -427,6 +427,9 @@ var _ catalog.ContentChecker = (*Store)(nil)
 // (row-level) and applyPackageSizeHaving (group-level, ListPackages only)
 // split that off; see the latter's doc for why.
 func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFilter) *bun.SelectQuery {
+	// A row with no name is a mirrored index file (apt by-hash, rpm
+	// repodata), not a package: it has no detail page to open.
+	q = q.Where("name <> ''")
 	q = applyTextFilter(q, "ecosystem", filter.Ecosystem, filter.NotEcosystem, false)
 	q = applyTextFilter(q, "name", filter.Name, filter.NotName, true)
 	q = applyTextFilter(q, "version", filter.Version, filter.NotVersion, true)
