@@ -322,6 +322,13 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		writeUpstreamThrottled(c, backoffErr.StatusCode, backoffErr.RetryAfter)
 		return false
 	}
+	var busyErr *cache.ErrUpstreamBusy
+	if errors.As(err, &busyErr) {
+		slog.WarnContext(c.Request.Context(), "upstream rate limit saturated, request not queued",
+			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "retry_after", busyErr.RetryAfter)
+		writeUpstreamThrottled(c, http.StatusServiceUnavailable, busyErr.RetryAfter)
+		return false
+	}
 	var upstreamErr *registry.ErrUpstreamStatus
 	if errors.As(err, &upstreamErr) && (upstreamErr.StatusCode == http.StatusTooManyRequests || upstreamErr.StatusCode == http.StatusServiceUnavailable) {
 		// Not a health failure: the upstream is up, just asking us to

@@ -108,6 +108,30 @@ func TestCallUpstream_DoesNotCallWhenAProtectionRefuses(t *testing.T) {
 	})
 }
 
+// A burst of cold artifacts must not queue behind the upstream's rate limit for
+// minutes: past a bound the request is told to come back, with a Retry-After.
+func TestCallUpstream_ABusyUpstreamIsReportedNotQueuedFor(t *testing.T) {
+	gw, adapter := upstreamCallGateway(t, WithUpstreamRateLimit(0.001, 1), WithUpstreamMaxWait(50*time.Millisecond))
+	call := upstreamCallFor(gw, adapter, false)
+	if _, err := CallUpstream(context.Background(), gw, call, func(context.Context, *registry.Credential) (int, error) { return 0, nil }); err != nil {
+		t.Fatalf("first call uses the burst: %v", err)
+	}
+
+	start := time.Now()
+	called := false
+	_, err := CallUpstream(context.Background(), gw, call, func(context.Context, *registry.Credential) (int, error) {
+		called = true
+		return 0, nil
+	})
+	var busy *ErrUpstreamBusy
+	if !errors.As(err, &busy) || called {
+		t.Fatalf("called = %v, err = %v; want ErrUpstreamBusy and no call", called, err)
+	}
+	if busy.RetryAfter <= 0 || time.Since(start) > 2*time.Second {
+		t.Fatalf("RetryAfter = %v after %v; want a retry hint, quickly", busy.RetryAfter, time.Since(start))
+	}
+}
+
 // A request that is not Throttled ignores the window; one that is opens and
 // closes it from the outcome.
 func TestCallUpstream_BackoffWindowFollowsTheOutcome(t *testing.T) {
