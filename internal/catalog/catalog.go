@@ -204,6 +204,9 @@ type DistroVersion struct {
 	// Releases are the OSV releases ("Debian:12") of the mirrors caching it;
 	// none when no such mirror has one set.
 	Releases []string
+	// PathHeads are the first path segments of the files cached for it, which
+	// name the branch of a distro whose paths do (Alpine's v3.20).
+	PathHeads []string
 }
 
 // DistroVersionPage is one page of ListDistinctDistroVersions's results.

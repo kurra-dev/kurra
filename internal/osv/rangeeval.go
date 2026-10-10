@@ -37,6 +37,7 @@ var comparators = map[string]VersionComparator{
 	"rubygems": gemComparator{},
 	"composer": composerComparator{},
 	"apt":      dpkgComparator{},
+	"apk":      apkComparator{},
 }
 
 // AffectsIn is Affects for a distro package: osvEcosystem is the release the

@@ -610,6 +610,7 @@ func (s *Store) ListDistinctDistroVersions(ctx context.Context, ecosystem string
 		ColumnExpr("max(c.source_name) AS source_name").
 		ColumnExpr("max(c.path) AS sample_path").
 		ColumnExpr("array_remove(array_agg(DISTINCT r.settings->>'osv_release'), NULL) AS releases").
+		ColumnExpr("array_agg(DISTINCT split_part(c.path, '/', 1)) AS path_heads").
 		Join("LEFT JOIN registries AS r ON r.id = c.registry_id").
 		Where("c.ecosystem = ?", ecosystem).
 		Where("c.version <> ''").
@@ -635,7 +636,7 @@ func (s *Store) ListDistinctDistroVersions(ctx context.Context, ecosystem string
 	for i, r := range rows {
 		page.Versions[i] = catalog.DistroVersion{
 			Name: r.Name, Version: r.Version,
-			SourceName: r.SourceName, SamplePath: r.SamplePath, Releases: r.Releases,
+			SourceName: r.SourceName, SamplePath: r.SamplePath, Releases: r.Releases, PathHeads: r.PathHeads,
 		}
 	}
 	if hasMore {

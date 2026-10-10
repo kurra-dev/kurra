@@ -18,7 +18,7 @@ import (
 // OSVIndexedEcosystems are the ecosystems whose cached versions are matched
 // against ingested OSV data. npm is absent: its advisories come from npm's
 // own advisory API.
-var OSVIndexedEcosystems = []string{"apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rubygems"}
+var OSVIndexedEcosystems = []string{"apk", "apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rubygems"}
 
 // OSVIndexArgs is the payload of the periodic job that indexes OSV
 // advisories against every cached version.
@@ -306,7 +306,8 @@ func (x *OSVIndexer) indexDistroEcosystem(ctx context.Context, ecosystem string,
 }
 
 func (x *OSVIndexer) indexDistroVersion(ctx context.Context, ecosystem string, v catalog.DistroVersion, records map[string][]osv.AffectedRecord) {
-	if len(v.Releases) == 0 {
+	releases := Releases(ecosystem, v)
+	if len(releases) == 0 {
 		return
 	}
 	source := SourceName(ecosystem, v.Name, v.SourceName, v.SamplePath)
@@ -325,7 +326,7 @@ func (x *OSVIndexer) indexDistroVersion(ctx context.Context, ecosystem string, v
 
 	var matched []osvAdvisory
 	seen := map[string]bool{}
-	for _, release := range v.Releases {
+	for _, release := range releases {
 		for _, rec := range recs {
 			if seen[rec.VulnerabilityID] {
 				continue
