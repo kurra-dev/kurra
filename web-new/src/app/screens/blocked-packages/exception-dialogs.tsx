@@ -205,7 +205,11 @@ export function AddExceptionDialog({
                 ? t.scopeOnlyReleaseAge
                 : narrow === "reputation"
                   ? t.scopeOnlyReputation
-                  : t.scopeOnlyThis}
+                  : narrow === "signature"
+                    ? t.scopeOnlySignature
+                    : narrow === "attestation"
+                      ? t.scopeOnlyAttestation
+                      : t.scopeOnlyThis}
             </Radio>
             <Radio value="all">{t.scopeAllChecks}</Radio>
           </RadioGroup>

@@ -68,6 +68,8 @@ interface World {
   status?: number;
   fail?: number;
   entitled?: boolean;
+  /** The plan has manual governance decisions (artifact_governance). */
+  governance?: boolean;
   verdicts?: unknown[];
   /** Answer like a server with `meta.total`; otherwise like an older one without it. */
   total?: boolean;
@@ -110,7 +112,11 @@ function stubApi(world: World = {}) {
     if (p.endsWith("/security/advisory-verdicts"))
       return json({ data: world.verdicts ?? [] });
     if (p.endsWith("/entitlements"))
-      return json({ advisory_block: world.entitled ?? false });
+      return json({
+        advisory_block: world.entitled ?? false,
+        artifact_governance: world.governance ?? false,
+      });
+    if (p.endsWith("/artifacts/governance")) return json({});
     return json({}, 404);
   });
   vi.stubGlobal("fetch", fn);
@@ -234,7 +240,7 @@ describe("table", () => {
     );
   });
 
-  it("shows a verdict pill with the verdict's reasons when entitled", async () => {
+  it("shows a verdict pill when entitled, with the verdict's reasons in the row details", async () => {
     stubApi({
       entitled: true,
       rows: [row(0, { decision: "block" }), row(1, { decision: "allow" })],
@@ -254,14 +260,68 @@ describe("table", () => {
     const table = await screen.findByRole("table", { name: t.tableLabel });
     expect(await within(table).findByText("Blocked")).toBeInTheDocument();
     expect(within(table).getByText("Allowed")).toBeInTheDocument();
-    await waitFor(() =>
-      expect(within(table).getByText(/GHSA-aaaa-bbbb/)).toBeInTheDocument(),
-    );
+    // The pill carries no reason; the verdict's reasons are in the row's details.
+    expect(within(table).queryByText(/GHSA-aaaa-bbbb/)).not.toBeInTheDocument();
     await user.click(
       (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
     );
     expect(await screen.findByText(t.detailMatched)).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText(/GHSA-aaaa-bbbb/)).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByText(t.decisionsLockedTitle)).not.toBeInTheDocument();
+  });
+
+  it("blocks a version from the row menu with a reason", async () => {
+    const fn = stubApi({ governance: true });
+    const { user } = renderPage(
+      {},
+      { ...me, permissions: [...me.permissions, "governance:write"] },
+    );
+    await user.click(
+      (
+        await screen.findAllByRole("button", {
+          name: /@scope\/left-pad@1\.0\.0/,
+        })
+      ).find((b) => b.getAttribute("aria-haspopup") === "menu")!,
+    );
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Block this version" }),
+    );
+    await user.type(
+      await screen.findByRole("textbox"),
+      "exploited in the wild",
+    );
+    await user.click(screen.getByRole("button", { name: "Block version" }));
+    await waitFor(() => {
+      const post = fn.mock.calls.find(([u]) =>
+        String(u).endsWith("/artifacts/governance"),
+      );
+      expect(post).toBeDefined();
+      const init = (post as unknown as [string, RequestInit])[1];
+      expect(JSON.parse(init.body as string)).toEqual({
+        ecosystem: "npm",
+        name: "@scope/left-pad",
+        version: "1.0.0",
+        decision: "block",
+        reason: "exploited in the wild",
+      });
+    });
+  });
+
+  it("marks the row's block action unavailable without governance:write", async () => {
+    stubApi({ governance: true });
+    const { user } = renderPage();
+    await user.click(
+      (
+        await screen.findAllByRole("button", {
+          name: /@scope\/left-pad@1\.0\.0/,
+        })
+      ).find((b) => b.getAttribute("aria-haspopup") === "menu")!,
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: /Block this version/ }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("says decisions are not shown when the plan has no advisory blocking", async () => {

@@ -51,9 +51,8 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 
 Ordered by what a reader looks at first: **Package** (`name@version`, mono, a real link to
 `/dashboard/packages?ecosystem=&name=&version=`, a plain click navigates in the app), **Ecosystem** (glyph and name),
-**Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). A block always shows a
-reason (VerdictPill requires one): the decision's own reasons when the enterprise decision list is loaded, else "Advisory severity:
-<Severity>".
+**Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). The decision pill carries no
+reason (the pill takes none); the decision's reasons are in the row's detail drawer when the enterprise decision list is loaded.
 
 Package name: the link is mono, regular weight (not the identity variant's bold), underlined on hover and focus.
 

@@ -11,7 +11,6 @@ export type Verdict = Decision;
 
 export type VerdictPillMessages = {
   labels: Record<Decision, string>;
-  reasonSeparator: string;
   emptyLabel: string;
   loadingLabel: string;
 };
@@ -57,12 +56,6 @@ export function useVerdictMessages(): VerdictPillMessages {
         quarantined: t(labels.quarantined),
         blocked: t(labels.blocked),
       },
-      reasonSeparator: t({
-        id: "verdict-pill.reason-separator",
-        message: ": ",
-        comment:
-          "Read by screen readers between the decision and the reason that follows it, for example Blocked: advisory GHSA-xxxx-xxxx-xxxx.",
-      }),
       emptyLabel: t(empty),
       loadingLabel: t({
         id: "verdict-pill.loading-label",

@@ -41,10 +41,7 @@ import {
   useBlockedMessages,
 } from "./blocked-packages.messages";
 import { AdvisoryRef } from "./advisory-ref";
-import {
-  AddExceptionDialog,
-  RemoveExceptionDialog,
-} from "./exception-dialogs";
+import { AddExceptionDialog, RemoveExceptionDialog } from "./exception-dialogs";
 import { exceptionSupported, matchOverride } from "./exception-logic";
 import { useRecheckAction } from "./use-recheck";
 
@@ -236,7 +233,11 @@ function ExceptionSection({
                   ? t.exceptionScopeMinAge
                   : scope === "reputation"
                     ? t.exceptionScopeReputation
-                    : t.exceptionScopeAll}
+                    : scope === "signature"
+                      ? t.exceptionScopeSignature
+                      : scope === "attestation"
+                        ? t.exceptionScopeAttestation
+                        : t.exceptionScopeAll}
           </DescriptionListItem>
           {scope === "advisory" ? (
             <DescriptionListItem term={t.exceptionAdvisories} mono>

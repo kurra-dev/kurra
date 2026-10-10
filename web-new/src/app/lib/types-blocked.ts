@@ -8,6 +8,8 @@ export const BLOCK_GATES = [
   "license",
   "reputation",
   "min_age",
+  "signature",
+  "attestation",
 ] as const;
 export type BlockGate = (typeof BLOCK_GATES)[number];
 

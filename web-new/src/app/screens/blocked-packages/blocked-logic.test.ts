@@ -27,6 +27,8 @@ describe("gateLabel", () => {
       "License policy",
       "Name reputation",
       "Release age",
+      "Upstream verification",
+      "Build attestation",
     ]);
   });
 

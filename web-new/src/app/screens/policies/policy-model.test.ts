@@ -22,6 +22,10 @@ const m = {
   belowFloor: (floor: string) => `block < ${floor}`,
   minAgeBelowFloor: (eco: string | null, floor: number) =>
     `${eco ?? "days"} < ${floor}`,
+  modeBelowFloor: (eco: string | null, floor: string) =>
+    `${eco ?? "mode"} < ${floor}`,
+  patternListTooLong: () => "too many",
+  patternTooLong: () => "too long",
 };
 
 describe("floorMerge", () => {
@@ -152,7 +156,10 @@ describe("organization level", () => {
       organization_id: "o",
       name: "a",
       slug: "a",
-      settings: { advisory_block_severity: "high", disabled_ecosystems: ["go"] },
+      settings: {
+        advisory_block_severity: "high",
+        disabled_ecosystems: ["go"],
+      },
     },
     { id: "b", organization_id: "o", name: "b", slug: "b" },
   ];
@@ -199,9 +206,9 @@ describe("weakens", () => {
     {},
   );
   it("flags turning enforcement off or a laxer threshold, not the reverse", () => {
-    expect(
-      weakens(states, [{ id: settingId("enabled"), value: false }]),
-    ).toBe(true);
+    expect(weakens(states, [{ id: settingId("enabled"), value: false }])).toBe(
+      true,
+    );
     expect(
       weakens(states, [{ id: settingId("failClosed"), value: false }]),
     ).toBe(true);
@@ -211,9 +218,9 @@ describe("weakens", () => {
     expect(weakens(states, [{ id: settingId("block"), value: "low" }])).toBe(
       false,
     );
-    expect(
-      weakens(states, [{ id: settingId("firstPull"), value: true }]),
-    ).toBe(false);
+    expect(weakens(states, [{ id: settingId("firstPull"), value: true }])).toBe(
+      false,
+    );
     expect(weakens(states, [{ id: ecoId("npm"), value: false }])).toBe(false);
   });
 });

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
@@ -27,6 +27,8 @@ import { useEntitlements } from "../../lib/queries/shell";
 import { joinList, splitList, usePageTrail } from "../activity/activity-state";
 import { FilterMulti } from "../activity/filters";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
+import { BlockVersionDialog } from "../package-detail/governance-actions";
+import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAdvisoriesMessages } from "./advisories.messages";
 import {
@@ -130,10 +132,17 @@ export function SecurityAdvisories({
     () => new Map((verdicts.data ?? []).map((v) => [rowId(v), v])),
     [verdicts.data],
   );
+  const [blockTarget, setBlockTarget] = useState<SecurityAdvisoryRow | null>(
+    null,
+  );
+  const blockUnavailable = !me.permissions.includes("governance:write")
+    ? t.blockNeedsWrite
+    : entitlements.data?.artifact_governance !== true
+      ? t.blockNeedsPlan
+      : undefined;
   const columns = useMemo(
-    () =>
-      advisoryColumns(t, onOpenHref, (r) => byCoordinate.get(r.id)?.reasons),
-    [t, onOpenHref, byCoordinate],
+    () => advisoryColumns(t, onOpenHref, setBlockTarget, blockUnavailable),
+    [t, onOpenHref, blockUnavailable],
   );
   const getRowLabel = useMemo(() => rowLabel(t), [t]);
   const meta = advisories.data?.meta;
@@ -438,6 +447,11 @@ export function SecurityAdvisories({
               }
             />
           </div>
+          <BlockVersionDialog
+            tenantID={tenantID}
+            target={blockTarget}
+            onClose={() => setBlockTarget(null)}
+          />
         </>
       )}
     </div>

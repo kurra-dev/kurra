@@ -51,12 +51,7 @@ function Allowed() {
             className={`flex justify-between gap-3 rounded-control border border-border-default bg-bg-surface px-3 py-2 text-body ${i === ROWS.length - 1 ? "mb-12" : ""}`}
           >
             <span className="font-mono tabular-nums">{name}</span>
-            {verdict === "allowed" ? (
-              <VerdictPill verdict="allowed" />
-            ) : (
-              // The specimen shows no reason beside the pill; VDP-04 asks for one (the handoff notes).
-              <VerdictPill verdict="quarantined" reason={undefined} />
-            )}
+            <VerdictPill verdict={verdict} />
           </div>
         ))}
       </div>

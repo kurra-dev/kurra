@@ -15,11 +15,9 @@ import { Icon, VerdictIcon } from "@/components/icon";
 
 import {
   VerdictPill,
-  VerdictReason,
   useVerdictMessages,
   verdictPillVariants,
   type Decision,
-  type VerdictPillProps,
 } from "./index";
 
 // The pill reads its copy from the catalog, so every render needs the i18n provider.
@@ -50,19 +48,12 @@ const LABELS: Record<Decision, string> = {
   quarantined: "Quarantined",
   blocked: "Blocked",
 };
-const reasonFor = (v: Decision) =>
-  v === "quarantined" || v === "blocked"
-    ? "GHSA-35jh-r3h4-6jhm critical"
-    : undefined;
-
-// Compile-time only (VDP-04, VDP-07): never called.
+// Compile-time only (VDP-07): never called.
 function typeOnly() {
-  // @ts-expect-error reason is required for blocked
-  <VerdictPill verdict="blocked" />;
-  // @ts-expect-error reason is required for quarantined
-  <VerdictPill variant="header" verdict="quarantined" />;
-  // @ts-expect-error glyph-only cannot take a reason
-  <VerdictPill variant="glyph" verdict="allowed" reason="x" />;
+  // @ts-expect-error the pill takes no reason, whatever the verdict
+  <VerdictPill verdict="blocked" reason="x" />;
+  // @ts-expect-error the pill takes no reason, whatever the variant
+  <VerdictPill variant="header" verdict="quarantined" reason="x" />;
   // @ts-expect-error not interactive
   <VerdictPill verdict="allowed" onClick={() => {}} />;
   // @ts-expect-error no role
@@ -99,12 +90,9 @@ describe("VerdictPill", () => {
   it("V2 CC-20: data-verdict and data-variant per verdict and variant", () => {
     for (const verdict of VERDICTS) {
       for (const variant of ["standard", "header", "glyph"] as const) {
-        const props = (
-          variant === "glyph"
-            ? { variant, verdict }
-            : { variant, verdict, reason: reasonFor(verdict) }
-        ) as VerdictPillProps;
-        const { container, unmount } = render(<VerdictPill {...props} />);
+        const { container, unmount } = render(
+          <VerdictPill variant={variant} verdict={verdict} />,
+        );
         expect(pill(container)).toHaveAttribute("data-verdict", verdict);
         expect(pill(container)).toHaveAttribute("data-variant", variant);
         unmount();
@@ -126,13 +114,8 @@ describe("VerdictPill", () => {
   it("V3 VDP-07 [axe][keyboard]: not focusable, no role, no tooltip; axe clean in every verdict and variant", async () => {
     for (const verdict of VERDICTS) {
       for (const variant of ["standard", "header", "glyph"] as const) {
-        const props = (
-          variant === "glyph"
-            ? { variant, verdict }
-            : { variant, verdict, reason: reasonFor(verdict) }
-        ) as VerdictPillProps;
         const { container, unmount } = renderWithProviders(
-          <VerdictPill {...props} />,
+          <VerdictPill variant={variant} verdict={verdict} />,
         );
         const el = pill(container);
         expect(el).not.toHaveAttribute("tabindex");
@@ -143,7 +126,7 @@ describe("VerdictPill", () => {
       }
     }
     const { container, user } = renderWithProviders(
-      <VerdictPill verdict="blocked" reason="GHSA-x critical" />,
+      <VerdictPill verdict="blocked" />,
     );
     await user.tab();
     expect(document.body).toHaveFocus();
@@ -178,11 +161,7 @@ describe("VerdictPill", () => {
   it("V5 VDP-02 [unit][lint]: each verdict maps to exactly one glyph; attention warns on a verdict glyph", () => {
     const classes = new Set<string>();
     for (const verdict of VERDICTS) {
-      const { container, unmount } = render(
-        <VerdictPill
-          {...({ verdict, reason: reasonFor(verdict) } as VerdictPillProps)}
-        />,
-      );
+      const { container, unmount } = render(<VerdictPill verdict={verdict} />);
       const svgs = pill(container).querySelectorAll("svg");
       expect(svgs).toHaveLength(1);
       classes.add(
@@ -216,20 +195,18 @@ describe("VerdictPill", () => {
     expect(String(warns.mock.calls[0]?.[0])).toContain("VDP-02");
   });
 
-  it("V6 VDP-04 [unit]: an empty reason on quarantined or blocked warns once; allowed does not", () => {
-    render(<VerdictPill verdict="allowed" />);
+  it("V6 [unit]: a pill stands alone: no verdict, in any variant, asks for text beside it", () => {
+    for (const verdict of VERDICTS) {
+      render(<VerdictPill verdict={verdict} />);
+      render(<VerdictPill variant="header" verdict={verdict} />);
+    }
     expect(warns).not.toHaveBeenCalled();
-    render(<VerdictPill verdict="blocked" reason="" />);
-    expect(warns).toHaveBeenCalledTimes(1);
-    expect(String(warns.mock.calls[0]?.[0])).toContain("VDP-04");
-    render(<VerdictPill verdict="quarantined" reason={null} />);
-    expect(warns).toHaveBeenCalledTimes(2);
   });
 
   it("V7 CC-42 [unit]: loading shows a skeleton after 300 ms, holds 500 ms, never a verdict", () => {
     vi.useFakeTimers();
     const { container, rerender } = render(
-      <VerdictPill verdict="blocked" reason="x" loading />,
+      <VerdictPill verdict="blocked" loading />,
     );
     const el = () => pill(container);
     expect(el()).toHaveAttribute("aria-busy", "true");
@@ -242,7 +219,7 @@ describe("VerdictPill", () => {
     expect(el().querySelector('[data-slot="skeleton"]')).not.toBeNull();
     expect(container.textContent).toContain("Loading decision");
     expect(container.textContent).not.toContain("Blocked");
-    rerender(<VerdictPill verdict="blocked" reason="x" loading={false} />);
+    rerender(<VerdictPill verdict="blocked" loading={false} />);
     act(() => void vi.advanceTimersByTime(499));
     expect(el().querySelector('[data-slot="skeleton"]')).not.toBeNull();
     act(() => void vi.advanceTimersByTime(1));
@@ -273,21 +250,21 @@ describe("VerdictPill", () => {
     render(
       <div role="row">
         <VerdictPill verdict="allowed" />
-        <VerdictPill verdict="quarantined" reason="rule" />
+        <VerdictPill verdict="quarantined" />
       </div>,
     );
     expect(warns).toHaveBeenCalledTimes(1);
     expect(String(warns.mock.calls[0]?.[0])).toContain("VDP-03");
   });
 
-  it("V9 TRE-08 [unit]: pills inside a tree carry no reason and an expanded parent's pills do not warn", () => {
+  it("V9 TRE-08 [unit]: an expanded tree parent's pills do not warn", () => {
     render(
       <ul role="tree">
         <li role="treeitem" aria-expanded="true">
-          <VerdictPill verdict="blocked" reason={null} />
+          <VerdictPill verdict="blocked" />
           <ul role="group">
             <li role="treeitem">
-              <VerdictPill verdict="quarantined" reason={null} />
+              <VerdictPill verdict="quarantined" />
             </li>
           </ul>
         </li>
@@ -296,42 +273,31 @@ describe("VerdictPill", () => {
     expect(warns).not.toHaveBeenCalled();
   });
 
-  it("V10 entry 12 [unit]: accessible text reads Blocked: GHSA-35jh-r3h4-6jhm critical", () => {
-    const { container } = render(
-      <VerdictPill verdict="blocked" reason="GHSA-35jh-r3h4-6jhm critical" />,
-    );
-    expect(container.textContent).toBe("Blocked: GHSA-35jh-r3h4-6jhm critical");
-    expect(
-      container.querySelector('[data-slot="verdict-reason"]'),
-    ).toBeInTheDocument();
-    expect(pill(container)).not.toContainElement(
-      container.querySelector('[data-slot="verdict-reason"]'),
-    );
+  it("V10 entry 12 [unit]: the pill's text is the decision and nothing else", () => {
+    for (const verdict of VERDICTS) {
+      const { container, unmount } = render(<VerdictPill verdict={verdict} />);
+      expect(container.textContent).toBe(LABELS[verdict]);
+      unmount();
+    }
   });
 
-  it("V11 VDP-05 [unit]: Allowed without a reason renders no reason node", () => {
-    const { container } = render(<VerdictPill verdict="allowed" />);
+  it("V11 VDP-05 [unit]: a pill renders only itself: no reason node and no group around it", () => {
+    const { container } = render(<VerdictPill verdict="blocked" />);
+    expect(container.firstElementChild).toBe(pill(container));
     expect(container.querySelector('[data-slot="verdict-reason"]')).toBeNull();
     expect(
       container.querySelector('[data-slot="verdict-pill-group"]'),
     ).toBeNull();
-    const withReason = render(
-      <VerdictPill verdict="allowed" reason="Approved by Ada Okafor" />,
-    );
-    expect(withReason.container.textContent).toBe(
-      "Allowed: Approved by Ada Okafor",
-    );
   });
 
-  it("V12 CC-36 CC-45: messages override labels, separator, empty and loading text; no console.error", () => {
+  it("V12 CC-36 CC-45: messages override labels, empty and loading text; no console.error", () => {
     const { container } = render(
       <VerdictPill
         verdict="blocked"
-        reason="r"
-        messages={{ labels: { blocked: "Bloqueado" }, reasonSeparator: " - " }}
+        messages={{ labels: { blocked: "Bloqueado" } }}
       />,
     );
-    expect(container.textContent).toBe("Bloqueado - r");
+    expect(container.textContent).toBe("Bloqueado");
     render(
       <VerdictPill
         variant="glyph"
@@ -364,10 +330,7 @@ describe("VerdictPill", () => {
   it("CC-36: every word and accessible name comes from the catalog", async () => {
     const { container } = renderWithProviders(
       <>
-        <VerdictPill
-          verdict="blocked"
-          reason={<code>GHSA-xxxx-xxxx-xxxx</code>}
-        />
+        <VerdictPill verdict="blocked" />
         <VerdictPill variant="glyph" verdict="allowed" />
         <VerdictPill verdict="allowed" empty />
         <VerdictPill verdict="allowed" loading />
@@ -375,22 +338,14 @@ describe("VerdictPill", () => {
       { locale: "en-XA" },
     );
     await screen.findByRole("img");
-    expect(
-      untranslatedText(container, { allow: [/^GHSA-xxxx-xxxx-xxxx$/] }),
-    ).toEqual([]);
+    expect(untranslatedText(container)).toEqual([]);
   });
 
-  it("CC-45: data-* and aria pass through to the pill; VerdictReason takes its own props", () => {
+  it("CC-45: data-* and aria pass through to the pill", () => {
     const { container } = render(
-      <VerdictPill
-        verdict="allowed"
-        data-x="1"
-        id="p"
-        reason={<VerdictReason className="x-r">r</VerdictReason>}
-      />,
+      <VerdictPill verdict="allowed" data-x="1" id="p" />,
     );
     expect(pill(container)).toHaveAttribute("data-x", "1");
     expect(pill(container)).toHaveAttribute("id", "p");
-    expect(container.querySelector(".x-r")).toBeInTheDocument();
   });
 });

@@ -81,13 +81,8 @@ function Highlight({ text, query }: { text: string; query: string }) {
 
 const VERSION_MAX = 24;
 
-// A result row has no room for a reason; the pill's own dev hint about one does not apply (HANDOFFS).
 function PackageVerdict({ verdict }: { verdict: Verdict }) {
-  return verdict === "allowed" ? (
-    <VerdictPill verdict={verdict} />
-  ) : (
-    <VerdictPill verdict={verdict} reason={undefined} />
-  );
+  return <VerdictPill verdict={verdict} />;
 }
 
 // An end-truncated label carries its full text as a title, only while it is cut (G-41). The overlay matrix refuses a tooltip

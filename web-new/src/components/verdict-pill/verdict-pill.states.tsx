@@ -10,16 +10,6 @@ import { VerdictPillSkeleton } from "./verdict-pill";
 const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
-const SENTENCE =
-  "flagged by the reputation check 2h ago, then quarantined by a person who asked the security team to check the publisher history and the install scripts.";
-const LONG = `${SENTENCE} ${SENTENCE} ${SENTENCE}`;
-
-const ghsa = (
-  <>
-    <code>GHSA-jfh8-c2jp-5v3q</code> critical, fixed in 2.17.1
-  </>
-);
-
 // Scaffolding for the header host (owned by another component): panel and title row.
 const hdr =
   "grid w-full gap-2 rounded-panel border border-border-default bg-bg-surface p-4";
@@ -27,31 +17,24 @@ const hdr =
 export const states = defineStates([
   {
     id: "allowed",
-    label: "allowed (override shows a reason)",
+    label: "allowed",
     mask: MASK,
     widths: WIDTHS,
-    render: () => (
-      <VerdictPill verdict="allowed" reason="Allowed by Ada Okafor" />
-    ),
+    render: () => <VerdictPill verdict="allowed" />,
   },
   {
     id: "quarantined",
     label: "quarantined",
     mask: MASK,
     widths: WIDTHS,
-    render: () => (
-      <VerdictPill
-        verdict="quarantined"
-        reason="flagged by the reputation check 2h ago"
-      />
-    ),
+    render: () => <VerdictPill verdict="quarantined" />,
   },
   {
     id: "blocked",
     label: "blocked",
     mask: MASK,
     widths: WIDTHS,
-    render: () => <VerdictPill verdict="blocked" reason={ghsa} />,
+    render: () => <VerdictPill verdict="blocked" />,
   },
   {
     id: "glyph-only",
@@ -130,7 +113,7 @@ export const states = defineStates([
           </b>
           <span className="font-mono tabular-nums">2.14.1</span>
         </div>
-        <VerdictPill variant="header" verdict="blocked" reason={ghsa} />
+        <VerdictPill variant="header" verdict="blocked" />
       </div>
     ),
   },
@@ -147,8 +130,8 @@ export const states = defineStates([
             data-row={verdict}
             className="flex items-center gap-4"
           >
-            <VerdictPill variant="standard" verdict={verdict} reason="r" />
-            <VerdictPill variant="header" verdict={verdict} reason="r" />
+            <VerdictPill variant="standard" verdict={verdict} />
+            <VerdictPill variant="header" verdict={verdict} />
             <VerdictPill variant="glyph" verdict={verdict} />
             <VerdictPill
               variant="attention"
@@ -162,9 +145,9 @@ export const states = defineStates([
     ),
   },
   {
-    // Browser case (P3, VDP-08, VDP-09): the pill leads a row, the label never truncates, the reason clamps.
-    id: "row-clamp",
-    label: "row clamp",
+    // Browser case (P3, VDP-08, VDP-09): the pill leads a row and its label never truncates, even in a narrow host.
+    id: "row-fit",
+    label: "row fit",
     visual: false,
     render: () => (
       <div className="grid gap-4">
@@ -173,20 +156,14 @@ export const states = defineStates([
           data-row="wide"
           className="flex w-[480px] items-start gap-3"
         >
-          <VerdictPill
-            verdict="blocked"
-            reason={<span className="line-clamp-2">{LONG}</span>}
-          />
+          <VerdictPill verdict="blocked" />
         </div>
         <div
           role="row"
           data-row="narrow"
           className="flex w-[100px] items-start gap-3 overflow-hidden"
         >
-          <VerdictPill
-            verdict="quarantined"
-            reason={<span className="line-clamp-2">{LONG}</span>}
-          />
+          <VerdictPill verdict="quarantined" />
         </div>
       </div>
     ),
@@ -198,7 +175,7 @@ export const states = defineStates([
     visual: false,
     render: () => (
       <div data-row="live">
-        <VerdictPill verdict="blocked" reason="x" loading />
+        <VerdictPill verdict="blocked" loading />
       </div>
     ),
   },

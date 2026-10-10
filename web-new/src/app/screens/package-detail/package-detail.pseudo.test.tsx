@@ -31,6 +31,7 @@ const entitlements = (on: boolean) => ({
   sbom: on,
   typosquat_detection: on,
   minimum_age: on,
+  registry_signatures: on,
   advisory_block: on,
   slsa_provenance: on,
 });

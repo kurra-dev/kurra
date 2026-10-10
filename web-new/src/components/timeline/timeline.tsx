@@ -13,11 +13,7 @@ import { Button } from "@/components/button";
 import { Icon, VerdictIcon, type IconName } from "@/components/icon";
 import { Skeleton } from "@/components/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/tooltip";
-import {
-  VerdictPill,
-  type Verdict,
-  type VerdictPillProps,
-} from "@/components/verdict-pill";
+import { VerdictPill, type Verdict } from "@/components/verdict-pill";
 import {
   formatUtcTimestamp,
   useControllableState,
@@ -191,11 +187,7 @@ function EventRow({ event, last, open, flash, now, m, onToggle }: RowProps) {
                 </Trans>
               )}
             </span>
-            {verdict ? (
-              <VerdictPill
-                {...({ verdict, reason: null } as VerdictPillProps)}
-              />
-            ) : null}
+            {verdict ? <VerdictPill verdict={verdict} /> : null}
           </div>
           <Tooltip>
             <TooltipTrigger>

@@ -16,7 +16,14 @@ export interface ExceptionRequest {
   version?: string;
   decision: "allow";
   reason: string;
-  scope: "all" | "advisory" | "license" | "min_age" | "reputation";
+  scope:
+    | "all"
+    | "advisory"
+    | "license"
+    | "min_age"
+    | "reputation"
+    | "signature"
+    | "attestation";
   accepted_advisory_ids?: string[];
   expires_at?: string;
 }

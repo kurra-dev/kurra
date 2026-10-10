@@ -119,9 +119,11 @@ export function makePerform(
       // One transaction: every row changed or none did, so a failure keeps the whole selection for Retry.
       try {
         await writes.batch(
-          eligible.map(
-            (r): BatchEntry => ({ action: "clear", ...refOf(r), reason }),
-          ),
+          eligible.map((r): BatchEntry => ({
+            action: "clear",
+            ...refOf(r),
+            reason,
+          })),
         );
       } catch (e) {
         return {
@@ -135,9 +137,10 @@ export function makePerform(
       const undo = async () => {
         try {
           await writes.batch(
-            eligible.map(
-              (r): BatchEntry => ({ action: "set", ...restoreOf(r) }),
-            ),
+            eligible.map((r): BatchEntry => ({
+              action: "set",
+              ...restoreOf(r),
+            })),
           );
         } finally {
           await writes.refresh();

@@ -230,6 +230,30 @@ export function useAdvisoriesMessages() {
         comment:
           "Table column header: Allowed or Blocked for a package version.",
       }),
+      colActions: t({
+        id: "security-advisories.col-actions",
+        message: "Actions",
+        comment: "Column header of the row actions menu.",
+      }),
+      blockVersionAction: t({
+        id: "security-advisories.block-version-action",
+        message: "Block this version",
+        comment:
+          "Row menu item that stops kurra serving this package version. Opens a dialog that asks for a reason.",
+      }),
+      blockNeedsWrite: t({
+        id: "security-advisories.block-needs-write",
+        message:
+          "Blocking needs the governance:write permission. Ask an administrator for access.",
+        comment:
+          "Why the row's block action isn't available. governance:write is a permission key and stays as written.",
+      }),
+      blockNeedsPlan: t({
+        id: "security-advisories.block-needs-plan",
+        message: "Manual decisions require the Enterprise plan.",
+        comment:
+          "Why the row's block action isn't available. Enterprise is a plan name.",
+      }),
       colChecked: t({
         id: "security-advisories.col-checked",
         message: "Last checked",
@@ -242,13 +266,6 @@ export function useAdvisoriesMessages() {
         comment:
           "Shown in the Decision column when kurra has no decision to show for the version. It does not mean allowed.",
       }),
-      fallbackReason: (level: string) =>
-        t({
-          id: "security-advisories.fallback-reason",
-          message: `Advisory severity: ${{ level }}`,
-          comment:
-            "Reason shown beside Blocked when kurra has no detailed reason. The placeholder is a severity such as Critical.",
-        }),
       noSeverity,
       severity,
       /** The word for a severity from the API; an unknown word is shown as given. */

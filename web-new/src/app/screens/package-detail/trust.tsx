@@ -11,7 +11,11 @@ import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
 import { VerdictPill } from "@/components/verdict-pill";
 
-import type { ArtifactDetail, Decision } from "../../lib/types-package-detail";
+import type {
+  ArtifactDetail,
+  Decision,
+  RegistrySignature,
+} from "../../lib/types-package-detail";
 import { governanceKind } from "./governance-entries";
 import {
   PRICING_HREF,
@@ -22,21 +26,20 @@ import type { PackageDetailModel } from "./use-package-detail";
 
 export function DecisionPill({
   decision,
-  reasons,
   variant,
 }: {
   decision: Decision;
-  reasons?: readonly string[];
   variant?: "standard" | "header";
 }) {
-  const t = usePackageDetailMessages();
   if (decision === "allow")
     return <VerdictPill variant={variant} verdict="allowed" />;
-  const reason =
-    reasons && reasons.length > 0 ? reasons.join("; ") : t.noReason;
-  return (
-    <VerdictPill variant={variant} verdict="blocked" reason={reason} />
-  );
+  return <VerdictPill variant={variant} verdict="blocked" />;
+}
+
+/** A check that did not run or had nothing to decide. Neutral, not a verdict. */
+function SkippedPill() {
+  const t = usePackageDetailMessages();
+  return <Badge>{t.skipped}</Badge>;
 }
 
 /** One signal of the trust ledger. Locked rows say which plan feature is missing, never hide it. */
@@ -97,9 +100,7 @@ function DecisionRow({ a }: { a: ArtifactDetail }) {
   const g = a.governance;
   if (g.decision === "allow") return null;
   const reason =
-    g.reasons && g.reasons.length > 0
-      ? g.reasons.join("; ")
-      : t.noReason;
+    g.reasons && g.reasons.length > 0 ? g.reasons.join("; ") : t.noReason;
   return (
     <LedgerRow
       id="governance-panel"
@@ -111,7 +112,7 @@ function DecisionRow({ a }: { a: ArtifactDetail }) {
           {reason}
         </>
       }
-      verdict={<DecisionPill decision={g.decision} reasons={g.reasons} />}
+      verdict={<DecisionPill decision={g.decision} />}
     />
   );
 }
@@ -138,11 +139,13 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
             : t.repNotAvailable
       }
       verdict={
-        evaluated &&
-        rep.decision !== "warn" &&
-        rep.decision !== a.governance.decision ? (
-          <DecisionPill decision={rep.decision} reasons={rep.reasons} />
-        ) : undefined
+        evaluated ? (
+          <DecisionPill
+            decision={rep.decision === "block" ? "block" : "allow"}
+          />
+        ) : (
+          <SkippedPill />
+        )
       }
       locked={
         m.entitled("typosquat_detection") ? undefined : t.lockedReputation
@@ -159,9 +162,7 @@ function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
   const ra = a.release_age;
   if (!ra) return null;
-  const blockedPill = (
-    <VerdictPill verdict="blocked" reason={ra.reason ?? t.maBlockedFallback} />
-  );
+  const blockedPill = <VerdictPill verdict="blocked" />;
   let description: ReactNode;
   let verdict: ReactNode;
   switch (ra.state) {
@@ -175,16 +176,19 @@ function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       break;
     case "unknown":
       description = ra.blocked ? t.maUnknownBlocks : t.maUnknownAllows;
-      verdict = ra.blocked ? blockedPill : undefined;
+      verdict = ra.blocked ? blockedPill : <VerdictPill verdict="allowed" />;
       break;
     case "no_policy":
       description = t.maNoPolicy;
+      verdict = <SkippedPill />;
       break;
     case "not_applicable":
       description = t.maNotApplicable;
+      verdict = <SkippedPill />;
       break;
     case "error":
       description = t.maError;
+      verdict = <SkippedPill />;
       break;
     case "locked":
       description = undefined;
@@ -247,13 +251,11 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
         m.advisoryVerdict?.decision === "allow" ? t.aqClear : t.aqDescription
       }
       verdict={
-        m.advisoryVerdict &&
-        m.advisoryVerdict.decision !== a.governance.decision ? (
-          <DecisionPill
-            decision={m.advisoryVerdict.decision}
-            reasons={m.advisoryVerdict.reasons}
-          />
-        ) : undefined
+        m.advisoryVerdict ? (
+          <DecisionPill decision={m.advisoryVerdict.decision} />
+        ) : (
+          <SkippedPill />
+        )
       }
       locked={m.entitled("advisory_block") ? undefined : t.lockedAdvisory}
       loading={m.entitlements.isLoading}
@@ -375,6 +377,178 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
 }
 
 /**
+ * What the upstream registry publishes for a version, and whether the file matches it. Generic: any ecosystem whose
+ * upstream publishes something to check gets this row from the API's `registry_signature`, and the state is shown to
+ * everyone. The `scheme` says what was compared and so how the row reads: a signature over the registry's metadata
+ * (npm), or the file's hash against a signed public log (Go). Only enforcing it is a plan feature, so the lock is a
+ * footnote rather than a hidden row.
+ */
+function RegistrySignatureRow({
+  m,
+  rs,
+  id = "registry-signature-panel",
+}: {
+  m: PackageDetailModel;
+  rs: RegistrySignature;
+  /** A second row of this kind (the build attestation) needs an id of its own. */
+  id?: string;
+}) {
+  const t = usePackageDetailMessages();
+  const checksum = rs.scheme === "checksum_database";
+  const words =
+    rs.scheme === "attestation"
+      ? {
+          name: t.atName,
+          verified: t.atVerified,
+          unsigned: t.atUnsigned,
+          invalid: t.atInvalid,
+          unverifiable: t.atUnverifiable,
+          notApplicable: t.atNotApplicable,
+          notRecorded: t.atNotRecorded,
+          notRecordedPending: t.atNotRecordedPending,
+          key: t.atKey,
+          invalidBadge: t.rsBadgeInvalid,
+        }
+      : checksum
+        ? {
+            name: t.cdName,
+            verified: t.cdVerified,
+            // A log has no "unsigned": a version it does not list simply could not be checked.
+            unsigned: t.cdUnverifiable,
+            invalid: t.cdInvalid,
+            unverifiable: t.cdUnverifiable,
+            notApplicable: t.cdNotApplicable,
+            notRecorded: t.cdNotRecorded,
+            notRecordedPending: t.cdNotRecordedPending,
+            key: t.cdKey,
+            invalidBadge: t.cdBadgeMismatch,
+          }
+        : {
+            name: t.rsName,
+            verified: t.rsVerified,
+            unsigned: t.rsUnsigned,
+            invalid: t.rsInvalid,
+            unverifiable: t.rsUnverifiable,
+            notApplicable: t.rsNotApplicable,
+            notRecorded: t.rsNotRecorded,
+            notRecordedPending: t.rsNotRecordedPending,
+            key: t.rsKey,
+            invalidBadge: t.rsBadgeInvalid,
+          };
+  let description: ReactNode;
+  let verdict: ReactNode;
+  switch (rs.state) {
+    case "verified":
+      description = words.verified;
+      verdict = <VerdictPill verdict="allowed" />;
+      break;
+    case "unsigned":
+      description = words.unsigned;
+      verdict = (
+        <Badge>
+          {rs.scheme === "attestation"
+            ? t.atBadgeUnattested
+            : checksum
+              ? t.rsBadgeUnverified
+              : t.rsBadgeUnsigned}
+        </Badge>
+      );
+      break;
+    case "invalid":
+      description = words.invalid;
+      verdict = <Badge>{words.invalidBadge}</Badge>;
+      break;
+    case "unverifiable":
+      description = words.unverifiable;
+      verdict = <Badge>{t.rsBadgeUnverified}</Badge>;
+      break;
+    case "not_applicable":
+      description = words.notApplicable;
+      verdict = <SkippedPill />;
+      break;
+    case "not_recorded":
+      description = rs.pending ? words.notRecordedPending : words.notRecorded;
+      verdict = <Badge>{t.rsBadgeNotChecked}</Badge>;
+      break;
+    case "error":
+      description = t.rsError;
+      verdict = <SkippedPill />;
+      break;
+  }
+  if (rs.blocked) verdict = <VerdictPill verdict="blocked" />;
+
+  const attestation = rs.scheme === "attestation";
+  const policyLine =
+    rs.policy === "require"
+      ? attestation
+        ? t.atPolicyRequire
+        : t.rsPolicyRequire
+      : rs.policy === "warn"
+        ? attestation
+          ? t.atPolicyWarn
+          : t.rsPolicyWarn
+        : rs.policy === "off"
+          ? attestation
+            ? t.atPolicyOff
+            : t.rsPolicyOff
+          : undefined;
+  // Only a caller who can read the plan sees it lock; the policy itself needs governance:read.
+  const locked =
+    !m.entitlements.isLoading && !m.entitled("registry_signatures");
+  // A failing state says why in the server's words, when they add something.
+  const reasonLine =
+    rs.reason && (rs.state === "invalid" || rs.state === "unverifiable")
+      ? rs.reason
+      : undefined;
+  return (
+    <LedgerRow
+      id={id}
+      name={words.name}
+      description={description}
+      verdict={verdict}
+    >
+      {reasonLine ? (
+        <p className="m-0 text-small text-fg-muted">{reasonLine}</p>
+      ) : null}
+      {rs.state === "verified" && rs.key_id ? (
+        <DescriptionList>
+          <DescriptionListItem term={words.key} mono>
+            {rs.key_id}
+          </DescriptionListItem>
+        </DescriptionList>
+      ) : null}
+      {rs.verified_at ? (
+        <p className="m-0 text-small text-fg-muted">
+          <Trans
+            id="package-detail.trust.rs-verified-at"
+            comment="Says when a version was last checked against what its upstream publishes. The placeholder is a relative time, for example 5 minutes ago."
+          >
+            Last checked <Time iso={rs.verified_at} />.
+          </Trans>
+        </p>
+      ) : null}
+      {policyLine ? (
+        <p className="m-0 text-small text-fg-muted">{policyLine}</p>
+      ) : null}
+      {rs.policy_reason && (rs.blocked || rs.policy === "warn") ? (
+        <p className="m-0 text-small text-fg-muted">{rs.policy_reason}</p>
+      ) : null}
+      {locked ? (
+        <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
+          <Icon name="lock" size={16} />
+          <span>
+            {attestation ? t.lockedAttestations : t.lockedRegistrySignatures}
+          </span>
+          <Link href={PRICING_HREF} external>
+            {t.viewPlans}
+          </Link>
+        </p>
+      ) : null}
+    </LedgerRow>
+  );
+}
+
+/**
  * governance.decision is the one enforcement outcome (an automatic advisory decision flows into the same field), so
  * it drives the pane header's decision; this panel lists the signals behind it.
  */
@@ -387,9 +561,12 @@ export function TrustSection({
 }) {
   const t = usePackageDetailMessages();
   const att = a.attestations;
-  // A real signature check gets its own card (SignatureSection); otherwise one muted line here.
+  // A real signature check gets its own card (SignatureSection); otherwise one muted line here, unless the registry's
+  // own signature has a row of its own.
   const noSignature =
-    att.kind === "not_available" && m.ecosystem !== "terraform";
+    att.kind === "not_available" &&
+    m.ecosystem !== "terraform" &&
+    !a.registry_signature;
   return (
     <Section title={t.trustPanel} id="trust-panel">
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
@@ -399,12 +576,23 @@ export function TrustSection({
         {ADVISORY_ECOSYSTEMS.has(m.ecosystem) ? (
           <AdvisoryRow m={m} a={a} />
         ) : null}
+        {a.registry_signature ? (
+          <RegistrySignatureRow m={m} rs={a.registry_signature} />
+        ) : null}
+        {a.upstream_attestation ? (
+          <RegistrySignatureRow
+            m={m}
+            rs={a.upstream_attestation}
+            id="upstream-attestation-panel"
+          />
+        ) : null}
         {m.isNpmPublished ? <ProvenanceRow m={m} a={a} /> : null}
         {noSignature ? (
           <LedgerRow
             id="signature-panel"
             name={t.sigName}
             description={t.sigNone}
+            verdict={<SkippedPill />}
           />
         ) : null}
       </ul>

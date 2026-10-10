@@ -42,14 +42,14 @@ function ErrorAlert({ error }: { error: Failure }) {
 
 function ReasonForm({
   kind,
-  a,
+  name,
   version,
   scope,
   run,
   onDone,
 }: {
   kind: "block" | "exception";
-  a: ArtifactDetail;
+  name: string;
   version: string;
   scope: DecisionScope;
   run: (reason: string) => Promise<unknown>;
@@ -61,7 +61,7 @@ function ReasonForm({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<Failure | null>(null);
   const block = kind === "block";
-  const subject = version ? `${a.name} ${version}` : a.name;
+  const subject = version ? `${name} ${version}` : name;
   const submit = async () => {
     setPending(true);
     setError(null);
@@ -119,6 +119,49 @@ function ReasonForm({
         </Button>
       </DialogFooter>
     </>
+  );
+}
+
+/** The block-with-reason dialog for one version, for screens that list versions outside the package page. */
+export function BlockVersionDialog({
+  tenantID,
+  target,
+  onClose,
+}: {
+  tenantID: string;
+  /** The version to block; null keeps the dialog closed. */
+  target: { ecosystem: string; name: string; version: string } | null;
+  onClose: () => void;
+}) {
+  const setOverride = useSetGovernanceOverride(tenantID);
+  return (
+    <Dialog
+      open={target !== null}
+      onOpenChange={(next) => {
+        if (!next) onClose();
+      }}
+    >
+      <DialogContent size="sm" scoped data-slot="governance-dialog">
+        {target ? (
+          <ReasonForm
+            kind="block"
+            name={target.name}
+            version={target.version}
+            scope="version"
+            run={(reason) =>
+              setOverride.mutateAsync({
+                ecosystem: target.ecosystem,
+                name: target.name,
+                version: target.version,
+                decision: "block",
+                reason,
+              })
+            }
+            onDone={onClose}
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -187,7 +230,7 @@ export function GovernanceDialogs({
           {reasonKind ? (
             <ReasonForm
               kind={reasonKind}
-              a={a}
+              name={name}
               version={version}
               scope={scope}
               run={(reason) => change(reasonKind, reason)}

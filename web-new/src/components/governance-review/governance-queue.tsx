@@ -120,10 +120,10 @@ export function GovernanceQueue({
             aria-current={g.item?.id === i.id ? "true" : undefined}
             secondary={
               <span className="inline-flex min-w-0 items-center gap-2">
-                <VerdictPill
-                  verdict="quarantined"
-                  reason={ageText(i.age, m.ageInQuarantine)}
-                />
+                <VerdictPill verdict="quarantined" />
+                <span className="min-w-0 text-small text-fg-muted">
+                  {ageText(i.age, m.ageInQuarantine)}
+                </span>
               </span>
             }
           >

@@ -221,14 +221,14 @@ export function usePoliciesMessages() {
             return t({
               id: "policies.min-age-action-block",
               message: "Block",
-              comment:
-                "Option that refuses a version when its age is unknown.",
+              comment: "Option that refuses a version when its age is unknown.",
             });
           case "allow":
             return t({
               id: "policies.min-age-action-allow",
               message: "Allow",
-              comment: "Option that lets a version through when its age is unknown.",
+              comment:
+                "Option that lets a version through when its age is unknown.",
             });
           default:
             return t({
@@ -310,6 +310,274 @@ export function usePoliciesMessages() {
         comment:
           "Name of the locked feature, followed by the plan that includes it.",
       }),
+      groupVerification: t({
+        id: "policies.group-verification",
+        message: "Upstream verification",
+        comment:
+          "Heading of the group of settings for what to do with a version whose signature or checksum from its upstream registry is missing, does not match, or could not be checked.",
+      }),
+      groupAttestation: t({
+        id: "policies.group-attestation",
+        message: "Build attestation",
+        comment:
+          "Heading of the group of settings for the signed statement, published with a version, of which project and workflow built it.",
+      }),
+      modeLabel: (mode: string) => {
+        switch (mode) {
+          case "warn":
+            return t({
+              id: "policies.mode-warn",
+              message: "Warn",
+              comment:
+                "Option of a policy: let the version through and write a warning in the log.",
+            });
+          case "require":
+            return t({
+              id: "policies.mode-require",
+              message: "Require",
+              comment:
+                "Option of a policy: refuse the version when the check fails.",
+            });
+          default:
+            return t({
+              id: "policies.mode-off",
+              message: "Off",
+              comment:
+                "Option of a policy: the result is recorded and shown, and nothing is refused.",
+            });
+        }
+      },
+      modeBelowMinimum: t({
+        id: "policies.mode-below-minimum",
+        message: "Less strict than the organization's policy.",
+        comment:
+          "Why a policy option can't be chosen: it is less strict than the organization's.",
+      }),
+      modeFloorNote: (mode: string) =>
+        t({
+          id: "policies.mode-floor-note",
+          message: `Your organization requires at least ${{ mode }}.`,
+          comment:
+            "Added to the help text of a policy. The placeholder is a policy option such as Warn or Require.",
+        }),
+      modeBelowFloor: (eco: string | null, mode: string) =>
+        eco === null
+          ? t({
+              id: "policies.mode-below-floor",
+              message: `The policy can't be less strict than the organization's ${{ mode }}.`,
+              comment:
+                "Error when a tenant's policy is less strict than the organization's. The placeholder is a policy option such as Warn or Require.",
+            })
+          : t({
+              id: "policies.mode-eco-below-floor",
+              message: `The ${{ eco }} policy can't be less strict than the organization's ${{ mode }}.`,
+              comment:
+                "Error when a tenant's policy for one ecosystem is less strict than the organization's. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.",
+            }),
+      verificationModeLabel: t({
+        id: "policies.verification-mode-label",
+        message: "Verification policy",
+        comment:
+          "Label of the setting that chooses what happens to a version whose upstream verification fails.",
+      }),
+      verificationModeHelp: t({
+        id: "policies.verification-mode-help",
+        message:
+          "What kurra does with a version whose signature or checksum from its upstream is missing, doesn't match, or can't be checked. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it.",
+        comment: "Help text under the upstream verification policy.",
+      }),
+      verificationOverridesLabel: t({
+        id: "policies.verification-overrides-label",
+        message: "Stricter for an ecosystem",
+        comment:
+          "Label of the list that sets a stricter upstream verification policy for single ecosystems.",
+      }),
+      verificationOverridesHelp: t({
+        id: "policies.verification-overrides-help",
+        message:
+          "An ecosystem uses the stricter of its own policy and the policy above. A mirror of apt, RPM or Alpine (apk) also needs its signing keys registered, or its packages can't be verified.",
+        comment:
+          "Help text under the per-ecosystem upstream verification list. The names are product names and stay as written.",
+      }),
+      attestationModeLabel: t({
+        id: "policies.attestation-mode-label",
+        message: "Attestation policy",
+        comment:
+          "Label of the setting that chooses what happens to a version whose build attestation is not accepted.",
+      }),
+      attestationModeHelp: t({
+        id: "policies.attestation-mode-help",
+        message:
+          "What kurra does with a version whose build attestation isn't accepted. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it. Require only asks for an attestation from the packages listed below, but always refuses one that doesn't verify or comes from a publisher that isn't allowed.",
+        comment: "Help text under the build attestation policy.",
+      }),
+      attestationOverridesLabel: t({
+        id: "policies.attestation-overrides-label",
+        message: "Stricter for an ecosystem",
+        comment:
+          "Label of the list that sets a stricter build attestation policy for single ecosystems.",
+      }),
+      attestationOverridesHelp: t({
+        id: "policies.attestation-overrides-help",
+        message:
+          "An ecosystem uses the stricter of its own policy and the policy above. Only npm, PyPI, RubyGems, Docker and Helm publish build attestations, and only on their public registries.",
+        comment:
+          "Help text under the per-ecosystem build attestation list. The names are product names and stay as written.",
+      }),
+      verificationOverrideEntry: (eco: string, mode: string) =>
+        t({
+          id: "policies.verification-override-entry",
+          message: `${{ eco }}: ${{ mode }}`,
+          comment:
+            "One entry of the per-ecosystem policy list. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.",
+        }),
+      verificationOverrideModeLabel: (eco: string) =>
+        t({
+          id: "policies.verification-override-mode-label",
+          message: `Policy for ${{ eco }}`,
+          comment:
+            "Accessible name of the choice of policy for one ecosystem. The placeholder is an ecosystem name.",
+        }),
+      verificationOverrideRemove: (eco: string) =>
+        t({
+          id: "policies.verification-override-remove",
+          message: `Remove ${{ eco }}`,
+          comment:
+            "Accessible name of the button that takes an ecosystem out of the per-ecosystem policy list. The placeholder is an ecosystem name.",
+        }),
+      verificationOverrideRemoveBlocked: t({
+        id: "policies.verification-override-remove-blocked",
+        message:
+          "The organization sets a policy for this ecosystem. A tenant can't remove it.",
+        comment:
+          "Why an ecosystem can't be taken out of the per-ecosystem policy list.",
+      }),
+      verificationOverridesNone: t({
+        id: "policies.verification-overrides-none",
+        message: "None",
+        comment:
+          "Value of the per-ecosystem policy list when no ecosystem is in it.",
+      }),
+      attestationScopeLabel: t({
+        id: "policies.attestation-scope-label",
+        message: "Packages that need an attestation",
+        comment:
+          "Label of the list of package name patterns whose versions must have a verified build attestation.",
+      }),
+      attestationScopeHelp: t({
+        id: "policies.attestation-scope-help",
+        message:
+          "Package names, for example @myorg/* or lodash. * matches any run of characters. Under Require, a package on this list must have a verified attestation; other packages may have none. Without a list, no package is required to have one.",
+        comment:
+          "Help text under the list of packages that need a build attestation. The examples are package names and stay as written.",
+      }),
+      attestationScopeOrgHelp: t({
+        id: "policies.attestation-scope-org-help",
+        message:
+          "Package names, for example @myorg/* or lodash. * matches any run of characters. Tenants add their own on top of these. Under Require, a package on the list must have a verified attestation; other packages may have none.",
+        comment:
+          "Help text under the list of packages that need a build attestation, at organization level. The examples are package names and stay as written.",
+      }),
+      attestationPublishersLabel: t({
+        id: "policies.attestation-publishers-label",
+        message: "Allowed publishers",
+        comment:
+          "Label of the list of patterns for who may have built a package, matched against the workflow that did.",
+      }),
+      attestationPublishersHelp: t({
+        id: "policies.attestation-publishers-help",
+        message:
+          "Patterns matched against the workflow that built the package, for example https://github.com/myorg/*. Leave it empty to accept any publisher whose attestation verifies. When the organization sets a list too, a publisher must match both.",
+        comment:
+          "Help text under the list of allowed publishers. The example is a web address and stays as written.",
+      }),
+      attestationPublishersOrgHelp: t({
+        id: "policies.attestation-publishers-org-help",
+        message:
+          "Patterns matched against the workflow that built the package, for example https://github.com/myorg/*. Leave it empty to accept any publisher whose attestation verifies. A tenant can narrow this list with its own, never widen it.",
+        comment:
+          "Help text under the list of allowed publishers, at organization level. The example is a web address and stays as written.",
+      }),
+      attestationPublishersNone: t({
+        id: "policies.attestation-publishers-none",
+        message: "Any publisher",
+        comment:
+          "Value of the list of allowed publishers when it is empty: every publisher whose attestation verifies is accepted.",
+      }),
+      patternsNone: t({
+        id: "policies.patterns-none",
+        message: "None",
+        comment: "Value of a list of patterns when it is empty.",
+      }),
+      patternsOrgNote: (patterns: string) =>
+        t({
+          id: "policies.patterns-org-note",
+          message: `The organization sets: ${{ patterns }}.`,
+          comment:
+            "Added to the help text of a list of patterns. The placeholder is the organization's patterns, separated by commas.",
+        }),
+      patternFieldLabel: t({
+        id: "policies.pattern-field-label",
+        message: "New pattern",
+        comment: "Accessible name of the field where a pattern is typed.",
+      }),
+      patternPlaceholder: t({
+        id: "policies.pattern-placeholder",
+        message: "Add a pattern",
+        comment: "Placeholder of the field where a pattern is typed.",
+      }),
+      patternAdd: t({
+        id: "policies.pattern-add",
+        message: "Add",
+        comment: "Button that adds the typed pattern to the list.",
+      }),
+      patternRemove: (pattern: string) =>
+        t({
+          id: "policies.pattern-remove",
+          message: `Remove ${{ pattern }}`,
+          comment:
+            "Accessible name of the button that takes a pattern out of the list. The placeholder is the pattern.",
+        }),
+      patternRemoveBlocked: t({
+        id: "policies.pattern-remove-blocked",
+        message:
+          "The organization sets this pattern. A tenant can't remove it.",
+        comment: "Why a pattern can't be taken out of a list.",
+      }),
+      patternTooLong: t({
+        id: "policies.pattern-too-long",
+        message: "A pattern can have at most 256 characters.",
+        comment: "Error when a pattern is longer than the limit.",
+      }),
+      patternListTooLong: t({
+        id: "policies.pattern-list-too-long",
+        message: "A list can have at most 200 patterns.",
+        comment: "Error when a list of patterns is longer than the limit.",
+      }),
+      patternDuplicate: t({
+        id: "policies.pattern-duplicate",
+        message: "That pattern is already in the list.",
+        comment: "Error when a pattern typed is already in the list.",
+      }),
+      verificationLockedTitle: t({
+        id: "policies.verification-locked-title",
+        message: "Upstream verification policies aren't in your plan",
+        comment:
+          "Heading of the locked state that replaces the upstream verification and build attestation settings.",
+      }),
+      verificationLockedDescription: t({
+        id: "policies.verification-locked-description",
+        message:
+          "Without them, kurra still checks and shows what each upstream publishes, but doesn't warn or block. The other policies still apply.",
+        comment:
+          "Body of the locked state for the upstream verification and build attestation policies.",
+      }),
+      verificationFeature: t({
+        id: "policies.verification-feature",
+        message: "Upstream verification policies",
+        comment:
+          "Name of the locked feature, followed by the plan that includes it.",
+      }),
       groupAdvisories: t({
         id: "policies.group-advisories",
         message: "Security advisories",
@@ -331,7 +599,8 @@ export function usePoliciesMessages() {
       blockLabel: t({
         id: "policies.block-label",
         message: "Block at or above severity",
-        comment: "Label of the severity threshold from which versions are blocked.",
+        comment:
+          "Label of the severity threshold from which versions are blocked.",
       }),
       blockHelp: t({
         id: "policies.block-help",
@@ -392,7 +661,9 @@ export function usePoliciesMessages() {
           "If the first-pull check errors or times out, kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on.",
         comment: "Help text under the fail closed switch.",
       }),
-      ecosystemName: (eco: string) => ECOSYSTEM_NAMES[eco as Ecosystem] ?? eco,
+      // The server calls Docker's ecosystem "docker"; the registry of names calls it "oci".
+      ecosystemName: (eco: string) =>
+        ECOSYSTEM_NAMES[(eco === "docker" ? "oci" : eco) as Ecosystem] ?? eco,
       ecosystemLabel: (eco: string) =>
         t({
           id: "policies.ecosystem-label",

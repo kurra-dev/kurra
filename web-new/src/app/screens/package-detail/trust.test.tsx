@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { renderHook, screen, waitFor } from "@testing-library/react";
+import { renderHook, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { AppProviders } from "@/lib/app-providers";
@@ -7,6 +7,7 @@ import { renderWithProviders } from "@/test/render";
 
 import type {
   ArtifactDetail,
+  RegistrySignature,
   ReleaseAge,
 } from "../../lib/types-package-detail";
 import { HashItem } from "./parts";
@@ -183,6 +184,7 @@ function trust(a: ArtifactDetail, minimumAge = true, loading = false) {
     isNpm: false,
     isNpmPublished: false,
     advisoryVerdict: undefined,
+    entitled: () => true,
     entitlements: {
       isLoading: loading,
       data: loading ? undefined : { minimum_age: minimumAge },
@@ -206,6 +208,13 @@ describe("minimum release age row", () => {
     expect(await screen.findByText("Minimum release age")).toBeInTheDocument();
     expect(screen.getByText(/released 30 days ago/)).toBeInTheDocument();
     expect(screen.getByText("Allowed")).toBeInTheDocument();
+  });
+
+  it("skipped: no policy and no signature check show a Skipped pill", async () => {
+    trust(age({ state: "no_policy", blocked: false }));
+    await screen.findByText("Minimum release age");
+    // Minimum age (no policy), advisory (not evaluated) and signature (none).
+    expect(screen.getAllByText("Skipped")).toHaveLength(3);
   });
 
   it("allowed by a waiver: says why", async () => {
@@ -232,15 +241,21 @@ describe("minimum release age row", () => {
       }),
     );
     // The pill carries the reason too, so it is found more than once.
-    expect((await screen.findAllByText(/released 2 days ago/)).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByText(/released 2 days ago/)).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText("Blocked")).toBeInTheDocument();
-    expect(screen.getByText(/Available from/)).toHaveTextContent("Oct 12, 2026");
+    expect(screen.getByText(/Available from/)).toHaveTextContent(
+      "Oct 12, 2026",
+    );
   });
 
   it("unknown: says the publish time is missing and that it blocks", async () => {
     trust(age({ state: "unknown", blocked: true }));
     expect(
-      await screen.findByText(/no publish time.*blocks versions of unknown age/),
+      await screen.findByText(
+        /no publish time.*blocks versions of unknown age/,
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText("Blocked")).toBeInTheDocument();
   });
@@ -349,5 +364,382 @@ describe("published date", () => {
     // "Cached" heads more than one block, so wait on a fact only this list has.
     await screen.findByText("Last accessed");
     expect(screen.queryByText("Published")).toBeNull();
+  });
+});
+
+function trustWithPlan(a: ArtifactDetail, entitled: boolean) {
+  const m = {
+    ecosystem: a.ecosystem,
+    isNpm: false,
+    isNpmPublished: false,
+    advisoryVerdict: undefined,
+    entitled: () => entitled,
+    entitlements: { isLoading: false, data: { registry_signatures: entitled } },
+  } as unknown as PackageDetailModel;
+  return renderWithProviders(<TrustSection m={m} artifact={a} />);
+}
+
+describe("registry signature row", () => {
+  it("verified: says so, names the key and when it was checked", async () => {
+    trustWithPlan(
+      detail({
+        registry_signature: {
+          state: "verified",
+          key_id: "SHA256:DhQ8wR5",
+          verified_at: NOW_ISO,
+          blocked: false,
+        },
+      }),
+      true,
+    );
+    expect(await screen.findByText("Registry signature")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /signature the registry published for this version was verified/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Allowed")).toBeInTheDocument();
+    expect(screen.getByText("SHA256:DhQ8wR5")).toBeInTheDocument();
+    expect(screen.getByText(/Last checked/)).toBeInTheDocument();
+  });
+
+  it("is not specific to npm: any ecosystem whose registry signs gets the row", async () => {
+    trustWithPlan(
+      detail({
+        ecosystem: "pypi",
+        registry_signature: { state: "verified", blocked: false },
+      }),
+      true,
+    );
+    expect(await screen.findByText("Registry signature")).toBeInTheDocument();
+  });
+
+  it("without the plan: still shows what was found, and a lock for enforcing it", async () => {
+    trustWithPlan(
+      detail({
+        registry_signature: {
+          state: "unsigned",
+          reason: "no signature",
+          blocked: false,
+        },
+      }),
+      false,
+    );
+    expect(
+      await screen.findByText(
+        /registry published no signature for this version/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Unsigned")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Enforcing upstream verification requires the Enterprise plan.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Blocked")).toBeNull();
+  });
+
+  it("with the plan and no policy: no lock, no policy line", async () => {
+    trustWithPlan(
+      detail({ registry_signature: { state: "unsigned", blocked: false } }),
+      true,
+    );
+    await screen.findByText("Registry signature");
+    expect(screen.queryByText(/requires the Enterprise plan/)).toBeNull();
+    expect(screen.queryByText(/^Policy:/)).toBeNull();
+  });
+
+  it("blocked by a require policy: the blocked pill, the server's reason and the policy", async () => {
+    trustWithPlan(
+      detail({
+        registry_signature: {
+          state: "invalid",
+          reason:
+            "the signing key had expired by the time this version was published",
+          policy: "require",
+          blocked: true,
+        },
+      }),
+      true,
+    );
+    expect(await screen.findByText("Blocked")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /signing key had expired by the time this version was published/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /versions that are not verified against their upstream are blocked/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("warn policy: a failing signature is flagged but not blocked", async () => {
+    trustWithPlan(
+      detail({
+        registry_signature: {
+          state: "invalid",
+          policy: "warn",
+          blocked: false,
+        },
+      }),
+      true,
+    );
+    await screen.findByText("Registry signature");
+    expect(screen.getByText("Invalid")).toBeInTheDocument();
+    expect(screen.queryByText("Blocked")).toBeNull();
+    expect(
+      screen.getByText(/allowed, with a warning in the log/),
+    ).toBeInTheDocument();
+  });
+
+  it("cached before signatures were checked: says it is checked on the next pull when the policy will", async () => {
+    trustWithPlan(
+      detail({
+        registry_signature: {
+          state: "not_recorded",
+          policy: "require",
+          blocked: false,
+          pending: true,
+        },
+      }),
+      true,
+    );
+    expect(
+      await screen.findByText(/checks it the next time it is pulled/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not checked")).toBeInTheDocument();
+    expect(screen.queryByText("Blocked")).toBeNull();
+  });
+
+  it("a private registry that signs nothing is skipped, not a failure", async () => {
+    trustWithPlan(
+      detail({
+        registry_signature: { state: "not_applicable", blocked: false },
+      }),
+      true,
+    );
+    expect(
+      await screen.findByText(
+        /publishes no signing keys, so there is nothing to verify/,
+      ),
+    ).toBeInTheDocument();
+    // The advisory row is skipped too, so look inside this row only.
+    const row = document.getElementById("registry-signature-panel");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText("Skipped")).toBeInTheDocument();
+  });
+
+  describe("checksum database scheme (Go)", () => {
+    const goDetail = (rs: RegistrySignature) =>
+      detail({
+        ecosystem: "go",
+        name: "example.com/m",
+        path: "zip",
+        registry_signature: { scheme: "checksum_database", ...rs },
+      });
+
+    it("verified: reads as a hash check against the log and names the log", async () => {
+      trustWithPlan(
+        goDetail({
+          state: "verified",
+          key_id: "sum.golang.org",
+          blocked: false,
+        }),
+        true,
+      );
+      expect(await screen.findByText("Checksum database")).toBeInTheDocument();
+      expect(
+        screen.getByText(/hash matches the checksum database/),
+      ).toBeInTheDocument();
+      expect(screen.getByText("sum.golang.org")).toBeInTheDocument();
+      // Not worded as a signature: nobody signed this file.
+      expect(screen.queryByText("Registry signature")).toBeNull();
+      expect(screen.queryByText("Signing key")).toBeNull();
+    });
+
+    it("a hash that differs is a mismatch with a plain warning, not a missing signature", async () => {
+      trustWithPlan(goDetail({ state: "invalid", blocked: false }), true);
+      expect(await screen.findByText("Mismatch")).toBeInTheDocument();
+      expect(
+        screen.getByText(/hash does not match the checksum database/),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Invalid")).toBeNull();
+      expect(screen.queryByText("Unsigned")).toBeNull();
+    });
+
+    it("a version the log does not list is unverified, never 'unsigned'", async () => {
+      trustWithPlan(goDetail({ state: "unsigned", blocked: false }), true);
+      expect(await screen.findByText("Unverified")).toBeInTheDocument();
+      expect(screen.queryByText("Unsigned")).toBeNull();
+    });
+
+    it("a private registry is skipped with the right reason", async () => {
+      trustWithPlan(
+        goDetail({ state: "not_applicable", blocked: false }),
+        true,
+      );
+      expect(
+        await screen.findByText(/not in a public checksum database/),
+      ).toBeInTheDocument();
+    });
+
+    it("cached before it was checked: says it is checked on the next pull when the policy will", async () => {
+      trustWithPlan(
+        goDetail({
+          state: "not_recorded",
+          pending: true,
+          policy: "require",
+          blocked: false,
+        }),
+        true,
+      );
+      expect(
+        await screen.findByText(
+          /checked against the checksum database. kurra checks it the next time it is pulled/,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("a block under the policy shows the blocked pill like any other scheme", async () => {
+      trustWithPlan(
+        goDetail({ state: "invalid", policy: "require", blocked: true }),
+        true,
+      );
+      expect(await screen.findByText("Blocked")).toBeInTheDocument();
+    });
+
+    it("a row with no scheme (an older server) reads as a signature", async () => {
+      trustWithPlan(
+        detail({ registry_signature: { state: "verified", blocked: false } }),
+        true,
+      );
+      expect(await screen.findByText("Registry signature")).toBeInTheDocument();
+      expect(screen.queryByText("Checksum database")).toBeNull();
+    });
+  });
+
+  describe("attestation scheme (PyPI)", () => {
+    const pypiDetail = (rs: RegistrySignature) =>
+      detail({
+        ecosystem: "pypi",
+        name: "pip",
+        registry_signature: { scheme: "attestation", ...rs },
+      });
+
+    it("verified: names the publisher's workflow, not a key", async () => {
+      trustWithPlan(
+        pypiDetail({
+          state: "verified",
+          key_id:
+            "https://github.com/pypa/pip/.github/workflows/release.yml@refs/tags/25.2",
+          blocked: false,
+        }),
+        true,
+      );
+      expect(
+        await screen.findByText("Publisher attestation"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Publisher")).toBeInTheDocument();
+      expect(screen.getByText(/pypa\/pip\/.github/)).toBeInTheDocument();
+      expect(screen.queryByText("Registry signature")).toBeNull();
+      expect(screen.queryByText("Signing key")).toBeNull();
+    });
+
+    it("a version with no attestation is 'No attestation', not 'Unsigned'", async () => {
+      trustWithPlan(pypiDetail({ state: "unsigned", blocked: false }), true);
+      expect(await screen.findByText("No attestation")).toBeInTheDocument();
+      expect(screen.queryByText("Unsigned")).toBeNull();
+    });
+
+    it("npm shows the build attestation as its own row beside the registry signature, each with its own policy", async () => {
+      trustWithPlan(
+        detail({
+          ecosystem: "npm",
+          registry_signature: {
+            state: "verified",
+            key_id: "SHA256:npm",
+            policy: "require",
+            blocked: false,
+          },
+          upstream_attestation: {
+            scheme: "attestation",
+            state: "verified",
+            key_id:
+              "https://github.com/sigstore/sigstore-js/.github/workflows/release.yml@refs/heads/main",
+            policy: "warn",
+            blocked: false,
+          },
+        }),
+        false,
+      );
+      expect(await screen.findByText("Registry signature")).toBeInTheDocument();
+      expect(screen.getByText("Publisher attestation")).toBeInTheDocument();
+      const att = within(
+        document.getElementById("upstream-attestation-panel") as HTMLElement,
+      );
+      const sig = within(
+        document.getElementById("registry-signature-panel") as HTMLElement,
+      );
+      // Each row speaks of its own policy and its own plan lock.
+      expect(
+        att.getByText(/build attestation is not accepted/),
+      ).toBeInTheDocument();
+      expect(
+        sig.getByText(/not verified against their upstream are blocked/),
+      ).toBeInTheDocument();
+      expect(
+        att.getByText(/Enforcing build attestations requires/),
+      ).toBeInTheDocument();
+      expect(
+        sig.getByText(/Enforcing upstream verification requires/),
+      ).toBeInTheDocument();
+    });
+
+    it("says why the policy refused a version: the publisher is not allowed", async () => {
+      trustWithPlan(
+        pypiDetail({
+          state: "verified",
+          key_id:
+            "https://github.com/stranger/app/.github/workflows/r.yml@refs/tags/v1",
+          policy: "require",
+          blocked: true,
+          policy_reason:
+            "the build attestation is from https://github.com/stranger/app/.github/workflows/r.yml@refs/tags/v1, which the attestation policy does not allow",
+        }),
+        true,
+      );
+      expect(await screen.findByText("Blocked")).toBeInTheDocument();
+      expect(screen.getByText(/does not allow/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Policy: versions whose build attestation/),
+      ).toBeInTheDocument();
+    });
+
+    it("a failed attestation says the file is not what was attested", async () => {
+      trustWithPlan(pypiDetail({ state: "invalid", blocked: false }), true);
+      expect(
+        await screen.findByText(/not what the publisher attested/),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it("replaces the generic 'no signature' line, which stays for a package with no registry signature", async () => {
+    const { unmount } = trustWithPlan(
+      detail({ registry_signature: { state: "verified", blocked: false } }),
+      true,
+    );
+    await screen.findByText("Registry signature");
+    expect(
+      screen.queryByText(/didn't verify a signature for this package/),
+    ).toBeNull();
+    unmount();
+
+    trustWithPlan(detail(), true);
+    expect(
+      await screen.findByText(/didn't verify a signature for this package/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Registry signature")).toBeNull();
   });
 });

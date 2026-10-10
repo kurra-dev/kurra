@@ -15,11 +15,7 @@ import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { EcosystemGlyphTile } from "../package-browser/ecosystems";
 import { packageHref } from "./blocked-logic";
 import { useBlockedMessages } from "./blocked-packages.messages";
-import {
-  isAutomated,
-  setByLabel,
-  type OverrideRow,
-} from "./override-state";
+import { isAutomated, setByLabel, type OverrideRow } from "./override-state";
 import { useOverrideMessages, type OverrideView } from "./overrides.messages";
 
 export interface OverrideColumnOptions {
@@ -73,6 +69,10 @@ export function useOverrideColumns({
           return b.exceptionScopeMinAge;
         case "reputation":
           return b.exceptionScopeReputation;
+        case "signature":
+          return b.exceptionScopeSignature;
+        case "attestation":
+          return b.exceptionScopeAttestation;
         default:
           return b.exceptionScopeAll;
       }

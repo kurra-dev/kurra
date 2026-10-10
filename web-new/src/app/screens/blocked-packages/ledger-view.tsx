@@ -263,9 +263,7 @@ export function LedgerView({
           aria-label={t.tableLabel}
           columns={columns}
           rows={rows}
-          getRowLabel={(e) =>
-            t.rowLabel(packageIdentity(e), gateLabel(e.gate))
-          }
+          getRowLabel={(e) => t.rowLabel(packageIdentity(e), gateLabel(e.gate))}
           onRowActivate={(e) => onSearchChange({ entry: e.id })}
           {...(status === "error"
             ? {
