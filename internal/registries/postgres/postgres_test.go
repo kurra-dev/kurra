@@ -574,7 +574,7 @@ func TestEcosystemCheckMatchesList(t *testing.T) {
 
 	var def string
 	err := e.db.NewRaw(`SELECT pg_get_constraintdef(c.oid) FROM pg_constraint c
-		WHERE c.conrelid = 'registries'::regclass AND pg_get_constraintdef(c.oid) LIKE '%ecosystem%'`).Scan(ctx, &def)
+		WHERE c.conrelid = 'registries'::regclass AND c.contype = 'c' AND pg_get_constraintdef(c.oid) LIKE '%ecosystem%'`).Scan(ctx, &def)
 	if err != nil {
 		t.Fatalf("read constraint: %v", err)
 	}
