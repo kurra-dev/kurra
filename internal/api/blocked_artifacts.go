@@ -24,7 +24,7 @@ import (
 var (
 	blockedArtifactGates = []string{
 		policy.GateGovernance, policy.GateAdvisory, policy.GateAdvisoryUnavailable,
-		policy.GateLicense, policy.GateReputation, policy.GateMinAge, policy.GateSignature, policy.GateAttestation,
+		policy.GateLicense, policy.GateReputation, policy.GateMinAge, policy.GateSignature, policy.GateAttestation, policy.GateScan,
 	}
 	blockedArtifactStatuses = []string{blockindex.StatusActive, blockindex.StatusResolved, blockindex.StatusExcepted}
 )
@@ -37,7 +37,7 @@ type blockedArtifactResponse struct {
 	Version   string `json:"version,omitempty"`
 	Path      string `json:"path,omitempty"`
 	// Gate is the check that refused the artifact.
-	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age,signature"`
+	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation,scan"`
 	Reasons      []string `json:"reasons"`
 	ReferenceIDs []string `json:"reference_ids"`
 	// References describes each reference id (title, severity and a link),

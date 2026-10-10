@@ -10,6 +10,29 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 )
 
+// A scan refusal can be stored, found as an open entry, and resolved when the
+// file later passes.
+func TestStore_ScanGate(t *testing.T) {
+	store, _, newTenant := setup(t)
+	ctx := context.Background()
+	tenantID := newTenant()
+	ev := blockindex.Event{TenantID: tenantID, Ecosystem: "npm", Name: "scanned", Version: "1.0.0", Path: "scanned-1.0.0.tgz", Gate: policy.GateScan, Decision: policy.Block, Reasons: []string{"critical finding"}}
+	if err := store.Upsert(ctx, ev, 1, time.Now()); err != nil {
+		t.Fatalf("a scan refusal could not be stored: %v", err)
+	}
+	page, err := store.List(ctx, tenantID, blockindex.Filter{})
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Gate != policy.GateScan || page.Entries[0].Status != blockindex.StatusActive {
+		t.Fatalf("List = %+v, %v", page.Entries, err)
+	}
+	if err := store.Resolve(ctx, tenantID, "npm", "scanned", "1.0.0", []string{policy.GateScan}); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = store.List(ctx, tenantID, blockindex.Filter{})
+	if len(page.Entries) != 1 || page.Entries[0].Status != blockindex.StatusResolved {
+		t.Fatalf("after Resolve: %+v", page.Entries)
+	}
+}
+
 // A repository index asks once for every refused version in an ecosystem:
 // active ones from the gates listings honour, for this tenant only.
 func TestStore_ActiveVersionsByEcosystem(t *testing.T) {

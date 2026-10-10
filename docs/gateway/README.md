@@ -96,10 +96,9 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
 7. **kurra never fetches where it should not.** Outbound requests are checked against private and internal addresses at
    configuration time and again at dial time and on every redirect. An upstream credential that is configured but
    cannot be resolved fails the fetch; it never degrades to an anonymous request.
-8. **Refusals leave evidence.** A refused request is logged and, for every gate but the optional scan gate, indexed
-   (`blocked_artifacts`); minimum-age, signature and attestation refusals are also audited. An operator can see what was
-   refused, why, and by which gate. The scan gate is the exception, listed under
-   [known gaps](controls.md#known-gaps-and-by-design-differences).
+8. **Refusals leave evidence.** A refused request is logged and indexed (`blocked_artifacts`), whichever gate refused
+   it; minimum-age, signature and attestation refusals are also audited. An operator can see what was refused, why, and
+   by which gate.
 9. **A stuck upstream cannot hold the gateway.** Waiting requests give up when their own context ends, a panic in a
    coalesced call releases its key, an upstream that never answers or stops sending is abandoned, and a failing
    blocklist lookup keeps enforcing the last verdict it knew.

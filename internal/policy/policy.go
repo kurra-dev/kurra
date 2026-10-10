@@ -76,6 +76,7 @@ const (
 	GateMinAge              = "min_age"
 	GateSignature           = "signature"
 	GateAttestation         = "attestation"
+	GateScan                = "scan"
 )
 
 // Evaluator decides what to do with an artifact given its scan findings.

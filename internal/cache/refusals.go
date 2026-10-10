@@ -16,6 +16,23 @@ type RefusalRecorder interface {
 	Record(ctx context.Context, e blockindex.Event)
 }
 
+// RefusalResolver is a RefusalRecorder that can also close the entries of a
+// refusal that no longer applies; *blockindex.Recorder satisfies it.
+type RefusalResolver interface {
+	Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string)
+}
+
+// resolveRefusals closes the tenant's open entries for art under gates, once
+// art has been through a check it used to fail.
+func (g *Gateway) resolveRefusals(ctx context.Context, principal auth.Principal, art registry.Artifact, gates ...string) {
+	r, ok := g.Refusals.(RefusalResolver)
+	if !ok {
+		return
+	}
+	art = catalogArtifact(art)
+	r.Resolve(ctx, principal.TenantID, art.Ecosystem, art.Name, art.Version, gates)
+}
+
 // recordRefusal indexes verdict's refusal of art under each gate it names,
 // or under fallbackGate when it names none.
 func (g *Gateway) recordRefusal(ctx context.Context, principal auth.Principal, art registry.Artifact, verdict policy.Verdict, fallbackGate string) {
