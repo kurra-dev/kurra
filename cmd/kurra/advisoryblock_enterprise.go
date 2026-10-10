@@ -51,10 +51,11 @@ func newAdvisoryBlockExtension(
 	osvStore osv.Store,
 	syncCheckTimeout time.Duration,
 	logger *slog.Logger,
+	invalidator cache.BlocklistInvalidator,
 ) (cache.BlocklistChecker, func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage), func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps)) {
 	store := advisoryblockpg.New(database)
 	settings := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
-	evaluator := &advisoryblock.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger}
+	evaluator := &advisoryblock.Evaluator{Store: store, Settings: settings, Entitlement: entitlementChecker, AuditLogger: auditLogger, Invalidator: invalidator}
 	checker := &advisoryblock.Checker{
 		Store:            store,
 		Entitlement:      entitlementChecker,

@@ -657,7 +657,10 @@ func main() {
 	// compute-on-miss branch (see its doc) shares this exact same
 	// Resolver instance, never a second one, so a first-pull check that
 	// happens to already be cached is a pure cache read.
-	advisoryBlockChecker, advisoryBlockOnChange, extendAdvisoryBlockRoutes := newAdvisoryBlockExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger)
+	// The cache that serves block decisions is built further down, after the
+	// checkers it wraps; verdict writers reach it through this once it is set.
+	blocklistInvalidator := &lateBlocklistInvalidator{}
+	advisoryBlockChecker, advisoryBlockOnChange, extendAdvisoryBlockRoutes := newAdvisoryBlockExtension(database, entitlementChecker, catalogStore, tenancyStore, orgStore, auditLogger, advisoryResolver, osvStore, cfg.AdvisorySyncCheckTimeout, logger, blocklistInvalidator)
 	// Resolver.Resolve calls OnChange synchronously, inline, before
 	// returning — including from Checker.checkFirstPull's own
 	// request-path call (see its doc). Left synchronous, one tenant's
@@ -744,7 +747,7 @@ func main() {
 	// advisoryResolver.OnChange above (unlike newAdvisorySweepExtension):
 	// this sweep evaluates directly against osvStore, with no OnChange
 	// signal of its own to race.
-	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, advisoryResolver, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger)
+	newOSVBlockSweepExtension(jobRegistry, database, catalogStore, tenancyStore, orgStore, osvStore, advisoryResolver, entitlementChecker, auditLogger, cfg.OSVBlockSweepInterval, logger, blocklistInvalidator)
 
 	// Typo-squatting / name-abuse detection is an enterprise-only
 	// capability — nil in the OSS build. See newTyposquatChecker's
@@ -1225,6 +1228,7 @@ func main() {
 	if artifactGovernanceChecker != nil {
 		cachedBlocklistChecker := cache.NewCachedBlocklistChecker(artifactGovernanceChecker)
 		gateway.Blocklist = cachedBlocklistChecker
+		blocklistInvalidator.Set(cachedBlocklistChecker)
 		extendArtifactGovernanceRoutes = buildExtendArtifactGovernanceRoutes(cachedBlocklistChecker)
 	}
 

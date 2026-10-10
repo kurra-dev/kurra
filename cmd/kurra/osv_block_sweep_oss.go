@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
@@ -33,5 +34,6 @@ func newOSVBlockSweepExtension(
 	auditLogger *audit.Logger,
 	interval time.Duration,
 	logger *slog.Logger,
+	invalidator cache.BlocklistInvalidator,
 ) {
 }

@@ -804,6 +804,19 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 
+	// A package's own file can say what its name does not (an RPM's or
+	// Alpine package's source package, a .deb's epoch), and advisories are
+	// filed against that. The check made before the fetch had only the name,
+	// so it is made again with what the file states, before the first client
+	// is served; a refused package is not kept.
+	facts := described(ctx, adapter, art, spool)
+	if facts.CatalogSource != "" || facts.CatalogVersion != "" {
+		if err := g.checkBlocklist(ctx, principal, facts); err != nil {
+			_ = store.Delete(ctx, key)
+			return err
+		}
+	}
+
 	// Only docker/helm ever warrant an SBOM — every other ecosystem's
 	// adapter never sets g.Jobs to anything but nil in the first place,
 	// but the ecosystem check is cheap enough to keep here too rather
@@ -818,7 +831,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		sha256Hex := hex.EncodeToString(h256.Sum(nil))
 		sha1Hex := hex.EncodeToString(h1.Sum(nil))
 		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(described(ctx, adapter, art, spool)), size, sha256Hex, sha1Hex, sri); err != nil {
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(facts), size, sha256Hex, sha1Hex, sri); err != nil {
 			recordBestEffortError(ctx, err)
 		}
 	}

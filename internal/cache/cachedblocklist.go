@@ -150,8 +150,16 @@ func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 // art.Version is empty for them on the wire (see registry.Artifact.
 // Version's doc) — tenantID+Ecosystem+Name+Version alone would collapse
 // every npm version of the same package onto one cache entry.
+//
+// What a package's own file states (CatalogVersion, CatalogSource) is part of
+// the key: the check made once the file has been read is a better-informed one
+// than the check made from the request, and must not be answered by it.
 func blocklistCacheKey(tenantID string, art registry.Artifact) string {
-	return tenantID + ":" + art.CacheKey()
+	key := tenantID + ":" + art.CacheKey()
+	if art.CatalogVersion != "" || art.CatalogSource != "" {
+		key += "|" + art.CatalogSource + "|" + art.CatalogVersion
+	}
+	return key
 }
 
 var (
