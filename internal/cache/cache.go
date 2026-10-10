@@ -295,6 +295,10 @@ type Gateway struct {
 	// WithUpstreamMaxWait.
 	upstreamMaxWait time.Duration
 
+	// spoolBudget bounds the temp disk concurrent fetches use between them to
+	// hold files while they are checked; nil is no limit — see WithSpoolBudget.
+	spoolBudget *spoolBudget
+
 	// Leaser, when set, makes the replicas of a deployment agree on who
 	// fetches a cold artifact — see FetchLeaser. leaseTTL, leasePoll and
 	// leaseMaxWait override its timing, for tests.
@@ -525,6 +529,8 @@ func New(reg *registry.Manager, buckets BucketResolver, opts ...Option) *Gateway
 		backoff:   newUpstreamBackoff(),
 		metaGroup: newSingleflightGroup(),
 		metaCache: newMetadataCache(defaultMetadataCacheSize),
+
+		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
 	}
 	defaultObservability(g)
 	for _, opt := range opts {
