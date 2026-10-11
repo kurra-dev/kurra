@@ -15,6 +15,7 @@ import type {
   ArtifactDetail,
   RegistrySignature,
 } from "../../lib/types-package-detail";
+import { revealAdvisory } from "./advisory-reveal";
 import { governanceKind } from "./governance-entries";
 import {
   PRICING_HREF,
@@ -272,9 +273,7 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
               href={`#advisory-${id}`}
               onClick={(e) => {
                 e.preventDefault();
-                document
-                  .getElementById(`advisory-${id}`)
-                  ?.scrollIntoView({ block: "start" });
+                revealAdvisory(id);
               }}
             >
               {`#${id}`}
