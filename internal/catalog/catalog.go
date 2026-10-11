@@ -73,7 +73,7 @@ func (r Record) MirrorID() string {
 // ("ecosystem=npm,pypi" matches either), and the matching NotX field is a
 // comma-separated list AND-NOT'd in ("not_ecosystem=docker" excludes it).
 // This is what backs the package browser's "-key:value" negation and
-// repeated-qualifier OR syntax (see web/src/lib/search-query.ts) while
+// repeated-qualifier OR syntax (see web/src/app/lib/search-query.ts) while
 // keeping the wire contract one plain param per field, not an opaque
 // filter DSL.
 //

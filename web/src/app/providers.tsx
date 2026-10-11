@@ -36,7 +36,7 @@ const appRootTargets = () => {
 };
 
 /**
- * The design-system app-root providers (web-new/README.md, CC-63), mounted once inside the router so
+ * The design-system app-root providers (web/README.md, CC-63), mounted once inside the router so
  * OverlayStack can follow the committed pathname. ShortcutRegistryProvider mounts KbdProvider itself.
  */
 export function DesignSystemProviders({

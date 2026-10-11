@@ -468,7 +468,7 @@ var _ catalog.ContentChecker = (*Store)(nil)
 
 // applyListFilter ANDs every set field of filter onto q except
 // size/download bounds — shared by List, ListPackages, and ListVersions so
-// the package-browser search qualifiers (web/src/lib/search-query.ts)
+// the package-browser search qualifiers (web/src/app/lib/search-query.ts)
 // behave identically whichever one the caller is browsing. tenantID scopes
 // the Upstream/NotUpstream subquery to the same tenant q is already scoped
 // to. Size/download bounds are deliberately not here — applyRowSizeFilter

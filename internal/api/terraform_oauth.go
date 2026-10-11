@@ -13,7 +13,7 @@
 //   - GET /oauth/terraform/authz (terraformAuthzHandler), what the CLI
 //     opens in the browser, does nothing but validate the request and
 //     redirect straight into the web console's own confirmation screen —
-//     web-new/src/app/screens/terraform-authorize, an ordinary React route
+//     web/src/app/screens/terraform-authorize, an ordinary React route
 //     rendered with kurra's real design system, not a server-rendered
 //     page of this package's own. Whether the visitor is signed in at
 //     all is entirely that screen's concern: it bounces through sign-in
@@ -299,7 +299,7 @@ func terraformLoginScope(registryIDs []string) auth.TokenScope {
 }
 
 // terraformAuthorizeHandler serves POST /oauth/terraform/authorize — the
-// action web/src/routes/terraform-authorize.tsx calls once its visitor
+// action web/src/app/screens/terraform-authorize calls once its visitor
 // clicks "Authorize". Registered behind withAdminAuth, the same
 // session-cookie-plus-CSRF-header (or bearer token) convention every
 // other state-changing session request in kurra uses (see
@@ -346,7 +346,7 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 	}
 
 	// Set by withAdminAuth: a session cookie (the only realistic
-	// caller — this is what web/src/routes/terraform-authorize.tsx
+	// caller — this is what web/src/app/screens/terraform-authorize
 	// sends) or, harmlessly, a bearer token.
 	principal := c.MustGet(principalContextKey).(auth.Principal)
 

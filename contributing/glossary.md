@@ -1,7 +1,7 @@
 # Glossary
 
 The names kurra uses for its own concepts, in the console, the API documentation, the Terraform provider, the website and
-anything a person reads. It is the vocabulary half of the [content standard](../web-new/COPY.md): that document says how
+anything a person reads. It is the vocabulary half of the [content standard](../web/COPY.md): that document says how
 to write, this one says what to call things.
 
 **Status:** decided 2026-10-04, pending confirmation by the owner. **Owner:** the product owner (see
@@ -257,7 +257,7 @@ The right copy depends on a code or data change. Until it's made, copy follows t
 ### The refusal returned to a package client
 
 A template for the text a client prints when kurra refuses a package. It follows the [content
-standard](../web-new/COPY.md#applying-this-to-kurra): the outcome first, the cause in plain words, then the way
+standard](../web/COPY.md#applying-this-to-kurra): the outcome first, the cause in plain words, then the way
 forward. It's illustrative until the owner and engineering agree on it.
 
 ```text

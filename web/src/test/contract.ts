@@ -20,7 +20,7 @@ interface Schema {
 let definitions: Record<string, Schema> | undefined;
 
 function spec(): Record<string, Schema> {
-  // Tests run from web-new/, next to the repository's docs.
+  // Tests run from web/, next to the repository's docs.
   const file = path.resolve(process.cwd(), "../docs/openapi/swagger.json");
   definitions ??= (
     JSON.parse(fs.readFileSync(file, "utf8")) as {

@@ -1,11 +1,11 @@
-# web-new dependencies
+# web dependencies
 
 Every dependency the component plan needs is installed up front (`package.json` plus the committed
 `package-lock.json`), so parallel component work never edits either file. If a component genuinely
 needs something else, put it in that component's the handoff notes; the coordinator adds it.
 
 Source of the list: the component dependency map (sections 2, 5, 6) and the frontend stack notes.
-Installed with plain `npm install` on Node 26.7 / npm 11.19 (the same way `web/` is installed). No `--force`,
+Installed with plain `npm install` on Node 26.7 / npm 11.19. No `--force`,
 no `--legacy-peer-deps`: the install produced **no peer-dependency conflicts and no ERESOLVE**.
 
 ## Resolved versions
@@ -54,12 +54,12 @@ Ranges are the floors; the lockfile pins what was resolved on 2026-09-29.
 | Package                                                                       | Range                     | Resolved                              | Note                                                                                          |
 | ----------------------------------------------------------------------------- | ------------------------- | ------------------------------------- | --------------------------------------------------------------------------------------------- |
 | typescript                                                                    | ^5.6.0                    | 5.9.3                                 | Contracts target the 5.6 floor (STACK decision 14): do not use newer-only syntax              |
-| vite                                                                          | ^5.4.0                    | 5.4.21                                | Same as `web/`                                                                                |
+| vite                                                                          | ^5.4.0                    | 5.4.21                                | Unchanged                                                                                     |
 | vitest                                                                        | ^2.1.0                    | 2.1.9                                 | Floor is Vitest 2: no `toHaveBeenCalledExactlyOnceWith` and similar 3.x matchers              |
 | jsdom                                                                         | ^25.0.0                   | 25.0.1                                | No layout; layout goes to Playwright                                                          |
-| @vitejs/plugin-react, @tailwindcss/vite, vite-tsconfig-paths                  | ^4.3.0, ^4.0.0, ^5.1.0    | 4.7.0, 4.3.3, 5.1.4                   | Same as `web/`                                                                                |
+| @vitejs/plugin-react, @tailwindcss/vite, vite-tsconfig-paths                  | ^4.3.0, ^4.0.0, ^5.1.0    | 4.7.0, 4.3.3, 5.1.4                   | Unchanged                                                                                     |
 | eslint, @eslint/js, typescript-eslint                                         | ^9.14.0, ^9.14.0, ^8.13.0 | 9.39.5, 9.39.5, 8.71.0                | Flat config; see note 5                                                                       |
-| eslint-plugin-react-hooks, -react-refresh, eslint-config-prettier             | ^5.0.0, ^0.4.0, ^9.1.0    | 5.2.0, 0.4.26, 9.1.2                  | Same as `web/`                                                                                |
+| eslint-plugin-react-hooks, -react-refresh, eslint-config-prettier             | ^5.0.0, ^0.4.0, ^9.1.0    | 5.2.0, 0.4.26, 9.1.2                  | Unchanged                                                                                     |
 | prettier                                                                      | ^3.3.0                    | 3.9.9                                 |                                                                                               |
 | @testing-library/react, /jest-dom, /user-event                                | ^16.0.0, ^6.6.0, ^14.6.0  | 16.3.3, 6.9.1, 14.6.7                 |                                                                                               |
 | jest-axe, @types/jest-axe, axe-core                                           | ^11.0.0, ^3.5.9, ^4.13.0  | 11.0.0, 3.5.9, 4.13.0                 | Vitest integration via `expect.extend(toHaveNoViolations)` in `src/test/setup.ts`             |
@@ -78,12 +78,12 @@ contracts rely on (`Command`, `DayPicker`, `useVirtualizer`, `createCssVariables
 None at install. `npm ls --all` reports no invalid, missing or unmet peers. What `npm install` did print:
 
 - Deprecation notices only: `whatwg-encoding@3.1.1` (from jsdom 25), `tsconfck@3.1.6` (from vite-tsconfig-paths),
-  and `eslint@9.39.5` "no longer supported" (ESLint 9 is end of line; `web/` is on the same major).
-  Resolution: none needed now. Move web-new to ESLint 10 together with `web/` at swap time.
+  and `eslint@9.39.5` "no longer supported" (ESLint 9 is end of line).
+  Resolution: none needed now. Move to ESLint 10 as a separate upgrade.
 - `npm install-scripts` notice for the two `esbuild` postinstalls: informational.
 - `npm audit`: **0 vulnerabilities in production dependencies**. 5 in dev tooling, all from the Vite 5 / esbuild
   dev server and `@vitest/mocker` (dev-server request exposure, path traversal in a mock redirect). Same exposure
-  as `web/` (Vite 5, Vitest 2). Fixing needs Vite 8 / Vitest 5, which breaks the version floor STACK decision 14
+  as any Vite 5 / Vitest 2 setup. Fixing needs Vite 8 / Vitest 5, which breaks the version floor STACK decision 14
   fixes. The dev server binds `127.0.0.1` only (`vite.config.ts`), which removes the practical exposure.
 
 ## What in the dependency map turned out wrong or needed a decision
@@ -102,8 +102,8 @@ None at install. `npm ls --all` reports no invalid, missing or unmet peers. What
    imported from `shiki/core`, so the `shiki` meta package is installed too (it depends on the same 4.4.3
    packages, so nothing is duplicated). `code-block` should import from `shiki/core`, `@shikijs/engine-javascript`
    and `@shikijs/langs/<lang>` only, never the full bundle.
-4. **`@testing-library/jest-dom` is 6.9.1, not the map's 7.0.1** (kept at `web/`'s major). No contract needs 7.
-5. **ESLint stays on 9** (map lists 10.11.0) to match `web/` and `eslint-plugin-react-hooks` 5.
+4. **`@testing-library/jest-dom` is 6.9.1, not the map's 7.0.1** (kept at the 6.x major). No contract needs 7.
+5. **ESLint stays on 9** (map lists 10.11.0) to match `eslint-plugin-react-hooks` 5.
 6. **`vitest-axe` was not used** (map: unmaintained since January 2025); `jest-axe` 11 works with Vitest 2 through
    `expect.extend`.
 7. **`react-day-picker` 10 is slow to import in jsdom** (about 4 s, it pulls date-fns locales). The datetime-picker
@@ -121,7 +121,7 @@ ranges as `web/package.json`, needed by `src/app`. Nothing else was added. `scri
 
 ## i18n additions
 
-Lingui **5.9.x** (not 6): `@lingui/vite-plugin` 6 requires Vite 6+, and web-new is on Vite 5. Runtime `@lingui/core` and
+Lingui **5.9.x** (not 6): `@lingui/vite-plugin` 6 requires Vite 6+, and web is on Vite 5. Runtime `@lingui/core` and
 `@lingui/react`; dev `@lingui/cli`, `@lingui/vite-plugin`, `@lingui/babel-plugin-lingui-macro`, `@lingui/format-po` and
 `eslint-plugin-lingui`. Moving to Vite 6 later allows Lingui 6. Adding the lockfile entries also deduplicated a few
 transitive packages. See `src/lib/i18n/README.md`.

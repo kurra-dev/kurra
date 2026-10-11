@@ -341,7 +341,7 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 // packageQueryFilter builds a catalog.ListFilter from listArtifactsHandler's
 // query params — one plain snake_case param per field not an opaque filter DSL.
 // The packag browser's "key:value"/"-key:value" search syntax is parsed client-side
-// (web/src/lib/search-query.ts) into exactly these params.
+// (web/src/app/lib/search-query.ts) into exactly these params.
 func packageQueryFilter(c *gin.Context) (catalog.ListFilter, error) {
 	filter := catalog.ListFilter{
 		Ecosystem:    c.Query("ecosystem"),

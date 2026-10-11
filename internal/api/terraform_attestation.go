@@ -36,8 +36,7 @@ func terraformAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosys
 		return notAvailableStatus
 	}
 	// VerifiedAt used to be baked into Reason as free text, regex-scraped
-	// back out client-side (web/src/screens/package-detail/cells.tsx's
-	// renderAttestationReason) — now a real field (see attestationStatus's
+	// back out client-side — now a real field (see attestationStatus's
 	// doc), so a second real backend (slsaAttestationStatus) didn't have
 	// to keep extending that string format.
 	verifiedAt := result.VerifiedAt
