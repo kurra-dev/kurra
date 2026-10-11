@@ -47,6 +47,28 @@ function writeStored(
   }
 }
 
+/**
+ * The page size usePageSize settles on, for code that has no component to ask, such as a route loader that starts a
+ * table's first request before the table renders. Reads the same URL value, saved choice and pointer type.
+ */
+export function resolvePageSize({
+  tableId,
+  personId,
+  urlValue,
+}: {
+  tableId: string;
+  personId?: string;
+  urlValue: string | null | undefined;
+}): PageSize {
+  const coarse =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+  const valid = PAGE_SIZES.some((s) => String(s) === (urlValue ?? "").trim());
+  return valid
+    ? parsePageSize(urlValue, coarse)
+    : parsePageSize(readStored(tableId, personId), coarse);
+}
+
 /** URL value, else per person per table memory, else the default; the consumer resets the cursor. */
 export function usePageSize({
   tableId,

@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { requirePermission } from "../lib/guards";
 import {
   BlockedPackages,
+  prefetchBlocked,
   validateBlockedSearch,
 } from "../screens/blocked-packages";
 
@@ -13,6 +14,10 @@ export const Route = createFileRoute("/_authenticated/compliance/blocked")({
   beforeLoad: ({ context }) =>
     requirePermission(context.me, "governance:read", "compliance.blocked"),
   validateSearch: validateBlockedSearch,
+  // Opening an entry's drawer changes `entry` only, and must not start the list again.
+  loaderDeps: ({ search: { entry: _entry, ...list } }) => list,
+  loader: ({ context, deps }) =>
+    prefetchBlocked(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

@@ -77,6 +77,9 @@ export const isLedgerView = (view: View): boolean =>
   view === "blocked" || view === "history";
 
 /** The statuses a ledger view asks for: Blocked is what is refused now, History what no longer is. */
+/** The ledger table's id, under which a person's page size is remembered. */
+export const LEDGER_TABLE_ID = "blocked-packages";
+
 export const statusesOf = (view: View): string[] =>
   view === "history" ? ["resolved", "excepted"] : ["active"];
 
