@@ -1,12 +1,19 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { Account, validateAccountSearch } from "../screens/account";
+import {
+  Account,
+  prefetchAccount,
+  validateAccountSearch,
+} from "../screens/account";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 
 // The signed-in person's own page. No permission gate: every route it calls is self service (me_self_service.go).
 // `form=token` shows the create token page in place of the sections.
 export const Route = createFileRoute("/_authenticated/account")({
   validateSearch: validateAccountSearch,
+  loaderDeps: ({ search: { form } }) => ({ form }),
+  loader: ({ context, deps }) =>
+    prefetchAccount(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 
