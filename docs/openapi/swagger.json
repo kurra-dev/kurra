@@ -23115,6 +23115,10 @@
     "definitions": {
         "AcceptInviteRequest": {
             "type": "object",
+            "required": [
+                "invite_id",
+                "token"
+            ],
             "properties": {
                 "invite_id": {
                     "type": "string"
@@ -23126,6 +23130,13 @@
         },
         "AcceptMyInviteResponse": {
             "type": "object",
+            "required": [
+                "organization_id",
+                "organization_name",
+                "role",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "organization_id": {
                     "type": "string"
@@ -23146,6 +23157,10 @@
         },
         "AddOrgMembershipRequest": {
             "type": "object",
+            "required": [
+                "role",
+                "user_id"
+            ],
             "properties": {
                 "role": {
                     "type": "string"
@@ -23157,6 +23172,9 @@
         },
         "AddReservationRequest": {
             "type": "object",
+            "required": [
+                "pattern"
+            ],
             "properties": {
                 "pattern": {
                     "description": "Pattern is what to reserve, in the registry's ecosystem's unit: an\nnpm scope (@acme), a Maven groupId prefix (com.acme), a NuGet id\nprefix, a Composer vendor, a Terraform namespace, a Go module-path\nprefix, an OCI repository-name prefix, a Helm chart-name prefix, or a\nname or glob (acme-*) for apt, rpm, PyPI, Cargo and RubyGems.",
@@ -23170,6 +23188,11 @@
         },
         "AddSigningKeyRequest": {
             "type": "object",
+            "required": [
+                "key_type",
+                "label",
+                "public_key"
+            ],
             "properties": {
                 "key_type": {
                     "description": "KeyType is \"openpgp\" (the default) or \"rsa\".",
@@ -23191,6 +23214,9 @@
         },
         "AddUpstreamAllowlistEntryRequest": {
             "type": "object",
+            "required": [
+                "cidr"
+            ],
             "properties": {
                 "cidr": {
                     "type": "string"
@@ -23199,6 +23225,12 @@
         },
         "AdvisoryDetail": {
             "type": "object",
+            "required": [
+                "id",
+                "severity",
+                "title",
+                "url"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -23216,6 +23248,13 @@
         },
         "AdvisoryVerdict": {
             "type": "object",
+            "required": [
+                "decision",
+                "ecosystem",
+                "evaluated_at",
+                "name",
+                "version"
+            ],
             "properties": {
                 "decision": {
                     "type": "string"
@@ -23248,6 +23287,10 @@
         },
         "ApiError": {
             "type": "object",
+            "required": [
+                "code",
+                "message"
+            ],
             "properties": {
                 "code": {
                     "type": "string"
@@ -23265,6 +23308,9 @@
         },
         "ApiErrorResponse": {
             "type": "object",
+            "required": [
+                "error"
+            ],
             "properties": {
                 "error": {
                     "$ref": "#/definitions/ApiError"
@@ -23273,6 +23319,14 @@
         },
         "ApiToken": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "name",
+                "role",
+                "scope",
+                "tenant_id"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -23320,6 +23374,13 @@
         },
         "ApkAdminPackage": {
             "type": "object",
+            "required": [
+                "arch",
+                "filename",
+                "name",
+                "state",
+                "version"
+            ],
             "properties": {
                 "arch": {
                     "type": "string"
@@ -23347,6 +23408,11 @@
         },
         "ApkAdminRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "name": {
                     "description": "Name is the package name.",
@@ -23364,6 +23430,9 @@
         },
         "ApkAdminResult": {
             "type": "object",
+            "required": [
+                "packages"
+            ],
             "properties": {
                 "packages": {
                     "type": "array",
@@ -23382,6 +23451,14 @@
         },
         "ApkMembershipRequest": {
             "type": "object",
+            "required": [
+                "arch",
+                "architectures",
+                "branch",
+                "name",
+                "repositories",
+                "version"
+            ],
             "properties": {
                 "arch": {
                     "description": "Arch is the architecture of the package: noarch, or the one it is built\nfor.",
@@ -23414,6 +23491,12 @@
         },
         "AptAdminRequest": {
             "type": "object",
+            "required": [
+                "arch",
+                "name",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "arch": {
                     "type": "string"
@@ -23434,6 +23517,13 @@
         },
         "AptAdminResult": {
             "type": "object",
+            "required": [
+                "arch",
+                "filename",
+                "name",
+                "state",
+                "version"
+            ],
             "properties": {
                 "arch": {
                     "type": "string"
@@ -23468,6 +23558,20 @@
         },
         "ArtifactDetail": {
             "type": "object",
+            "required": [
+                "attestations",
+                "cached_at",
+                "checksums",
+                "download_count",
+                "ecosystem",
+                "governance",
+                "last_accessed_at",
+                "name",
+                "path",
+                "size_bytes",
+                "version",
+                "vulnerabilities"
+            ],
             "properties": {
                 "attestations": {
                     "$ref": "#/definitions/AttestationStatus"
@@ -23569,6 +23673,9 @@
         },
         "ArtifactDownload": {
             "type": "object",
+            "required": [
+                "status"
+            ],
             "properties": {
                 "expires_at": {
                     "type": "string"
@@ -23586,6 +23693,14 @@
         },
         "ArtifactGovernanceBatchEntry": {
             "type": "object",
+            "required": [
+                "action",
+                "decision",
+                "ecosystem",
+                "name",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "action": {
                     "description": "\"set\" or \"clear\"",
@@ -23611,6 +23726,9 @@
         },
         "ArtifactGovernanceBatchRequest": {
             "type": "object",
+            "required": [
+                "entries"
+            ],
             "properties": {
                 "entries": {
                     "type": "array",
@@ -23622,6 +23740,13 @@
         },
         "ArtifactGovernanceBatchResult": {
             "type": "object",
+            "required": [
+                "action",
+                "ecosystem",
+                "index",
+                "name",
+                "status"
+            ],
             "properties": {
                 "action": {
                     "type": "string"
@@ -23649,6 +23774,11 @@
         },
         "ArtifactGovernanceListMeta": {
             "type": "object",
+            "required": [
+                "batch",
+                "has_more",
+                "total"
+            ],
             "properties": {
                 "batch": {
                     "description": "Batch is always true: this server has POST .../governance/batch.",
@@ -23668,6 +23798,14 @@
         },
         "ArtifactGovernanceOverride": {
             "type": "object",
+            "required": [
+                "accepted_advisory_ids",
+                "decision",
+                "ecosystem",
+                "name",
+                "scope",
+                "set_at"
+            ],
             "properties": {
                 "accepted_advisory_ids": {
                     "type": "array",
@@ -23723,6 +23861,16 @@
         },
         "ArtifactSummary": {
             "type": "object",
+            "required": [
+                "cached_at",
+                "download_count",
+                "ecosystem",
+                "last_accessed_at",
+                "name",
+                "path",
+                "size_bytes",
+                "version"
+            ],
             "properties": {
                 "cached_at": {
                     "type": "string"
@@ -23768,6 +23916,11 @@
         },
         "ArtifactUpstream": {
             "type": "object",
+            "required": [
+                "host",
+                "name",
+                "well_known"
+            ],
             "properties": {
                 "host": {
                     "type": "string"
@@ -23794,6 +23947,11 @@
                 "attestationKindSLSAProvenance": "tenant-supplied Sigstore bundle for a self-produced artifact",
                 "attestationKindTerraformGPGSig": "upstream-proxied provider, pinned HashiCorp key"
             },
+            "x-enum-descriptions": [
+                "",
+                "upstream-proxied provider, pinned HashiCorp key",
+                "tenant-supplied Sigstore bundle for a self-produced artifact"
+            ],
             "x-enum-varnames": [
                 "attestationKindNotAvailable",
                 "attestationKindTerraformGPGSig",
@@ -23802,6 +23960,11 @@
         },
         "AttestationStatus": {
             "type": "object",
+            "required": [
+                "kind",
+                "reason",
+                "status"
+            ],
             "properties": {
                 "kind": {
                     "$ref": "#/definitions/AttestationKind"
@@ -23835,6 +23998,11 @@
         },
         "AuditEvent": {
             "type": "object",
+            "required": [
+                "action",
+                "actor",
+                "created_at"
+            ],
             "properties": {
                 "action": {
                     "type": "string"
@@ -23866,6 +24034,9 @@
         },
         "BillingCheckoutRequest": {
             "type": "object",
+            "required": [
+                "price_id"
+            ],
             "properties": {
                 "price_id": {
                     "type": "string"
@@ -23874,6 +24045,9 @@
         },
         "BillingCheckoutResponse": {
             "type": "object",
+            "required": [
+                "checkout_url"
+            ],
             "properties": {
                 "checkout_url": {
                     "type": "string"
@@ -23882,6 +24056,13 @@
         },
         "BillingPlan": {
             "type": "object",
+            "required": [
+                "features",
+                "max_tenants",
+                "max_upstreams",
+                "plan_id",
+                "price_id"
+            ],
             "properties": {
                 "display_price": {
                     "type": "string"
@@ -23908,6 +24089,12 @@
         },
         "BillingSubscription": {
             "type": "object",
+            "required": [
+                "features",
+                "max_tenants",
+                "max_upstreams",
+                "plan_id"
+            ],
             "properties": {
                 "features": {
                     "type": "array",
@@ -23931,6 +24118,15 @@
         },
         "Bucket": {
             "type": "object",
+            "required": [
+                "auth_mode",
+                "bucket",
+                "can_presign",
+                "created_at",
+                "has_content",
+                "region",
+                "tenant_id"
+            ],
             "properties": {
                 "access_key_id": {
                     "description": "AccessKeyID applies only when auth_mode is \"static\". Not secret (an\naccess key id is an identifier, not a credential), safe to return\nover the admin API. Its paired secret access key never is.",
@@ -24005,6 +24201,11 @@
         },
         "BucketConnectionTestResult": {
             "type": "object",
+            "required": [
+                "can_presign",
+                "ok",
+                "public_endpoint"
+            ],
             "properties": {
                 "can_presign": {
                     "description": "CanPresign reports whether this storage can mint presigned URLs.",
@@ -24029,6 +24230,10 @@
         },
         "BucketPublicEndpointCheck": {
             "type": "object",
+            "required": [
+                "message",
+                "status"
+            ],
             "properties": {
                 "curl_command": {
                     "description": "CurlCommand fetches ProbeURL and prints the HTTP status; 200 means\nstorage is reachable from where it runs.",
@@ -24088,6 +24293,11 @@
         },
         "CargoAdminResult": {
             "type": "object",
+            "required": [
+                "name",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -24112,6 +24322,11 @@
         },
         "Checksums": {
             "type": "object",
+            "required": [
+                "sha1",
+                "sha256",
+                "sri"
+            ],
             "properties": {
                 "sha1": {
                     "type": "string"
@@ -24126,6 +24341,11 @@
         },
         "CompleteOnboardingRequest": {
             "type": "object",
+            "required": [
+                "org_name",
+                "tenant_name",
+                "token"
+            ],
             "properties": {
                 "org_name": {
                     "type": "string"
@@ -24140,6 +24360,10 @@
         },
         "CompleteSelectOrganizationRequest": {
             "type": "object",
+            "required": [
+                "organization_id",
+                "token"
+            ],
             "properties": {
                 "organization_id": {
                     "type": "string"
@@ -24151,6 +24375,9 @@
         },
         "ComposerAbandonRequest": {
             "type": "object",
+            "required": [
+                "replacement"
+            ],
             "properties": {
                 "replacement": {
                     "description": "Replacement is the package Composer tells users to use instead, as a\nlowercase vendor/name. Empty marks the package abandoned with no\nreplacement.",
@@ -24160,6 +24387,10 @@
         },
         "ComposerAbandonResponse": {
             "type": "object",
+            "required": [
+                "abandoned",
+                "name"
+            ],
             "properties": {
                 "abandoned": {
                     "type": "boolean"
@@ -24174,6 +24405,11 @@
         },
         "ComposerAdminRequest": {
             "type": "object",
+            "required": [
+                "package",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "package": {
                     "description": "Package is the \"vendor/name\" of the package, lowercase.",
@@ -24191,6 +24427,11 @@
         },
         "ComposerAdminResult": {
             "type": "object",
+            "required": [
+                "package",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "package": {
                     "type": "string"
@@ -24215,6 +24456,12 @@
         },
         "ComposerUploadResponse": {
             "type": "object",
+            "required": [
+                "name",
+                "ok",
+                "reference",
+                "version"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -24233,6 +24480,10 @@
         },
         "CreateInviteRequest": {
             "type": "object",
+            "required": [
+                "github_login",
+                "role"
+            ],
             "properties": {
                 "github_login": {
                     "type": "string"
@@ -24244,6 +24495,10 @@
         },
         "CreateMyTokenRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "permissions"
+            ],
             "properties": {
                 "expires_in_days": {
                     "description": "ExpiresInDays is optional: a whole number of days, at least 1 and at\nmost the effective token_max_lifetime_days when one is set (see GET\n/me's token_lifetime). Omitted means the default: 90 days, or the\nmaximum when that is lower. A float64 so a fractional value is a 422,\nnot a 400 decode error.",
@@ -24274,6 +24529,9 @@
         },
         "CreateNetworkAllowlistEntryRequest": {
             "type": "object",
+            "required": [
+                "prefix"
+            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -24285,6 +24543,16 @@
         },
         "CreateRegistryRequest": {
             "type": "object",
+            "required": [
+                "display_name",
+                "ecosystem",
+                "kind",
+                "retention_days",
+                "settings",
+                "slug",
+                "upstream_credential_id",
+                "upstream_url"
+            ],
             "properties": {
                 "display_name": {
                     "description": "defaults to the slug",
@@ -24321,6 +24589,10 @@
         },
         "CreateServicePrincipalRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "role"
+            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -24336,6 +24608,11 @@
         },
         "CreateServicePrincipalTokenRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "permissions",
+                "registry_scope"
+            ],
             "properties": {
                 "expires_in_days": {
                     "description": "ExpiresInDays and NeverExpires work as on POST /me/tokens.",
@@ -24372,6 +24649,22 @@
         },
         "CreateSsoConnectionRequest": {
             "type": "object",
+            "required": [
+                "default_role",
+                "default_tenant_id",
+                "enabled",
+                "name",
+                "oidc_client_id",
+                "oidc_client_secret",
+                "oidc_issuer",
+                "oidc_scopes",
+                "protocol",
+                "saml_idp_cert_pem",
+                "saml_idp_entity_id",
+                "saml_idp_metadata_xml",
+                "saml_idp_sso_url",
+                "saml_sp_entity_id"
+            ],
             "properties": {
                 "default_role": {
                     "type": "string"
@@ -24424,6 +24717,12 @@
         },
         "CreateSsoMappingRulesRequest": {
             "type": "object",
+            "required": [
+                "attribute",
+                "match",
+                "targets",
+                "value"
+            ],
             "properties": {
                 "attribute": {
                     "description": "Attribute is the OIDC claim or SAML attribute to read, such as groups.",
@@ -24448,6 +24747,10 @@
         },
         "CreateTenantRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "slug"
+            ],
             "properties": {
                 "grant_creator": {
                     "description": "GrantCreator optionally adds the caller to the new tenant with this\nsystem role. The caller may only grant a role whose permissions they\nhold, and the grant counts against the organization's seat limit.",
@@ -24464,6 +24767,9 @@
         },
         "CreateTenantUserRequest": {
             "type": "object",
+            "required": [
+                "email"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
@@ -24476,6 +24782,10 @@
         },
         "CreateTokenRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "role"
+            ],
             "properties": {
                 "expires_in_days": {
                     "description": "ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted\nmeans 90 days, or the maximum token lifetime when that is shorter.",
@@ -24512,6 +24822,13 @@
         },
         "CreateUpstreamCredentialRequest": {
             "type": "object",
+            "required": [
+                "description",
+                "name",
+                "scheme",
+                "secret",
+                "username"
+            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -24533,6 +24850,18 @@
         },
         "CreateWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
+            "required": [
+                "environment",
+                "permissions",
+                "provider",
+                "ref",
+                "registry_scope",
+                "repository",
+                "repository_id",
+                "repository_owner_id",
+                "service_principal_id",
+                "tenant_id"
+            ],
             "properties": {
                 "environment": {
                     "type": "string"
@@ -24586,6 +24915,14 @@
         },
         "CreatedTenant": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "max_upstreams",
+                "name",
+                "organization_id",
+                "slug"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -24616,6 +24953,14 @@
         },
         "CustomRole": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "is_system",
+                "name",
+                "permissions",
+                "updated_at"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -24655,6 +25000,10 @@
         },
         "CustomRoleRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "permissions"
+            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -24672,6 +25021,9 @@
         },
         "DeliveryCapabilities": {
             "type": "object",
+            "required": [
+                "data"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -24683,6 +25035,9 @@
         },
         "DeliveryCapability": {
             "type": "object",
+            "required": [
+                "redirect"
+            ],
             "properties": {
                 "always_proxied": {
                     "description": "AlwaysProxied describes what never redirects, even in redirect mode.",
@@ -24716,6 +25071,12 @@
         },
         "DeliveryCapabilityEntry": {
             "type": "object",
+            "required": [
+                "addressing",
+                "capability",
+                "ecosystem",
+                "kind"
+            ],
             "properties": {
                 "addressing": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing"
@@ -24733,6 +25094,11 @@
         },
         "DockerImageAdminResult": {
             "type": "object",
+            "required": [
+                "digests",
+                "repository",
+                "state"
+            ],
             "properties": {
                 "digests": {
                     "description": "Digests are the manifests the call acted on.",
@@ -24758,6 +25124,10 @@
         },
         "DockerImagePurgeRequest": {
             "type": "object",
+            "required": [
+                "digest",
+                "repository"
+            ],
             "properties": {
                 "digest": {
                     "description": "Digest is the digest of one removed manifest. Every removed manifest of\nthe repository is purged when it is empty.",
@@ -24770,6 +25140,11 @@
         },
         "DockerImageRemoveRequest": {
             "type": "object",
+            "required": [
+                "reason",
+                "reference",
+                "repository"
+            ],
             "properties": {
                 "reason": {
                     "description": "Reason is recorded on the removal tombstone.",
@@ -24787,6 +25162,10 @@
         },
         "DockerImageRestoreRequest": {
             "type": "object",
+            "required": [
+                "digest",
+                "repository"
+            ],
             "properties": {
                 "digest": {
                     "description": "Digest is the digest of the removed manifest.",
@@ -24799,6 +25178,28 @@
         },
         "Entitlements": {
             "type": "object",
+            "required": [
+                "advanced_rbac",
+                "advisory_block",
+                "artifact_governance",
+                "audit_export",
+                "custom_roles",
+                "distributed_runtime",
+                "edition",
+                "hosted_registry",
+                "max_tenants",
+                "max_upstreams",
+                "minimum_age",
+                "osv_proactive_sync",
+                "private_network_allowlist",
+                "private_registry",
+                "registry_signatures",
+                "sbom",
+                "slsa_provenance",
+                "sso",
+                "typosquat_detection",
+                "workload_identity"
+            ],
             "properties": {
                 "advanced_rbac": {
                     "type": "boolean"
@@ -24877,6 +25278,13 @@
         },
         "EverHosted": {
             "type": "object",
+            "required": [
+                "ecosystem",
+                "first_published_at",
+                "first_registry_id",
+                "name",
+                "tenant_id"
+            ],
             "properties": {
                 "ecosystem": {
                     "type": "string"
@@ -24898,6 +25306,10 @@
         },
         "FieldError": {
             "type": "object",
+            "required": [
+                "field",
+                "message"
+            ],
             "properties": {
                 "field": {
                     "type": "string"
@@ -24909,6 +25321,11 @@
         },
         "GoModuleAdminRequest": {
             "type": "object",
+            "required": [
+                "module",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "module": {
                     "description": "Module is the module path as the go command spells it, capitals\nincluded (\"example.com/Acme/Foo\").",
@@ -24926,6 +25343,11 @@
         },
         "GoModuleAdminResult": {
             "type": "object",
+            "required": [
+                "module",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "module": {
                     "type": "string"
@@ -24950,6 +25372,9 @@
         },
         "GovernanceStatus": {
             "type": "object",
+            "required": [
+                "decision"
+            ],
             "properties": {
                 "decision": {
                     "type": "string"
@@ -24967,6 +25392,10 @@
         },
         "GrantTenantAccessRequest": {
             "type": "object",
+            "required": [
+                "email",
+                "role"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
@@ -24978,6 +25407,12 @@
         },
         "GuardrailWarning": {
             "type": "object",
+            "required": [
+                "ecosystem",
+                "kind",
+                "message",
+                "name"
+            ],
             "properties": {
                 "ecosystem": {
                     "type": "string"
@@ -25001,6 +25436,12 @@
         },
         "HelmChartAdminResult": {
             "type": "object",
+            "required": [
+                "digests",
+                "name",
+                "state",
+                "version"
+            ],
             "properties": {
                 "digests": {
                     "description": "Digests are the manifests the call acted on.",
@@ -25028,6 +25469,14 @@
         },
         "HelmChartPublished": {
             "type": "object",
+            "required": [
+                "chart_digest",
+                "has_provenance",
+                "name",
+                "repository",
+                "size_bytes",
+                "version"
+            ],
             "properties": {
                 "chart_digest": {
                     "type": "string"
@@ -25052,6 +25501,11 @@
         },
         "HelmChartRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -25067,6 +25521,15 @@
         },
         "HelmChartVersion": {
             "type": "object",
+            "required": [
+                "chart_digest",
+                "has_provenance",
+                "name",
+                "pushed_at",
+                "repository",
+                "size_bytes",
+                "version"
+            ],
             "properties": {
                 "chart_digest": {
                     "type": "string"
@@ -25093,6 +25556,9 @@
         },
         "IntegrityStatus": {
             "type": "object",
+            "required": [
+                "digest_verified"
+            ],
             "properties": {
                 "digest": {
                     "description": "Digest is the sha256 the index gave, when it gave one.",
@@ -25109,6 +25575,15 @@
         },
         "Invite": {
             "type": "object",
+            "required": [
+                "created_at",
+                "expired",
+                "expires_at",
+                "github_login",
+                "id",
+                "role",
+                "tenant_id"
+            ],
             "properties": {
                 "consumed_at": {
                     "type": "string"
@@ -25151,6 +25626,11 @@
         },
         "LicensePolicy": {
             "type": "object",
+            "required": [
+                "expressions",
+                "mode",
+                "updated_at"
+            ],
             "properties": {
                 "expressions": {
                     "type": "array",
@@ -25172,6 +25652,12 @@
         },
         "MavenVersionResponse": {
             "type": "object",
+            "required": [
+                "artifact_id",
+                "group_id",
+                "state",
+                "version"
+            ],
             "properties": {
                 "artifact_id": {
                     "type": "string"
@@ -25195,6 +25681,14 @@
         },
         "Me": {
             "type": "object",
+            "required": [
+                "org_role",
+                "organization",
+                "permissions",
+                "role",
+                "tenant",
+                "user_id"
+            ],
             "properties": {
                 "avatar_url": {
                     "type": "string"
@@ -25251,6 +25745,10 @@
         },
         "MeOrganization": {
             "type": "object",
+            "required": [
+                "id",
+                "name"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -25262,6 +25760,12 @@
         },
         "MeTenant": {
             "type": "object",
+            "required": [
+                "id",
+                "max_upstreams",
+                "name",
+                "slug"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -25279,6 +25783,9 @@
         },
         "MeTokenLifetime": {
             "type": "object",
+            "required": [
+                "default_days"
+            ],
             "properties": {
                 "default_days": {
                     "type": "number"
@@ -25290,6 +25797,13 @@
         },
         "MemberSession": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "is_current",
+                "last_seen_at",
+                "user_agent"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25316,6 +25830,10 @@
         },
         "MyActivityEvent": {
             "type": "object",
+            "required": [
+                "action",
+                "created_at"
+            ],
             "properties": {
                 "action": {
                     "type": "string"
@@ -25336,6 +25854,10 @@
         },
         "MyActivityMeta": {
             "type": "object",
+            "required": [
+                "available_actions",
+                "has_more"
+            ],
             "properties": {
                 "available_actions": {
                     "type": "array",
@@ -25353,6 +25875,16 @@
         },
         "MyInvite": {
             "type": "object",
+            "required": [
+                "created_at",
+                "expires_at",
+                "id",
+                "organization_id",
+                "organization_name",
+                "role",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25385,6 +25917,14 @@
         },
         "MySession": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "ip",
+                "is_current",
+                "last_seen_at",
+                "user_agent"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25408,6 +25948,15 @@
         },
         "MyToken": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "name",
+                "role",
+                "scope",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25458,6 +26007,15 @@
         },
         "NetworkAllowlistEntry": {
             "type": "object",
+            "required": [
+                "created_at",
+                "created_by",
+                "created_by_name",
+                "description",
+                "id",
+                "organization_id",
+                "prefix"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25486,6 +26044,10 @@
         },
         "NetworkAllowlistList": {
             "type": "object",
+            "required": [
+                "data",
+                "meta"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -25500,6 +26062,10 @@
         },
         "NetworkAllowlistListMeta": {
             "type": "object",
+            "required": [
+                "limit",
+                "total"
+            ],
             "properties": {
                 "limit": {
                     "description": "Limit is the most entries one organization may hold.",
@@ -25512,6 +26078,11 @@
         },
         "NpmAdminRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "name": {
                     "description": "Name is the package name, scoped names included (\"@scope/name\").",
@@ -25529,6 +26100,11 @@
         },
         "NpmAdminResult": {
             "type": "object",
+            "required": [
+                "name",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "dist_tags": {
                     "description": "DistTags are the package's dist-tags after a removal or restore.",
@@ -25560,6 +26136,11 @@
         },
         "NuGetAdminRequest": {
             "type": "object",
+            "required": [
+                "package",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "package": {
                     "description": "Package is the package id, in any case.",
@@ -25577,6 +26158,11 @@
         },
         "NuGetAdminResult": {
             "type": "object",
+            "required": [
+                "package",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "package": {
                     "description": "Package is the package id as the request named it.",
@@ -25602,6 +26188,9 @@
         },
         "NuGetDeprecationAlternate": {
             "type": "object",
+            "required": [
+                "id"
+            ],
             "properties": {
                 "id": {
                     "description": "ID is the alternate package's id.",
@@ -25615,6 +26204,10 @@
         },
         "NuGetDeprecationRequest": {
             "type": "object",
+            "required": [
+                "message",
+                "reasons"
+            ],
             "properties": {
                 "alternate_package": {
                     "description": "AlternatePackage names the package to use instead.",
@@ -25644,6 +26237,11 @@
         },
         "NuGetDeprecationResponse": {
             "type": "object",
+            "required": [
+                "deprecated",
+                "id",
+                "version"
+            ],
             "properties": {
                 "alternate_package": {
                     "$ref": "#/definitions/NuGetDeprecationAlternate"
@@ -25671,6 +26269,11 @@
         },
         "OciChartDependency": {
             "type": "object",
+            "required": [
+                "name",
+                "repository",
+                "version"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -25685,6 +26288,10 @@
         },
         "OciChartMaintainer": {
             "type": "object",
+            "required": [
+                "email",
+                "name"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
@@ -25696,6 +26303,13 @@
         },
         "OciChartMetadata": {
             "type": "object",
+            "required": [
+                "app_version",
+                "dependencies",
+                "description",
+                "maintainers",
+                "version"
+            ],
             "properties": {
                 "app_version": {
                     "type": "string"
@@ -25722,6 +26336,14 @@
         },
         "OciImageHistoryEntry": {
             "type": "object",
+            "required": [
+                "author",
+                "comment",
+                "created",
+                "created_by",
+                "empty_layer",
+                "position"
+            ],
             "properties": {
                 "author": {
                     "type": "string"
@@ -25745,6 +26367,13 @@
         },
         "OciManifestEntry": {
             "type": "object",
+            "required": [
+                "digest",
+                "media_type",
+                "position",
+                "role",
+                "size_bytes"
+            ],
             "properties": {
                 "digest": {
                     "type": "string"
@@ -25768,6 +26397,12 @@
         },
         "OciTag": {
             "type": "object",
+            "required": [
+                "manifest_digest",
+                "media_type",
+                "resolved_at",
+                "tag"
+            ],
             "properties": {
                 "manifest_digest": {
                     "type": "string"
@@ -25785,6 +26420,11 @@
         },
         "OrgActivityMeta": {
             "type": "object",
+            "required": [
+                "available_actions",
+                "has_more",
+                "multi_filter"
+            ],
             "properties": {
                 "available_actions": {
                     "type": "array",
@@ -25806,6 +26446,10 @@
         },
         "OrgMember": {
             "type": "object",
+            "required": [
+                "email",
+                "tenants"
+            ],
             "properties": {
                 "email": {
                     "type": "string"
@@ -25820,6 +26464,11 @@
         },
         "OrgMemberTenant": {
             "type": "object",
+            "required": [
+                "tenant_id",
+                "tenant_name",
+                "user_id"
+            ],
             "properties": {
                 "role": {
                     "$ref": "#/definitions/TenantRole"
@@ -25837,6 +26486,12 @@
         },
         "OrgMembership": {
             "type": "object",
+            "required": [
+                "created_at",
+                "organization_id",
+                "role",
+                "user_id"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25867,6 +26522,17 @@
         },
         "OrgTenant": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "max_upstreams",
+                "member_count",
+                "name",
+                "organization_id",
+                "registry_count",
+                "slug",
+                "token_count"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25909,6 +26575,9 @@
         },
         "OrgTenantsMeta": {
             "type": "object",
+            "required": [
+                "has_more"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -25923,6 +26592,13 @@
         },
         "Organization": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "max_members",
+                "max_tenants",
+                "name"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -25948,6 +26624,12 @@
         },
         "OrganizationChoice": {
             "type": "object",
+            "required": [
+                "id",
+                "name",
+                "role",
+                "tenant_count"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -25965,6 +26647,13 @@
         },
         "PackageSummary": {
             "type": "object",
+            "required": [
+                "download_count",
+                "ecosystem",
+                "last_accessed_at",
+                "name",
+                "version_count"
+            ],
             "properties": {
                 "download_count": {
                     "type": "integer"
@@ -25985,6 +26674,9 @@
         },
         "PaginationMeta": {
             "type": "object",
+            "required": [
+                "has_more"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -25996,6 +26688,12 @@
         },
         "PendingInviteInfo": {
             "type": "object",
+            "required": [
+                "expires_at",
+                "id",
+                "role",
+                "tenant_name"
+            ],
             "properties": {
                 "expires_at": {
                     "type": "string"
@@ -26016,6 +26714,13 @@
         },
         "Permission": {
             "type": "object",
+            "required": [
+                "description",
+                "key",
+                "registry_scoped",
+                "scope",
+                "verb_class"
+            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -26053,6 +26758,9 @@
         },
         "PreviewSsoMappingRequest": {
             "type": "object",
+            "required": [
+                "attributes"
+            ],
             "properties": {
                 "attributes": {
                     "description": "Attributes is a sample login: attribute name to the values it holds.",
@@ -26088,6 +26796,15 @@
         },
         "ProvenanceStatement": {
             "type": "object",
+            "required": [
+                "created_at",
+                "digest",
+                "ecosystem",
+                "id",
+                "name",
+                "scheme",
+                "status"
+            ],
             "properties": {
                 "builder": {
                     "$ref": "#/definitions/ProvenanceBuilder"
@@ -26132,6 +26849,10 @@
         },
         "PyPIAdminResult": {
             "type": "object",
+            "required": [
+                "name",
+                "state"
+            ],
             "properties": {
                 "files": {
                     "description": "Files are the filenames the call acted on: the one file of a\nper-file call, or the files a release restore brought back or a\npurge covered.",
@@ -26163,6 +26884,9 @@
         },
         "PyPIYankRequest": {
             "type": "object",
+            "required": [
+                "reason"
+            ],
             "properties": {
                 "reason": {
                     "description": "Reason is shown to clients next to the yanked release (PEP 592).",
@@ -26172,6 +26896,11 @@
         },
         "PyPIYankResponse": {
             "type": "object",
+            "required": [
+                "name",
+                "version",
+                "yanked"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -26189,6 +26918,14 @@
         },
         "RPMAdminRequest": {
             "type": "object",
+            "required": [
+                "arch",
+                "epoch",
+                "name",
+                "reason",
+                "release",
+                "version"
+            ],
             "properties": {
                 "arch": {
                     "type": "string"
@@ -26216,6 +26953,15 @@
         },
         "RPMAdminResult": {
             "type": "object",
+            "required": [
+                "arch",
+                "epoch",
+                "filename",
+                "name",
+                "release",
+                "state",
+                "version"
+            ],
             "properties": {
                 "arch": {
                     "type": "string"
@@ -26256,6 +27002,20 @@
         },
         "Registry": {
             "type": "object",
+            "required": [
+                "addressing",
+                "created_at",
+                "display_name",
+                "ecosystem",
+                "id",
+                "kind",
+                "retention_days",
+                "settings",
+                "slug",
+                "state",
+                "tenant_id",
+                "updated_at"
+            ],
             "properties": {
                 "addressing": {
                     "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Addressing"
@@ -26357,6 +27117,11 @@
         },
         "RegistryDelivery": {
             "type": "object",
+            "required": [
+                "effective",
+                "mode",
+                "source"
+            ],
             "properties": {
                 "effective": {
                     "description": "Effective is what is used: Mode, unless that is redirect and the\nregistry or its storage can't, in which case proxy.",
@@ -26378,6 +27143,11 @@
         },
         "RegistrySignatureStatus": {
             "type": "object",
+            "required": [
+                "blocked",
+                "scheme",
+                "state"
+            ],
             "properties": {
                 "blocked": {
                     "description": "Blocked is true when the policy stops the download. Pending is true\nwhen the policy has no usable record to judge and will verify the file\non its next pull, so there is no verdict yet.",
@@ -26436,6 +27206,23 @@
         },
         "RegistrySigningKey": {
             "type": "object",
+            "required": [
+                "added_at",
+                "added_by",
+                "algorithm",
+                "bits",
+                "created_at_key",
+                "expires_at_key",
+                "fingerprint",
+                "id",
+                "key_id",
+                "key_type",
+                "label",
+                "public_key",
+                "registry_id",
+                "revoked_at",
+                "tenant_id"
+            ],
             "properties": {
                 "added_at": {
                     "type": "string"
@@ -26486,6 +27273,10 @@
         },
         "ReleaseAgeStatus": {
             "type": "object",
+            "required": [
+                "blocked",
+                "state"
+            ],
             "properties": {
                 "available_at": {
                     "type": "string"
@@ -26513,6 +27304,9 @@
         },
         "ReputationStatus": {
             "type": "object",
+            "required": [
+                "status"
+            ],
             "properties": {
                 "decision": {
                     "description": "set when Status == \"evaluated\": \"allow\" | \"block\"",
@@ -26541,6 +27335,16 @@
         },
         "Reservation": {
             "type": "object",
+            "required": [
+                "created_at",
+                "created_by",
+                "ecosystem",
+                "id",
+                "normalized_pattern",
+                "pattern",
+                "registry_id",
+                "tenant_id"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -26571,6 +27375,16 @@
         },
         "ReservationResult": {
             "type": "object",
+            "required": [
+                "created_at",
+                "created_by",
+                "ecosystem",
+                "id",
+                "normalized_pattern",
+                "pattern",
+                "registry_id",
+                "tenant_id"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -26616,6 +27430,9 @@
         },
         "RotateSsoSecretRequest": {
             "type": "object",
+            "required": [
+                "oidc_client_secret"
+            ],
             "properties": {
                 "oidc_client_secret": {
                     "type": "string"
@@ -26624,6 +27441,11 @@
         },
         "RubyGemsAdminResult": {
             "type": "object",
+            "required": [
+                "name",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -26648,6 +27470,9 @@
         },
         "SbomDownloadResponse": {
             "type": "object",
+            "required": [
+                "status"
+            ],
             "properties": {
                 "expires_at": {
                     "type": "string"
@@ -26665,6 +27490,9 @@
         },
         "SbomStatus": {
             "type": "object",
+            "required": [
+                "status"
+            ],
             "properties": {
                 "error": {
                     "type": "string"
@@ -26688,6 +27516,15 @@
         },
         "SecurityAdvisory": {
             "type": "object",
+            "required": [
+                "advisories",
+                "advisory_count",
+                "checked_at",
+                "ecosystem",
+                "name",
+                "version",
+                "worst_severity"
+            ],
             "properties": {
                 "advisories": {
                     "description": "Advisories lists up to 10 of the row's advisories (id, title, url,\nseverity), worst severity first; advisory_count above the list\nlength means it was truncated.",
@@ -26737,6 +27574,9 @@
         },
         "SecurityAdvisoryItem": {
             "type": "object",
+            "required": [
+                "id"
+            ],
             "properties": {
                 "aliases": {
                     "description": "Aliases are the other ids the advisory is known by: the GHSA id\nfrom its github.com/advisories URL and any CVE ids the source gave.",
@@ -26790,6 +27630,10 @@
         },
         "SecurityAdvisoryMeta": {
             "type": "object",
+            "required": [
+                "has_more",
+                "multi_filter"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -26809,6 +27653,9 @@
         },
         "SelectOrganizationNewOrgRequest": {
             "type": "object",
+            "required": [
+                "token"
+            ],
             "properties": {
                 "token": {
                     "type": "string"
@@ -26817,6 +27664,17 @@
         },
         "ServicePrincipal": {
             "type": "object",
+            "required": [
+                "created_at",
+                "description",
+                "disabled",
+                "id",
+                "name",
+                "role",
+                "tenant_id",
+                "token_count",
+                "updated_at"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -26863,6 +27721,13 @@
         },
         "SetArtifactGovernanceOverrideRequest": {
             "type": "object",
+            "required": [
+                "decision",
+                "ecosystem",
+                "name",
+                "reason",
+                "version"
+            ],
             "properties": {
                 "accepted_advisory_ids": {
                     "description": "AcceptedAdvisoryIDs limits an advisory-scoped exception to these\nadvisories; another advisory still refuses the artifact.",
@@ -26906,6 +27771,11 @@
         },
         "SetBucketRequest": {
             "type": "object",
+            "required": [
+                "auth_mode",
+                "bucket",
+                "region"
+            ],
             "properties": {
                 "access_key_id": {
                     "description": "AuthModeStatic",
@@ -26948,6 +27818,10 @@
         },
         "SetLicensePolicyRequest": {
             "type": "object",
+            "required": [
+                "expressions",
+                "mode"
+            ],
             "properties": {
                 "expressions": {
                     "type": "array",
@@ -26962,6 +27836,10 @@
         },
         "SetShadowOverrideRequest": {
             "type": "object",
+            "required": [
+                "ecosystem",
+                "name"
+            ],
             "properties": {
                 "ecosystem": {
                     "description": "Ecosystem is the package ecosystem, for example npm.",
@@ -26975,6 +27853,9 @@
         },
         "SetTenantUserRoleRequest": {
             "type": "object",
+            "required": [
+                "role"
+            ],
             "properties": {
                 "role": {
                     "type": "string"
@@ -26983,6 +27864,9 @@
         },
         "SettingsRequest": {
             "type": "object",
+            "required": [
+                "settings"
+            ],
             "properties": {
                 "settings": {
                     "type": "object",
@@ -26992,6 +27876,13 @@
         },
         "ShadowPublicOverride": {
             "type": "object",
+            "required": [
+                "ecosystem",
+                "name",
+                "override_at",
+                "override_by",
+                "tenant_id"
+            ],
             "properties": {
                 "ecosystem": {
                     "type": "string"
@@ -27014,6 +27905,11 @@
         },
         "SigningKey": {
             "type": "object",
+            "required": [
+                "created_at",
+                "fingerprint",
+                "key_id"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -27037,6 +27933,11 @@
         },
         "SlsaProvenanceDetail": {
             "type": "object",
+            "required": [
+                "builder_id",
+                "predicate_type",
+                "trust_root"
+            ],
             "properties": {
                 "builder_id": {
                     "type": "string"
@@ -27063,6 +27964,18 @@
         },
         "SsoConnection": {
             "type": "object",
+            "required": [
+                "created_at",
+                "enabled",
+                "has_client_secret",
+                "id",
+                "login_url",
+                "name",
+                "organization_id",
+                "protocol",
+                "status",
+                "updated_at"
+            ],
             "properties": {
                 "acs_url": {
                     "description": "saml assertion consumer service URL",
@@ -27158,6 +28071,13 @@
         },
         "SsoMappingPreview": {
             "type": "object",
+            "required": [
+                "access",
+                "grants",
+                "matched_rule_ids",
+                "skipped",
+                "used_default"
+            ],
             "properties": {
                 "access": {
                     "description": "Access is false when the login would be refused.",
@@ -27189,6 +28109,17 @@
         },
         "SsoMappingRule": {
             "type": "object",
+            "required": [
+                "attribute",
+                "connection_id",
+                "created_at",
+                "id",
+                "match",
+                "organization_id",
+                "role",
+                "tenant_id",
+                "value"
+            ],
             "properties": {
                 "attribute": {
                     "type": "string"
@@ -27224,6 +28155,10 @@
         },
         "SsoMappingTarget": {
             "type": "object",
+            "required": [
+                "role",
+                "tenant_id"
+            ],
             "properties": {
                 "role": {
                     "type": "string"
@@ -27235,6 +28170,12 @@
         },
         "SsoPreviewGrant": {
             "type": "object",
+            "required": [
+                "role",
+                "rule_ids",
+                "source",
+                "tenant_id"
+            ],
             "properties": {
                 "role": {
                     "type": "string"
@@ -27260,6 +28201,11 @@
         },
         "SsoPreviewSkipped": {
             "type": "object",
+            "required": [
+                "reason",
+                "role",
+                "tenant_id"
+            ],
             "properties": {
                 "reason": {
                     "type": "string",
@@ -27278,6 +28224,13 @@
         },
         "SubmitProvenanceRequest": {
             "type": "object",
+            "required": [
+                "digest",
+                "ecosystem",
+                "evidence",
+                "name",
+                "scheme"
+            ],
             "properties": {
                 "digest": {
                     "type": "string"
@@ -27299,6 +28252,10 @@
         },
         "SwitchTenantResponse": {
             "type": "object",
+            "required": [
+                "expires_at",
+                "tenant_id"
+            ],
             "properties": {
                 "expires_at": {
                     "type": "string"
@@ -27310,6 +28267,14 @@
         },
         "Tenant": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "max_upstreams",
+                "name",
+                "organization_id",
+                "slug"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -27337,6 +28302,26 @@
         },
         "TenantEntitlements": {
             "type": "object",
+            "required": [
+                "advanced_rbac",
+                "advisory_block",
+                "artifact_governance",
+                "audit_export",
+                "custom_roles",
+                "distributed_runtime",
+                "hosted_registry",
+                "max_upstreams",
+                "minimum_age",
+                "osv_proactive_sync",
+                "private_network_allowlist",
+                "private_registry",
+                "registry_signatures",
+                "sbom",
+                "slsa_provenance",
+                "sso",
+                "typosquat_detection",
+                "workload_identity"
+            ],
             "properties": {
                 "advanced_rbac": {
                     "type": "boolean"
@@ -27397,6 +28382,12 @@
         },
         "TenantMembership": {
             "type": "object",
+            "required": [
+                "created_at",
+                "role",
+                "tenant_id",
+                "user_id"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -27431,6 +28422,13 @@
         },
         "TenantUser": {
             "type": "object",
+            "required": [
+                "created_at",
+                "email",
+                "id",
+                "organization_id",
+                "role"
+            ],
             "properties": {
                 "auth_providers": {
                     "description": "AuthProviders names the linked sign-in providers (github, sso).",
@@ -27484,6 +28482,11 @@
         },
         "TerraformAdminResult": {
             "type": "object",
+            "required": [
+                "name",
+                "state",
+                "versions"
+            ],
             "properties": {
                 "name": {
                     "description": "Name is the module (namespace/name/system) or provider (namespace/type)\nthe call acted on.",
@@ -27509,6 +28512,13 @@
         },
         "TerraformAuthorizeRequest": {
             "type": "object",
+            "required": [
+                "client_id",
+                "code_challenge",
+                "code_challenge_method",
+                "redirect_uri",
+                "state"
+            ],
             "properties": {
                 "client_id": {
                     "type": "string"
@@ -27543,6 +28553,13 @@
         },
         "TerraformModuleAdminRequest": {
             "type": "object",
+            "required": [
+                "name",
+                "namespace",
+                "reason",
+                "system",
+                "version"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -27566,6 +28583,12 @@
         },
         "TerraformProviderAdminRequest": {
             "type": "object",
+            "required": [
+                "namespace",
+                "reason",
+                "type",
+                "version"
+            ],
             "properties": {
                 "namespace": {
                     "type": "string"
@@ -27586,6 +28609,15 @@
         },
         "TestWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
+            "required": [
+                "environment",
+                "policy_id",
+                "provider",
+                "ref",
+                "repository",
+                "repository_id",
+                "repository_owner_id"
+            ],
             "properties": {
                 "environment": {
                     "type": "string"
@@ -27613,6 +28645,11 @@
         },
         "TestWorkloadIdentityTrustPolicyResponse": {
             "type": "object",
+            "required": [
+                "matched",
+                "results",
+                "winner"
+            ],
             "properties": {
                 "matched": {
                     "description": "Matched is true when an exchange with these claims would find a policy.",
@@ -27636,6 +28673,14 @@
         },
         "TestWorkloadIdentityTrustPolicyResult": {
             "type": "object",
+            "required": [
+                "actual",
+                "failed_condition",
+                "matches",
+                "pattern",
+                "policy_id",
+                "selected"
+            ],
             "properties": {
                 "actual": {
                     "type": "string"
@@ -27662,6 +28707,18 @@
         },
         "Tombstone": {
             "type": "object",
+            "required": [
+                "created_at",
+                "created_by",
+                "ecosystem",
+                "id",
+                "kind",
+                "name_key",
+                "reason",
+                "registry_id",
+                "tenant_id",
+                "version_key"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -27705,6 +28762,9 @@
         },
         "UpdateOrganizationRequest": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -27713,6 +28773,14 @@
         },
         "UpdateRegistryRequest": {
             "type": "object",
+            "required": [
+                "display_name",
+                "retention_days",
+                "settings",
+                "strict_mode",
+                "upstream_credential_id",
+                "upstream_url"
+            ],
             "properties": {
                 "display_name": {
                     "type": "string"
@@ -27759,6 +28827,20 @@
         },
         "UpdateSsoConnectionRequest": {
             "type": "object",
+            "required": [
+                "default_role",
+                "default_tenant_id",
+                "enabled",
+                "name",
+                "oidc_client_id",
+                "oidc_issuer",
+                "oidc_scopes",
+                "saml_idp_cert_pem",
+                "saml_idp_entity_id",
+                "saml_idp_metadata_xml",
+                "saml_idp_sso_url",
+                "saml_sp_entity_id"
+            ],
             "properties": {
                 "default_role": {
                     "type": "string"
@@ -27804,6 +28886,9 @@
         },
         "UpdateTenantRequest": {
             "type": "object",
+            "required": [
+                "name"
+            ],
             "properties": {
                 "name": {
                     "type": "string"
@@ -27812,6 +28897,13 @@
         },
         "UpdateUpstreamCredentialRequest": {
             "type": "object",
+            "required": [
+                "description",
+                "name",
+                "scheme",
+                "secret",
+                "username"
+            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -27832,6 +28924,17 @@
         },
         "UpdateWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
+            "required": [
+                "environment",
+                "permissions",
+                "ref",
+                "registry_ids",
+                "registry_scope",
+                "repository",
+                "repository_id",
+                "repository_owner_id",
+                "service_principal_id"
+            ],
             "properties": {
                 "environment": {
                     "type": "string"
@@ -27872,6 +28975,10 @@
         },
         "UpstreamAllowlistEntry": {
             "type": "object",
+            "required": [
+                "cidr",
+                "upstream_id"
+            ],
             "properties": {
                 "cidr": {
                     "type": "string"
@@ -27883,6 +28990,17 @@
         },
         "UpstreamCredential": {
             "type": "object",
+            "required": [
+                "created_at",
+                "id",
+                "name",
+                "registries",
+                "scheme",
+                "secret_rotated_at",
+                "tenant_id",
+                "updated_at",
+                "used_by_count"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -27932,6 +29050,10 @@
         },
         "UpstreamCredentialListMeta": {
             "type": "object",
+            "required": [
+                "has_more",
+                "total"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -27947,6 +29069,10 @@
         },
         "UpstreamCredentialRegistryRef": {
             "type": "object",
+            "required": [
+                "id",
+                "state"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -27958,6 +29084,13 @@
         },
         "UsageCounters": {
             "type": "object",
+            "required": [
+                "bytes_redirected",
+                "bytes_served",
+                "cache_hit_count",
+                "ecosystem",
+                "request_count"
+            ],
             "properties": {
                 "bytes_redirected": {
                     "description": "BytesRedirected are bytes clients downloaded from the tenant's storage\nafter kurra redirected them there.",
@@ -27980,6 +29113,10 @@
         },
         "UserListMeta": {
             "type": "object",
+            "required": [
+                "has_more",
+                "total"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -27995,6 +29132,9 @@
         },
         "VerifyUpstreamCredentialRequest": {
             "type": "object",
+            "required": [
+                "registry_id"
+            ],
             "properties": {
                 "registry_id": {
                     "type": "string"
@@ -28003,6 +29143,12 @@
         },
         "VerifyUpstreamCredentialResponse": {
             "type": "object",
+            "required": [
+                "checked_at",
+                "message",
+                "ok",
+                "reachable"
+            ],
             "properties": {
                 "checked_at": {
                     "type": "string"
@@ -28027,6 +29173,9 @@
         },
         "VulnerabilityStatus": {
             "type": "object",
+            "required": [
+                "status"
+            ],
             "properties": {
                 "advisories": {
                     "type": "array",
@@ -28048,6 +29197,10 @@
         },
         "WorkloadIdentityExchangeRequest": {
             "type": "object",
+            "required": [
+                "provider",
+                "token"
+            ],
             "properties": {
                 "provider": {
                     "type": "string"
@@ -28059,6 +29212,15 @@
         },
         "WorkloadIdentityExchangeResponse": {
             "type": "object",
+            "required": [
+                "expires_at",
+                "permissions",
+                "registry_ids",
+                "registry_scope",
+                "service_principal_id",
+                "tenant_id",
+                "token"
+            ],
             "properties": {
                 "expires_at": {
                     "type": "string"
@@ -28092,6 +29254,18 @@
         },
         "WorkloadIdentityProvider": {
             "type": "object",
+            "required": [
+                "audience",
+                "display_name",
+                "environment",
+                "example_subject",
+                "id",
+                "immutable_ids",
+                "issuer",
+                "issuer_is_pattern",
+                "ref",
+                "repository"
+            ],
             "properties": {
                 "audience": {
                     "description": "Audience is the exact `aud` every token must be requested with.",
@@ -28135,6 +29309,11 @@
         },
         "WorkloadIdentityProviderField": {
             "type": "object",
+            "required": [
+                "claim",
+                "example",
+                "label"
+            ],
             "properties": {
                 "claim": {
                     "description": "Claim is the token claim the value is read from.",
@@ -28151,6 +29330,27 @@
         },
         "WorkloadIdentityTrustPolicy": {
             "type": "object",
+            "required": [
+                "created_at",
+                "created_by",
+                "created_by_email",
+                "environment",
+                "id",
+                "organization_id",
+                "permissions",
+                "provider",
+                "ref",
+                "registry_ids",
+                "registry_scope",
+                "repository",
+                "repository_id",
+                "repository_owner_id",
+                "service_principal_deleted",
+                "service_principal_id",
+                "service_principal_name",
+                "tenant_id",
+                "tenant_name"
+            ],
             "properties": {
                 "created_at": {
                     "type": "string"
@@ -28220,6 +29420,10 @@
         },
         "WorkloadIdentityTrustPolicyListMeta": {
             "type": "object",
+            "required": [
+                "has_more",
+                "total"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -28246,6 +29450,11 @@
         },
         "github_com_kurra-dev_kurra_internal_auth.TokenScope": {
             "type": "object",
+            "required": [
+                "permissions",
+                "registry_ids",
+                "registry_scope"
+            ],
             "properties": {
                 "permissions": {
                     "description": "Permissions are the permission keys the token holds.",
@@ -28327,6 +29536,10 @@
         },
         "internal_api.blockedArtifactListResponse": {
             "type": "object",
+            "required": [
+                "data",
+                "meta"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -28336,6 +29549,10 @@
                 },
                 "meta": {
                     "type": "object",
+                    "required": [
+                        "has_more",
+                        "limit"
+                    ],
                     "properties": {
                         "has_more": {
                             "type": "boolean"
@@ -28352,6 +29569,20 @@
         },
         "internal_api.blockedArtifactResponse": {
             "type": "object",
+            "required": [
+                "block_count",
+                "ecosystem",
+                "first_blocked_at",
+                "gate",
+                "hidden_count",
+                "id",
+                "last_blocked_at",
+                "name",
+                "reasons",
+                "reference_ids",
+                "status",
+                "tenant_id"
+            ],
             "properties": {
                 "available_at": {
                     "description": "AvailableAt is when a version refused for its release age clears the\npolicy; the entry resolves then.",
@@ -28437,6 +29668,9 @@
         },
         "internal_api.blockedReferenceResponse": {
             "type": "object",
+            "required": [
+                "id"
+            ],
             "properties": {
                 "id": {
                     "type": "string"
@@ -28455,6 +29689,11 @@
         },
         "internal_api.jobAttemptErrorResponse": {
             "type": "object",
+            "required": [
+                "at",
+                "attempt",
+                "error"
+            ],
             "properties": {
                 "at": {
                     "type": "string"
@@ -28472,6 +29711,10 @@
         },
         "internal_api.jobKindListResponse": {
             "type": "object",
+            "required": [
+                "data",
+                "meta"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -28486,6 +29729,10 @@
         },
         "internal_api.jobKindResponse": {
             "type": "object",
+            "required": [
+                "kind",
+                "queue"
+            ],
             "properties": {
                 "kind": {
                     "type": "string"
@@ -28497,6 +29744,11 @@
         },
         "internal_api.jobListMeta": {
             "type": "object",
+            "required": [
+                "has_more",
+                "limit",
+                "scope"
+            ],
             "properties": {
                 "has_more": {
                     "type": "boolean"
@@ -28518,6 +29770,10 @@
         },
         "internal_api.jobListResponse": {
             "type": "object",
+            "required": [
+                "data",
+                "meta"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -28532,6 +29788,10 @@
         },
         "internal_api.jobQueueListResponse": {
             "type": "object",
+            "required": [
+                "data",
+                "meta"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -28546,6 +29806,10 @@
         },
         "internal_api.jobQueueResponse": {
             "type": "object",
+            "required": [
+                "counts",
+                "name"
+            ],
             "properties": {
                 "counts": {
                     "type": "object",
@@ -28563,6 +29827,17 @@
         },
         "internal_api.jobResponse": {
             "type": "object",
+            "required": [
+                "attempt",
+                "created_at",
+                "id",
+                "kind",
+                "max_attempts",
+                "priority",
+                "queue",
+                "scheduled_at",
+                "state"
+            ],
             "properties": {
                 "args": {
                     "type": "object"
@@ -28635,6 +29910,9 @@
         },
         "internal_api.jobScopeMeta": {
             "type": "object",
+            "required": [
+                "scope"
+            ],
             "properties": {
                 "scope": {
                     "description": "Scope is \"deployment\" (every job, queue-wide actions allowed) or\n\"organization\" (only the organization's own tenant jobs).",
@@ -28648,6 +29926,10 @@
         },
         "internal_api.periodicJobListResponse": {
             "type": "object",
+            "required": [
+                "data",
+                "meta"
+            ],
             "properties": {
                 "data": {
                     "type": "array",
@@ -28662,6 +29944,11 @@
         },
         "internal_api.periodicJobResponse": {
             "type": "object",
+            "required": [
+                "interval_seconds",
+                "kind",
+                "queue"
+            ],
             "properties": {
                 "interval_seconds": {
                     "type": "integer"

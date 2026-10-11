@@ -6,6 +6,9 @@ definitions:
         type: string
       token:
         type: string
+    required:
+    - invite_id
+    - token
     type: object
   AcceptMyInviteResponse:
     properties:
@@ -19,6 +22,12 @@ definitions:
         type: string
       tenant_name:
         type: string
+    required:
+    - organization_id
+    - organization_name
+    - role
+    - tenant_id
+    - tenant_name
     type: object
   AddOrgMembershipRequest:
     properties:
@@ -26,6 +35,9 @@ definitions:
         type: string
       user_id:
         type: string
+    required:
+    - role
+    - user_id
     type: object
   AddReservationRequest:
     properties:
@@ -43,6 +55,8 @@ definitions:
           name along with the reservation: the name is not probed against the
           tenant's mirrors, and later publishes of it are not either.
         type: boolean
+    required:
+    - pattern
     type: object
   AddSigningKeyRequest:
     properties:
@@ -64,11 +78,17 @@ definitions:
           form base64-encoded; for key_type rsa, one RSA public key as PEM
           (PKIX or PKCS#1). Private key material is refused.
         type: string
+    required:
+    - key_type
+    - label
+    - public_key
     type: object
   AddUpstreamAllowlistEntryRequest:
     properties:
       cidr:
         type: string
+    required:
+    - cidr
     type: object
   AdvisoryDetail:
     properties:
@@ -80,6 +100,11 @@ definitions:
         type: string
       url:
         type: string
+    required:
+    - id
+    - severity
+    - title
+    - url
     type: object
   AdvisoryVerdict:
     properties:
@@ -101,6 +126,12 @@ definitions:
         type: array
       version:
         type: string
+    required:
+    - decision
+    - ecosystem
+    - evaluated_at
+    - name
+    - version
     type: object
   ApiError:
     properties:
@@ -112,11 +143,16 @@ definitions:
         type: array
       message:
         type: string
+    required:
+    - code
+    - message
     type: object
   ApiErrorResponse:
     properties:
       error:
         $ref: '#/definitions/ApiError'
+    required:
+    - error
     type: object
   ApiToken:
     properties:
@@ -160,6 +196,13 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - created_at
+    - id
+    - name
+    - role
+    - scope
+    - tenant_id
     type: object
   ApkAdminPackage:
     properties:
@@ -179,6 +222,12 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - arch
+    - filename
+    - name
+    - state
+    - version
     type: object
   ApkAdminRequest:
     properties:
@@ -193,6 +242,10 @@ definitions:
           Version is the pkgver as written, revision included; spelling variants
           of one version name the same package.
         type: string
+    required:
+    - name
+    - reason
+    - version
     type: object
   ApkAdminResult:
     properties:
@@ -208,6 +261,8 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - packages
     type: object
   ApkMembershipRequest:
     properties:
@@ -234,6 +289,13 @@ definitions:
         type: array
       version:
         type: string
+    required:
+    - arch
+    - architectures
+    - branch
+    - name
+    - repositories
+    - version
     type: object
   AptAdminRequest:
     properties:
@@ -250,6 +312,11 @@ definitions:
           Version is the Version field of the package as written, with its epoch
           if it has one; spelling variants of one version name the same package.
         type: string
+    required:
+    - arch
+    - name
+    - reason
+    - version
     type: object
   AptAdminResult:
     properties:
@@ -277,6 +344,12 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - arch
+    - filename
+    - name
+    - state
+    - version
     type: object
   ArtifactDetail:
     properties:
@@ -365,6 +438,19 @@ definitions:
         type: string
       vulnerabilities:
         $ref: '#/definitions/VulnerabilityStatus'
+    required:
+    - attestations
+    - cached_at
+    - checksums
+    - download_count
+    - ecosystem
+    - governance
+    - last_accessed_at
+    - name
+    - path
+    - size_bytes
+    - version
+    - vulnerabilities
     type: object
   ArtifactDownload:
     properties:
@@ -376,6 +462,8 @@ definitions:
         type: string
       url:
         type: string
+    required:
+    - status
     type: object
   ArtifactGovernanceBatchEntry:
     properties:
@@ -393,6 +481,13 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - action
+    - decision
+    - ecosystem
+    - name
+    - reason
+    - version
     type: object
   ArtifactGovernanceBatchRequest:
     properties:
@@ -400,6 +495,8 @@ definitions:
         items:
           $ref: '#/definitions/ArtifactGovernanceBatchEntry'
         type: array
+    required:
+    - entries
     type: object
   ArtifactGovernanceBatchResult:
     properties:
@@ -418,6 +515,12 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - action
+    - ecosystem
+    - index
+    - name
+    - status
     type: object
   ArtifactGovernanceListMeta:
     properties:
@@ -433,6 +536,10 @@ definitions:
           Total counts every override matching the filters, independent of
           cursor and limit.
         type: integer
+    required:
+    - batch
+    - has_more
+    - total
     type: object
   ArtifactGovernanceOverride:
     properties:
@@ -476,6 +583,13 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - accepted_advisory_ids
+    - decision
+    - ecosystem
+    - name
+    - scope
+    - set_at
     type: object
   ArtifactSummary:
     properties:
@@ -515,6 +629,15 @@ definitions:
           mirror registry). See artifactUpstream.
       version:
         type: string
+    required:
+    - cached_at
+    - download_count
+    - ecosystem
+    - last_accessed_at
+    - name
+    - path
+    - size_bytes
+    - version
     type: object
   ArtifactUpstream:
     properties:
@@ -526,6 +649,10 @@ definitions:
         type: string
       well_known:
         type: boolean
+    required:
+    - host
+    - name
+    - well_known
     type: object
   AttestationKind:
     enum:
@@ -538,6 +665,10 @@ definitions:
         artifact
       attestationKindTerraformGPGSig: upstream-proxied provider, pinned HashiCorp
         key
+    x-enum-descriptions:
+    - ""
+    - upstream-proxied provider, pinned HashiCorp key
+    - tenant-supplied Sigstore bundle for a self-produced artifact
     x-enum-varnames:
     - attestationKindNotAvailable
     - attestationKindTerraformGPGSig
@@ -560,6 +691,10 @@ definitions:
         type: string
       verified_at:
         type: string
+    required:
+    - kind
+    - reason
+    - status
     type: object
   AuditEvent:
     properties:
@@ -585,16 +720,24 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - action
+    - actor
+    - created_at
     type: object
   BillingCheckoutRequest:
     properties:
       price_id:
         type: string
+    required:
+    - price_id
     type: object
   BillingCheckoutResponse:
     properties:
       checkout_url:
         type: string
+    required:
+    - checkout_url
     type: object
   BillingPlan:
     properties:
@@ -612,6 +755,12 @@ definitions:
         type: string
       price_id:
         type: string
+    required:
+    - features
+    - max_tenants
+    - max_upstreams
+    - plan_id
+    - price_id
     type: object
   BillingSubscription:
     properties:
@@ -627,6 +776,11 @@ definitions:
         type: string
       status:
         type: string
+    required:
+    - features
+    - max_tenants
+    - max_upstreams
+    - plan_id
     type: object
   Bucket:
     properties:
@@ -700,6 +854,14 @@ definitions:
       trust_policy:
         description: 'auth_mode "assume_role" only: paste as role_arn''s trust policy'
         type: string
+    required:
+    - auth_mode
+    - bucket
+    - can_presign
+    - created_at
+    - has_content
+    - region
+    - tenant_id
     type: object
   BucketAuthMode:
     enum:
@@ -726,6 +888,10 @@ definitions:
         description: PublicEndpoint is the public-endpoint check.
       reason:
         type: string
+    required:
+    - can_presign
+    - ok
+    - public_endpoint
     type: object
   BucketPublicEndpointCheck:
     properties:
@@ -755,6 +921,9 @@ definitions:
           Status is ok, signature_mismatch, access_denied, tls_error, dns_error,
           timeout, unreachable, error, not_checked (the endpoint check failed
           first) or cannot_presign.
+    required:
+    - message
+    - status
     type: object
   BucketPublicEndpointStatus:
     enum:
@@ -796,6 +965,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - state
+    - versions
     type: object
   Checksums:
     properties:
@@ -805,6 +978,10 @@ definitions:
         type: string
       sri:
         type: string
+    required:
+    - sha1
+    - sha256
+    - sri
     type: object
   CompleteOnboardingRequest:
     properties:
@@ -814,6 +991,10 @@ definitions:
         type: string
       token:
         type: string
+    required:
+    - org_name
+    - tenant_name
+    - token
     type: object
   CompleteSelectOrganizationRequest:
     properties:
@@ -821,6 +1002,9 @@ definitions:
         type: string
       token:
         type: string
+    required:
+    - organization_id
+    - token
     type: object
   ComposerAbandonRequest:
     properties:
@@ -830,6 +1014,8 @@ definitions:
           lowercase vendor/name. Empty marks the package abandoned with no
           replacement.
         type: string
+    required:
+    - replacement
     type: object
   ComposerAbandonResponse:
     properties:
@@ -839,6 +1025,9 @@ definitions:
         type: string
       replacement:
         type: string
+    required:
+    - abandoned
+    - name
     type: object
   ComposerAdminRequest:
     properties:
@@ -854,6 +1043,10 @@ definitions:
           "1.0.0.0" are one release). Remove and purge act on the whole package
           when it is empty; restore requires it.
         type: string
+    required:
+    - package
+    - reason
+    - version
     type: object
   ComposerAdminResult:
     properties:
@@ -871,6 +1064,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - package
+    - state
+    - versions
     type: object
   ComposerUploadResponse:
     properties:
@@ -885,6 +1082,11 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - name
+    - ok
+    - reference
+    - version
     type: object
   CreateInviteRequest:
     properties:
@@ -892,6 +1094,9 @@ definitions:
         type: string
       role:
         type: string
+    required:
+    - github_login
+    - role
     type: object
   CreateMyTokenRequest:
     properties:
@@ -926,6 +1131,9 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - permissions
     type: object
   CreateNetworkAllowlistEntryRequest:
     properties:
@@ -933,6 +1141,8 @@ definitions:
         type: string
       prefix:
         type: string
+    required:
+    - prefix
     type: object
   CreateRegistryRequest:
     properties:
@@ -989,6 +1199,15 @@ definitions:
         description: UpstreamURL is required for a mirror and not allowed for a hosted
           registry.
         type: string
+    required:
+    - display_name
+    - ecosystem
+    - kind
+    - retention_days
+    - settings
+    - slug
+    - upstream_credential_id
+    - upstream_url
     type: object
   CreateServicePrincipalRequest:
     properties:
@@ -1001,6 +1220,9 @@ definitions:
           Role is the ceiling of every token of the principal: publisher,
           reader, or a custom role holding only registry permissions.
         type: string
+    required:
+    - name
+    - role
     type: object
   CreateServicePrincipalTokenRequest:
     properties:
@@ -1028,6 +1250,10 @@ definitions:
         description: |-
           RegistryScope is "all" (every registry of the tenant, including later
           ones) or "selected" (only registry_ids).
+    required:
+    - name
+    - permissions
+    - registry_scope
     type: object
   CreateSsoConnectionRequest:
     properties:
@@ -1066,6 +1292,21 @@ definitions:
         type: string
       saml_sp_entity_id:
         type: string
+    required:
+    - default_role
+    - default_tenant_id
+    - enabled
+    - name
+    - oidc_client_id
+    - oidc_client_secret
+    - oidc_issuer
+    - oidc_scopes
+    - protocol
+    - saml_idp_cert_pem
+    - saml_idp_entity_id
+    - saml_idp_metadata_xml
+    - saml_idp_sso_url
+    - saml_sp_entity_id
     type: object
   CreateSsoMappingRulesRequest:
     properties:
@@ -1087,6 +1328,11 @@ definitions:
         description: Value is compared byte for byte with each value the attribute
           holds.
         type: string
+    required:
+    - attribute
+    - match
+    - targets
+    - value
     type: object
   CreateTenantRequest:
     properties:
@@ -1101,6 +1347,9 @@ definitions:
       slug:
         description: 'Slug is optional: omitted, the server derives it from the name.'
         type: string
+    required:
+    - name
+    - slug
     type: object
   CreateTenantUserRequest:
     properties:
@@ -1111,6 +1360,8 @@ definitions:
           Role is the role to grant in the tenant: a system role or one of the
           tenant's own custom roles. Defaults to reader.
         type: string
+    required:
+    - email
     type: object
   CreateTokenRequest:
     properties:
@@ -1150,6 +1401,9 @@ definitions:
           multi-admin tenant can issue an accountable token to a named
           person rather than a shared one.
         type: string
+    required:
+    - name
+    - role
     type: object
   CreateUpstreamCredentialRequest:
     properties:
@@ -1164,6 +1418,12 @@ definitions:
         type: string
       username:
         type: string
+    required:
+    - description
+    - name
+    - scheme
+    - secret
+    - username
     type: object
   CreateWorkloadIdentityTrustPolicyRequest:
     properties:
@@ -1207,6 +1467,17 @@ definitions:
       tenant_id:
         description: TenantID must be the caller's current tenant.
         type: string
+    required:
+    - environment
+    - permissions
+    - provider
+    - ref
+    - registry_scope
+    - repository
+    - repository_id
+    - repository_owner_id
+    - service_principal_id
+    - tenant_id
     type: object
   CreatedTenant:
     properties:
@@ -1227,6 +1498,13 @@ definitions:
         type: object
       slug:
         type: string
+    required:
+    - created_at
+    - id
+    - max_upstreams
+    - name
+    - organization_id
+    - slug
     type: object
   CustomRole:
     properties:
@@ -1256,6 +1534,13 @@ definitions:
         type: integer
       updated_at:
         type: string
+    required:
+    - created_at
+    - id
+    - is_system
+    - name
+    - permissions
+    - updated_at
     type: object
   CustomRoleRequest:
     properties:
@@ -1267,6 +1552,9 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - permissions
     type: object
   DeliveryCapabilities:
     properties:
@@ -1274,6 +1562,8 @@ definitions:
         items:
           $ref: '#/definitions/DeliveryCapabilityEntry'
         type: array
+    required:
+    - data
     type: object
   DeliveryCapability:
     properties:
@@ -1302,6 +1592,8 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - redirect
     type: object
   DeliveryCapabilityEntry:
     properties:
@@ -1313,6 +1605,11 @@ definitions:
         type: string
       kind:
         $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind'
+    required:
+    - addressing
+    - capability
+    - ecosystem
+    - kind
     type: object
   DockerImageAdminResult:
     properties:
@@ -1331,6 +1628,10 @@ definitions:
         - removed
         - purged
         type: string
+    required:
+    - digests
+    - repository
+    - state
     type: object
   DockerImagePurgeRequest:
     properties:
@@ -1341,6 +1642,9 @@ definitions:
         type: string
       repository:
         type: string
+    required:
+    - digest
+    - repository
     type: object
   DockerImageRemoveRequest:
     properties:
@@ -1356,6 +1660,10 @@ definitions:
       repository:
         description: Repository is the repository name, such as "team/app".
         type: string
+    required:
+    - reason
+    - reference
+    - repository
     type: object
   DockerImageRestoreRequest:
     properties:
@@ -1364,6 +1672,9 @@ definitions:
         type: string
       repository:
         type: string
+    required:
+    - digest
+    - repository
     type: object
   Entitlements:
     properties:
@@ -1425,6 +1736,27 @@ definitions:
         type: boolean
       workload_identity:
         type: boolean
+    required:
+    - advanced_rbac
+    - advisory_block
+    - artifact_governance
+    - audit_export
+    - custom_roles
+    - distributed_runtime
+    - edition
+    - hosted_registry
+    - max_tenants
+    - max_upstreams
+    - minimum_age
+    - osv_proactive_sync
+    - private_network_allowlist
+    - private_registry
+    - registry_signatures
+    - sbom
+    - slsa_provenance
+    - sso
+    - typosquat_detection
+    - workload_identity
     type: object
   EverHosted:
     properties:
@@ -1439,6 +1771,12 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - ecosystem
+    - first_published_at
+    - first_registry_id
+    - name
+    - tenant_id
     type: object
   FieldError:
     properties:
@@ -1446,6 +1784,9 @@ definitions:
         type: string
       message:
         type: string
+    required:
+    - field
+    - message
     type: object
   GoModuleAdminRequest:
     properties:
@@ -1463,6 +1804,10 @@ definitions:
           "v1.0.0+meta" are one). Remove and purge act on the whole module when it
           is empty; restore requires it.
         type: string
+    required:
+    - module
+    - reason
+    - version
     type: object
   GoModuleAdminResult:
     properties:
@@ -1480,6 +1825,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - module
+    - state
+    - versions
     type: object
   GovernanceStatus:
     properties:
@@ -1491,6 +1840,8 @@ definitions:
         type: array
       source:
         type: string
+    required:
+    - decision
     type: object
   GrantTenantAccessRequest:
     properties:
@@ -1498,6 +1849,9 @@ definitions:
         type: string
       role:
         type: string
+    required:
+    - email
+    - role
     type: object
   GuardrailWarning:
     properties:
@@ -1513,6 +1867,11 @@ definitions:
         type: array
       name:
         type: string
+    required:
+    - ecosystem
+    - kind
+    - message
+    - name
     type: object
   HelmChartAdminResult:
     properties:
@@ -1532,6 +1891,11 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - digests
+    - name
+    - state
+    - version
     type: object
   HelmChartPublished:
     properties:
@@ -1550,6 +1914,13 @@ definitions:
         type: integer
       version:
         type: string
+    required:
+    - chart_digest
+    - has_provenance
+    - name
+    - repository
+    - size_bytes
+    - version
     type: object
   HelmChartRequest:
     properties:
@@ -1560,6 +1931,10 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - name
+    - reason
+    - version
     type: object
   HelmChartVersion:
     properties:
@@ -1577,6 +1952,14 @@ definitions:
         type: integer
       version:
         type: string
+    required:
+    - chart_digest
+    - has_provenance
+    - name
+    - pushed_at
+    - repository
+    - size_bytes
+    - version
     type: object
   IntegrityStatus:
     properties:
@@ -1590,6 +1973,8 @@ definitions:
         type: boolean
       warning:
         type: string
+    required:
+    - digest_verified
     type: object
   Invite:
     properties:
@@ -1628,6 +2013,14 @@ definitions:
         $ref: '#/definitions/TenantRole'
       tenant_id:
         type: string
+    required:
+    - created_at
+    - expired
+    - expires_at
+    - github_login
+    - id
+    - role
+    - tenant_id
     type: object
   LicensePolicy:
     properties:
@@ -1642,6 +2035,10 @@ definitions:
       updated_by:
         description: ID of the user who last set this policy; empty if not attributed
         type: string
+    required:
+    - expressions
+    - mode
+    - updated_at
     type: object
   MavenVersionResponse:
     properties:
@@ -1660,6 +2057,11 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - artifact_id
+    - group_id
+    - state
+    - version
     type: object
   Me:
     properties:
@@ -1717,6 +2119,13 @@ definitions:
           tenant (tenant setting capped by the organization's).
       user_id:
         type: string
+    required:
+    - org_role
+    - organization
+    - permissions
+    - role
+    - tenant
+    - user_id
     type: object
   MeOrganization:
     properties:
@@ -1724,6 +2133,9 @@ definitions:
         type: string
       name:
         type: string
+    required:
+    - id
+    - name
     type: object
   MeTenant:
     properties:
@@ -1735,6 +2147,11 @@ definitions:
         type: string
       slug:
         type: string
+    required:
+    - id
+    - max_upstreams
+    - name
+    - slug
     type: object
   MeTokenLifetime:
     properties:
@@ -1742,6 +2159,8 @@ definitions:
         type: number
       max_days:
         type: number
+    required:
+    - default_days
     type: object
   MemberSession:
     properties:
@@ -1759,6 +2178,12 @@ definitions:
         type: string
       user_agent_summary:
         type: string
+    required:
+    - created_at
+    - id
+    - is_current
+    - last_seen_at
+    - user_agent
     type: object
   MyActivityEvent:
     properties:
@@ -1772,6 +2197,9 @@ definitions:
         type: string
       tenant_name:
         type: string
+    required:
+    - action
+    - created_at
     type: object
   MyActivityMeta:
     properties:
@@ -1783,6 +2211,9 @@ definitions:
         type: boolean
       next_cursor:
         type: string
+    required:
+    - available_actions
+    - has_more
     type: object
   MyInvite:
     properties:
@@ -1804,6 +2235,15 @@ definitions:
         type: string
       tenant_name:
         type: string
+    required:
+    - created_at
+    - expires_at
+    - id
+    - organization_id
+    - organization_name
+    - role
+    - tenant_id
+    - tenant_name
     type: object
   MySession:
     properties:
@@ -1819,6 +2259,13 @@ definitions:
         type: string
       user_agent:
         type: string
+    required:
+    - created_at
+    - id
+    - ip
+    - is_current
+    - last_seen_at
+    - user_agent
     type: object
   MyToken:
     properties:
@@ -1864,6 +2311,14 @@ definitions:
         type: string
       tenant_name:
         type: string
+    required:
+    - created_at
+    - id
+    - name
+    - role
+    - scope
+    - tenant_id
+    - tenant_name
     type: object
   NetworkAllowlistEntry:
     properties:
@@ -1887,6 +2342,14 @@ definitions:
         type: string
       prefix:
         type: string
+    required:
+    - created_at
+    - created_by
+    - created_by_name
+    - description
+    - id
+    - organization_id
+    - prefix
     type: object
   NetworkAllowlistList:
     properties:
@@ -1896,6 +2359,9 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/NetworkAllowlistListMeta'
+    required:
+    - data
+    - meta
     type: object
   NetworkAllowlistListMeta:
     properties:
@@ -1904,6 +2370,9 @@ definitions:
         type: integer
       total:
         type: integer
+    required:
+    - limit
+    - total
     type: object
   NpmAdminRequest:
     properties:
@@ -1919,6 +2388,10 @@ definitions:
           "v1.0.0" and "1.0.0+build" are one). Remove and purge act on the whole
           package when it is empty; restore requires it.
         type: string
+    required:
+    - name
+    - reason
+    - version
     type: object
   NpmAdminResult:
     properties:
@@ -1943,6 +2416,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - state
+    - versions
     type: object
   NuGetAdminRequest:
     properties:
@@ -1958,6 +2435,10 @@ definitions:
           "1.0.0+build" are one version). Remove and purge act on the whole
           package when it is empty; restore requires it.
         type: string
+    required:
+    - package
+    - reason
+    - version
     type: object
   NuGetAdminResult:
     properties:
@@ -1977,6 +2458,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - package
+    - state
+    - versions
     type: object
   NuGetDeprecationAlternate:
     properties:
@@ -1986,6 +2471,8 @@ definitions:
       range:
         description: Range is a NuGet version range of it; empty means any version.
         type: string
+    required:
+    - id
     type: object
   NuGetDeprecationRequest:
     properties:
@@ -2005,6 +2492,9 @@ definitions:
           - Other
           type: string
         type: array
+    required:
+    - message
+    - reasons
     type: object
   NuGetDeprecationResponse:
     properties:
@@ -2023,6 +2513,10 @@ definitions:
       version:
         description: Version is the version's canonical form.
         type: string
+    required:
+    - deprecated
+    - id
+    - version
     type: object
   OciChartDependency:
     properties:
@@ -2032,6 +2526,10 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - name
+    - repository
+    - version
     type: object
   OciChartMaintainer:
     properties:
@@ -2039,6 +2537,9 @@ definitions:
         type: string
       name:
         type: string
+    required:
+    - email
+    - name
     type: object
   OciChartMetadata:
     properties:
@@ -2056,6 +2557,12 @@ definitions:
         type: array
       version:
         type: string
+    required:
+    - app_version
+    - dependencies
+    - description
+    - maintainers
+    - version
     type: object
   OciImageHistoryEntry:
     properties:
@@ -2071,6 +2578,13 @@ definitions:
         type: boolean
       position:
         type: integer
+    required:
+    - author
+    - comment
+    - created
+    - created_by
+    - empty_layer
+    - position
     type: object
   OciManifestEntry:
     properties:
@@ -2086,6 +2600,12 @@ definitions:
         type: string
       size_bytes:
         type: integer
+    required:
+    - digest
+    - media_type
+    - position
+    - role
+    - size_bytes
     type: object
   OciTag:
     properties:
@@ -2097,6 +2617,11 @@ definitions:
         type: string
       tag:
         type: string
+    required:
+    - manifest_digest
+    - media_type
+    - resolved_at
+    - tag
     type: object
   OrgActivityMeta:
     properties:
@@ -2114,6 +2639,10 @@ definitions:
         type: boolean
       next_cursor:
         type: string
+    required:
+    - available_actions
+    - has_more
+    - multi_filter
     type: object
   OrgMember:
     properties:
@@ -2123,6 +2652,9 @@ definitions:
         items:
           $ref: '#/definitions/OrgMemberTenant'
         type: array
+    required:
+    - email
+    - tenants
     type: object
   OrgMemberTenant:
     properties:
@@ -2134,6 +2666,10 @@ definitions:
         type: string
       user_id:
         type: string
+    required:
+    - tenant_id
+    - tenant_name
+    - user_id
     type: object
   OrgMembership:
     properties:
@@ -2145,6 +2681,11 @@ definitions:
         $ref: '#/definitions/OrgRole'
       user_id:
         type: string
+    required:
+    - created_at
+    - organization_id
+    - role
+    - user_id
     type: object
   OrgRole:
     enum:
@@ -2186,6 +2727,16 @@ definitions:
         description: TokenCount is the number of tokens that are neither revoked nor
           expired.
         type: integer
+    required:
+    - created_at
+    - id
+    - max_upstreams
+    - member_count
+    - name
+    - organization_id
+    - registry_count
+    - slug
+    - token_count
     type: object
   OrgTenantsMeta:
     properties:
@@ -2195,6 +2746,8 @@ definitions:
         type: string
       total:
         type: integer
+    required:
+    - has_more
     type: object
   Organization:
     properties:
@@ -2215,6 +2768,12 @@ definitions:
       settings:
         additionalProperties: {}
         type: object
+    required:
+    - created_at
+    - id
+    - max_members
+    - max_tenants
+    - name
     type: object
   OrganizationChoice:
     properties:
@@ -2226,6 +2785,11 @@ definitions:
         type: string
       tenant_count:
         type: integer
+    required:
+    - id
+    - name
+    - role
+    - tenant_count
     type: object
   PackageSummary:
     properties:
@@ -2239,6 +2803,12 @@ definitions:
         type: string
       version_count:
         type: integer
+    required:
+    - download_count
+    - ecosystem
+    - last_accessed_at
+    - name
+    - version_count
     type: object
   PaginationMeta:
     properties:
@@ -2246,6 +2816,8 @@ definitions:
         type: boolean
       next_cursor:
         type: string
+    required:
+    - has_more
     type: object
   PendingInviteInfo:
     properties:
@@ -2259,6 +2831,11 @@ definitions:
         type: string
       tenant_name:
         type: string
+    required:
+    - expires_at
+    - id
+    - role
+    - tenant_name
     type: object
   Permission:
     properties:
@@ -2292,6 +2869,12 @@ definitions:
         - action
         - admin
         type: string
+    required:
+    - description
+    - key
+    - registry_scoped
+    - scope
+    - verb_class
     type: object
   PreviewSsoMappingRequest:
     properties:
@@ -2303,6 +2886,8 @@ definitions:
         description: 'Attributes is a sample login: attribute name to the values it
           holds.'
         type: object
+    required:
+    - attributes
     type: object
   ProvenanceBuilder:
     properties:
@@ -2345,6 +2930,14 @@ definitions:
         type: string
       verified_at:
         type: string
+    required:
+    - created_at
+    - digest
+    - ecosystem
+    - id
+    - name
+    - scheme
+    - status
     type: object
   PyPIAdminResult:
     properties:
@@ -2370,12 +2963,17 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - state
     type: object
   PyPIYankRequest:
     properties:
       reason:
         description: Reason is shown to clients next to the yanked release (PEP 592).
         type: string
+    required:
+    - reason
     type: object
   PyPIYankResponse:
     properties:
@@ -2387,6 +2985,10 @@ definitions:
         type: string
       yanked:
         type: boolean
+    required:
+    - name
+    - version
+    - yanked
     type: object
   RPMAdminRequest:
     properties:
@@ -2411,6 +3013,13 @@ definitions:
           Version and Release are matched in their canonical form: "1.02" and
           "1.2" are one version.
         type: string
+    required:
+    - arch
+    - epoch
+    - name
+    - reason
+    - release
+    - version
     type: object
   RPMAdminResult:
     properties:
@@ -2442,6 +3051,14 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - arch
+    - epoch
+    - filename
+    - name
+    - release
+    - state
+    - version
     type: object
   Registry:
     properties:
@@ -2537,6 +3154,19 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - addressing
+    - created_at
+    - display_name
+    - ecosystem
+    - id
+    - kind
+    - retention_days
+    - settings
+    - slug
+    - state
+    - tenant_id
+    - updated_at
     type: object
   RegistryDelivery:
     properties:
@@ -2556,6 +3186,10 @@ definitions:
       source:
         description: 'Source says where Mode came from: registry, tenant or default.'
         type: string
+    required:
+    - effective
+    - mode
+    - source
     type: object
   RegistrySignatureStatus:
     properties:
@@ -2619,6 +3253,10 @@ definitions:
       verified_at:
         description: VerifiedAt is when the signature was last verified.
         type: string
+    required:
+    - blocked
+    - scheme
+    - state
     type: object
   RegistrySigningKey:
     properties:
@@ -2652,6 +3290,22 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - added_at
+    - added_by
+    - algorithm
+    - bits
+    - created_at_key
+    - expires_at_key
+    - fingerprint
+    - id
+    - key_id
+    - key_type
+    - label
+    - public_key
+    - registry_id
+    - revoked_at
+    - tenant_id
     type: object
   ReleaseAgeStatus:
     properties:
@@ -2673,6 +3327,9 @@ definitions:
       waived:
         description: Waived says why a too-new version is allowed anyway.
         type: string
+    required:
+    - blocked
+    - state
     type: object
   ReputationStatus:
     properties:
@@ -2694,6 +3351,8 @@ definitions:
       status:
         description: '"evaluated" | "not_available" | "error"'
         type: string
+    required:
+    - status
     type: object
   Reservation:
     properties:
@@ -2716,6 +3375,15 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - created_at
+    - created_by
+    - ecosystem
+    - id
+    - normalized_pattern
+    - pattern
+    - registry_id
+    - tenant_id
     type: object
   ReservationResult:
     properties:
@@ -2742,6 +3410,15 @@ definitions:
         items:
           $ref: '#/definitions/GuardrailWarning'
         type: array
+    required:
+    - created_at
+    - created_by
+    - ecosystem
+    - id
+    - normalized_pattern
+    - pattern
+    - registry_id
+    - tenant_id
     type: object
   RestoreTenantRequest:
     properties:
@@ -2755,6 +3432,8 @@ definitions:
     properties:
       oidc_client_secret:
         type: string
+    required:
+    - oidc_client_secret
     type: object
   RubyGemsAdminResult:
     properties:
@@ -2774,6 +3453,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - state
+    - versions
     type: object
   SbomDownloadResponse:
     properties:
@@ -2785,6 +3468,8 @@ definitions:
         type: string
       url:
         type: string
+    required:
+    - status
     type: object
   SbomStatus:
     properties:
@@ -2800,6 +3485,8 @@ definitions:
         type: string
       syft_version:
         type: string
+    required:
+    - status
     type: object
   SecurityAdvisory:
     properties:
@@ -2835,6 +3522,14 @@ definitions:
         type: string
       worst_severity:
         type: string
+    required:
+    - advisories
+    - advisory_count
+    - checked_at
+    - ecosystem
+    - name
+    - version
+    - worst_severity
     type: object
   SecurityAdvisoryCVSS:
     properties:
@@ -2888,6 +3583,8 @@ definitions:
           (npm semver, e.g. ">=1.0.0 <1.11.1"); PatchedVersions the fixed
           range when the source gives one (npm's bulk feed does not).
         type: string
+    required:
+    - id
     type: object
   SecurityAdvisoryMeta:
     properties:
@@ -2908,11 +3605,16 @@ definitions:
           cursor. Omitted when it could not be computed (a decision-filtered
           scan beyond 5000 rows).
         type: integer
+    required:
+    - has_more
+    - multi_filter
     type: object
   SelectOrganizationNewOrgRequest:
     properties:
       token:
         type: string
+    required:
+    - token
     type: object
   ServicePrincipal:
     properties:
@@ -2949,6 +3651,16 @@ definitions:
         type: integer
       updated_at:
         type: string
+    required:
+    - created_at
+    - description
+    - disabled
+    - id
+    - name
+    - role
+    - tenant_id
+    - token_count
+    - updated_at
     type: object
   SetArtifactGovernanceOverrideRequest:
     properties:
@@ -2985,6 +3697,12 @@ definitions:
       version:
         description: '"" = every version'
         type: string
+    required:
+    - decision
+    - ecosystem
+    - name
+    - reason
+    - version
     type: object
   SetBucketRequest:
     properties:
@@ -3019,6 +3737,10 @@ definitions:
       secret_access_key:
         description: AuthModeStatic; write-only, never returned, see bucketResponse
         type: string
+    required:
+    - auth_mode
+    - bucket
+    - region
     type: object
   SetLicensePolicyRequest:
     properties:
@@ -3028,6 +3750,9 @@ definitions:
         type: array
       mode:
         type: string
+    required:
+    - expressions
+    - mode
     type: object
   SetShadowOverrideRequest:
     properties:
@@ -3039,17 +3764,24 @@ definitions:
           Name is the exact package name to accept shadowing a public package
           with.
         type: string
+    required:
+    - ecosystem
+    - name
     type: object
   SetTenantUserRoleRequest:
     properties:
       role:
         type: string
+    required:
+    - role
     type: object
   SettingsRequest:
     properties:
       settings:
         additionalProperties: {}
         type: object
+    required:
+    - settings
     type: object
   ShadowPublicOverride:
     properties:
@@ -3067,6 +3799,12 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - ecosystem
+    - name
+    - override_at
+    - override_by
+    - tenant_id
     type: object
   SigningKey:
     properties:
@@ -3082,6 +3820,10 @@ definitions:
         type: string
       name:
         type: string
+    required:
+    - created_at
+    - fingerprint
+    - key_id
     type: object
   SlsaProvenanceDetail:
     properties:
@@ -3099,6 +3841,10 @@ definitions:
         type: string
       workflow_ref:
         type: string
+    required:
+    - builder_id
+    - predicate_type
+    - trust_root
     type: object
   SsoConnection:
     properties:
@@ -3167,6 +3913,17 @@ definitions:
         type: string
       updated_at:
         type: string
+    required:
+    - created_at
+    - enabled
+    - has_client_secret
+    - id
+    - login_url
+    - name
+    - organization_id
+    - protocol
+    - status
+    - updated_at
     type: object
   SsoMappingPreview:
     properties:
@@ -3190,6 +3947,12 @@ definitions:
         type: array
       used_default:
         type: boolean
+    required:
+    - access
+    - grants
+    - matched_rule_ids
+    - skipped
+    - used_default
     type: object
   SsoMappingRule:
     properties:
@@ -3213,6 +3976,16 @@ definitions:
         type: string
       value:
         type: string
+    required:
+    - attribute
+    - connection_id
+    - created_at
+    - id
+    - match
+    - organization_id
+    - role
+    - tenant_id
+    - value
     type: object
   SsoMappingTarget:
     properties:
@@ -3220,6 +3993,9 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - role
+    - tenant_id
     type: object
   SsoPreviewGrant:
     properties:
@@ -3237,6 +4013,11 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - role
+    - rule_ids
+    - source
+    - tenant_id
     type: object
   SsoPreviewSkipped:
     properties:
@@ -3249,6 +4030,10 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - reason
+    - role
+    - tenant_id
     type: object
   SubmitProvenanceRequest:
     properties:
@@ -3263,6 +4048,12 @@ definitions:
         type: string
       scheme:
         type: string
+    required:
+    - digest
+    - ecosystem
+    - evidence
+    - name
+    - scheme
     type: object
   SwitchTenantResponse:
     properties:
@@ -3270,6 +4061,9 @@ definitions:
         type: string
       tenant_id:
         type: string
+    required:
+    - expires_at
+    - tenant_id
     type: object
   Tenant:
     properties:
@@ -3288,6 +4082,13 @@ definitions:
         type: object
       slug:
         type: string
+    required:
+    - created_at
+    - id
+    - max_upstreams
+    - name
+    - organization_id
+    - slug
     type: object
   TenantEntitlements:
     properties:
@@ -3330,6 +4131,25 @@ definitions:
         type: boolean
       workload_identity:
         type: boolean
+    required:
+    - advanced_rbac
+    - advisory_block
+    - artifact_governance
+    - audit_export
+    - custom_roles
+    - distributed_runtime
+    - hosted_registry
+    - max_upstreams
+    - minimum_age
+    - osv_proactive_sync
+    - private_network_allowlist
+    - private_registry
+    - registry_signatures
+    - sbom
+    - slsa_provenance
+    - sso
+    - typosquat_detection
+    - workload_identity
     type: object
   TenantMembership:
     properties:
@@ -3341,6 +4161,11 @@ definitions:
         type: string
       user_id:
         type: string
+    required:
+    - created_at
+    - role
+    - tenant_id
+    - user_id
     type: object
   TenantRole:
     enum:
@@ -3397,6 +4222,12 @@ definitions:
       token_count:
         description: TokenCount is the member's live API tokens in this tenant.
         type: integer
+    required:
+    - created_at
+    - email
+    - id
+    - organization_id
+    - role
     type: object
   TerraformAdminResult:
     properties:
@@ -3418,6 +4249,10 @@ definitions:
         items:
           type: string
         type: array
+    required:
+    - name
+    - state
+    - versions
     type: object
   TerraformAuthorizeRequest:
     properties:
@@ -3446,6 +4281,12 @@ definitions:
         type: array
       state:
         type: string
+    required:
+    - client_id
+    - code_challenge
+    - code_challenge_method
+    - redirect_uri
+    - state
     type: object
   TerraformModuleAdminRequest:
     properties:
@@ -3465,6 +4306,12 @@ definitions:
           metadata are ignored). Remove and purge act on the whole module when it
           is empty; restore requires it.
         type: string
+    required:
+    - name
+    - namespace
+    - reason
+    - system
+    - version
     type: object
   TerraformProviderAdminRequest:
     properties:
@@ -3482,6 +4329,11 @@ definitions:
           every platform it holds. Remove and purge act on the whole provider when
           it is empty; restore requires it.
         type: string
+    required:
+    - namespace
+    - reason
+    - type
+    - version
     type: object
   TestWorkloadIdentityTrustPolicyRequest:
     properties:
@@ -3502,6 +4354,14 @@ definitions:
         type: string
       repository_owner_id:
         type: string
+    required:
+    - environment
+    - policy_id
+    - provider
+    - ref
+    - repository
+    - repository_id
+    - repository_owner_id
     type: object
   TestWorkloadIdentityTrustPolicyResponse:
     properties:
@@ -3517,6 +4377,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/WorkloadIdentityTrustPolicy'
         description: Winner is that policy.
+    required:
+    - matched
+    - results
+    - winner
     type: object
   TestWorkloadIdentityTrustPolicyResult:
     properties:
@@ -3539,6 +4403,13 @@ definitions:
       selected:
         description: Selected is true for the policy an exchange would use.
         type: boolean
+    required:
+    - actual
+    - failed_condition
+    - matches
+    - pattern
+    - policy_id
+    - selected
     type: object
   Tombstone:
     properties:
@@ -3566,11 +4437,24 @@ definitions:
         type: string
       version_key:
         type: string
+    required:
+    - created_at
+    - created_by
+    - ecosystem
+    - id
+    - kind
+    - name_key
+    - reason
+    - registry_id
+    - tenant_id
+    - version_key
     type: object
   UpdateOrganizationRequest:
     properties:
       name:
         type: string
+    required:
+    - name
     type: object
   UpdateRegistryRequest:
     properties:
@@ -3597,6 +4481,13 @@ definitions:
       upstream_url:
         description: UpstreamURL changes a mirror's upstream.
         type: string
+    required:
+    - display_name
+    - retention_days
+    - settings
+    - strict_mode
+    - upstream_credential_id
+    - upstream_url
     type: object
   UpdateServicePrincipalRequest:
     properties:
@@ -3641,11 +4532,26 @@ definitions:
         type: string
       saml_sp_entity_id:
         type: string
+    required:
+    - default_role
+    - default_tenant_id
+    - enabled
+    - name
+    - oidc_client_id
+    - oidc_issuer
+    - oidc_scopes
+    - saml_idp_cert_pem
+    - saml_idp_entity_id
+    - saml_idp_metadata_xml
+    - saml_idp_sso_url
+    - saml_sp_entity_id
     type: object
   UpdateTenantRequest:
     properties:
       name:
         type: string
+    required:
+    - name
     type: object
   UpdateUpstreamCredentialRequest:
     properties:
@@ -3659,6 +4565,12 @@ definitions:
         type: string
       username:
         type: string
+    required:
+    - description
+    - name
+    - scheme
+    - secret
+    - username
     type: object
   UpdateWorkloadIdentityTrustPolicyRequest:
     properties:
@@ -3693,6 +4605,16 @@ definitions:
           checked as on create (the policy's tenant is the caller's current one)
           when any of them changes.
         type: string
+    required:
+    - environment
+    - permissions
+    - ref
+    - registry_ids
+    - registry_scope
+    - repository
+    - repository_id
+    - repository_owner_id
+    - service_principal_id
     type: object
   UpstreamAllowlistEntry:
     properties:
@@ -3700,6 +4622,9 @@ definitions:
         type: string
       upstream_id:
         type: string
+    required:
+    - cidr
+    - upstream_id
     type: object
   UpstreamCredential:
     properties:
@@ -3742,6 +4667,16 @@ definitions:
       username:
         description: basic only; not secret
         type: string
+    required:
+    - created_at
+    - id
+    - name
+    - registries
+    - scheme
+    - secret_rotated_at
+    - tenant_id
+    - updated_at
+    - used_by_count
     type: object
   UpstreamCredentialListMeta:
     properties:
@@ -3753,6 +4688,9 @@ definitions:
         description: Total counts every credential matching the filters, whatever
           the page.
         type: integer
+    required:
+    - has_more
+    - total
     type: object
   UpstreamCredentialRegistryRef:
     properties:
@@ -3760,6 +4698,9 @@ definitions:
         type: string
       state:
         type: string
+    required:
+    - id
+    - state
     type: object
   UsageCounters:
     properties:
@@ -3777,6 +4718,12 @@ definitions:
         type: string
       request_count:
         type: integer
+    required:
+    - bytes_redirected
+    - bytes_served
+    - cache_hit_count
+    - ecosystem
+    - request_count
     type: object
   UserListMeta:
     properties:
@@ -3788,11 +4735,16 @@ definitions:
         description: Total counts every member matching the filters, whatever the
           page.
         type: integer
+    required:
+    - has_more
+    - total
     type: object
   VerifyUpstreamCredentialRequest:
     properties:
       registry_id:
         type: string
+    required:
+    - registry_id
     type: object
   VerifyUpstreamCredentialResponse:
     properties:
@@ -3817,6 +4769,11 @@ definitions:
         description: Status is the upstream's HTTP status; absent when it was not
           reached.
         type: integer
+    required:
+    - checked_at
+    - message
+    - ok
+    - reachable
     type: object
   VulnerabilityStatus:
     properties:
@@ -3831,6 +4788,8 @@ definitions:
       status:
         description: '"not_available" | "not_checked" | "checked"'
         type: string
+    required:
+    - status
     type: object
   WorkloadIdentityExchangeRequest:
     properties:
@@ -3838,6 +4797,9 @@ definitions:
         type: string
       token:
         type: string
+    required:
+    - provider
+    - token
     type: object
   WorkloadIdentityExchangeResponse:
     properties:
@@ -3860,6 +4822,14 @@ definitions:
         type: string
       token:
         type: string
+    required:
+    - expires_at
+    - permissions
+    - registry_ids
+    - registry_scope
+    - service_principal_id
+    - tenant_id
+    - token
     type: object
   WorkloadIdentityProvider:
     properties:
@@ -3892,6 +4862,17 @@ definitions:
         $ref: '#/definitions/WorkloadIdentityProviderField'
       repository:
         $ref: '#/definitions/WorkloadIdentityProviderField'
+    required:
+    - audience
+    - display_name
+    - environment
+    - example_subject
+    - id
+    - immutable_ids
+    - issuer
+    - issuer_is_pattern
+    - ref
+    - repository
     type: object
   WorkloadIdentityProviderField:
     properties:
@@ -3903,6 +4884,10 @@ definitions:
       label:
         description: Label is the platform's own word for it ("Project path").
         type: string
+    required:
+    - claim
+    - example
+    - label
     type: object
   WorkloadIdentityTrustPolicy:
     properties:
@@ -3951,6 +4936,26 @@ definitions:
         type: string
       tenant_name:
         type: string
+    required:
+    - created_at
+    - created_by
+    - created_by_email
+    - environment
+    - id
+    - organization_id
+    - permissions
+    - provider
+    - ref
+    - registry_ids
+    - registry_scope
+    - repository
+    - repository_id
+    - repository_owner_id
+    - service_principal_deleted
+    - service_principal_id
+    - service_principal_name
+    - tenant_id
+    - tenant_name
     type: object
   WorkloadIdentityTrustPolicyListMeta:
     properties:
@@ -3962,6 +4967,9 @@ definitions:
         description: Total counts every policy matching the filters, whatever the
           page.
         type: integer
+    required:
+    - has_more
+    - total
     type: object
   github_com_kurra-dev_kurra_internal_auth.RegistryScope:
     enum:
@@ -3987,6 +4995,10 @@ definitions:
         type: array
       registry_scope:
         $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.RegistryScope'
+    required:
+    - permissions
+    - registry_ids
+    - registry_scope
     type: object
   github_com_kurra-dev_kurra_internal_registries.Addressing:
     enum:
@@ -4046,7 +5058,13 @@ definitions:
             type: integer
           next_cursor:
             type: string
+        required:
+        - has_more
+        - limit
         type: object
+    required:
+    - data
+    - meta
     type: object
   internal_api.blockedArtifactResponse:
     properties:
@@ -4114,6 +5132,19 @@ definitions:
         type: string
       version:
         type: string
+    required:
+    - block_count
+    - ecosystem
+    - first_blocked_at
+    - gate
+    - hidden_count
+    - id
+    - last_blocked_at
+    - name
+    - reasons
+    - reference_ids
+    - status
+    - tenant_id
     type: object
   internal_api.blockedReferenceResponse:
     properties:
@@ -4126,6 +5157,8 @@ definitions:
       url:
         description: URL is where the advisory is described; absent when none is known.
         type: string
+    required:
+    - id
     type: object
   internal_api.jobAttemptErrorResponse:
     properties:
@@ -4137,6 +5170,10 @@ definitions:
         type: string
       trace:
         type: string
+    required:
+    - at
+    - attempt
+    - error
     type: object
   internal_api.jobKindListResponse:
     properties:
@@ -4146,6 +5183,9 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/internal_api.jobScopeMeta'
+    required:
+    - data
+    - meta
     type: object
   internal_api.jobKindResponse:
     properties:
@@ -4153,6 +5193,9 @@ definitions:
         type: string
       queue:
         type: string
+    required:
+    - kind
+    - queue
     type: object
   internal_api.jobListMeta:
     properties:
@@ -4167,6 +5210,10 @@ definitions:
         - deployment
         - organization
         type: string
+    required:
+    - has_more
+    - limit
+    - scope
     type: object
   internal_api.jobListResponse:
     properties:
@@ -4176,6 +5223,9 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/internal_api.jobListMeta'
+    required:
+    - data
+    - meta
     type: object
   internal_api.jobQueueListResponse:
     properties:
@@ -4185,6 +5235,9 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/internal_api.jobScopeMeta'
+    required:
+    - data
+    - meta
     type: object
   internal_api.jobQueueResponse:
     properties:
@@ -4196,6 +5249,9 @@ definitions:
         type: string
       paused_at:
         type: string
+    required:
+    - counts
+    - name
     type: object
   internal_api.jobResponse:
     properties:
@@ -4246,6 +5302,16 @@ definitions:
         type: array
       tenant_id:
         type: string
+    required:
+    - attempt
+    - created_at
+    - id
+    - kind
+    - max_attempts
+    - priority
+    - queue
+    - scheduled_at
+    - state
     type: object
   internal_api.jobScopeMeta:
     properties:
@@ -4257,6 +5323,8 @@ definitions:
         - deployment
         - organization
         type: string
+    required:
+    - scope
     type: object
   internal_api.periodicJobListResponse:
     properties:
@@ -4266,6 +5334,9 @@ definitions:
         type: array
       meta:
         $ref: '#/definitions/internal_api.jobScopeMeta'
+    required:
+    - data
+    - meta
     type: object
   internal_api.periodicJobResponse:
     properties:
@@ -4279,6 +5350,10 @@ definitions:
         type: string
       queue:
         type: string
+    required:
+    - interval_seconds
+    - kind
+    - queue
     type: object
 info:
   contact: {}
