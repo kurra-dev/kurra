@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyPatch, diffSettings } from "./settings-patch";
+import { diffSettings } from "./settings-patch";
 
 describe("diffSettings", () => {
   it("is empty when nothing changed, even for nested values in another key order", () => {
@@ -29,21 +29,5 @@ describe("diffSettings", () => {
     expect(diffSettings({ l: ["a"] }, { l: ["a", "b"] })).toEqual({
       l: ["a", "b"],
     });
-  });
-});
-
-describe("applyPatch", () => {
-  it("sets, removes and leaves the rest, like the server", () => {
-    expect(applyPatch({ a: 1, b: 2, c: 3 }, { b: null, c: 4, d: 5 })).toEqual({
-      a: 1,
-      c: 4,
-      d: 5,
-    });
-  });
-
-  it("does not change its input", () => {
-    const before = { a: 1 };
-    applyPatch(before, { a: null });
-    expect(before).toEqual({ a: 1 });
   });
 });

@@ -121,15 +121,8 @@ export function Policies({
   const putOrg = usePutOrgPolicy(orgID);
 
   const org: SettingsMap = orgSettings.data ?? {};
-  const tenantRow = tenants.data?.find((x) => x.id === tenantID);
-  // The server's own map first (settings:read is enough); else the tenant list's (org_tenants:read, older servers); else
-  // only the merged view is known and the form stays read-only.
-  const ownMap = tenantSettings.data?.own ?? tenantRow?.settings;
-  const rawKnown =
-    tenantSettings.data?.own !== undefined || tenantRow !== undefined;
-  const own: SettingsMap = rawKnown
-    ? (ownMap ?? {})
-    : (tenantSettings.data?.effective ?? {});
+  // The tenant's own unmerged map: settings:read is enough, no org_tenants:read needed.
+  const own: SettingsMap = tenantSettings.data?.own ?? {};
   const withSources = entitlements.data?.advisory_block ?? true;
   const withMinAge = entitlements.data?.minimum_age ?? true;
   const withVerification = entitlements.data?.registry_signatures ?? true;
@@ -241,7 +234,6 @@ export function Policies({
   if (level === "organization") {
     if (!canWriteOrg) unavailable = { reason: t.readOnlyOrgNoWrite };
   } else if (!canWrite) unavailable = { reason: t.readOnlyNoWrite };
-  else if (!rawKnown) unavailable = { reason: t.readOnlyNoRaw };
 
   const tenantCount = tenants.data?.length ?? 1;
   const changedList = format.list(pending?.labels ?? []);

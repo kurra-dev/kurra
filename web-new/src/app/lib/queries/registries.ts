@@ -146,7 +146,7 @@ export const registriesApi = {
       tenantPath(tenantId, `upstream-credentials/${encodeURIComponent(id)}`),
       input,
     ),
-  /** One page. `q` and `scheme` are filters of newer servers (an older one ignores them and returns everything). */
+  /** One page, filtered by `q` and `scheme` on the server. */
   credentialsPage: (
     tenantId: string,
     o: {
@@ -157,7 +157,7 @@ export const registriesApi = {
     },
     signal?: AbortSignal,
   ) =>
-    request<{ data: UpstreamCredential[]; meta?: CredentialListMeta }>(
+    request<{ data: UpstreamCredential[]; meta: CredentialListMeta }>(
       "GET",
       tenantPath(
         tenantId,
@@ -305,8 +305,8 @@ const ledgerPage = (
       signal,
     ),
   initialPageParam: undefined as string | undefined,
-  getNextPageParam: (last: { meta?: CredentialListMeta }) =>
-    last.meta?.has_more && last.meta.next_cursor
+  getNextPageParam: (last: { meta: CredentialListMeta }) =>
+    last.meta.has_more && last.meta.next_cursor
       ? last.meta.next_cursor
       : undefined,
 });
@@ -319,10 +319,9 @@ export const credentialsLedgerOptions = (tenantId: string) =>
   });
 
 /**
- * The Credentials ledger. A newer server answers with `meta.total`: when the list needs more than one page (`has_more`) it is
- * "paged": q and scheme are sent to the server (keyset on name), "Load more" reads the next page, and `needsAll` (a sort or a
- * client-side filter that needs every row) reads the rest. When everything fits in one page, or the server is older (no
- * `total`: it ignores filters), the whole list is read, bounded, and filtered here, exactly as before.
+ * The Credentials ledger. When the list needs more than one page (`has_more`) it is "paged": q and scheme are sent to the
+ * server (keyset on name), "Load more" reads the next page, and `needsAll` (a sort or a client-side filter that needs every
+ * row) reads the rest, bounded. When everything fits in one page, q and scheme are applied here.
  */
 export function useCredentialsLedger(
   tenantId: string,
@@ -334,9 +333,7 @@ export function useCredentialsLedger(
     ...credentialsLedgerOptions(tenantId),
     enabled,
   });
-  const first = base.data?.pages[0]?.meta;
-  const supportsFilters = typeof first?.total === "number";
-  const paged = supportsFilters && first?.has_more === true;
+  const paged = base.data?.pages[0]?.meta.has_more === true;
 
   const q = filter.q?.trim() || undefined;
   const scheme = [...filter.scheme].sort();
@@ -353,25 +350,24 @@ export function useCredentialsLedger(
   });
   const active = filterActive ? filtered : base;
 
-  // An older server (no total) has no way to filter or page: read everything, as the list always did.
-  const readAll = !supportsFilters || (paged && needsAll);
+  const readRest = paged && needsAll;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = active;
   const loaded = active.data?.pages.length ?? 0;
   useEffect(() => {
     if (
-      readAll &&
+      readRest &&
       hasNextPage &&
       !isFetchingNextPage &&
       loaded < LEDGER_MAX_PAGES
     )
       void fetchNextPage();
-  }, [readAll, hasNextPage, isFetchingNextPage, loaded, fetchNextPage]);
+  }, [readRest, hasNextPage, isFetchingNextPage, loaded, fetchNextPage]);
 
   const pages = active.data?.pages ?? [];
   return {
     rows: pages.flatMap((p) => p.data),
-    /** The filtered count, when the server says it. */
-    total: pages.at(-1)?.meta?.total,
+    /** The filtered count the server reports. */
+    total: pages.at(-1)?.meta.total,
     /** Paged mode: filters go to the server and more pages can be loaded. */
     paged,
     filterActive,

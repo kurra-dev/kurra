@@ -1103,17 +1103,6 @@ export function useActivityMessages() {
         message: "No events match your filters",
         comment: "Title shown when the chosen filters match no events.",
       }),
-      mergedNotice: (shown: number) =>
-        t({
-          id: "activity.merged-notice",
-          message: plural(shown, {
-            one: "Showing the newest # event. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.",
-            other:
-              "Showing the newest # events. This server can't page through results that use several values for one filter. Choose one value for each filter to see older events.",
-          }),
-          comment:
-            "Notice shown when an older server forces kurra to merge several result sets. The number is how many events are shown.",
-        }),
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
@@ -1225,13 +1214,6 @@ export function useActivityMessages() {
               comment:
                 "Help text under the filtered export choice. The period is a name such as Last 24 hours. The number counts filters other than the period.",
             }),
-      exportMultiReason: t({
-        id: "activity.export-multi-reason",
-        message:
-          "This server can export only one value per filter. Narrow each filter to one value, or export all events.",
-        comment:
-          "Why the filtered export choice can't be used when a filter has several values.",
-      }),
       exportScopeAll: t({
         id: "activity.export-scope-all",
         message: "All events in this organization",

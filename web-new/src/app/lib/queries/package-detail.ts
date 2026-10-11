@@ -178,7 +178,7 @@ export const detailApi = {
       ecosystem: string;
       name: string;
       version?: string;
-      /** Why it is released, kept in the audit log; an older server ignores it. */
+      /** Why it is released, kept in the audit log. */
       reason?: string;
     },
   ) =>

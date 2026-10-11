@@ -630,15 +630,6 @@ describe("registry signature row", () => {
       );
       expect(await screen.findByText("Blocked")).toBeInTheDocument();
     });
-
-    it("a row with no scheme (an older server) reads as a signature", async () => {
-      trustWithPlan(
-        detail({ registry_signature: { state: "verified", blocked: false } }),
-        true,
-      );
-      expect(await screen.findByText("Registry signature")).toBeInTheDocument();
-      expect(screen.queryByText("Checksum database")).toBeNull();
-    });
   });
 
   describe("attestation scheme (PyPI)", () => {

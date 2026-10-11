@@ -1,5 +1,5 @@
-// Registry > Credentials against a newer server: usage, rotation and last use on the credential, filters and paging on the
-// server, the verify call. credentials.test.tsx covers the older server (none of these fields), which must keep working.
+// Registry > Credentials: usage, rotation and last use on the credential, filters and paging on the server, the verify
+// call. credentials.test.tsx covers the list, the drawer and the dialogs.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -114,7 +114,6 @@ const registries = () => [
 const world = (over: Partial<RegistryWorld> = {}): RegistryWorld => ({
   registries: registries(),
   credentials: CREDS.map((c) => ({ ...c })),
-  credsNew: true,
   ...over,
 });
 
@@ -201,7 +200,7 @@ const rowOf = (t: HTMLElement, name: string) =>
     .getByText(name, { selector: "a" })
     .closest("[role=row]") as HTMLElement;
 
-describe("Credentials on a newer server: usage from the credential", () => {
+describe("Credentials: usage from the credential", () => {
   it("takes the usage from the credentials and asks only for the active mirrors, to name them", async () => {
     const fn = stubRegistriesApi(world());
     renderPage();
@@ -258,7 +257,7 @@ describe("Credentials on a newer server: usage from the credential", () => {
   });
 });
 
-describe("Credentials on a newer server: rotation and last use", () => {
+describe("Credentials: rotation and last use", () => {
   it("shows when the secret was rotated and when it was last used, or that it never was", async () => {
     stubRegistriesApi(world());
     const first = renderPage(admin, { credential: "cr1" });
@@ -273,31 +272,6 @@ describe("Credentials on a newer server: rotation and last use", () => {
     const other = await screen.findByRole("dialog", { name: "cargo-key" });
     await waitFor(() => expect(other).toHaveTextContent("Never used"));
     expect(other).toHaveTextContent("Secret last set");
-  });
-
-  it("an older server shows neither, and no Verify", async () => {
-    stubRegistriesApi(
-      world({
-        credsNew: false,
-        // What an older server returns: none of the newer fields.
-        credentials: CREDS.map((c) => {
-          const older: Partial<(typeof CREDS)[number]> = { ...c };
-          delete older.secret_rotated_at;
-          delete older.last_used_at;
-          return older as (typeof CREDS)[number];
-        }),
-      }),
-    );
-    renderPage(admin, { credential: "cr1" });
-    const drawer = await screen.findByRole("dialog", { name: "hub-login" });
-    await waitFor(() => expect(drawer).toHaveTextContent("Docker Hub"));
-    expect(drawer).not.toHaveTextContent("Secret last set");
-    expect(drawer).not.toHaveTextContent("Last used");
-    expect(
-      within(drawer).queryByRole("button", {
-        name: "Verify upstream credential",
-      }),
-    ).toBeNull();
   });
 
   it("says how many active mirrors pick up a rotation, not the removed ones", async () => {
@@ -316,7 +290,7 @@ describe("Credentials on a newer server: rotation and last use", () => {
   });
 });
 
-describe("Credentials on a newer server: verify", () => {
+describe("Credentials: verify", () => {
   const openDrawer = async (id: string, name: string, me: Me = admin) => {
     const view = renderPage(me, { credential: id });
     const drawer = await screen.findByRole("dialog", { name });
@@ -460,7 +434,7 @@ describe("Credentials on a newer server: verify", () => {
   });
 });
 
-describe("Credentials on a newer server: server filters and paging", () => {
+describe("Credentials: server filters and paging", () => {
   const many = () =>
     world({
       credsPageSize: 2,
@@ -547,8 +521,8 @@ describe("Credentials on a newer server: server filters and paging", () => {
     expect(screen.queryByText("Upstream credential not found")).toBeNull();
   });
 
-  it("an older server (no total) is read to the end and filtered here", async () => {
-    const fn = stubRegistriesApi(world({ credsNew: false }));
+  it("filters a list that fits in one page here, without asking the server", async () => {
+    const fn = stubRegistriesApi(world());
     const { user } = renderPage();
     await screen.findByText("hub-login");
     await user.type(
@@ -561,7 +535,7 @@ describe("Credentials on a newer server: server filters and paging", () => {
   });
 });
 
-describe("Credentials on a newer server: delete", () => {
+describe("Credentials: delete", () => {
   it("refuses from the usage the server sent, without registries:read, and sends no delete", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(blind);

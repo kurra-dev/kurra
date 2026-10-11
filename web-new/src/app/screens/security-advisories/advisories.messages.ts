@@ -636,13 +636,6 @@ export function useAdvisoriesMessages() {
         message: "Refresh",
         comment: "Button that loads the list again.",
       }),
-      singleValueNotice: (filters: string[]) =>
-        t({
-          id: "security-advisories.single-value-notice",
-          message: `This server accepts one value for each of these filters: ${{ filters: format.list(filters) }}. Only the first value of each applies, so the list may include more than you chose.`,
-          comment:
-            "Shown only when the server is older than the console. The placeholder is a list of filter names.",
-        }),
       chip: (label: string, value: string) =>
         t({
           id: "security-advisories.chip",

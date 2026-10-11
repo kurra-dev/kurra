@@ -49,17 +49,6 @@ export function useGovernanceOverrides(
   return useList(tenantID, decision, enabled, (r) => r.data);
 }
 
-/**
- * What the server advertises in the list's `meta`: `batch` is true when POST .../governance/batch exists. An older
- * server sends no `meta`, so this is false and the page falls back to one call per row. Unknown (false) until loaded.
- */
-export function useGovernanceBatchSupport(tenantID: string, enabled: boolean) {
-  return (
-    useList(tenantID, "block", enabled, (r) => r.meta?.batch === true).data ??
-    false
-  );
-}
-
 export interface OverrideRef {
   ecosystem: string;
   name: string;

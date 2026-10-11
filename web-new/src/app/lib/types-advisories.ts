@@ -18,8 +18,6 @@ export type AdvisoriesMeta = Schema<"SecurityAdvisoryMeta">;
 export interface AdvisoriesPage {
   data: SecurityAdvisoryRow[];
   meta: AdvisoriesMeta;
-  /** Set client side by an older server's fallback: the filters whose extra values were not sent. */
-  singleValueOnly?: ("ecosystem" | "decision")[];
 }
 
 /** The server-side filters, in the wire's names. */
@@ -27,6 +25,6 @@ export interface AdvisoriesFilters {
   /** Several values go out as repeated params (IN). */
   ecosystem?: string[];
   min_severity?: string;
-  /** `allow`, `block` or `not_evaluated`. An older server ignores it (the list stays unfiltered). */
+  /** `allow`, `block` or `not_evaluated`. */
   decision?: string[];
 }

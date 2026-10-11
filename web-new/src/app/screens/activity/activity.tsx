@@ -7,7 +7,6 @@ import {
 } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
-import { InlineAlert } from "@/components/inline-alert";
 import {
   PageHeader,
   PageHeaderDescription,
@@ -31,7 +30,7 @@ import {
   useOrgMembers,
   useOrgTenantList,
 } from "../../lib/queries/activity";
-import { isMultiValue, multiOf } from "../../lib/queries/activity";
+import { multiOf } from "../../lib/queries/activity";
 import { useServicePrincipalNames } from "../../lib/queries/service-principals";
 import { useEntitlements } from "../../lib/queries/shell";
 import { formatLocalTimestamp } from "../../lib/time";
@@ -162,7 +161,6 @@ export function Activity({
     meta?.available_actions ?? [],
     filters.action,
   );
-  const merged = activity.data?.merged;
 
   const status = activity.isError
     ? "error"
@@ -402,9 +400,6 @@ export function Activity({
             />
           </Toolbar>
 
-          {merged?.truncated ? (
-            <InlineAlert tone="info">{t.mergedNotice(rows.length)}</InlineAlert>
-          ) : null}
           <h2 className="sr-only">{t.resultsHeading}</h2>
           <div ref={resultsRef} tabIndex={-1} className="min-w-0 outline-none">
             <Table
@@ -492,8 +487,6 @@ export function Activity({
             onOpenChange={setExporting}
             orgID={orgID}
             getFilters={() => multiOf(resolveFilters(search, Date.now()))}
-            // Only an older server (the page had to be merged client side) cannot export several values.
-            filteredUnavailable={isMultiValue(filters) && merged !== undefined}
             periodLabel={periodText}
             otherFilters={applied - (isDefaultPeriod(period) ? 0 : 1)}
             save={saveExport}
