@@ -58,7 +58,7 @@ describe("floating-actions: constants", () => {
 });
 
 // The contract names `kurra/no-fixed-position`, `kurra/no-100vh`, `kurra/primary-in-header`. The repository ships
-// `sticky-allowlist` and `no-vh` (same jobs); `primary-in-header` does not exist yet (the handoff notes).
+// `sticky-allowlist` and `no-vh` (same jobs); `primary-in-header` does not exist yet.
 tester.run(
   "FAB-01 V2 V3 no fixed position (sticky-allowlist)",
   plugin.rules["sticky-allowlist"]!,
