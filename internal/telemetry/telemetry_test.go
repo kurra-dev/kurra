@@ -62,6 +62,13 @@ func (f *fakeStateStore) GetOrCreate(context.Context) (State, error) {
 	return f.state, nil
 }
 
+func (f *fakeStateStore) RecordCheckIn(_ context.Context, at time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.state.LastCheckInAt = at
+	return nil
+}
+
 func newTestReporter(serverURL string) *Reporter {
 	return &Reporter{
 		Endpoint:   serverURL,
@@ -268,6 +275,44 @@ func TestReporter_BackoffTransitions(t *testing.T) {
 	}
 	if lastErr != nil {
 		t.Fatalf("expected the final attempt (after 3 failures) to succeed, got: %v", lastErr)
+	}
+}
+
+func TestFirstWaitAfter(t *testing.T) {
+	now := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+	soonest := firstCheckInDelay
+	latest := firstCheckInDelay + firstCheckInSpread
+
+	for range 1000 {
+		if got := firstWaitAfter(time.Time{}, now); got < soonest || got > latest {
+			t.Fatalf("never reported: wait %v, want within [%v, %v]", got, soonest, latest)
+		}
+		if got := firstWaitAfter(now.Add(-24*time.Hour), now); got < soonest || got > latest {
+			t.Fatalf("reported a day ago: wait %v, want within [%v, %v]", got, soonest, latest)
+		}
+	}
+
+	// A restart 10 minutes after a check-in waits out the rest of the hour.
+	if got, want := firstWaitAfter(now.Add(-10*time.Minute), now), 50*time.Minute; got != want {
+		t.Fatalf("reported 10m ago: wait %v, want %v", got, want)
+	}
+}
+
+func TestReporter_CheckInRecordsLastCheckIn(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(Response{})
+	}))
+	defer server.Close()
+
+	r := newTestReporter(server.URL)
+	states := r.States.(*fakeStateStore)
+
+	if err := r.CheckInOnce(t.Context()); err != nil {
+		t.Fatalf("CheckInOnce: %v", err)
+	}
+	st, _ := states.GetOrCreate(t.Context())
+	if st.LastCheckInAt.IsZero() || time.Since(st.LastCheckInAt) > time.Minute {
+		t.Fatalf("LastCheckInAt = %v, want ~now", st.LastCheckInAt)
 	}
 }
 

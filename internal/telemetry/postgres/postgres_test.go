@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -55,6 +56,26 @@ func TestStore_GetOrCreate_PersistsAcrossCalls(t *testing.T) {
 	}
 	if second.InstanceID != first.InstanceID {
 		t.Fatalf("expected the same InstanceID across calls (simulating HA replicas sharing one row), got %q then %q", first.InstanceID, second.InstanceID)
+	}
+}
+
+func TestStore_RecordCheckIn_Persists(t *testing.T) {
+	database := connect(t)
+	store := telemetrypg.New(database)
+
+	if _, err := store.GetOrCreate(t.Context()); err != nil {
+		t.Fatalf("GetOrCreate: %v", err)
+	}
+	at := time.Now().UTC().Truncate(time.Microsecond)
+	if err := store.RecordCheckIn(t.Context(), at); err != nil {
+		t.Fatalf("RecordCheckIn: %v", err)
+	}
+	got, err := store.GetOrCreate(t.Context())
+	if err != nil {
+		t.Fatalf("GetOrCreate after RecordCheckIn: %v", err)
+	}
+	if !got.LastCheckInAt.Equal(at) {
+		t.Fatalf("LastCheckInAt = %v, want %v", got.LastCheckInAt, at)
 	}
 }
 

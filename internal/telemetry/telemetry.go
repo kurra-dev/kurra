@@ -46,6 +46,19 @@ const DefaultEndpoint = "https://telemetry.kurra.dev/v1/report"
 // ±25% in Reporter.Run.
 const checkInInterval = 24 * time.Hour
 
+// firstCheckInDelay and firstCheckInSpread bound the wait before a
+// process's first check-in: firstCheckInDelay plus up to
+// firstCheckInSpread, so a deployment restarted more often than the
+// steady-state cadence still reports.
+const (
+	firstCheckInDelay  = 30 * time.Second
+	firstCheckInSpread = time.Minute
+)
+
+// minCheckInGap is the least time between two successful check-ins, across
+// restarts and replicas — what keeps a crash loop from reporting every start.
+const minCheckInGap = time.Hour
+
 // maxBackoff is the ceiling exponential backoff climbs to on repeated
 // failure, and the flat retry interval once there.
 const maxBackoff = time.Hour
@@ -116,7 +129,8 @@ func Sign(telemetrySecret, instanceID, replicaID, licenseID, organizationID stri
 
 // State is the one persisted row per deployment (telemetry_state).
 type State struct {
-	InstanceID string
+	InstanceID    string
+	LastCheckInAt time.Time // zero if the deployment has never reported
 }
 
 // StateStore persists State — postgres implementation in
@@ -130,6 +144,8 @@ type StateStore interface {
 	// load balancer converges on the same InstanceID instead of each
 	// minting its own.
 	GetOrCreate(ctx context.Context) (State, error)
+	// RecordCheckIn stores at as the deployment's last successful check-in.
+	RecordCheckIn(ctx context.Context, at time.Time) error
 }
 
 // Counters aggregates in-memory, request-path-cheap facts between
@@ -191,8 +207,9 @@ type Reporter struct {
 	startedAt time.Time
 }
 
-// Run blocks until ctx is canceled: checks in on a jittered once-daily
-// cadence, retries a failed check-in with exponential backoff (1m, 2m,
+// Run blocks until ctx is canceled: checks in shortly after start (at
+// most once per minCheckInGap across restarts), then on a jittered
+// once-daily cadence, retries a failed check-in with exponential backoff (1m, 2m,
 // 4m, 8m, 16m, 32m, capped at 1h, then flat 1h) until one succeeds, and
 // resets to the steady-state schedule on the next success. Never
 // panics or returns an error — every failure mode is logged and
@@ -201,13 +218,18 @@ type Reporter struct {
 // shares with enterprise/license's own failure handling.
 func (r *Reporter) Run(ctx context.Context) {
 	backoff := time.Duration(0) // 0 means "not currently backing off"
+	first := true
 	for {
 		var wait time.Duration
-		if backoff > 0 {
+		switch {
+		case first:
+			wait = r.firstWait(ctx)
+		case backoff > 0:
 			wait = backoff
-		} else {
+		default:
 			wait = jitter(checkInInterval)
 		}
+		first = false
 
 		select {
 		case <-ctx.Done():
@@ -299,7 +321,31 @@ func (r *Reporter) CheckInOnce(ctx context.Context) error {
 		r.OnRevocation(ctx, licenseID, resp.Revoked)
 	}
 	r.Counters.Reset()
+	if err := r.States.RecordCheckIn(ctx, payload.CheckedInAt); err != nil {
+		r.logger().Warn("telemetry: record check-in", "err", err)
+	}
 	return nil
+}
+
+// firstWait is the delay before a process's first check-in: a short random
+// delay, pushed out so it lands at least minCheckInGap after the last
+// recorded check-in.
+func (r *Reporter) firstWait(ctx context.Context) time.Duration {
+	var last time.Time
+	if state, err := r.States.GetOrCreate(ctx); err != nil {
+		r.logger().Debug("telemetry: read last check-in (non-fatal)", "err", err)
+	} else {
+		last = state.LastCheckInAt
+	}
+	return firstWaitAfter(last, time.Now())
+}
+
+func firstWaitAfter(last, now time.Time) time.Duration {
+	wait := firstCheckInDelay + time.Duration(rand.Int64N(int64(firstCheckInSpread))) //nolint:gosec // scheduling jitter, not security-sensitive
+	if last.IsZero() {
+		return wait
+	}
+	return max(wait, minCheckInGap-now.Sub(last))
 }
 
 func (r *Reporter) send(ctx context.Context, payload Payload) (Response, error) {
