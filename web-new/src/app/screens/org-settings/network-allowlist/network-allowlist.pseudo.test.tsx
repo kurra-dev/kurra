@@ -27,6 +27,7 @@ const owner: Me = {
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
 };
 
 // Fixture data and network values: shown as they are.

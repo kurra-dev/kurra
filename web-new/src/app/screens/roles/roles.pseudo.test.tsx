@@ -22,13 +22,26 @@ const me: Me = {
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
   login: "ada",
   name: "Ada",
 };
 
 const CATALOG: PermissionInfo[] = [
-  { key: "artifacts:read", description: "Browse cached packages" },
-  { key: "tokens:write", description: "Create tokens for others" },
+  {
+    key: "artifacts:read",
+    description: "Browse cached packages",
+    verb_class: "read",
+    scope: "tenant",
+    registry_scoped: false,
+  },
+  {
+    key: "tokens:write",
+    description: "Create tokens for others",
+    verb_class: "write",
+    scope: "tenant",
+    registry_scoped: false,
+  },
 ];
 const at = "2026-03-01T10:00:00Z";
 const role = (over: Partial<RoleRecord> & { id: string; name: string }) => ({

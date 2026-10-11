@@ -1,7 +1,7 @@
 // Pure rules for Organization > Tenants: the slug, the name check, the tenant limit, member counts, filtering and sorting.
 import type { OrgMember } from "../../lib/types-activity";
 import type { RoleRecord } from "../../lib/types-roles";
-import type { Tenant } from "../../lib/types-shell";
+import type { OrgTenant } from "../../lib/types-shell";
 import { SYSTEM_ROLE_ORDER } from "../roles/roles-model";
 import type { SortDir, SortKey, TenantsSearch } from "./tenants-state";
 
@@ -71,7 +71,7 @@ export function quotaState(
   return { used, max, full: used >= max };
 }
 
-export interface TenantRow extends Tenant {
+export interface TenantRow extends OrgTenant {
   /** Accounts in the tenant: the server's `member_count`, else derived from the people list; undefined when neither is known. */
   members?: number;
   /** Registries that are not removed; only a newer server counts them. */
@@ -101,7 +101,7 @@ export function memberCounts(
 
 /** The server's own count wins; otherwise the derivation from the people list, when that was readable. */
 export function withMembers(
-  tenants: readonly Tenant[],
+  tenants: readonly OrgTenant[],
   counts: ReadonlyMap<string, number> | undefined,
 ): TenantRow[] {
   return tenants.map((t) => {
@@ -119,7 +119,7 @@ export function withMembers(
 }
 
 /** Every row carries the server's counts (an empty list proves nothing, so it is not counted as known). */
-export const hasServerCounts = (tenants: readonly Tenant[]): boolean =>
+export const hasServerCounts = (tenants: readonly OrgTenant[]): boolean =>
   tenants.length > 0 && tenants.every((t) => t.member_count !== undefined);
 
 /**

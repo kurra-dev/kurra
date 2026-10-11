@@ -92,6 +92,7 @@ const admin: Me = {
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
   login: "ada",
   name: "Ada",
 };
@@ -115,6 +116,7 @@ const principal = (
   id,
   tenant_id: "t1",
   name,
+  description: "",
   role: roleName,
   disabled: false,
   token_count: 0,

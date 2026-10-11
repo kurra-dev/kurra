@@ -57,6 +57,7 @@ const me: Me = {
     max_upstreams: 10,
   },
   organization: { id: "o1", name: "Acme Corp" },
+  org_role: null,
   login: "ada",
   name: "Ada Lovelace",
   token_lifetime: { default_days: 30, max_days: 90 },

@@ -72,14 +72,15 @@ describe("classification", () => {
   });
 
   it("falls back to registry_scoped when an older server sends no scope", () => {
-    expect(
-      isRegistryScoped({
-        key: "npm:pull",
-        description: "",
-        registry_scoped: true,
-      }),
-    ).toBe(true);
-    expect(isRegistryScoped({ key: "npm:pull", description: "" })).toBe(false);
+    // An older server's catalog entry has no scope (and sometimes no registry_scoped).
+    const flagged = {
+      key: "npm:pull",
+      description: "",
+      registry_scoped: true,
+    } as PermissionInfo;
+    const bare = { key: "npm:pull", description: "" } as PermissionInfo;
+    expect(isRegistryScoped(flagged)).toBe(true);
+    expect(isRegistryScoped(bare)).toBe(false);
   });
 });
 
@@ -125,9 +126,12 @@ describe("groupCatalog", () => {
   });
 
   it("keeps a registry permission of an unknown verb class with its resource", () => {
-    const groups = groupCatalog([
-      { ...p("npm:pull", "pull", "registry"), verb_class: undefined },
-    ]);
+    // An older server's catalog entry has no verb_class.
+    const unclassified = {
+      ...p("npm:pull", "pull", "registry"),
+      verb_class: undefined,
+    } as unknown as PermissionInfo;
+    const groups = groupCatalog([unclassified]);
     expect(groups.map((g) => g.resource)).toEqual(["npm"]);
   });
 
