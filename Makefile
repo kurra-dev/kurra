@@ -21,6 +21,10 @@ APP_NAME         := kurra
 BIN_DIR          := bin
 IMAGE            := $(APP_NAME):dev
 
+# Reported as the telemetry kurra_version; VERSION=x.y.z overrides.
+VERSION         ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION_LDFLAGS  = -X main.version=$(VERSION)
+
 comma := ,
 space := $(subst ,, )
 

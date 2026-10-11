@@ -89,6 +89,7 @@ jobs:
           file: deploy/Dockerfile
           load: true
           tags: kurra:release-${{ github.sha }}
+          build-args: GO_LDFLAGS=-X main.version=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

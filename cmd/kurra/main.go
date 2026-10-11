@@ -269,6 +269,10 @@ const readHeaderTimeout = 10 * time.Second
 // config knobs in internal/config/config.go.
 const advisoryOnChangeAsyncTimeout = 30 * time.Second
 
+// version is the release version, stamped at build time with
+// -ldflags "-X main.version=<version>"; "dev" for an unstamped build.
+var version = "dev"
+
 func main() {
 	cfg := config.Load()
 	if err := cfg.Validate(); err != nil {
@@ -330,7 +334,7 @@ func main() {
 	// bunotel query hook just below can use it immediately.
 	providers, shutdownObservability, err := observability.Setup(ctx, observability.Config{
 		ServiceName:    "kurra",
-		ServiceVersion: "dev", // no ldflags version-stamping in make/Makefile.build.mk yet
+		ServiceVersion: version,
 		Environment:    cfg.Environment,
 		TracingEnabled: cfg.TracingEnabled,
 		OTLPEndpoint:   cfg.OTelExporterEndpoint,
@@ -591,7 +595,7 @@ func main() {
 			License:        telemetryLicenseSource,
 			OnRevocation:   telemetryOnRevocation,
 			Logger:         logger,
-			KurraVersion:   "dev", // no ldflags version-stamping in make/Makefile.build.mk yet
+			KurraVersion:   version,
 			DeploymentKind: telemetryDeploymentKind,
 		}
 		go telemetryReporter.Run(ctx)

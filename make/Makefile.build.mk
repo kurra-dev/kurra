@@ -2,7 +2,7 @@
 
 .PHONY: build
 build: webnew-app-build $(EDITION_DEPS) ## Build the web console (web/dist-app, served at /dashboard/), then the kurra binary into bin/ — EDITION=enterprise|saas compiles in the private enterprise/ code (bin/kurra-<edition>)
-	go build $(GO_TAGS_FLAG) -o $(BIN_DIR)/$(BIN_NAME) ./cmd/kurra
+	go build $(GO_TAGS_FLAG) -ldflags "$(VERSION_LDFLAGS)" -o $(BIN_DIR)/$(BIN_NAME) ./cmd/kurra
 
 .PHONY: clean
 clean: ## Remove build artifacts
@@ -10,7 +10,7 @@ clean: ## Remove build artifacts
 
 .PHONY: container-build
 container-build: ## Build the kurra container image
-	docker build -f deploy/Dockerfile -t $(IMAGE) .
+	docker build -f deploy/Dockerfile --build-arg GO_LDFLAGS="$(VERSION_LDFLAGS)" -t $(IMAGE) .
 
 # enterprise/ is a private git submodule, empty on a plain clone. These live
 # here, not in enterprise/make/, so a clone that has not initialised it can
