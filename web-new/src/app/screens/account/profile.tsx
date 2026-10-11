@@ -47,16 +47,13 @@ export function Profile() {
           <DescriptionListItem term={t.termOrganization}>
             {me.organization.name}
           </DescriptionListItem>
-          {/* An older server sends no org_role: the row is left out rather than guessed. */}
-          {me.org_role !== undefined ? (
-            <DescriptionListItem term={t.termOrgRole}>
-              {me.org_role ? (
-                <Badge>{orgMembers.roleName(me.org_role)}</Badge>
-              ) : (
-                t.noOrgRole
-              )}
-            </DescriptionListItem>
-          ) : null}
+          <DescriptionListItem term={t.termOrgRole}>
+            {me.org_role ? (
+              <Badge>{orgMembers.roleName(me.org_role)}</Badge>
+            ) : (
+              t.noOrgRole
+            )}
+          </DescriptionListItem>
           <DescriptionListItem term={t.termTenant}>
             {me.tenant.name}
           </DescriptionListItem>
