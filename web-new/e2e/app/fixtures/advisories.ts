@@ -100,10 +100,6 @@ export interface AdvisoryOptions {
   status?: number;
   /** Fail this many list requests with a 500 first. */
   failures?: number;
-  /** Answer like a server that predates `advisories`, `total` and the `decision` filter. */
-  legacy?: boolean;
-  /** Answer like a server that reads one value per filter (the first) and sends no `meta.multi_filter`. */
-  singleValue?: boolean;
 }
 
 export interface Recorded {
@@ -148,18 +144,15 @@ export async function mockAdvisories(
         });
       }
       const floor = rank[q.get("min_severity") ?? ""] ?? -1;
-      const multi = !options.legacy && !options.singleValue;
-      // Repeated or comma-separated, like the real server; an older one reads the first value only.
-      const values = (key: string) => {
-        const all = q
+      // Repeated or comma-separated, like the real server.
+      const values = (key: string) =>
+        q
           .getAll(key)
           .flatMap((v) => v.split(","))
           .map((v) => v.trim())
           .filter(Boolean);
-        return multi ? all : all.slice(0, 1);
-      };
       const ecosystems = values("ecosystem");
-      const decisions = options.legacy ? [] : values("decision");
+      const decisions = values("decision");
       const matches = all.filter(
         (r) =>
           (ecosystems.length === 0 || ecosystems.includes(r.ecosystem)) &&
@@ -170,15 +163,12 @@ export async function mockAdvisories(
       const limit = Number(q.get("limit")) || 50;
       const start = Number((q.get("cursor") ?? "c0").slice(1));
       const more = start + limit < matches.length;
-      const page = matches.slice(start, start + limit);
       return route.fulfill({
         json: {
-          data: options.legacy
-            ? page.map((r) => ({ ...r, advisories: undefined }))
-            : page,
+          data: matches.slice(start, start + limit),
           meta: {
-            ...(options.legacy ? {} : { total: matches.length }),
-            ...(multi ? { multi_filter: true } : {}),
+            total: matches.length,
+            multi_filter: true,
             has_more: more,
             ...(more ? { next_cursor: `c${start + limit}` } : {}),
           },
