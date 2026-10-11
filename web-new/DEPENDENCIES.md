@@ -46,7 +46,6 @@ Ranges are the floors; the lockfile pins what was resolved on 2026-09-29.
 | cmdk                                                             | ^1.1.1         | 1.1.1        | combobox, multi-select, command-palette              |
 | react-day-picker                                                 | ^10.0.1        | 10.0.1       | datetime-picker                                      |
 | @tanstack/react-virtual                                          | ^3.14.0        | 3.14.13      | list, tree-view, table, log-viewer                   |
-| @tanstack/react-table                                            | ^9.2.0         | 9.2.4        | data-grid only                                       |
 | shiki, @shikijs/core, @shikijs/engine-javascript, @shikijs/langs | ^4.4.0         | 4.4.3        | code-block (see note 3)                              |
 | d3-scale, d3-shape                                               | ^4.0.2, ^3.2.0 | 4.0.2, 3.2.0 | chart-container                                      |
 
