@@ -68,7 +68,8 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div
       data-slot="package-detail"
-      className="@container/vp flex min-w-0 flex-col gap-4"
+      // Capped at the content width and centered in the pane, so on a very wide screen the detail does not hug the list.
+      className="@container/vp mx-auto flex w-full min-w-0 max-w-content flex-col gap-4"
     >
       {children}
     </div>
@@ -377,7 +378,9 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           ) : null}
           {versionRow}
         </DetailLayoutHeader>
-        <DetailLayoutBody>
+        {/* The sidebar goes beside the main column only from 1100px of pane, so the tables in it keep the width (720px)
+            they need to show their column headers; below that it stacks under the main column. */}
+        <DetailLayoutBody className="@cq-lg/vp:grid-cols-1 @cq-lg/vp:gap-x-0 @cq-lg/vp:gap-y-4 @min-[1100px]/vp:grid-cols-[minmax(0,1fr)_minmax(0,min(calc((100%-var(--detail-gap))*3/10),var(--detail-sidebar-max)))] @min-[1100px]/vp:gap-x-6 @min-[1100px]/vp:gap-y-0">
           <DetailLayoutMain className="flex flex-col gap-4">
             {body.main}
             {a ? <TrustSection m={m} artifact={a} /> : null}

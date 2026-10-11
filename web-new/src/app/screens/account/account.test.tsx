@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -1595,5 +1596,113 @@ describe("Account: every time is in the chosen zone, with the UTC time as its de
     const times = detail.querySelectorAll("time");
     expect(times).toHaveLength(1);
     expect(times[0]!.textContent).toBe("2026-09-29 23:01:00 GMT+13");
+  });
+});
+
+describe("Account: tables sort from their headers", () => {
+  const rowIds = (table: HTMLElement) =>
+    [...table.querySelectorAll("[data-slot=table-row]")].map((r) =>
+      r.getAttribute("data-row-id"),
+    );
+
+  it("lets every column of the tokens table sort", async () => {
+    stubApi({ tokens: [token("1")] });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.tokensTableLabel,
+    });
+    await within(table).findByText("token-1");
+    expectEveryColumnSortable(table);
+  });
+
+  it("sorts tokens by how many permissions they hold, then reverses", async () => {
+    const scope = (n: number) => ({
+      permissions: Array.from({ length: n }, (_, i) => `npm:p${i}`),
+      registry_scope: "all" as const,
+      registry_ids: [],
+    });
+    stubApi({
+      tokens: [
+        token("1", { scope: scope(3) }),
+        token("2", { scope: scope(1) }),
+        token("3", { scope: scope(2) }),
+      ],
+    });
+    const { user } = renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.tokensTableLabel,
+    });
+    await within(table).findByText("token-1");
+    expect(rowIds(table)).toEqual(["1", "2", "3"]);
+    const header = within(table).getByRole("button", { name: "Scope" });
+    await user.click(header);
+    expect(rowIds(table)).toEqual(["2", "3", "1"]);
+    await user.click(header);
+    expect(rowIds(table)).toEqual(["1", "3", "2"]);
+  });
+
+  it("lets every column of the sessions table sort", async () => {
+    stubApi({ sessions: [session("s1", { is_current: true }), session("s2")] });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.sessionsTableLabel,
+    });
+    await within(table).findByText(t.thisSession);
+    expectEveryColumnSortable(table);
+  });
+
+  it("sorts sessions by when they started, then reverses", async () => {
+    stubApi({
+      sessions: [
+        session("s1", { created_at: "2026-09-22T10:00:00Z" }),
+        session("s2", { created_at: "2026-09-20T10:00:00Z" }),
+        session("s3", { created_at: "2026-09-21T10:00:00Z" }),
+      ],
+    });
+    const { user } = renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.sessionsTableLabel,
+    });
+    await waitFor(() => expect(rowIds(table)).toHaveLength(3));
+    const header = within(table).getByRole("button", { name: "Signed in" });
+    await user.click(header);
+    expect(rowIds(table)).toEqual(["s2", "s3", "s1"]);
+    await user.click(header);
+    expect(rowIds(table)).toEqual(["s1", "s3", "s2"]);
+  });
+
+  it("lets every column of the activity table sort", async () => {
+    stubApi({ events: [event(0)] });
+    renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.activityTableLabel,
+    });
+    await within(table).findByText("resource-0");
+    expectEveryColumnSortable(table);
+  });
+
+  it("sorts activity by resource, then reverses", async () => {
+    stubApi({
+      events: [
+        { ...event(0), artifact: "resource-b" },
+        { ...event(1), artifact: "resource-c" },
+        { ...event(2), artifact: "resource-a" },
+      ],
+    });
+    const { user } = renderAccount();
+    const table = await screen.findByRole("table", {
+      name: t.activityTableLabel,
+    });
+    await within(table).findByText("resource-b");
+    const resources = () =>
+      [...table.querySelectorAll("[data-slot=table-row]")].map(
+        (r) => /resource-\w/.exec(r.textContent ?? "")?.[0],
+      );
+    expect(resources()).toEqual(["resource-b", "resource-c", "resource-a"]);
+    const header = within(table).getByRole("button", { name: "Resource" });
+    await user.click(header);
+    expect(resources()).toEqual(["resource-a", "resource-b", "resource-c"]);
+    await user.click(header);
+    expect(resources()).toEqual(["resource-c", "resource-b", "resource-a"]);
   });
 });

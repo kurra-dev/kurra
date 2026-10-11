@@ -26,6 +26,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
@@ -510,6 +511,7 @@ export function Members({
               : t.rowLabelNoRole(u.email)
           }
           onRowActivate={(u) => onOpen(u.id)}
+          clientSort
           sort={sort}
           onSortChange={(next: TableSort | null) =>
             change(
@@ -529,7 +531,7 @@ export function Members({
             : { status })}
           refreshing={ledger.isFetching && !ledger.isPending}
           scroll="self"
-          className="max-h-[36rem] isolate"
+          className={`${LEDGER_MAX_H} isolate`}
           empty={empty}
         />
         {ledger.hasMore && status === "ready" ? (

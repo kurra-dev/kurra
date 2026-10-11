@@ -82,7 +82,7 @@ test.describe("cold start (empty tenant)", () => {
     await mockApi(page);
     await page.goto(BASE);
     await expect(
-      page.getByText(/Search for a package, or pick an ecosystem/),
+      page.getByText(/Search for a package by name, or select an ecosystem/),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "npm", exact: true }),
@@ -217,7 +217,7 @@ test.describe("results", () => {
       .click();
     await expect(page).not.toHaveURL(/q=/);
     await expect(
-      page.getByText(/Search for a package, or pick an ecosystem/),
+      page.getByText(/Search for a package by name, or select an ecosystem/),
     ).toBeVisible();
   });
 
@@ -445,7 +445,7 @@ for (const mode of ["light", "dark"] as const) {
       await mockApi(page);
       await page.goto(BASE);
       await expect(
-        page.getByText(/Search for a package, or pick an ecosystem/),
+        page.getByText(/Search for a package by name, or select an ecosystem/),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -494,7 +494,9 @@ test.describe("shots", () => {
           page.screenshot({ path: `${dir}/${name}-${mode}-${label}.png` });
         await page.goto(BASE);
         await expect(
-          page.getByText(/Search for a package, or pick an ecosystem/),
+          page.getByText(
+            /Search for a package by name, or select an ecosystem/,
+          ),
         ).toBeVisible();
         await shoot("unselected");
         await page.goto(`${BASE}?q=l`);
@@ -657,5 +659,25 @@ test.describe("query chips, coarse pointer", () => {
       .boundingBox())!;
     expect(clear.width).toBeGreaterThanOrEqual(44);
     expect(clear.height).toBeGreaterThanOrEqual(44);
+  });
+});
+
+test.describe("ultrawide screens", () => {
+  test("the package browser keeps the whole panel while other pages are capped", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 3440, height: 1200 });
+    await mockApi(page);
+    await page.goto(BASE);
+    await expect(page.locator("[data-slot=package-browser]")).toBeVisible();
+    const [panel, body] = await page.evaluate(() => {
+      const p = document.querySelector("[data-slot=shell-panel]")!;
+      return [
+        p.clientWidth,
+        p.firstElementChild!.getBoundingClientRect().width,
+      ];
+    });
+    // Padding included, the body is as wide as the panel.
+    expect(Math.abs(panel! - body!)).toBeLessThanOrEqual(2);
   });
 });

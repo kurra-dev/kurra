@@ -353,6 +353,7 @@ export function SecurityAdvisories({
               aria-label={t.tableLabel}
               columns={columns}
               rows={rows}
+              clientSort
               getRowLabel={getRowLabel}
               renderDetail={(row) => (
                 <RowDetail

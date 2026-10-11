@@ -367,7 +367,8 @@ export function ShellTopBar({
   const ctx = useShellInternal("TopBar");
   const { messages } = ctx;
   const barRef = useRef<HTMLElement>(null);
-  useMeasureSticky("top-bar", barRef);
+  // The top bar sits above the scrolling panel, so what sticks inside the panel needs no offset for it.
+  useMeasureSticky("top-bar", barRef, { overlapsScroller: false });
   return (
     <header
       ref={barRef}

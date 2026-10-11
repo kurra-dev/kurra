@@ -15,6 +15,7 @@ import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
 import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import {
   GOVERNANCE_SHORTCUTS,
@@ -25,6 +26,7 @@ import {
   useGovernanceReview,
   type GovernanceOutcome,
 } from "./index";
+import { ageSortValue } from "./governance-review.logic";
 import {
   GovernanceScene,
   makeItems,
@@ -38,8 +40,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   toast.clear();
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => { });
-  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
+  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(async () => {
   cleanup();
@@ -178,7 +180,7 @@ describe("governance-review", () => {
     const onDecide = vi.fn(async (): Promise<GovernanceOutcome> => ({
       ok: true,
       activityHref: "/organization/activity",
-      undo: async () => { },
+      undo: async () => {},
     }));
     const user = userEvent.setup();
     scene({ onDecide });
@@ -294,7 +296,7 @@ describe("governance-review", () => {
     const onDecide = vi.fn(async (): Promise<GovernanceOutcome> => ({
       ok: true,
       activityHref: "/organization/activity",
-      undo: async () => { },
+      undo: async () => {},
     }));
     const user = userEvent.setup();
     scene({ onDecide });
@@ -324,7 +326,7 @@ describe("governance-review", () => {
     const onDecide = vi.fn(async (): Promise<GovernanceOutcome> => ({
       ok: true,
       activityHref: "/organization/activity",
-      undo: async () => { },
+      undo: async () => {},
     }));
     const user = userEvent.setup();
     scene({ onDecide });
@@ -579,7 +581,7 @@ describe("governance-review", () => {
 
   it("V16 GVR-09 [unit] an outcome needs activityHref and undo; the Toast link uses activityHref", async () => {
     // @ts-expect-error activityHref is required
-    const noHref: GovernanceOutcome = { ok: true, undo: async () => { } };
+    const noHref: GovernanceOutcome = { ok: true, undo: async () => {} };
     // @ts-expect-error undo is required
     const noUndo: GovernanceOutcome = { ok: true, activityHref: "/x" };
     void noHref;
@@ -589,7 +591,7 @@ describe("governance-review", () => {
       onDecide: async () => ({
         ok: true,
         activityHref: "/organization/activity?entry=42",
-        undo: async () => { },
+        undo: async () => {},
       }),
     });
     await inputText(user);
@@ -712,6 +714,40 @@ describe("governance-review", () => {
     await user.click(approve());
     await waitFor(() => expect(inlineAlert()).not.toBeNull());
     await expectNoViolations(conflict.container);
+  });
+
+  it("every column of the queue table sorts from its header", () => {
+    scene({ variant: "page", items: makeItems(4) });
+    expectEveryColumnSortable(screen.getByRole("table"));
+  });
+
+  it("sorting the queue table by Age orders by how long a version has waited, and a second click reverses it", async () => {
+    const user = userEvent.setup();
+    const [d3, d1, h5, h2] = makeItems(4);
+    scene({ variant: "page", items: [d1!, d3!, h2!, h5!] });
+    const table = screen.getByRole("table");
+    const order = () =>
+      [...table.querySelectorAll<HTMLElement>('[data-slot="table-row"]')].map(
+        (r) => r.dataset.rowId,
+      );
+    // Given order is 1d, 3d, 2h, 5h.
+    expect(order()).toEqual(["item-1", "item-0", "item-3", "item-2"]);
+    await user.click(
+      within(table).getByRole("button", { name: /In quarantine/ }),
+    );
+    expect(order()).toEqual(["item-3", "item-2", "item-1", "item-0"]);
+    await user.click(
+      within(table).getByRole("button", { name: /In quarantine/ }),
+    );
+    expect(order()).toEqual(["item-0", "item-1", "item-2", "item-3"]);
+  });
+
+  it("ageSortValue reads units, adds parts, and has no value for free text", () => {
+    expect(ageSortValue("2h")).toBe(2);
+    expect(ageSortValue("1d 4h")).toBe(28);
+    expect(ageSortValue("30m")).toBe(0.5);
+    expect(ageSortValue("soon")).toBeNull();
+    expect(ageSortValue(<b>3d</b>)).toBeNull();
   });
 
   it("GVR-08 [unit] the page variant shows the queue, opens the detail on a row, and the back link returns", async () => {

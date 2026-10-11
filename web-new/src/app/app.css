@@ -4,13 +4,3 @@
 @source "../components";
 @source "../hooks";
 @source "../lib";
-
-/* The scrollbar's width is always reserved, so the shell doesn't shift between pages that scroll and pages that
-   don't. The reserved strip takes the root background: the surface, so it reads as part of the content panel and
-   top bar, which run to the right edge. */
-@layer base {
-  html {
-    scrollbar-gutter: stable;
-    background: var(--bg-surface);
-  }
-}

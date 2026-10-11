@@ -783,12 +783,15 @@ test.describe("recent activity period and detail", () => {
   });
 });
 
-// The document scrolls (not a table), whatever is under the pointer.
+// The shell's content panel scrolls (not a table), whatever is under the pointer.
 async function scrollPage(page: Page, dy: number) {
   // Content first: a short page would clamp the scroll.
   await expect(tokensTable(page)).toContainText(/token-|my laptop/);
   await expect(sessionsTable(page)).toContainText("Chrome on macOS");
-  await page.evaluate((y) => window.scrollBy(0, y), dy);
+  await page.evaluate(
+    (y) => document.querySelector("[data-slot=shell-panel]")!.scrollBy(0, y),
+    dy,
+  );
   await page.waitForTimeout(400);
 }
 
@@ -1042,5 +1045,23 @@ test.describe("times follow the browser zone and describe themselves in UTC", ()
     for (const iso of ["2026-09-01T10:00:00Z", "2026-09-29T10:00:00Z"]) {
       await expect(time(page, iso)).toHaveText(/ UTC$/);
     }
+  });
+});
+
+test.describe("ultrawide screens", () => {
+  test("a page's content is capped at the content width and centered in the panel", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 3440, height: 1200 });
+    await mockAccount(page);
+    await page.goto(BASE);
+    const panel = await box(page.locator("[data-slot=shell-panel]"));
+    const body = await box(page.locator("[data-slot=shell-panel] > div"));
+    expect(body.width).toBeLessThanOrEqual(1601);
+    expect(
+      Math.abs(
+        body.x - panel.x - (panel.x + panel.width - body.x - body.width),
+      ),
+    ).toBeLessThanOrEqual(2);
   });
 });

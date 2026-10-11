@@ -5,6 +5,7 @@ import type { Schema } from "./api-types";
 // ecosystem as a plain string, so this list is the UI's own.
 export const PACKAGE_SEARCH_ECOSYSTEMS = [
   "apk",
+  "apt",
   "cargo",
   "composer",
   "docker",

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import { retryPolicy } from "../../lib/query-client";
@@ -280,6 +281,36 @@ describe("table", () => {
     expect(
       within(table).getByText(localTime("2026-09-29T10:01:00Z")),
     ).toHaveAttribute("datetime", "2026-09-29T10:01:00.000Z");
+  });
+
+  it("has a sort button on every column", async () => {
+    stubApi();
+    renderActivity();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("resource-0");
+    expectEveryColumnSortable(table);
+  });
+
+  it("sorts the loaded events by a column and reverses on a second click", async () => {
+    stubApi({
+      events: [
+        event(0, { artifact: "resource-b" }),
+        event(1, { artifact: "resource-c" }),
+        event(2, { artifact: "resource-a" }),
+      ],
+    });
+    const { user } = renderActivity();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("resource-b");
+    const order = () =>
+      within(table)
+        .getAllByText(/^resource-[abc]$/)
+        .map((el) => el.textContent);
+    expect(order()).toEqual(["resource-b", "resource-c", "resource-a"]);
+    await user.click(within(table).getByRole("button", { name: "Resource" }));
+    expect(order()).toEqual(["resource-a", "resource-b", "resource-c"]);
+    await user.click(within(table).getByRole("button", { name: "Resource" }));
+    expect(order()).toEqual(["resource-c", "resource-b", "resource-a"]);
   });
 
   it("names service principals, the deployment's configuration and the new actions", async () => {

@@ -19,6 +19,7 @@ export type {
   TablePriority,
   TableSort,
   SortDirection,
+  SortValue,
   TableStatus,
   TableVariant,
   TableVariants,

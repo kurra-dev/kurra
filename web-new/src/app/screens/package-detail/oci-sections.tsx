@@ -16,6 +16,7 @@ import {
   useRetrySBOM,
 } from "../../lib/queries/package-detail";
 import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import { FLUSH_TABLE } from "./flush-table";
 import { formatBytes } from "./format";
 import {
   PRICING_HREF,
@@ -68,6 +69,8 @@ function columns(
       header: helm ? t.colChartPart : t.colLayerRole,
       identity: true,
       priority: 1,
+      sortable: true,
+      sortValue: (r) => roleLabel(r.entry, helm, t),
       cell: (r) => roleLabel(r.entry, helm, t),
     },
     helm
@@ -77,12 +80,16 @@ function columns(
           priority: 2,
           mono: true,
           truncate: "middle",
+          sortable: true,
+          sortValue: (r) => r.entry.media_type,
           cell: (r) => r.entry.media_type,
         }
       : {
           id: "digest",
           header: t.colDigest,
           priority: 2,
+          sortable: true,
+          sortValue: (r) => r.entry.digest,
           cell: (r) => (
             <HashCell
               value={r.entry.digest}
@@ -95,6 +102,8 @@ function columns(
       header: t.colSize,
       priority: 1,
       kind: "numeric",
+      sortable: true,
+      sortValue: (r) => r.entry.size_bytes,
       cell: (r) => formatBytes(r.entry.size_bytes),
     },
     ...(helm
@@ -106,12 +115,17 @@ function columns(
             priority: 3,
             mono: true,
             truncate: "end",
+            sortable: true,
+            sortValue: (r: LayerRow) => r.createdBy ?? null,
             cell: (r: LayerRow) => r.createdBy ?? EMPTY_VALUE,
           },
           {
             id: "vulns",
             header: t.colAdvisories,
             priority: 3,
+            // Every row reads "not checked" until layer scanning exists, so the order stays as given.
+            sortable: true,
+            sortValue: () => t.layerAdvisoriesNotChecked,
             cell: () => (
               <span className="text-fg-muted">
                 {t.layerAdvisoriesNotChecked}
@@ -198,6 +212,8 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
       ) : (
         <Table<LayerRow>
           stickyHeader={false}
+          clientSort
+          className={FLUSH_TABLE}
           caption={title}
           columns={columns(helm, t)}
           rows={rows}

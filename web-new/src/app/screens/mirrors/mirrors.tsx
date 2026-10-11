@@ -26,6 +26,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
@@ -180,8 +181,15 @@ export function Mirrors({
 
   const sort = effectiveSort(search);
   const filtered = useMemo(
-    () => sortRows(applyFilters(data.rows, search), sort.key, sort.direction),
-    [data.rows, search, sort.key, sort.direction],
+    () =>
+      sortRows(
+        applyFilters(data.rows, search),
+        sort.key,
+        sort.direction,
+        now,
+        credentialMap,
+      ),
+    [data.rows, search, sort.key, sort.direction, now, credentialMap],
   );
   const applied = appliedFilterCount(search);
   const eco = splitList(search.eco);
@@ -489,7 +497,7 @@ export function Mirrors({
             : { status })}
           refreshing={data.isFetching && !data.isPending}
           scroll="self"
-          className="max-h-[36rem] isolate"
+          className={`${LEDGER_MAX_H} isolate`}
           empty={empty}
         />
       </>

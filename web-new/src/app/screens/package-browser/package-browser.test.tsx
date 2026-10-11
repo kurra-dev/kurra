@@ -7,6 +7,7 @@ import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
+import { PACKAGE_SEARCH_ECOSYSTEMS } from "../../lib/types-packages";
 import { PackageBrowser, type PackageBrowserProps } from "./package-browser";
 
 // The browser tests cover the browser; the real pane (own queries) has its own tests. A stand-in that prints
@@ -287,6 +288,19 @@ describe("results", () => {
     );
     expect(url.searchParams.get("ecosystem")).toBe("pypi");
     expect(url.searchParams.get("name")).toBe("requests");
+  });
+
+  it("offers a chip for every ecosystem the search accepts, apt included", async () => {
+    stubApi();
+    renderBrowser();
+    const chips = await screen.findByRole("list", {
+      name: "Filter by ecosystem",
+    });
+    const labels = within(chips)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(labels).toHaveLength(PACKAGE_SEARCH_ECOSYSTEMS.length);
+    expect(labels).toContain("apt");
   });
 
   it("a pill click writes the qualifier into the search text and searches", async () => {

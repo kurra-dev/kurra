@@ -410,6 +410,7 @@ export function WorkloadIdentity({
           aria-label={t.tableLabel}
           columns={columns}
           rows={rows}
+          clientSort
           getRowLabel={(row) =>
             t.rowLabel(row.repository, providerName(providerList, row.provider))
           }

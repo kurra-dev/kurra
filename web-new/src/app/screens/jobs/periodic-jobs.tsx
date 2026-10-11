@@ -59,6 +59,8 @@ export function PeriodicJobs({
         identity: true,
         mono: true,
         minWidth: 180,
+        sortable: true,
+        sortValue: (r) => r.kind,
         cell: (r) => r.kind,
       },
       {
@@ -67,6 +69,8 @@ export function PeriodicJobs({
         priority: 2,
         mono: true,
         minWidth: 100,
+        sortable: true,
+        sortValue: (r) => r.queue,
         cell: (r) => r.queue,
       },
       {
@@ -74,6 +78,8 @@ export function PeriodicJobs({
         header: t.periodicColInterval,
         priority: 2,
         minWidth: 120,
+        sortable: true,
+        sortValue: (r) => r.interval_seconds,
         cell: (r) => t.intervalText(r.interval_seconds),
       },
       {
@@ -81,6 +87,12 @@ export function PeriodicJobs({
         header: t.periodicColLast,
         priority: 1,
         minWidth: 260,
+        sortable: true,
+        // The time of the last run; a job that never ran has none and sorts last.
+        sortValue: (r) => {
+          const job = r.last_job;
+          return job ? new Date(job.finalized_at ?? job.created_at) : null;
+        },
         cell: (r) => {
           const job = r.last_job;
           if (!job) return <span className="text-fg-muted">{t.neverRun}</span>;
@@ -110,6 +122,8 @@ export function PeriodicJobs({
         header: t.periodicColNext,
         priority: 2,
         minWidth: 200,
+        sortable: true,
+        sortValue: (r) => (r.next_run_at ? new Date(r.next_run_at) : null),
         cell: (r) =>
           r.next_run_at ? (
             <Tooltip>
@@ -187,6 +201,7 @@ export function PeriodicJobs({
           aria-label={t.periodicLabel}
           columns={columns}
           rows={rows}
+          clientSort
           getRowLabel={(r) => r.kind}
           status={status}
           skeletonRows={3}

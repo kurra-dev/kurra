@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -376,6 +377,31 @@ describe("Service principals: list", () => {
     expect(document.title).toBe("Service principals | kurra");
   });
 
+  it("lets every column sort from its header", async () => {
+    stub(world());
+    renderPage();
+    await rowOf("release");
+    expectEveryColumnSortable(await table());
+  });
+
+  it("sorts by the name header and reverses on a second click", async () => {
+    stub(world());
+    const { user: u } = renderPage();
+    const t = await table();
+    await rowOf("release");
+    const order = () =>
+      within(t)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => /release|nightly/.exec(r.textContent ?? "")?.[0]);
+    expect(order()).toEqual(["release", "nightly"]);
+    const header = within(t).getByRole("button", { name: /^Name/ });
+    await u.click(header);
+    expect(order()).toEqual(["nightly", "release"]);
+    await u.click(header);
+    expect(order()).toEqual(["release", "nightly"]);
+  });
+
   it("has no axe violations", async () => {
     stub(world());
     const { container } = renderPage();
@@ -706,6 +732,40 @@ describe("Service principals: detail and tokens", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("1 token")).toBeInTheDocument();
     expect(document.title).toBe("release | Service principals | kurra");
+  });
+
+  it("lets every column of the tokens sort from its header", async () => {
+    stub(world());
+    renderPage(admin, { principal: "sp1" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
+    await within(tokens).findByText("ci");
+    expectEveryColumnSortable(tokens);
+  });
+
+  it("sorts the tokens by name and reverses on a second click", async () => {
+    stub(
+      world({
+        tokens: { sp1: [token("k1", "ci"), token("k2", "alpha")], sp2: [] },
+      }),
+    );
+    const { user: u } = renderPage(admin, { principal: "sp1" });
+    const tokens = await screen.findByRole("table", {
+      name: "Tokens of release",
+    });
+    await within(tokens).findByText("ci");
+    const order = () =>
+      within(tokens)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => /alpha|ci/.exec(r.textContent ?? "")?.[0]);
+    expect(order()).toEqual(["ci", "alpha"]);
+    const header = within(tokens).getByRole("button", { name: /^Name/ });
+    await u.click(header);
+    expect(order()).toEqual(["alpha", "ci"]);
+    await u.click(header);
+    expect(order()).toEqual(["ci", "alpha"]);
   });
 
   it("states the server's token count in the facts, not the loaded rows", async () => {

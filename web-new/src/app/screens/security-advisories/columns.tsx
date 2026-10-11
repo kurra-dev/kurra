@@ -5,7 +5,11 @@ import {
   DropdownMenuRowActionsTrigger,
 } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
-import { SeverityPill } from "@/components/severity-pill";
+import {
+  SEVERITY_RANK,
+  SeverityPill,
+  severityLevel,
+} from "@/components/severity-pill";
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 import { formatNumber } from "@/lib/i18n";
@@ -19,8 +23,8 @@ import { DecisionCell } from "./decision-pill";
 import { coordinate, packageHref, type AdvisoryRow } from "./rows";
 
 /**
- * Columns in the order a reviewer reads a row. Nothing sorts: the API has one order. `onOpen` makes a plain click a
- * router navigation; the href stays a real link (new tab, copy address).
+ * Columns in the order a reviewer reads a row. A column sorts the rows loaded so far (the API has one order). `onOpen`
+ * makes a plain click a router navigation; the href stays a real link (new tab, copy address).
  */
 export function advisoryColumns(
   t: AdvisoriesMessages,
@@ -37,6 +41,8 @@ export function advisoryColumns(
       identity: true,
       minWidth: 220,
       mono: true,
+      sortable: true,
+      sortValue: (r) => coordinate(r.row),
       cell: (r) => {
         const href = packageHref(r.row);
         return (
@@ -69,6 +75,8 @@ export function advisoryColumns(
       header: t.colEcosystem,
       priority: 2,
       minWidth: 120,
+      sortable: true,
+      sortValue: (r) => ecosystemLabel(r.row.ecosystem),
       cell: (r) => (
         <span className="inline-flex items-center gap-2">
           <EcosystemGlyphTile ecosystem={r.row.ecosystem} />
@@ -81,6 +89,9 @@ export function advisoryColumns(
       header: t.colSeverity,
       priority: 1,
       minWidth: 130,
+      sortable: true,
+      // Lowest severity first; an unrecognised severity ranks below info.
+      sortValue: (r) => SEVERITY_RANK[severityLevel(r.row.worst_severity)],
       cell: (r) => <SeverityPill severity={r.row.worst_severity} />,
     },
     {
@@ -89,6 +100,8 @@ export function advisoryColumns(
       priority: 1,
       kind: "numeric",
       width: 120,
+      sortable: true,
+      sortValue: (r) => r.row.advisory_count,
       cell: (r) => formatNumber(r.row.advisory_count),
     },
     {
@@ -96,6 +109,12 @@ export function advisoryColumns(
       header: t.colDecision,
       priority: 1,
       minWidth: 150,
+      sortable: true,
+      // Allow, then block; a row that was not evaluated has none and sorts last.
+      sortValue: (r) => {
+        const decision = r.row.decision;
+        return !decision ? null : decision === "allow" ? 0 : 1;
+      },
       cell: (r) => <DecisionCell decision={r.row.decision} />,
     },
     {
@@ -103,6 +122,8 @@ export function advisoryColumns(
       header: t.colChecked,
       priority: 3,
       minWidth: 220,
+      sortable: true,
+      sortValue: (r) => new Date(r.row.checked_at),
       cell: (r) => <Timestamp iso={r.row.checked_at} />,
     },
     {

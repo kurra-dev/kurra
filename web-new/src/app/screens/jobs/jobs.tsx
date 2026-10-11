@@ -312,6 +312,7 @@ export function Jobs({ search, onSearchChange }: JobsProps) {
               aria-label={t.tableLabel}
               columns={columns}
               rows={rows}
+              clientSort
               getRowLabel={(j) =>
                 t.rowLabel(j.kind, j.id, jobStateLabel(j.state))
               }

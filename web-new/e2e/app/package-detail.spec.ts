@@ -789,10 +789,56 @@ test.describe("table headers in the detail pane", () => {
         )!;
         if (detail.scrollHeight > detail.clientHeight + 5)
           detail.scrollTop += 400;
-        else window.scrollBy(0, 400);
+        else
+          document.querySelector("[data-slot=shell-panel]")!.scrollBy(0, 400);
       });
       await page.waitForTimeout(300);
       expect(await header(page)).toEqual(before);
+    });
+  }
+});
+
+test.describe("ultrawide screens", () => {
+  test("the detail is centered in its pane and the list stays on the left", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 3440, height: 1200 });
+    await open(page, "ecosystem=npm&name=lodash");
+    const boxes = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const r = document.querySelector(selector)!.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width };
+      };
+      return {
+        pane: rect("[data-slot=package-browser-detail]"),
+        detail: rect("[data-slot=package-detail]"),
+        list: rect("[data-slot=package-browser-list]"),
+      };
+    });
+    const leftGap = boxes.detail.left - boxes.pane.left;
+    const rightGap = boxes.pane.right - boxes.detail.right;
+    // Capped at the content width (1600px) and centered, within a pixel.
+    expect(boxes.detail.width).toBeLessThanOrEqual(1601);
+    expect(leftGap).toBeGreaterThan(100);
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(24);
+    // The list column is not moved.
+    expect(boxes.list.right).toBeLessThanOrEqual(boxes.pane.left + 1);
+  });
+
+  for (const [width, expected] of [
+    [3440, 720],
+    [1920, 360],
+  ] as const) {
+    test(`the results list is ${expected}px wide at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1200 });
+      await open(page, "ecosystem=npm&name=lodash");
+      const list = await page
+        .locator("[data-slot=package-browser-list]")
+        .boundingBox();
+      // The list's own right border is part of its box.
+      expect(Math.abs(list!.width - expected)).toBeLessThanOrEqual(2);
     });
   }
 });

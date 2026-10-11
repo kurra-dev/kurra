@@ -56,6 +56,8 @@ export function InvitesSection({
         identity: true,
         minWidth: 180,
         mono: true,
+        sortable: true,
+        sortValue: (i) => i.github_login,
         cell: (i) => i.github_login,
       },
       {
@@ -63,6 +65,8 @@ export function InvitesSection({
         header: t.colRole,
         priority: 1,
         minWidth: 140,
+        sortable: true,
+        sortValue: (i) => i.role,
         cell: (i) => <Badge>{t.roleName(i.role)}</Badge>,
       },
       {
@@ -71,6 +75,11 @@ export function InvitesSection({
         priority: 3,
         minWidth: 180,
         truncate: "end",
+        sortable: true,
+        sortValue: (i) =>
+          i.invited_by_email ??
+          members.find((m) => m.id === i.invited_by)?.email ??
+          null,
         cell: (i) =>
           i.invited_by_email ??
           members.find((m) => m.id === i.invited_by)?.email ?? (
@@ -82,6 +91,8 @@ export function InvitesSection({
         header: t.colExpires,
         priority: 2,
         width: 190,
+        sortable: true,
+        sortValue: (i) => new Date(i.expires_at),
         cell: (i) =>
           i.expired ? (
             <span className="flex flex-wrap items-center gap-2">
@@ -156,6 +167,7 @@ export function InvitesSection({
           columns={columns}
           rows={invites}
           getRowLabel={(i) => i.github_login}
+          clientSort
           status={status}
           scroll="self"
           className="max-h-80 isolate"

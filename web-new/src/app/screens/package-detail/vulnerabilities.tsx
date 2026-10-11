@@ -73,16 +73,18 @@ export function VulnerabilitiesSection({
       count={advisories.length}
       id="advisories-panel"
       flush
+      actions={
+        <span className="text-small text-fg-muted">
+          <Trans
+            id="package-detail.advisories.last-checked"
+            comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
+          >
+            Last checked <Time iso={v.checked_at} />.
+          </Trans>
+        </span>
+      }
     >
       <AdvisoriesTable advisories={advisories} />
-      <p className="m-0 border-t border-border-default px-4 py-3 text-small text-fg-muted">
-        <Trans
-          id="package-detail.advisories.last-checked"
-          comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
-        >
-          Last checked <Time iso={v.checked_at} />.
-        </Trans>
-      </p>
     </Section>
   );
 }

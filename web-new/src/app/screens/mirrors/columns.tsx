@@ -64,6 +64,7 @@ export function mirrorColumns({
       header: t.colStatus,
       kind: "status",
       priority: 1,
+      sortable: true,
       width: 56,
       statusLabel: (r) => statusText(r, now),
       cell: (r) => <RegistryStatusIcon registry={r} now={now} />,
@@ -114,6 +115,7 @@ export function mirrorColumns({
       id: "address",
       header: t.colAddress,
       priority: 2,
+      sortable: true,
       minWidth: 170,
       mono: true,
       truncate: "end",
@@ -123,6 +125,7 @@ export function mirrorColumns({
       id: "upstream",
       header: t.colUpstream,
       priority: 2,
+      sortable: true,
       minWidth: 190,
       mono: true,
       truncate: "end",
@@ -132,6 +135,7 @@ export function mirrorColumns({
       id: "credential",
       header: t.colCredential,
       priority: 2,
+      sortable: true,
       minWidth: 150,
       cell: (r) => {
         if (!r.upstream_credential_id)

@@ -105,6 +105,7 @@ export function credentialColumns({
       id: "username",
       header: t.colUsername,
       priority: 3,
+      sortable: true,
       minWidth: 120,
       mono: true,
       truncate: "end",
@@ -182,6 +183,7 @@ export function credentialColumns({
       id: "rotated",
       header: t.colRotated,
       priority: 3,
+      sortable: true,
       hiddenByDefault: true,
       width: 150,
       cell: (c) => (
@@ -196,6 +198,7 @@ export function credentialColumns({
       id: "lastused",
       header: t.colLastUsed,
       priority: 3,
+      sortable: true,
       hiddenByDefault: true,
       width: 150,
       cell: (c) =>

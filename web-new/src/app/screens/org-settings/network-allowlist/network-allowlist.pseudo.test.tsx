@@ -138,7 +138,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
     stub([]);
     const { container } = renderSection();
     await screen.findByRole("table", undefined, slow);
-    await screen.findByRole("button", undefined, slow);
+    await screen.findAllByRole("button", undefined, slow);
     expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
   });
 

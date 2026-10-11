@@ -13,6 +13,7 @@ import { useToast } from "@/components/toast";
 import { useAnnounce, useContainerWidth } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { APP_BASE } from "../../lib/paths";
 import {
@@ -341,10 +342,11 @@ export function OverridesView({
                 aria-label={t.tableLabel(view)}
                 columns={columns}
                 rows={rows}
+                clientSort
                 getRowLabel={(r) => t.overrideRowLabel(r.name, r.version)}
                 refreshing={list.isFetching && !list.isPending}
                 scroll="self"
-                className="max-h-[36rem] isolate"
+                className={`${LEDGER_MAX_H} isolate`}
                 toolbar={
                   narrow && selectable ? (
                     <>

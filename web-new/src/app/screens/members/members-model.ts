@@ -115,8 +115,8 @@ export const SERVER_ACTIVITY: Record<ActivityBucket, string> = {
   never: "never",
 };
 
-/** The server's sort key for each column (`sort` on GET .../users). */
-export const SERVER_SORT: Record<SortKey, string> = {
+/** The server's sort key for the columns it can order (`sort` on GET .../users); the rest sort the loaded rows. */
+export const SERVER_SORT: Partial<Record<SortKey, string>> = {
   member: "email",
   role: "role",
   active: "last_active_at",
@@ -126,14 +126,15 @@ export const SERVER_SORT: Record<SortKey, string> = {
 /** The query the server filters, sorts and pages the list by. */
 export function membersQuery(search: MembersSearch): MembersQuery {
   const { key, direction } = effectiveSort(search);
+  const serverSort = SERVER_SORT[key];
   return {
     q: search.q?.trim() ?? "",
     roles: splitList(search.role),
     activity: splitList(search.activity)
       .map((a) => SERVER_ACTIVITY[a as ActivityBucket])
       .filter((a): a is string => a !== undefined),
-    sort: SERVER_SORT[key],
-    dir: direction,
+    sort: serverSort ?? "email",
+    dir: serverSort ? direction : "asc",
   };
 }
 

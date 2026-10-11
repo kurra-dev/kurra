@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -299,6 +300,68 @@ describe("Hosted: list", () => {
       expect(screen.getByText("Corp apt")).toBeInTheDocument(),
     );
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Hosted: sorting", () => {
+  it("can be sorted by every column, on both tabs", async () => {
+    stubRegistriesApi(world());
+    const first = renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expectEveryColumnSortable(t);
+    first.unmount();
+
+    renderPage(admin, { tab: "names" });
+    const ledger = await table("Previously published names");
+    await waitFor(() =>
+      expect(within(ledger).getAllByRole("row")).toHaveLength(4),
+    );
+    expectEveryColumnSortable(ledger);
+  });
+
+  it("sorts registries by retention from its header, then reverses", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage();
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+    const header = within(await table()).getByRole("button", {
+      name: "Retention",
+    });
+    await user.click(header);
+    // Images and Internal npm tie on 30 days and stay in name order.
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual(["Images", "Internal npm", "Corp apt"]),
+    );
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual(["Corp apt", "Images", "Internal npm"]),
+    );
+  });
+
+  it("sorts the previously published names by when they were first published", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { tab: "names" });
+    const name = "Previously published names";
+    await waitFor(async () => expect((await rowNames(name)).length).toBe(3));
+    const header = within(await table(name)).getByRole("button", {
+      name: "First published",
+    });
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames(name)).toEqual([
+        "@acme/ui",
+        "com.acme:billing",
+        "acme-tools",
+      ]),
+    );
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames(name)).toEqual([
+        "acme-tools",
+        "com.acme:billing",
+        "@acme/ui",
+      ]),
+    );
   });
 });
 

@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import "./table.css";
 import { TableCtx, type TableInternal } from "./table-context";
 import type { VirtualHandle } from "./table-virtual";
+import { sortRows } from "./table-sort";
 import { useTableMessages } from "./table.messages";
 import {
   cellTextClasses,
@@ -199,6 +200,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     selected: selectedProp,
     defaultSelected,
     onSelectedChange,
+    clientSort = false,
     sort: sortProp,
     defaultSort,
     onSortChange,
@@ -242,7 +244,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
   } = props as unknown as TableLooseProps<TRow>;
 
   const columns = columnsProp as unknown as readonly TableColumn<AnyRow>[];
-  const rows = rowsProp as readonly AnyRow[];
+  const givenRows = rowsProp as readonly AnyRow[];
   const density =
     densityProp ?? (variant === "ledger" ? "compact" : "comfortable");
   const defaultMessages = useTableMessages();
@@ -287,6 +289,11 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     onChange: onSortChange,
     name: "Table sort",
   });
+  const rows = useMemo(() => {
+    if (!clientSort || !sort) return givenRows;
+    const column = columns.find((c) => c.id === sort.key);
+    return sortRows(givenRows, column?.sortValue, sort);
+  }, [clientSort, sort, givenRows, columns]);
   const [expanded, setExpanded] = useControllableState<readonly string[]>({
     value: expandedProp,
     defaultValue: defaultExpanded,
@@ -366,7 +373,15 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
       warnOnce("table-status-first", "The status column comes first (TBL-02).");
     if (visibleCols.filter((c) => c.identity).length !== 1)
       warnOnce("table-identity", "A table needs exactly one identity column.");
-  }, [visibleCols]);
+    if (
+      clientSort &&
+      visibleCols.some((c) => c.def.sortable && !c.def.sortValue)
+    )
+      warnOnce(
+        "table-sort-value",
+        "A sortable column of a clientSort table needs a sortValue, or its header changes nothing.",
+      );
+  }, [visibleCols, clientSort]);
 
   const templates = useMemo(() => {
     const lead = (toggle: boolean) => [
@@ -1016,13 +1031,17 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
       {visibleCols.map((c, ci) => {
         const sorted = sort?.key === c.id ? sort : null;
         const label = c.def.header;
-        const plain = c.kind === "status" || c.kind === "actions";
+        // Actions never sort. A status column sorts too, but shows only the arrow: its header words are for screen
+        // readers, as the column is a narrow icon.
+        const plain =
+          c.kind === "actions" || (c.kind === "status" && !c.def.sortable);
         return (
           <th
             key={c.id}
             role="columnheader"
             scope="col"
             data-slot="table-head"
+            data-kind={c.kind}
             data-priority={c.priority}
             data-align={c.kind === "numeric" ? "end" : undefined}
             data-sorted={sorted ? "" : undefined}
@@ -1050,7 +1069,11 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
                 className={sortButtonClasses}
                 onClick={() => activateSort(c.id)}
               >
-                {label}
+                {c.kind === "status" ? (
+                  <span className="sr-only">{label}</span>
+                ) : (
+                  label
+                )}
                 <span aria-hidden="true" className={sortArrowClasses}>
                   <Icon
                     name={
