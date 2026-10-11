@@ -101,6 +101,7 @@ export function AdvisoriesTable({
       id: "severity",
       header: t.advisoriesColSeverity,
       priority: 1,
+      width: 104,
       sortable: true,
       cell: (r) => <SeverityPill severity={r.advisory.severity} />,
     },
@@ -116,15 +117,10 @@ export function AdvisoriesTable({
       id: "id",
       header: t.advisoriesColId,
       priority: 2,
+      width: 208,
       sortable: true,
       mono: true,
-      cell: (r) => r.advisory.id,
-    },
-    {
-      id: "link",
-      header: t.advisoriesColLink,
-      kind: "actions",
-      priority: 1,
+      // The ID is the link to the full advisory on its source site.
       cell: (r) =>
         r.advisory.url && isSafeHttpUrl(r.advisory.url) ? (
           <Link
@@ -132,9 +128,11 @@ export function AdvisoriesTable({
             external
             aria-label={t.viewAdvisoryName(r.advisory.title)}
           >
-            {t.viewAdvisory}
+            {r.advisory.id}
           </Link>
-        ) : null,
+        ) : (
+          r.advisory.id
+        ),
     },
   ];
 

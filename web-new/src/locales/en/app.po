@@ -13249,12 +13249,6 @@ msgstr "{count, plural, one {# version} other {# versions}}"
 msgid "package-detail.advisories.col-id"
 msgstr "ID"
 
-#. Column header of the column of links to the full advisory on another website. Noun.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.advisories.col-link"
-msgstr "Details"
-
 #. Column header of the advisories table: how severe the advisory is, such as high or critical.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13344,12 +13338,6 @@ msgstr "Advisories"
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.table"
 msgstr "Advisories"
-
-#. Link to the full text of an advisory on another website.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.advisories.view"
-msgstr "View advisory"
 
 #. Accessible name of the link to an advisory. The placeholder is the advisory title. Opens in a new browser tab.
 #. js-lingui-explicit-id
