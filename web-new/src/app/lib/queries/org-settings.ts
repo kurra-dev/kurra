@@ -1,9 +1,14 @@
 // Organization > Settings queries. The settings map is read and written through the Policies queries (one cache entry,
 // `policyKeys.orgSettings`), so the two pages always show the same map, and every write is a PATCH of the keys the page
 // owns: neither page can overwrite the other's keys.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
 import { meQueryKey } from "../auth";
 import type { OrganizationRecord } from "../types-org-settings";
 import type { SettingsMap } from "../types-policies";
@@ -17,26 +22,28 @@ export const orgSettingsKeys = {
 };
 
 export const orgSettingsApi = {
-  organization: (orgId: string) =>
-    request<OrganizationRecord>("GET", `/api/v1/organizations/${orgId}`),
+  organization: (orgId: string, signal?: AbortSignal) =>
+    request<OrganizationRecord>(
+      "GET",
+      `/api/v1/organizations/${orgId}`,
+      undefined,
+      { signal },
+    ),
   rename: (orgId: string, name: string) =>
     request<OrganizationRecord>("PUT", `/api/v1/organizations/${orgId}`, {
       name,
     }),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
-
 /** The organization's record (needs organizations:read). */
-export function useOrganizationRecord(orgId: string, enabled: boolean) {
-  return useQuery({
+export const organizationRecordOptions = (orgId: string) =>
+  queryOptions({
     queryKey: orgSettingsKeys.organization(orgId),
-    queryFn: () => orgSettingsApi.organization(orgId),
-    enabled,
-    retry,
+    queryFn: ({ signal }) => orgSettingsApi.organization(orgId, signal),
   });
+
+export function useOrganizationRecord(orgId: string, enabled: boolean) {
+  return useQuery({ ...organizationRecordOptions(orgId), enabled });
 }
 
 /** The organization's own settings map, shared with Policies (needs org_settings:read). */
