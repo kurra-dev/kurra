@@ -193,6 +193,12 @@ afterEach(() => {
 });
 
 const table = () => screen.findByRole("table", { name: "Mirrors" });
+// An edit form with six or more controls is a page that replaces the list, not a dialog (CEF-01); Debian's has that
+// many, so its form is found by its heading and the page that holds it.
+async function editPage(heading: string): Promise<HTMLElement> {
+  await screen.findByRole("heading", { name: heading });
+  return document.querySelector<HTMLElement>('[data-slot="mirrors"]')!;
+}
 const rowOf = (t: HTMLElement, name: string) =>
   within(t)
     .getByText(name, { selector: "a" })
@@ -1005,7 +1011,7 @@ describe("Mirrors: delivery mode", () => {
         }),
       );
       const { user } = renderPage(admin, { edit: "deb" });
-      const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+      const dialog = await editPage("Edit Debian");
       await user.click(control(dialog));
       await user.click(
         await screen.findByRole("option", { name: "Redirect to storage" }),
@@ -1370,7 +1376,7 @@ describe("Mirrors: edit", () => {
   it("offers no identity fields and starts with Save unavailable", async () => {
     stubRegistriesApi(world());
     renderPage(admin, { edit: "deb" });
-    const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+    const dialog = await editPage("Edit Debian");
     expect(within(dialog).queryByLabelText(/^Slug/)).toBeNull();
     expect(within(dialog).queryByLabelText(/^Ecosystem/)).toBeNull();
     expect(
@@ -1392,7 +1398,7 @@ describe("Mirrors: edit", () => {
       }),
     );
     const { user } = renderPage(admin, { edit: "deb" });
-    const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+    const dialog = await editPage("Edit Debian");
     const url = within(dialog).getByLabelText(/^Upstream URL/);
     await user.clear(url);
     await user.type(url, "http://10.1.1.1/debian");
@@ -1407,7 +1413,7 @@ describe("Mirrors: edit", () => {
   it("validates before sending", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { edit: "deb" });
-    const dialog = await screen.findByRole("dialog", { name: "Edit Debian" });
+    const dialog = await editPage("Edit Debian");
     const name = within(dialog).getByLabelText(/^Name/);
     await user.clear(name);
     await user.click(
@@ -1691,11 +1697,13 @@ describe("Mirrors: pseudo-locale", () => {
     expect(untranslatedText(page, { allow })).toEqual([]);
   });
 
-  it("has no untranslated text in the Edit dialog", async () => {
+  it("has no untranslated text in the Edit form", async () => {
     stubRegistriesApi(world());
     render(admin, { edit: "deb" });
-    const dialog = await screen.findByRole("dialog");
-    expect(untranslatedText(dialog, { allow })).toEqual([]);
+    // The heading is accented under the pseudo-locale, so the page is found by the heading's level.
+    await screen.findByRole("heading", { level: 1 });
+    const form = document.querySelector<HTMLElement>('[data-slot="mirrors"]')!;
+    expect(untranslatedText(form, { allow })).toEqual([]);
   });
 
   it("has no untranslated text in the Remove and Purge dialogs", async () => {
