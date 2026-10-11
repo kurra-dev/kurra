@@ -1031,13 +1031,17 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
       {visibleCols.map((c, ci) => {
         const sorted = sort?.key === c.id ? sort : null;
         const label = c.def.header;
-        const plain = c.kind === "status" || c.kind === "actions";
+        // Actions never sort. A status column sorts too, but shows only the arrow: its header words are for screen
+        // readers, as the column is a narrow icon.
+        const plain =
+          c.kind === "actions" || (c.kind === "status" && !c.def.sortable);
         return (
           <th
             key={c.id}
             role="columnheader"
             scope="col"
             data-slot="table-head"
+            data-kind={c.kind}
             data-priority={c.priority}
             data-align={c.kind === "numeric" ? "end" : undefined}
             data-sorted={sorted ? "" : undefined}
@@ -1065,7 +1069,11 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
                 className={sortButtonClasses}
                 onClick={() => activateSort(c.id)}
               >
-                {label}
+                {c.kind === "status" ? (
+                  <span className="sr-only">{label}</span>
+                ) : (
+                  label
+                )}
                 <span aria-hidden="true" className={sortArrowClasses}>
                   <Icon
                     name={
