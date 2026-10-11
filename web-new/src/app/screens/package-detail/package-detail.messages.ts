@@ -1596,12 +1596,15 @@ export function usePackageDetailMessages() {
             });
         }
       },
-      aqMatchedSummary: (breakdown: string) =>
+      aqMatchedDescription: (count: number) =>
         t({
-          id: "package-detail.trust.aq-matched-summary",
-          message: `Matching advisories: ${{ breakdown }}.`,
+          id: "package-detail.trust.aq-matched-description",
+          message: `${plural(count, {
+            one: "# advisory reaches this tenant's severity thresholds.",
+            other: "# advisories reach this tenant's severity thresholds.",
+          })}`,
           comment:
-            "Summary on the advisory check row when many advisories matched. The placeholder is the count for each severity, for example 8 critical and 3 high.",
+            "Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.",
         }),
       aqMostSevere: t({
         id: "package-detail.trust.aq-most-severe",
@@ -1616,12 +1619,6 @@ export function usePackageDetailMessages() {
           comment:
             "Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.",
         }),
-      aqMatched: t({
-        id: "package-detail.trust.aq-matched",
-        message: "Matching advisories",
-        comment:
-          "Label before the list of advisory IDs that matched this version.",
-      }),
       aqNotEvaluated: t({
         id: "package-detail.trust.aq-not-evaluated",
         message: "kurra hasn't evaluated this exact version yet.",

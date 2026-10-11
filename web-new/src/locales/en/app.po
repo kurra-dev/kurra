@@ -14563,17 +14563,11 @@ msgstr "Compares npm's advisory data with this tenant's severity thresholds."
 msgid "package-detail.trust.aq-evaluated"
 msgstr "Last evaluated <0/>."
 
-#. Label before the list of advisory IDs that matched this version.
+#. Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.aq-matched"
-msgstr "Matching advisories"
-
-#. Summary on the advisory check row when many advisories matched. The placeholder is the count for each severity, for example 8 critical and 3 high.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.aq-matched-summary"
-msgstr "Matching advisories: {breakdown}."
+msgid "package-detail.trust.aq-matched-description"
+msgstr "{count, plural, one {# advisory reaches this tenant's severity thresholds.} other {# advisories reach this tenant's severity thresholds.}}"
 
 #. Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.
 #. js-lingui-explicit-id

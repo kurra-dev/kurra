@@ -124,14 +124,18 @@ describe("Trust with many matching advisories", () => {
     }
   });
 
-  it("says the same in the Advisory check row, then lists the most severe ids", async () => {
+  it("replaces the general description with a count in the Advisory check row, with no 'Matching advisories' text", async () => {
     render(advisories(12));
     const row = await waitForRow("advisory-panel");
     expect(
       within(row).getByText(
-        "Matching advisories: 3 critical, 6 high, and 3 low.",
+        "12 advisories reach this tenant's severity thresholds.",
       ),
     ).toBeInTheDocument();
+    expect(
+      within(row).queryByText(/Compares published advisory data/),
+    ).toBeNull();
+    expect(within(row).queryByText(/Matching advisories/)).toBeNull();
     expect(within(row).getByText("Most severe:")).toBeInTheDocument();
   });
 
@@ -171,12 +175,28 @@ describe("Trust with a few matching advisories", () => {
     render(advisories(3));
     await screen.findByText("Advisory check");
     expect(screen.queryByText(/matching advisor/)).toBeNull();
-    expect(screen.queryByText(/Matching advisories: \d/)).toBeNull();
     expect(
       screen.getByText("Advisory title 1; Advisory title 2; Advisory title 3"),
     ).toBeInTheDocument();
     const row = document.getElementById("advisory-panel")!;
+    expect(
+      within(row).getByText(
+        "3 advisories reach this tenant's severity thresholds.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).queryByText("Most severe:")).toBeNull();
     expect(within(row).getAllByRole("link")).toHaveLength(3);
     expect(within(row).queryByText(/more in Advisories/)).toBeNull();
+  });
+
+  it("with nothing matched, keeps the general description of what the check does", async () => {
+    render([], ["Reported upstream"]);
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(
+        "Compares published advisory data with this tenant's severity thresholds.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).queryByRole("link")).toBeNull();
   });
 });

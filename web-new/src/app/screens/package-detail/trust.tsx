@@ -301,7 +301,6 @@ const ADVISORY_ECOSYSTEMS = new Set([
 
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
-  const format = useFormat();
   const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
   const summary = summariseMatched(matched, a.vulnerabilities.advisories ?? []);
   const shownIds = summary.ids.slice(0, MATCHED_ADVISORIES_SHOWN);
@@ -312,7 +311,11 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       name={t.aqName}
       kind={t.kindAutomatic}
       description={
-        m.advisoryVerdict?.decision === "allow" ? t.aqClear : t.aqDescription
+        m.advisoryVerdict?.decision === "allow"
+          ? t.aqClear
+          : summary.total > 0
+            ? t.aqMatchedDescription(summary.total)
+            : t.aqDescription
       }
       verdict={
         m.advisoryVerdict ? (
@@ -327,19 +330,9 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       {a.governance.source === "manual" ? (
         <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
       ) : null}
-      {matched.length > MATCHED_ADVISORIES_SHOWN ? (
-        <p className="m-0 text-small text-fg-muted">
-          {t.aqMatchedSummary(breakdownText(summary, t, format))}
-        </p>
-      ) : null}
       {matched.length > 0 ? (
         <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
-          <span>
-            {matched.length > MATCHED_ADVISORIES_SHOWN
-              ? t.aqMostSevere
-              : t.aqMatched}
-            :
-          </span>
+          {hidden > 0 ? <span>{t.aqMostSevere}:</span> : null}
           {shownIds.map((id) => (
             <Link
               key={id}
