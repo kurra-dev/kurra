@@ -218,6 +218,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     rowShortcuts = false,
     virtualize = "auto",
     scroll = "page",
+    stickyHeader = true,
     columns: columnsProp,
     rows: rowsProp,
     getRowLabel,
@@ -876,7 +877,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
   )?.width;
 
   const stickyOn = scroll === "self" || !overflowing;
-  const headerSticky = stickyOn && !(bulkOn && wide);
+  const headerSticky = stickyHeader && stickyOn && !(bulkOn && wide);
   const ScrollHost = scroll === "self" ? StickyScope : "div";
 
   const region = (slot: string, content: ReactNode) => (

@@ -148,6 +148,8 @@ export type TableBaseProps<TRow extends { id: string }> = Omit<
   rowShortcuts?: boolean;
   virtualize?: boolean | "auto";
   scroll?: "page" | "self";
+  /** The column header pins to the top of its scroller while its rows scroll. Default on; off keeps it where the table puts it. */
+  stickyHeader?: boolean;
   toolbar?: ReactNode;
   bulkBar?: ReactNode;
   footer?: ReactNode;

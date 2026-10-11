@@ -197,6 +197,7 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
         </div>
       ) : (
         <Table<LayerRow>
+          stickyHeader={false}
           caption={title}
           columns={columns(helm, t)}
           rows={rows}
