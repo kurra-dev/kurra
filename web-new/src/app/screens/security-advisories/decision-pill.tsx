@@ -1,6 +1,5 @@
 import { VerdictPill } from "@/components/verdict-pill";
 
-import type { AdvisoryDecision } from "../../lib/types-advisories";
 import { useAdvisoriesMessages } from "./advisories.messages";
 
 /**
@@ -10,7 +9,8 @@ import { useAdvisoriesMessages } from "./advisories.messages";
 export function DecisionCell({
   decision,
 }: {
-  decision: AdvisoryDecision | undefined;
+  /** "allow" or "block"; absent when the row was not evaluated. */
+  decision: string | undefined;
 }) {
   const t = useAdvisoriesMessages();
   if (!decision) return <span className="text-fg-muted">{t.notEvaluated}</span>;
