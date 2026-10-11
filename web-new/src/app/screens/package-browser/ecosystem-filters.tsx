@@ -1,5 +1,3 @@
-import { CountBadge } from "@/components/count-badge";
-import { MultiSelect } from "@/components/multi-select";
 import { ToggleButton } from "@/components/toggle-button";
 import { cn } from "@/lib/utils";
 
@@ -43,59 +41,5 @@ export function EcosystemFilters({
         </li>
       ))}
     </ul>
-  );
-}
-
-const OPTIONS = PACKAGE_SEARCH_ECOSYSTEMS.map((value) => ({
-  value,
-  label: ecosystemLabel(value),
-}));
-
-/**
- * Results-mode form of the ecosystem facets: one toolbar-filter multi-select (MSL-06: applies when the popup
- * closes) with a count of the active ones. Like the pills it is derived from the text; `onChange` gets the
- * ecosystems to toggle, and the caller rewrites the text.
- */
-export function EcosystemFilterSelect({
-  active,
-  onChange,
-  className,
-}: {
-  active: ReadonlySet<string>;
-  onChange: (toggle: readonly string[]) => void;
-  className?: string;
-}) {
-  const m = usePackageBrowserMessages();
-  return (
-    <div
-      data-slot="package-browser-ecosystem-filter"
-      className={cn("flex items-center gap-2", className)}
-    >
-      <span className="text-small text-fg-muted" aria-hidden="true">
-        {m.ecosystemFilter}
-      </span>
-      <CountBadge count={active.size} hideZero aria-hidden="true" />
-      <MultiSelect
-        variant="filter"
-        aria-label={m.filtersLabel}
-        placeholder={m.ecosystemAny}
-        options={OPTIONS}
-        value={[...active]}
-        onValueChange={(next) => {
-          const now = new Set(next);
-          onChange([
-            ...PACKAGE_SEARCH_ECOSYSTEMS.filter(
-              (e) => active.has(e) !== now.has(e),
-            ),
-          ]);
-        }}
-        renderOption={(option) => (
-          <>
-            <EcosystemGlyphTile ecosystem={option.value} />
-            {option.label}
-          </>
-        )}
-      />
-    </div>
   );
 }

@@ -10,8 +10,6 @@ export type PackageBrowserMessages = {
   searchPlaceholder: string;
   filtersLabel: string;
   resultsLabel: string;
-  ecosystemFilter: string;
-  ecosystemAny: string;
   prompt: string;
   searching: string;
   /** "50+" while more pages exist: the count is what is loaded so far. */
@@ -71,18 +69,6 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
         message: "Packages",
         comment:
           "Accessible name of the list of search results and of the region that holds it.",
-      }),
-      ecosystemFilter: t({
-        id: "package-browser.ecosystem-filter",
-        message: "Ecosystem",
-        comment:
-          "Visible caption before the ecosystem menu above the results. Ecosystem is the kind of registry, such as npm or PyPI.",
-      }),
-      ecosystemAny: t({
-        id: "package-browser.ecosystem-any",
-        message: "Any ecosystem",
-        comment:
-          "Shown in the ecosystem menu when no ecosystem is selected, so results come from every ecosystem.",
       }),
       prompt: t({
         id: "package-browser.prompt",
