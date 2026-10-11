@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -213,6 +214,41 @@ describe("Tenants: list", () => {
       expect(screen.getByText("security")).toBeInTheDocument(),
     );
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Tenants: sorting", () => {
+  it("can be sorted by every column", async () => {
+    stubTenantsApi(newWorld());
+    renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expectEveryColumnSortable(t);
+  });
+
+  it("sorts by how many registries a tenant has, then reverses", async () => {
+    stubTenantsApi(newWorld({ registries: { t1: 2, t2: 7, t3: 4 } }));
+    const { user } = renderPage();
+    await waitFor(async () => expect(await rowNames()).toHaveLength(3));
+    const header = within(await table()).getByRole("button", {
+      name: "Registries",
+    });
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual([
+        "platform-team",
+        "security",
+        "data-eng",
+      ]),
+    );
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual([
+        "data-eng",
+        "security",
+        "platform-team",
+      ]),
+    );
   });
 });
 

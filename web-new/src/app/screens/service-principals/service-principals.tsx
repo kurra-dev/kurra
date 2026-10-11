@@ -405,6 +405,7 @@ export function ServicePrincipals({
           aria-label={t.tableLabel}
           columns={columns}
           rows={rows}
+          clientSort
           getRowLabel={(row) =>
             t.rowLabel(row.name, row.disabled ? t.statusOff : t.statusActive)
           }

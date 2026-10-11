@@ -1,7 +1,15 @@
+import type { SortValue } from "@/components/table";
+import { sortRows as sortByValue } from "@/components/table/table-sort";
+
 import { APP_BASE } from "../../lib/paths";
-import type { Registry } from "../../lib/types-registries";
+import type { Registry, UpstreamCredential } from "../../lib/types-registries";
 import { ecosystemName } from "../package-detail/ecosystem";
-import { settingEntries, shortUrl } from "../registry-common/registry-model";
+import {
+  credentialLabel,
+  settingEntries,
+  shortUrl,
+  statusRank,
+} from "../registry-common/registry-model";
 import {
   splitList,
   statesOf,
@@ -56,24 +64,58 @@ export const effectiveSort = (s: MirrorsSearch) => ({
 const byText = (a: string, b: string) =>
   a.localeCompare(b, undefined, { sensitivity: "base" });
 
+/**
+ * What a column sorts a mirror by. A mirror with no credential, or whose credential this person can't read or can't be
+ * found, has no value and sorts last.
+ */
+function sortValue(
+  key: SortKey,
+  now: Date,
+  credentials: ReadonlyMap<string, UpstreamCredential> | undefined,
+): (r: Registry) => SortValue {
+  switch (key) {
+    case "status":
+      return (r) => statusRank(r, now);
+    case "ecosystem":
+      return (r) => ecosystemName(r.ecosystem);
+    case "address":
+      return (r) => addressOf(r);
+    case "upstream":
+      return (r) => upstreamCell(r);
+    case "credential":
+      return (r) => {
+        const c = r.upstream_credential_id
+          ? credentials?.get(r.upstream_credential_id)
+          : undefined;
+        return c ? credentialLabel(c) : null;
+      };
+    case "created":
+      return (r) => new Date(r.created_at);
+    default:
+      return (r) => r.display_name;
+  }
+}
+
+/** Sorted by the column's value; rows that tie stay in name order. */
 export function sortRows(
   rows: readonly Registry[],
   key: SortKey,
   direction: SortDir,
+  now: Date = new Date(),
+  credentials?: ReadonlyMap<string, UpstreamCredential>,
 ): Registry[] {
-  const sign = direction === "asc" ? 1 : -1;
-  const compare = (a: Registry, b: Registry) => {
-    if (key === "created") return a.created_at.localeCompare(b.created_at);
-    if (key === "ecosystem")
-      return (
-        byText(ecosystemName(a.ecosystem), ecosystemName(b.ecosystem)) ||
-        byText(a.display_name, b.display_name)
-      );
-    return byText(a.display_name, b.display_name) || byText(a.slug, b.slug);
-  };
-  return [...rows].sort(
-    (a, b) => sign * compare(a, b) || a.id.localeCompare(b.id),
+  const byName = [...rows].sort(
+    (a, b) =>
+      byText(a.display_name, b.display_name) ||
+      byText(a.slug, b.slug) ||
+      a.id.localeCompare(b.id),
   );
+  return [
+    ...sortByValue(byName, sortValue(key, now, credentials), {
+      key,
+      direction,
+    }),
+  ];
 }
 
 /** A mirror's own address: the list with its drawer open. */

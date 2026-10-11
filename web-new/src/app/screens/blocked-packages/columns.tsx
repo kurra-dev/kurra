@@ -13,7 +13,7 @@ import type { TableColumn } from "@/components/table";
 import { formatNumber } from "@/lib/i18n";
 
 import { Timestamp } from "../../lib/timestamp";
-import type { BlockedEntry } from "../../lib/types-blocked";
+import { BLOCK_STATUSES, type BlockedEntry } from "../../lib/types-blocked";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { EcosystemGlyphTile } from "../package-browser/ecosystems";
 import { packageHref, packageIdentity, rowActions } from "./blocked-logic";
@@ -68,6 +68,8 @@ export function useBlockedColumns(
         identity: true,
         mono: true,
         minWidth: 240,
+        sortable: true,
+        sortValue: (e) => packageIdentity(e),
         cell: (e) => (
           <span className="inline-flex min-w-0 items-center gap-2">
             <EcosystemGlyphTile ecosystem={e.ecosystem} />
@@ -101,6 +103,8 @@ export function useBlockedColumns(
         header: t.colGate,
         priority: 2,
         minWidth: 170,
+        sortable: true,
+        sortValue: (e) => gateLabel(e.gate),
         cell: (e) => gateLabel(e.gate),
       },
       {
@@ -108,6 +112,9 @@ export function useBlockedColumns(
         header: t.colStatus,
         priority: 1,
         width: 110,
+        sortable: true,
+        // Active blocks first, then resolved, then excepted.
+        sortValue: (e) => BLOCK_STATUSES.indexOf(e.status),
         cell: (e) => (
           <Badge
             variant={e.status === "excepted" ? "outline" : "neutral"}
@@ -122,6 +129,8 @@ export function useBlockedColumns(
         header: t.colLastBlocked,
         priority: 2,
         width: 220,
+        sortable: true,
+        sortValue: (e) => new Date(e.last_blocked_at),
         cell: (e) => <Timestamp iso={e.last_blocked_at} timeZone={zone} />,
       },
       {
@@ -130,6 +139,8 @@ export function useBlockedColumns(
         priority: 3,
         kind: "numeric",
         width: 140,
+        sortable: true,
+        sortValue: (e) => e.block_count,
         cell: (e) => formatNumber(e.block_count),
       },
       {

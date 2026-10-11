@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -540,14 +541,75 @@ describe("Members: search and filters", () => {
     stub(world());
     const spy = vi.fn();
     const { user: u } = renderPage(admin, {}, { search: spy });
-    await table();
+    const t = await table();
     await screen.findByText("bob@acme.test");
-    await u.click(screen.getByRole("button", { name: /^Role/ }));
+    await u.click(within(t).getByRole("button", { name: /^Role/ }));
     await waitFor(() =>
       expect(spy).toHaveBeenLastCalledWith(
         expect.objectContaining({ sort: "role", dir: "asc" }),
       ),
     );
+  });
+
+  it("lets every column sort from its header", async () => {
+    stub(world());
+    renderPage();
+    expectEveryColumnSortable(await table());
+  });
+
+  it("sorts the loaded rows by a column the server cannot order, and reverses on a second click", async () => {
+    const users = USERS();
+    users[0]!.status = "active";
+    users[1]!.status = "pending";
+    users[2]!.status = "active";
+    users[3]!.status = "pending";
+    stub(world({ users }));
+    const spy = vi.fn();
+    const { user: u } = renderPage(admin, {}, { search: spy });
+    await screen.findByText("bob@acme.test");
+    const header = within(await table()).getByRole("button", {
+      name: /^Status/,
+    });
+    await u.click(header);
+    await waitFor(async () =>
+      expect(await emails()).toEqual([
+        "ada@acme.test",
+        "cy@acme.test",
+        "bob@acme.test",
+        "dee@acme.test",
+      ]),
+    );
+    expect(spy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: "status", dir: "asc" }),
+    );
+    await u.click(header);
+    await waitFor(async () =>
+      expect(await emails()).toEqual([
+        "bob@acme.test",
+        "dee@acme.test",
+        "ada@acme.test",
+        "cy@acme.test",
+      ]),
+    );
+  });
+
+  it("asks the server for email order while a column it cannot order is sorted", async () => {
+    const fn = stub(world());
+    const { user: u } = renderPage();
+    await screen.findByText("bob@acme.test");
+    const t = await table();
+    await u.click(within(t).getByRole("button", { name: /^Sign-in/ }));
+    await waitFor(() =>
+      expect(
+        within(t).getByRole("columnheader", { name: /^Sign-in/ }),
+      ).toHaveAttribute("aria-sort", "ascending"),
+    );
+    const reads = fn.mock.calls
+      .map(([x]) => new URL(String(x), "http://x"))
+      .filter((x) => x.pathname === "/api/v1/tenants/t1/users");
+    expect(reads).toHaveLength(1);
+    expect(reads[0]!.searchParams.get("sort")).toBe("email");
+    expect(reads[0]!.searchParams.get("dir")).toBe("asc");
   });
 });
 
@@ -1090,6 +1152,40 @@ describe("Members: pending invites", () => {
     expect(
       await screen.findByText("Invite for octocat revoked"),
     ).toBeInTheDocument();
+  });
+
+  it("lets every column of the invites sort from its header", async () => {
+    stub(world());
+    renderPage();
+    expectEveryColumnSortable(
+      await screen.findByRole("table", { name: "Pending invites" }),
+    );
+  });
+
+  it("sorts the invites by login and reverses on a second click", async () => {
+    const w = world();
+    w.invites = [
+      ...w.invites,
+      { ...w.invites[0]!, id: "i2", github_login: "alpha" },
+    ];
+    stub(w);
+    const { user: u } = renderPage();
+    const invites = await screen.findByRole("table", {
+      name: "Pending invites",
+    });
+    const logins = () =>
+      within(invites)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => /alpha|octocat/.exec(r.textContent ?? "")?.[0]);
+    await waitFor(() => expect(logins()).toEqual(["octocat", "alpha"]));
+    const header = within(invites).getByRole("button", {
+      name: /^GitHub username/,
+    });
+    await u.click(header);
+    expect(logins()).toEqual(["alpha", "octocat"]);
+    await u.click(header);
+    expect(logins()).toEqual(["octocat", "alpha"]);
   });
 
   it("shows nothing when there are none", async () => {

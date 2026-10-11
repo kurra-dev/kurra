@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import type { MyInvite } from "../../lib/types-invites";
 import { InvitationsSection } from "./invitations";
@@ -266,6 +267,38 @@ describe("Account invitations", () => {
     expect(
       await within(dialog).findByText(/Couldn't decline the invitation\./),
     ).toBeInTheDocument();
+  });
+
+  it("can sort every column from its header", async () => {
+    stubApi({ invites: [invite("i1")] });
+    renderSection();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("Platform in Globex");
+    expectEveryColumnSortable(table);
+  });
+
+  it("sorts by expiry from the header and reverses on a second click", async () => {
+    stubApi({
+      invites: [
+        invite("i1", { expires_at: "2099-03-01T00:00:00Z" }),
+        invite("i2", { expires_at: "2099-01-01T00:00:00Z" }),
+        invite("i3", { expires_at: "2099-02-01T00:00:00Z" }),
+      ],
+    });
+    const { user } = renderSection();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findAllByText(/in Globex/);
+    const order = () =>
+      within(table)
+        .getAllByRole("row")
+        .filter((r) => r.getAttribute("data-slot") === "table-row")
+        .map((r) => r.getAttribute("data-row-id"));
+    expect(order()).toEqual(["i1", "i2", "i3"]);
+    const header = within(table).getByRole("button", { name: "Expires" });
+    await user.click(header);
+    expect(order()).toEqual(["i2", "i3", "i1"]);
+    await user.click(header);
+    expect(order()).toEqual(["i1", "i3", "i2"]);
   });
 
   it("has no axe violations with invitations and with the joined notice", async () => {

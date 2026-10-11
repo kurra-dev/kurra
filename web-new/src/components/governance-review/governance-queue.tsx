@@ -11,7 +11,11 @@ import { VerdictPill } from "@/components/verdict-pill";
 import { cn } from "@/lib/utils";
 
 import { useInternal } from "./governance-review.context";
-import { ageText, ecosystemProps } from "./governance-review.logic";
+import {
+  ageSortValue,
+  ageText,
+  ecosystemProps,
+} from "./governance-review.logic";
 import type { GovernanceItem } from "./governance-review.types";
 
 /** The queue of Quarantined versions: a listbox in the split, a Table below 1280 (GVR-08). */
@@ -40,12 +44,16 @@ export function GovernanceQueue({
       identity: true,
       mono: true,
       truncate: "middle",
+      sortable: true,
+      sortValue: (r) => r.name,
     },
     {
       id: "version",
       header: m.columnVersion,
       cell: (r) => r.version,
       priority: 1,
+      sortable: true,
+      sortValue: (r) => r.version,
       mono: true,
       truncate: "middle",
     },
@@ -54,6 +62,8 @@ export function GovernanceQueue({
       header: m.columnEcosystem,
       cell: (r) => ecosystemName(r),
       priority: 2,
+      sortable: true,
+      sortValue: (r) => ecosystemName(r),
     },
     {
       id: "status",
@@ -62,12 +72,17 @@ export function GovernanceQueue({
       priority: 1,
       cell: () => <VerdictPill verdict="quarantined" variant="glyph" />,
       statusLabel: () => m.statusLabel,
+      // Every row is quarantined, so the order is the given one.
+      sortable: true,
+      sortValue: () => 0,
     },
     {
       id: "age",
       header: m.columnAge,
       cell: (r) => ageText(r.age, m.ageInQuarantine),
       priority: 2,
+      sortable: true,
+      sortValue: (r) => ageSortValue(r.age),
     },
   ];
 
@@ -137,6 +152,7 @@ export function GovernanceQueue({
       // Row activation by pointer; keyboard Enter is the Table's own `onRowActivate`.
       <div onClick={onTableClick}>
         <Table
+          clientSort
           aria-label={m.queueLabel}
           density="compact"
           selectionMode="single"

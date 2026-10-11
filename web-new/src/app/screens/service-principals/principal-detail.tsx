@@ -168,6 +168,8 @@ export function PrincipalDetail({
       header: account.colName,
       priority: 1,
       identity: true,
+      sortable: true,
+      sortValue: (r) => r.name,
       minWidth: 160,
       cell: (r) => r.name,
     },
@@ -175,6 +177,8 @@ export function PrincipalDetail({
       id: "scope",
       header: access.colScope,
       priority: 2,
+      sortable: true,
+      sortValue: (r) => r.scope.permissions.length,
       minWidth: 200,
       cell: (r) =>
         r.scope.registry_scope === "selected"
@@ -188,6 +192,8 @@ export function PrincipalDetail({
       id: "created",
       header: account.colCreated,
       priority: 2,
+      sortable: true,
+      sortValue: (r) => new Date(r.created_at),
       width: 200,
       cell: (r) => (
         <Timestamp iso={r.created_at} timeZone={zone} format="datetime-short" />
@@ -197,6 +203,8 @@ export function PrincipalDetail({
       id: "last-used",
       header: account.colLastUsed,
       priority: 2,
+      sortable: true,
+      sortValue: (r) => (r.last_used_at ? new Date(r.last_used_at) : null),
       width: 200,
       cell: (r) =>
         r.last_used_at ? (
@@ -213,6 +221,8 @@ export function PrincipalDetail({
       id: "expires",
       header: account.colExpires,
       priority: 2,
+      sortable: true,
+      sortValue: (r) => (r.expires_at ? new Date(r.expires_at) : null),
       width: 200,
       cell: (r) => {
         if (!r.expires_at) return account.noExpiry;
@@ -319,6 +329,7 @@ export function PrincipalDetail({
           aria-label={t.tokensTableLabel(principal.name)}
           columns={columns}
           rows={rows}
+          clientSort
           getRowLabel={(r) => r.name}
           renderDetail={(r) => (
             <TokenScopeDetail scope={r.scope} tenantId={tenantId} />

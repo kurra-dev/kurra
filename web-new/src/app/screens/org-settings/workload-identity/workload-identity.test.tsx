@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../../lib/auth";
 import type { Me } from "../../../lib/types";
@@ -471,6 +472,29 @@ describe("Workload identity: the ledger", () => {
     expect(
       screen.getByText(/platform-team, and runs as one of/),
     ).toBeInTheDocument();
+  });
+
+  it("lets every column sort from its header", async () => {
+    stub(world());
+    renderSection();
+    expectEveryColumnSortable(await table());
+  });
+
+  it("sorts by how many permissions a policy grants, and reverses on a second click", async () => {
+    stub(world());
+    const { user: u } = renderSection();
+    const t = await table();
+    const order = () =>
+      within(t)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => /my-org\/api|my-org\/\*/.exec(r.textContent ?? "")?.[0]);
+    expect(order()).toEqual(["my-org/api", "my-org/*"]);
+    const header = within(t).getByRole("button", { name: /^Can do/ });
+    await u.click(header);
+    expect(order()).toEqual(["my-org/*", "my-org/api"]);
+    await u.click(header);
+    expect(order()).toEqual(["my-org/api", "my-org/*"]);
   });
 
   it("falls back to 15 minutes when no lifetime is saved", async () => {

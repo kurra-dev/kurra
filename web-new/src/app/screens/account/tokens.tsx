@@ -54,6 +54,8 @@ export function TokensSection({
       priority: 1,
       identity: true,
       minWidth: 160,
+      sortable: true,
+      sortValue: (r) => r.name,
       cell: (r) => r.name,
     },
     {
@@ -61,6 +63,8 @@ export function TokensSection({
       header: t.colTenant,
       priority: 2,
       minWidth: 120,
+      sortable: true,
+      sortValue: (r) => r.tenant_name,
       cell: (r) => r.tenant_name,
     },
     {
@@ -68,6 +72,8 @@ export function TokensSection({
       header: access.colScope,
       priority: 2,
       minWidth: 200,
+      sortable: true,
+      sortValue: (r) => r.scope.permissions.length,
       cell: (r) =>
         r.scope.registry_scope === "selected"
           ? access.accessSelected(
@@ -81,6 +87,8 @@ export function TokensSection({
       header: t.colCreated,
       priority: 2,
       width: 200,
+      sortable: true,
+      sortValue: (r) => new Date(r.created_at),
       cell: (r) => <Timestamp iso={r.created_at} timeZone={zone} />,
     },
     {
@@ -88,6 +96,8 @@ export function TokensSection({
       header: t.colLastUsed,
       priority: 2,
       width: 200,
+      sortable: true,
+      sortValue: (r) => (r.last_used_at ? new Date(r.last_used_at) : null),
       cell: (r) =>
         r.last_used_at ? (
           <Timestamp iso={r.last_used_at} timeZone={zone} />
@@ -100,6 +110,8 @@ export function TokensSection({
       header: t.colExpires,
       priority: 2,
       width: 200,
+      sortable: true,
+      sortValue: (r) => (r.expires_at ? new Date(r.expires_at) : null),
       cell: (r) => {
         if (!r.expires_at) return t.noExpiry;
         const state = expiryState(r.expires_at, Date.now());
@@ -172,6 +184,7 @@ export function TokensSection({
         variant="registry"
         aria-label={t.tokensTableLabel}
         columns={columns}
+        clientSort
         rows={tokens.data ?? []}
         getRowLabel={(r) => r.name}
         renderDetail={(r) => (

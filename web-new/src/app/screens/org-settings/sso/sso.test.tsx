@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../../lib/auth";
 import type { Me } from "../../../lib/types";
@@ -317,6 +318,29 @@ describe("Single sign-on: the list", () => {
     expect(within(t).getByText("OpenID Connect")).toBeInTheDocument();
     expect(within(t).getByText("Disabled")).toBeInTheDocument();
     expect(within(t).getByText("Active")).toBeInTheDocument();
+  });
+
+  it("lets every column sort from its header", async () => {
+    stub();
+    renderSso();
+    expectEveryColumnSortable(await table());
+  });
+
+  it("sorts by the name header and reverses on a second click", async () => {
+    stub();
+    const { user } = renderSso();
+    const t = await table();
+    const order = () =>
+      within(t)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => /Okta|Entra/.exec(r.textContent ?? "")?.[0]);
+    expect(order()).toEqual(["Okta", "Entra"]);
+    const header = within(t).getByRole("button", { name: /^Name/ });
+    await user.click(header);
+    expect(order()).toEqual(["Entra", "Okta"]);
+    await user.click(header);
+    expect(order()).toEqual(["Okta", "Entra"]);
   });
 
   it("says there are none, and offers Add, when the organization has no connections", async () => {

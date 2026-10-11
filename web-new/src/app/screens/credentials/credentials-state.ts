@@ -2,14 +2,25 @@ import { joinList, splitList, text } from "../registry-common/list-state";
 
 export { joinList, splitList };
 
-export type SortKey = "name" | "scheme" | "used" | "updated" | "created";
+export type SortKey =
+  | "name"
+  | "scheme"
+  | "username"
+  | "used"
+  | "created"
+  | "updated"
+  | "rotated"
+  | "lastused";
 export type SortDir = "asc" | "desc";
 const SORT_KEYS: readonly SortKey[] = [
   "name",
   "scheme",
+  "username",
   "used",
-  "updated",
   "created",
+  "updated",
+  "rotated",
+  "lastused",
 ];
 
 /** The URL's params, every one optional: the bare route lists every credential by name. */

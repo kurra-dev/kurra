@@ -68,6 +68,10 @@ export function memberColumns({
       id: "status",
       header: t.colStatus,
       priority: 2,
+      sortable: true,
+      // Active before pending; no status last.
+      sortValue: (u) =>
+        u.status === "active" ? 0 : u.status === "pending" ? 1 : null,
       width: 150,
       cell: (u) =>
         u.status ? (
@@ -82,6 +86,11 @@ export function memberColumns({
       id: "signin",
       header: t.colSignIn,
       priority: 2,
+      sortable: true,
+      sortValue: (u) =>
+        u.auth_providers?.length
+          ? u.auth_providers.map((p) => t.providerLabel(p)).join(", ")
+          : null,
       minWidth: 120,
       cell: (u) =>
         u.auth_providers?.length ? (
@@ -104,6 +113,8 @@ export function memberColumns({
       kind: "numeric",
       priority: 3,
       hiddenByDefault: true,
+      sortable: true,
+      sortValue: (u) => u.session_count,
       width: 110,
       cell: (u) =>
         typeof u.session_count === "number" ? (
@@ -118,6 +129,8 @@ export function memberColumns({
       kind: "numeric",
       priority: 3,
       hiddenByDefault: true,
+      sortable: true,
+      sortValue: (u) => u.token_count,
       width: 110,
       cell: (u) =>
         typeof u.token_count === "number" ? (
@@ -134,6 +147,7 @@ export function memberColumns({
       priority: 1,
       identity: true,
       sortable: true,
+      sortValue: (u) => u.email,
       minWidth: 240,
       cell: (u) => (
         <span className="flex min-w-0 items-center gap-2">
@@ -164,6 +178,7 @@ export function memberColumns({
       header: t.colRole,
       priority: 1,
       sortable: true,
+      sortValue: (u) => u.role || null,
       minWidth: 150,
       cell: (u) =>
         u.role ? (
@@ -178,6 +193,7 @@ export function memberColumns({
       header: t.colActive,
       priority: 2,
       sortable: true,
+      sortValue: (u) => (u.last_active_at ? new Date(u.last_active_at) : null),
       width: 150,
       cell: (u) =>
         u.last_active_at ? (
@@ -195,6 +211,7 @@ export function memberColumns({
       header: t.colAdded,
       priority: 3,
       sortable: true,
+      sortValue: (u) => new Date(u.created_at),
       width: 130,
       cell: (u) => (
         <Timestamp iso={u.created_at} timeZone={zone} format="date-long" />

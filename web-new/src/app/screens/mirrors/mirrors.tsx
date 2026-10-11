@@ -181,8 +181,15 @@ export function Mirrors({
 
   const sort = effectiveSort(search);
   const filtered = useMemo(
-    () => sortRows(applyFilters(data.rows, search), sort.key, sort.direction),
-    [data.rows, search, sort.key, sort.direction],
+    () =>
+      sortRows(
+        applyFilters(data.rows, search),
+        sort.key,
+        sort.direction,
+        now,
+        credentialMap,
+      ),
+    [data.rows, search, sort.key, sort.direction, now, credentialMap],
   );
   const applied = appliedFilterCount(search);
   const eco = splitList(search.eco);

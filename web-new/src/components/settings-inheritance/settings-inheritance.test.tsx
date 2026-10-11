@@ -6,6 +6,7 @@ import { resetWarnOnce } from "@/hooks/dev";
 import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import {
   ORGANIZATION_STATES,
@@ -405,6 +406,37 @@ describe("settings-inheritance", () => {
     expect(
       table.closest('[data-slot="settings-inheritance-group"]'),
     ).toBeNull();
+  });
+
+  it("every column of the comparison table sorts from its header", async () => {
+    setup({ defaultCompare: true });
+    expectEveryColumnSortable(screen.getByRole("table"));
+  });
+
+  it("sorting the comparison by Setting orders the rows, and a second click reverses them", async () => {
+    const { user } = setup({ defaultCompare: true });
+    const table = screen.getByRole("table");
+    const labels = () =>
+      [
+        ...table.querySelectorAll('[data-slot="table-row"] [data-identity]'),
+      ].map((el) => el.textContent ?? "");
+    const byName = (a: string, b: string) =>
+      a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+    const given = labels();
+    expect(given.length).toBeGreaterThan(2);
+    await user.click(within(table).getByRole("button", { name: "Setting" }));
+    expect(labels()).toEqual([...given].sort(byName));
+    await user.click(within(table).getByRole("button", { name: "Setting" }));
+    expect(labels()).toEqual([...given].sort(byName).reverse());
+  });
+
+  it("sorting the comparison by Source puts inherited rows before the overridden one", async () => {
+    const { user } = setup({ defaultCompare: true });
+    const table = screen.getByRole("table");
+    await user.click(within(table).getByRole("button", { name: "Source" }));
+    const rows = [...table.querySelectorAll('[data-slot="table-row"]')];
+    expect(rows.at(-1)).toHaveTextContent("Overridden");
+    expect(rows[0]).not.toHaveTextContent("Overridden");
   });
 
   it("V11 [unit] the comparison shows saved values, not drafts", async () => {

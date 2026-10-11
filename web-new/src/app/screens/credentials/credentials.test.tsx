@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -338,6 +339,50 @@ describe("Credentials: search and filters", () => {
         "cargo-key",
       ]),
     );
+  });
+
+  it("can be sorted by every column", async () => {
+    stubRegistriesApi(world());
+    renderPage();
+    const t = await table();
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+    expectEveryColumnSortable(t);
+  });
+
+  it("sorts by the type from its header, then reverses", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage();
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+    const header = within(await table()).getByRole("button", { name: "Type" });
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual([
+        "hub-login",
+        "ghcr-token",
+        "cargo-key",
+      ]),
+    );
+    await user.click(header);
+    await waitFor(async () =>
+      expect(await rowNames()).toEqual([
+        "cargo-key",
+        "ghcr-token",
+        "hub-login",
+      ]),
+    );
+  });
+
+  it("keeps the credentials with no username last either way", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage();
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+    const header = within(await table()).getByRole("button", {
+      name: "Username",
+    });
+    await user.click(header);
+    await waitFor(async () => expect((await rowNames())[0]).toBe("hub-login"));
+    await user.click(header);
+    await waitFor(async () => expect((await rowNames())[0]).toBe("hub-login"));
   });
 });
 

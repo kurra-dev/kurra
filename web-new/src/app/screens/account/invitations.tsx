@@ -85,6 +85,9 @@ export function InvitationsSection({ zone }: { zone: string }) {
       priority: 1,
       identity: true,
       minWidth: 220,
+      sortable: true,
+      sortValue: (r) =>
+        t.tenantInOrganization(r.tenant_name, r.organization_name),
       cell: (r) => (
         <span className="truncate">
           {t.tenantInOrganization(r.tenant_name, r.organization_name)}
@@ -96,6 +99,8 @@ export function InvitationsSection({ zone }: { zone: string }) {
       header: t.colRole,
       priority: 1,
       width: 140,
+      sortable: true,
+      sortValue: (r) => r.role,
       cell: (r) => <Badge>{r.role}</Badge>,
     },
     {
@@ -103,6 +108,8 @@ export function InvitationsSection({ zone }: { zone: string }) {
       header: t.colInvitedBy,
       priority: 3,
       minWidth: 180,
+      sortable: true,
+      sortValue: (r) => r.invited_by_email,
       cell: (r) => (
         <span className="truncate">
           {r.invited_by_email || t.invitedByUnknown}
@@ -114,6 +121,8 @@ export function InvitationsSection({ zone }: { zone: string }) {
       header: t.colExpires,
       priority: 2,
       width: 200,
+      sortable: true,
+      sortValue: (r) => new Date(r.expires_at),
       cell: (r) => <Timestamp iso={r.expires_at} timeZone={zone} />,
     },
     {
@@ -208,6 +217,7 @@ export function InvitationsSection({ zone }: { zone: string }) {
         variant="registry"
         aria-label={t.tableLabel}
         columns={columns}
+        clientSort
         rows={rows}
         getRowLabel={(r) =>
           t.tenantInOrganization(r.tenant_name, r.organization_name)
