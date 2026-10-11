@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
 
-import { resetMultiFilterDetection } from "../../lib/queries/advisories";
 import { retryPolicy } from "../../lib/query-client";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -33,8 +32,6 @@ const t = {
   matchingCount: (n: number) => `${n} matching versions`,
   filterDecision: "Decision",
   filterSeverity: "Severity from",
-  singleValueNotice: (filters: string) =>
-    `This server accepts one value for each of these filters: ${filters}. Only the first value of each applies, so the list may include more than you chose.`,
 };
 
 const me: Me = {
@@ -74,10 +71,8 @@ interface World {
   /** The plan has manual governance decisions (artifact_governance). */
   governance?: boolean;
   verdicts?: unknown[];
-  /** Answer like a server with `meta.total`; otherwise like an older one without it. */
+  /** Answer with `meta.total`; otherwise as the server does when it could not count (a decision scan past its bound). */
   total?: boolean;
-  /** Answer like a server that reads repeated filters (`meta.multi_filter`); false is an older one. Default true. */
-  multi?: boolean;
 }
 
 function stubApi(world: World = {}) {
@@ -106,7 +101,7 @@ function stubApi(world: World = {}) {
         data: rows.slice(from, to),
         meta: {
           ...(world.total ? { total: rows.length } : {}),
-          ...(world.multi === false ? {} : { multi_filter: true }),
+          multi_filter: true,
           has_more: to < rows.length,
           ...(to < rows.length ? { next_cursor: `c${to}` } : {}),
         },
@@ -169,7 +164,6 @@ const calls = (fn: ReturnType<typeof stubApi>, suffix: string) =>
     .filter((u) => u.pathname.endsWith(suffix));
 
 afterEach(() => {
-  resetMultiFilterDetection();
   vi.unstubAllGlobals();
 });
 
@@ -501,21 +495,19 @@ describe("advisories, total and decision filter", () => {
       decision: "not_evaluated",
       after: undefined,
     });
-    expect(screen.queryByText(t.singleValueNotice("Ecosystem"))).toBeNull();
   });
 
-  it("an older server (no multi_filter) gets the first value of each filter and the page says so", async () => {
-    const fn = stubApi({ entitled: true, multi: false });
+  it("sends every value of a multi-value filter in one request", async () => {
+    const fn = stubApi({ entitled: true });
     renderPage({ initial: { ecosystem: "npm,pypi", decision: "block,allow" } });
-    expect(
-      await screen.findByText(t.singleValueNotice("Ecosystem and Decision")),
-    ).toBeInTheDocument();
+    await screen.findAllByText("Critical");
     const urls = calls(fn, "/security/advisories");
-    // The first try carries every value; the retry only the first of each.
+    expect(urls).toHaveLength(1);
     expect(urls[0]!.searchParams.getAll("ecosystem")).toEqual(["npm", "pypi"]);
-    const last = urls.at(-1)!;
-    expect(last.searchParams.getAll("ecosystem")).toEqual(["npm"]);
-    expect(last.searchParams.getAll("decision")).toEqual(["block"]);
+    expect(urls[0]!.searchParams.getAll("decision")).toEqual([
+      "block",
+      "allow",
+    ]);
   });
 
   it("hides the Decision filter without advisory blocking", async () => {

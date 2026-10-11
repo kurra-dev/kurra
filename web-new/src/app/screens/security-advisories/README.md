@@ -111,10 +111,8 @@ and 1000 wide, with several values selected).
 `GET /tenants/{t}/security/advisories` accepts `ecosystem` and `decision` repeated (`?decision=block&decision=allow`) or
 comma-separated (`?decision=block,allow`), IN semantics, at most 20 values each. A bad value is a 422 naming the field and
 the value (decision: allow, block, not_evaluated; ecosystem: lowercase letters, digits, `-`, `_`). Single-value
-requests, `meta.total`, the 5000-row scan bound for decisions and old cursors are unchanged. `meta.multi_filter: true` advertises
-the capability. The UI sends repeated params and feature-detects it on the first multi-value response: against an older server
-(no `meta.multi_filter`) it re-requests with the first value of each filter and shows an info notice that only the first value is
-applied (`singleValueOnly` on the page, `lib/queries/advisories.ts`).
+requests, `meta.total`, the 5000-row scan bound for decisions and old cursors are unchanged. `meta.multi_filter` is always true. The UI
+sends repeated params, one request for any number of values (`lib/queries/advisories.ts`).
 
 ## Advisory table and CVSS breakdown (row detail)
 
@@ -147,4 +145,4 @@ the source did not give them: `aliases` (GHSA id read from the URL, plus any sou
 written), `patched_versions` (npm's bulk feed does not send it, so the UI derives "Fixed in" from a single `<X` upper bound),
 `cvss {version, vector, score}` (version from the vector prefix), `cwes`, `published`, `modified` (npm's bulk feed sends no dates, so
 they show only if a source gives them). The OSV store (`internal/osv`) is separate and does not feed this list (npm only).
-Older servers return none of these fields: the table still shows ID, title, severity; the open detail shows what is present.
+An advisory whose source gives none of these fields still shows ID, title and severity; the open detail shows what is present.
