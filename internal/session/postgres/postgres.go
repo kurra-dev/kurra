@@ -47,7 +47,7 @@ func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip stri
 		TenantID:      tenantID,
 		SessionHash:   hash,
 		UserAgent:     userAgent,
-		IP:            ip,
+		IP:            nullableIP(ip),
 		ExpiresAt:     time.Now().Add(maxLifetime),
 		IdleTimeoutMS: idleTimeout.Milliseconds(),
 	}
@@ -63,8 +63,24 @@ func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip stri
 		LastSeenAt: row.LastSeenAt,
 		ExpiresAt:  row.ExpiresAt,
 		UserAgent:  row.UserAgent,
-		IP:         row.IP,
+		IP:         ipString(row.IP),
 	}, nil
+}
+
+// nullableIP maps an unknown (empty) address to NULL; anything else goes to
+// the inet column as is, so Postgres rejects a malformed one.
+func nullableIP(ip string) *string {
+	if ip == "" {
+		return nil
+	}
+	return &ip
+}
+
+func ipString(ip *string) string {
+	if ip == nil {
+		return ""
+	}
+	return *ip
 }
 
 func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, error) {
@@ -194,7 +210,7 @@ func (s *Store) ListSessionsForUser(ctx context.Context, userID string) ([]sessi
 			LastSeenAt: row.LastSeenAt,
 			ExpiresAt:  row.ExpiresAt,
 			UserAgent:  row.UserAgent,
-			IP:         row.IP,
+			IP:         ipString(row.IP),
 		}
 	}
 	return out, nil

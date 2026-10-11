@@ -214,3 +214,81 @@ func TestLastSeenForUsers(t *testing.T) {
 		t.Errorf("cross-tenant user: want absent when queried under a tenant they have no session in")
 	}
 }
+
+// TestCreate_IP covers the inet column: valid IPv4/IPv6 addresses round-trip,
+// an unknown address is stored as NULL, and a malformed one is rejected by
+// Postgres rather than stored.
+func TestCreate_IP(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+
+	tenancyStore := tenancypg.New(database, rbacpg.New(database))
+	sessionStore := sessionpg.New(database)
+
+	organization, err := orgpg.New(database).CreateOrganization(ctx, "Acme")
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Acme", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+	user, err := tenancyStore.CreateUser(ctx, organization.ID, uniqueSlug("ip")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
+		t.Fatalf("AddMembership: %v", err)
+	}
+
+	for _, ip := range []string{"203.0.113.7", "2001:db8::1", ""} {
+		_, created, err := sessionStore.Create(ctx, user.ID, tenant.ID, "ua", ip, time.Hour, time.Hour)
+		if err != nil {
+			t.Fatalf("Create(%q): %v", ip, err)
+		}
+		if created.IP != ip {
+			t.Errorf("Create(%q) returned IP %q", ip, created.IP)
+		}
+	}
+
+	listed, err := sessionStore.ListSessionsForUser(ctx, user.ID)
+	if err != nil {
+		t.Fatalf("ListSessionsForUser: %v", err)
+	}
+	got := map[string]bool{}
+	for _, s := range listed {
+		got[s.IP] = true
+	}
+	for _, ip := range []string{"203.0.113.7", "2001:db8::1", ""} {
+		if !got[ip] {
+			t.Errorf("listed sessions %v are missing IP %q", got, ip)
+		}
+	}
+
+	var nulls int
+	if err := database.NewSelect().Table("sessions").ColumnExpr("count(*)").
+		Where("user_id = ?", user.ID).Where("ip IS NULL").Scan(ctx, &nulls); err != nil {
+		t.Fatalf("count NULL ips: %v", err)
+	}
+	if nulls != 1 {
+		t.Errorf("sessions with a NULL ip = %d, want 1 (the unknown address)", nulls)
+	}
+
+	for _, bad := range []string{"not-an-ip", "300.1.1.1", "1.2.3"} {
+		if _, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "ua", bad, time.Hour, time.Hour); err == nil {
+			t.Errorf("Create(%q) succeeded, want Postgres to reject a malformed address", bad)
+		}
+	}
+}
