@@ -177,22 +177,6 @@ test.describe("table", () => {
     await expect(page.getByText("60 matching advisories")).toBeVisible();
   });
 
-  test("an older server without total or advisories still works", async ({
-    page,
-  }) => {
-    await mockAdvisories(page, { legacy: true });
-    await page.goto(BASE);
-    await expect(rows(page)).toHaveCount(50);
-    await expect(page.getByText(/matching advisories/)).toHaveCount(0);
-    await rows(page)
-      .first()
-      .getByRole("button", { name: /^Show details for/ })
-      .click();
-    await expect(
-      page.locator("[data-slot=table-row-detail]").first(),
-    ).toContainText("Open package");
-  });
-
   test("says decisions are not shown on a plan without advisory blocking", async ({
     page,
   }) => {
@@ -265,19 +249,6 @@ test.describe("filters and paging", () => {
       .click();
     await expect(page).toHaveURL(/decision=block(&|$)/);
     await expect(page.getByText("10 matching advisories")).toBeVisible();
-  });
-
-  test("an older server reads one value per filter: the page applies the first and says so", async ({
-    page,
-  }) => {
-    const rec = await mockAdvisories(page, { singleValue: true });
-    await page.goto(`${BASE}?decision=block,allow`);
-    await expect(
-      page.getByText(/This server filters by one value per filter/),
-    ).toBeVisible();
-    // The shown page is the first value's.
-    await expect(page.getByText("10 matching advisories")).toBeVisible();
-    expect(rec.list.at(-1)!.getAll("decision")).toEqual(["block"]);
   });
 
   test("a link with filters and a page size opens that view; Next pages with the cursor", async ({

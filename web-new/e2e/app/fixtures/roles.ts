@@ -51,8 +51,6 @@ export interface RoleRow {
   permissions: string[];
   created_at: string;
   updated_at: string;
-  member_count?: number;
-  token_count?: number;
 }
 
 const role = (
@@ -106,8 +104,8 @@ export interface RolesWorld {
   posts: unknown[];
   puts: { id: string; body: unknown }[];
   deletes: string[];
-  /** A newer server: role name -> counts carried on every role of the list (absent: an older server). */
-  serverCounts?: Record<string, { members: number; tokens: number }>;
+  /** Role name -> the member and token counts carried on every role of the list (a role not named has none). */
+  counts: Record<string, { members: number; tokens: number }>;
   /** Answer the next POST with this error instead of creating. */
   postError?: {
     status: number;
@@ -122,6 +120,11 @@ export const newWorld = (init: Partial<RolesWorld> = {}): RolesWorld => ({
   posts: [],
   puts: [],
   deletes: [],
+  // Two people hold "publisher" and one holds "admin"; nobody holds the other roles.
+  counts: {
+    publisher: { members: 2, tokens: 0 },
+    admin: { members: 1, tokens: 0 },
+  },
   ...init,
 });
 
@@ -137,21 +140,6 @@ export async function mockRoles(
   await page.route(
     (url) => url.pathname === "/api/v1/permissions",
     (route) => route.fulfill({ json: { data: catalog } }),
-  );
-  // Members per role: two people hold "publisher"; none hold the custom roles.
-  await page.route(
-    (url) => url.pathname === "/api/v1/tenants/t1/users",
-    (route) =>
-      route.fulfill({
-        json: {
-          data: [
-            { role: "publisher" },
-            { role: "publisher" },
-            { role: "admin" },
-          ],
-          meta: { has_more: false },
-        },
-      }),
   );
   await page.route(
     (url) => /^\/api\/v1\/tenants\/t1\/roles(\/[^/]+)?$/.test(url.pathname),
@@ -191,16 +179,13 @@ export async function mockRoles(
         world.roles = world.roles.filter((r) => r.id !== id);
         return route.fulfill({ status: 204 });
       }
-      const counts = world.serverCounts;
       return route.fulfill({
         json: {
-          data: counts
-            ? world.roles.map((r) => ({
-                ...r,
-                member_count: counts[r.name]?.members ?? 0,
-                token_count: counts[r.name]?.tokens ?? 0,
-              }))
-            : world.roles,
+          data: world.roles.map((r) => ({
+            ...r,
+            member_count: world.counts[r.name]?.members ?? 0,
+            token_count: world.counts[r.name]?.tokens ?? 0,
+          })),
         },
       });
     },

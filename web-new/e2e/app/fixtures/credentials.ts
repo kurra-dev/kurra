@@ -41,7 +41,7 @@ export interface Credential {
   username?: string;
   created_at: string;
   updated_at: string;
-  /** Newer servers only (see `CredentialsWorld.newer`). */
+  /** When the secret was last replaced; the server fills it in from `created_at` when it never was. */
   secret_rotated_at?: string;
   last_used_at?: string;
 }
@@ -56,12 +56,7 @@ export interface CredentialsWorld {
   verifies: { id: string; body: Record<string, unknown> }[];
   /** Answer every credentials list with this status. */
   listStatus?: number;
-  /**
-   * Behave as a newer server: rotation and last-use times, `registries` and `used_by_count` on each credential, `meta.total`,
-   * the `q` and `scheme` filters and the verify endpoint. Absent: the older server the page must keep working against.
-   */
-  newer?: boolean;
-  /** Newer server: the verify answer (default: accepted). */
+  /** The verify answer (default: accepted). */
   verifyAnswer?: Record<string, unknown>;
   /** Every list request URL (path and query), to assert what the page asked for. */
   listUrls: string[];
@@ -100,6 +95,8 @@ export const newWorld = (
         username: "ci-bot",
         created_at: at,
         updated_at: "2026-03-05T10:00:00Z",
+        secret_rotated_at: "2026-02-01T10:00:00Z",
+        last_used_at: "2026-03-20T10:00:00Z",
       },
       {
         id: "cr2",
@@ -128,9 +125,8 @@ export const newWorld = (
   };
 };
 
-/** A credential as the server answers: a newer one adds the rotation, last use and the usage of every state. */
+/** A credential as the server answers: with the rotation time and the usage in every registry state. */
 function present(world: CredentialsWorld, c: Credential): Credential {
-  if (!world.newer) return c;
   const registries = world.registries.registries
     .filter((r) => r.upstream_credential_id === c.id)
     .map((r) => ({ id: r.id, state: r.state }));
@@ -193,11 +189,6 @@ export async function mockCredentials(
           return fulfill(world.listStatus, {
             error: { code: "forbidden", message: "no" },
           });
-        if (!world.newer)
-          return fulfill(200, {
-            data: world.credentials,
-            meta: { has_more: false },
-          });
         const params = new URL(req.url()).searchParams;
         const q = params.get("q")?.toLowerCase();
         const schemes = params.getAll("scheme").flatMap((s) => s.split(","));
@@ -244,8 +235,7 @@ export async function mockCredentials(
         const { secret: _secret, ...rest } = body;
         void _secret;
         Object.assign(c, rest, { updated_at: "2026-04-01T10:00:00Z" });
-        if (world.newer && "secret" in body)
-          c.secret_rotated_at = "2026-04-01T10:00:00Z";
+        if ("secret" in body) c.secret_rotated_at = "2026-04-01T10:00:00Z";
         return fulfill(200, present(world, c));
       }
       if (method === "DELETE") {

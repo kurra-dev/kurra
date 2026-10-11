@@ -280,31 +280,6 @@ test.describe("filters", () => {
     await expect(page).toHaveURL(/tenant=t1(&|$)/);
   });
 
-  test("an older server (no meta.multi_filter) falls back to merged streams with a paging note", async ({
-    page,
-  }) => {
-    const rec = await mockActivity(page, { legacy: true });
-    await page.goto(`${BASE}?limit=25`);
-    await expect(rows(page).first()).toBeVisible();
-    await pick(page, "Tenant", "platform-team", "data-eng");
-    await expect(page).toHaveURL(/tenant=t1(%2C|,)t2/);
-    await expect
-      .poll(() =>
-        [...new Set(rec.activity.map((q) => q.get("tenant_id")))]
-          .sort()
-          .join(","),
-      )
-      .toContain("t1,t2");
-    const times = await rows(page)
-      .locator("time")
-      .evaluateAll((els) => els.map((e) => e.getAttribute("datetime")!));
-    expect([...times].sort().reverse()).toEqual(times);
-    await expect(page.getByText(/across 2 filter combinations/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(
-      0,
-    );
-  });
-
   test("multi-select filters stay one flat line with six selected values, and nothing overlaps", async ({
     page,
   }) => {
@@ -679,18 +654,6 @@ test.describe("export", () => {
       "token.create",
       "upstream.create",
     ]);
-  });
-
-  test("an older server cannot export several values: only all events is offered", async ({
-    page,
-  }) => {
-    await mockActivity(page, { legacy: true });
-    await page.goto(`${BASE}?tenant=t1,t2`);
-    await expect(rows(page).first()).toBeVisible();
-    const dialog = await openExport(page);
-    await expect(
-      dialog.getByRole("radio", { name: /matching the current filters/ }),
-    ).toHaveAttribute("aria-disabled", "true");
   });
 
   test("can export every event, ignoring the filters", async ({ page }) => {

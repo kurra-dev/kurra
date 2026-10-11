@@ -35,7 +35,7 @@ export const newWorld = (init: Partial<PolicyWorld> = {}): PolicyWorld => ({
 export async function mockPolicies(
   page: Page,
   world: PolicyWorld,
-  options: { me?: unknown; legacy?: boolean } = {},
+  options: { me?: unknown } = {},
 ) {
   await mockShell(page, { me: options.me ?? policyMe });
   await page.route(
@@ -63,8 +63,7 @@ export async function mockPolicies(
       if (req.method() === "PUT") {
         const body = req.postDataJSON() as { settings: Settings };
         world.puts.push({ path: p, body });
-        if (p.endsWith("/organizations/o1/settings")) world.org = body.settings;
-        else world.tenant = body.settings;
+        world.tenant = body.settings;
         return route.fulfill({ status: 204 });
       }
       if (p.endsWith("/organizations/o1/settings")) {
@@ -90,12 +89,9 @@ export async function mockPolicies(
           },
         });
       }
-      // `legacy` answers like a server that predates ?include=own: the flat merged map.
+      // Without ?include=own the tenant's settings are the flat merged map; with it, the merged map and the tenant's own.
       const merged = { ...world.tenant, ...world.org };
-      if (
-        options.legacy ||
-        new URL(req.url()).searchParams.get("include") !== "own"
-      )
+      if (new URL(req.url()).searchParams.get("include") !== "own")
         return route.fulfill({ json: merged });
       return route.fulfill({ json: { effective: merged, own: world.tenant } });
     },

@@ -127,13 +127,18 @@ test.describe("page", () => {
   for (const mode of ["light", "dark"] as const) {
     test(`has no axe violations in ${mode}`, async ({ page }) => {
       await theme(page, mode);
-      await mockMembers(page, newWorld());
+      await mockMembers(page, newWorld(), {
+        entitlements: seatEntitlements(10, 7),
+      });
       await page.goto(BASE);
-      await expect(ledger(page).getByRole("row")).toHaveCount(6);
+      await expect(ledger(page).getByRole("row")).toHaveCount(6, {
+        timeout: 20_000,
+      });
+      await expect(page.getByText("7 of 10 members")).toBeVisible();
       await expectNoAxeViolations(page);
-      await page.goto(`${BASE}?member=u2`);
-      await expect(drawerFor(page, "bob@acme.test")).toBeVisible();
-      await expect(page.getByText("ci-deploy (publisher)")).toBeVisible();
+      await page.goto(`${BASE}?member=u1`);
+      await expect(drawerFor(page, "ada@acme.test")).toBeVisible();
+      await expect(page.getByText("Chrome on macOS")).toBeVisible();
       await expectNoAxeViolations(page);
       await page.goto(`${BASE}?new=email`);
       await expect(
@@ -240,30 +245,6 @@ test.describe("add, change role, remove", () => {
     ]);
   });
 
-  test("removes a member after the email is typed, signing them out first", async ({
-    page,
-  }) => {
-    const world = newWorld();
-    await mockMembers(page, world);
-    await page.goto(BASE);
-    await page
-      .getByRole("button", { name: "Actions for cy@acme.test" })
-      .click();
-    await page.getByRole("menuitem", { name: "Remove member" }).click();
-    const dialog = page.getByRole("alertdialog");
-    await expect(
-      dialog.getByRole("button", { name: "Remove member" }),
-    ).toHaveAttribute("aria-disabled", "true");
-    await dialog.getByRole("textbox").fill("cy@acme.test");
-    await dialog.getByRole("button", { name: "Remove member" }).click();
-    await expect(toast(page, "Removed cy@acme.test")).toBeVisible();
-    await expect(rowFor(page, "cy@acme.test")).toHaveCount(0);
-    expect(world.writes).toEqual([
-      "DELETE /api/v1/tenants/t1/users/u3/sessions",
-      "DELETE /api/v1/tenants/t1/users/u3",
-    ]);
-  });
-
   test("does not offer removing your own account", async ({ page }) => {
     await mockMembers(page, newWorld());
     await page.goto(BASE);
@@ -294,9 +275,88 @@ test.describe("add, change role, remove", () => {
       "DELETE /api/v1/tenants/t1/users/u4/sessions",
     ]);
   });
+
+  test("adds by email with the role in one call", async ({ page }) => {
+    const world = newWorld();
+    await mockMembers(page, world, { entitlements: seatEntitlements(10, 5) });
+    await page.goto(`${BASE}?new=email`);
+    const dialog = page.getByRole("dialog", { name: "Add a member" });
+    await dialog.getByLabel(/^Email/).fill("hubot@acme.test");
+    await dialog.getByRole("button", { name: "Add member" }).click();
+    await expect(toast(page, "Added hubot@acme.test")).toBeVisible();
+    expect(world.writes).toEqual([
+      'POST /api/v1/tenants/t1/users {"email":"hubot@acme.test","role":"reader"}',
+    ]);
+  });
+
+  test("puts a duplicate email on its field", async ({ page }) => {
+    await mockMembers(
+      page,
+      newWorld({
+        createError: {
+          status: 409,
+          code: "conflict",
+          message: "this email is already a member of the tenant",
+          details: [
+            { field: "email", message: "is already a member of this tenant" },
+          ],
+        },
+      }),
+    );
+    await page.goto(`${BASE}?new=email`);
+    const dialog = page.getByRole("dialog", { name: "Add a member" });
+    await dialog.getByLabel(/^Email/).fill("hubot@acme.test");
+    await dialog.getByRole("button", { name: "Add member" }).click();
+    await expect(
+      dialog.getByText("Already a member of this tenant").first(),
+    ).toBeVisible();
+    await expect(dialog).toBeVisible();
+  });
+
+  test("removes a member in one call after the email is typed", async ({
+    page,
+  }) => {
+    const world = newWorld();
+    await mockMembers(page, world);
+    await page.goto(BASE);
+    await page
+      .getByRole("button", { name: "Actions for cy@acme.test" })
+      .click({ timeout: 20_000 });
+    await page.getByRole("menuitem", { name: "Remove member" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "Remove member" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await dialog.getByRole("textbox").fill("cy@acme.test");
+    await dialog.getByRole("button", { name: "Remove member" }).click();
+    await expect(toast(page, "Removed cy@acme.test")).toBeVisible();
+    await expect(rowFor(page, "cy@acme.test")).toHaveCount(0);
+    expect(world.writes).toEqual(["DELETE /api/v1/tenants/t1/users/u3"]);
+  });
+
+  test("shows the last-admin refusal in the role dialog", async ({ page }) => {
+    await mockMembers(
+      page,
+      newWorld({
+        roleError: {
+          status: 409,
+          code: "conflict",
+          message: "cannot demote the last admin",
+        },
+      }),
+    );
+    await page.goto(`${BASE}?edit=u5`);
+    const dialog = page.getByRole("dialog", {
+      name: "Change role for eli@acme.test",
+    });
+    await dialog.getByRole("combobox", { name: /^Role/ }).click();
+    await page.getByRole("option", { name: "auditor" }).click();
+    await dialog.getByRole("button", { name: "Change role" }).click();
+    await expect(dialog.getByText(/only admin/).first()).toBeVisible();
+  });
 });
 
-// A newer server filters, sorts and pages the list, takes the role on create, lists sessions and revokes on removal.
 test.describe("popups inside the dialog", () => {
   test("the Role select stays anchored and Escape closes only the popup", async ({
     page,
@@ -320,11 +380,11 @@ test.describe("popups inside the dialog", () => {
   });
 });
 
-test.describe("newer server", () => {
-  test("filters and searches on the server and shows the new columns", async ({
+test.describe("server-side list, seats and sessions", () => {
+  test("filters and searches on the server and shows the status, name and sign-in columns", async ({
     page,
   }) => {
-    const world = newWorld({ enhanced: true });
+    const world = newWorld();
     await mockMembers(page, world, { entitlements: seatEntitlements(0, 5) });
     await page.goto(`${BASE}?role=admin&activity=recent`);
     await expect(ledger(page).getByRole("row")).toHaveCount(3, {
@@ -355,7 +415,7 @@ test.describe("newer server", () => {
       status: "pending" as const,
       token_count: 0,
     }));
-    await mockMembers(page, newWorld({ enhanced: true, users }));
+    await mockMembers(page, newWorld({ users }));
     await page.goto(BASE);
     await expect(page.getByText("Showing 100 of 120 members")).toBeVisible({
       timeout: 20_000,
@@ -370,7 +430,7 @@ test.describe("newer server", () => {
   test("shows N of M members and makes Add unavailable at the limit", async ({
     page,
   }) => {
-    await mockMembers(page, newWorld({ enhanced: true }), {
+    await mockMembers(page, newWorld(), {
       entitlements: seatEntitlements(5, 5),
     });
     await page.goto(BASE);
@@ -382,46 +442,8 @@ test.describe("newer server", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("adds by email with the role in one call", async ({ page }) => {
-    const world = newWorld({ enhanced: true });
-    await mockMembers(page, world, { entitlements: seatEntitlements(10, 5) });
-    await page.goto(`${BASE}?new=email`);
-    const dialog = page.getByRole("dialog", { name: "Add a member" });
-    await dialog.getByLabel(/^Email/).fill("hubot@acme.test");
-    await dialog.getByRole("button", { name: "Add member" }).click();
-    await expect(toast(page, "Added hubot@acme.test")).toBeVisible();
-    expect(world.writes).toEqual([
-      'POST /api/v1/tenants/t1/users {"email":"hubot@acme.test","role":"reader"}',
-    ]);
-  });
-
-  test("puts a duplicate email on its field", async ({ page }) => {
-    await mockMembers(
-      page,
-      newWorld({
-        enhanced: true,
-        createError: {
-          status: 409,
-          code: "conflict",
-          message: "this email is already a member of the tenant",
-          details: [
-            { field: "email", message: "is already a member of this tenant" },
-          ],
-        },
-      }),
-    );
-    await page.goto(`${BASE}?new=email`);
-    const dialog = page.getByRole("dialog", { name: "Add a member" });
-    await dialog.getByLabel(/^Email/).fill("hubot@acme.test");
-    await dialog.getByRole("button", { name: "Add member" }).click();
-    await expect(
-      dialog.getByText("Already a member of this tenant").first(),
-    ).toBeVisible();
-    await expect(dialog).toBeVisible();
-  });
-
   test("lists a member's sessions and ends one", async ({ page }) => {
-    const world = newWorld({ enhanced: true });
+    const world = newWorld();
     await mockMembers(page, world);
     await page.goto(`${BASE}?member=u1`);
     const drawer = drawerFor(page, "ada@acme.test");
@@ -437,68 +459,4 @@ test.describe("newer server", () => {
       "DELETE /api/v1/tenants/t1/users/u1/sessions/s1",
     ]);
   });
-
-  test("removes a member in one call, without the sign-out step", async ({
-    page,
-  }) => {
-    const world = newWorld({ enhanced: true });
-    await mockMembers(page, world);
-    await page.goto(BASE);
-    await page
-      .getByRole("button", { name: "Actions for cy@acme.test" })
-      .click({ timeout: 20_000 });
-    await page.getByRole("menuitem", { name: "Remove member" }).click();
-    const dialog = page.getByRole("alertdialog");
-    await expect(dialog.getByRole("checkbox")).toHaveCount(0);
-    await dialog.getByRole("textbox").fill("cy@acme.test");
-    await dialog.getByRole("button", { name: "Remove member" }).click();
-    await expect(toast(page, "Removed cy@acme.test")).toBeVisible();
-    expect(world.writes).toEqual(["DELETE /api/v1/tenants/t1/users/u3"]);
-  });
-
-  test("shows the last-admin refusal in the role dialog", async ({ page }) => {
-    await mockMembers(
-      page,
-      newWorld({
-        enhanced: true,
-        roleError: {
-          status: 409,
-          code: "conflict",
-          message: "cannot demote the last admin",
-        },
-      }),
-    );
-    await page.goto(`${BASE}?edit=u5`);
-    const dialog = page.getByRole("dialog", {
-      name: "Change role for eli@acme.test",
-    });
-    await dialog.getByRole("combobox", { name: /^Role/ }).click();
-    await page.getByRole("option", { name: "auditor" }).click();
-    await dialog.getByRole("button", { name: "Change role" }).click();
-    await expect(dialog.getByText(/only admin/).first()).toBeVisible();
-  });
-
-  for (const mode of ["light", "dark"] as const) {
-    test(`has no axe violations in ${mode}`, async ({ page }) => {
-      await theme(page, mode);
-      await mockMembers(page, newWorld({ enhanced: true }), {
-        entitlements: seatEntitlements(10, 7),
-      });
-      await page.goto(BASE);
-      await expect(ledger(page).getByRole("row")).toHaveCount(6, {
-        timeout: 20_000,
-      });
-      await expect(page.getByText("7 of 10 members")).toBeVisible();
-      await expectNoAxeViolations(page);
-      await page.goto(`${BASE}?member=u1`);
-      await expect(drawerFor(page, "ada@acme.test")).toBeVisible();
-      await expect(page.getByText("Chrome on macOS")).toBeVisible();
-      await expectNoAxeViolations(page);
-      await page.goto(`${BASE}?new=email`);
-      await expect(
-        page.getByRole("dialog", { name: "Add a member" }),
-      ).toBeVisible();
-      await expectNoAxeViolations(page);
-    });
-  }
 });
