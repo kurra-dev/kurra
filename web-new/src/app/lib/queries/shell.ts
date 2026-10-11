@@ -148,7 +148,7 @@ export function planRoute(permissions: readonly string[]): PlanRoute {
   return null;
 }
 
-// A tenant view that is refused or missing (an older server has no such route) leaves the plan unknown.
+// A tenant view that is refused (403) or whose tenant is gone (404) leaves the plan unknown.
 function unknownWhenRefused(error: unknown): null {
   if (
     error instanceof APIError &&

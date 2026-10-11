@@ -20,7 +20,7 @@ const reply = (body: unknown) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe("countOrgTenants", () => {
-  it("uses meta.total from a newer server in a single request, even above one page", async () => {
+  it("uses meta.total in a single request, even above one page", async () => {
     const fetchSpy = vi.fn(async () =>
       reply({
         data: [tenant("a")],
@@ -33,28 +33,6 @@ describe("countOrgTenants", () => {
     expect(String((fetchSpy.mock.calls as unknown[][])[0]?.[0])).toBe(
       "/api/v1/organizations/o1/tenants?limit=200",
     );
-  });
-
-  it("counts a single page from an older server by its length", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => reply({ data: [tenant("a"), tenant("b")] })),
-    );
-    await expect(countOrgTenants("o1")).resolves.toBe(2);
-  });
-
-  it("reads every page from an older server that has more than one", async () => {
-    const fetchSpy = vi.fn(async (input: string) =>
-      input.includes("cursor=c1")
-        ? reply({ data: [tenant("c")], meta: { has_more: false } })
-        : reply({
-            data: [tenant("a"), tenant("b")],
-            meta: { has_more: true, next_cursor: "c1" },
-          }),
-    );
-    vi.stubGlobal("fetch", fetchSpy);
-    await expect(countOrgTenants("o1")).resolves.toBe(3);
-    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -72,13 +50,22 @@ describe("listOrgTenants", () => {
     expect(String(calls[1]?.[0])).toContain("include_deleted=true");
   });
 
-  it("leaves total undefined on an older server", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () =>
-        reply({ data: [tenant("a")], meta: { has_more: false } }),
-      ),
+  it("reads every page and reports the total", async () => {
+    const fetchSpy = vi.fn(async (input: string) =>
+      input.includes("cursor=c1")
+        ? reply({
+            data: [tenant("c")],
+            meta: { has_more: false, total: 3 },
+          })
+        : reply({
+            data: [tenant("a"), tenant("b")],
+            meta: { has_more: true, next_cursor: "c1", total: 3 },
+          }),
     );
-    expect((await listOrgTenants("o1")).total).toBeUndefined();
+    vi.stubGlobal("fetch", fetchSpy);
+    const result = await listOrgTenants("o1");
+    expect(result.tenants.map((t) => t.id)).toEqual(["a", "b", "c"]);
+    expect(result.total).toBe(3);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 });
