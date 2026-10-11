@@ -1,8 +1,13 @@
 // Organization > Tenants queries (internal/api/tenants.go and admin.go): the organization's tenants and the lifecycle calls.
 // The menu's tenant count lives under the same ["org-tenants", orgId] prefix, so a write here refreshes it too.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
 import { meQueryKey } from "../auth";
 import type { Tenant } from "../types-shell";
 import { listOrgTenants, orgTenantsPath } from "./org-tenants-api";
@@ -56,9 +61,15 @@ export const orgTenantsApi = {
     ),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
+/** Every tenant of the organization, and with `includeDeleted` the removed ones too. */
+export const orgTenantsLedgerOptions = (
+  orgId: string,
+  includeDeleted = false,
+) =>
+  queryOptions({
+    queryKey: orgTenantKeys.ledger(orgId, includeDeleted),
+    queryFn: ({ signal }) => listOrgTenants(orgId, { includeDeleted }, signal),
+  });
 
 /** Every tenant of the organization, and with `includeDeleted` the removed ones too. Needs org_tenants:read. */
 export function useOrgTenantsLedger(
@@ -67,11 +78,8 @@ export function useOrgTenantsLedger(
   includeDeleted = false,
 ) {
   return useQuery({
-    queryKey: orgTenantKeys.ledger(orgId, includeDeleted),
-    queryFn: () => listOrgTenants(orgId, { includeDeleted }),
+    ...orgTenantsLedgerOptions(orgId, includeDeleted),
     enabled,
-    retry,
-    staleTime: 30_000,
   });
 }
 

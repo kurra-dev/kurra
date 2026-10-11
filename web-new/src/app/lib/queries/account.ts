@@ -1,13 +1,16 @@
 // The signed-in person's own tokens, sessions and activity. Endpoints and shapes match web/src/lib/api.ts
 // (api.myAccount); none is tenant scoped in the URL, so none is keyed by tenant.
 import {
+  infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
+import { request, unwrap } from "../api";
+import { queryString } from "../query-string";
 import type { MyActivityPage, MySession, MyToken } from "../types-account";
 
 /** What a personal token is created with. `days` and `neverExpires` are exclusive; neither means the server's default. */
@@ -26,18 +29,11 @@ export const accountKeys = {
   activity: ["me", "activity"] as const,
 };
 
-function queryString(params: object): string {
-  const q = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") q.set(key, String(value));
-  }
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
-}
-
 export const accountApi = {
-  tokens: () =>
-    request<{ data: MyToken[] }>("GET", "/api/v1/me/tokens").then(unwrap),
+  tokens: (signal?: AbortSignal) =>
+    request<{ data: MyToken[] }>("GET", "/api/v1/me/tokens", undefined, {
+      signal,
+    }).then(unwrap),
   // No registries means every registry of the tenant. No lifetime means the server's default.
   createToken: (input: CreateTokenInput) =>
     request<MyToken>("POST", "/api/v1/me/tokens", {
@@ -54,59 +50,66 @@ export const accountApi = {
     }),
   revokeToken: (id: string) =>
     request<void>("DELETE", `/api/v1/me/tokens/${id}`),
-  sessions: () =>
-    request<{ data: MySession[] }>("GET", "/api/v1/me/sessions").then(unwrap),
+  sessions: (signal?: AbortSignal) =>
+    request<{ data: MySession[] }>("GET", "/api/v1/me/sessions", undefined, {
+      signal,
+    }).then(unwrap),
   revokeSession: (id: string) =>
     request<void>("DELETE", `/api/v1/me/sessions/${id}`),
   revokeOtherSessions: () => request<void>("DELETE", "/api/v1/me/sessions"),
-  activity: (params: {
-    cursor?: string;
-    limit?: number;
-    action?: string;
-    from?: string;
-    to?: string;
-  }) =>
-    request<MyActivityPage>("GET", `/api/v1/me/activity${queryString(params)}`),
+  activity: (
+    params: {
+      cursor?: string;
+      limit?: number;
+      action?: string;
+      from?: string;
+      to?: string;
+    },
+    signal?: AbortSignal,
+  ) =>
+    request<MyActivityPage>(
+      "GET",
+      `/api/v1/me/activity${queryString(params)}`,
+      undefined,
+      { signal },
+    ),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 or 404 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
+export const myTokensOptions = () =>
+  queryOptions({
+    queryKey: accountKeys.tokens,
+    queryFn: ({ signal }) => accountApi.tokens(signal),
+  });
 
 export function useMyTokens() {
-  return useQuery({
-    queryKey: accountKeys.tokens,
-    queryFn: accountApi.tokens,
-    retry,
-    retryDelay: 400,
-  });
+  return useQuery(myTokensOptions());
 }
+
+export const mySessionsOptions = () =>
+  queryOptions({
+    queryKey: accountKeys.sessions,
+    queryFn: ({ signal }) => accountApi.sessions(signal),
+  });
 
 /** The server omits the sessions routes when it has no session store, so a 404 means "not offered", not a failure. */
 export function useMySessions() {
-  return useQuery({
-    queryKey: accountKeys.sessions,
-    queryFn: accountApi.sessions,
-    retry,
-    retryDelay: 400,
-  });
+  return useQuery(mySessionsOptions());
 }
 
-export function useMyActivity(filters: {
-  action?: string;
-  from?: string;
-  to?: string;
-}) {
-  return useInfiniteQuery({
+type ActivityFilters = { action?: string; from?: string; to?: string };
+
+export const myActivityOptions = (filters: ActivityFilters) =>
+  infiniteQueryOptions({
     queryKey: [...accountKeys.activity, filters] as const,
-    queryFn: ({ pageParam }) =>
-      accountApi.activity({ ...filters, cursor: pageParam, limit: 25 }),
+    queryFn: ({ pageParam, signal }) =>
+      accountApi.activity({ ...filters, cursor: pageParam, limit: 25 }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>
       last.meta.has_more ? last.meta.next_cursor : undefined,
-    retry,
-    retryDelay: 400,
   });
+
+export function useMyActivity(filters: ActivityFilters) {
+  return useInfiniteQuery(myActivityOptions(filters));
 }
 
 export function useCreateMyToken() {

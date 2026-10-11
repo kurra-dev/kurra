@@ -4,6 +4,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { APIError, isOutage, request, unwrap } from "../api";
 import { useAuth } from "../auth";
+import { queryString } from "../query-string";
 import { countOrgTenants } from "./org-tenants-api";
 import { registriesApi, registryKeys } from "./registries";
 import type { ShellSectionId } from "@/components/shell";
@@ -23,7 +24,7 @@ import type {
 const PAGE_LIMIT = 200; // pagination.MaxLimit
 
 const pageQuery = (cursor?: string) =>
-  `?limit=${PAGE_LIMIT}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  queryString({ limit: PAGE_LIMIT, cursor });
 
 const tenantPath = (tenantId: string, tail: string) =>
   `/api/v1/tenants/${tenantId}/${tail}`;
@@ -37,56 +38,81 @@ function withoutOrganizationFields(plan: Entitlements): Entitlements {
 }
 
 export const shellApi = {
-  organizations: () =>
-    request<{ data: Organization[] }>("GET", "/api/v1/organizations").then(
-      unwrap,
-    ),
-  myTenants: (orgId: string) =>
+  organizations: (signal?: AbortSignal) =>
+    request<{ data: Organization[] }>(
+      "GET",
+      "/api/v1/organizations",
+      undefined,
+      { signal },
+    ).then(unwrap),
+  myTenants: (orgId: string, signal?: AbortSignal) =>
     request<{ data: Tenant[] }>(
       "GET",
       `/api/v1/organizations/${orgId}/tenants/mine`,
+      undefined,
+      { signal },
     ).then(unwrap),
-  orgTenants: (orgId: string) =>
+  orgTenants: (orgId: string, signal?: AbortSignal) =>
     request<{ data: Tenant[] }>(
       "GET",
       `/api/v1/organizations/${orgId}/tenants`,
+      undefined,
+      { signal },
     ).then(unwrap),
-  entitlements: (orgId: string) =>
-    request<Entitlements>("GET", `/api/v1/organizations/${orgId}/entitlements`),
-  /** The tenant's view of the plan: the flags and max_upstreams, never seats (they belong to the organization route). */
-  tenantEntitlements: (tenantId: string) =>
-    request<Entitlements>("GET", tenantPath(tenantId, "entitlements")).then(
-      withoutOrganizationFields,
+  entitlements: (orgId: string, signal?: AbortSignal) =>
+    request<Entitlements>(
+      "GET",
+      `/api/v1/organizations/${orgId}/entitlements`,
+      undefined,
+      { signal },
     ),
-  credentials: (tenantId: string) =>
+  /** The tenant's view of the plan: the flags and max_upstreams, never seats (they belong to the organization route). */
+  tenantEntitlements: (tenantId: string, signal?: AbortSignal) =>
+    request<Entitlements>(
+      "GET",
+      tenantPath(tenantId, "entitlements"),
+      undefined,
+      { signal },
+    ).then(withoutOrganizationFields),
+  credentials: (tenantId: string, signal?: AbortSignal) =>
     request<{ data: IdRow[] }>(
       "GET",
       tenantPath(tenantId, "upstream-credentials"),
+      undefined,
+      { signal },
     ).then(unwrap),
   // One cursor page (contributing/api.md section 9); the server clamps limit to 200.
-  users: (tenantId: string, cursor?: string) =>
+  users: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
     request<{ data: IdRow[]; meta: ListMeta }>(
       "GET",
       tenantPath(tenantId, `users${pageQuery(cursor)}`),
+      undefined,
+      { signal },
     ),
-  tokens: (tenantId: string, cursor?: string) =>
+  tokens: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
     request<{ data: IdRow[]; meta: ListMeta }>(
       "GET",
       tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
+      undefined,
+      { signal },
     ),
   /** The tenant's overrides, only those of one decision when given. `meta` is only there on a server with the filtered list. */
-  governance: (tenantId: string, decision?: "block" | "allow") =>
+  governance: (
+    tenantId: string,
+    decision?: "block" | "allow",
+    signal?: AbortSignal,
+  ) =>
     request<{ data: GovernanceOverride[]; meta?: GovernanceListMeta }>(
       "GET",
-      tenantPath(
-        tenantId,
-        `artifacts/governance${decision ? `?decision=${decision}` : ""}`,
-      ),
+      tenantPath(tenantId, `artifacts/governance${queryString({ decision })}`),
+      undefined,
+      { signal },
     ),
   // Re-scopes the session cookie to another tenant; the caller then reloads.
   switchTenant: (tenantId: string) =>
     request<TenantSession>("POST", tenantPath(tenantId, "sessions")),
-  me: () => request<Me>("GET", "/api/v1/me"),
+  me: (signal?: AbortSignal) =>
+    request<Me>("GET", "/api/v1/me", undefined, { signal }),
 };
 
 export const shellKeys = {
@@ -112,7 +138,7 @@ const shellRetry = (count: number, error: unknown) =>
 export function useMyOrganizations() {
   return useQuery({
     queryKey: shellKeys.organizations,
-    queryFn: shellApi.organizations,
+    queryFn: ({ signal }) => shellApi.organizations(signal),
     staleTime: 5 * MINUTE,
     retry: shellRetry,
   });
@@ -122,7 +148,7 @@ export function useMyOrganizations() {
 export function useMyTenantsInOrg(orgId: string) {
   return useQuery({
     queryKey: shellKeys.myTenants(orgId),
-    queryFn: () => shellApi.myTenants(orgId),
+    queryFn: ({ signal }) => shellApi.myTenants(orgId, signal),
     staleTime: 5 * MINUTE,
     retry: shellRetry,
   });
@@ -154,7 +180,7 @@ function unknownWhenRefused(error: unknown): null {
 
 export interface PlanQuery {
   queryKey: readonly unknown[];
-  queryFn: () => Promise<Entitlements | null>;
+  queryFn: (context?: { signal?: AbortSignal }) => Promise<Entitlements | null>;
   /** False: nothing is requested and the plan is null at once. */
   readable: boolean;
 }
@@ -169,14 +195,16 @@ export function entitlementsQuery(
     case "organization":
       return {
         queryKey: shellKeys.entitlements(orgId),
-        queryFn: () => shellApi.entitlements(orgId),
+        queryFn: (context) => shellApi.entitlements(orgId, context?.signal),
         readable: true,
       };
     case "tenant":
       return {
         queryKey: shellKeys.tenantEntitlements(orgId, tenantId),
-        queryFn: () =>
-          shellApi.tenantEntitlements(tenantId).catch(unknownWhenRefused),
+        queryFn: (context) =>
+          shellApi
+            .tenantEntitlements(tenantId, context?.signal)
+            .catch(unknownWhenRefused),
         readable: true,
       };
     default:
@@ -276,25 +304,29 @@ export function shellCountQueries(
     credentials: {
       ...base,
       queryKey: ["credentials", tenantId] as const,
-      queryFn: () => shellApi.credentials(tenantId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        shellApi.credentials(tenantId, signal),
       enabled: shown("registry") && can(access, "credentials:read"),
     },
     members: {
       ...base,
       queryKey: shellKeys.counts(tenantId, "members"),
-      queryFn: () => firstPageCount(() => shellApi.users(tenantId)),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        firstPageCount(() => shellApi.users(tenantId, undefined, signal)),
       enabled: shown("access") && can(access, "users:read"),
     },
     tokens: {
       ...base,
       queryKey: shellKeys.counts(tenantId, "tokens"),
-      queryFn: () => firstPageCount(() => shellApi.tokens(tenantId)),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        firstPageCount(() => shellApi.tokens(tenantId, undefined, signal)),
       enabled: shown("access") && can(access, "tokens:read"),
     },
     tenants: {
       ...base,
       queryKey: ["org-tenants", orgId] as const,
-      queryFn: () => countOrgTenants(orgId),
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        countOrgTenants(orgId, signal),
       enabled: shown("organization") && can(access, "org_tenants:read"),
     },
   };

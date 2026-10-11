@@ -1,6 +1,7 @@
 // Reading an organization's tenants (GET /organizations/{o}/tenants). Kept apart from ./org-tenants (the write calls,
 // which import the shell's keys) so the shell's menu count and the Tenants screen share one reader without an import cycle.
 import { request } from "../api";
+import { queryString } from "../query-string";
 import type { OrgTenant } from "../types-shell";
 
 /** Server page size (the most it allows). */
@@ -29,16 +30,23 @@ export interface OrgTenantsResult {
 export async function listOrgTenants(
   orgId: string,
   options: { includeDeleted?: boolean } = {},
+  signal?: AbortSignal,
 ): Promise<OrgTenantsResult> {
   const tenants: OrgTenant[] = [];
   let total: number | undefined;
   let cursor: string | undefined;
   for (let i = 0; i < MAX_PAGES; i++) {
-    const query =
-      `?limit=${PAGE}` +
-      (options.includeDeleted ? "&include_deleted=true" : "") +
-      (cursor ? `&cursor=${encodeURIComponent(cursor)}` : "");
-    const page = await request<Page>("GET", `${orgTenantsPath(orgId)}${query}`);
+    const query = queryString({
+      limit: PAGE,
+      include_deleted: options.includeDeleted ? true : undefined,
+      cursor,
+    });
+    const page = await request<Page>(
+      "GET",
+      `${orgTenantsPath(orgId)}${query}`,
+      undefined,
+      { signal },
+    );
     tenants.push(...page.data);
     if (typeof page.meta?.total === "number") total = page.meta.total;
     cursor = page.meta?.has_more ? page.meta.next_cursor : undefined;
@@ -51,10 +59,15 @@ export async function listOrgTenants(
  * How many tenants the organization has, for the menu. A newer server says so in `meta.total` on the first page; an older one
  * does not, so the pages are read until the end (one request in all but the largest organizations).
  */
-export async function countOrgTenants(orgId: string): Promise<number> {
+export async function countOrgTenants(
+  orgId: string,
+  signal?: AbortSignal,
+): Promise<number> {
   const first = await request<Page>(
     "GET",
-    `${orgTenantsPath(orgId)}?limit=${PAGE}`,
+    `${orgTenantsPath(orgId)}${queryString({ limit: PAGE })}`,
+    undefined,
+    { signal },
   );
   if (typeof first.meta?.total === "number") return first.meta.total;
   if (!first.meta?.has_more || !first.meta.next_cursor)
@@ -64,7 +77,9 @@ export async function countOrgTenants(orgId: string): Promise<number> {
   for (let i = 1; i < MAX_PAGES && cursor; i++) {
     const page: Page = await request<Page>(
       "GET",
-      `${orgTenantsPath(orgId)}?limit=${PAGE}&cursor=${encodeURIComponent(cursor)}`,
+      `${orgTenantsPath(orgId)}${queryString({ limit: PAGE, cursor })}`,
+      undefined,
+      { signal },
     );
     rest.push(...page.data);
     cursor = page.meta?.has_more ? page.meta.next_cursor : undefined;
