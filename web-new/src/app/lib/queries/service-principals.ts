@@ -1,6 +1,8 @@
 // Access > Service principals queries (internal/api/service_principals.go). Every route is tenant scoped: reads need
 // service_principals:read, writes and minting need service_principals:write.
 import {
+  infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -8,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 
 import { APIError, request } from "../api";
+import { queryString } from "../query-string";
 import type {
   CreateServicePrincipalInput,
   CursorPage,
@@ -41,26 +44,40 @@ const NAME_PAGE_SIZE = 200;
 export const NAME_PAGES = 5;
 
 const page = (path: string, limit: number, cursor?: string) =>
-  `${path}?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+  `${path}${queryString({ limit, cursor })}`;
 
 export const servicePrincipalsApi = {
-  list: (tenantId: string, cursor?: string, limit = PAGE_SIZE) =>
+  list: (
+    tenantId: string,
+    cursor?: string,
+    limit = PAGE_SIZE,
+    signal?: AbortSignal,
+  ) =>
     request<CursorPage<ServicePrincipal>>(
       "GET",
       page(base(tenantId), limit, cursor),
+      undefined,
+      { signal },
     ),
-  get: (tenantId: string, id: string) =>
-    request<ServicePrincipal>("GET", one(tenantId, id)),
+  get: (tenantId: string, id: string, signal?: AbortSignal) =>
+    request<ServicePrincipal>("GET", one(tenantId, id), undefined, { signal }),
   create: (tenantId: string, body: CreateServicePrincipalInput) =>
     request<ServicePrincipal>("POST", base(tenantId), body),
   update: (tenantId: string, id: string, body: UpdateServicePrincipalInput) =>
     request<ServicePrincipal>("PATCH", one(tenantId, id), body),
   remove: (tenantId: string, id: string) =>
     request<void>("DELETE", one(tenantId, id)),
-  tokens: (tenantId: string, id: string, cursor?: string) =>
+  tokens: (
+    tenantId: string,
+    id: string,
+    cursor?: string,
+    signal?: AbortSignal,
+  ) =>
     request<CursorPage<ServicePrincipalToken>>(
       "GET",
       page(`${one(tenantId, id)}/tokens`, PAGE_SIZE, cursor),
+      undefined,
+      { signal },
     ),
   // No registries is registry_scope "all"; the server needs the scope said out loud.
   mint: (tenantId: string, id: string, input: MintTokenInput) =>
@@ -90,19 +107,29 @@ const retry = (count: number, error: unknown) =>
     (error.status < 500 || error.status === 501)
   ) && count < 1;
 
-/** The tenant's service principals, oldest first, a page at a time (service_principals:read). */
-export function useServicePrincipals(tenantId: string, enabled: boolean) {
-  return useInfiniteQuery({
+/** The tenant's service principals, oldest first, a page at a time. */
+export const servicePrincipalsOptions = (tenantId: string) =>
+  infiniteQueryOptions({
     queryKey: servicePrincipalKeys.list(tenantId),
-    queryFn: ({ pageParam }) => servicePrincipalsApi.list(tenantId, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      servicePrincipalsApi.list(tenantId, pageParam, PAGE_SIZE, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>
       last.meta.has_more ? last.meta.next_cursor : undefined,
-    enabled,
     retry,
-    retryDelay: 400,
   });
+
+/** The tenant's service principals, oldest first, a page at a time (service_principals:read). */
+export function useServicePrincipals(tenantId: string, enabled: boolean) {
+  return useInfiniteQuery({ ...servicePrincipalsOptions(tenantId), enabled });
 }
+
+export const servicePrincipalOptions = (tenantId: string, id: string) =>
+  queryOptions({
+    queryKey: servicePrincipalKeys.one(tenantId, id),
+    queryFn: ({ signal }) => servicePrincipalsApi.get(tenantId, id, signal),
+    retry,
+  });
 
 /** One service principal (service_principals:read). */
 export function useServicePrincipal(
@@ -110,13 +137,7 @@ export function useServicePrincipal(
   id: string,
   enabled: boolean,
 ) {
-  return useQuery({
-    queryKey: servicePrincipalKeys.one(tenantId, id),
-    queryFn: () => servicePrincipalsApi.get(tenantId, id),
-    enabled,
-    retry,
-    retryDelay: 400,
-  });
+  return useQuery({ ...servicePrincipalOptions(tenantId, id), enabled });
 }
 
 /**
@@ -126,7 +147,7 @@ export function useServicePrincipal(
 export function useServicePrincipalNames(tenantId: string, enabled: boolean) {
   return useQuery({
     queryKey: servicePrincipalKeys.names(tenantId),
-    queryFn: async (): Promise<Map<string, string>> => {
+    queryFn: async ({ signal }): Promise<Map<string, string>> => {
       const names = new Map<string, string>();
       let cursor: string | undefined;
       for (let n = 0; n < NAME_PAGES; n += 1) {
@@ -134,6 +155,7 @@ export function useServicePrincipalNames(tenantId: string, enabled: boolean) {
           tenantId,
           cursor,
           NAME_PAGE_SIZE,
+          signal,
         );
         for (const sp of res.data) names.set(sp.id, sp.name);
         cursor = res.meta.has_more ? res.meta.next_cursor : undefined;
@@ -155,14 +177,13 @@ export function useServicePrincipalTokens(
 ) {
   return useInfiniteQuery({
     queryKey: servicePrincipalKeys.tokens(tenantId, id),
-    queryFn: ({ pageParam }) =>
-      servicePrincipalsApi.tokens(tenantId, id, pageParam),
+    queryFn: ({ pageParam, signal }) =>
+      servicePrincipalsApi.tokens(tenantId, id, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) =>
       last.meta.has_more ? last.meta.next_cursor : undefined,
     enabled,
     retry,
-    retryDelay: 400,
   });
 }
 

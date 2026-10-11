@@ -1,8 +1,14 @@
 // Access > Roles queries. Endpoints follow web/src/lib/api.ts and enterprise/customroles/routes.go. The roles routes exist
 // only on an enterprise build; on any other build they answer 404, which the page treats like an unlicensed organization.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
+import { request, unwrap } from "../api";
+import { queryString } from "../query-string";
 import type { PermissionInfo, RoleInput, RoleRecord } from "../types-roles";
 
 export const roleKeys = {
@@ -24,14 +30,19 @@ interface UserPage {
 }
 
 export const rolesApi = {
-  catalog: () =>
-    request<{ data: PermissionInfo[] }>("GET", "/api/v1/permissions").then(
-      unwrap,
-    ),
-  roles: (tenantId: string) =>
+  catalog: (signal?: AbortSignal) =>
+    request<{ data: PermissionInfo[] }>(
+      "GET",
+      "/api/v1/permissions",
+      undefined,
+      { signal },
+    ).then(unwrap),
+  roles: (tenantId: string, signal?: AbortSignal) =>
     request<{ data: RoleRecord[] }>(
       "GET",
       `/api/v1/tenants/${tenantId}/roles`,
+      undefined,
+      { signal },
     ).then(unwrap),
   create: (tenantId: string, body: RoleInput) =>
     request<RoleRecord>("POST", `/api/v1/tenants/${tenantId}/roles`, body),
@@ -43,40 +54,38 @@ export const rolesApi = {
     ),
   remove: (tenantId: string, roleId: string) =>
     request<void>("DELETE", `/api/v1/tenants/${tenantId}/roles/${roleId}`),
-  usersPage: (tenantId: string, cursor?: string) =>
+  usersPage: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
     request<UserPage>(
       "GET",
-      `/api/v1/tenants/${tenantId}/users?limit=${PAGE_LIMIT}${
-        cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""
-      }`,
+      `/api/v1/tenants/${tenantId}/users${queryString({
+        limit: PAGE_LIMIT,
+        cursor,
+      })}`,
+      undefined,
+      { signal },
     ),
 };
-
-/** One retry for a server error, none for a 4xx (a 403 or 404 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
 
 /** The permission catalog: deployment-wide and fixed at runtime. */
 export function usePermissionCatalog(enabled: boolean) {
   return useQuery({
     queryKey: roleKeys.catalog,
-    queryFn: rolesApi.catalog,
+    queryFn: ({ signal }) => rolesApi.catalog(signal),
     staleTime: 5 * 60 * 1000,
     enabled,
-    retry,
-    retryDelay: 400,
   });
 }
 
+/** Every system role plus the tenant's own custom roles. */
+export const tenantRolesOptions = (tenantId: string) =>
+  queryOptions({
+    queryKey: roleKeys.roles(tenantId),
+    queryFn: ({ signal }) => rolesApi.roles(tenantId, signal),
+  });
+
 /** Every system role plus the tenant's own custom roles (roles:read). */
 export function useTenantRoles(tenantId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: roleKeys.roles(tenantId),
-    queryFn: () => rolesApi.roles(tenantId),
-    enabled,
-    retry,
-    retryDelay: 400,
-  });
+  return useQuery({ ...tenantRolesOptions(tenantId), enabled });
 }
 
 export interface MemberCounts {
@@ -90,11 +99,11 @@ export interface MemberCounts {
 export function useRoleMemberCounts(tenantId: string, enabled: boolean) {
   return useQuery({
     queryKey: roleKeys.members(tenantId),
-    queryFn: async (): Promise<MemberCounts> => {
+    queryFn: async ({ signal }): Promise<MemberCounts> => {
       const byRole: Record<string, number> = {};
       let cursor: string | undefined;
       for (let page = 0; page < MEMBER_PAGES; page += 1) {
-        const res = await rolesApi.usersPage(tenantId, cursor);
+        const res = await rolesApi.usersPage(tenantId, cursor, signal);
         for (const u of res.data) {
           if (u.role) byRole[u.role] = (byRole[u.role] ?? 0) + 1;
         }
@@ -104,8 +113,6 @@ export function useRoleMemberCounts(tenantId: string, enabled: boolean) {
       return { byRole, truncated: true };
     },
     enabled,
-    retry,
-    retryDelay: 400,
   });
 }
 

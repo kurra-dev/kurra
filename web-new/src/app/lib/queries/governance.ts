@@ -1,19 +1,31 @@
 // Blocked packages > Exceptions and Manual blocks: the tenant's overrides, read whole per decision (filters, selection
 // and counts are client side) and written with set, clear and the batch route.
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
 import { detailApi } from "./package-detail";
 import { shellApi } from "./shell";
-
-const retryOnce = (failureCount: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && failureCount < 1;
 
 export const overridesKey = (tenantID: string) =>
   ["governance-overrides", tenantID] as const;
 const listKey = (tenantID: string, decision: "block" | "allow") =>
   [...overridesKey(tenantID), "list", decision] as const;
+
+/** Every override of one decision, whole. */
+export const governanceOverridesOptions = (
+  tenantID: string,
+  decision: "block" | "allow",
+) =>
+  queryOptions({
+    queryKey: listKey(tenantID, decision),
+    queryFn: ({ signal }) => shellApi.governance(tenantID, decision, signal),
+  });
 
 function useList<T>(
   tenantID: string,
@@ -22,14 +34,9 @@ function useList<T>(
   select: (r: Awaited<ReturnType<typeof shellApi.governance>>) => T,
 ) {
   return useQuery({
-    queryKey: listKey(tenantID, decision),
-    queryFn: () => shellApi.governance(tenantID, decision),
+    ...governanceOverridesOptions(tenantID, decision),
     select,
     enabled,
-    staleTime: 30_000,
-    // One retry for a server error, none for a 4xx: a 403 or a 404 (no enterprise routes) will not change and must show at once.
-    retry: retryOnce,
-    retryDelay: 400,
   });
 }
 
