@@ -748,7 +748,7 @@ test.describe("per-row downloads", () => {
   });
 });
 
-test.describe("sticky table header", () => {
+test.describe("table headers in the detail pane", () => {
   // The first table is made tall by repeating its rows, so there is something to scroll past.
   async function tallTable(page: Page) {
     await page.waitForTimeout(500);
@@ -758,46 +758,41 @@ test.describe("sticky table header", () => {
       for (let i = 0; i < 60; i++) body.appendChild(row.cloneNode(true));
     });
   }
-  const headerTop = (page: Page) =>
-    page.evaluate(() =>
-      Math.round(
-        document
-          .querySelector("[data-slot=table-header]")!
-          .getBoundingClientRect().top,
-      ),
-    );
-
-  test("split view: the header stays flush with the top of the scrolling pane", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1280, height: 700 });
-    await open(page, "ecosystem=npm&name=lodash");
-    await tallTable(page);
-    const detail = page.locator("[data-slot=package-browser-detail]");
-    const paneTop = Math.round((await detail.boundingBox())!.y);
-    await detail.evaluate((el) => (el.scrollTop += 400));
-    await page.waitForTimeout(300);
-    expect(await headerTop(page)).toBe(paneTop);
-  });
-
-  test("stacked layout: the header stays under the top bar while the page scrolls", async ({
-    page,
-  }) => {
-    await page.setViewportSize({ width: 1000, height: 700 });
-    await open(page, "ecosystem=npm&name=lodash");
-    await tallTable(page);
-    await page.evaluate(() => {
-      const top = document
-        .querySelector("[data-slot=table-header]")!
-        .getBoundingClientRect().top;
-      window.scrollTo(0, top + window.scrollY + 200);
+  // How far the header sits below its table's top edge, and how it is positioned.
+  const header = (page: Page) =>
+    page.evaluate(() => {
+      const table = document.querySelector("[data-slot=table]")!;
+      const head = table.querySelector("[data-slot=table-header]")!;
+      return {
+        position: getComputedStyle(head).position,
+        belowTable: Math.round(
+          head.getBoundingClientRect().top - table.getBoundingClientRect().top,
+        ),
+      };
     });
-    await page.waitForTimeout(300);
-    const bar = await page.evaluate(() =>
-      Math.round(
-        document.querySelector("header")!.getBoundingClientRect().bottom,
-      ),
-    );
-    expect(await headerTop(page)).toBe(bar);
-  });
+
+  for (const [name, width] of [
+    ["split view", 1280],
+    ["stacked layout", 1000],
+  ] as const) {
+    test(`${name}: the header stays at the top of its table while the page scrolls`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await open(page, "ecosystem=npm&name=lodash");
+      await tallTable(page);
+      const before = await header(page);
+      expect(before.position).not.toBe("sticky");
+      await page.evaluate(() => {
+        const detail = document.querySelector(
+          "[data-slot=package-browser-detail]",
+        )!;
+        if (detail.scrollHeight > detail.clientHeight + 5)
+          detail.scrollTop += 400;
+        else window.scrollBy(0, 400);
+      });
+      await page.waitForTimeout(300);
+      expect(await header(page)).toEqual(before);
+    });
+  }
 });

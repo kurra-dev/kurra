@@ -253,6 +253,7 @@ export function FilesTable({
   };
   return (
     <Table<FileRow>
+      stickyHeader={false}
       caption={caption}
       columns={columns}
       rows={data}
