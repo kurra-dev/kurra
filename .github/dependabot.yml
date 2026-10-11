@@ -12,7 +12,7 @@ updates:
       interval: weekly
 
   - package-ecosystem: npm
-    directory: /web
+    directory: /web-new
     schedule:
       interval: weekly
 
