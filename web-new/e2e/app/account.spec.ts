@@ -783,12 +783,15 @@ test.describe("recent activity period and detail", () => {
   });
 });
 
-// The document scrolls (not a table), whatever is under the pointer.
+// The shell's content panel scrolls (not a table), whatever is under the pointer.
 async function scrollPage(page: Page, dy: number) {
   // Content first: a short page would clamp the scroll.
   await expect(tokensTable(page)).toContainText(/token-|my laptop/);
   await expect(sessionsTable(page)).toContainText("Chrome on macOS");
-  await page.evaluate((y) => window.scrollBy(0, y), dy);
+  await page.evaluate(
+    (y) => document.querySelector("[data-slot=shell-panel]")!.scrollBy(0, y),
+    dy,
+  );
   await page.waitForTimeout(400);
 }
 

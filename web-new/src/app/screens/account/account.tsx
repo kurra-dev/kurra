@@ -130,7 +130,7 @@ export function Account({
         <div className="self-stretch @cq-lg/vp:order-2">
           <AnchorNav
             // Below whatever is stuck above it (the top bar, and the condensed page header once it shows), with a gap.
-            className="top-[calc(var(--x-sticky-stack-h,var(--topbar-h,0px))+var(--space-4))] max-h-[calc(100dvh-var(--x-sticky-stack-h,var(--topbar-h,0px))-var(--space-8))]"
+            className="top-[calc(var(--x-sticky-stack-h,var(--topbar-h,0px))+var(--space-4))] max-h-[calc(100dvh-var(--x-topbar-h,0px)-var(--x-sticky-stack-h,var(--topbar-h,0px))-var(--space-8))]"
             items={[
               SECTIONS[0],
               SECTIONS[1],

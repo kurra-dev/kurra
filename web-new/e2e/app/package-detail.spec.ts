@@ -789,7 +789,8 @@ test.describe("table headers in the detail pane", () => {
         )!;
         if (detail.scrollHeight > detail.clientHeight + 5)
           detail.scrollTop += 400;
-        else window.scrollBy(0, 400);
+        else
+          document.querySelector("[data-slot=shell-panel]")!.scrollBy(0, 400);
       });
       await page.waitForTimeout(300);
       expect(await header(page)).toEqual(before);

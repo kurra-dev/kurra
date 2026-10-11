@@ -214,7 +214,7 @@ export function PackageBrowser({
         // in reach. 50px is the panel's padding and border (34) plus the content's bottom padding (16). Below
         // this width the page scrolls as a whole (list, then detail).
         mode === "selected" &&
-          "min-[1100px]:h-[calc(100dvh-var(--topbar-h)-var(--safe-t)-50px)]",
+          "min-[1100px]:h-[calc(100dvh-var(--x-topbar-h)-var(--safe-t)-50px)]",
       )}
     >
       <header

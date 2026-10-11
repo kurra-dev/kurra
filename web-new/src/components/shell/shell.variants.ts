@@ -4,14 +4,16 @@
 const ring =
   "focus-visible:[outline:var(--focus-w)_solid_var(--brand)] focus-visible:[outline-offset:0] forced-colors:focus-visible:[outline-color:Highlight]";
 
+// The shell is exactly the window: the top bar and the menu stay put and the content panel is the one scroller.
+// --x-topbar-h keeps the top bar's height for sizing; inside the panel --topbar-h is 0 (see panelClass).
 export const rootClass =
-  "group/shell @container/x-shell relative flex min-h-[var(--x-shell-h)] w-full flex-col bg-bg-canvas text-body text-fg-default [--x-shell-h:100dvh]";
+  "group/shell @container/x-shell relative flex h-[var(--x-shell-h)] w-full flex-col overflow-hidden bg-bg-canvas text-body text-fg-default [--x-shell-h:100dvh] [--x-topbar-h:var(--topbar-h)]";
 
 export const skipLinkClass =
   "sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-topbar focus:rounded-control focus:border focus:border-border-default focus:bg-bg-surface focus:px-3 focus:py-2 focus:text-body-medium focus:text-fg-default focus-visible:[outline:var(--focus-w)_solid_var(--brand)]";
 
 export const topBarClass =
-  "sticky top-0 z-topbar flex h-[calc(var(--topbar-h)+var(--safe-t))] min-w-0 items-center gap-2 border-b border-border-default bg-bg-surface pt-safe pr-[calc(var(--space-3)+var(--safe-r))] pl-[calc(var(--space-3)+var(--safe-l))]";
+  "relative z-topbar flex h-[calc(var(--topbar-h)+var(--safe-t))] shrink-0 min-w-0 items-center gap-2 border-b border-border-default bg-bg-surface pt-safe pr-[calc(var(--space-3)+var(--safe-r))] pl-[calc(var(--space-3)+var(--safe-l))]";
 
 export const menuButtonClass =
   "hidden -ms-2 size-[var(--target-touch)] @max-[768px]/x-shell:inline-flex";
@@ -30,9 +32,8 @@ export const topSearchIconClass = "hidden @max-[768px]/x-shell:inline-flex";
 
 export const bodyClass = "flex min-h-0 flex-1";
 
-// Menu and rail are sticky columns under the top bar; the menu scrolls inside itself (G-70, G-96).
-const column =
-  "sticky top-[calc(var(--topbar-h)+var(--safe-t))] z-sidebar h-[calc(var(--x-shell-h)-var(--topbar-h))] shrink-0 flex-col self-start bg-bg-canvas";
+// Menu and rail are columns beside the content, as tall as the body; the menu scrolls inside itself (G-70, G-96).
+const column = "z-sidebar min-h-0 shrink-0 flex-col bg-bg-canvas";
 
 export const menuClass = `${column} hidden w-menu min-h-0 p-2 @cq-xl/x-shell:group-data-[state=open]/shell:flex`;
 
@@ -89,12 +90,15 @@ export const collapseControlClass =
 
 // Beside the menu or rail the panel runs to the right edge with no cap (owner decision, see the spec feedback notes).
 export const contentClass =
-  "flex min-w-0 flex-1 flex-col pb-4 pl-2 @max-[768px]/x-shell:px-4";
+  "flex min-h-0 min-w-0 flex-1 flex-col pb-4 pl-2 @max-[768px]/x-shell:px-4";
 export const contentInnerClass = "flex min-h-0 w-full flex-1 flex-col";
 
-// --x-panel-pad is the panel's own padding, so a sticky bar inside can bleed to the panel edges.
+// The panel is the one scroller. Its padding is on `panelBodyClass`, inside it, so a sticky bar sticks to the panel's
+// own edge and not 16px in. --x-panel-pad is that padding, so a sticky bar can bleed to the panel edges. The top bar
+// is above the panel, not over its content, so offsets that clear it are zero in here (--x-topbar-h keeps its height).
 export const panelClass =
-  "@container/vp [--x-panel-pad:var(--space-10)] @max-[768px]/x-shell:[--x-panel-pad:var(--space-4)] min-w-0 flex-1 rounded-panel border border-border-default bg-bg-surface py-4 px-[var(--x-panel-pad)] text-body text-fg-default outline-none @min-[768px]/x-shell:rounded-r-none @min-[768px]/x-shell:border-r-0";
+  "@container/vp [--x-panel-pad:var(--space-4)] [--topbar-h:0px] min-h-0 min-w-0 flex-1 scroll-pt-[var(--x-sticky-stack-h,0px)] overflow-y-auto overscroll-contain rounded-panel border border-border-default bg-bg-surface text-body text-fg-default outline-none @min-[768px]/x-shell:rounded-r-none @min-[768px]/x-shell:border-r-0";
+export const panelBodyClass = "py-4 px-[var(--x-panel-pad)]";
 
 export const flyoutClass = "w-flyout p-2 text-body text-fg-default";
 export const flyoutHeadingClass =
