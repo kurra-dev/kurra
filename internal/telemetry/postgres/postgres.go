@@ -25,6 +25,8 @@ type dbState struct {
 	ID         string    `bun:"id,pk"`
 	InstanceID string    `bun:"instance_id,notnull"`
 	CreatedAt  time.Time `bun:"created_at,notnull,default:now()"`
+
+	LastCheckInAt time.Time `bun:"last_check_in_at,nullzero"`
 }
 
 // Store implements telemetry.StateStore against a *bun.DB opened with
@@ -57,7 +59,17 @@ func (s *Store) GetOrCreate(ctx context.Context) (telemetry.State, error) {
 	if err := s.db.NewSelect().Model(row).Where("id = ?", singletonID).Scan(ctx); err != nil {
 		return telemetry.State{}, err
 	}
-	return telemetry.State{InstanceID: row.InstanceID}, nil
+	return telemetry.State{InstanceID: row.InstanceID, LastCheckInAt: row.LastCheckInAt}, nil
+}
+
+// RecordCheckIn stores at as the deployment's last successful check-in.
+func (s *Store) RecordCheckIn(ctx context.Context, at time.Time) error {
+	_, err := s.db.NewUpdate().
+		Model((*dbState)(nil)).
+		Set("last_check_in_at = ?", at).
+		Where("id = ?", singletonID).
+		Exec(ctx)
+	return err
 }
 
 func newInstanceID() string {
