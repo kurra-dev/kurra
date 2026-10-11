@@ -1,10 +1,4 @@
-import {
-  useLayoutEffect,
-  useMemo,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -36,6 +30,7 @@ import {
 } from "../../lib/queries/service-principals";
 import type { MyToken } from "../../lib/types-account";
 import type { ServicePrincipal } from "../../lib/types-service-principals";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { TokenReveal } from "../account/token-reveal";
 import { servicePrincipalColumns } from "./columns";
@@ -191,13 +186,7 @@ export function ServicePrincipals({
       : principal
         ? t.detailDocumentTitle(principal.name)
         : t.documentTitle;
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [documentTitle]);
+  useDocumentTitle(documentTitle);
 
   const activeError = search.principal ? detail.error : list.error;
   const forbidden =

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { AnchorNav } from "@/components/anchor-nav";
@@ -18,6 +18,7 @@ import { useAuth } from "../../lib/auth";
 import { useCreateMyToken } from "../../lib/queries/account";
 import { usePermissionCatalog } from "../../lib/queries/roles";
 import type { MyToken } from "../../lib/types-account";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { useAccountMessages } from "./account.messages";
 import type { AccountSearch } from "./account-state";
@@ -72,13 +73,7 @@ export function Account({
     : t.documentTitle;
 
   // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [documentTitle]);
+  useDocumentTitle(documentTitle);
 
   const closeForm = () => onSearchChange({}, { replace: true });
   const reveal = created ? (

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -37,6 +37,7 @@ import {
 } from "../../lib/queries/policies";
 import { useEntitlements } from "../../lib/queries/shell";
 import type { SettingsMap } from "../../lib/types-policies";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { usePoliciesMessages } from "./policies.messages";
 import type { PoliciesSearch } from "./policies-state";
 import { organizationGroups, tenantGroups } from "./policy-groups";
@@ -105,13 +106,7 @@ export function Policies({
   const [pending, setPending] = useState<Pending | null>(null);
 
   // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const orgSettings = useOrgPolicySettings(orgID, canReadOrg);
   const tenants = useOrgPolicyTenants(orgID, canReadTenants);

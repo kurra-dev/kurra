@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -35,6 +35,7 @@ import {
   useEntitlements,
 } from "../../lib/queries/shell";
 import type { RoleRecord } from "../../lib/types-roles";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { RoleDetail } from "./role-detail";
 import { RoleForm } from "./role-form";
@@ -132,13 +133,7 @@ export function Roles({
     : t.pageTitle;
   // Before the header's own effect checks the title (PGH-05).
   const documentTitle = t.documentTitle(heading);
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [documentTitle]);
+  useDocumentTitle(documentTitle);
 
   let body: ReactNode;
   if (forbidden) {
