@@ -287,7 +287,9 @@ export function EditCredentialDialog({
   const problem = problemText(t);
   const reasonOf = (e: unknown) => errorCopy(e).reason;
   const update = useUpdateUpstreamCredential(tenantId);
-  const [scheme, setScheme] = useState<CredentialScheme>(credential.scheme);
+  const [scheme, setScheme] = useState<CredentialScheme>(
+    isScheme(credential.scheme) ? credential.scheme : "bearer",
+  );
   const saved = useRef<UpstreamCredential | null>(null);
 
   const validate = (values: FormData): FormErrors => {

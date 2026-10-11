@@ -127,7 +127,8 @@ const PROVIDERS: WorkloadProvider[] = [
       claim: "oidc.circleci.com/vcs-ref",
       example: "refs/heads/main",
     },
-    environment: null,
+    // The server sends null where the platform has no environment claim; the spec types the field as an object.
+    environment: null as unknown as WorkloadProvider["environment"],
     immutable_ids: false,
     example_subject:
       "org/<organization id>/project/<project id>/user/<user id>",

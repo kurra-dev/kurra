@@ -1,13 +1,15 @@
 // Pure rules of the Workload identity section: the URL's overlay params, how a pattern reads, the checks the form runs
 // before asking (the server repeats them) and how the server's refusals map onto fields.
 import { APIError } from "../../../lib/api";
-import type {
-  CreatePolicyInput,
-  PolicyRegistryScope,
-  TestPolicyResult,
-  TrustPolicy,
-  UpdatePolicyInput,
-  WorkloadProvider,
+import {
+  FAILED_CONDITIONS,
+  type CreatePolicyInput,
+  type FailedCondition,
+  type PolicyRegistryScope,
+  type TestPolicyResult,
+  type TrustPolicy,
+  type UpdatePolicyInput,
+  type WorkloadProvider,
 } from "../../../lib/types-workload-identity";
 
 export const WI_READ = "workload_identity:read";
@@ -325,10 +327,16 @@ export type TestVerdict =
   | { kind: "shadowed"; by: string }
   | {
       kind: "no-match";
-      condition: Exclude<TestPolicyResult["failed_condition"], "">;
+      condition: FailedCondition;
       pattern: string;
       actual: string;
     };
+
+/** The spec types the failed condition as a string, empty when the policy matches; an empty or unknown one reads as the repository. */
+const failedCondition = (value: string): FailedCondition =>
+  (FAILED_CONDITIONS as readonly string[]).includes(value)
+    ? (value as FailedCondition)
+    : "repository";
 
 export function testVerdict(
   result: TestPolicyResult,
@@ -338,8 +346,7 @@ export function testVerdict(
   if (result.matches) return { kind: "shadowed", by: winner?.id ?? "" };
   return {
     kind: "no-match",
-    condition:
-      result.failed_condition === "" ? "repository" : result.failed_condition,
+    condition: failedCondition(result.failed_condition),
     pattern: result.pattern,
     actual: result.actual,
   };

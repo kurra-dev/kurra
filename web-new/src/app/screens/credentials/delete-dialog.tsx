@@ -30,6 +30,7 @@ import type { UpstreamCredential } from "../../lib/types-registries";
 import {
   mirrorLink,
   mirrorUseLabel,
+  usageState,
   type MirrorUse,
 } from "./credentials-model";
 import { useCredentialsMessages } from "./credentials.messages";
@@ -152,7 +153,10 @@ export function DeleteCredentialDialog({
           // The error carries ids only (the envelope has no states); the credential's own usage, when the server sends
           // it, has them, and a fresh read corrects a stale list behind this dialog.
           const states = new Map(
-            (credential.registries ?? []).map((r) => [r.id, r.state]),
+            (credential.registries ?? []).map((r) => [
+              r.id,
+              usageState(r.state),
+            ]),
           );
           setBlockers(
             ids.map((id) => {

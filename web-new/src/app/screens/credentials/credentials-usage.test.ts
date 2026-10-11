@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { UpstreamCredential } from "../../lib/types-registries";
 import { reg } from "../registry-common/registries-stub";
 import {
   activeUses,
@@ -12,15 +13,18 @@ import {
 const cred = (
   id: string,
   registries?: { id: string; state: "active" | "removed" | "purged" }[],
-) => ({
-  id,
-  tenant_id: "t1",
-  name: id,
-  scheme: "bearer" as const,
-  created_at: "2026-03-01T10:00:00Z",
-  updated_at: "2026-03-01T10:00:00Z",
-  ...(registries ? { registries, used_by_count: registries.length } : {}),
-});
+) =>
+  ({
+    id,
+    tenant_id: "t1",
+    name: id,
+    scheme: "bearer" as const,
+    created_at: "2026-03-01T10:00:00Z",
+    updated_at: "2026-03-01T10:00:00Z",
+    secret_rotated_at: "2026-03-01T10:00:00Z",
+    // An older server sends no usage, which the types do not allow for.
+    ...(registries ? { registries, used_by_count: registries.length } : {}),
+  }) as UpstreamCredential;
 
 describe("serverSendsUsage", () => {
   it("is true only when every credential carries the list, and an empty list proves nothing", () => {
