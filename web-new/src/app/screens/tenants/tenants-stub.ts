@@ -2,6 +2,8 @@
 // way the server does (name order, the tenant limit as a 403, a soft delete that leaves the list).
 import { vi } from "vitest";
 
+import { expectMatchesSpec } from "@/test/contract";
+
 import type { OrgMember, OrgMemberTenant } from "../../lib/types-activity";
 import type { OrgTenant, Tenant } from "../../lib/types-shell";
 
@@ -233,15 +235,16 @@ export function stubTenantsApi(world: TenantsWorld) {
       const start = Number(url.searchParams.get("cursor") ?? 0);
       const page = all.slice(start, start + world.pageSize);
       const more = start + world.pageSize < all.length;
-      return json({
-        data: page,
-        meta: {
-          ...(more
-            ? { has_more: true, next_cursor: String(start + world.pageSize) }
-            : { has_more: false }),
-          total: all.length,
-        },
-      });
+      const meta = {
+        ...(more
+          ? { has_more: true, next_cursor: String(start + world.pageSize) }
+          : { has_more: false }),
+        total: all.length,
+      };
+      // The stub must answer as the server does, so the screens are proved against the real shape.
+      for (const row of page) expectMatchesSpec("OrgTenant", row);
+      expectMatchesSpec("OrgTenantsMeta", meta);
+      return json({ data: page, meta });
     }
     let m = p.match(
       /^\/api\/v1\/organizations\/o1\/tenants\/([^/]+)\/restore$/,

@@ -3,6 +3,8 @@
 // world, as the server would, so a test can follow a flow through a refetch.
 import { vi } from "vitest";
 
+import { expectMatchesSpec } from "@/test/contract";
+
 import type {
   AllowlistEntry,
   DeliveryCapability,
@@ -213,12 +215,14 @@ export function stubRegistriesApi(world: RegistryWorld) {
     const registries = world.registries
       .filter((r) => r.upstream_credential_id === c.id)
       .map((r) => ({ id: r.id, state: r.state }));
-    return {
+    const shown = {
       ...c,
       secret_rotated_at: c.secret_rotated_at ?? c.created_at,
       registries,
       used_by_count: registries.filter((r) => r.state === "active").length,
     };
+    expectMatchesSpec("UpstreamCredential", shown);
+    return shown;
   };
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
@@ -393,6 +397,8 @@ export function stubRegistriesApi(world: RegistryWorld) {
               meta: { has_more: rows.length > 1, next_cursor: "c2" },
             });
       }
+      // The stub must answer as the server does, so the screens are proved against the real shape.
+      for (const row of rows) expectMatchesSpec("Registry", row);
       return json({ data: rows, meta: { has_more: false } });
     }
 
