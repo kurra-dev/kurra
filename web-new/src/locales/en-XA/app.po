@@ -13241,6 +13241,30 @@ msgstr ""
 msgid "package-browser.version-count"
 msgstr ""
 
+#. Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-id"
+msgstr ""
+
+#. Column header of the column of links to the full advisory on another website. Noun.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-link"
+msgstr ""
+
+#. Column header of the advisories table: how severe the advisory is, such as high or critical.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-severity"
+msgstr ""
+
+#. Column header of the advisories table: the advisory's title. Noun.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-title"
+msgstr ""
+
 #. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/vulnerabilities.tsx
@@ -13275,6 +13299,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.panel"
+msgstr ""
+
+#. Accessible name of the table that lists the security advisories of this package version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.table"
 msgstr ""
 
 #. Link to the full text of an advisory on another website.

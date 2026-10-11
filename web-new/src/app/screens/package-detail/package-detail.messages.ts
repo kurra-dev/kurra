@@ -1000,6 +1000,36 @@ export function usePackageDetailMessages() {
         comment:
           "Shown when an advisory check is possible but hasn't produced a result for this version.",
       }),
+      advisoriesTable: t({
+        id: "package-detail.advisories.table",
+        message: "Advisories",
+        comment:
+          "Accessible name of the table that lists the security advisories of this package version.",
+      }),
+      advisoriesColSeverity: t({
+        id: "package-detail.advisories.col-severity",
+        message: "Severity",
+        comment:
+          "Column header of the advisories table: how severe the advisory is, such as high or critical.",
+      }),
+      advisoriesColTitle: t({
+        id: "package-detail.advisories.col-title",
+        message: "Advisory",
+        comment:
+          "Column header of the advisories table: the advisory's title. Noun.",
+      }),
+      advisoriesColId: t({
+        id: "package-detail.advisories.col-id",
+        message: "ID",
+        comment:
+          "Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.",
+      }),
+      advisoriesColLink: t({
+        id: "package-detail.advisories.col-link",
+        message: "Details",
+        comment:
+          "Column header of the column of links to the full advisory on another website. Noun.",
+      }),
       viewAdvisory: t({
         id: "package-detail.advisories.view",
         message: "View advisory",
