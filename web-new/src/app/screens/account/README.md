@@ -80,7 +80,7 @@ by, expires, Accept and Decline. Accept (`POST /me/invites/{id}/accept`) invalid
 then shows a success notice with "Switch to <tenant>" (`POST /tenants/{id}/sessions`, then a full navigation to the app root) and "Stay
 here". Decline is a one-click `confirm-dialog` (`POST /me/invites/{id}/decline`): it can't be undone from here. Errors: 404 reads
 as gone, 403 `forbidden` shows the server's message (no verified email), 403 `quota_exceeded` is the seat limit. The account menu's
-Account item also says how many invitations are waiting. See the handoff notes.
+Account item also says how many invitations are waiting. The contract it is built against is in the follow-up list.
 
 ## States
 
