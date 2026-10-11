@@ -13,9 +13,9 @@ import { EMPTY_VALUE } from "@/hooks";
 import { Timestamp } from "../../lib/timestamp";
 import type { UpstreamCredential } from "../../lib/types-registries";
 import {
-  SCHEME_LABEL,
   mirrorLink,
   mirrorUseLabel,
+  schemeName,
   type UsageMap,
 } from "./credentials-model";
 import type { CredentialsMessages } from "./credentials.messages";
@@ -106,7 +106,7 @@ export function credentialColumns({
       priority: 2,
       sortable: true,
       width: 120,
-      cell: (c) => SCHEME_LABEL[c.scheme],
+      cell: (c) => schemeName(c.scheme),
     },
     {
       id: "username",

@@ -4,6 +4,9 @@ import { plural } from "@lingui/core/macro";
 
 import { useFormat } from "@/lib/i18n";
 
+import type { Labeled } from "../../lib/api-types";
+import type { RegistryState } from "../../lib/types-registries";
+
 // The route key is an identifier, not copy.
 export const MIRRORS_ROUTE_KEY = "registry/mirrors";
 
@@ -211,7 +214,7 @@ export function useMirrorsMessages() {
           message: "Purged",
           comment: "Status of a mirror whose content was permanently deleted.",
         }),
-      },
+      } satisfies Labeled<RegistryState, string>,
       resultAnnouncement: (n: number) =>
         t({
           id: "mirrors.result-announcement",
