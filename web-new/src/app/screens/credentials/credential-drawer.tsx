@@ -20,7 +20,6 @@ import { EMPTY_VALUE } from "@/hooks";
 import { Timestamp } from "../../lib/timestamp";
 import type { UpstreamCredential } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
-import type { UsageReason } from "./columns";
 import {
   isScheme,
   mirrorLink,
@@ -36,9 +35,8 @@ export interface CredentialDrawerProps {
   tenantId: string;
   tenantName: string;
   zone: string;
-  /** The mirrors using it; undefined when that is not known. */
-  usedBy: readonly MirrorUse[] | undefined;
-  usageReason: UsageReason;
+  /** The mirrors using it. */
+  usedBy: readonly MirrorUse[];
   mirrorsPath: string;
   /** This person can open a mirror (registries:read): names are links, else plain text. */
   canOpenMirrors: boolean;
@@ -64,7 +62,6 @@ export function CredentialDrawer({
   tenantName,
   zone,
   usedBy,
-  usageReason,
   mirrorsPath,
   canOpenMirrors,
   verifyCandidates,
@@ -125,18 +122,7 @@ export function CredentialDrawer({
               <span className="text-fg-muted">{t.secretNote}</span>
             </DescriptionListItem>
             <DescriptionListItem term={t.factUsedBy}>
-              {usedBy === undefined ? (
-                <span className="grid gap-1">
-                  <span className="text-fg-muted">{EMPTY_VALUE}</span>
-                  <span className="text-small text-fg-muted">
-                    {usageReason === "error"
-                      ? t.usageError
-                      : usageReason === "pending"
-                        ? t.usageLoading
-                        : t.usedByUnknown}
-                  </span>
-                </span>
-              ) : usedBy.length === 0 ? (
+              {usedBy.length === 0 ? (
                 <span className="text-fg-muted">{t.usedByNone}</span>
               ) : (
                 <ul
@@ -180,39 +166,33 @@ export function CredentialDrawer({
             <DescriptionListItem term={t.factUpdated}>
               <Timestamp iso={credential.updated_at} timeZone={zone} />
             </DescriptionListItem>
-            {credential.secret_rotated_at ? (
-              // Newer servers only: the secret's own age, which a rename does not move.
-              <DescriptionListItem term={t.factRotated}>
-                <Timestamp iso={credential.secret_rotated_at} timeZone={zone} />
-              </DescriptionListItem>
-            ) : null}
-            {credential.secret_rotated_at ? (
-              <DescriptionListItem term={t.factLastUsed}>
-                <span className="grid gap-1">
-                  {credential.last_used_at ? (
-                    <Timestamp iso={credential.last_used_at} timeZone={zone} />
-                  ) : (
-                    <span className="text-fg-muted">{t.neverUsed}</span>
-                  )}
-                  <span className="text-small text-fg-muted">
-                    {t.lastUsedNote}
-                  </span>
+            {/* The secret's own age, which a rename does not move. */}
+            <DescriptionListItem term={t.factRotated}>
+              <Timestamp iso={credential.secret_rotated_at} timeZone={zone} />
+            </DescriptionListItem>
+            <DescriptionListItem term={t.factLastUsed}>
+              <span className="grid gap-1">
+                {credential.last_used_at ? (
+                  <Timestamp iso={credential.last_used_at} timeZone={zone} />
+                ) : (
+                  <span className="text-fg-muted">{t.neverUsed}</span>
+                )}
+                <span className="text-small text-fg-muted">
+                  {t.lastUsedNote}
                 </span>
-              </DescriptionListItem>
-            ) : null}
-            {credential.secret_rotated_at ? (
-              <DescriptionListItem term={t.factVerify}>
-                <VerifyPanel
-                  key={credential.id}
-                  tenantId={tenantId}
-                  credential={credential}
-                  candidates={verifyCandidates}
-                  canListMirrors={canListMirrors}
-                  canWrite={canWrite}
-                  zone={zone}
-                />
-              </DescriptionListItem>
-            ) : null}
+              </span>
+            </DescriptionListItem>
+            <DescriptionListItem term={t.factVerify}>
+              <VerifyPanel
+                key={credential.id}
+                tenantId={tenantId}
+                credential={credential}
+                candidates={verifyCandidates}
+                canListMirrors={canListMirrors}
+                canWrite={canWrite}
+                zone={zone}
+              />
+            </DescriptionListItem>
             <DescriptionListItem
               term={t.factId}
               mono

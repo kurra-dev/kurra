@@ -21,21 +21,16 @@ import {
 import type { CredentialsMessages } from "./credentials.messages";
 
 export type { UsageMap };
-export type UsageReason = "permission" | "error" | "pending" | null;
 
 export interface ColumnOptions {
   /** The screen's copy in the active locale. */
   messages: CredentialsMessages;
   zone: string;
   canWrite: boolean;
-  /** The server sends `secret_rotated_at` and `last_used_at`: the two optional columns exist. */
-  showRotation: boolean;
   /** This person can open a mirror (registries:read): its name is a link, else plain text. */
   canOpenMirrors: boolean;
-  /** Undefined when which mirrors use each credential is not known. */
-  usage: UsageMap | undefined;
-  /** Why it is not known: no permission, the lists failed, or they are still loading. */
-  usageReason: UsageReason;
+  /** Which mirrors use each credential. */
+  usage: UsageMap;
   mirrorsPath: string;
   onOpen: (row: UpstreamCredential) => void;
   onEdit: (row: UpstreamCredential) => void;
@@ -65,10 +60,8 @@ export function credentialColumns({
   messages: t,
   zone,
   canWrite,
-  showRotation,
   canOpenMirrors,
   usage,
-  usageReason,
   mirrorsPath,
   onOpen,
   onEdit,
@@ -124,19 +117,6 @@ export function credentialColumns({
       sortable: true,
       minWidth: 220,
       cell: (c) => {
-        if (!usage)
-          return (
-            <span className="text-fg-subtle">
-              {EMPTY_VALUE}
-              <span className="sr-only">
-                {usageReason === "error"
-                  ? t.usageFailed
-                  : usageReason === "pending"
-                    ? t.usageLoading
-                    : t.usageUnknown}
-              </span>
-            </span>
-          );
         const list = usage.get(c.id) ?? [];
         if (list.length === 0)
           return <span className="text-fg-muted">{t.notUsed}</span>;
@@ -198,41 +178,33 @@ export function credentialColumns({
         <Timestamp iso={c.updated_at} timeZone={zone} format="date-long" />
       ),
     },
-    ...(showRotation
-      ? ([
-          {
-            id: "rotated",
-            header: t.colRotated,
-            priority: 3,
-            hiddenByDefault: true,
-            width: 150,
-            cell: (c) => (
-              <Timestamp
-                iso={c.secret_rotated_at}
-                timeZone={zone}
-                format="date-long"
-              />
-            ),
-          },
-          {
-            id: "lastused",
-            header: t.colLastUsed,
-            priority: 3,
-            hiddenByDefault: true,
-            width: 150,
-            cell: (c) =>
-              c.last_used_at ? (
-                <Timestamp
-                  iso={c.last_used_at}
-                  timeZone={zone}
-                  format="date-long"
-                />
-              ) : (
-                <span className="text-fg-muted">{t.neverUsed}</span>
-              ),
-          },
-        ] satisfies TableColumn<UpstreamCredential>[])
-      : []),
+    {
+      id: "rotated",
+      header: t.colRotated,
+      priority: 3,
+      hiddenByDefault: true,
+      width: 150,
+      cell: (c) => (
+        <Timestamp
+          iso={c.secret_rotated_at}
+          timeZone={zone}
+          format="date-long"
+        />
+      ),
+    },
+    {
+      id: "lastused",
+      header: t.colLastUsed,
+      priority: 3,
+      hiddenByDefault: true,
+      width: 150,
+      cell: (c) =>
+        c.last_used_at ? (
+          <Timestamp iso={c.last_used_at} timeZone={zone} format="date-long" />
+        ) : (
+          <span className="text-fg-muted">{t.neverUsed}</span>
+        ),
+    },
     {
       id: "actions",
       header: t.colActions,

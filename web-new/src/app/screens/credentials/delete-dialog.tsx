@@ -53,8 +53,8 @@ export interface DeleteCredentialDialogProps {
   credential: UpstreamCredential;
   tenantId: string;
   tenantName: string;
-  /** The mirrors known to use it (empty: none known); undefined when the usage is not known. */
-  usedBy: readonly MirrorUse[] | undefined;
+  /** The mirrors using it (empty: none). */
+  usedBy: readonly MirrorUse[];
   /** Every mirror this person can list, to name the ids a 409 returns. */
   mirrorsById: ReadonlyMap<string, MirrorUse>;
   /** This person can open a mirror (registries:read): names are links. */
@@ -66,8 +66,8 @@ export interface DeleteCredentialDialogProps {
 
 /**
  * Delete is refused while a mirror uses the credential, so the dialog is one of two things: a typed confirmation (it
- * discards a secret for good) when nothing is known to use it, or a refusal that lists the mirrors with links.
- * A server 409 (a usage list that was stale or hidden) turns the first into the second.
+ * discards a secret for good) when nothing uses it, or a refusal that lists the mirrors with links.
+ * A server 409 (a usage list that went stale) turns the first into the second.
  */
 export function DeleteCredentialDialog({
   credential,
@@ -87,9 +87,7 @@ export function DeleteCredentialDialog({
   const remove = useRemoveUpstreamCredential(tenantId);
   const [error, setError] = useState<ReactNode>(null);
   const [blockers, setBlockers] = useState<Blocker[] | null>(
-    usedBy && usedBy.length > 0
-      ? usedBy.map((m) => ({ id: m.id, mirror: m }))
-      : null,
+    usedBy.length > 0 ? usedBy.map((m) => ({ id: m.id, mirror: m })) : null,
   );
   const name = credential.name;
 
@@ -124,12 +122,7 @@ export function DeleteCredentialDialog({
           discards its secret.
         </Trans>
       }
-      consequences={[
-        usedBy === undefined
-          ? t.deleteConsequenceUnknown
-          : t.deleteConsequenceUnused,
-        t.deleteConsequenceSecret,
-      ]}
+      consequences={[t.deleteConsequenceUnused, t.deleteConsequenceSecret]}
       clientImpact={t.deleteClientImpact}
       confirmLabel={t.deleteConfirm}
       target={{ kind: "single", name }}
@@ -150,13 +143,10 @@ export function DeleteCredentialDialog({
       onError={(e) => {
         const ids = blockerIds(e);
         if (ids) {
-          // The error carries ids only (the envelope has no states); the credential's own usage, when the server sends
-          // it, has them, and a fresh read corrects a stale list behind this dialog.
+          // The error carries ids only (the envelope has no states); the credential's own usage has them, and a fresh
+          // read corrects a stale list behind this dialog.
           const states = new Map(
-            (credential.registries ?? []).map((r) => [
-              r.id,
-              usageState(r.state),
-            ]),
+            credential.registries.map((r) => [r.id, usageState(r.state)]),
           );
           setBlockers(
             ids.map((id) => {
