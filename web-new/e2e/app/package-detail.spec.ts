@@ -797,3 +797,31 @@ test.describe("table headers in the detail pane", () => {
     });
   }
 });
+
+test.describe("ultrawide screens", () => {
+  test("the detail is centered in its pane and the list stays on the left", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 3440, height: 1200 });
+    await open(page, "ecosystem=npm&name=lodash");
+    const boxes = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const r = document.querySelector(selector)!.getBoundingClientRect();
+        return { left: r.left, right: r.right, width: r.width };
+      };
+      return {
+        pane: rect("[data-slot=package-browser-detail]"),
+        detail: rect("[data-slot=package-detail]"),
+        list: rect("[data-slot=package-browser-list]"),
+      };
+    });
+    const leftGap = boxes.detail.left - boxes.pane.left;
+    const rightGap = boxes.pane.right - boxes.detail.right;
+    // Capped at the content width (1600px) and centered, within a pixel.
+    expect(boxes.detail.width).toBeLessThanOrEqual(1601);
+    expect(leftGap).toBeGreaterThan(100);
+    expect(Math.abs(leftGap - rightGap)).toBeLessThanOrEqual(24);
+    // The list column is not moved.
+    expect(boxes.list.right).toBeLessThanOrEqual(boxes.pane.left + 1);
+  });
+});

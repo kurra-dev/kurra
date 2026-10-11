@@ -68,7 +68,8 @@ function Shell({ children }: { children: ReactNode }) {
   return (
     <div
       data-slot="package-detail"
-      className="@container/vp flex min-w-0 flex-col gap-4"
+      // Capped at the content width and centered in the pane, so on a very wide screen the detail does not hug the list.
+      className="@container/vp mx-auto flex w-full min-w-0 max-w-content flex-col gap-4"
     >
       {children}
     </div>
