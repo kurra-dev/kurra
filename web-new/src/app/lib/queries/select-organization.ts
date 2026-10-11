@@ -1,6 +1,6 @@
 // The calls of the select-organization page (a signed-out browser holding a one-time token). The token goes only to
 // these endpoints, and never into a query key: keys are visible to devtools and error reports.
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 
 import { request } from "../api";
 
@@ -23,10 +23,12 @@ export interface SelectOrganizationInfo {
 const BASE = "/oauth/github/select-organization";
 
 export const selectOrganizationApi = {
-  info: (token: string) =>
+  info: (token: string, signal?: AbortSignal) =>
     request<SelectOrganizationInfo>(
       "GET",
       `${BASE}?token=${encodeURIComponent(token)}`,
+      undefined,
+      { signal },
     ),
   choose: (input: { token: string; organization_id: string }) =>
     request<{ ok: true }>("POST", BASE, input),
@@ -36,15 +38,20 @@ export const selectOrganizationApi = {
     }),
 };
 
-/** Reading the list does not use up the token, so it is repeatable. */
-export function useSelectOrganizationInfo(token: string) {
-  return useQuery({
+export const selectOrganizationInfoOptions = (token: string) =>
+  queryOptions({
     queryKey: ["select-organization"],
-    queryFn: () => selectOrganizationApi.info(token),
-    enabled: token !== "",
+    queryFn: ({ signal }) => selectOrganizationApi.info(token, signal),
     retry: false,
     staleTime: Infinity,
     gcTime: 0,
+  });
+
+/** Reading the list does not use up the token, so it is repeatable. */
+export function useSelectOrganizationInfo(token: string) {
+  return useQuery({
+    ...selectOrganizationInfoOptions(token),
+    enabled: token !== "",
   });
 }
 

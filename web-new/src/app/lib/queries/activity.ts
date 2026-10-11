@@ -220,7 +220,7 @@ export function useOrgMembers(orgID: string, enabled = true) {
 export function useOrgTenantList(orgID: string, enabled = true) {
   return useQuery({
     queryKey: [...shellKeys.myTenants(orgID), "all"] as const,
-    queryFn: () => shellApi.orgTenants(orgID),
+    queryFn: ({ signal }) => shellApi.orgTenants(orgID, signal),
     staleTime: 5 * MINUTE,
     enabled,
   });
