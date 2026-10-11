@@ -14561,16 +14561,10 @@ msgstr ""
 msgid "package-detail.trust.aq-evaluated"
 msgstr ""
 
-#. Label before the list of advisory IDs that matched this version.
+#. Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.aq-matched"
-msgstr ""
-
-#. Summary on the advisory check row when many advisories matched. The placeholder is the count for each severity, for example 8 critical and 3 high.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.aq-matched-summary"
+msgid "package-detail.trust.aq-matched-description"
 msgstr ""
 
 #. Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.
