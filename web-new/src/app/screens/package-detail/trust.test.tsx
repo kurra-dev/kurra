@@ -162,7 +162,24 @@ describe("governance entry icons", () => {
 
 const NOW_ISO = new Date().toISOString();
 
-const detail = (over: Partial<ArtifactDetail> = {}): ArtifactDetail => ({
+// The signature fixtures name a scheme only when it is not the registry-metadata signature (npm's).
+type SignatureFixture = Omit<RegistrySignature, "scheme"> &
+  Partial<Pick<RegistrySignature, "scheme">>;
+const signed = (rs: SignatureFixture): RegistrySignature => ({
+  scheme: "signature",
+  ...rs,
+});
+
+const detail = ({
+  registry_signature,
+  upstream_attestation,
+  ...over
+}: Partial<
+  Omit<ArtifactDetail, "registry_signature" | "upstream_attestation">
+> & {
+  registry_signature?: SignatureFixture;
+  upstream_attestation?: SignatureFixture;
+} = {}): ArtifactDetail => ({
   ecosystem: "npm",
   name: "lodash",
   version: "4.17.21",
@@ -175,6 +192,10 @@ const detail = (over: Partial<ArtifactDetail> = {}): ArtifactDetail => ({
   vulnerabilities: { status: "not_checked", reason: "" },
   attestations: { kind: "not_available", status: "not_available", reason: "" },
   governance: { decision: "allow", source: "allow" },
+  ...(registry_signature && { registry_signature: signed(registry_signature) }),
+  ...(upstream_attestation && {
+    upstream_attestation: signed(upstream_attestation),
+  }),
   ...over,
 });
 
@@ -532,7 +553,7 @@ describe("registry signature row", () => {
   });
 
   describe("checksum database scheme (Go)", () => {
-    const goDetail = (rs: RegistrySignature) =>
+    const goDetail = (rs: Omit<RegistrySignature, "scheme">) =>
       detail({
         ecosystem: "go",
         name: "example.com/m",
@@ -621,7 +642,7 @@ describe("registry signature row", () => {
   });
 
   describe("attestation scheme (PyPI)", () => {
-    const pypiDetail = (rs: RegistrySignature) =>
+    const pypiDetail = (rs: Omit<RegistrySignature, "scheme">) =>
       detail({
         ecosystem: "pypi",
         name: "pip",

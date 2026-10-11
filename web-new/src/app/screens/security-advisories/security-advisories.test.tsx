@@ -59,6 +59,7 @@ const row = (
   version: `1.${i}.0`,
   worst_severity: i % 2 ? "high" : "critical",
   advisory_count: i + 1,
+  advisories: [],
   checked_at: "2026-09-29T10:00:00Z",
   ...extra,
 });

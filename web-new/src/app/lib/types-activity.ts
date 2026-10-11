@@ -1,53 +1,24 @@
-// Response shapes of the Organization Activity endpoints, copied from web/src/lib/types.ts (which mirrors internal/api).
+// Shapes of the Organization Activity endpoints (internal/api/audit_events.go), from the generated schema.
+import type { Schema } from "./api-types";
 
 // GET /api/v1/organizations/{org}/activity -> {"data": OrgActivityEvent[], "meta": OrgActivityMeta}
-export interface OrgActivityEvent {
-  /**
-   * A tenant-scoped user id (tenancy.User.ID); empty for system events. Resolve it through the org members. A service
-   * principal is `service_principal:<id>`, a change applied from the deployment's configuration `operator:config`.
-   */
-  actor: string;
-  /** Dot and underscore namespaced, for example "tenant.member.grant". */
-  action: string;
-  artifact?: string;
-  detail?: string;
-  /** Absent for an organization-level event. */
-  tenant_id?: string;
-  organization_id?: string;
-  created_at: string;
-  /**
-   * Structured context (`ci_actor` and `service_principal_id` on a workload identity exchange, for example). Keys vary by
-   * action; absent when the event has none. Never the request origin (`ip`, `user_agent`).
-   */
-  metadata?: Record<string, unknown>;
-}
+// `actor` is a tenant-scoped user id (empty for system events; resolve it through the org members), a service
+// principal as `service_principal:<id>`, or a change applied from the deployment's configuration as `operator:config`.
+// `action` is dot and underscore namespaced, for example "tenant.member.grant".
+export type OrgActivityEvent = Schema<"AuditEvent">;
 
-export interface OrgActivityMeta {
-  next_cursor?: string;
-  has_more: boolean;
-  /** The actions present in the current tenant/from/to scope (not narrowed by `action`), sorted. */
-  available_actions: string[];
-  /** True when the server honours repeated tenant_id/actor/action params. Absent on an older server. */
-  multi_filter?: boolean;
-}
+export type OrgActivityMeta = Schema<"OrgActivityMeta">;
 
+// The spec has no schema for the list envelope (the handler documents an inline object).
 export interface OrgActivityPage {
   data: OrgActivityEvent[];
   meta: OrgActivityMeta;
 }
 
-// GET /api/v1/organizations/{org}/members -> {"data": OrgMember[]}: one person per email.
-export interface OrgMemberTenant {
-  tenant_id: string;
-  tenant_name: string;
-  /** The tenant-scoped user id: what an event's `actor` holds. */
-  user_id: string;
-  role: string;
-}
-export interface OrgMember {
-  email: string;
-  tenants: OrgMemberTenant[];
-}
+// GET /api/v1/organizations/{org}/members -> {"data": OrgMember[]}: one person per email. A tenant's `user_id` is
+// what an event's `actor` holds.
+export type OrgMemberTenant = Schema<"OrgMemberTenant">;
+export type OrgMember = Schema<"OrgMember">;
 
 /** The server-side filters of the feed as the URL holds them (`tenant_id` is `tenant`; a list is a comma list). */
 export interface ActivityFilters {

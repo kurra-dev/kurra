@@ -11,10 +11,7 @@ import { Icon } from "@/components/icon";
 import { suppressTooltipFocus } from "@/components/tooltip";
 import { toast } from "@/components/toast";
 
-import type {
-  ArtifactUpstream,
-  Decision,
-} from "../../lib/types-package-detail";
+import type { ArtifactUpstream } from "../../lib/types-package-detail";
 import { ecosystemName, tileProps } from "./ecosystem";
 import { usePackageDetailMessages } from "./package-detail.messages";
 import type { GovernanceAction, GovernanceEntry } from "./governance-entries";
@@ -48,7 +45,7 @@ export function PackageHeader({
   ecosystem: string;
   upstream?: ArtifactUpstream;
   version?: string;
-  decision?: Decision;
+  decision?: string;
   actions: HeaderActions | null;
 }) {
   const sourceUrl = sourcePackageUrl(ecosystem, name, upstream, version);

@@ -1,6 +1,8 @@
-// Search page types, copied from web/src/lib/types.ts (the response shapes of internal/api's handlers).
+// Shapes of the package search endpoint and the cold-start probes (internal/api/artifacts.go), from the generated schema.
+import type { Schema } from "./api-types";
 
-// The ecosystems the search filter accepts, as the server names them (docker, not oci).
+// The ecosystems the search filter accepts, as the server names them (docker, not oci). The schema types an
+// ecosystem as a plain string, so this list is the UI's own.
 export const PACKAGE_SEARCH_ECOSYSTEMS = [
   "apk",
   "cargo",
@@ -48,36 +50,20 @@ export interface PackageSearchParams {
 }
 
 // One result row: one per (ecosystem, name) however many versions are cached.
-export interface PackageSummary {
-  ecosystem: string;
-  name: string;
-  version_count: number;
-  last_accessed_at: string;
-  download_count: number;
-}
+export type PackageSummary = Schema<"PackageSummary">;
 
-export interface ListMeta {
-  next_cursor?: string;
-  has_more: boolean;
-}
+export type ListMeta = Schema<"PaginationMeta">;
 
+// The spec has no schema for the list envelope (the handler documents an inline object).
 export interface PackagesPage {
   data: PackageSummary[];
   meta: ListMeta;
 }
 
 // The cold start only needs to know whether these exist, so only the fields it reads are typed.
-export interface CredentialRow {
-  id: string;
-  ecosystem: string;
-}
+export type CredentialRow = Pick<Schema<"UpstreamCredential">, "id">;
 
-export interface TokenRow {
-  id: string;
-  name: string;
-}
+export type TokenRow = Pick<Schema<"ApiToken">, "id" | "name">;
 
 // GET /tenants/{id}/bucket: a 404 (not_found) means no bucket is configured.
-export interface BucketInfo {
-  bucket: string;
-}
+export type BucketInfo = Pick<Schema<"Bucket">, "bucket">;

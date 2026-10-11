@@ -145,6 +145,7 @@ async function fetchMerged(
     meta: {
       // No cursor: a server cursor belongs to one stream, so the merged view cannot page.
       has_more: false,
+      multi_filter: false,
       available_actions: [
         ...new Set(pages.flatMap((p) => p.meta.available_actions)),
       ].sort(),

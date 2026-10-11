@@ -3,7 +3,10 @@ import { i18n } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
-const STATE_LABELS: Record<string, ReturnType<typeof msg>> = {
+import type { Labeled } from "../../lib/api-types";
+import type { JobState } from "../../lib/types-jobs";
+
+const STATE_LABELS: Labeled<JobState, ReturnType<typeof msg>> = {
   pending: msg({
     id: "jobs.state-pending",
     message: "Pending",
@@ -52,7 +55,9 @@ const STATE_LABELS: Record<string, ReturnType<typeof msg>> = {
 
 /** The state's word in the active language; a state this app has no name for shows as it is. */
 export function jobStateLabel(state: string): string {
-  const label = STATE_LABELS[state];
+  const label = (
+    STATE_LABELS as Readonly<Record<string, ReturnType<typeof msg> | undefined>>
+  )[state];
   return label ? i18n._(label) : state;
 }
 
