@@ -147,7 +147,7 @@ describe("Tenants: list", () => {
     const platform = rowOf(t, "platform-team");
     expect(platform).toHaveTextContent("Current");
     expect(platform).toHaveTextContent("platform-team-0a1b2c3d");
-    // Cells after the name: slug, members, created.
+    // Cells after the name: slug, members, registries, created.
     const membersOf = (name: string) =>
       within(rowOf(t, name)).getAllByRole("cell")[1]?.textContent;
     await waitFor(() => expect(membersOf("platform-team")).toBe("1"));
@@ -203,24 +203,6 @@ describe("Tenants: list", () => {
         "data-eng",
       ]),
     );
-  });
-
-  it("says the counts are unavailable and warns when the people list fails", async () => {
-    stubTenantsApi(
-      newWorld({
-        fail: (c) =>
-          c.path.endsWith("/members") && c.method === "GET"
-            ? failure(500, "internal_error", "boom")
-            : undefined,
-      }),
-    );
-    renderPage();
-    const t = await table();
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
-    expect(
-      await screen.findByText(/member counts and the list of people/i),
-    ).toBeInTheDocument();
-    expect(within(t).getAllByText("Couldn't load members")).toHaveLength(3);
   });
 
   it("has no axe violations", async () => {
@@ -305,7 +287,7 @@ describe("Tenants: limit", () => {
 });
 
 describe("Tenants: add", () => {
-  it("adds by name, derives the slug, opens the new tenant and says it has no account yet", async () => {
+  it("adds by name, leaves the slug to the server, opens the new tenant and says it has no account yet", async () => {
     const world = newWorld();
     stubTenantsApi(world);
     const { user } = renderPage(owner, { new: "add" });
@@ -320,12 +302,9 @@ describe("Tenants: add", () => {
     await waitFor(() =>
       expect(callsOf(world, "POST", /\/o1\/tenants$/)).toHaveLength(1),
     );
-    const body = callsOf(world, "POST", /\/o1\/tenants$/)[0]?.body as {
-      name: string;
-      slug: string;
-    };
-    expect(body.name).toBe("QA Staging");
-    expect(body.slug).toMatch(/^qa-staging-[0-9a-f]{8}$/);
+    expect(callsOf(world, "POST", /\/o1\/tenants$/)[0]?.body).toEqual({
+      name: "QA Staging",
+    });
     const drawer = await screen.findByRole("dialog", { name: /QA Staging/ });
     expect(
       within(drawer).getByText(/don't have an account in this tenant yet/),
@@ -516,7 +495,7 @@ describe("Tenants: delete", () => {
     });
     expect(dialog).toHaveTextContent(/stop working at once/);
     expect(dialog).toHaveTextContent(/2 people lose their accounts in it/);
-    expect(dialog).toHaveTextContent(/kurra can't restore them/);
+    expect(dialog).toHaveTextContent(/until it is restored/);
     expect(dialog).toHaveTextContent(/Recorded in the audit log/);
     expect(
       within(dialog).getByRole("button", { name: "Delete tenant" }),

@@ -9,7 +9,6 @@ import {
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
-import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
 import type { TenantRow } from "./tenants-model";
@@ -29,10 +28,6 @@ export interface ColumnOptions {
   messages: TenantsMessages;
   zone: string;
   currentId: string;
-  /** The member counts could not be read: the column says so instead of showing zeros. */
-  membersKnown: boolean;
-  /** The server counts registries (a newer server): the column is shown. */
-  showRegistries: boolean;
   gates: (row: TenantRow) => RowGates;
   onOpen: (row: TenantRow) => void;
   onRename: (row: TenantRow) => void;
@@ -64,8 +59,6 @@ export function tenantColumns({
   messages: t,
   zone,
   currentId,
-  membersKnown,
-  showRegistries,
   gates,
   onOpen,
   onRename,
@@ -77,22 +70,6 @@ export function tenantColumns({
 }: ColumnOptions): readonly TableColumn<TenantRow>[] {
   // A removed tenant is ghosted: the facts stay readable, the colour steps back.
   const ghost = (row: TenantRow) => (row.removed ? "text-fg-muted" : undefined);
-  const registries: TableColumn<TenantRow>[] = showRegistries
-    ? [
-        {
-          id: "registries",
-          header: t.colRegistries,
-          priority: 3,
-          width: 120,
-          cell: (row) =>
-            row.registries !== undefined ? (
-              <span className={ghost(row)}>{row.registries}</span>
-            ) : (
-              <span className="text-fg-subtle">{EMPTY_VALUE}</span>
-            ),
-        },
-      ]
-    : [];
   return [
     {
       id: "name",
@@ -136,17 +113,15 @@ export function tenantColumns({
       priority: 2,
       sortable: true,
       width: 120,
-      cell: (row) =>
-        membersKnown && row.members !== undefined ? (
-          <span className={ghost(row)}>{row.members}</span>
-        ) : (
-          <span className="text-fg-subtle">
-            {EMPTY_VALUE}
-            <span className="sr-only">{t.membersUnknown}</span>
-          </span>
-        ),
+      cell: (row) => <span className={ghost(row)}>{row.member_count}</span>,
     },
-    ...registries,
+    {
+      id: "registries",
+      header: t.colRegistries,
+      priority: 3,
+      width: 120,
+      cell: (row) => <span className={ghost(row)}>{row.registry_count}</span>,
+    },
     {
       id: "created",
       header: t.colCreated,

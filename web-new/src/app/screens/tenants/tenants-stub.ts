@@ -9,22 +9,32 @@ type MemberRole = NonNullable<OrgMemberTenant["role"]>;
 
 export const AT = "2026-03-01T10:00:00Z";
 
-// An older server lists a tenant without its counts; `over` adds the counts (and `deleted_at`) of a newer one, so the
-// result is cast to the listing shape of a newer server.
 export const tenant = (
   id: string,
   name: string,
+  over: Partial<Tenant> = {},
+): Tenant => ({
+  id,
+  organization_id: "o1",
+  name,
+  slug: `${name}-0a1b2c3d`,
+  max_upstreams: 5,
+  created_at: AT,
+  ...over,
+});
+
+/** A tenant as the organization's list returns it: with its counts. */
+export const orgTenant = (
+  id: string,
+  name: string,
   over: Partial<OrgTenant> = {},
-) =>
-  ({
-    id,
-    organization_id: "o1",
-    name,
-    slug: `${name}-0a1b2c3d`,
-    max_upstreams: 5,
-    created_at: AT,
-    ...over,
-  }) as OrgTenant;
+): OrgTenant => ({
+  ...tenant(id, name),
+  member_count: 0,
+  registry_count: 0,
+  token_count: 0,
+  ...over,
+});
 
 export const person = (
   email: string,
@@ -57,16 +67,11 @@ export interface TenantsWorld {
   licensedMax: number;
   /** Rows per server page, to exercise the cursor. */
   pageSize: number;
-  /**
-   * A newer server: per-tenant counts and `meta.total` on the list, `include_deleted`, a derived slug and `grant_creator`
-   * on create, the restore route and a 409 for deleting the caller's current tenant. Default: the older behaviour.
-   */
-  newer: boolean;
-  /** Soft-deleted tenants (a newer server lists them with `include_deleted=true`). */
+  /** Soft-deleted tenants (listed with `include_deleted=true`). */
   removed: Tenant[];
-  /** Registries per tenant id, reported as `registry_count` (a newer server). */
+  /** Registries per tenant id, reported as `registry_count`. */
   registries: Record<string, number>;
-  /** The tenant the caller is working in: deleting it is a 409 on a newer server. */
+  /** The tenant the caller is working in: deleting it is a 409. */
   currentId: string;
   /** Restoring answers 409 (the slug has been reused). */
   slugTaken: boolean;
@@ -119,7 +124,6 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
     organizationMax: 0,
     licensedMax: 0,
     pageSize: 200,
-    newer: false,
     removed: [],
     registries: {},
     currentId: "t1",
@@ -130,11 +134,11 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
   };
 }
 
-/** What a newer server derives for an omitted slug: lower case words and a random suffix. */
+/** What the server derives for an omitted slug: lower case words and a random suffix. */
 const derived = (name: string) =>
   `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-9f8e7d6c`;
 
-/** A tenant as a newer server lists it: with its counts (and `deleted_at` when removed). */
+/** A tenant as the list returns it: with its counts (and `deleted_at` when removed). */
 function counted(
   world: TenantsWorld,
   t: Tenant,
@@ -208,23 +212,20 @@ export function stubTenantsApi(world: TenantsWorld) {
           slug?: string;
           grant_creator?: string;
         };
-        if (world.newer && !name.trim())
+        if (!name.trim())
           return failure(422, "validation_error", "name is required", "name");
         const created = tenant(`t${world.tenants.length + 10}`, name, {
-          slug: slug ?? (world.newer ? derived(name) : ""),
+          slug: slug ?? derived(name),
         });
         world.tenants = [...world.tenants, created];
         return json(
-          world.newer && grant_creator
-            ? { ...created, creator_role: grant_creator }
-            : created,
+          grant_creator ? { ...created, creator_role: grant_creator } : created,
           201,
         );
       }
-      const includeDeleted =
-        world.newer && url.searchParams.get("include_deleted") === "true";
+      const includeDeleted = url.searchParams.get("include_deleted") === "true";
       const all = sorted([
-        ...world.tenants.map((t) => (world.newer ? counted(world, t) : t)),
+        ...world.tenants.map((t) => counted(world, t)),
         ...(includeDeleted
           ? world.removed.map((t) => counted(world, t, "2026-06-01T10:00:00Z"))
           : []),
@@ -238,7 +239,7 @@ export function stubTenantsApi(world: TenantsWorld) {
           ...(more
             ? { has_more: true, next_cursor: String(start + world.pageSize) }
             : { has_more: false }),
-          ...(world.newer ? { total: all.length } : {}),
+          total: all.length,
         },
       });
     }
@@ -248,8 +249,7 @@ export function stubTenantsApi(world: TenantsWorld) {
     if (m && method === "POST") {
       const id = m[1];
       const found = world.removed.find((t) => t.id === id);
-      if (!world.newer || !found)
-        return failure(404, "not_found", "tenant not found");
+      if (!found) return failure(404, "not_found", "tenant not found");
       if (world.slugTaken)
         return failure(409, "conflict", "slug is already in use", "slug");
       world.removed = world.removed.filter((t) => t.id !== id);
@@ -272,7 +272,7 @@ export function stubTenantsApi(world: TenantsWorld) {
         return json(updated);
       }
       if (method === "DELETE") {
-        if (world.newer && id === world.currentId)
+        if (id === world.currentId)
           return failure(
             409,
             "conflict",
