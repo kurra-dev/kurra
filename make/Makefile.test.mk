@@ -2,14 +2,18 @@
 
 .PHONY: test
 test: $(EDITION_DEPS) ## Run the test suite (live-service tests self-skip without the services); EDITION=enterprise|saas adds that edition's build tags
-	go test $(GO_TAGS_FLAG) ./...
+	go test -timeout $(GO_TEST_TIMEOUT) $(GO_TAGS_FLAG) ./...
+
+# Go's default of ten minutes per package is too close for the hosted Maven package, whose Gradle client test runs
+# for four to nine minutes depending on the machine's load.
+GO_TEST_TIMEOUT ?= 30m
 
 # One `go test ./...` with every KURRA_TEST_* variable set covers the
 # Postgres, rustfs and Valkey backed packages together with the rest of the
 # suite, which is what ci.yml's unit-tests job runs.
 .PHONY: test-full
 test-full: $(EDITION_DEPS) ## go test ./... with the Postgres/rustfs (and Valkey for EDITION=enterprise|saas) env set from the DEV_* defaults — needs `make dev-deps`, or STACK=isolated for `make test-stack-up`'s stack
-	$(TEST_ENV) go test $(GO_TAGS_FLAG) ./...
+	$(TEST_ENV) go test -timeout $(GO_TEST_TIMEOUT) $(GO_TAGS_FLAG) ./...
 
 .PHONY: test-aws-s3
 test-aws-s3: ## Opt-in: storage conformance against a real AWS bucket; env KURRA_TEST_AWS_BUCKET+_REGION (required), _ROLE_ARN+_EXTERNAL_ID (assume role), _KMS_KEY_ID (SSE-KMS), _SOURCE_IP_CONDITION=1 (aws:SourceIp policy). Never run in CI
