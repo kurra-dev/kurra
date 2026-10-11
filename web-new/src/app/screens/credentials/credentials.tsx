@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -39,6 +32,7 @@ import {
   useUpstreamCredential,
 } from "../../lib/queries/registries";
 import type { RegistryState } from "../../lib/types-registries";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import type { FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
@@ -145,13 +139,7 @@ export function Credentials({
   const [deleting, setDeleting] = useState<UpstreamCredential | null>(null);
   const justCreated = useRef(false);
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   // A deep link to a credential the loaded pages do not hold (a long, paged list) is read by id.
   const wantedId = [search.credential, search.edit, search.rotate].find(

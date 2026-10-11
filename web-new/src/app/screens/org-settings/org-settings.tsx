@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { i18n } from "@lingui/core";
 import { useLingui } from "@lingui/react/macro";
 
@@ -19,6 +13,7 @@ import {
 
 import { useAuth } from "../../lib/auth";
 import { useEntitlements } from "../../lib/queries/shell";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import {
   ORG_SETTINGS_ROUTE_KEY,
   useOrgSettingsMessages,
@@ -71,13 +66,7 @@ export function OrgSettings({
   const canWrite = me.permissions.includes(ORG_SETTINGS_WRITE);
   const entitlements = useEntitlements(orgId);
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const resolved = useMemo(
     () =>

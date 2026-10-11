@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useState } from "react";
 
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -20,6 +20,7 @@ import {
   planLacks,
   useEntitlements,
 } from "../../lib/queries/shell";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import {
   isLedgerView,
@@ -66,13 +67,7 @@ export function BlockedPackages({
   const [blocking, setBlocking] = useState(false);
   const view = viewOf(search);
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const switchView = (next: View) =>
     onSearchChange({

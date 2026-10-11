@@ -1,9 +1,4 @@
-import {
-  useLayoutEffect,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Avatar } from "@/components/avatar";
@@ -29,6 +24,7 @@ import {
 import { TenantName } from "../../lib/tenant-name";
 import { Timestamp } from "../../lib/timestamp";
 import type { OnboardingInfo } from "../../lib/types-invites";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useOnboardingMessages } from "./onboarding.messages";
 
 const DEFAULT_TENANT = "Production";
@@ -119,13 +115,7 @@ export function Onboarding({ token }: { token: string }) {
   const info = useOnboardingInfo(token);
 
   // Before the page's own content paints.
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   if (token === "" || info.isError) {
     return (

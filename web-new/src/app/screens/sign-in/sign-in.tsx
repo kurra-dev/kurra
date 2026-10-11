@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 
 import { Button } from "@/components/button";
 import { EcosystemTile, type Ecosystem } from "@/components/ecosystem-tile";
@@ -6,6 +6,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Spinner } from "@/components/loading-indicator";
 
 import { APP_BASE } from "../../lib/paths";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { BareHeader } from "../error-pages";
 import { githubLoginHref, useSignInProviders } from "./providers";
 import { useSignInMessages } from "./sign-in.messages";
@@ -59,13 +60,7 @@ export function SignIn({ next, error }: { next?: string; error?: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   // Before the page's own content paints.
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
   useEffect(() => {
     headingRef.current?.focus();
   }, []);

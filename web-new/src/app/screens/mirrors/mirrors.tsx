@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -48,6 +41,7 @@ import {
   type Registry,
   type RegistryState,
 } from "../../lib/types-registries";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { chosenLabel, type FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
@@ -326,13 +320,7 @@ export function Mirrors({
   const documentTitle = formHeading
     ? common.formDocumentTitle(formHeading)
     : t.documentTitle;
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [documentTitle]);
+  useDocumentTitle(documentTitle);
 
   const settled = !data.isPending && !data.isFetching;
   const missing =
