@@ -6,7 +6,6 @@ import { renderWithProviders } from "@/test/render";
 import { untranslatedText } from "@/test/pseudo";
 
 import { AuthProvider } from "../../lib/auth";
-import { resetMultiFilterDetection } from "../../lib/queries/activity";
 import type { Me } from "../../lib/types";
 import { Activity } from "./activity";
 
@@ -119,7 +118,6 @@ function renderPseudo(meOverride: Me = me) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  resetMultiFilterDetection();
 });
 
 describe("activity under the pseudo-locale", () => {

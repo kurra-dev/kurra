@@ -30,7 +30,7 @@ export interface ActivityFilters {
   to?: string;
 }
 
-/** The same as one request carries them: a list is sent as repeated params and needs `meta.multi_filter`. */
+/** The same as one request carries them: a list is sent as repeated params. */
 export interface ActivityRequestFilters {
   tenant?: string | string[];
   actor?: string | string[];
