@@ -3,47 +3,17 @@ import { describe, expect, it } from "vitest";
 import {
   appliedFilterCount,
   applyFilters,
-  deriveSlug,
   effectiveSort,
   grantableRoles,
   grantCandidates,
-  hasServerCounts,
-  memberCounts,
   NAME_MAX,
   quotaState,
-  serverDerivesSlug,
   sortRows,
+  tenantRows,
   validateName,
-  withMembers,
 } from "./tenants-model";
 import { validateTenantsSearch } from "./tenants-state";
-import { person, tenant } from "./tenants-stub";
-
-describe("deriveSlug", () => {
-  const fixed = () => "0a1b2c3d";
-
-  it("lower-cases, joins words with a dash and always adds the suffix", () => {
-    expect(deriveSlug("Platform Team", fixed)).toBe("platform-team-0a1b2c3d");
-    expect(deriveSlug("  QA / Staging!  ", fixed)).toBe("qa-staging-0a1b2c3d");
-  });
-
-  it("falls back to tenant when nothing usable is left", () => {
-    expect(deriveSlug("!!!", fixed)).toBe("tenant-0a1b2c3d");
-    expect(deriveSlug("日本語", fixed)).toBe("tenant-0a1b2c3d");
-  });
-
-  it("cuts the name part to 40 characters", () => {
-    const slug = deriveSlug("a".repeat(100), fixed);
-    expect(slug).toBe(`${"a".repeat(40)}-0a1b2c3d`);
-  });
-
-  it("adds a random eight digit hex suffix by default, different each time", () => {
-    const a = deriveSlug("x");
-    const b = deriveSlug("x");
-    expect(a).toMatch(/^x-[0-9a-f]{8}$/);
-    expect(a).not.toBe(b);
-  });
-});
+import { orgTenant, person } from "./tenants-stub";
 
 describe("validateName", () => {
   it("requires a name and bounds its length", () => {
@@ -72,7 +42,7 @@ describe("quotaState", () => {
   });
 });
 
-describe("member counts and candidates", () => {
+describe("grant candidates", () => {
   const people = [
     person("ada@acme.test", [
       ["t1", "platform-team"],
@@ -81,24 +51,6 @@ describe("member counts and candidates", () => {
     person("bob@acme.test", [["t2", "data-eng"]]),
     person("cy@acme.test", []),
   ];
-
-  it("counts one account per person per tenant", () => {
-    const counts = memberCounts(people);
-    expect(counts.get("t1")).toBe(1);
-    expect(counts.get("t2")).toBe(2);
-    expect(counts.get("t9")).toBeUndefined();
-  });
-
-  it("sets zero for a tenant nobody is in, and leaves counts unknown without the list", () => {
-    const rows = [tenant("t1", "a"), tenant("t9", "z")];
-    expect(
-      withMembers(rows, memberCounts(people)).map((r) => r.members),
-    ).toEqual([1, 0]);
-    expect(withMembers(rows, undefined).map((r) => r.members)).toEqual([
-      undefined,
-      undefined,
-    ]);
-  });
 
   it("offers people without an account in the tenant, by email, with where they are", () => {
     expect(grantCandidates(people, "t2")).toEqual([
@@ -113,26 +65,22 @@ describe("member counts and candidates", () => {
 });
 
 describe("filter and sort", () => {
-  const rows = withMembers(
-    [
-      tenant("t1", "platform-team", {
-        slug: "platform",
-        created_at: "2026-01-01T00:00:00Z",
-      }),
-      tenant("t2", "Data-eng", {
-        slug: "data",
-        created_at: "2026-03-01T00:00:00Z",
-      }),
-      tenant("t3", "security", {
-        slug: "sec",
-        created_at: "2026-02-01T00:00:00Z",
-      }),
-    ],
-    new Map([
-      ["t1", 5],
-      ["t2", 9],
-    ]),
-  );
+  const rows = tenantRows([
+    orgTenant("t1", "platform-team", {
+      slug: "platform",
+      created_at: "2026-01-01T00:00:00Z",
+      member_count: 5,
+    }),
+    orgTenant("t2", "Data-eng", {
+      slug: "data",
+      created_at: "2026-03-01T00:00:00Z",
+      member_count: 9,
+    }),
+    orgTenant("t3", "security", {
+      slug: "sec",
+      created_at: "2026-02-01T00:00:00Z",
+    }),
+  ]);
 
   it("searches name and slug, ignoring case", () => {
     expect(applyFilters(rows, { q: "DATA" }).map((r) => r.id)).toEqual(["t2"]);
@@ -186,53 +134,19 @@ describe("validateTenantsSearch", () => {
   });
 });
 
-describe("a newer server's counts", () => {
-  it("prefers the server's member_count over the derivation from the people list", () => {
-    const rows = withMembers(
-      [
-        tenant("t1", "a", { member_count: 7, registry_count: 3 }),
-        tenant("t2", "b"),
-      ],
-      new Map([
-        ["t1", 1],
-        ["t2", 2],
-      ]),
-    );
-    expect(rows.map((r) => r.members)).toEqual([7, 2]);
-    expect(rows[0]?.registries).toBe(3);
-    expect(rows[1]?.registries).toBeUndefined();
-  });
-
-  it("knows the server counts only when every row carries them", () => {
-    expect(hasServerCounts([])).toBe(false);
-    expect(hasServerCounts([tenant("t1", "a")])).toBe(false);
-    expect(
-      hasServerCounts([
-        tenant("t1", "a", { member_count: 0 }),
-        tenant("t2", "b", { member_count: 2 }),
-      ]),
-    ).toBe(true);
-    expect(
-      hasServerCounts([
-        tenant("t1", "a", { member_count: 0 }),
-        tenant("t2", "b"),
-      ]),
-    ).toBe(false);
-  });
-
-  it("marks a row removed from deleted_at", () => {
-    const [row] = withMembers(
-      [tenant("t1", "a", { deleted_at: "2026-06-01T00:00:00Z" })],
-      undefined,
-    );
-    expect(row?.removed).toBe(true);
-    expect(withMembers([tenant("t2", "b")], undefined)[0]?.removed).toBe(false);
-  });
-
-  it("detects a server that derives the slug from meta.total", () => {
-    expect(serverDerivesSlug(undefined)).toBe(false);
-    expect(serverDerivesSlug(0)).toBe(true);
-    expect(serverDerivesSlug(12)).toBe(true);
+describe("removed tenants", () => {
+  it("marks a row removed from deleted_at and keeps the server's counts", () => {
+    const rows = tenantRows([
+      orgTenant("t1", "a", {
+        deleted_at: "2026-06-01T00:00:00Z",
+        member_count: 7,
+        registry_count: 3,
+      }),
+      orgTenant("t2", "b"),
+    ]);
+    expect(rows.map((r) => r.removed)).toEqual([true, false]);
+    expect(rows[0]?.member_count).toBe(7);
+    expect(rows[0]?.registry_count).toBe(3);
   });
 
   it("counts the removed filter among the applied filters", () => {

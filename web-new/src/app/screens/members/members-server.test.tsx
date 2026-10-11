@@ -1,5 +1,6 @@
-// Members against a newer server: it filters, sorts and pages the list (`meta.total`), guards the last admin and escalation,
-// takes the role on create, lists and ends sessions, filters tokens and counts seats. The older server is the other test file.
+// Members and what the server does: it filters, sorts and pages the list (`meta.total`), guards the last admin and escalation,
+// takes the role on create, lists and ends sessions, filters tokens and counts seats. members.test.tsx covers the page's own
+// behavior against the same rules.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -327,7 +328,7 @@ const openMenu = async (u: U, email: string, item: string) => {
   await u.click(await screen.findByRole("menuitem", { name: item }));
 };
 
-describe("Members (newer server): list", () => {
+describe("Members (server rules): list", () => {
   it("sends the search, filters, sort and page size to the server and shows what it returns", async () => {
     const w = world({
       // The server returns bob although he does not match what a client would test: no client filtering happens.
@@ -417,7 +418,7 @@ describe("Members (newer server): list", () => {
   });
 });
 
-describe("Members (newer server): drawer", () => {
+describe("Members (server rules): drawer", () => {
   it("lists sessions and ends one, then refreshes", async () => {
     const w = world();
     const fn = stub(w);
@@ -480,7 +481,7 @@ describe("Members (newer server): drawer", () => {
   });
 });
 
-describe("Members (newer server): add", () => {
+describe("Members (server rules): add", () => {
   it("adds by email with the role in one call", async () => {
     const fn = stub(world());
     const { user: u } = renderPage();
@@ -563,7 +564,7 @@ describe("Members (newer server): add", () => {
   });
 });
 
-describe("Members (newer server): change role and remove", () => {
+describe("Members (server rules): change role and remove", () => {
   it("states what happens to sessions and tokens, with no sign-out advice", async () => {
     stub(world());
     renderPage({ edit: "u2" });
@@ -693,7 +694,7 @@ describe("Members (newer server): change role and remove", () => {
   });
 });
 
-describe("Members (newer server): seats and invites", () => {
+describe("Members (server rules): seats and invites", () => {
   it("shows N of M members in the header", async () => {
     stub(world({ entitlements: { max_members: 10, member_count: 7 } }));
     renderPage();
@@ -768,7 +769,7 @@ describe("Members (newer server): seats and invites", () => {
   });
 });
 
-describe("Members (newer server): accessibility", () => {
+describe("Members (server rules): accessibility", () => {
   it("has no axe violations with the new columns and the drawer", async () => {
     stub(world({ entitlements: { max_members: 10, member_count: 7 } }));
     const { container } = renderPage({ member: "u1" });

@@ -14,16 +14,14 @@ export const orgTenantsPath = (orgId: string) =>
 
 interface Page {
   data: OrgTenant[];
-  meta?: { has_more?: boolean; next_cursor?: string; total?: number };
+  /** `total` is the number of tenants the request lists across all pages. */
+  meta: { has_more: boolean; next_cursor?: string; total: number };
 }
 
 export interface OrgTenantsResult {
   tenants: OrgTenant[];
-  /**
-   * The server's count of tenants it lists (`meta.total`). Present only on a server that also sends the per-tenant counts
-   * and derives the slug on create: its presence is how the page tells a newer server from an older one.
-   */
-  total: number | undefined;
+  /** The server's count of tenants it lists (`meta.total`). */
+  total: number;
 }
 
 /** Every tenant of the organization, by name (the server's order), reading each page. */
@@ -33,7 +31,7 @@ export async function listOrgTenants(
   signal?: AbortSignal,
 ): Promise<OrgTenantsResult> {
   const tenants: OrgTenant[] = [];
-  let total: number | undefined;
+  let total = 0;
   let cursor: string | undefined;
   for (let i = 0; i < MAX_PAGES; i++) {
     const query = queryString({
@@ -48,17 +46,14 @@ export async function listOrgTenants(
       { signal },
     );
     tenants.push(...page.data);
-    if (typeof page.meta?.total === "number") total = page.meta.total;
-    cursor = page.meta?.has_more ? page.meta.next_cursor : undefined;
+    total = page.meta.total;
+    cursor = page.meta.has_more ? page.meta.next_cursor : undefined;
     if (!cursor) break;
   }
   return { tenants, total };
 }
 
-/**
- * How many tenants the organization has, for the menu. A newer server says so in `meta.total` on the first page; an older one
- * does not, so the pages are read until the end (one request in all but the largest organizations).
- */
+/** How many tenants the organization has, for the menu: the server's `meta.total` from the first page. */
 export async function countOrgTenants(
   orgId: string,
   signal?: AbortSignal,
@@ -69,20 +64,5 @@ export async function countOrgTenants(
     undefined,
     { signal },
   );
-  if (typeof first.meta?.total === "number") return first.meta.total;
-  if (!first.meta?.has_more || !first.meta.next_cursor)
-    return first.data.length;
-  const rest: OrgTenant[] = [...first.data];
-  let cursor: string | undefined = first.meta.next_cursor;
-  for (let i = 1; i < MAX_PAGES && cursor; i++) {
-    const page: Page = await request<Page>(
-      "GET",
-      `${orgTenantsPath(orgId)}${queryString({ limit: PAGE, cursor })}`,
-      undefined,
-      { signal },
-    );
-    rest.push(...page.data);
-    cursor = page.meta?.has_more ? page.meta.next_cursor : undefined;
-  }
-  return rest.length;
+  return first.meta.total;
 }

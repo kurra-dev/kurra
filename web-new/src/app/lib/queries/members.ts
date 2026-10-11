@@ -1,8 +1,6 @@
 // Access > Members queries. Endpoints follow web/src/lib/api.ts and internal/api (admin.go, invites.go, members.go).
 //
-// A newer server filters, sorts and pages the list itself (its `meta.total` is the sign); an older one ignores those
-// parameters and sends pages of everything, so the page filters and sorts them here instead. The ledger hook detects which
-// it is talking to from the first response.
+// The server filters, sorts and pages the list itself: the query goes in the request and `meta.total` is the filtered count.
 import {
   infiniteQueryOptions,
   keepPreviousData,
@@ -11,7 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 
 import { request } from "../api";
 import { queryString } from "../query-string";
@@ -25,14 +23,12 @@ import type {
 } from "../types-members";
 import { roleKeys } from "./roles";
 
-/** The role POST .../users grants without one: the least privilege, so adding by email never widens access. */
+/** The role POST .../users grants without one: the least privilege, so the Add dialog starts there. */
 export const BASELINE_ROLE = "reader";
 
 export const memberKeys = {
   all: (tenantId: string) => ["members", tenantId] as const,
   list: (tenantId: string) => ["members", tenantId, "list"] as const,
-  /** Remembers that this tenant's server does not filter the list itself. */
-  legacy: (tenantId: string) => ["members", tenantId, "legacy"] as const,
   invites: (tenantId: string) => ["members", tenantId, "invites"] as const,
   tokens: (tenantId: string) => ["members", tenantId, "tokens"] as const,
   userTokens: (tenantId: string, userId: string) =>
@@ -41,14 +37,17 @@ export const memberKeys = {
     ["members", tenantId, "sessions", userId] as const,
 };
 
-/** A page of the list. An older server reads all of them (see MAX_PAGES); a newer one asks for more with Load more. */
-export const PAGE_LIMIT = 100;
-/** On an older server, a search or filter reads at most this many pages (a bounded read, never "all"). */
-export const MAX_PAGES = 50;
+/** A page of the list; more are asked for with Load more. */
+const PAGE_LIMIT = 100;
 
 interface Page<T> {
   data: T[];
-  meta?: PageMeta;
+  meta: PageMeta;
+}
+
+interface TokenPage {
+  data: MemberToken[];
+  meta: { has_more: boolean };
 }
 
 const listQuery = (query: MembersQuery, cursor: string | undefined) =>
@@ -75,12 +74,11 @@ export const membersApi = {
       undefined,
       { signal },
     ),
-  /** `role` is sent in the same call; an older server ignores it and grants the baseline role (see useAddMemberByEmail). */
-  create: (tenantId: string, email: string, role?: string) =>
+  create: (tenantId: string, email: string, role: string) =>
     request<{ id: string; email: string; role?: string }>(
       "POST",
       `/api/v1/tenants/${tenantId}/users`,
-      role ? { email, role } : { email },
+      { email, role },
     ),
   setRole: (tenantId: string, userId: string, role: string) =>
     request<unknown>(
@@ -121,16 +119,9 @@ export const membersApi = {
     }),
   revokeInvite: (tenantId: string, inviteId: string) =>
     request<void>("DELETE", `/api/v1/tenants/${tenantId}/invites/${inviteId}`),
-  tokensPage: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
-    request<Page<MemberToken>>(
-      "GET",
-      `/api/v1/tenants/${tenantId}/tokens${queryString({ limit: 200, cursor })}`,
-      undefined,
-      { signal },
-    ),
-  /** One member's tokens: the server filters (`created_by`) on a newer server. */
+  /** One member's tokens: the server filters on `created_by`. */
   userTokens: (tenantId: string, userId: string, signal?: AbortSignal) =>
-    request<Page<MemberToken>>(
+    request<TokenPage>(
       "GET",
       `/api/v1/tenants/${tenantId}/tokens${queryString({ limit: 200, created_by: userId })}`,
       undefined,
@@ -138,74 +129,33 @@ export const membersApi = {
     ),
 };
 
-/**
- * One cursor-paginated read of the members list. `legacy` (an older server that ignores the query) keys the entry without
- * the query, since it returns the same rows whatever is asked.
- */
-export const membersOptions = (
-  tenantId: string,
-  query: MembersQuery,
-  legacy = false,
-) =>
+/** One cursor-paginated read of the members list, filtered and sorted by the server. */
+const membersOptions = (tenantId: string, query: MembersQuery) =>
   infiniteQueryOptions({
-    queryKey: legacy
-      ? memberKeys.list(tenantId)
-      : ([...memberKeys.list(tenantId), query] as const),
+    queryKey: [...memberKeys.list(tenantId), query] as const,
     queryFn: ({ pageParam, signal }) =>
       membersApi.page(tenantId, query, pageParam, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: Page<TenantUser>) =>
-      last.meta?.has_more && last.meta.next_cursor
+      last.meta.has_more && last.meta.next_cursor
         ? last.meta.next_cursor
         : undefined,
     placeholderData: keepPreviousData,
   });
 
-/**
- * The tenant's members. A newer server filters, sorts and pages by `query` itself (`enhanced`): rows are the pages read so
- * far, `total` the filtered count. An older server ignores the query and sends everything in 100-row pages: `readAll`
- * (a search, filter or sort is active) then keeps reading pages, up to MAX_PAGES, and the page works over what is loaded.
- */
+/** The tenant's members: the rows of the pages read so far, and `total`, the count matching the filters. */
 export function useMembersLedger(
   tenantId: string,
   enabled: boolean,
   query: MembersQuery,
-  readAll: boolean,
 ) {
-  const client = useQueryClient();
-  const [legacy, setLegacy] = useState(
-    () => client.getQueryData<boolean>(memberKeys.legacy(tenantId)) === true,
-  );
   const q = useInfiniteQuery({
-    ...membersOptions(tenantId, query, legacy),
+    ...membersOptions(tenantId, query),
     enabled,
   });
 
-  const first = q.data?.pages[0];
   const last = q.data?.pages[q.data.pages.length - 1];
-  const enhanced = !legacy && typeof first?.meta?.total === "number";
-
-  // The first answer without a total is an older server: remember it, and keep what was read under the plain key.
-  useEffect(() => {
-    if (legacy || !q.isSuccess || q.isPlaceholderData || !q.data) return;
-    if (typeof q.data.pages[0]?.meta?.total === "number") return;
-    client.setQueryData(memberKeys.legacy(tenantId), true);
-    client.setQueryData(memberKeys.list(tenantId), q.data);
-    setLegacy(true);
-  }, [legacy, q.isSuccess, q.isPlaceholderData, q.data, client, tenantId]);
-
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
-  const loaded = q.data?.pages.length ?? 0;
-  useEffect(() => {
-    if (
-      legacy &&
-      readAll &&
-      hasNextPage &&
-      !isFetchingNextPage &&
-      loaded < MAX_PAGES
-    )
-      void fetchNextPage();
-  }, [legacy, readAll, hasNextPage, isFetchingNextPage, loaded, fetchNextPage]);
 
   const rows = useMemo(
     () => q.data?.pages.flatMap((p) => p.data) ?? [],
@@ -213,10 +163,8 @@ export function useMembersLedger(
   );
   return {
     rows,
-    /** The server filters, sorts and pages itself. False while loading and on an older server. */
-    enhanced,
-    /** Members matching the filters, on a newer server. */
-    total: enhanced ? last?.meta?.total : undefined,
+    /** Members matching the filters; undefined until the first page is read. */
+    total: last?.meta.total,
     isPending: q.isPending,
     isError: q.isError,
     error: q.error,
@@ -224,8 +172,6 @@ export function useMembersLedger(
     isSuccess: q.isSuccess,
     hasMore: hasNextPage,
     isFetchingNextPage,
-    /** More pages exist than this page will read on its own (an older server only). */
-    truncated: legacy && hasNextPage && loaded >= MAX_PAGES,
     loadMore: useCallback(() => void fetchNextPage(), [fetchNextPage]),
     refetch: () => q.refetch(),
   };
@@ -240,28 +186,7 @@ export function usePendingInvites(tenantId: string, enabled: boolean) {
   });
 }
 
-/** The tenant's live tokens (tokens:read), read for the ones attributed to a member. Bounded to a few pages. */
-export function useTenantTokens(tenantId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: memberKeys.tokens(tenantId),
-    queryFn: async ({
-      signal,
-    }): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
-      const rows: MemberToken[] = [];
-      let cursor: string | undefined;
-      for (let page = 0; page < 5; page += 1) {
-        const res = await membersApi.tokensPage(tenantId, cursor, signal);
-        rows.push(...res.data);
-        cursor = res.meta?.has_more ? res.meta.next_cursor : undefined;
-        if (!cursor) return { rows, truncated: false };
-      }
-      return { rows, truncated: true };
-    },
-    enabled,
-  });
-}
-
-/** One member's tokens, filtered by the server (newer servers): a single request instead of reading the tenant's. */
+/** One member's tokens (tokens:read), filtered by the server: a single request. */
 export function useUserTokens(
   tenantId: string,
   userId: string,
@@ -273,13 +198,13 @@ export function useUserTokens(
       signal,
     }): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
       const res = await membersApi.userTokens(tenantId, userId, signal);
-      return { rows: res.data, truncated: res.meta?.has_more === true };
+      return { rows: res.data, truncated: res.meta.has_more };
     },
     enabled,
   });
 }
 
-/** A member's live sessions in this tenant (newer servers that keep sessions). A 404 means there is nothing to list. */
+/** A member's live sessions in this tenant. A 404 means the deployment keeps none to list. */
 export function useMemberSessions(
   tenantId: string,
   userId: string,
@@ -300,44 +225,18 @@ function useRefreshMembers(tenantId: string) {
     Promise.all([
       client.invalidateQueries({ queryKey: memberKeys.list(tenantId) }),
       // Role holders change: the Roles page counts them.
-      client.invalidateQueries({ queryKey: roleKeys.members(tenantId) }),
       client.invalidateQueries({ queryKey: roleKeys.roles(tenantId) }),
       // The seat count in the header.
       client.invalidateQueries({ queryKey: ["entitlements"] }),
     ]);
 }
 
-/** Thrown when the member was created but giving them the chosen role failed (the baseline role stays). */
-export class RoleNotSetError extends Error {
-  constructor(
-    readonly reason: unknown,
-    readonly email: string,
-  ) {
-    super("created, role not set");
-    // eslint-disable-next-line lingui/no-unlocalized-strings -- the class name, never shown
-    this.name = "RoleNotSetError";
-  }
-}
-
-/**
- * Add by email. A newer server takes the role in the one POST .../users call; an older one only creates the member with the
- * baseline role, so a second PUT .../role sets the chosen one (`oneCall` false).
- */
-export function useAddMemberByEmail(tenantId: string, oneCall: boolean) {
+/** Add by email: the member is created with the chosen role in the one POST .../users call. */
+export function useAddMemberByEmail(tenantId: string) {
   const refresh = useRefreshMembers(tenantId);
   return useMutation({
-    mutationFn: async ({ email, role }: { email: string; role: string }) => {
-      if (oneCall) return membersApi.create(tenantId, email, role);
-      const user = await membersApi.create(tenantId, email);
-      if (role !== BASELINE_ROLE) {
-        try {
-          await membersApi.setRole(tenantId, user.id, role);
-        } catch (error) {
-          throw new RoleNotSetError(error, email);
-        }
-      }
-      return user;
-    },
+    mutationFn: ({ email, role }: { email: string; role: string }) =>
+      membersApi.create(tenantId, email, role),
     onSettled: refresh,
   });
 }

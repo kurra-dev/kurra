@@ -38,7 +38,6 @@ import {
   DEFAULT_GRANT_ROLE,
   GRANT_ROLES,
   NAME_MAX,
-  deriveSlug,
   isGrantRole,
   validateName,
   type GrantCandidate,
@@ -52,7 +51,7 @@ const nameProblem = (t: TenantsMessages, p: "required" | "too-long") =>
 
 const NO_ROLE = "none";
 
-/** "Add me as": the person's own account in the tenant, offered only with the roles they may grant (a newer server). */
+/** "Add me as": the person's own account in the tenant, offered only with the roles they may grant. */
 function AddMeField({
   roles,
   value,
@@ -93,24 +92,21 @@ export interface AddTenantDialogProps {
   onOpenChange: (open: boolean) => void;
   orgId: string;
   orgName: string;
-  /** The server derives the slug (a newer server); otherwise this page derives and sends one. */
-  serverDerivesSlug: boolean;
-  /** The roles the person may add themselves with; empty hides the field (an older server, or roles not readable). */
+  /** The roles the person may add themselves with; empty hides the field (roles not readable). */
   grantable: readonly string[];
   /** The new tenant, after the dialog has closed. */
   onCreated: (created: Tenant) => void;
 }
 
 /**
- * Add: the name, and on a newer server the person's own role in it. A newer server derives the slug; for an older one this
- * page derives it (it stores what it is given). The new tenant starts empty unless the person chose a role.
+ * Add: the name, and the person's own role in it. The server derives the slug. The new tenant starts empty unless the
+ * person chose a role.
  */
 export function AddTenantDialog({
   open,
   onOpenChange,
   orgId,
   orgName,
-  serverDerivesSlug,
   grantable,
   onCreated,
 }: AddTenantDialogProps) {
@@ -131,7 +127,6 @@ export function AddTenantDialog({
     try {
       const row = await create.mutateAsync({
         name,
-        ...(serverDerivesSlug ? {} : { slug: deriveSlug(name) }),
         ...(withRole && role !== NO_ROLE ? { grant_creator: role } : {}),
       });
       created.current = row;

@@ -51,7 +51,7 @@ its description, at most one ghost action (SCH-03):
 1. **Profile**: `panel` with `avatar` (paired with the name), then a `description-list` (grid). Read only: a note says the
    identity comes from the sign-in provider (DSC-06: no edit action here because there is nothing to edit). Each role sits
    under its scope: Organization role after Organization (`org_role` from `/me`, named as on Organization members: Owner,
-   Auditor or Viewer; "None" when null; the row is left out when an older server doesn't send the field), Tenant role after
+   Auditor or Viewer; "None" when null), Tenant role after
    Current tenant (`role`, the raw role name, which may be a custom role's).
 2. **Appearance**: `panel` (flush) around a `settings-row-group` with `apply="immediate"` (SET-01, SET-04): every row applies the
    moment it changes, so there is no Save button and no unsaved-changes guard to raise; the result is announced through the
@@ -168,8 +168,7 @@ with edits asks first, through the router blocker (`lib/use-navigation-blocker.t
    count, and the role form's grouped, filterable `PermissionPicker`.
 
 What a token may be given (`token-model.ts`, all of it also enforced by the server): only permissions the person holds themselves,
-and, once any registry is chosen, only permissions whose `scope` is `registry` in `GET /permissions` (an older server's
-`registry_scoped` flag when there is no `scope`; the client keeps no list of its own). A selected permission that a chosen registry
+and, once any registry is chosen, only permissions whose `scope` is `registry` in `GET /permissions` (the client keeps no list of its own). A selected permission that a chosen registry
 rules out is set aside, not lost: a warning names it, and clearing the registries brings it back. Nothing selected is "Choose at
 least one permission." as a form error. The starting sets come from each key's `verb_class` in the catalog, never from its name:
 Install and pull is every registry permission of class `pull`; Install, pull, and publish adds class `publish`. A `delete` class

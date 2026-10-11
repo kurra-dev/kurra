@@ -21,14 +21,12 @@ export const orgTenantKeys = {
 
 const base = orgTenantsPath;
 
-/** A created or restored tenant. `creator_role` is echoed by a server that honoured `grant_creator`. */
+/** A created or restored tenant. `creator_role` is echoed when `grant_creator` was honoured. */
 export type SavedTenant = Tenant & { creator_role?: string };
 
 export interface CreateBody {
   name: string;
-  /** Left out when the server derives it (a newer server); an older one stores exactly what it is given. */
-  slug?: string;
-  /** A system role to add the caller with, in the same request (a newer server). */
+  /** A system role to add the caller with, in the same request. */
   grant_creator?: string;
 }
 

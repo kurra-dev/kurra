@@ -269,12 +269,6 @@ export function useTenantsMessages() {
         comment:
           "Tag next to the tenant the person is working in right now. It is the tenant their session is in.",
       }),
-      membersUnknown: t({
-        id: "tenants.members-unknown",
-        message: "Couldn't load members",
-        comment:
-          "Hidden text for an empty Members cell when the list of people could not be loaded.",
-      }),
       resultAnnouncement: (n: number) =>
         t({
           id: "tenants.result-announcement",
@@ -310,13 +304,6 @@ export function useTenantsMessages() {
         message: "Couldn't load tenants",
         comment:
           "Bold title of the error above the table. The reason follows it.",
-      }),
-      peopleUnavailable: t({
-        id: "tenants.people-unavailable",
-        message:
-          "The member counts and the list of people to give access to couldn't be loaded. Refresh to try again.",
-        comment:
-          "Warning above the table when the list of the organization's people failed to load.",
       }),
       notFoundTitle: t({
         id: "tenants.not-found-title",
@@ -628,20 +615,6 @@ export function useTenantsMessages() {
           comment:
             "Consequence listed in the delete confirmation. The number is how many people have an account in the tenant.",
         }),
-      deleteConsequenceMembersUnknown: t({
-        id: "tenants.delete-consequence-members-unknown",
-        message:
-          "Everyone with an account in it loses it. Their accounts in other tenants stay.",
-        comment:
-          "Consequence listed in the delete confirmation when the member count is not known.",
-      }),
-      deleteConsequenceData: t({
-        id: "tenants.delete-consequence-data",
-        message:
-          "Its registries, upstream credentials and bucket settings become unreachable. kurra can't restore them.",
-        comment:
-          "Consequence listed in the delete confirmation. kurra is the product name.",
-      }),
       deleteConsequenceSlug: t({
         id: "tenants.delete-consequence-slug",
         message: "It stops counting toward your organization's tenant limit.",
@@ -685,18 +658,16 @@ export function useTenantsMessages() {
         id: "tenants.delete-consequence-data-restorable",
         message:
           "Its registries, upstream credentials and bucket settings are kept but become unreachable until it is restored.",
-        comment:
-          "Consequence listed in the delete confirmation on a server that can restore tenants.",
+        comment: "Consequence listed in the delete confirmation.",
       }),
       deleteConsequenceRestore: t({
         id: "tenants.delete-consequence-restore",
         message:
           "An organization owner can restore it from the removed tenants. Nobody has access then until it is granted again, and its tokens stay revoked.",
-        comment:
-          "Consequence listed in the delete confirmation on a server that can restore tenants.",
+        comment: "Consequence listed in the delete confirmation.",
       }),
 
-      // Counts (a newer server).
+      // Counts.
       colRegistries: t({
         id: "tenants.col-registries",
         message: "Registries",
@@ -715,7 +686,7 @@ export function useTenantsMessages() {
         comment: "Note under the registry count in the details panel.",
       }),
 
-      // Removed tenants (a newer server).
+      // Removed tenants.
       filterRemoved: t({
         id: "tenants.filter-removed",
         message: "Removed",
@@ -806,7 +777,7 @@ export function useTenantsMessages() {
           "Reason shown when restoring is refused because the tenant limit is reached.",
       }),
 
-      // Add me (a newer server).
+      // Add me.
       addMeLabel: t({
         id: "tenants.add-me-label",
         message: "Add me as",

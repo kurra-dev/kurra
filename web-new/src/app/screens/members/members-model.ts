@@ -1,10 +1,5 @@
-// Pure rules for Access > Members: filtering, sorting, activity buckets, role options and input checks.
-import type {
-  MemberInvite,
-  MembersQuery,
-  MemberToken,
-  TenantUser,
-} from "../../lib/types-members";
+// Pure rules for Access > Members: the list query, activity buckets, role options and input checks.
+import type { MembersQuery, TenantUser } from "../../lib/types-members";
 import type { RoleRecord } from "../../lib/types-roles";
 import { SYSTEM_ROLE_ORDER, sortRoles } from "../roles/roles-model";
 import type { MembersSearch, SortDir, SortKey } from "./members-state";
@@ -12,9 +7,6 @@ import { splitList } from "./members-state";
 
 export { BASELINE_ROLE } from "../../lib/queries/members";
 export const ADMIN_ROLE = "admin";
-export const DAY_MS = 86_400_000;
-/** "Recent" activity: a sign-in or a token use within this many days. */
-export const RECENT_DAYS = 30;
 /** Above this many roles the picker is a searchable combobox instead of a select. */
 export const COMBOBOX_FROM = 12;
 
@@ -25,16 +17,6 @@ export const ACTIVITY_BUCKETS: readonly ActivityBucket[] = [
   "never",
 ];
 
-export function activityBucket(
-  user: Pick<TenantUser, "last_active_at">,
-  now: number,
-): ActivityBucket {
-  if (!user.last_active_at) return "never";
-  const at = Date.parse(user.last_active_at);
-  if (Number.isNaN(at)) return "never";
-  return now - at <= RECENT_DAYS * DAY_MS ? "recent" : "stale";
-}
-
 export function appliedFilterCount(search: MembersSearch): number {
   return (
     splitList(search.role).length +
@@ -42,29 +24,6 @@ export function appliedFilterCount(search: MembersSearch): number {
     (search.q?.trim() ? 1 : 0)
   );
 }
-
-export function applyFilters(
-  users: readonly TenantUser[],
-  search: MembersSearch,
-  now: number,
-): TenantUser[] {
-  const roles = splitList(search.role);
-  const buckets = splitList(search.activity);
-  const q = search.q?.trim().toLowerCase() ?? "";
-  return users.filter(
-    (u) =>
-      (roles.length === 0 || roles.includes(u.role)) &&
-      (buckets.length === 0 || buckets.includes(activityBucket(u, now))) &&
-      (!q ||
-        u.email.toLowerCase().includes(q) ||
-        u.role.toLowerCase().includes(q)),
-  );
-}
-
-const time = (iso: string | undefined) => {
-  const t = iso ? Date.parse(iso) : NaN;
-  return Number.isNaN(t) ? -Infinity : t;
-};
 
 export function effectiveSort(search: MembersSearch): {
   key: SortKey;
@@ -76,29 +35,6 @@ export function effectiveSort(search: MembersSearch): {
       search.dir ??
       (search.sort === "active" || search.sort === "added" ? "desc" : "asc"),
   };
-}
-
-export function sortMembers(
-  users: readonly TenantUser[],
-  key: SortKey,
-  direction: SortDir,
-): TenantUser[] {
-  const sign = direction === "asc" ? 1 : -1;
-  const by = (a: TenantUser, b: TenantUser): number => {
-    switch (key) {
-      case "role":
-        return a.role.localeCompare(b.role);
-      case "active":
-        return time(a.last_active_at) - time(b.last_active_at);
-      case "added":
-        return time(a.created_at) - time(b.created_at);
-      default:
-        return a.email.localeCompare(b.email);
-    }
-  };
-  return [...users].sort(
-    (a, b) => sign * by(a, b) || a.email.localeCompare(b.email),
-  );
 }
 
 export interface RoleOption {
@@ -162,7 +98,7 @@ export function adminCount(users: readonly TenantUser[]): number {
 
 /**
  * True when `user` is the only admin and the whole list is known (every page read). Changing or removing them would leave
- * the tenant without one. The server does not enforce this, so the page does.
+ * the tenant without one. The server refuses it too (409); this is the fast path that says so before asking.
  */
 export function isSoleAdmin(
   users: readonly TenantUser[],
@@ -171,15 +107,6 @@ export function isSoleAdmin(
 ): boolean {
   return complete && user.role === ADMIN_ROLE && adminCount(users) === 1;
 }
-
-export const tokensFor = (
-  tokens: readonly MemberToken[],
-  userId: string,
-): MemberToken[] => tokens.filter((t) => t.created_by === userId);
-
-/** The server's `expired` when it sends one; otherwise worked out from the expiry time. */
-export const inviteExpired = (invite: MemberInvite, now: number): boolean =>
-  invite.expired ?? Date.parse(invite.expires_at) <= now;
 
 /** The server's activity vocabulary for each page bucket (`activity` on GET .../users). */
 export const SERVER_ACTIVITY: Record<ActivityBucket, string> = {
@@ -196,7 +123,7 @@ export const SERVER_SORT: Record<SortKey, string> = {
   added: "created_at",
 };
 
-/** The query a newer server filters, sorts and pages by. Always sent: an older server ignores it. */
+/** The query the server filters, sorts and pages the list by. */
 export function membersQuery(search: MembersSearch): MembersQuery {
   const { key, direction } = effectiveSort(search);
   return {

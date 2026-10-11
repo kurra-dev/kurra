@@ -1,5 +1,3 @@
-import { Trans } from "@lingui/react/macro";
-
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import {
@@ -24,7 +22,6 @@ import {
   PanelTitle,
 } from "@/components/panel";
 
-import type { MemberCounts } from "../../lib/queries/roles";
 import { Timestamp } from "../../lib/timestamp";
 import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
 import { PermissionGroups } from "./permission-groups";
@@ -34,9 +31,6 @@ import { useRolesMessages } from "./roles.messages";
 export interface RoleDetailProps {
   role: RoleRecord;
   catalog: readonly PermissionInfo[];
-  counts: MemberCounts | undefined;
-  /** False when the person cannot read users, so no count can be known. */
-  canCount: boolean;
   canWrite: boolean;
   zone: string;
   /** The page's search: it narrows the permissions shown (when it matches none, the role matched by name and all show). */
@@ -51,8 +45,6 @@ export interface RoleDetailProps {
 export function RoleDetail({
   role,
   catalog,
-  counts,
-  canCount,
   canWrite,
   zone,
   query,
@@ -67,7 +59,7 @@ export function RoleDetail({
   const matched = filterGroups(groups, query);
   const filtering = query.trim() !== "" && matched.length > 0;
   const shown = filtering ? matched : groups;
-  const usage = roleUsage(role, counts, canCount);
+  const usage = roleUsage(role);
   const { members, tokens } = usage;
   const inUse = isInUse(usage);
   const noWrite = (reason: string) => (canWrite ? undefined : { reason });
@@ -130,19 +122,11 @@ export function RoleDetail({
             <InlineAlert tone="info">{t.systemNote}</InlineAlert>
           ) : null}
           <DescriptionList>
-            <DescriptionListItem term={t.members}>
-              {members === undefined ? (
-                <Trans
-                  id="roles.members-unknown"
-                  comment="Shown instead of the member count when the person can't view members. The code element is a permission key and stays unchanged."
-                >
-                  Not shown. Viewing members needs the <code>users:read</code>{" "}
-                  permission.
-                </Trans>
-              ) : (
-                t.memberCount(members, usage.atLeast)
-              )}
-            </DescriptionListItem>
+            {members === undefined ? null : (
+              <DescriptionListItem term={t.members}>
+                {t.memberCount(members)}
+              </DescriptionListItem>
+            )}
             {tokens === undefined ? null : (
               <DescriptionListItem term={t.tokens}>
                 {t.tokenCount(tokens)}
@@ -159,9 +143,6 @@ export function RoleDetail({
               </DescriptionListItem>
             )}
           </DescriptionList>
-          {role.is_system || tokens !== undefined ? null : (
-            <p className="m-0 text-small text-fg-muted">{t.tokensNote}</p>
-          )}
           <section
             aria-labelledby="role-permissions-heading"
             className="grid gap-3"

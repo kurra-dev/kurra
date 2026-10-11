@@ -140,6 +140,61 @@ const world = (over: Partial<World> = {}): World => ({
   ...over,
 });
 
+const activityOf = (u: TenantUser) =>
+  !u.last_active_at
+    ? "never"
+    : Date.now() - Date.parse(u.last_active_at) <= 30 * 86_400_000
+      ? "active_30d"
+      : "inactive";
+
+/** The list as the server serves it: filtered, sorted and cut into pages, with the filtered count in `meta.total`. */
+function listUsers(w: World, url: URL) {
+  const q = (url.searchParams.get("q") ?? "").toLowerCase();
+  const roles = url.searchParams.getAll("role");
+  const activity = url.searchParams.getAll("activity");
+  const sort = url.searchParams.get("sort") ?? "email";
+  const sign = url.searchParams.get("dir") === "desc" ? -1 : 1;
+  const keyOf = (u: TenantUser): string | number => {
+    switch (sort) {
+      case "role":
+        return u.role;
+      case "last_active_at":
+        return u.last_active_at ? Date.parse(u.last_active_at) : -Infinity;
+      case "created_at":
+        return Date.parse(u.created_at);
+      default:
+        return u.email;
+    }
+  };
+  const matching = w.users
+    .filter(
+      (u) =>
+        (!q || u.email.toLowerCase().includes(q)) &&
+        (roles.length === 0 || roles.includes(u.role)) &&
+        (activity.length === 0 || activity.includes(activityOf(u))),
+    )
+    .sort((a, b) => {
+      const x = keyOf(a);
+      const y = keyOf(b);
+      const order =
+        typeof x === "string" && typeof y === "string"
+          ? x.localeCompare(y)
+          : Number(x) - Number(y);
+      return sign * order || a.email.localeCompare(b.email);
+    });
+  const size = w.pageSize ?? 100;
+  const start = Number(url.searchParams.get("cursor") ?? 0);
+  const more = start + size < matching.length;
+  return {
+    data: matching.slice(start, start + size),
+    meta: {
+      total: matching.length,
+      has_more: more,
+      ...(more ? { next_cursor: String(start + size) } : {}),
+    },
+  };
+}
+
 type Fetch = ReturnType<typeof stub>;
 function stub(w: World) {
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
@@ -154,21 +209,12 @@ function stub(w: World) {
       if (method === "POST") {
         if (w.userPostError) return w.userPostError();
         const b = body();
-        const created = user("u-new", b.email, "reader");
+        const created = user("u-new", b.email, b.role);
         w.users = [...w.users, created];
         return json(created, 201);
       }
       if (w.usersStatus) return failure(w.usersStatus, "forbidden", "no");
-      const size = w.pageSize ?? 200;
-      const start = Number(url.searchParams.get("cursor") ?? 0);
-      const slice = w.users.slice(start, start + size);
-      const more = start + size < w.users.length;
-      return json({
-        data: slice,
-        meta: more
-          ? { has_more: true, next_cursor: String(start + size) }
-          : { has_more: false },
-      });
+      return json(listUsers(w, url));
     }
     const roleMatch = /^\/api\/v1\/tenants\/t1\/users\/([^/]+)\/role$/.exec(p);
     if (roleMatch && method === "PUT") {
@@ -181,6 +227,7 @@ function stub(w: World) {
     const sessMatch = /^\/api\/v1\/tenants\/t1\/users\/([^/]+)\/sessions$/.exec(
       p,
     );
+    if (sessMatch && method === "GET") return json({ data: [] });
     if (sessMatch && method === "DELETE") {
       if (w.sessionsStatus)
         return failure(w.sessionsStatus, "not_found", "nope");
@@ -216,7 +263,13 @@ function stub(w: World) {
       w.invites = w.invites.filter((i) => i.id !== invMatch[1]);
       return new Response(null, { status: 204 });
     }
-    if (p === "/api/v1/tenants/t1/tokens") return json({ data: w.tokens });
+    if (p === "/api/v1/tenants/t1/tokens") {
+      const by = url.searchParams.get("created_by");
+      return json({
+        data: by ? w.tokens.filter((t) => t.created_by === by) : w.tokens,
+        meta: { has_more: false },
+      });
+    }
     return failure(404, "not_found", `unmocked ${method} ${p}`);
   });
   vi.stubGlobal("fetch", fn);
@@ -423,7 +476,7 @@ describe("Members: list", () => {
 });
 
 describe("Members: search and filters", () => {
-  it("searches email and role; the URL follows and the chip clears", async () => {
+  it("searches email; the URL follows and the chip clears", async () => {
     stub(world());
     const spy = vi.fn();
     const { user: u } = renderPage(admin, {}, { search: spy });
@@ -511,12 +564,12 @@ describe("Members: paging", () => {
     ).toBe(1);
   });
 
-  it("reads every page for a search so it covers all members", async () => {
+  it("says how many of the matching members are shown", async () => {
     stub(world({ pageSize: 2 }));
-    renderPage(admin, { q: "dee" });
-    await waitFor(async () =>
-      expect(await emails()).toEqual(["dee@acme.test"]),
-    );
+    renderPage();
+    expect(
+      await screen.findByText("Showing 2 of 4 members"),
+    ).toBeInTheDocument();
   });
 });
 
@@ -672,7 +725,7 @@ describe("Members: add", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("adds by email, then sets the chosen role", async () => {
+  it("adds by email with the chosen role in one call", async () => {
     const fn = stub(world());
     const { user: u } = renderPage();
     const dialog = await openAdd(u);
@@ -683,21 +736,17 @@ describe("Members: add", () => {
     await submit(u, dialog, "Add member");
     await waitFor(() =>
       expect(calls(fn, "POST", "/api/v1/tenants/t1/users")).toEqual([
-        { email: "new@acme.test" },
+        { email: "new@acme.test", role: "publisher" },
       ]),
     );
-    await waitFor(() =>
-      expect(calls(fn, "PUT", "/api/v1/tenants/t1/users/u-new/role")).toEqual([
-        { role: "publisher" },
-      ]),
-    );
+    expect(calls(fn, "PUT", "/api/v1/tenants/t1/users/u-new/role")).toEqual([]);
     expect(
       await screen.findByText("Added new@acme.test as a member"),
     ).toBeInTheDocument();
     expect(await screen.findByText("new@acme.test")).toBeInTheDocument();
   });
 
-  it("refuses an email that is already a member instead of resetting their role", async () => {
+  it("refuses an email that is already a member before asking the server", async () => {
     const fn = stub(world());
     const { user: u } = renderPage();
     const dialog = await openAdd(u);
@@ -894,7 +943,7 @@ describe("Members: sign out and remove", () => {
     ).toBeInTheDocument();
   });
 
-  it("removes only after the email is typed, signing them out first by default", async () => {
+  it("removes only after the email is typed, in one call", async () => {
     const fn = stub(world());
     const { user: u } = renderPage();
     await openMenu(u, "bob@acme.test", "Remove member");
@@ -915,45 +964,11 @@ describe("Members: sign out and remove", () => {
     );
     expect(
       calls(fn, "DELETE", "/api/v1/tenants/t1/users/u2/sessions"),
-    ).toHaveLength(1);
-    const order = fn.mock.calls
-      .map(
-        ([x, i]) =>
-          `${(i as RequestInit | undefined)?.method ?? "GET"} ${new URL(String(x), "http://x").pathname}`,
-      )
-      .filter((s) => s.startsWith("DELETE"));
-    expect(order).toEqual([
-      "DELETE /api/v1/tenants/t1/users/u2/sessions",
-      "DELETE /api/v1/tenants/t1/users/u2",
-    ]);
+    ).toHaveLength(0);
     expect(
       await screen.findByText("Removed bob@acme.test"),
     ).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("bob@acme.test")).toBeNull());
-  });
-
-  it("skips the sign out when the box is cleared", async () => {
-    const fn = stub(world());
-    const { user: u } = renderPage();
-    await openMenu(u, "bob@acme.test", "Remove member");
-    const dialog = await screen.findByRole("alertdialog");
-    await u.click(
-      within(dialog).getByRole("checkbox", {
-        name: "Revoke their sessions first",
-      }),
-    );
-    await u.type(within(dialog).getByRole("textbox"), "bob@acme.test");
-    await u.click(
-      within(dialog).getByRole("button", { name: "Remove member" }),
-    );
-    await waitFor(() =>
-      expect(calls(fn, "DELETE", "/api/v1/tenants/t1/users/u2")).toHaveLength(
-        1,
-      ),
-    );
-    expect(
-      calls(fn, "DELETE", "/api/v1/tenants/t1/users/u2/sessions"),
-    ).toHaveLength(0);
   });
 
   it("reports a member who is already gone", async () => {
