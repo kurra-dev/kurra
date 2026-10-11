@@ -2,22 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import type { TenantUser } from "../../lib/types-members";
 import {
-  activityBucket,
-  applyFilters,
   BASELINE_ROLE,
   effectiveSort,
   isSoleAdmin,
+  membersQuery,
   normalizeLogin,
   roleOptions,
   rolesPresent,
-  sortMembers,
   validateEmail,
   validateLogin,
   withCurrentRole,
 } from "./members-model";
 import { validateMembersSearch } from "./members-state";
 
-const NOW = Date.parse("2026-04-01T00:00:00Z");
 const u = (
   id: string,
   email: string,
@@ -37,48 +34,33 @@ const USERS = [
   u("3", "cy@x.test", "reader"),
 ];
 
-describe("activity", () => {
-  it("buckets by the last 30 days and never", () => {
-    expect(activityBucket(USERS[0]!, NOW)).toBe("recent");
-    expect(activityBucket(USERS[1]!, NOW)).toBe("stale");
-    expect(activityBucket(USERS[2]!, NOW)).toBe("never");
-    expect(activityBucket({ last_active_at: "garbage" }, NOW)).toBe("never");
-  });
-});
-
-describe("filters and sort", () => {
-  it("combines search, role and activity", () => {
-    expect(applyFilters(USERS, { q: "BOB" }, NOW).map((x) => x.id)).toEqual([
-      "2",
-    ]);
+describe("the list query", () => {
+  it("sends search, roles, the server's activity words and the sort", () => {
     expect(
-      applyFilters(USERS, { role: "admin,publisher" }, NOW).map((x) => x.id),
-    ).toEqual(["1", "2"]);
-    expect(
-      applyFilters(USERS, { activity: "never,stale" }, NOW).map((x) => x.id),
-    ).toEqual(["2", "3"]);
-    expect(applyFilters(USERS, { q: "reader" }, NOW)).toHaveLength(1);
+      membersQuery({
+        q: " bob ",
+        role: "admin,publisher",
+        activity: "never,stale",
+        sort: "active",
+      }),
+    ).toEqual({
+      q: "bob",
+      roles: ["admin", "publisher"],
+      activity: ["never", "inactive"],
+      sort: "last_active_at",
+      dir: "desc",
+    });
   });
-  it("sorts by email, role, last active and added, newest activity first by default", () => {
-    expect(sortMembers(USERS, "member", "desc").map((x) => x.id)).toEqual([
-      "3",
-      "2",
-      "1",
-    ]);
-    expect(sortMembers(USERS, "role", "asc").map((x) => x.id)).toEqual([
-      "1",
-      "2",
-      "3",
-    ]);
+  it("sorts by member ascending, and by activity or added newest first, by default", () => {
+    expect(effectiveSort({})).toEqual({ key: "member", direction: "asc" });
     expect(effectiveSort({ sort: "active" })).toEqual({
       key: "active",
       direction: "desc",
     });
-    expect(sortMembers(USERS, "active", "desc").map((x) => x.id)).toEqual([
-      "1",
-      "2",
-      "3",
-    ]);
+    expect(effectiveSort({ sort: "role", dir: "desc" })).toEqual({
+      key: "role",
+      direction: "desc",
+    });
   });
 });
 

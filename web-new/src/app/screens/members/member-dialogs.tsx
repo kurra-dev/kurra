@@ -1,7 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
-import { Checkbox } from "@/components/checkbox";
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
 import {
@@ -19,7 +18,6 @@ import { useToast } from "@/components/toast";
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
-  RoleNotSetError,
   useAddMemberByEmail,
   useCreateMemberInvite,
   useRemoveMember,
@@ -125,8 +123,6 @@ export interface AddMemberDialogProps {
   /** The members and pending invites known so far, to refuse a duplicate before the server does. */
   members: readonly TenantUser[];
   invites: readonly MemberInvite[];
-  /** A newer server takes the role in the create call and enforces the rules itself. */
-  enhanced?: boolean;
   /** The member just created by email, after the dialog has closed (so the drawer can open on them). */
   onAdded?: (email: string) => void;
 }
@@ -145,13 +141,12 @@ export function AddMemberDialog({
   roles,
   members,
   invites,
-  enhanced = false,
   onAdded,
 }: AddMemberDialogProps) {
   const t = useMembersMessages();
   const apiCopy = useApiErrorCopy();
   const invite = useCreateMemberInvite(tenantId);
-  const addByEmail = useAddMemberByEmail(tenantId, enhanced);
+  const addByEmail = useAddMemberByEmail(tenantId);
   const [role, setRole] = useState(BASELINE_ROLE);
   const added = useRef<string | null>(null);
 
@@ -180,7 +175,7 @@ export function AddMemberDialog({
             : problem === "too-long"
               ? t.emailTooLong(EMAIL_MAX)
               : t.emailInvalid;
-      // Creating an existing member again would silently reset their role to the chosen one.
+      // The server refuses an existing member too (409); this says so before asking.
       else if (members.some((m) => sameEmail(m.email, raw)))
         errors.email = t.alreadyMember;
     }
@@ -195,15 +190,7 @@ export function AddMemberDialog({
         return { ok: true, message: t.invited(login) };
       }
       const email = text(values.get("email")).trim();
-      try {
-        await addByEmail.mutateAsync({ email, role });
-      } catch (error) {
-        if (error instanceof RoleNotSetError) {
-          added.current = email;
-          return { ok: true, message: t.roleNotSet(email) };
-        }
-        throw error;
-      }
+      await addByEmail.mutateAsync({ email, role });
       added.current = email;
       return { ok: true, message: t.addedMember(email) };
     } catch (error) {
@@ -284,14 +271,12 @@ export interface ChangeRoleDialogProps {
   /** Every member, and whether every page was read: the only admin cannot be demoted. */
   members: readonly TenantUser[];
   complete: boolean;
-  /** A newer server guards the last admin and escalation, applies the role at once and revokes outranked tokens. */
-  enhanced?: boolean;
   onClose: () => void;
   onSaved: (member: TenantUser, role: string) => void;
 }
 
 /**
- * Change role: one control. A newer server refuses demoting the only admin (409) and granting or changing beyond your own
+ * Change role: one control. The server refuses demoting the only admin (409) and granting or changing beyond your own
  * permissions (403); the same guard for the only admin is checked here first when the whole list is known.
  */
 export function ChangeRoleDialog({
@@ -302,7 +287,6 @@ export function ChangeRoleDialog({
   selfId,
   members,
   complete,
-  enhanced = false,
   onClose,
   onSaved,
 }: ChangeRoleDialogProps) {
@@ -420,9 +404,7 @@ export function ChangeRoleDialog({
           {t.selfRoleWarning}
         </InlineAlert>
       ) : null}
-      <p className="m-0 text-small text-fg-muted">
-        {enhanced ? t.roleChangeEffect : t.sessionsAdvice}
-      </p>
+      <p className="m-0 text-small text-fg-muted">{t.roleChangeEffect}</p>
     </CreateEditDialog>
   );
 }
@@ -498,21 +480,18 @@ export interface RemoveMemberDialogProps {
   member: TenantUser;
   tenantId: string;
   tenantName: string;
-  /** sessions:revoke: offers signing them out first (an older server, which does not do it on removal). */
-  canRevoke: boolean;
-  /** A newer server revokes the member's sessions and tokens in this tenant itself, so there is nothing to offer. */
-  enhanced?: boolean;
   onClose: () => void;
   onDone: (member: TenantUser) => void;
 }
 
-/** Remove: a typed email (G-57, G-58: irreversible, and the account itself goes if this was their last tenant). */
+/**
+ * Remove: a typed email (G-57, G-58: irreversible, and the account itself goes if this was their last tenant). The server
+ * ends the member's sessions and tokens in this tenant with the removal.
+ */
 export function RemoveMemberDialog({
   member,
   tenantId,
   tenantName,
-  canRevoke,
-  enhanced = false,
   onClose,
   onDone,
 }: RemoveMemberDialogProps) {
@@ -520,8 +499,6 @@ export function RemoveMemberDialog({
   const apiCopy = useApiErrorCopy();
   const toast = useToast();
   const remove = useRemoveMember(tenantId);
-  const revoke = useRevokeMemberSessions(tenantId);
-  const [alsoSignOut, setAlsoSignOut] = useState(true);
   const [error, setError] = useState<ReactNode>(null);
   const email = member.email;
   return (
@@ -543,20 +520,10 @@ export function RemoveMemberDialog({
       }
       consequences={[
         t.removeDeleteAccount,
-        enhanced ? t.removeRevokes : t.removeNoRevoke,
+        t.removeRevokes,
         t.removeUndo,
         t.recordedInAudit,
       ]}
-      fields={
-        canRevoke && !enhanced ? (
-          <Checkbox
-            checked={alsoSignOut}
-            onCheckedChange={(v) => setAlsoSignOut(v === true)}
-          >
-            {t.removeAlsoRevoke}
-          </Checkbox>
-        ) : null
-      }
       confirmLabel={t.removeConfirm}
       target={{ kind: "single", name: email }}
       typed="always"
@@ -579,29 +546,21 @@ export function RemoveMemberDialog({
             e.status === 403 &&
             e.code === "permission_escalation"
             ? withKeys(
-              t.escalationModify(detailKeys(e.details).length),
-              detailKeys(e.details),
-            )
+                t.escalationModify(detailKeys(e.details).length),
+                detailKeys(e.details),
+              )
             : t.removeFailed(
-              e instanceof APIError && e.status === 404
-                ? t.removeGone
-                : e instanceof APIError && e.status === 409
-                  ? t.soleAdmin
-                  : e instanceof APIError && e.status === 403
-                    ? t.selfRemove
-                    : apiCopy(e).reason,
-            ),
+                e instanceof APIError && e.status === 404
+                  ? t.removeGone
+                  : e instanceof APIError && e.status === 409
+                    ? t.soleAdmin
+                    : e instanceof APIError && e.status === 403
+                      ? t.selfRemove
+                      : apiCopy(e).reason,
+              ),
         )
       }
       onConfirm={async () => {
-        if (canRevoke && alsoSignOut && !enhanced) {
-          try {
-            await revoke.mutateAsync(member.id);
-          } catch (e) {
-            // A deployment without browser sessions answers 404: nothing to end, carry on.
-            if (!(e instanceof APIError && e.status === 404)) throw e;
-          }
-        }
         await remove.mutateAsync(member.id);
         toast.success(t.removed(email));
         onDone(member);

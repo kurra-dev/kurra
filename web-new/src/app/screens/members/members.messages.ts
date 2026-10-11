@@ -163,16 +163,9 @@ export function useMembersMessages() {
         comment: "Accessible name of the member search box.",
       }),
       searchPlaceholder: t({
-        id: "members.search-placeholder",
-        message: "Search by email or role",
-        comment:
-          "Placeholder in the member search box when the search matches email and role.",
-      }),
-      searchPlaceholderServer: t({
         id: "members.search-placeholder-server",
         message: "Search by email",
-        comment:
-          "Placeholder in the member search box when the search matches email only.",
+        comment: "Placeholder in the member search box.",
       }),
       filterRole: t({
         id: "members.filter-role",
@@ -340,16 +333,6 @@ export function useMembersMessages() {
         message: "Loading more members",
         comment: "Button label while the next page of members loads.",
       }),
-      showingOf: (shown: number) =>
-        t({
-          id: "members.showing-of",
-          message: plural(shown, {
-            one: "Showing # member. More members are available.",
-            other: "Showing # members. More members are available.",
-          }),
-          comment:
-            "Shown under the table when more pages exist. The number is how many members are loaded.",
-        }),
       showingOfTotal: (shown: number, total: number) =>
         t({
           id: "members.showing-of-total",
@@ -383,17 +366,6 @@ export function useMembersMessages() {
           comment:
             "Reason Add member isn't available. The number is the plan's member limit. A plan is what an organization may use: Free, Team or Enterprise.",
         }),
-      truncated: (n: number) =>
-        t({
-          id: "members.truncated",
-          message: plural(n, {
-            one: "Search and filters cover only the first # member, so some matches may be missing.",
-            other:
-              "Search and filters cover only the first # members, so some matches may be missing.",
-          }),
-          comment:
-            "Warning above the table when the list was cut off. The number is how many members were loaded.",
-        }),
       resultAnnouncement: (n: number) =>
         t({
           id: "members.result-announcement",
@@ -405,13 +377,6 @@ export function useMembersMessages() {
           comment:
             "Announced to screen readers after the search or filters change. The number is how many members are shown.",
         }),
-      loadMoreHint: t({
-        id: "members.load-more-hint",
-        message:
-          "Search and filters cover the members loaded so far. Load more members to include more.",
-        comment:
-          "Shown under the table when a search or filter is on and more pages exist.",
-      }),
 
       // Empty and error states.
       emptyTitle: t({
@@ -920,13 +885,6 @@ export function useMembersMessages() {
         comment:
           "Error in the Add member dialog. users:write is a permission key and stays untranslated.",
       }),
-      roleNotSet: (email: string) =>
-        t({
-          id: "members.add.role-not-set",
-          message: `Added ${{ email }} with the Reader role, but kurra couldn't set the role you chose. Change the role in their details.`,
-          comment:
-            "Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Reader is a role name.",
-        }),
       roleInvalid: t({
         id: "members.add.role-invalid",
         message: "That role isn't available in this tenant.",
@@ -1011,13 +969,6 @@ export function useMembersMessages() {
         message:
           "This is your own account. If the new role has fewer permissions, you may lose access to this page.",
         comment: "Warning when a person changes their own role.",
-      }),
-      sessionsAdvice: t({
-        id: "members.change-role.sessions-advice",
-        message:
-          "Sessions that are already open may keep the old role until they end. Revoke their sessions to end them now.",
-        comment:
-          "Note in the Change role dialog for a server that doesn't apply the role to open sessions.",
       }),
       roleChangeEffect: t({
         id: "members.change-role.effect",
@@ -1107,13 +1058,6 @@ export function useMembersMessages() {
         comment:
           "Consequence in the remove member confirmation. kurra is the product name and stays untranslated. A tenant is a team or business unit.",
       }),
-      removeNoRevoke: t({
-        id: "members.remove.no-revoke",
-        message:
-          "Removal doesn't end their browser sessions or revoke their tokens. Revoke their sessions first, and revoke their tokens on the Tokens page.",
-        comment:
-          "Consequence in the remove member confirmation on a server that doesn't end sessions and tokens itself.",
-      }),
       removeRevokes: t({
         id: "members.remove.revokes",
         message:
@@ -1125,12 +1069,6 @@ export function useMembersMessages() {
         id: "members.remove.undo",
         message: "You can't undo this, but you can add them as a member again.",
         comment: "Consequence in the remove member confirmation.",
-      }),
-      removeAlsoRevoke: t({
-        id: "members.remove.also-revoke",
-        message: "Revoke their sessions first",
-        comment:
-          "Checkbox in the remove member confirmation. When selected, kurra revokes the member's sessions before removing them.",
       }),
       removeConfirm: t({
         id: "members.remove.confirm",

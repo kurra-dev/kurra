@@ -32,7 +32,7 @@ export type TokensState =
   | { kind: "error" }
   | { kind: "ready"; tokens: readonly MemberToken[]; truncated: boolean };
 
-/** The member's live sessions (newer servers): unavailable when the deployment keeps none to list. */
+/** The member's live sessions: unavailable when the deployment keeps none to list. */
 export type SessionsState =
   | { kind: "unavailable" }
   | { kind: "loading" }
@@ -49,8 +49,7 @@ export interface MemberDrawerProps {
   tokens: TokensState;
   /** The Tokens page; absent while that page is not built, which leaves out the link to it. */
   tokensPath: string | undefined;
-  /** Present on a newer server: the sessions section. */
-  sessions?: SessionsState;
+  sessions: SessionsState;
   /** The session being ended right now, to disable its button. */
   endingSessionId?: string;
   onEndSession?: (session: MemberSession) => void;
@@ -188,18 +187,16 @@ export function MemberDrawer({
             <DescriptionListItem term={t.factAdded}>
               <Timestamp iso={member.created_at} timeZone={zone} />
             </DescriptionListItem>
-            {sessions ? (
-              <DescriptionListItem term={t.sessionsHeading}>
-                <SessionsList
-                  t={t}
-                  state={sessions}
-                  zone={zone}
-                  canRevoke={canRevoke}
-                  endingId={endingSessionId}
-                  onEnd={onEndSession}
-                />
-              </DescriptionListItem>
-            ) : null}
+            <DescriptionListItem term={t.sessionsHeading}>
+              <SessionsList
+                t={t}
+                state={sessions}
+                zone={zone}
+                canRevoke={canRevoke}
+                endingId={endingSessionId}
+                onEnd={onEndSession}
+              />
+            </DescriptionListItem>
             <DescriptionListItem term={t.tokensHeading}>
               {typeof member.token_count === "number" ? (
                 <span className="mb-1 block text-small text-fg-muted">

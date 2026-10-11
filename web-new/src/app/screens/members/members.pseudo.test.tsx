@@ -78,7 +78,7 @@ const ALLOW = [
   /^ci-deploy \(/,
 ];
 
-function stub(opts: { enhanced: boolean; invites?: boolean }) {
+function stub(opts: { invites?: boolean } = {}) {
   const users = [
     member("u1", "ada@acme.test", "admin", {
       display_name: "Ada Lovelace",
@@ -101,8 +101,8 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
       if (p === "/api/v1/organizations/o1/entitlements")
         return json({
           custom_roles: true,
-          max_members: opts.enhanced ? 10 : 0,
-          member_count: opts.enhanced ? 3 : 0,
+          max_members: 10,
+          member_count: 3,
         });
       if (p === "/api/v1/tenants/t1/roles")
         return json({
@@ -115,18 +115,8 @@ function stub(opts: { enhanced: boolean; invites?: boolean }) {
         });
       if (p === "/api/v1/tenants/t1/users" && method === "GET")
         return json({
-          data: opts.enhanced
-            ? users
-            : users.map((u) => ({
-                id: u.id,
-                email: u.email,
-                role: u.role,
-                created_at: u.created_at,
-                last_active_at: u.last_active_at,
-              })),
-          meta: opts.enhanced
-            ? { total: users.length, has_more: false }
-            : { has_more: false },
+          data: users,
+          meta: { total: users.length, has_more: false },
         });
       if (/\/users\/[^/]+\/sessions$/.test(p) && method === "GET")
         return json({
@@ -243,16 +233,8 @@ const loaded = async () => {
 };
 
 describe(SUITE, { timeout: 20_000 }, () => {
-  it("has no untranslated text in the list and the invites, on a newer server", async () => {
-    stub({ enhanced: true });
-    const { container } = renderPage();
-    await loaded();
-    await screen.findByText("octocat");
-    expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
-  });
-
-  it("has no untranslated text in the list, on an older server", async () => {
-    stub({ enhanced: false });
+  it("has no untranslated text in the list and the invites", async () => {
+    stub();
     const { container } = renderPage();
     await loaded();
     await screen.findByText("octocat");
@@ -265,7 +247,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
       vi.fn(async (input: string) => {
         const p = new URL(input, "http://x").pathname;
         if (p.endsWith("/users"))
-          return json({ data: [], meta: { has_more: false } });
+          return json({ data: [], meta: { total: 0, has_more: false } });
         if (p.endsWith("/invites")) return json([]);
         if (p.endsWith("/roles")) return json({ data: [] });
         return json({ custom_roles: false });
@@ -283,7 +265,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   });
 
   it("has no untranslated text in the no-permission state", async () => {
-    stub({ enhanced: true });
+    stub();
     const { container } = renderPage(
       {},
       { ...me, permissions: ["tokens:read"] },
@@ -324,7 +306,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   });
 
   it("has no untranslated text in the member drawer", async () => {
-    stub({ enhanced: true });
+    stub();
     renderPage({ member: "u2" });
     const drawer = await screen.findByRole(
       "dialog",
@@ -336,20 +318,8 @@ describe(SUITE, { timeout: 20_000 }, () => {
     expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
   });
 
-  it("has no untranslated text in the drawer on an older server", async () => {
-    stub({ enhanced: false });
-    renderPage({ member: "u2" });
-    const drawer = await screen.findByRole(
-      "dialog",
-      { name: /bob@acme.test/ },
-      slow,
-    );
-    await within(drawer).findByText(/^ci-deploy \(/);
-    expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
-  });
-
   it("has no untranslated text in the add dialog, in both modes", async () => {
-    stub({ enhanced: true });
+    stub();
     const { user } = renderPage({ new: "github" });
     const dialog = await screen.findByRole("dialog", undefined, slow);
     expect(untranslatedText(dialog, { allow: ALLOW })).toEqual([]);
@@ -360,7 +330,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   });
 
   it("has no untranslated text in the change role dialog", async () => {
-    stub({ enhanced: true });
+    stub();
     renderPage({ edit: "u2" });
     const dialog = await screen.findByRole("dialog", undefined, slow);
     await within(dialog).findByRole("combobox");
@@ -368,7 +338,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   });
 
   it("has no untranslated text in the remove and revoke dialogs", async () => {
-    stub({ enhanced: false });
+    stub();
     const { user } = renderPage({ member: "u2" });
     const drawer = await screen.findByRole(
       "dialog",
@@ -391,7 +361,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   });
 
   it("has no untranslated text in the revoke invite dialog", async () => {
-    stub({ enhanced: true });
+    stub();
     const { user } = renderPage();
     await screen.findByText("octocat", undefined, slow);
     const row = screen

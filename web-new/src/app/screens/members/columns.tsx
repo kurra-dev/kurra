@@ -25,8 +25,6 @@ export interface ColumnOptions {
   canRevoke: boolean;
   /** Whether the whole list was read: only then is "the only admin" known. */
   soleAdminId: string | undefined;
-  /** A newer server: status, sign-in providers and session and token counts are columns too. */
-  enhanced?: boolean;
   onOpen: (row: TenantUser) => void;
   onChangeRole: (row: TenantUser) => void;
   onSignOut: (row: TenantUser) => void;
@@ -55,7 +53,6 @@ export function memberColumns({
   canWrite,
   canRevoke,
   soleAdminId,
-  enhanced = false,
   onOpen,
   onChangeRole,
   onSignOut,
@@ -175,7 +172,7 @@ export function memberColumns({
           <span className="text-fg-muted">{t.noRole}</span>
         ),
     },
-    ...(enhanced ? statusColumns : []),
+    ...statusColumns,
     {
       id: "active",
       header: t.colActive,
@@ -203,7 +200,7 @@ export function memberColumns({
         <Timestamp iso={u.created_at} timeZone={zone} format="date-long" />
       ),
     },
-    ...(enhanced ? countColumns : []),
+    ...countColumns,
     {
       id: "actions",
       header: t.colActions,
