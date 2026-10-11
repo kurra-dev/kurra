@@ -169,7 +169,7 @@ export interface AccountOptions {
   sessionsStatus?: number;
   tokensStatus?: number;
   createStatus?: number;
-  /** The `token_lifetime` GET /me reports; absent means no expiry configured (or an older server). */
+  /** The `token_lifetime` GET /me reports; absent means no expiry is configured. */
   tokenLifetime?: { default_days: number; max_days?: number };
   /** Answer a create that carries expires_in_days with a 422 on that field (a ceiling the client did not know). */
   rejectDays?: string;
