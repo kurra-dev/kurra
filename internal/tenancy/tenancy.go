@@ -139,7 +139,8 @@ type User struct {
 type Membership struct {
 	UserID   string `json:"user_id"`
 	TenantID string `json:"tenant_id"`
-	Role     Role   `json:"role"`
+	// Role is a system role's name or a custom role's.
+	Role Role `json:"role" swaggertype:"string"`
 	// RoleID is the resolved roles.id backing Role — an internal wiring
 	// detail (never serialized: session stores need it to populate
 	// auth.Principal.RoleID for permission resolution), not part of this
@@ -163,7 +164,8 @@ type Invite struct {
 	// whoever holds the login later; empty for an invite made before it was
 	// recorded, which no one can accept.
 	GitHubUserID string `json:"github_user_id,omitempty"`
-	Role         Role   `json:"role"`
+	// Role is a system role's name or a custom role's.
+	Role Role `json:"role" swaggertype:"string"`
 	// RoleID is the resolved roles.id backing Role — same internal
 	// wiring detail as Membership.RoleID, never serialized.
 	RoleID     string     `json:"-"`
@@ -261,7 +263,7 @@ type OrgMemberTenant struct {
 	TenantID   string `json:"tenant_id"`
 	TenantName string `json:"tenant_name"`
 	UserID     string `json:"user_id"`
-	Role       Role   `json:"role,omitempty"`
+	Role       Role   `json:"role,omitempty" swaggertype:"string"`
 } //@name OrgMemberTenant
 
 // UserPage is one page of ListUsers's results.

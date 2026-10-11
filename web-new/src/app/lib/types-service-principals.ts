@@ -1,7 +1,6 @@
 // Response shapes for Access > Service principals (internal/api/service_principals.go, auth.ServicePrincipal and auth.Token),
 // from the generated schema.
 import type { Schema } from "./api-types";
-import type { WithRoleName } from "./types-roles";
 
 /**
  * A tenant-owned machine identity. Its tokens belong to it, not to a person. `role` is the ceiling role's name:
@@ -9,7 +8,7 @@ import type { WithRoleName } from "./types-roles";
  * them authenticates until it is enabled again. `token_count` is the live tokens (neither revoked nor expired) and
  * turning the principal off doesn't change it.
  */
-export type ServicePrincipal = WithRoleName<Schema<"ServicePrincipal">>;
+export type ServicePrincipal = Schema<"ServicePrincipal">;
 
 /** One page of a cursor-paged list. The spec has no generic envelope, so it is composed here. */
 export interface CursorPage<T> {
@@ -18,7 +17,7 @@ export interface CursorPage<T> {
 }
 
 /** A token owned by a service principal (`auth.Token`). `plaintext` exists only on the mint response. */
-export type ServicePrincipalToken = WithRoleName<Schema<"ApiToken">>;
+export type ServicePrincipalToken = Schema<"ApiToken">;
 
 /** POST .../service-principals. */
 export type CreateServicePrincipalInput =

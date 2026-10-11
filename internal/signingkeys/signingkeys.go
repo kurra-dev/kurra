@@ -32,10 +32,10 @@ type Key struct {
 	Algorithm    string     `json:"algorithm"`
 	Bits         int        `json:"bits"`
 	CreatedAtKey time.Time  `json:"created_at_key"`
-	ExpiresAtKey *time.Time `json:"expires_at_key"`
+	ExpiresAtKey *time.Time `json:"expires_at_key" extensions:"x-nullable"`
 	AddedBy      string     `json:"added_by"`
 	AddedAt      time.Time  `json:"added_at"`
-	RevokedAt    *time.Time `json:"revoked_at"`
+	RevokedAt    *time.Time `json:"revoked_at" extensions:"x-nullable"`
 } //@name RegistrySigningKey
 
 // ErrNotFound is returned when the registry or key is not the tenant's.

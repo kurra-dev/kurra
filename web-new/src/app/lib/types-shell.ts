@@ -43,12 +43,8 @@ export interface IdRow {
 // GET /api/v1/tenants/{tenant}/artifacts/governance -> {"data": GovernanceOverride[]}
 export type GovernanceDecision = "block" | "allow";
 
-/**
- * Which checks an "allow" exception covers. The spec's list stops at `reputation`, but the server also accepts and
- * returns `signature` and `attestation` (the enterprise handler's `enums` tag is stale).
- */
-export type GovernanceScope =
-  Schema<"ArtifactGovernanceOverride">["scope"] | "signature" | "attestation";
+/** Which checks an "allow" exception covers. */
+export type GovernanceScope = Schema<"ArtifactGovernanceOverride">["scope"];
 
 /**
  * `decision` is a plain string in the spec; the server only ever sends these two. `set_by` is the older name of
@@ -57,10 +53,9 @@ export type GovernanceScope =
  */
 export type GovernanceOverride = Omit<
   Schema<"ArtifactGovernanceOverride">,
-  "decision" | "scope"
+  "decision"
 > & {
   decision: GovernanceDecision;
-  scope: GovernanceScope;
 };
 
 /** An `allow` override: it lets a blocked package through. */

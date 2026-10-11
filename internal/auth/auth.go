@@ -127,10 +127,11 @@ type TokenScope struct {
 // Token is an issued API token. Plaintext is only ever populated by
 // CreateToken's return value — it is never stored or retrievable again.
 type Token struct {
-	ID        string       `json:"id"`
-	TenantID  string       `json:"tenant_id"`
-	Name      string       `json:"name"`
-	Role      tenancy.Role `json:"role"`
+	ID       string `json:"id"`
+	TenantID string `json:"tenant_id"`
+	Name     string `json:"name"`
+	// Role is a system role's name or a custom role's.
+	Role      tenancy.Role `json:"role" swaggertype:"string"`
 	Plaintext string       `json:"plaintext,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
 	// LastUsedAt is absent until this token is used for the first time.
