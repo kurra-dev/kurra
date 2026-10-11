@@ -1484,8 +1484,10 @@ export function usePackageDetailMessages() {
       }),
       repClear: t({
         id: "package-detail.trust.rep-clear",
-        message: "The name doesn't closely resemble a well-known package.",
-        comment: "Result of the reputation check when it found no lookalike.",
+        message:
+          "This package doesn't show strong signs of a typosquatting attempt.",
+        comment:
+          "Result of the reputation check when its name heuristics found no strong sign that the package imitates a popular one. Typosquatting is publishing a package under a name that is a small typo of a well-known one.",
       }),
       repSuspicious: t({
         id: "package-detail.trust.rep-suspicious",
