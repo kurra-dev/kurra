@@ -7,6 +7,7 @@ import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
+import { PACKAGE_SEARCH_ECOSYSTEMS } from "../../lib/types-packages";
 import { PackageBrowser, type PackageBrowserProps } from "./package-browser";
 
 // The browser tests cover the browser; the real pane (own queries) has its own tests. A stand-in that prints
@@ -251,7 +252,7 @@ describe("results", () => {
   it("shows the searching status only after the 300ms loading delay", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise<Response>(() => { })),
+      vi.fn(() => new Promise<Response>(() => {})),
     );
     renderBrowser({ query: "l" });
     expect(screen.queryByText("Searching packages")).toBeNull();
@@ -292,6 +293,19 @@ describe("results", () => {
     );
     expect(url.searchParams.get("ecosystem")).toBe("pypi");
     expect(url.searchParams.get("name")).toBe("requests");
+  });
+
+  it("offers a chip for every ecosystem the search accepts, apt included", async () => {
+    stubApi();
+    renderBrowser();
+    const chips = await screen.findByRole("list", {
+      name: "Filter by ecosystem",
+    });
+    const labels = within(chips)
+      .getAllByRole("button")
+      .map((b) => b.textContent);
+    expect(labels).toHaveLength(PACKAGE_SEARCH_ECOSYSTEMS.length);
+    expect(labels).toContain("apt");
   });
 
   it("a pill click writes the qualifier into the search text and searches", async () => {
@@ -397,9 +411,7 @@ describe("results", () => {
     expect(
       await screen.findByText(/ecosystem:cobol isn't valid for Ecosystem/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/size:abc isn't valid for/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/size:abc isn't valid for/)).toBeInTheDocument();
     expect(screen.getByText(/foo:bar isn't a filter/)).toBeInTheDocument();
   });
 
@@ -525,7 +537,7 @@ describe("selected", () => {
     expect(rows).toHaveLength(20);
     expect(
       rows[rows.length - 1]!.compareDocumentPosition(more) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await user.click(more);
     await waitFor(() =>
