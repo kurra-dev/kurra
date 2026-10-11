@@ -10,7 +10,8 @@ export type DecisionScope = "version" | "package";
 
 export type MavenClassifier = "sources" | "javadoc" | "pom" | "none";
 export type PyPIFileType = "sdist" | "wheel" | "other";
-export type OciRole = "config" | "layer" | "manifest";
+/** The spec types a manifest entry's role as a string: "config", "layer" or "manifest". */
+export type OciRole = string;
 
 export const PRICING_HREF = "https://kurra.dev/pricing";
 

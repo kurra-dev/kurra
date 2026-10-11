@@ -58,7 +58,11 @@ const tenantAdmin: Me = {
   permissions: ["users:read", "users:write", "roles:read"],
 };
 
-const person = (email: string, userId: string, tenant = "platform-team") => ({
+const person = (
+  email: string,
+  userId: string,
+  tenant = "platform-team",
+): OrgMember => ({
   email,
   tenants: [
     { tenant_id: "t1", tenant_name: tenant, user_id: userId, role: "admin" },

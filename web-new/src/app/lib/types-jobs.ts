@@ -1,7 +1,11 @@
-// Response shapes of the organization background-job endpoints (internal/api/jobs.go).
+// Shapes of the organization background-job endpoints (internal/api/jobs.go), from the generated schema.
+import { allOf, type Schema } from "./api-types";
 
+type JobResponse = Schema<"internal_api.jobResponse">;
+
+export type JobState = JobResponse["state"];
 /** Job states in lifecycle order. */
-export const JOB_STATES = [
+export const JOB_STATES = allOf<JobState>()([
   "pending",
   "scheduled",
   "available",
@@ -10,83 +14,37 @@ export const JOB_STATES = [
   "completed",
   "cancelled",
   "discarded",
-] as const;
-export type JobState = (typeof JOB_STATES)[number];
+]);
 
 /** Self-hosted shows every job; SaaS shows an organization only its tenants' jobs. */
-export type JobScope = "deployment" | "organization";
+export type JobScope = Schema<"internal_api.jobScopeMeta">["scope"];
 
-export interface JobQueueCounts {
-  pending: number;
-  scheduled: number;
-  available: number;
-  running: number;
-  retryable: number;
-  completed: number;
-  cancelled: number;
-  discarded: number;
-}
+// The spec types the counts as a string-keyed map; the server fills every state for every queue.
+export type JobQueueCounts = { readonly [S in JobState]: number };
 
-export interface JobQueue {
-  name: string;
-  /** Set while the queue is paused. */
-  paused_at?: string;
+/** `paused_at` is set while the queue is paused. */
+export type JobQueue = Omit<
+  Schema<"internal_api.jobQueueResponse">,
+  "counts"
+> & {
   counts: JobQueueCounts;
-}
+};
 
-export interface JobKind {
-  kind: string;
-  queue: string;
-}
+export type JobKind = Schema<"internal_api.jobKindResponse">;
 
-export interface JobError {
-  attempt: number;
-  at: string;
-  error: string;
-  trace?: string;
-}
+export type JobError = Schema<"internal_api.jobAttemptErrorResponse">;
 
-export interface Job {
-  id: string;
-  kind: string;
-  queue: string;
-  state: JobState | (string & {});
-  attempt: number;
-  max_attempts: number;
-  priority: number;
-  tenant_id?: string;
-  tags?: string[];
-  created_at: string;
-  scheduled_at: string;
-  attempted_at?: string;
-  finalized_at?: string;
-  /** Detail only. */
-  args?: Record<string, unknown>;
-  attempted_by?: string[];
-  errors?: JobError[];
-}
+/** `args`, `attempted_by` and `errors` are on the detail only. */
+export type Job = JobResponse;
 
-export interface PeriodicJob {
-  kind: string;
-  queue: string;
-  interval_seconds: number;
-  last_job?: Job;
-  next_run_at?: string;
-}
+export type PeriodicJob = Schema<"internal_api.periodicJobResponse">;
 
-export interface JobsPage {
-  data: Job[];
-  meta: {
-    scope: JobScope;
-    limit: number;
-    has_more: boolean;
-    next_cursor?: string;
-  };
-}
+export type JobsPage = Schema<"internal_api.jobListResponse">;
 
+// The queue, kind and periodic-job lists share this envelope; the spec has one schema per list.
 export interface JobScoped<T> {
   data: T;
-  meta: { scope: JobScope };
+  meta: Schema<"internal_api.jobScopeMeta">;
 }
 
 /** The list filters, as lists of values. */

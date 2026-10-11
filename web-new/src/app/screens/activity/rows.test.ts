@@ -178,15 +178,13 @@ describe("filter options", () => {
     {
       email: "a@x.test",
       tenants: [
-        { tenant_id: "t1", tenant_name: "one", user_id: "ua1", role: "" },
-        { tenant_id: "t2", tenant_name: "two", user_id: "ua2", role: "" },
+        { tenant_id: "t1", tenant_name: "one", user_id: "ua1" },
+        { tenant_id: "t2", tenant_name: "two", user_id: "ua2" },
       ],
     },
     {
       email: "b@x.test",
-      tenants: [
-        { tenant_id: "t2", tenant_name: "two", user_id: "ub2", role: "" },
-      ],
+      tenants: [{ tenant_id: "t2", tenant_name: "two", user_id: "ub2" }],
     },
   ];
 
