@@ -119,6 +119,7 @@ export function tenantColumns({
       id: "registries",
       header: t.colRegistries,
       priority: 3,
+      sortable: true,
       width: 120,
       cell: (row) => <span className={ghost(row)}>{row.registry_count}</span>,
     },

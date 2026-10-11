@@ -172,6 +172,7 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
           aria-label={t.tableLabel}
           columns={columns}
           rows={rows}
+          clientSort
           getRowLabel={(row) =>
             t.rowLabel(row.email ?? row.id, t.roleName(row.role))
           }

@@ -126,6 +126,8 @@ export function sortRows(
         return compareText(a.slug, b.slug);
       case "members":
         return a.member_count - b.member_count;
+      case "registries":
+        return a.registry_count - b.registry_count;
       case "created":
         return Date.parse(a.created_at) - Date.parse(b.created_at);
       default:

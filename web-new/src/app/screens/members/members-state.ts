@@ -2,9 +2,26 @@ import { joinList, splitList, text } from "../registry-common/list-state";
 
 export { joinList, splitList };
 
-export type SortKey = "member" | "role" | "active" | "added";
+export type SortKey =
+  | "member"
+  | "role"
+  | "status"
+  | "signin"
+  | "active"
+  | "added"
+  | "sessions"
+  | "tokens";
 export type SortDir = "asc" | "desc";
-const SORT_KEYS: readonly SortKey[] = ["member", "role", "active", "added"];
+const SORT_KEYS: readonly SortKey[] = [
+  "member",
+  "role",
+  "status",
+  "signin",
+  "active",
+  "added",
+  "sessions",
+  "tokens",
+];
 
 export type AddMode = "github" | "email";
 

@@ -59,6 +59,7 @@ import {
   contentClass,
   contentInnerClass,
   menuClass,
+  panelBodyClass,
   panelClass,
   rootClass,
   skipLinkClass,
@@ -475,7 +476,7 @@ export function Shell({
                   data-slot="shell-panel"
                   className={panelClass}
                 >
-                  {children}
+                  <div className={panelBodyClass}>{children}</div>
                 </main>
               </div>
             </div>

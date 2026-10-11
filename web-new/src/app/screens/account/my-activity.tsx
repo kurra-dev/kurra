@@ -101,6 +101,8 @@ export function MyActivitySection({
       header: t.colWhen,
       priority: 1,
       width: 220,
+      sortable: true,
+      sortValue: (r) => new Date(r.event.created_at),
       cell: (r) => <Timestamp iso={r.event.created_at} timeZone={zone} />,
     },
     {
@@ -109,6 +111,8 @@ export function MyActivitySection({
       priority: 1,
       identity: true,
       minWidth: 180,
+      sortable: true,
+      sortValue: (r) => formatAuditAction(r.event.action),
       cell: (r) => formatAuditAction(r.event.action),
     },
     {
@@ -117,6 +121,8 @@ export function MyActivitySection({
       priority: 2,
       mono: true,
       minWidth: 160,
+      sortable: true,
+      sortValue: (r) => r.event.artifact,
       cell: (r) => r.event.artifact,
     },
     {
@@ -124,6 +130,8 @@ export function MyActivitySection({
       header: t.colActivityTenant,
       priority: 2,
       minWidth: 120,
+      sortable: true,
+      sortValue: (r) => r.event.tenant_name,
       cell: (r) => r.event.tenant_name,
     },
     {
@@ -132,6 +140,8 @@ export function MyActivitySection({
       priority: 3,
       mono: true,
       minWidth: 200,
+      sortable: true,
+      sortValue: (r) => r.event.detail,
       cell: (r) => r.event.detail,
     },
   ];
@@ -166,6 +176,7 @@ export function MyActivitySection({
         variant="ledger"
         aria-label={t.activityTableLabel}
         columns={columns}
+        clientSort
         rows={rows}
         getRowLabel={(r) => formatAuditAction(r.event.action)}
         {...(status === "error"

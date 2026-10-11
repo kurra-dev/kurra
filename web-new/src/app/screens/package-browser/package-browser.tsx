@@ -200,12 +200,14 @@ export function PackageBrowser({
       data-slot="package-browser"
       data-mode={mode}
       className={cn(
-        "@container/x-package-browser flex h-full min-h-0 flex-col",
+        // At least the height of the panel's visible area (its parent has no height of its own to fill), so the
+        // landing group can sit in the vertical middle of the page.
+        "@container/x-package-browser flex h-full min-h-[calc(100dvh-var(--x-topbar-h)-var(--safe-t)-50px)] flex-col",
         // Split view: bound to the viewport so the list and the detail scroll on their own and "Load more" stays
         // in reach. 50px is the panel's padding and border (34) plus the content's bottom padding (16). Below
         // this width the page scrolls as a whole (list, then detail).
         mode === "selected" &&
-          "min-[1100px]:h-[calc(100dvh-var(--topbar-h)-var(--safe-t)-50px)]",
+          "min-[1100px]:h-[calc(100dvh-var(--x-topbar-h)-var(--safe-t)-50px)]",
       )}
     >
       <header
@@ -259,7 +261,7 @@ export function PackageBrowser({
             data-slot="package-browser-list"
             className={
               mode === "selected"
-                ? "hidden min-h-0 flex-col border-border-default @cq-lg/x-package-browser:flex @cq-lg/x-package-browser:w-master @cq-lg/x-package-browser:shrink-0 @cq-lg/x-package-browser:border-r"
+                ? "hidden min-h-0 flex-col border-border-default @cq-lg/x-package-browser:flex @cq-lg/x-package-browser:w-master @min-[2200px]/x-package-browser:w-[calc(var(--master-w)*2)] @cq-lg/x-package-browser:shrink-0 @cq-lg/x-package-browser:border-r"
                 : "mx-auto flex min-h-0 w-full max-w-form flex-1 flex-col"
             }
           >

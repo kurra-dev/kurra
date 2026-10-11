@@ -61,6 +61,8 @@ export function servicePrincipalColumns({
       header: t.colName,
       priority: 1,
       identity: true,
+      sortable: true,
+      sortValue: (row) => row.name,
       minWidth: 220,
       cell: (row) => (
         <span className="flex min-w-0 flex-col">
@@ -88,6 +90,8 @@ export function servicePrincipalColumns({
       id: "role",
       header: t.colRole,
       priority: 1,
+      sortable: true,
+      sortValue: (row) => roleName(row.role),
       minWidth: 140,
       cell: (row) => (
         <RoleName label={roleName(row.role)} href={roleHref(row.role)} />
@@ -97,6 +101,9 @@ export function servicePrincipalColumns({
       id: "status",
       header: t.colStatus,
       priority: 1,
+      sortable: true,
+      // Active before off.
+      sortValue: (row) => (row.disabled ? 1 : 0),
       width: 130,
       cell: (row) =>
         row.disabled ? (
@@ -110,6 +117,8 @@ export function servicePrincipalColumns({
       header: t.colTokens,
       kind: "numeric",
       priority: 2,
+      sortable: true,
+      sortValue: (row) => row.token_count,
       width: 100,
       cell: (row) => t.tokenTotal(row.token_count),
     },
@@ -117,6 +126,8 @@ export function servicePrincipalColumns({
       id: "created",
       header: t.colCreated,
       priority: 2,
+      sortable: true,
+      sortValue: (row) => new Date(row.created_at),
       width: 150,
       cell: (row) => (
         <Timestamp iso={row.created_at} timeZone={zone} format="date-long" />

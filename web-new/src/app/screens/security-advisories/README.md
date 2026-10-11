@@ -24,7 +24,7 @@ What the old page did, and what it needs from the API:
    as a silent allow. The page itself is visible to every tenant regardless of plan (raw advisory data is OSS-tier).
 6. **States**: loading skeleton, error, empty ("No known advisories"), filtered-empty, forbidden, per-row detail and refresh.
 7. **Permission**: `governance:read` (the route requires it; 403 for others). The nav entry is hidden without it.
-8. **Not supported by the API**: sorting (one order), text search, export. `decision` is computed in Go per row, so a
+8. **Not supported by the API**: sorting (one order; a column header sorts the rows loaded so far), text search, export. `decision` is computed in Go per row, so a
    decision-filtered request reads at most 5000 rows: a page can then be short with `has_more` true, and `total` is omitted.
    An organization without advisory blocking has no decisions, so the Decision filter is hidden there.
 9. **Verdict list**: `GET /tenants/{tenant}/security/advisory-verdicts` (enterprise): every decision with `reasons` and
@@ -45,7 +45,7 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 | Severity   | `badge` outline with the word (G-10 reserves decision colours: no colour, the word carries it)           |
 | Time       | `lib/timestamp.tsx` (`Timestamp`): the person's zone in mono, exact UTC on hover and focus               |
 | Footer     | `pagination` (cursor, page size, range)                                                                  |
-| Locked     | `inline-alert` info when `advisory_block` is off; `empty-state` `no-permission` for 403             |
+| Locked     | `inline-alert` info when `advisory_block` is off; `empty-state` `no-permission` for 403                  |
 
 ## Columns
 

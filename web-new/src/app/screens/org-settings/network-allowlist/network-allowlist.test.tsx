@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../../lib/auth";
 import type { Me } from "../../../lib/types";
@@ -236,6 +237,42 @@ describe("Network allowlist: list", () => {
     expect(
       screen.getByText(/Keep each as narrow as you can/),
     ).toBeInTheDocument();
+  });
+
+  it("lets every column sort from its header", async () => {
+    stub(newWorld());
+    renderSection();
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(2),
+    );
+    expectEveryColumnSortable(t);
+  });
+
+  it("sorts by the range header and reverses on a second click", async () => {
+    stub(newWorld());
+    const { user } = renderSection();
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(2),
+    );
+    const order = () =>
+      within(t)
+        .getAllByRole("row")
+        .slice(1)
+        .map(
+          (r) =>
+            /10\.20\.0\.0\/16|registry\.corp\.example/.exec(
+              r.textContent ?? "",
+            )?.[0],
+        );
+    const header = within(t).getByRole("button", {
+      name: /^Range or hostname/,
+    });
+    await user.click(header);
+    expect(order()).toEqual(["10.20.0.0/16", "registry.corp.example"]);
+    await user.click(header);
+    expect(order()).toEqual(["registry.corp.example", "10.20.0.0/16"]);
   });
 
   it("explains the allowlist and the risk of a broad range when it is empty", async () => {

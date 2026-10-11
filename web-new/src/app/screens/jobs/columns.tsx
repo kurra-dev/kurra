@@ -5,7 +5,7 @@ import type { TableColumn } from "@/components/table";
 import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
-import type { Job } from "../../lib/types-jobs";
+import { JOB_STATES, type Job } from "../../lib/types-jobs";
 import { JobStatePill } from "./job-state-pill";
 import { useJobsMessages } from "./jobs.messages";
 
@@ -23,6 +23,8 @@ export function useJobColumns(
         priority: 1,
         mono: true,
         width: 110,
+        sortable: true,
+        sortValue: (j) => j.id,
         cell: (j) => (
           <Link
             href={`?job=${encodeURIComponent(j.id)}`}
@@ -52,6 +54,8 @@ export function useJobColumns(
         identity: true,
         mono: true,
         minWidth: 200,
+        sortable: true,
+        sortValue: (j) => j.kind,
         cell: (j) => j.kind,
       },
       {
@@ -60,6 +64,8 @@ export function useJobColumns(
         priority: 2,
         mono: true,
         minWidth: 100,
+        sortable: true,
+        sortValue: (j) => j.queue,
         cell: (j) => j.queue,
       },
       {
@@ -67,6 +73,12 @@ export function useJobColumns(
         header: t.colState,
         priority: 1,
         width: 130,
+        sortable: true,
+        // Lifecycle order: pending first, discarded last.
+        sortValue: (j) => {
+          const rank = JOB_STATES.indexOf(j.state);
+          return rank < 0 ? null : rank;
+        },
         cell: (j) => <JobStatePill state={j.state} />,
       },
       {
@@ -75,6 +87,8 @@ export function useJobColumns(
         kind: "numeric",
         priority: 2,
         width: 100,
+        sortable: true,
+        sortValue: (j) => j.attempt,
         cell: (j) => t.attempts(j.attempt, j.max_attempts),
       },
       {
@@ -82,6 +96,8 @@ export function useJobColumns(
         header: t.colCreated,
         priority: 2,
         width: 220,
+        sortable: true,
+        sortValue: (j) => new Date(j.created_at),
         cell: (j) => <Timestamp iso={j.created_at} timeZone={zone} />,
       },
       {
@@ -89,6 +105,8 @@ export function useJobColumns(
         header: t.colFinished,
         priority: 3,
         width: 220,
+        sortable: true,
+        sortValue: (j) => (j.finalized_at ? new Date(j.finalized_at) : null),
         cell: (j) =>
           j.finalized_at ? (
             <Timestamp iso={j.finalized_at} timeZone={zone} />

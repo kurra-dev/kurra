@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -57,6 +58,7 @@ interface World {
   scope?: JobScope;
   jobs?: Job[];
   detail?: Job;
+  periodic?: unknown[];
   paused?: boolean;
   actionStatus?: number;
 }
@@ -104,7 +106,7 @@ function stub(world: World = {}) {
       });
     if (p === "/periodic-jobs")
       return json({
-        data: [
+        data: world.periodic ?? [
           {
             kind: "osv_sync",
             queue: "osv",
@@ -212,6 +214,76 @@ describe("page", () => {
       screen.queryByRole("button", { name: /Run osv_sync now/ }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: /Actions for/ })).toBeNull();
+  });
+
+  it("has a sort button on every column of both tables", async () => {
+    stub();
+    renderJobs(WRITE);
+    const table = await screen.findByRole("table", {
+      name: "Background jobs",
+    });
+    await within(table).findByText("sbom_scan");
+    expectEveryColumnSortable(table);
+    const periodic = await screen.findByRole("table", {
+      name: "Periodic jobs",
+    });
+    expectEveryColumnSortable(periodic);
+  });
+
+  it("sorts the jobs by a column and reverses on a second click", async () => {
+    stub();
+    const { user } = renderJobs(READ);
+    const table = await screen.findByRole("table", {
+      name: "Background jobs",
+    });
+    await within(table).findByText("sbom_scan");
+    const kinds = () =>
+      within(table)
+        .getAllByText(/^(osv_sync|sbom_scan)$/)
+        .map((el) => el.textContent);
+    expect(kinds()).toEqual(["osv_sync", "sbom_scan"]);
+    await user.click(within(table).getByRole("button", { name: "ID" }));
+    expect(kinds()).toEqual(["sbom_scan", "osv_sync"]);
+    await user.click(within(table).getByRole("button", { name: "ID" }));
+    expect(kinds()).toEqual(["osv_sync", "sbom_scan"]);
+  });
+
+  it("sorts the periodic jobs, a job that never ran or has no next run last", async () => {
+    stub({
+      periodic: [
+        {
+          kind: "never_ran",
+          queue: "osv",
+          interval_seconds: 3600,
+        },
+        {
+          kind: "daily",
+          queue: "osv",
+          interval_seconds: 86400,
+          last_job: job("2"),
+          next_run_at: "2026-10-08T07:00:00Z",
+        },
+        {
+          kind: "hourly",
+          queue: "osv",
+          interval_seconds: 3600,
+          last_job: job("3", { finalized_at: "2026-10-07T03:00:00Z" }),
+          next_run_at: "2026-10-07T07:00:00Z",
+        },
+      ],
+    });
+    const { user } = renderJobs(READ);
+    const table = await screen.findByRole("table", { name: "Periodic jobs" });
+    await within(table).findByText("never_ran");
+    const kinds = () =>
+      within(table)
+        .getAllByText(/^(never_ran|daily|hourly)$/)
+        .map((el) => el.textContent);
+    expect(kinds()).toEqual(["never_ran", "daily", "hourly"]);
+    await user.click(within(table).getByRole("button", { name: "Last run" }));
+    expect(kinds()).toEqual(["daily", "hourly", "never_ran"]);
+    await user.click(within(table).getByRole("button", { name: "Last run" }));
+    expect(kinds()).toEqual(["hourly", "daily", "never_ran"]);
   });
 
   it("hides the periodic jobs and queue controls in organization scope and says why", async () => {

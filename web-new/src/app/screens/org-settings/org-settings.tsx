@@ -151,7 +151,7 @@ export function OrgSettings({
           {shown.length > 0 ? (
             <AnchorNav
               // Below whatever is stuck above it (the top bar, and the condensed page header once it shows), with a gap.
-              className="top-[calc(var(--x-sticky-stack-h,var(--topbar-h,0px))+var(--space-4))] max-h-[calc(100dvh-var(--x-sticky-stack-h,var(--topbar-h,0px))-var(--space-8))]"
+              className="top-[calc(var(--x-sticky-stack-h,var(--topbar-h,0px))+var(--space-4))] max-h-[calc(100dvh-var(--x-topbar-h,0px)-var(--x-sticky-stack-h,var(--topbar-h,0px))-var(--space-8))]"
               // The list counts 4 to 8 sections; the registry holds fewer until the access sections land.
               items={
                 shown.map(({ section }) => ({

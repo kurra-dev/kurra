@@ -62,6 +62,7 @@ export function hostedColumns({
       header: t.colStatus,
       kind: "status",
       priority: 1,
+      sortable: true,
       width: 56,
       statusLabel: (r) => statusText(r, now),
       cell: (r) => <RegistryStatusIcon registry={r} now={now} />,
@@ -109,6 +110,7 @@ export function hostedColumns({
       id: "address",
       header: t.colAddress,
       priority: 2,
+      sortable: true,
       minWidth: 240,
       cell: (r) => {
         const url = clientUrl(r, origin);
@@ -128,6 +130,7 @@ export function hostedColumns({
       id: "strict",
       header: t.colStrict,
       priority: 2,
+      sortable: true,
       width: 120,
       cell: (r) =>
         (r.strict_mode ?? true) ? (
@@ -140,6 +143,7 @@ export function hostedColumns({
       id: "retention",
       header: t.colRetention,
       priority: 3,
+      sortable: true,
       width: 110,
       cell: (r) => t.retentionCell(r.retention_days),
     },

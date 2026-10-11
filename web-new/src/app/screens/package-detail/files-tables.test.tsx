@@ -1,11 +1,15 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
-import type { ArtifactSummary } from "../../lib/types-package-detail";
-import { FilesTable } from "./files-tables";
+import type {
+  ArtifactDetail,
+  ArtifactSummary,
+} from "../../lib/types-package-detail";
+import { FilesTable, type FileDetailsQuery } from "./files-tables";
 
 const row = (path: string, platform: string): ArtifactSummary => ({
   ecosystem: "terraform",
@@ -47,5 +51,103 @@ describe("FilesTable per-row download", () => {
     await userEvent.keyboard("{Enter}");
     expect(onDownload).toHaveBeenCalledTimes(1);
     expect(onDownload).toHaveBeenCalledWith("3.6.0", rows[1]!.path);
+  });
+});
+
+const sized = (
+  path: string,
+  platform: string,
+  size: number,
+  served: number,
+) => ({
+  ...row(path, platform),
+  size_bytes: size,
+  download_count: served,
+});
+const detail = (sha256: string, verified: boolean): FileDetailsQuery => ({
+  isLoading: false,
+  data: {
+    checksums: { sha256 },
+    attestations: verified
+      ? { kind: "terraform_gpg_signature", status: "verified" }
+      : { kind: "not_available", status: "not_available" },
+  } as unknown as ArtifactDetail,
+});
+
+describe("FilesTable sorting", () => {
+  const files = [
+    sized("b.zip", "linux_amd64", 3000, 5),
+    sized("a.zip", "darwin_arm64", 1000, 9),
+    sized("c.zip", "windows_amd64", 2000, 1),
+  ];
+
+  it("lets every column of every ecosystem's table be sorted", () => {
+    for (const kind of ["terraform", "maven", "go", "pypi"] as const) {
+      const view = renderWithProviders(
+        <FilesTable
+          kind={kind}
+          caption={`Files ${kind}`}
+          rows={files}
+          details={files.map(() => ({ isLoading: false }))}
+          onSelect={() => undefined}
+          download={{ onDownload: () => undefined }}
+        />,
+      );
+      expectEveryColumnSortable(screen.getByRole("table"));
+      view.unmount();
+    }
+  });
+
+  it("sorts by size as a number, and a second click reverses it", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <FilesTable
+        kind="terraform"
+        caption="Platforms"
+        rows={files}
+        details={files.map(() => ({ isLoading: false }))}
+        onSelect={() => undefined}
+        download={{ onDownload: () => undefined }}
+      />,
+    );
+    const table = screen.getByRole("table");
+    const names = () =>
+      [
+        ...table.querySelectorAll('[data-slot="table-row"] [data-identity]'),
+      ].map((el) => el.textContent);
+    expect(names()).toEqual(["linux_amd64", "darwin_arm64", "windows_amd64"]);
+    await user.click(within(table).getByRole("button", { name: /Size/ }));
+    expect(names()).toEqual(["darwin_arm64", "windows_amd64", "linux_amd64"]);
+    await user.click(within(table).getByRole("button", { name: /Size/ }));
+    expect(names()).toEqual(["linux_amd64", "windows_amd64", "darwin_arm64"]);
+  });
+
+  it("keeps rows whose checksum is still loading last, in either direction", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <FilesTable
+        kind="terraform"
+        caption="Platforms"
+        rows={files}
+        details={[detail("bb", true), { isLoading: true }, detail("aa", false)]}
+        onSelect={() => undefined}
+        download={{ onDownload: () => undefined }}
+      />,
+    );
+    const table = screen.getByRole("table");
+    const names = () =>
+      [
+        ...table.querySelectorAll('[data-slot="table-row"] [data-identity]'),
+      ].map((el) => el.textContent);
+    const header = (name: RegExp) =>
+      within(within(table).getByRole("columnheader", { name })).getByRole(
+        "button",
+      );
+    await user.click(header(/SHA-256/));
+    expect(names()).toEqual(["windows_amd64", "linux_amd64", "darwin_arm64"]);
+    await user.click(header(/SHA-256/));
+    expect(names()).toEqual(["linux_amd64", "windows_amd64", "darwin_arm64"]);
+    await user.click(header(/Signature/));
+    expect(names()).toEqual(["windows_amd64", "linux_amd64", "darwin_arm64"]);
   });
 });

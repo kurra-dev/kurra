@@ -54,6 +54,8 @@ export function SessionsSection({ zone }: { zone: string }) {
       priority: 1,
       identity: true,
       minWidth: 200,
+      sortable: true,
+      sortValue: (r) => device(r),
       cell: (r) => (
         <span className="inline-flex min-w-0 items-center gap-2">
           <span className="truncate">{device(r)}</span>
@@ -67,6 +69,8 @@ export function SessionsSection({ zone }: { zone: string }) {
       priority: 2,
       mono: true,
       minWidth: 130,
+      sortable: true,
+      sortValue: (r) => r.ip,
       cell: (r) => r.ip,
     },
     {
@@ -74,6 +78,8 @@ export function SessionsSection({ zone }: { zone: string }) {
       header: t.colSignedIn,
       priority: 3,
       width: 200,
+      sortable: true,
+      sortValue: (r) => new Date(r.created_at),
       cell: (r) => <Timestamp iso={r.created_at} timeZone={zone} />,
     },
     {
@@ -81,6 +87,10 @@ export function SessionsSection({ zone }: { zone: string }) {
       header: t.colActive,
       priority: 2,
       width: 200,
+      sortable: true,
+      // The current session reads "Active now", so it counts as the most recent.
+      sortValue: (r) =>
+        r.is_current ? Number.MAX_SAFE_INTEGER : Date.parse(r.last_seen_at),
       cell: (r) =>
         r.is_current ? (
           t.activeNow
@@ -129,13 +139,13 @@ export function SessionsSection({ zone }: { zone: string }) {
       action={
         hasOthers
           ? {
-            id: "sign-out-others",
-            label: t.revokeOthers,
-            onSelect: () => {
-              setConfirmError(null);
-              setConfirming(true);
-            },
-          }
+              id: "sign-out-others",
+              label: t.revokeOthers,
+              onSelect: () => {
+                setConfirmError(null);
+                setConfirming(true);
+              },
+            }
           : undefined
       }
     >
@@ -152,21 +162,22 @@ export function SessionsSection({ zone }: { zone: string }) {
           variant="registry"
           aria-label={t.sessionsTableLabel}
           columns={columns}
+          clientSort
           rows={rows}
           getRowLabel={(r) => device(r)}
           {...(status === "error"
             ? {
-              status,
-              error: {
-                message: (
-                  <>
-                    <b>{t.sessionsErrorTitle}</b>{" "}
-                    {errorCopy(sessions.error).reason}
-                  </>
-                ),
-                onRetry: () => void sessions.refetch(),
-              },
-            }
+                status,
+                error: {
+                  message: (
+                    <>
+                      <b>{t.sessionsErrorTitle}</b>{" "}
+                      {errorCopy(sessions.error).reason}
+                    </>
+                  ),
+                  onRetry: () => void sessions.refetch(),
+                },
+              }
             : { status })}
           scroll="self"
           className={BOUNDED}

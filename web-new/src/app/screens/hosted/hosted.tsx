@@ -27,6 +27,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
@@ -189,8 +190,9 @@ export function Hosted({
 
   const sort = effectiveSort(search);
   const filtered = useMemo(
-    () => sortRows(applyFilters(data.rows, search), sort.key, sort.direction),
-    [data.rows, search, sort.key, sort.direction],
+    () =>
+      sortRows(applyFilters(data.rows, search), sort.key, sort.direction, now),
+    [data.rows, search, sort.key, sort.direction, now],
   );
   const applied = appliedFilterCount(search);
   const eco = splitList(search.eco);
@@ -316,10 +318,7 @@ export function Hosted({
     : undefined;
   // Six or more controls make the Edit form a page that replaces the list (CEF-01). Add has five: always a dialog.
   const createPage =
-    !forbidden &&
-    canAdmin &&
-    creating &&
-    usesPage(createFieldCount("hosted"));
+    !forbidden && canAdmin && creating && usesPage(createFieldCount("hosted"));
   const editPage =
     !forbidden && canAdmin && !!editing && usesPage(editFieldCount(editing));
   const formHeading = createPage
@@ -486,7 +485,7 @@ export function Hosted({
           : { status })}
         refreshing={data.isFetching && !data.isPending}
         scroll="self"
-        className="max-h-[36rem] isolate"
+        className={`${LEDGER_MAX_H} isolate`}
         empty={empty}
       />
     </div>

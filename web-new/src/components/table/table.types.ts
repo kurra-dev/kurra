@@ -11,12 +11,16 @@ export type TablePriority = 1 | 2 | 3;
 export type SortDirection = "asc" | "desc";
 export type TableSort = { key: string; direction: SortDirection };
 export type TablePageSize = 25 | 50 | 100;
+/** What a column sorts by: text, a number, a date, a flag or nothing (empty values always sort last). */
+export type SortValue = string | number | boolean | Date | null | undefined;
 
 export type TableColumnBase<TRow> = {
   id: string;
   header: string;
   cell: (row: TRow) => ReactNode;
   sortable?: boolean;
+  /** With `clientSort` on the table: the value this column sorts by. */
+  sortValue?: (row: TRow) => SortValue;
   width?: number;
   minWidth?: number;
   identity?: boolean;
@@ -127,6 +131,11 @@ export type TableBaseProps<TRow extends { id: string }> = Omit<
   refreshing?: boolean;
   /** Skeleton row count; default `min(pageSize, 8)` (TBL-17). */
   skeletonRows?: number;
+  /**
+   * Sort the rows given here when a sortable column's header is used, by that column's `sortValue`. For a list held in
+   * memory; leave it off when the server decides the order (the caller then sorts, through `sort` and `onSortChange`).
+   */
+  clientSort?: boolean;
   sort?: TableSort | null;
   defaultSort?: TableSort | null;
   onSortChange?: (sort: TableSort | null) => void;

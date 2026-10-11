@@ -3,19 +3,35 @@ import {
   type RegistryState,
 } from "../../lib/types-registries";
 
-export type SortKey = "name" | "ecosystem" | "created";
+/** The columns the registry lists sort by; each list offers the ones it has. */
+export type SortKey =
+  | "status"
+  | "name"
+  | "ecosystem"
+  | "address"
+  | "upstream"
+  | "credential"
+  | "strict"
+  | "retention"
+  | "created";
 export type SortDir = "asc" | "desc";
+const SORT_KEYS: readonly SortKey[] = [
+  "status",
+  "name",
+  "ecosystem",
+  "address",
+  "upstream",
+  "credential",
+  "strict",
+  "retention",
+  "created",
+];
 
 export const text = (v: unknown) =>
   v === undefined || v === null || v === "" ? undefined : String(v);
 
 export const parseSort = (search: Record<string, unknown>) => {
-  const sort =
-    search.sort === "name" ||
-    search.sort === "ecosystem" ||
-    search.sort === "created"
-      ? (search.sort as SortKey)
-      : undefined;
+  const sort = SORT_KEYS.find((k) => k === search.sort);
   return {
     sort,
     dir:

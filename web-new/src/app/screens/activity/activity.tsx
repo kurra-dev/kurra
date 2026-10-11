@@ -403,6 +403,7 @@ export function Activity({
               aria-label={t.tableLabel}
               columns={columns}
               rows={rows}
+              clientSort
               getRowLabel={(row) => rowLabel(row, t.rowLabel)}
               renderDetail={(row) => <RowDetail row={row} />}
               {...(status === "error"
