@@ -49,6 +49,8 @@ const role = (over: Partial<RoleRecord> & { id: string; name: string }) => ({
   permissions: [],
   created_at: at,
   updated_at: at,
+  member_count: 2,
+  token_count: 1,
   ...over,
 });
 const ROLES: RoleRecord[] = [
@@ -58,7 +60,13 @@ const ROLES: RoleRecord[] = [
     is_system: true,
     permissions: ["artifacts:read", "tokens:write"],
   }),
-  role({ id: "r-bot", name: "Deploy bot", permissions: ["artifacts:read"] }),
+  role({
+    id: "r-bot",
+    name: "Deploy bot",
+    permissions: ["artifacts:read"],
+    member_count: 0,
+    token_count: 0,
+  }),
 ];
 
 const json = (body: unknown, status = 200) =>
@@ -86,8 +94,6 @@ function stub(world: { entitled?: boolean } = {}) {
       if (p === "/api/v1/organizations/o1/entitlements")
         return json({ custom_roles: world.entitled ?? true });
       if (p === "/api/v1/permissions") return json({ data: CATALOG });
-      if (p === "/api/v1/tenants/t1/users")
-        return json({ data: [], meta: { has_more: false } });
       if (p === "/api/v1/tenants/t1/roles") return json({ data: ROLES });
       return json({}, 404);
     }),

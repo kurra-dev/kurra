@@ -4,7 +4,6 @@ import { EmptyState } from "@/components/empty-state";
 import { List, ListGroup, ListItem } from "@/components/list";
 import { SearchField } from "@/components/search-field";
 
-import type { MemberCounts } from "../../lib/queries/roles";
 import type { RoleRecord } from "../../lib/types-roles";
 import { matchesRole, roleUsage, sortRoles } from "./roles-model";
 import { useRolesMessages } from "./roles.messages";
@@ -12,7 +11,6 @@ import { useDraft } from "./use-draft";
 
 export interface RoleListProps {
   roles: readonly RoleRecord[];
-  counts: MemberCounts | undefined;
   query: string;
   onQueryChange: (query: string) => void;
   selectedId: string | undefined;
@@ -28,7 +26,6 @@ const selectedIn = (rows: readonly RoleRecord[], id: string | undefined) =>
 /** The master list: a search, then System roles and Custom roles as two lists of their own, each with a tag and a one-line summary per row. */
 export function RoleList({
   roles,
-  counts,
   query,
   onQueryChange,
   selectedId,
@@ -48,14 +45,14 @@ export function RoleList({
   const searching = query.trim() !== "";
 
   const row = (r: RoleRecord) => {
-    const { members, atLeast } = roleUsage(r, counts, true);
+    const { members } = roleUsage(r);
     return (
       <ListItem
         key={r.id}
         id={r.id}
         secondary={[
           t.permissionCount(r.permissions.length),
-          members === undefined ? null : t.memberCount(members, atLeast),
+          members === undefined ? null : t.memberCount(members),
         ]
           .filter(Boolean)
           .join(" · ")}

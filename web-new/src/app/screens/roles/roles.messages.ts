@@ -216,22 +216,12 @@ export function useRolesMessages() {
           message: plural(n, { one: "# permission", other: "# permissions" }),
           comment: "Number of permissions a role grants, shown under its name.",
         }),
-      memberCount: (n: number, atLeast: boolean) =>
-        atLeast
-          ? t({
-            id: "roles.member-count-at-least",
-            message: plural(n, {
-              one: "At least # member",
-              other: "At least # members",
-            }),
-            comment:
-              "Lower bound on how many members have a role, when the count stopped at a page limit.",
-          })
-          : t({
-            id: "roles.member-count",
-            message: plural(n, { one: "# member", other: "# members" }),
-            comment: "Number of members who have a role.",
-          }),
+      memberCount: (n: number) =>
+        t({
+          id: "roles.member-count",
+          message: plural(n, { one: "# member", other: "# members" }),
+          comment: "Number of members who have a role.",
+        }),
       noRoleMatchTitle: t({
         id: "roles.no-match.title",
         message: "No matches",
@@ -396,12 +386,6 @@ export function useRolesMessages() {
           message: plural(n, { one: "# token", other: "# tokens" }),
           comment: "Number of tokens that have a role.",
         }),
-      tokensNote: t({
-        id: "roles.tokens-note",
-        message: "Tokens with this role aren't counted here.",
-        comment:
-          "Shown when this server doesn't report how many tokens have a role.",
-      }),
       noPermissions: t({
         id: "roles.no-permissions",
         message: "This role grants no permissions.",

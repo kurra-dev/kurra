@@ -225,7 +225,6 @@ function useRefreshMembers(tenantId: string) {
     Promise.all([
       client.invalidateQueries({ queryKey: memberKeys.list(tenantId) }),
       // Role holders change: the Roles page counts them.
-      client.invalidateQueries({ queryKey: roleKeys.members(tenantId) }),
       client.invalidateQueries({ queryKey: roleKeys.roles(tenantId) }),
       // The seat count in the header.
       client.invalidateQueries({ queryKey: ["entitlements"] }),

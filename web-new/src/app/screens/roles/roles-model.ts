@@ -8,10 +8,9 @@ import type {
   RoleRecord,
 } from "../../lib/types-roles";
 
-/** Acts on one registry, so a token limited to chosen registries may hold it. `registry_scoped` is an older server's flag. */
+/** Acts on one registry, so a token limited to chosen registries may hold it. */
 export const isRegistryScoped = (p: PermissionInfo): boolean =>
-  p.scope === "registry" ||
-  (p.scope === undefined && p.registry_scoped === true);
+  p.scope === "registry";
 
 /** Granted only by an organization role. The server rejects one in a tenant role (422), so the picker never offers it. */
 export const isOrgScoped = (p: PermissionInfo): boolean => p.scope === "org";
@@ -186,7 +185,7 @@ const CURATED: ReadonlyArray<{
 
 /** The curated group of a permission: by verb class for a registry permission, else by resource; -1 for none. */
 function curatedOf(key: string, info: PermissionInfo | undefined): number {
-  if (info && isRegistryScoped(info) && info.verb_class) {
+  if (info && isRegistryScoped(info)) {
     const byClass = CURATED.findIndex(
       (g) => g.registryClass === info.verb_class,
     );
@@ -385,45 +384,17 @@ export function matchesRole(
 }
 
 export interface RoleUsage {
-  /** Undefined when no count is known (an older server and no `users:read`, or the count is still loading). */
+  /** The members and tokens holding the role; the roles list and get carry both (a create or update response does not). */
   members: number | undefined;
-  /** True when the number is a lower bound (the client-side count stopped at its page limit). */
-  atLeast: boolean;
-  /** Only a server that sends `token_count` can say; undefined on an older one. */
   tokens: number | undefined;
 }
 
-/**
- * Who holds a role. The server's `member_count` and `token_count` win when present (feature detection: an older server omits
- * them); otherwise members come from the client-side count of the user list and tokens are unknown.
- */
-export function roleUsage(
-  role: RoleRecord,
-  counts: { byRole: Record<string, number>; truncated: boolean } | undefined,
-  canCount: boolean,
-): RoleUsage {
-  if (typeof role.member_count === "number") {
-    return {
-      members: role.member_count,
-      atLeast: false,
-      tokens: role.token_count,
-    };
-  }
-  if (!canCount || !counts) {
-    return { members: undefined, atLeast: false, tokens: undefined };
-  }
-  const members = counts.byRole[role.name] ?? 0;
-  return {
-    members,
-    atLeast: counts.truncated && members > 0,
-    tokens: undefined,
-  };
-}
+/** Who holds a role: the server's `member_count` and `token_count`. */
+export const roleUsage = (role: RoleRecord): RoleUsage => ({
+  members: role.member_count,
+  tokens: role.token_count,
+});
 
 /** Deleting is refused (409) while any member or token holds the role. */
 export const isInUse = (u: RoleUsage): boolean =>
   (u.members ?? 0) > 0 || (u.tokens ?? 0) > 0;
-
-/** True when the server sent counts on any role: the client-side member read is then not needed. */
-export const hasServerCounts = (roles: readonly RoleRecord[] | undefined) =>
-  !!roles?.some((r) => typeof r.member_count === "number");

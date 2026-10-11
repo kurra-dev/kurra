@@ -57,20 +57,6 @@ describe("grantable", () => {
     const tenantPull = [p("npm:pull", "pull", "tenant")];
     expect(grantable(tenantPull, ALL, true)).toEqual([]);
   });
-
-  it("treats a catalog without scope or the flag as having no registry permissions", () => {
-    // An older server's catalog entry has no verb_class, scope or registry_scoped.
-    const old = [{ key: "npm:pull", description: "x" }] as PermissionInfo[];
-    expect(grantable(old, ALL, true)).toEqual([]);
-  });
-
-  it("accepts an older server's registry_scoped flag when there is no scope", () => {
-    // An older server's catalog entry has no verb_class or scope.
-    const old = [
-      { key: "npm:pull", description: "x", registry_scoped: true },
-    ] as PermissionInfo[];
-    expect(grantable(old, ALL, true).map((c) => c.key)).toEqual(["npm:pull"]);
-  });
 });
 
 describe("presetKeys", () => {
@@ -110,14 +96,6 @@ describe("presetKeys", () => {
       "x:pull",
       "y:publish",
     ]);
-  });
-
-  it("selects nothing from a catalog without verb classes", () => {
-    // An older server's catalog entry has no verb_class or scope.
-    const old = [
-      { key: "npm:pull", description: "x", registry_scoped: true },
-    ] as PermissionInfo[];
-    expect(presetKeys("pull", old, new Set(["npm:pull"])).size).toBe(0);
   });
 
   it("never selects what the person doesn't hold", () => {
