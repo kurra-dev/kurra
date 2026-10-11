@@ -759,12 +759,6 @@ export function usePoliciesMessages() {
         comment:
           "Why the form can't be edited. org_settings:write is a permission key and stays as written. Owner is the name of an organization role.",
       }),
-      readOnlyNoRaw: t({
-        id: "policies.read-only-no-raw",
-        message:
-          "This tenant's own values can't be read, so editing isn't available. Saving could copy organization values into the tenant.",
-        comment: "Why the form can't be edited.",
-      }),
       orgUnreadable: t({
         id: "policies.org-unreadable",
         message:

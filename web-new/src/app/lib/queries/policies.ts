@@ -1,8 +1,6 @@
 // Policies queries. Endpoints follow web/src/lib/api.ts (api.organizations.settings, putSettings, tenants.putSettings).
 // PUT replaces the tenant's own map, so writing a merged read back would copy the organization's values into the tenant.
-// The own (unmerged) map comes from GET /tenants/{id}/settings?include=own (settings:read), which answers
-// {effective, own}; a server that predates it answers the flat merged map, and the own map then comes off the
-// organization's tenant list (org_tenants:read), or is unknown (the form is read-only).
+// The own (unmerged) map comes from GET /tenants/{id}/settings?include=own (settings:read), which answers {effective, own}.
 import {
   queryOptions,
   useMutation,
@@ -10,27 +8,13 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
-import {
-  applyPatch,
-  diffSettings,
-  type SettingsPatch,
-} from "../settings-patch";
+import { request, unwrap } from "../api";
+import { diffSettings, type SettingsPatch } from "../settings-patch";
 import type {
   SettingsMap,
   TenantSettingsView,
   TenantWithSettings,
 } from "../types-policies";
-
-const isMap = (v: unknown): v is SettingsMap =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-/** `{effective, own}` from a new server; the flat merged map from an older one (own unknown). */
-export function normalizeTenantSettings(body: unknown): TenantSettingsView {
-  if (isMap(body) && isMap(body.effective) && isMap(body.own))
-    return { effective: body.effective, own: body.own };
-  return { effective: isMap(body) ? body : {}, own: undefined };
-}
 
 export const policyKeys = {
   orgSettings: (orgId: string) => ["policy-org-settings", orgId] as const,
@@ -53,27 +37,12 @@ export const policyApi = {
     }),
   /**
    * Merge `patch` into the organization's settings (a null value removes a key, absent keys are untouched) and answer
-   * the map as stored. A server without PATCH (404 or 405) gets the same change as a fresh read, merge and PUT.
+   * the map as stored.
    */
-  patchOrgSettings: async (
-    orgId: string,
-    patch: SettingsPatch,
-  ): Promise<SettingsMap> => {
-    const path = `/api/v1/organizations/${orgId}/settings`;
-    try {
-      return await request<SettingsMap>("PATCH", path, { settings: patch });
-    } catch (error) {
-      if (
-        !(error instanceof APIError) ||
-        (error.status !== 404 && error.status !== 405)
-      )
-        throw error;
-    }
-    const latest = await request<SettingsMap>("GET", path);
-    const merged = applyPatch(latest ?? {}, patch);
-    await request<void>("PUT", path, { settings: merged });
-    return merged;
-  },
+  patchOrgSettings: (orgId: string, patch: SettingsPatch) =>
+    request<SettingsMap>("PATCH", `/api/v1/organizations/${orgId}/settings`, {
+      settings: patch,
+    }),
   orgTenants: (orgId: string, signal?: AbortSignal) =>
     request<{ data: TenantWithSettings[] }>(
       "GET",
@@ -82,12 +51,12 @@ export const policyApi = {
       { signal },
     ).then(unwrap),
   tenantSettings: (tenantId: string, signal?: AbortSignal) =>
-    request<unknown>(
+    request<TenantSettingsView>(
       "GET",
       `/api/v1/tenants/${tenantId}/settings?include=own`,
       undefined,
       { signal },
-    ).then(normalizeTenantSettings),
+    ),
   putTenantSettings: (tenantId: string, settings: SettingsMap) =>
     request<void>("PUT", `/api/v1/tenants/${tenantId}/settings`, { settings }),
 };
