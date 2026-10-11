@@ -37,6 +37,7 @@ import { FilterMulti } from "../activity/filters";
 import { useJobColumns } from "./columns";
 import { JobDrawer } from "./job-drawer";
 import {
+  JOBS_TABLE_ID,
   appliedFilterCount,
   joinList,
   resolveJobFilters,
@@ -89,7 +90,7 @@ export function Jobs({ search, onSearchChange }: JobsProps) {
   const filters = resolveJobFilters(search);
   const applied = appliedFilterCount(search);
   const { pageSize, onPageSizeChange } = usePageSize({
-    tableId: "org-jobs",
+    tableId: JOBS_TABLE_ID,
     personId: me.user_id,
     urlValue: search.limit === undefined ? undefined : String(search.limit),
   });

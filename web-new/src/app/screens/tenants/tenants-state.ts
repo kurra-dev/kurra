@@ -4,6 +4,9 @@ export type SortKey = "name" | "slug" | "members" | "created";
 export type SortDir = "asc" | "desc";
 const SORT_KEYS: readonly SortKey[] = ["name", "slug", "members", "created"];
 
+/** The permission that reads the organization's tenants. */
+export const PERM_READ = "org_tenants:read";
+
 /** The URL's params, every one optional: the bare route lists every tenant by name. */
 export interface TenantsSearch {
   /** Searches name and slug. */

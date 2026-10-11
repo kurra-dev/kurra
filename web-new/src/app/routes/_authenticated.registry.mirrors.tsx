@@ -3,7 +3,11 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
 import { APP_BASE } from "../lib/paths";
-import { Mirrors, validateMirrorsSearch } from "../screens/mirrors";
+import {
+  Mirrors,
+  prefetchMirrors,
+  validateMirrorsSearch,
+} from "../screens/mirrors";
 import {
   NETWORK_ALLOWLIST_SECTION,
   settingsSectionHref,
@@ -14,6 +18,10 @@ import {
 // (OVS-16). A form with six or more controls is a page in place of the list, still on this path.
 export const Route = createFileRoute("/_authenticated/registry/mirrors")({
   validateSearch: validateMirrorsSearch,
+  // The list is read per lifecycle state; filters, sorting and overlays are applied on the rows already read.
+  loaderDeps: ({ search: { state } }) => ({ state }),
+  loader: ({ context, deps }) =>
+    prefetchMirrors(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

@@ -68,10 +68,9 @@ import {
   tenantRows,
   type TenantRow,
 } from "./tenants-model";
-import type { SortKey, TenantsSearch } from "./tenants-state";
+import { PERM_READ, type SortKey, type TenantsSearch } from "./tenants-state";
 import { TENANTS_ROUTE_KEY, useTenantsMessages } from "./tenants.messages";
 
-const PERM_READ = "org_tenants:read";
 const PERM_WRITE = "org_tenants:write";
 
 export interface TenantsProps {

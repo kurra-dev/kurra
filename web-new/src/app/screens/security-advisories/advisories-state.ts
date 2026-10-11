@@ -1,5 +1,6 @@
 import { PAGINATION_PARAMS } from "@/components/pagination";
 
+import type { AdvisoriesFilters } from "../../lib/types-advisories";
 import { joinList, splitList } from "../activity/activity-state";
 
 /** The severities the API's `min_severity` floor takes, lowest first. */
@@ -13,6 +14,9 @@ export const SEVERITIES = [
 
 /** The values the API's `decision` filter takes (`not_evaluated` is a row without a decision). */
 export const DECISION_FILTERS = ["allow", "block", "not_evaluated"] as const;
+
+/** The list's table id, under which a person's page size is remembered. */
+export const ADVISORIES_TABLE_ID = "security-advisories";
 
 /** The URL's query params: the three server filters plus the table-wide `after` and `limit` (PGN-03). */
 export interface AdvisoriesSearch {
@@ -54,6 +58,13 @@ export function validateAdvisoriesSearch(
     limit: pageSizeParam(search[PAGINATION_PARAMS.pageSize]),
   };
 }
+
+/** The server-side filters the URL asks for. */
+export const advisoryFilters = (s: AdvisoriesSearch): AdvisoriesFilters => ({
+  ecosystem: splitList(s.ecosystem),
+  min_severity: s.min_severity,
+  decision: splitList(s.decision),
+});
 
 export const appliedFilterCount = (s: AdvisoriesSearch) =>
   splitList(s.ecosystem).length +

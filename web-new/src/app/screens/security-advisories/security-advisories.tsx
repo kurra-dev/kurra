@@ -32,8 +32,10 @@ import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAdvisoriesMessages } from "./advisories.messages";
 import {
+  ADVISORIES_TABLE_ID,
   DECISION_FILTERS,
   SEVERITIES,
+  advisoryFilters,
   appliedFilterCount,
   setSignature,
   type AdvisoriesSearch,
@@ -95,7 +97,7 @@ export function SecurityAdvisories({
   const canRead = me.permissions.includes("governance:read");
   const applied = appliedFilterCount(search);
   const { pageSize, onPageSizeChange } = usePageSize({
-    tableId: "security-advisories",
+    tableId: ADVISORIES_TABLE_ID,
     personId: me.user_id,
     urlValue: search.limit === undefined ? undefined : String(search.limit),
   });
@@ -104,11 +106,7 @@ export function SecurityAdvisories({
 
   const ecosystems = splitList(search.ecosystem);
   const decisions = splitList(search.decision);
-  const filters = {
-    ecosystem: ecosystems,
-    min_severity: search.min_severity,
-    decision: decisions,
-  };
+  const filters = advisoryFilters(search);
   const advisories = useAdvisories(
     tenantID,
     filters,

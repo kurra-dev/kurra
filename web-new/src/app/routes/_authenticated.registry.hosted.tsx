@@ -3,7 +3,11 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
 import { APP_BASE } from "../lib/paths";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
-import { Hosted, validateHostedSearch } from "../screens/hosted";
+import {
+  Hosted,
+  prefetchHosted,
+  validateHostedSearch,
+} from "../screens/hosted";
 
 // tab (`names` is the ever-hosted ledger), q, eco, state, sort and dir are the lists'. `registry` (an id) opens that registry's
 // drawer, `edit` (an id) its Edit form and `new` (an ecosystem) the Create dialog: all search state on this one path, because
@@ -11,6 +15,10 @@ import { Hosted, validateHostedSearch } from "../screens/hosted";
 // still on this path.
 export const Route = createFileRoute("/_authenticated/registry/hosted")({
   validateSearch: validateHostedSearch,
+  // The lists are read per tab and lifecycle state; filters, sorting and overlays are applied on the rows already read.
+  loaderDeps: ({ search: { tab, state } }) => ({ tab, state }),
+  loader: ({ context, deps }) =>
+    prefetchHosted(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

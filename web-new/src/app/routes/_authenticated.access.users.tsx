@@ -2,13 +2,27 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor, linkForId } from "../layout/nav";
 import { APP_BASE } from "../lib/paths";
-import { Members, validateMembersSearch } from "../screens/members";
+import {
+  Members,
+  prefetchMembers,
+  validateMembersSearch,
+} from "../screens/members";
 
 // q, role, activity, sort and dir are the list's. `member` (a user id) opens that member's drawer, `edit` (a user id) the
 // Change role dialog and `new` (github or email) the Add dialog: all search state on this one path, because a pathname
 // change closes every open overlay.
 export const Route = createFileRoute("/_authenticated/access/users")({
   validateSearch: validateMembersSearch,
+  // Opening a member or a dialog changes `member`, `edit` or `new` only, and must not start the list again.
+  loaderDeps: ({ search: { q, role, activity, sort, dir } }) => ({
+    q,
+    role,
+    activity,
+    sort,
+    dir,
+  }),
+  loader: ({ context, deps }) =>
+    prefetchMembers(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 
