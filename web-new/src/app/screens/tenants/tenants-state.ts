@@ -20,7 +20,7 @@ export interface TenantsSearch {
   grant?: string;
   /** The removed tenant open in the Restore dialog. */
   restore?: string;
-  /** "show": removed tenants are listed too (a newer server). A word, not a flag: the router would parse `1` as a number. */
+  /** "show": removed tenants are listed too. A word, not a flag: the router would parse `1` as a number. */
   removed?: "show";
 }
 

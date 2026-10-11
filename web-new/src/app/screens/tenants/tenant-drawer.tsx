@@ -15,7 +15,6 @@ import {
   DrawerTitle,
 } from "@/components/drawer";
 import { InlineAlert } from "@/components/inline-alert";
-import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
 import type { RowGates } from "./columns";
@@ -29,8 +28,6 @@ export interface TenantDrawerProps {
   isCurrent: boolean;
   /** The organization's tenant limit and use; null when no limit applies. */
   quota: QuotaState | null;
-  /** The member count could be read. */
-  membersKnown: boolean;
   /** The person has no account in this tenant, so cannot switch into it (known once the switcher's list loaded). */
   noAccount: boolean;
   gates: RowGates;
@@ -56,7 +53,6 @@ export function TenantDrawer({
   zone,
   isCurrent,
   quota,
-  membersKnown,
   noAccount,
   gates,
   onClose,
@@ -111,30 +107,21 @@ export function TenantDrawer({
               </span>
             </DescriptionListItem>
             <DescriptionListItem term={t.factMembers}>
-              {membersKnown && tenant.members !== undefined ? (
-                <span className="grid gap-1">
-                  <span>{tenant.members}</span>
-                  <span className="text-small text-fg-muted">
-                    {t.membersNote}
-                  </span>
+              <span className="grid gap-1">
+                <span>{tenant.member_count}</span>
+                <span className="text-small text-fg-muted">
+                  {t.membersNote}
                 </span>
-              ) : (
-                <span className="text-fg-muted">
-                  {EMPTY_VALUE}
-                  <span className="sr-only">{t.membersUnknown}</span>
-                </span>
-              )}
+              </span>
             </DescriptionListItem>
-            {tenant.registries !== undefined ? (
-              <DescriptionListItem term={t.factRegistries}>
-                <span className="grid gap-1">
-                  <span>{tenant.registries}</span>
-                  <span className="text-small text-fg-muted">
-                    {t.registriesNote}
-                  </span>
+            <DescriptionListItem term={t.factRegistries}>
+              <span className="grid gap-1">
+                <span>{tenant.registry_count}</span>
+                <span className="text-small text-fg-muted">
+                  {t.registriesNote}
                 </span>
-              </DescriptionListItem>
-            ) : null}
+              </span>
+            </DescriptionListItem>
             {tenant.removed && tenant.deleted_at ? (
               <DescriptionListItem term={t.factRemoved}>
                 <Timestamp iso={tenant.deleted_at} timeZone={zone} />

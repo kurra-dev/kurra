@@ -20,7 +20,6 @@ import { Table, type TableColumn } from "@/components/table";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { Timestamp } from "../../lib/timestamp";
 import type { MemberInvite, TenantUser } from "../../lib/types-members";
-import { inviteExpired } from "./members-model";
 import { useMembersMessages } from "./members.messages";
 
 export interface InvitesSectionProps {
@@ -48,7 +47,6 @@ export function InvitesSection({
 }: InvitesSectionProps) {
   const t = useMembersMessages();
   const apiCopy = useApiErrorCopy();
-  const now = Date.now();
   const columns = useMemo<readonly TableColumn<MemberInvite>[]>(
     () => [
       {
@@ -85,7 +83,7 @@ export function InvitesSection({
         priority: 2,
         width: 190,
         cell: (i) =>
-          inviteExpired(i, now) ? (
+          i.expired ? (
             <span className="flex flex-wrap items-center gap-2">
               <Badge>{t.expired}</Badge>
               <Timestamp
@@ -122,7 +120,7 @@ export function InvitesSection({
         ),
       },
     ],
-    [t, members, zone, canWrite, onRevoke, now],
+    [t, members, zone, canWrite, onRevoke],
   );
 
   if (status === "ready" && invites.length === 0) return null;

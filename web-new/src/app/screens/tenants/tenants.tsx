@@ -63,12 +63,9 @@ import {
   effectiveSort,
   grantableRoles,
   grantCandidates,
-  hasServerCounts,
-  memberCounts,
   quotaState,
-  serverDerivesSlug,
   sortRows,
-  withMembers,
+  tenantRows,
   type TenantRow,
 } from "./tenants-model";
 import type { SortKey, TenantsSearch } from "./tenants-state";
@@ -116,9 +113,7 @@ export function Tenants({
   const iana = resolveZone(zone);
 
   const tenants = useOrgTenantsLedger(orgId, canRead);
-  // A newer server says how many tenants it lists, counts per tenant, derives the slug and restores removed tenants.
-  const newer = serverDerivesSlug(tenants.data?.total);
-  const showRemoved = search.removed === "show" && newer;
+  const showRemoved = search.removed === "show";
   // The removed tenants are a second read, so toggling the filter never blanks the live list.
   const withRemoved = useOrgTenantsLedger(orgId, canRead && showRemoved, true);
   const listing = showRemoved && withRemoved.isSuccess ? withRemoved : tenants;
@@ -146,22 +141,12 @@ export function Tenants({
         ? "loading"
         : "ready";
 
-  const counts = useMemo(
-    () => (people.isSuccess ? memberCounts(people.data) : undefined),
-    [people.isSuccess, people.data],
-  );
   const listed = listing.data?.tenants;
-  const rows = useMemo(
-    () => withMembers(listed ?? [], counts),
-    [listed, counts],
-  );
-  const serverCounts = hasServerCounts(listed ?? []);
-  const membersKnown = serverCounts || counts !== undefined;
-  // The people list still matters for Give access, but a failed read only hides member counts on an older server.
+  const rows = useMemo(() => tenantRows(listed ?? []), [listed]);
+  // The people list matters for Give access.
   const peopleFailed = people.isError;
-  const showRegistries = serverCounts;
-  // "Add me as" needs a person (not a machine token), a newer server and the roles the person may grant.
-  const canAddSelf = canWrite && newer && Boolean(me.user_id);
+  // "Add me as" needs a person (not a machine token) and the roles the person may grant.
+  const canAddSelf = canWrite && Boolean(me.user_id);
   const rolesWanted = canAddSelf && has("roles:read");
   const roles = useTenantRoles(me.tenant.id, rolesWanted);
   const grantable = useMemo(
@@ -184,9 +169,7 @@ export function Tenants({
   );
 
   // Removed tenants do not count toward the limit: use the live list's own count.
-  const liveCount = tenants.data
-    ? (tenants.data.total ?? tenants.data.tenants.length)
-    : 0;
+  const liveCount = tenants.data ? tenants.data.total : 0;
   const quota = tenants.isSuccess
     ? quotaState(
         liveCount,
@@ -341,8 +324,6 @@ export function Tenants({
         messages: t,
         zone: iana,
         currentId,
-        membersKnown,
-        showRegistries,
         gates: gatesFor,
         onOpen: (row) => onOpen(row.id),
         onRename: (row) => onSearchChange({ rename: row.id }),
@@ -358,8 +339,6 @@ export function Tenants({
       t,
       iana,
       currentId,
-      membersKnown,
-      showRegistries,
       quota?.full,
       canWrite,
       accountIds,
@@ -443,29 +422,27 @@ export function Tenants({
             query={text}
             onQueryChange={setText}
           />
-          {newer ? (
-            <ToolbarFilter
-              id="removed"
-              priority={2}
-              label={t.filterRemoved}
-              value={showRemoved ? ["show"] : []}
-              onValueChange={(v) =>
-                onSearchChange({
-                  removed: asList(v).includes("show") ? "show" : undefined,
-                })
-              }
-            >
-              {({ value, onValueChange }) => (
-                <FilterMulti
-                  badge={false}
-                  label={t.filterRemoved}
-                  options={[{ value: "show", label: t.filterRemovedOption }]}
-                  value={asList(value)}
-                  onValueChange={onValueChange}
-                />
-              )}
-            </ToolbarFilter>
-          ) : null}
+          <ToolbarFilter
+            id="removed"
+            priority={2}
+            label={t.filterRemoved}
+            value={showRemoved ? ["show"] : []}
+            onValueChange={(v) =>
+              onSearchChange({
+                removed: asList(v).includes("show") ? "show" : undefined,
+              })
+            }
+          >
+            {({ value, onValueChange }) => (
+              <FilterMulti
+                badge={false}
+                label={t.filterRemoved}
+                options={[{ value: "show", label: t.filterRemovedOption }]}
+                value={asList(value)}
+                onValueChange={onValueChange}
+              />
+            )}
+          </ToolbarFilter>
           <ToolbarAction
             priority={1}
             action={{
@@ -485,11 +462,6 @@ export function Tenants({
         {showRemoved && withRemoved.isError && status === "ready" ? (
           <InlineAlert tone="warning" insertion="dynamic">
             <b>{t.loadErrorTitle}</b> {errorCopy(withRemoved.error).reason}
-          </InlineAlert>
-        ) : null}
-        {peopleFailed && !serverCounts && status === "ready" ? (
-          <InlineAlert tone="warning" insertion="dynamic">
-            {t.peopleUnavailable}
           </InlineAlert>
         ) : null}
         {missing ? (
@@ -595,7 +567,6 @@ export function Tenants({
           }}
           orgId={orgId}
           orgName={orgName}
-          serverDerivesSlug={newer}
           grantable={grantable}
           onCreated={(created) => {
             justCreated.current = true;
@@ -648,7 +619,6 @@ export function Tenants({
           zone={iana}
           isCurrent={selected.id === currentId}
           quota={quota}
-          membersKnown={membersKnown}
           noAccount={accountIds !== undefined && !accountIds.has(selected.id)}
           gates={gatesFor(selected)}
           onClose={onCloseOverlay}
@@ -665,8 +635,6 @@ export function Tenants({
           tenant={deleting}
           orgId={orgId}
           orgName={orgName}
-          members={membersKnown ? deleting.members : undefined}
-          restorable={newer}
           onClose={() => setDeleting(null)}
           onDone={() => {
             if (search.tenant === deleting.id) onCloseOverlay();

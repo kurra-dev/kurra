@@ -57,10 +57,8 @@ Gates and states
 
 Not in the old page and not in the API
 
-- Member count per role, tokens per role, a "last changed by", audit entries for role changes (the roles handlers do not write audit
-  events), role history, a name rule, an escalation check, an "in use" flag on the role. The old page showed none of them.
-- What the API _can_ give that the old page ignored: members per role by counting the tenant's users (`GET /tenants/{t}/users`, role name on
-  each row, needs `users:read`). The new page uses it; tokens cannot be counted.
+- A "last changed by", role history. The old page showed neither.
+- What the API gives that the old page ignored: `member_count` and `token_count` on every role of the list, which the new page shows.
 
 ## Design
 
@@ -104,7 +102,7 @@ plain search input, the page has the one `SearchField`), CFM and DCF (destructiv
 Kept: system and custom distinction, read-only system roles, Start from, catalog-driven picker (nothing offered the API refuses), delete
 blocked while in use, entitlement and permission gating, immutable-role handling. Changed: two tables and two form routes became one
 workspace and one form page; three-key summaries became full grouped permissions; picker groups are the old console's curated groups for tenant permissions, widened to today's keys, plus one group per registry verb class (Pull packages, Publish packages, Delete packages, from `verb_class` on `scope: registry` keys, every ecosystem together), with a fallback group per resource (a new catalog key appears by itself); organization-scoped keys follow the catalog's `scope`; "Edit" for a system role is
-not drawn. Added: duplicate, diff against the starting role, member and token counts (server `member_count` and `token_count`; client-side members on an older server), the server's escalation and name errors on the picker and the name field, search over permissions, unsaved guard, advisories.
+not drawn. Added: duplicate, diff against the starting role, member and token counts (server `member_count` and `token_count`), the server's escalation and name errors on the picker and the name field, search over permissions, unsaved guard, advisories.
 Dropped: the per-key Enterprise badges (the catalog carries no tier, and a client copy goes stale; the whole page needs the Enterprise plan), the
 "preview" upsell strip, the three-key summary.
 

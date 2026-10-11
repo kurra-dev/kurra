@@ -41,7 +41,6 @@ import {
   useMembersLedger,
   usePendingInvites,
   useRevokeMemberSession,
-  useTenantTokens,
   useUserTokens,
 } from "../../lib/queries/members";
 import { useTenantRoles } from "../../lib/queries/roles";
@@ -73,14 +72,11 @@ import {
   ACTIVITY_BUCKETS,
   adminCount,
   appliedFilterCount,
-  applyFilters,
   effectiveSort,
   membersQuery,
   roleOptions,
   rolesPresent,
   seatState,
-  sortMembers,
-  tokensFor,
 } from "./members-model";
 import {
   joinList,
@@ -107,9 +103,8 @@ export interface MembersProps {
 
 /**
  * Access > Members: the tenant's people as one ledger with a role each. A row opens an inspector drawer (role, last
- * activity, attributed tokens, revoke sessions, remove); Add, Change role and Remove are dialogs. The API pages
- * members and has no search, so search and filters read the pages (bounded) and run here. Plain props, not the router.
- * See ./README.md.
+ * activity, attributed tokens, sessions, remove); Add, Change role and Remove are dialogs. The server searches, filters,
+ * sorts and pages the list. Plain props, not the router. See ./README.md.
  */
 export function Members({
   search,
@@ -167,21 +162,12 @@ export function Members({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [search.q, search.role, search.activity, search.sort, search.dir],
   );
-  const ledger = useMembersLedger(
-    tenantId,
-    canRead,
-    query,
-    applied > 0 || search.sort !== undefined,
-  );
-  // A newer server filters, sorts and pages the list itself, guards the last admin and escalation, and revokes access on
-  // removal; an older one does none of that, so the page keeps its own filtering and guards for it.
-  const enhanced = ledger.enhanced;
+  const ledger = useMembersLedger(tenantId, canRead, query);
   const seat = seatState(entitlements.data ?? undefined);
   const invitesQuery = usePendingInvites(tenantId, canRead);
   const rows = ledger.rows;
   // With a filter on, a server-filtered list is a subset: the "only admin" rules need the whole list.
-  const complete =
-    ledger.isSuccess && !ledger.hasMore && (!enhanced || applied === 0);
+  const complete = ledger.isSuccess && !ledger.hasMore && applied === 0;
   const soleAdminId =
     complete && adminCount(rows) === 1
       ? rows.find((u) => u.role === "admin")?.id
@@ -211,21 +197,6 @@ export function Members({
       : ledger.isPending
         ? "loading"
         : "ready";
-
-  const now = Date.now();
-  const filtered = useMemo(
-    () =>
-      enhanced
-        ? rows
-        : sortMembers(
-            applyFilters(rows, search, now),
-            sort.key,
-            sort.direction,
-          ),
-    // `now` moves only with the data: the buckets are days wide.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [enhanced, rows, search, sort.key, sort.direction],
-  );
 
   const roleFilterOptions: FilterOption[] = useMemo(() => {
     const names = new Set<string>();
@@ -289,7 +260,7 @@ export function Members({
 
   // Announce the count once per distinct result (never on the first load: the table says it itself).
   const lastCount = useRef<string | null>(null);
-  const shownCount = ledger.total ?? filtered.length;
+  const shownCount = ledger.total ?? rows.length;
   useEffect(() => {
     if (status !== "ready" || forbidden) return;
     const key = `${shownCount}:${applied}`;
@@ -319,7 +290,6 @@ export function Members({
         canWrite,
         canRevoke,
         soleAdminId,
-        enhanced,
         onOpen: (u) => onOpen(u.id),
         onChangeRole: (u) => onSearchChange({ edit: u.id }),
         onSignOut: setSigningOut,
@@ -328,7 +298,7 @@ export function Members({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, iana, me.user_id, canWrite, canRevoke, soleAdminId, enhanced],
+    [t, iana, me.user_id, canWrite, canRevoke, soleAdminId],
   );
 
   // A member opened in the drawer stays available while a filter moves them out of the loaded rows.
@@ -349,10 +319,9 @@ export function Members({
   const editing = find(search.edit);
   const creating = search.new !== undefined;
   const linked = search.member ?? search.edit;
-  // A newer server pages: a linked member beyond the loaded pages is looked for, a page at a time.
+  // A linked member beyond the loaded pages is looked for, a page at a time.
   useEffect(() => {
     if (
-      enhanced &&
       linked !== undefined &&
       !selected &&
       ledger.hasMore &&
@@ -360,26 +329,21 @@ export function Members({
       rows.length < 5000
     )
       ledger.loadMore();
-  }, [enhanced, linked, selected, ledger, rows.length]);
+  }, [linked, selected, ledger, rows.length]);
   // Not in what was read: gone, unless more pages simply have not been reached.
   const missing =
     search.member !== undefined &&
     !selected &&
-    (!enhanced || applied === 0) &&
+    applied === 0 &&
     ledger.isSuccess &&
     !ledger.isFetching &&
     !ledger.hasMore;
 
-  const legacyTokens = useTenantTokens(
-    tenantId,
-    canReadTokens && !enhanced && selected !== undefined,
-  );
-  const userTokens = useUserTokens(
+  const tokensQuery = useUserTokens(
     tenantId,
     selected?.id ?? "",
-    canReadTokens && enhanced && selected !== undefined,
+    canReadTokens && selected !== undefined,
   );
-  const tokensQuery = enhanced ? userTokens : legacyTokens;
   const tokensState: TokensState = !canReadTokens
     ? { kind: "needs-permission" }
     : tokensQuery.isError
@@ -387,9 +351,7 @@ export function Members({
       : tokensQuery.data && selected
         ? {
             kind: "ready",
-            tokens: enhanced
-              ? tokensQuery.data.rows
-              : tokensFor(tokensQuery.data.rows, selected.id),
+            tokens: tokensQuery.data.rows,
             truncated: tokensQuery.data.truncated,
           }
         : { kind: "loading" };
@@ -397,18 +359,16 @@ export function Members({
   const sessionsQuery = useMemberSessions(
     tenantId,
     selected?.id ?? "",
-    enhanced && canRead && selected !== undefined,
+    canRead && selected !== undefined,
   );
-  const sessionsState: SessionsState | undefined = !enhanced
-    ? undefined
-    : sessionsQuery.isError
-      ? sessionsQuery.error instanceof APIError &&
-        sessionsQuery.error.status === 404
-        ? { kind: "unavailable" }
-        : { kind: "error" }
-      : sessionsQuery.data
-        ? { kind: "ready", sessions: sessionsQuery.data }
-        : { kind: "loading" };
+  const sessionsState: SessionsState = sessionsQuery.isError
+    ? sessionsQuery.error instanceof APIError &&
+      sessionsQuery.error.status === 404
+      ? { kind: "unavailable" }
+      : { kind: "error" }
+    : sessionsQuery.data
+      ? { kind: "ready", sessions: sessionsQuery.data }
+      : { kind: "loading" };
   const endSession = useRevokeMemberSession(tenantId, selected?.id ?? "");
   const [endingSession, setEndingSession] = useState<string | undefined>();
   const onEndSession = (s: MemberSession) => {
@@ -486,9 +446,7 @@ export function Members({
         >
           <ToolbarSearch
             aria-label={t.searchLabel}
-            placeholder={
-              enhanced ? t.searchPlaceholderServer : t.searchPlaceholder
-            }
+            placeholder={t.searchPlaceholder}
             query={text}
             onQueryChange={setText}
           />
@@ -541,11 +499,6 @@ export function Members({
           />
         </Toolbar>
 
-        {ledger.truncated ? (
-          <InlineAlert tone="warning" insertion="dynamic">
-            {t.truncated(rows.length)}
-          </InlineAlert>
-        ) : null}
         {missing ? (
           <InlineAlert
             tone="warning"
@@ -562,7 +515,7 @@ export function Members({
           variant="ledger"
           aria-label={t.tableLabel}
           columns={columns}
-          rows={filtered}
+          rows={rows}
           getRowLabel={(u) =>
             u.role
               ? t.rowLabel(u.email, t.roleName(u.role))
@@ -597,11 +550,7 @@ export function Members({
             className="flex flex-wrap items-center gap-3"
           >
             <span className="text-small text-fg-muted">
-              {enhanced && ledger.total !== undefined
-                ? t.showingOfTotal(rows.length, ledger.total)
-                : applied > 0
-                  ? t.loadMoreHint
-                  : t.showingOf(rows.length)}
+              {t.showingOfTotal(rows.length, ledger.total ?? rows.length)}
             </span>
             <Button
               onClick={ledger.loadMore}
@@ -681,7 +630,6 @@ export function Members({
           roles={options}
           members={rows}
           invites={invitesQuery.data ?? []}
-          enhanced={enhanced}
         />
       ) : null}
 
@@ -694,7 +642,6 @@ export function Members({
           selfId={me.user_id}
           members={rows}
           complete={complete}
-          enhanced={enhanced}
           onClose={() => onSearchChange({ edit: undefined }, { replace: true })}
           onSaved={() => onSearchChange({ edit: undefined }, { replace: true })}
         />
@@ -737,8 +684,6 @@ export function Members({
           member={removing}
           tenantId={tenantId}
           tenantName={me.tenant.name}
-          canRevoke={canRevoke}
-          enhanced={enhanced}
           onClose={() => setRemoving(null)}
           onDone={(m) => {
             if (search.member === m.id) onCloseOverlay();

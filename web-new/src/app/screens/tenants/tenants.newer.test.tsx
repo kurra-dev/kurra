@@ -1,5 +1,5 @@
-// Organization > Tenants against a newer server (counts, meta.total, derived slug, grant_creator, restore, the 409 on the
-// current tenant). The older server's behaviour is covered by tenants.test.tsx, which uses the default stub.
+// Organization > Tenants: the server's counts, derived slug, grant_creator, removed tenants and restore, and the 409 on
+// the current tenant. The rest of the page is covered by tenants.test.tsx.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
@@ -102,10 +102,9 @@ const pickItem = async (user: User, name: string, item: string) => {
 const removedTenant = () =>
   tenant("t9", "legacy", { created_at: "2026-01-01T10:00:00Z" });
 
-describe("Tenants on a newer server", () => {
+describe("Tenants: counts, creator grant and removed tenants", () => {
   it("shows the server's member and registry counts without the people list", async () => {
     const world = newWorld({
-      newer: true,
       registries: { t1: 4, t2: 1 },
       // The people list failing must not matter: the counts come with the tenants.
       fail: (c) =>
@@ -135,11 +134,10 @@ describe("Tenants on a newer server", () => {
   });
 
   it("adds by name only, leaving the slug to the server", async () => {
-    const world = newWorld({ newer: true });
+    const world = newWorld();
     stubTenantsApi(world);
     const { user } = renderPage(owner, { new: "add" });
     const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
-    // The first list response tells the page which server it is talking to: the extra field appears once it has.
     await within(dialog).findByRole("combobox", { name: /Add me as/ });
     await user.type(
       within(dialog).getByRole("textbox", { name: /^Name/ }),
@@ -157,7 +155,7 @@ describe("Tenants on a newer server", () => {
   });
 
   it("adds the person with a role they chose, in the same request", async () => {
-    const world = newWorld({ newer: true });
+    const world = newWorld();
     stubTenantsApi(world);
     const { user } = renderPage(owner, { new: "add" });
     const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
@@ -183,7 +181,6 @@ describe("Tenants on a newer server", () => {
 
   it("offers only the roles whose permissions the person holds", async () => {
     const world = newWorld({
-      newer: true,
       roles: [
         { name: "admin", permissions: ["tokens:write", "users:write"] },
         { name: "reader", permissions: ["tokens:self"] },
@@ -208,24 +205,8 @@ describe("Tenants on a newer server", () => {
     expect(screen.queryByRole("option", { name: "Auditor" })).toBeNull();
   });
 
-  it("does not offer the field on an older server", async () => {
-    const world = newWorld();
-    stubTenantsApi(world);
-    renderPage(owner, { new: "add" });
-    const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
-    // The dialog is modal, so the page behind it is hidden: wait on the list request and let its answer land.
-    await waitFor(() =>
-      expect(callsOf(world, "GET", /\/o1\/tenants$/).length).toBeGreaterThan(0),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(
-      within(dialog).queryByRole("combobox", { name: /Add me as/ }),
-    ).toBeNull();
-  });
-
   it("turns the server's slug conflict into a sentence in the dialog", async () => {
     const world = newWorld({
-      newer: true,
       fail: (c) =>
         c.method === "POST" && c.path.endsWith("/o1/tenants")
           ? failure(409, "conflict", "slug is already in use", "slug")
@@ -249,7 +230,7 @@ describe("Tenants on a newer server", () => {
 
   it("maps the server's 409 for the current tenant to the page's own words", async () => {
     // The page's own guard keeps the action unavailable; a stale view can still reach the server.
-    const world = newWorld({ newer: true, currentId: "t2" });
+    const world = newWorld({ currentId: "t2" });
     stubTenantsApi(world);
     const { user } = renderPage();
     await pickItem(user, "data-eng", "Delete tenant");
@@ -265,7 +246,7 @@ describe("Tenants on a newer server", () => {
   });
 
   it("lists removed tenants on request, ghosted and tagged, and restores one", async () => {
-    const world = newWorld({ newer: true, removed: [removedTenant()] });
+    const world = newWorld({ removed: [removedTenant()] });
     stubTenantsApi(world);
     const { user } = renderPage(owner, { removed: "show" });
     const t = await table();
@@ -295,7 +276,6 @@ describe("Tenants on a newer server", () => {
 
   it("says why a restore failed when the slug has been reused", async () => {
     const world = newWorld({
-      newer: true,
       removed: [removedTenant()],
       slugTaken: true,
     });
@@ -317,18 +297,8 @@ describe("Tenants on a newer server", () => {
     ).toBeInTheDocument();
   });
 
-  it("does not offer removed tenants on an older server", async () => {
-    stubTenantsApi(newWorld());
-    renderPage(owner, { removed: "show" });
-    const t = await table();
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
-    expect(screen.queryByText("Showing removed tenants")).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Removed/ })).toBeNull();
-  });
-
   it("does not count removed tenants toward the limit", async () => {
     const world = newWorld({
-      newer: true,
       organizationMax: 3,
       removed: [removedTenant()],
     });
@@ -340,7 +310,7 @@ describe("Tenants on a newer server", () => {
   });
 
   it("has no axe violations with removed tenants shown", async () => {
-    stubTenantsApi(newWorld({ newer: true, removed: [removedTenant()] }));
+    stubTenantsApi(newWorld({ removed: [removedTenant()] }));
     const { container } = renderPage(owner, { removed: "show" });
     const t = await table();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(5));

@@ -12,7 +12,6 @@ import {
   filterGroups,
   groupCatalog,
   groupGranted,
-  hasServerCounts,
   isInUse,
   isOrgScoped,
   isRegistryScoped,
@@ -70,18 +69,6 @@ describe("classification", () => {
     expect(isOrgScoped(p("org_audit:read", "read", "org"))).toBe(true);
     expect(isOrgScoped(p("sso_connections:read", "read", "org"))).toBe(true);
   });
-
-  it("falls back to registry_scoped when an older server sends no scope", () => {
-    // An older server's catalog entry has no scope (and sometimes no registry_scoped).
-    const flagged = {
-      key: "npm:pull",
-      description: "",
-      registry_scoped: true,
-    } as PermissionInfo;
-    const bare = { key: "npm:pull", description: "" } as PermissionInfo;
-    expect(isRegistryScoped(flagged)).toBe(true);
-    expect(isRegistryScoped(bare)).toBe(false);
-  });
 });
 
 describe("groupCatalog", () => {
@@ -123,16 +110,6 @@ describe("groupCatalog", () => {
     const keys = groups.flatMap((g) => g.items.map((i) => i.key));
     expect(keys).not.toContain("org_settings:write");
     expect(keys).not.toContain("org_audit:read");
-  });
-
-  it("keeps a registry permission of an unknown verb class with its resource", () => {
-    // An older server's catalog entry has no verb_class.
-    const unclassified = {
-      ...p("npm:pull", "pull", "registry"),
-      verb_class: undefined,
-    } as unknown as PermissionInfo;
-    const groups = groupCatalog([unclassified]);
-    expect(groups.map((g) => g.resource)).toEqual(["npm"]);
   });
 
   it("labels a resource it does not know from its key", () => {
@@ -266,36 +243,17 @@ describe("sortRoles and matchesRole", () => {
 
 describe("roleUsage", () => {
   const bot = role({ name: "bot", id: "b" });
-  const counts = { byRole: { bot: 4 }, truncated: true };
-  it("prefers the server's counts, tokens included", () => {
-    const u = roleUsage(
-      { ...bot, member_count: 1, token_count: 2 },
-      counts,
-      true,
-    );
-    expect(u).toEqual({ members: 1, atLeast: false, tokens: 2 });
+  it("takes the server's member and token counts", () => {
+    const u = roleUsage({ ...bot, member_count: 1, token_count: 2 });
+    expect(u).toEqual({ members: 1, tokens: 2 });
     expect(isInUse(u)).toBe(true);
     expect(
-      isInUse(
-        roleUsage(
-          { ...bot, member_count: 0, token_count: 0 },
-          undefined,
-          false,
-        ),
-      ),
+      isInUse(roleUsage({ ...bot, member_count: 0, token_count: 0 })),
     ).toBe(false);
   });
-  it("falls back to the client-side member count, with no token count", () => {
-    expect(roleUsage(bot, counts, true)).toEqual({
-      members: 4,
-      atLeast: true,
-      tokens: undefined,
-    });
-    expect(roleUsage(bot, undefined, true).members).toBeUndefined();
-    expect(roleUsage(bot, counts, false).members).toBeUndefined();
-  });
-  it("detects a server that sends counts", () => {
-    expect(hasServerCounts([bot])).toBe(false);
-    expect(hasServerCounts([{ ...bot, member_count: 0 }])).toBe(true);
+  it("holds a role in use through tokens alone", () => {
+    expect(
+      isInUse(roleUsage({ ...bot, member_count: 0, token_count: 3 })),
+    ).toBe(true);
   });
 });

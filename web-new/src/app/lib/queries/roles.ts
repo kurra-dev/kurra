@@ -8,26 +8,12 @@ import {
 } from "@tanstack/react-query";
 
 import { request, unwrap } from "../api";
-import { queryString } from "../query-string";
 import type { PermissionInfo, RoleInput, RoleRecord } from "../types-roles";
 
 export const roleKeys = {
   catalog: ["role-permission-catalog"] as const,
   roles: (tenantId: string) => ["roles", tenantId] as const,
-  members: (tenantId: string) => ["role-members", tenantId] as const,
 };
-
-const PAGE_LIMIT = 200; // pagination.MaxLimit
-/** Up to this many pages of members are read to count them per role (a bounded read, never "all"). */
-export const MEMBER_PAGES = 5;
-
-interface UserRow {
-  role?: string;
-}
-interface UserPage {
-  data: UserRow[];
-  meta?: { has_more?: boolean; next_cursor?: string };
-}
 
 export const rolesApi = {
   catalog: (signal?: AbortSignal) =>
@@ -54,16 +40,6 @@ export const rolesApi = {
     ),
   remove: (tenantId: string, roleId: string) =>
     request<void>("DELETE", `/api/v1/tenants/${tenantId}/roles/${roleId}`),
-  usersPage: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
-    request<UserPage>(
-      "GET",
-      `/api/v1/tenants/${tenantId}/users${queryString({
-        limit: PAGE_LIMIT,
-        cursor,
-      })}`,
-      undefined,
-      { signal },
-    ),
 };
 
 /** The permission catalog: deployment-wide and fixed at runtime. */
@@ -86,34 +62,6 @@ export const tenantRolesOptions = (tenantId: string) =>
 /** Every system role plus the tenant's own custom roles (roles:read). */
 export function useTenantRoles(tenantId: string, enabled: boolean) {
   return useQuery({ ...tenantRolesOptions(tenantId), enabled });
-}
-
-export interface MemberCounts {
-  /** Members per role name. */
-  byRole: Record<string, number>;
-  /** True when more than MEMBER_PAGES pages exist: the counts are lower bounds. */
-  truncated: boolean;
-}
-
-/** Members per role name from the tenant's user list (users:read). The API has no per-role count. */
-export function useRoleMemberCounts(tenantId: string, enabled: boolean) {
-  return useQuery({
-    queryKey: roleKeys.members(tenantId),
-    queryFn: async ({ signal }): Promise<MemberCounts> => {
-      const byRole: Record<string, number> = {};
-      let cursor: string | undefined;
-      for (let page = 0; page < MEMBER_PAGES; page += 1) {
-        const res = await rolesApi.usersPage(tenantId, cursor, signal);
-        for (const u of res.data) {
-          if (u.role) byRole[u.role] = (byRole[u.role] ?? 0) + 1;
-        }
-        cursor = res.meta?.has_more ? res.meta.next_cursor : undefined;
-        if (!cursor) return { byRole, truncated: false };
-      }
-      return { byRole, truncated: true };
-    },
-    enabled,
-  });
 }
 
 function useInvalidateRoles(tenantId: string) {

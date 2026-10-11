@@ -26,7 +26,6 @@ import {
   useCreateRole,
   useDeleteRole,
   usePermissionCatalog,
-  useRoleMemberCounts,
   useTenantRoles,
   useUpdateRole,
 } from "../../lib/queries/roles";
@@ -40,7 +39,7 @@ import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { RoleDetail } from "./role-detail";
 import { RoleForm } from "./role-form";
 import { RoleList } from "./role-list";
-import { hasServerCounts, sortRoles } from "./roles-model";
+import { sortRoles } from "./roles-model";
 import type { RolesSearch } from "./roles-state";
 import { ROLES_ROUTE_KEY, useRolesMessages } from "./roles.messages";
 
@@ -75,7 +74,6 @@ export function Roles({
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has("roles:read");
   const canWrite = has("roles:write");
-  const canCount = has("users:read");
   const tenantID = me.tenant.id;
   const tenantName = me.tenant.name;
   const entitlements = useEntitlements(me.organization.id);
@@ -83,12 +81,6 @@ export function Roles({
   const active = canRead && licensed;
   const roles = useTenantRoles(tenantID, active);
   const catalog = usePermissionCatalog(active);
-  // The client-side member read is only the fallback for a server that sends no counts of its own.
-  const serverCounts = hasServerCounts(roles.data);
-  const counts = useRoleMemberCounts(
-    tenantID,
-    active && canCount && roles.isSuccess && !serverCounts,
-  );
   const create = useCreateRole(tenantID);
   const update = useUpdateRole(tenantID);
   const remove = useDeleteRole(tenantID);
@@ -226,7 +218,6 @@ export function Roles({
       >
         <RoleList
           roles={all}
-          counts={counts.data}
           query={search.q ?? ""}
           onQueryChange={(q) =>
             onSearchChange(
@@ -243,8 +234,6 @@ export function Roles({
             key={selected.id}
             role={selected}
             catalog={catalog.data}
-            counts={counts.data}
-            canCount={(canCount && !counts.isError) || serverCounts}
             canWrite={canWrite}
             zone={resolveZone(zone)}
             query={search.q ?? ""}

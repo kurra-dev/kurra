@@ -421,23 +421,14 @@ describe("Account: identity and sections", () => {
     );
   });
 
-  it("says None without an organization role, and leaves the row out when the server doesn't send it", async () => {
+  it("says None without an organization role", async () => {
     stubApi();
-    const { unmount } = renderAccount({ ...me, org_role: null });
-    let profile = screen.getByRole("region", { name: t.profileLabel });
+    renderAccount({ ...me, org_role: null });
+    const profile = screen.getByRole("region", { name: t.profileLabel });
     expect(
       within(profile).getByText("Organization role", { selector: "dt" })
         .nextElementSibling,
     ).toHaveTextContent(/^None$/);
-    unmount();
-    // An older server sends no org_role at all.
-    const older: Partial<Me> = { ...me };
-    delete older.org_role;
-    renderAccount(older as Me);
-    profile = screen.getByRole("region", { name: t.profileLabel });
-    expect(
-      within(profile).queryByText("Organization role", { selector: "dt" }),
-    ).not.toBeInTheDocument();
   });
 
   it("has no axe violations once everything has loaded", async () => {

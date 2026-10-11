@@ -124,12 +124,10 @@ interface World {
   roles?: RoleRecord[];
   entitled?: boolean;
   rolesStatus?: number;
-  /** role name -> members */
-  members?: Record<string, number>;
   deleteStatus?: number;
   postStatus?: number;
-  /** A newer server: role name -> counts the roles endpoints carry themselves. */
-  serverCounts?: Record<string, { members: number; tokens: number }>;
+  /** Role name -> the member and token counts the roles list carries (zero for a role not named). */
+  counts?: Record<string, { members: number; tokens: number }>;
   /** A full error body for POST (overrides postStatus). */
   postError?: {
     status: number;
@@ -142,10 +140,8 @@ interface World {
 function stubApi(world: World = {}) {
   const roles = [...(world.roles ?? ROLES)];
   const withCounts = (r: RoleRecord): RoleRecord => {
-    const c = world.serverCounts
-      ? (world.serverCounts[r.name] ?? { members: 0, tokens: 0 })
-      : undefined;
-    return c ? { ...r, member_count: c.members, token_count: c.tokens } : r;
+    const c = world.counts?.[r.name] ?? { members: 0, tokens: 0 };
+    return { ...r, member_count: c.members, token_count: c.tokens };
   };
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
@@ -154,12 +150,6 @@ function stubApi(world: World = {}) {
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({ custom_roles: world.entitled ?? true });
     if (p === "/api/v1/permissions") return json({ data: CATALOG });
-    if (p === "/api/v1/tenants/t1/users") {
-      const rows = Object.entries(world.members ?? {}).flatMap(([role, n]) =>
-        Array.from({ length: n }, () => ({ role })),
-      );
-      return json({ data: rows, meta: { has_more: false } });
-    }
     if (p === "/api/v1/tenants/t1/roles") {
       if (method === "POST") {
         if (world.postError)
@@ -311,7 +301,12 @@ const option = (name: RegExp | string) => screen.findByRole("option", { name });
 
 describe("Roles: list and detail", () => {
   it("lists system and custom roles with tags, counts and member totals; the first role is open", async () => {
-    stubApi({ members: { admin: 2, "Deploy bot": 1 } });
+    stubApi({
+      counts: {
+        admin: { members: 2, tokens: 0 },
+        "Deploy bot": { members: 1, tokens: 0 },
+      },
+    });
     renderRoles();
     // System and custom roles are two lists of their own, one container each.
     const system = await screen.findByRole("listbox", { name: "System roles" });
@@ -467,12 +462,8 @@ describe("Roles: states", () => {
     expect(
       screen.queryByRole("heading", { name: /Create custom role/ }),
     ).toBeNull();
-    // Without users:read the member count says why it is missing, with the key in code font.
-    const unknown = screen.getByText("users:read");
-    expect(unknown.tagName).toBe("CODE");
-    expect(unknown.parentElement).toHaveTextContent(
-      "Not shown. Viewing members needs the users:read permission.",
-    );
+    // The counts come with the roles, so reading them needs nothing beyond roles:read.
+    expect(screen.getByText("0 members")).toBeInTheDocument();
   });
 });
 
@@ -731,10 +722,12 @@ describe("Roles: delete", () => {
   });
 
   it("is unavailable while members hold the role", async () => {
-    stubApi({ members: { "Deploy bot": 3 } });
+    stubApi({ counts: { "Deploy bot": { members: 3, tokens: 0 } } });
     const { user } = renderRoles(admin, { role: "r-bot" });
     await waitFor(() =>
-      expect(screen.getByText("3 members")).toBeInTheDocument(),
+      expect(
+        screen.getByText("3 members", { selector: "dd, dd *" }),
+      ).toBeInTheDocument(),
     );
     await user.click(screen.getByRole("button", { name: "More actions" }));
     expect(
@@ -760,10 +753,10 @@ describe("Roles: delete", () => {
   });
 });
 
-describe("Roles: server counts (newer server)", () => {
+describe("Roles: server counts", () => {
   it("shows member and token counts from the roles response and reads no user list", async () => {
     const fn = stubApi({
-      serverCounts: {
+      counts: {
         "Deploy bot": { members: 2, tokens: 5 },
         admin: { members: 1, tokens: 0 },
       },
@@ -773,14 +766,11 @@ describe("Roles: server counts (newer server)", () => {
     expect(
       screen.getByText("2 members", { selector: "dd, dd *" }),
     ).toBeInTheDocument();
-    expect(
-      screen.queryByText(/Tokens with this role aren't counted/),
-    ).toBeNull();
     expect(calls(fn, "GET", "/api/v1/tenants/t1/users")).toHaveLength(0);
   });
 
   it("makes Delete unavailable with the reason when only tokens hold the role", async () => {
-    stubApi({ serverCounts: { "Deploy bot": { members: 0, tokens: 2 } } });
+    stubApi({ counts: { "Deploy bot": { members: 0, tokens: 2 } } });
     const { user } = renderRoles(admin, { role: "r-bot" });
     await screen.findByText("2 tokens");
     await user.click(screen.getByRole("button", { name: "More actions" }));
@@ -789,17 +779,6 @@ describe("Roles: server counts (newer server)", () => {
     await user.hover(item);
     expect(
       await screen.findByText(/2 tokens have this role/),
-    ).toBeInTheDocument();
-  });
-
-  it("an older server still gets the client-side member count and the token caveat", async () => {
-    stubApi({ members: { "Deploy bot": 2 } });
-    renderRoles(admin, { role: "r-bot" });
-    await waitFor(() =>
-      expect(screen.getByText("2 members")).toBeInTheDocument(),
-    );
-    expect(
-      screen.getByText(/Tokens with this role aren't counted/),
     ).toBeInTheDocument();
   });
 });
@@ -947,7 +926,7 @@ describe("Roles: permission picker layout", () => {
 
 describe("Roles: accessibility", () => {
   it("has no axe violations on the workspace", async () => {
-    stubApi({ members: { admin: 1 } });
+    stubApi({ counts: { admin: { members: 1, tokens: 0 } } });
     const { container } = renderRoles();
     await option(/Admin/);
     expect(await axe(container)).toHaveNoViolations();

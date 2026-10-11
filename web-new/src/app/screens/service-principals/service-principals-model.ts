@@ -29,12 +29,7 @@ function systemKeys(
 ): string[] {
   const classes = name === "publisher" ? ["pull", "publish"] : ["pull"];
   return catalog
-    .filter(
-      (p) =>
-        isRegistryScoped(p) &&
-        p.verb_class !== undefined &&
-        classes.includes(p.verb_class),
-    )
+    .filter((p) => isRegistryScoped(p) && classes.includes(p.verb_class))
     .map((p) => p.key)
     .sort();
 }
