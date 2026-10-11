@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { BareHeader } from "./bare-header";
 import { useErrorChrome, type ErrorChrome } from "./chrome";
 import { useErrorPagesMessages } from "./error-pages.messages";
@@ -18,17 +19,6 @@ export interface ErrorPageProps {
   actions: ReactNode;
   /** Defaults to the surrounding chrome: in the frame when there is one, else the bare canvas. */
   chrome?: ErrorChrome;
-}
-
-function useDocumentTitle(title: string) {
-  // Before the page's own content paints.
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      document.title = previous;
-    };
-  }, [title]);
 }
 
 /**

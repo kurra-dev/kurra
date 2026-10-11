@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -32,6 +32,7 @@ import {
   useTenantBucket,
 } from "../../lib/queries/storage";
 import { TenantName } from "../../lib/tenant-name";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { StoragePolicies } from "./storage-policies";
 import { StorageForm } from "./storage-form";
@@ -69,13 +70,7 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
   const [removeError, setRemoveError] = useState<ReactNode>(null);
 
   // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   let body: ReactNode;
   if (!canRead) {

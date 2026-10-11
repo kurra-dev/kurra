@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { resolveZone } from "@/components/datetime-picker";
@@ -19,6 +19,7 @@ import { useOrgMembers } from "../../lib/queries/activity";
 import { useOrgMemberships } from "../../lib/queries/org-members";
 import { planLacks, useEntitlements } from "../../lib/queries/shell";
 import { OrganizationName } from "../../lib/tenant-name";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { orgMemberColumns } from "./columns";
 import {
@@ -74,13 +75,7 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
 
   const [removing, setRemoving] = useState<OrgMemberRow | null>(null);
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const forbidden =
     !canRead ||

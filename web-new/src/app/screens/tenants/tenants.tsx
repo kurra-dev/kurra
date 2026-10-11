@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Chip } from "@/components/chip-scoped-label";
@@ -45,6 +38,7 @@ import {
   useMyTenantsInOrg,
 } from "../../lib/queries/shell";
 import { OrganizationName } from "../../lib/tenant-name";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { FilterMulti } from "../activity/filters";
 import { asList, useQueryText } from "../registry-common/use-query-text";
@@ -122,13 +116,7 @@ export function Tenants({
   const organizations = useMyOrganizations();
   const entitlements = useEntitlements(orgId);
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const forbidden =
     !canRead ||
