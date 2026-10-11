@@ -1,6 +1,7 @@
 // A mocked registries API for the Mirrors and Hosted page tests: the unified list, create, patch, remove, restore and purge, the
 // credentials list, the mirror allowlist, reservations, the ever-hosted record and the bucket. State changes are applied to the
 // world, as the server would, so a test can follow a flow through a refetch.
+/* eslint-disable lingui/no-unlocalized-strings -- a test stub: its strings are schema names and fixture data, never shown */
 import { vi } from "vitest";
 
 import { expectMatchesSpec } from "@/test/contract";
