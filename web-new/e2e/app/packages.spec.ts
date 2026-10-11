@@ -154,7 +154,7 @@ test.describe("results", () => {
     expect(last.get("name")).toBe("requests");
   });
 
-  test("an ecosystem pill rewrites the search text and q; results then collapse the pills into one Ecosystem filter", async ({
+  test("an ecosystem pill rewrites the search text and q; results then drop the pills and show the qualifier as a chip", async ({
     page,
   }) => {
     const rec = await mockApi(page);
@@ -167,47 +167,16 @@ test.describe("results", () => {
     await expect(option(page, /requests/)).toBeVisible();
     await expect(option(page, /lodash/)).toHaveCount(0);
     expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi");
-    // Results: the twelve pills are gone, one filter shows the count.
+    // Results: the twelve pills are gone and there is no second Ecosystem control, only the chip.
     await expect(
       page.getByRole("button", { name: "npm", exact: true }),
     ).toHaveCount(0);
-    const filter = page.locator("[data-slot=package-browser-ecosystem-filter]");
-    await expect(filter.getByText("1", { exact: true })).toBeVisible();
-    // A second ecosystem ORs by appending a second qualifier; the filter applies when it closes.
-    const combo = filter.getByRole("combobox", { name: "Filter by ecosystem" });
-    await combo.click();
-    await page.getByRole("option").filter({ hasText: /^npm$/ }).click();
-    await page.keyboard.press("Escape");
-    await expect(box).toHaveValue("ecosystem:pypi ecosystem:npm");
-    await expect(option(page, /lodash/)).toBeVisible();
-    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("pypi,npm");
-    // Unchecking one removes just that qualifier.
-    await combo.click();
-    await page
-      .getByRole("option")
-      .filter({ hasText: /^PyPI$/ })
-      .click();
-    await page.keyboard.press("Escape");
-    await expect(box).toHaveValue("ecosystem:npm");
-    expect(rec.artifacts.at(-1)?.get("ecosystem")).toBe("npm");
-    // Back restores the previous text.
-    await page.goBack();
-    await expect(box).toHaveValue("ecosystem:pypi ecosystem:npm");
-  });
-
-  test("a typed qualifier is reflected in the Ecosystem filter and free text survives a change", async ({
-    page,
-  }) => {
-    await mockApi(page);
-    await page.goto(
-      `${BASE}?q=${encodeURIComponent("lo size:<6mb ecosystem:npm")}`,
-    );
-    const filter = page.locator("[data-slot=package-browser-ecosystem-filter]");
-    await expect(filter.getByText("1", { exact: true })).toBeVisible();
-    await filter.getByRole("combobox", { name: "Filter by ecosystem" }).click();
-    await page.getByRole("option").filter({ hasText: /^npm$/ }).click();
-    await page.keyboard.press("Escape");
-    await expect(page.locator('input[name="q"]')).toHaveValue("lo size:<6mb");
+    await expect(
+      page.locator("[data-slot=package-browser-ecosystem-filter]"),
+    ).toHaveCount(0);
+    await expect(page.getByRole("search").getByRole("listitem")).toHaveText([
+      "ecosystem:pypi",
+    ]);
   });
 
   test("landing: search sits directly above the centered pills, the group vertically centered", async ({
@@ -598,10 +567,10 @@ test.describe("query chips in the search field", () => {
     await expect(box).toBeFocused();
     await expect(
       page.locator("[data-slot=package-browser-ecosystem-filter]"),
-    ).toBeVisible();
+    ).toHaveCount(0);
   });
 
-  test("Backspace after a chip removes it, the x commits a removal, and the filter follows", async ({
+  test("Backspace after a chip removes it, the x commits a removal", async ({
     page,
   }) => {
     await mockApi(page);

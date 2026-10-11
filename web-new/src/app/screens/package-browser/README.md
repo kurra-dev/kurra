@@ -28,15 +28,14 @@ The package browser: results list on the left, package detail on the right, one 
 | Mode         | When                              | Shows                                                                                   |
 | ------------ | --------------------------------- | --------------------------------------------------------------------------------------- |
 | `unselected` | no query text, no pick            | landing (below), or the cold-start checklist (`first-run-empty`) when nothing is cached |
-| `results`    | any query text (pills write text) | Ecosystem filter, count, list, "Load more"                                              |
+| `results`    | any query text (pills write text) | count, list, "Load more"                                                                |
 | `selected`   | `ecosystem` and `name` set        | list (left, `--master-w`) + `PackageDetailPane` (right)                                 |
 
 Landing layout: with cached packages and nothing searched, the search field, the ecosystem pills (centered, wrapped
 rows centered too) and the prompt form one group, vertically centered in the page. It is the same `<header>` and
 field element as in results, only restyled, so committing a search keeps the field's focus; in results the field sits
-at the top with a bottom border. In results the twelve pills collapse into one `EcosystemFilterSelect` (a
-toolbar-filter `MultiSelect`, applies when its popup closes, with a count badge of the active ecosystems); it
-still rewrites the text through `toggleEcosystemQualifier`, so the text stays the only source of truth. With nothing cached the field stays at the
+at the top with a bottom border. In results the pills are gone: an ecosystem is filtered by the `ecosystem:` qualifier in
+the search text (a chip), which stays the only source of truth. With nothing cached the field stays at the
 top and the cold-start checklist fills the page (no pills).
 
 In the split view the browser is bound to the viewport (from a 1100px viewport), so the list and the detail scroll
