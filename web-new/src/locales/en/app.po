@@ -13135,18 +13135,6 @@ msgstr "{count, plural, one {# package matches} other {# packages match}}"
 msgid "package-browser.detail-label"
 msgstr "Package details"
 
-#. Shown in the ecosystem menu when no ecosystem is selected, so results come from every ecosystem.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.ecosystem-any"
-msgstr "Any ecosystem"
-
-#. Visible caption before the ecosystem menu above the results. Ecosystem is the kind of registry, such as npm or PyPI.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.ecosystem-filter"
-msgstr "Ecosystem"
-
 #. Body when a search finds nothing. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts

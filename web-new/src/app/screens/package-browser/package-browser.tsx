@@ -21,7 +21,7 @@ import {
   type PackageBrowserSelection,
 } from "./browser-state";
 import { UnselectedPane } from "./cold-start";
-import { EcosystemFilterSelect, EcosystemFilters } from "./ecosystem-filters";
+import { EcosystemFilters } from "./ecosystem-filters";
 import { usePackageBrowserMessages } from "./package-browser.messages";
 import { useFittingPlaceholder } from "./fit-placeholder";
 import { ResultsList } from "./results-list";
@@ -152,9 +152,6 @@ export function PackageBrowser({
     />
   );
 
-  const toggleMany = (ecosystems: readonly string[]) =>
-    writeQuery(ecosystems.reduce(toggleEcosystemQualifier, live.current));
-
   const pillRow = <EcosystemFilters active={pills} onToggle={togglePill} />;
 
   const selectedId =
@@ -168,13 +165,7 @@ export function PackageBrowser({
 
   const list = (
     <>
-      {mode === "selected" ? (
-        <div className="pt-4" />
-      ) : (
-        <div className="p-4">
-          <EcosystemFilterSelect active={pills} onChange={toggleMany} />
-        </div>
-      )}
+      <div className="pt-4" />
       <p
         data-slot="package-browser-count"
         className="min-h-6 px-4 pb-2 text-small text-fg-muted"
