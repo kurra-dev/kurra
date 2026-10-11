@@ -350,6 +350,33 @@ describe("minimum release age row", () => {
   });
 });
 
+describe("reputation check row", () => {
+  const rep = (decision: string) =>
+    detail({
+      reputation: {
+        status: "evaluated",
+        decision,
+        source: "automated_detector",
+        reasons: [],
+      },
+    });
+
+  it("allowed: says no strong typosquatting signs were found, not that the name differs from others", async () => {
+    trust(rep("allow"));
+    expect(
+      await screen.findByText(
+        "This package doesn't show strong signs of a typosquatting attempt.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/closely resemble/)).toBeNull();
+  });
+
+  it("warn and block keep their own wording", async () => {
+    trust(rep("warn"));
+    expect(await screen.findByText(/^Suspicious\./)).toBeInTheDocument();
+  });
+});
+
 describe("published date", () => {
   const source = { ecosystem: "npm", name: "lodash", tenantId: "t1" };
   it("shows Published when the version has a release time", async () => {
@@ -476,7 +503,9 @@ describe("registry signature row", () => {
     );
     await screen.findByText("Registry signature");
     expect(screen.queryByText(/requires the Enterprise plan/)).toBeNull();
-    expect(screen.queryByText(/^Policy:/)).toBeNull();
+    expect(
+      screen.queryByText(/enforced|are blocked|with a warning/),
+    ).toBeNull();
   });
 
   it("blocked by a require policy: the blocked pill, the server's reason and the policy", async () => {
@@ -500,7 +529,7 @@ describe("registry signature row", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /versions that are not verified against their upstream are blocked/,
+        /Versions that are not verified against their upstream are blocked/,
       ),
     ).toBeInTheDocument();
   });
@@ -570,7 +599,7 @@ describe("registry signature row", () => {
         registry_signature: { scheme: "checksum_database", ...rs },
       });
 
-    it("verified: reads as a hash check against the log and names the log", async () => {
+    it("verified: one plain sentence, with no box naming the log", async () => {
       trustWithPlan(
         goDetail({
           state: "verified",
@@ -581,19 +610,38 @@ describe("registry signature row", () => {
       );
       expect(await screen.findByText("Checksum database")).toBeInTheDocument();
       expect(
-        screen.getByText(/hash matches the checksum database/),
+        screen.getByText("Matches the public checksum database."),
       ).toBeInTheDocument();
-      expect(screen.getByText("sum.golang.org")).toBeInTheDocument();
+      expect(screen.queryByText("sum.golang.org")).toBeNull();
+      expect(screen.queryByText("Log")).toBeNull();
       // Not worded as a signature: nobody signed this file.
       expect(screen.queryByText("Registry signature")).toBeNull();
       expect(screen.queryByText("Signing key")).toBeNull();
+    });
+
+    it("the policy continues the same sentence instead of standing on its own line", async () => {
+      trustWithPlan(
+        goDetail({
+          state: "verified",
+          key_id: "sum.golang.org",
+          policy: "off",
+          blocked: false,
+        }),
+        true,
+      );
+      expect(
+        await screen.findByText(
+          "Matches the public checksum database. Upstream verification is checked but not required by your organization or tenant policy.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^Policy:/)).toBeNull();
     });
 
     it("a hash that differs is a mismatch with a plain warning, not a missing signature", async () => {
       trustWithPlan(goDetail({ state: "invalid", blocked: false }), true);
       expect(await screen.findByText("Mismatch")).toBeInTheDocument();
       expect(
-        screen.getByText(/hash does not match the checksum database/),
+        screen.getByText("Doesn't match the public checksum database."),
       ).toBeInTheDocument();
       expect(screen.queryByText("Invalid")).toBeNull();
       expect(screen.queryByText("Unsigned")).toBeNull();
@@ -611,7 +659,7 @@ describe("registry signature row", () => {
         true,
       );
       expect(
-        await screen.findByText(/not in a public checksum database/),
+        await screen.findByText("Not listed in a public checksum database."),
       ).toBeInTheDocument();
     });
 
@@ -627,7 +675,7 @@ describe("registry signature row", () => {
       );
       expect(
         await screen.findByText(
-          /checked against the checksum database. kurra checks it the next time it is pulled/,
+          /^Cached before it was checked against the checksum database\. It is checked on its next pull\./,
         ),
       ).toBeInTheDocument();
     });
@@ -734,7 +782,7 @@ describe("registry signature row", () => {
       expect(await screen.findByText("Blocked")).toBeInTheDocument();
       expect(screen.getByText(/does not allow/)).toBeInTheDocument();
       expect(
-        screen.getByText(/Policy: versions whose build attestation/),
+        screen.getByText(/Versions whose build attestation/),
       ).toBeInTheDocument();
     });
 

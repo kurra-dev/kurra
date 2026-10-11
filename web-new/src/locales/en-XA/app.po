@@ -13229,10 +13229,64 @@ msgstr ""
 msgid "package-browser.version-count"
 msgstr ""
 
+#. Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-id"
+msgstr ""
+
+#. Column header of the advisories table: how severe the advisory is, such as high or critical.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-severity"
+msgstr ""
+
+#. Column header of the advisories table: the advisory's title. Noun.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.col-title"
+msgstr ""
+
 #. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/vulnerabilities.tsx
 msgid "package-detail.advisories.last-checked"
+msgstr ""
+
+#. How many advisories have the highest severity, in a list such as 8 critical and 3 high. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-critical"
+msgstr ""
+
+#. How many advisories have high severity, in a list such as 8 critical and 3 high. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-high"
+msgstr ""
+
+#. How many advisories are informational only, the lowest severity, in a list such as 1 low and 2 informational. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-info"
+msgstr ""
+
+#. How many advisories have low severity, in a list such as 4 moderate and 1 low. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-low"
+msgstr ""
+
+#. How many advisories have moderate severity, in a list such as 2 high and 4 moderate. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-moderate"
+msgstr ""
+
+#. How many advisories have no severity the source gave, in a list such as 8 critical and 1 of unknown severity. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-unknown"
 msgstr ""
 
 #. Status badge: no advisory is known for this version.
@@ -13265,10 +13319,10 @@ msgstr ""
 msgid "package-detail.advisories.panel"
 msgstr ""
 
-#. Link to the full text of an advisory on another website.
+#. Accessible name of the table that lists the security advisories of this package version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.advisories.view"
+msgid "package-detail.advisories.table"
 msgstr ""
 
 #. Accessible name of the link to an advisory. The placeholder is the advisory title. Opens in a new browser tab.
@@ -14483,10 +14537,22 @@ msgstr ""
 msgid "package-detail.trust.aq-evaluated"
 msgstr ""
 
-#. Label before the list of advisory IDs that matched this version.
+#. Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.aq-matched"
+msgid "package-detail.trust.aq-matched-description"
+msgstr ""
+
+#. Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-more-in-panel"
+msgstr ""
+
+#. Label before a short list of advisory IDs, the most severe ones of those that matched.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-most-severe"
 msgstr ""
 
 #. Name of the row about the automatic decision from published advisories.
@@ -14549,19 +14615,19 @@ msgstr ""
 msgid "package-detail.trust.at-not-recorded-pending"
 msgstr ""
 
-#. Shown under the build attestation row when the policy is off.
+#. Sentence about the policy, after the result in the build attestation row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-off"
 msgstr ""
 
-#. Shown under the build attestation row when the policy refuses versions it cannot accept.
+#. Sentence about the policy, after the result in the build attestation row, when the policy refuses versions it cannot accept.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-require"
 msgstr ""
 
-#. Shown under the build attestation row when the policy only warns about versions it cannot accept.
+#. Sentence about the policy, after the result in the build attestation row, when the policy only warns about versions it cannot accept.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-warn"
@@ -14595,12 +14661,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-invalid"
-msgstr ""
-
-#. Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.cd-key"
 msgstr ""
 
 #. Name of the Trust row about comparing a downloaded file's hash with a public, signed log of every version's hash (the Go checksum database).
@@ -14637,6 +14697,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-verified"
+msgstr ""
+
+#. Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. The placeholder is the count for each severity, for example 8 critical and 3 high.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.decision-by-advisories"
 msgstr ""
 
 #. Name of the row showing the recorded decision (blocked) and its reason.
@@ -14861,7 +14927,7 @@ msgstr ""
 msgid "package-detail.trust.reason-recorded"
 msgstr ""
 
-#. Result of the reputation check when it found no lookalike.
+#. Result of the reputation check when its name heuristics found no strong sign that the package imitates a popular one. Typosquatting is publishing a package under a name that is a small typo of a well-known one.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-clear"
@@ -14969,19 +15035,19 @@ msgstr ""
 msgid "package-detail.trust.rs-not-recorded-pending"
 msgstr ""
 
-#. Shown under the upstream verification row when the policy is off.
+#. Sentence about the policy, after the result in the upstream verification row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-off"
 msgstr ""
 
-#. Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.
+#. Sentence about the policy, after the result in the upstream verification row (a signature or a checksum), when the policy refuses versions that could not be verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-require"
 msgstr ""
 
-#. Shown under the upstream verification row when the policy only warns about versions that could not be verified.
+#. Sentence about the policy, after the result in the upstream verification row, when the policy only warns about versions that could not be verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-warn"

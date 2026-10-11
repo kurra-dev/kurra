@@ -1,0 +1,202 @@
+import { screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { renderWithProviders } from "@/test/render";
+
+import type {
+  AdvisoryDetail,
+  ArtifactDetail,
+} from "../../lib/types-package-detail";
+import { MATCHED_ADVISORIES_SHOWN, summariseMatched } from "./advisory-summary";
+import { TrustSection } from "./trust";
+import type { PackageDetailModel } from "./use-package-detail";
+
+const NOW = new Date().toISOString();
+
+function advisory(id: number, severity: string): AdvisoryDetail {
+  return {
+    id: `GHSA-${id}`,
+    title: `Advisory title ${id}`,
+    severity,
+    url: `https://example.com/${id}`,
+  };
+}
+
+// Cycles low, high, critical, high, so the server's order is not the severity order.
+const SEVERITIES = ["low", "high", "critical", "high"];
+function advisories(count: number): AdvisoryDetail[] {
+  return Array.from({ length: count }, (_, i) =>
+    advisory(i + 1, SEVERITIES[i % SEVERITIES.length]!),
+  );
+}
+
+function artifact(list: AdvisoryDetail[], reasons: string[]): ArtifactDetail {
+  return {
+    ecosystem: "npm",
+    name: "lodash",
+    version: "4.17.21",
+    path: "lodash/-/lodash-4.17.21.tgz",
+    size_bytes: 1,
+    cached_at: NOW,
+    last_accessed_at: NOW,
+    download_count: 1,
+    checksums: { sha256: "a".repeat(64), sha1: "b".repeat(40), sri: "x" },
+    vulnerabilities: { status: "checked", checked_at: NOW, advisories: list },
+    attestations: {
+      kind: "not_available",
+      status: "not_available",
+      reason: "",
+    },
+    governance: { decision: "block", source: "automated", reasons },
+  };
+}
+
+function render(list: AdvisoryDetail[], reasons: string[] = []) {
+  const a = artifact(list, reasons.length ? reasons : list.map((x) => x.title));
+  const m = {
+    ecosystem: "npm",
+    isNpm: true,
+    isNpmPublished: false,
+    advisoryVerdict: {
+      decision: "block",
+      ecosystem: "npm",
+      name: "lodash",
+      version: "4.17.21",
+      evaluated_at: NOW,
+      matched_advisory_ids: list.map((x) => x.id),
+      reasons: list.map((x) => x.title),
+    },
+    entitled: () => true,
+    entitlements: { isLoading: false, data: { advisory_block: true } },
+  } as unknown as PackageDetailModel;
+  return renderWithProviders(<TrustSection m={m} artifact={a} />);
+}
+
+async function waitForRow(id: string): Promise<HTMLElement> {
+  await screen.findByText("Advisory check");
+  return document.getElementById(id)!;
+}
+
+describe("summariseMatched", () => {
+  it("groups by severity, most severe first, and orders the ids the same way", () => {
+    const s = summariseMatched(
+      ["GHSA-1", "GHSA-2", "GHSA-3", "GHSA-4"],
+      advisories(4),
+    );
+    expect(s.total).toBe(4);
+    // 1 low, 2 high, 3 critical, 4 high
+    expect(s.byLevel.map((b) => [b.level, b.count])).toEqual([
+      ["critical", 1],
+      ["high", 2],
+      ["low", 1],
+    ]);
+    expect(s.ids).toEqual(["GHSA-3", "GHSA-2", "GHSA-4", "GHSA-1"]);
+  });
+
+  it("counts an id the advisory list does not know as unknown, and ignores repeats", () => {
+    const s = summariseMatched(["GHSA-1", "GHSA-1", "GHSA-9"], advisories(2));
+    expect(s.total).toBe(2);
+    expect(s.byLevel.map((b) => [b.level, b.count])).toEqual([
+      ["low", 1],
+      ["unknown", 1],
+    ]);
+  });
+});
+
+describe("Trust with many matching advisories", () => {
+  it("summarises the decision in words, a count and a severity breakdown, not a title each", async () => {
+    render(advisories(12));
+    // 12 advisories cycle low, high, critical, high: 3 critical, 6 high, 3 low.
+    expect(
+      await screen.findByText(
+        "Blocked by 12 matching advisories: 3 critical, 6 high, and 3 low.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Advisory title/)).toBeNull();
+  });
+
+  it("uses plain text only in the Decision and Advisory check rows: no severity pills", async () => {
+    render(advisories(12));
+    await screen.findByText("Advisory check");
+    for (const id of ["governance-panel", "advisory-panel"]) {
+      const row = document.getElementById(id)!;
+      expect(row.querySelector("[data-slot=severity-pill]")).toBeNull();
+    }
+  });
+
+  it("replaces the general description with a count in the Advisory check row, with no 'Matching advisories' text", async () => {
+    render(advisories(12));
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(
+        "12 advisories reach this tenant's severity thresholds.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(row).queryByText(/Compares published advisory data/),
+    ).toBeNull();
+    expect(within(row).queryByText(/Matching advisories/)).toBeNull();
+    expect(within(row).getByText("Most severe:")).toBeInTheDocument();
+  });
+
+  it("bounds the advisory check row: the most severe ids and a link to the rest", async () => {
+    render(advisories(12));
+    await screen.findByText("Advisory check");
+    const row = document.getElementById("advisory-panel")!;
+    const links = within(row)
+      .getAllByRole("link")
+      .map((l) => l.textContent);
+    // Five ids, critical first (3, 7, 11 are critical), then the link to the panel.
+    expect(links.slice(0, MATCHED_ADVISORIES_SHOWN)).toEqual([
+      "#GHSA-3",
+      "#GHSA-7",
+      "#GHSA-11",
+      "#GHSA-2",
+      "#GHSA-4",
+    ]);
+    expect(links).toHaveLength(MATCHED_ADVISORIES_SHOWN + 1);
+    expect(links.at(-1)).toBe("and 7 more in Advisories");
+  });
+
+  it("keeps a reason that is not an advisory title next to the summary", async () => {
+    render(advisories(12), [
+      ...advisories(12).map((x) => x.title),
+      "Reported upstream",
+    ]);
+    expect(
+      await screen.findByText(/^Blocked by 12 matching advisories: /),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Reported upstream")).toBeInTheDocument();
+  });
+});
+
+describe("Trust with a few matching advisories", () => {
+  it("lists the reasons and every id, with no summary and no link to more", async () => {
+    render(advisories(3));
+    await screen.findByText("Advisory check");
+    expect(screen.queryByText(/matching advisor/)).toBeNull();
+    expect(
+      screen.getByText("Advisory title 1; Advisory title 2; Advisory title 3"),
+    ).toBeInTheDocument();
+    const row = document.getElementById("advisory-panel")!;
+    expect(
+      within(row).getByText(
+        "3 advisories reach this tenant's severity thresholds.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).queryByText("Most severe:")).toBeNull();
+    expect(within(row).getAllByRole("link")).toHaveLength(3);
+    expect(within(row).queryByText(/more in Advisories/)).toBeNull();
+  });
+
+  it("with nothing matched, keeps the general description of what the check does", async () => {
+    render([], ["Reported upstream"]);
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(
+        "Compares published advisory data with this tenant's severity thresholds.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).queryByRole("link")).toBeNull();
+  });
+});

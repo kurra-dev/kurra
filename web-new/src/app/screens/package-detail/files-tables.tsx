@@ -72,6 +72,7 @@ function baseColumns(
           header: t.colPlatform,
           identity: true,
           priority: 1,
+          width: 144,
           mono: true,
           cell: (r) => platformLabel(r.row, t.unspecifiedPlatform),
         },
@@ -87,14 +88,16 @@ function baseColumns(
           id: "size",
           header: t.colSize,
           priority: 1,
+          width: 80,
           kind: "numeric",
           cell: size,
         },
-        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+        { id: "sha", header: t.colSha256, priority: 2, width: 152, cell: sha },
         {
           id: "downloads",
           header: t.colServed,
           priority: 3,
+          width: 88,
           kind: "numeric",
           cell: (r) => formatNumber(r.row.download_count),
         },
@@ -102,6 +105,7 @@ function baseColumns(
           id: "verified",
           header: t.colSignature,
           priority: 2,
+          width: 112,
           cell: (r) => verifiedCell(r, t),
         },
       ];
@@ -112,6 +116,7 @@ function baseColumns(
           header: t.colFile,
           identity: true,
           priority: 1,
+          minWidth: 120,
           mono: true,
           truncate: "middle",
           cell: (r) => lastPathSegment(r.row.path),
@@ -120,16 +125,18 @@ function baseColumns(
           id: "classifier",
           header: t.colClassifier,
           priority: 2,
+          width: 128,
           cell: (r) => <Chip>{t.classifier(mavenClassifier(r.row.path))}</Chip>,
         },
         {
           id: "size",
           header: t.colSize,
           priority: 1,
+          width: 80,
           kind: "numeric",
           cell: size,
         },
-        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+        { id: "sha", header: t.colSha256, priority: 2, width: 152, cell: sha },
       ];
     case "go":
       return [
@@ -138,6 +145,7 @@ function baseColumns(
           header: t.colFile,
           identity: true,
           priority: 1,
+          minWidth: 120,
           mono: true,
           truncate: "middle",
           cell: (r) => `${r.row.version}.${r.row.path}`,
@@ -146,16 +154,18 @@ function baseColumns(
           id: "role",
           header: t.colRole,
           priority: 2,
+          width: 176,
           cell: (r) => t.goRole(r.row.path),
         },
         {
           id: "size",
           header: t.colSize,
           priority: 1,
+          width: 80,
           kind: "numeric",
           cell: size,
         },
-        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+        { id: "sha", header: t.colSha256, priority: 2, width: 152, cell: sha },
       ];
     default:
       return [
@@ -164,6 +174,7 @@ function baseColumns(
           header: t.colFile,
           identity: true,
           priority: 1,
+          minWidth: 120,
           mono: true,
           truncate: "middle",
           cell: (r) => lastPathSegment(r.row.path),
@@ -172,12 +183,14 @@ function baseColumns(
           id: "type",
           header: t.colType,
           priority: 2,
+          width: 112,
           cell: (r) => <Chip>{t.pypiType(r.pypi?.type ?? "other")}</Chip>,
         },
         {
           id: "tag",
           header: t.colTag,
           priority: 3,
+          width: 160,
           mono: true,
           cell: (r) => r.pypi?.tag || EMPTY_VALUE,
         },
@@ -185,10 +198,11 @@ function baseColumns(
           id: "size",
           header: t.colSize,
           priority: 1,
+          width: 80,
           kind: "numeric",
           cell: size,
         },
-        { id: "sha", header: t.colSha256, priority: 2, cell: sha },
+        { id: "sha", header: t.colSha256, priority: 2, width: 152, cell: sha },
       ];
   }
 }
@@ -253,6 +267,7 @@ export function FilesTable({
   };
   return (
     <Table<FileRow>
+      stickyHeader={false}
       caption={caption}
       columns={columns}
       rows={data}

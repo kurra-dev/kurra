@@ -44,7 +44,9 @@ test.describe("ecosystem branches", () => {
     ).toBeVisible();
     // The detail links out only to http(s) advisories.
     await expect(
-      pane(page).getByRole("link", { name: /Details: Command injection/ }),
+      pane(page).getByRole("link", {
+        name: /View advisory: Command injection/,
+      }),
     ).toHaveAttribute("href", /^https:\/\/github\.com\/advisories\//);
     // Severity is the shared coloured pill: the word, a level, and a colour of its own.
     const high = pane(page).locator(
@@ -744,4 +746,53 @@ test.describe("per-row downloads", () => {
       2,
     );
   });
+});
+
+test.describe("table headers in the detail pane", () => {
+  // The first table is made tall by repeating its rows, so there is something to scroll past.
+  async function tallTable(page: Page) {
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const body = document.querySelector("[data-slot=table-body]")!;
+      const row = body.firstElementChild!;
+      for (let i = 0; i < 60; i++) body.appendChild(row.cloneNode(true));
+    });
+  }
+  // How far the header sits below its table's top edge, and how it is positioned.
+  const header = (page: Page) =>
+    page.evaluate(() => {
+      const table = document.querySelector("[data-slot=table]")!;
+      const head = table.querySelector("[data-slot=table-header]")!;
+      return {
+        position: getComputedStyle(head).position,
+        belowTable: Math.round(
+          head.getBoundingClientRect().top - table.getBoundingClientRect().top,
+        ),
+      };
+    });
+
+  for (const [name, width] of [
+    ["split view", 1280],
+    ["stacked layout", 1000],
+  ] as const) {
+    test(`${name}: the header stays at the top of its table while the page scrolls`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 700 });
+      await open(page, "ecosystem=npm&name=lodash");
+      await tallTable(page);
+      const before = await header(page);
+      expect(before.position).not.toBe("sticky");
+      await page.evaluate(() => {
+        const detail = document.querySelector(
+          "[data-slot=package-browser-detail]",
+        )!;
+        if (detail.scrollHeight > detail.clientHeight + 5)
+          detail.scrollTop += 400;
+        else window.scrollBy(0, 400);
+      });
+      await page.waitForTimeout(300);
+      expect(await header(page)).toEqual(before);
+    });
+  }
 });

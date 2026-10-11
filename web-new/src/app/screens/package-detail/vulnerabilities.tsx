@@ -5,8 +5,6 @@ import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
-import { Link } from "@/components/link";
-import { SeverityPill } from "@/components/severity-pill";
 import { EMPTY_VALUE } from "@/hooks";
 
 import type {
@@ -15,8 +13,9 @@ import type {
   SigningKey,
   VulnerabilityStatus,
 } from "../../lib/types-package-detail";
+import { AdvisoriesTable } from "./advisories-table";
 import type { FileDetailsQuery } from "./files-tables";
-import { isSafeHttpUrl, lastPathSegment } from "./format";
+import { lastPathSegment } from "./format";
 import { usePackageDetailMessages } from "./package-detail.messages";
 import {
   DateOnly,
@@ -69,29 +68,14 @@ export function VulnerabilitiesSection({
     );
   }
   return (
-    <Section title={t.advisoriesPanel} count={advisories.length}>
-      <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
-        {advisories.map((a) => (
-          <li
-            key={a.id}
-            id={`advisory-${a.id}`}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 first:pt-0 last:pb-0"
-          >
-            <SeverityPill severity={a.severity} />
-            <span className="min-w-0 flex-1 text-body">{a.title}</span>
-            {a.url && isSafeHttpUrl(a.url) ? (
-              <Link
-                href={a.url}
-                external
-                aria-label={t.viewAdvisoryName(a.title)}
-              >
-                {t.viewAdvisory}
-              </Link>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-      <p className="m-0 mt-3 text-small text-fg-muted">
+    <Section
+      title={t.advisoriesPanel}
+      count={advisories.length}
+      id="advisories-panel"
+      flush
+    >
+      <AdvisoriesTable advisories={advisories} />
+      <p className="m-0 border-t border-border-default px-4 py-3 text-small text-fg-muted">
         <Trans
           id="package-detail.advisories.last-checked"
           comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."

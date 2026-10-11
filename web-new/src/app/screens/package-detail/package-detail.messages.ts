@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 
+import type { SeverityLevel } from "@/components/severity-pill";
 import { useFormat } from "@/lib/i18n";
 
 /** Where a manual decision applies: one version, or every version of a package. */
@@ -1000,10 +1001,29 @@ export function usePackageDetailMessages() {
         comment:
           "Shown when an advisory check is possible but hasn't produced a result for this version.",
       }),
-      viewAdvisory: t({
-        id: "package-detail.advisories.view",
-        message: "View advisory",
-        comment: "Link to the full text of an advisory on another website.",
+      advisoriesTable: t({
+        id: "package-detail.advisories.table",
+        message: "Advisories",
+        comment:
+          "Accessible name of the table that lists the security advisories of this package version.",
+      }),
+      advisoriesColSeverity: t({
+        id: "package-detail.advisories.col-severity",
+        message: "Severity",
+        comment:
+          "Column header of the advisories table: how severe the advisory is, such as high or critical.",
+      }),
+      advisoriesColTitle: t({
+        id: "package-detail.advisories.col-title",
+        message: "Advisory",
+        comment:
+          "Column header of the advisories table: the advisory's title. Noun.",
+      }),
+      advisoriesColId: t({
+        id: "package-detail.advisories.col-id",
+        message: "ID",
+        comment:
+          "Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.",
       }),
       viewAdvisoryName: (title: string) =>
         t({
@@ -1273,42 +1293,44 @@ export function usePackageDetailMessages() {
       rsPolicyRequire: t({
         id: "package-detail.trust.rs-policy-require",
         message:
-          "Policy: versions that are not verified against their upstream are blocked.",
+          "Versions that are not verified against their upstream are blocked.",
         comment:
-          "Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.",
+          "Sentence about the policy, after the result in the upstream verification row (a signature or a checksum), when the policy refuses versions that could not be verified.",
       }),
       rsPolicyWarn: t({
         id: "package-detail.trust.rs-policy-warn",
         message:
-          "Policy: versions that are not verified against their upstream are allowed, with a warning in the log.",
+          "Versions that are not verified against their upstream are allowed, with a warning in the log.",
         comment:
-          "Shown under the upstream verification row when the policy only warns about versions that could not be verified.",
+          "Sentence about the policy, after the result in the upstream verification row, when the policy only warns about versions that could not be verified.",
       }),
       rsPolicyOff: t({
         id: "package-detail.trust.rs-policy-off",
-        message: "Policy: upstream verification is checked but not enforced.",
+        message:
+          "Upstream verification is checked but not required by your organization or tenant policy.",
         comment:
-          "Shown under the upstream verification row when the policy is off.",
+          "Sentence about the policy, after the result in the upstream verification row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.",
       }),
       atPolicyRequire: t({
         id: "package-detail.trust.at-policy-require",
         message:
-          "Policy: versions whose build attestation is missing where one is required, does not verify, or names a publisher that is not allowed are blocked.",
+          "Versions whose build attestation is missing where one is required, does not verify, or names a publisher that is not allowed are blocked.",
         comment:
-          "Shown under the build attestation row when the policy refuses versions it cannot accept.",
+          "Sentence about the policy, after the result in the build attestation row, when the policy refuses versions it cannot accept.",
       }),
       atPolicyWarn: t({
         id: "package-detail.trust.at-policy-warn",
         message:
-          "Policy: versions whose build attestation is not accepted are allowed, with a warning in the log.",
+          "Versions whose build attestation is not accepted are allowed, with a warning in the log.",
         comment:
-          "Shown under the build attestation row when the policy only warns about versions it cannot accept.",
+          "Sentence about the policy, after the result in the build attestation row, when the policy only warns about versions it cannot accept.",
       }),
       atPolicyOff: t({
         id: "package-detail.trust.at-policy-off",
-        message: "Policy: build attestations are checked but not enforced.",
+        message:
+          "Build attestations are checked but not required by your organization or tenant policy.",
         comment:
-          "Shown under the build attestation row when the policy is off.",
+          "Sentence about the policy, after the result in the build attestation row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.",
       }),
       lockedAttestations: t({
         id: "package-detail.trust.locked-attestations",
@@ -1331,43 +1353,38 @@ export function usePackageDetailMessages() {
       }),
       cdVerified: t({
         id: "package-detail.trust.cd-verified",
-        message:
-          "This file's hash matches the checksum database, the public log every download is checked against.",
+        message: "Matches the public checksum database.",
         comment:
           "Shown when a file's hash matched the one recorded in the checksum database.",
       }),
       cdInvalid: t({
         id: "package-detail.trust.cd-invalid",
-        message:
-          "This file's hash does not match the checksum database. The bytes differ from what the public log recorded.",
+        message: "Doesn't match the public checksum database.",
         comment:
           "Shown when a file's hash did not match the checksum database, or the database failed its own checks. A serious warning.",
       }),
       cdUnverifiable: t({
         id: "package-detail.trust.cd-unverifiable",
-        message:
-          "kurra couldn't check this file against the checksum database, because it could not be reached or does not list this version.",
+        message: "Couldn't be checked against the public checksum database.",
         comment:
           "Shown when the checksum database could not be asked, or has no record of this version.",
       }),
       cdNotApplicable: t({
         id: "package-detail.trust.cd-not-applicable",
-        message:
-          "This registry's modules are not in a public checksum database, so there is nothing to compare.",
+        message: "Not listed in a public checksum database.",
         comment:
           "Shown for a private module registry, whose modules the public checksum database does not list.",
       }),
       cdNotRecorded: t({
         id: "package-detail.trust.cd-not-recorded",
-        message:
-          "This file was cached before it was checked against the checksum database.",
+        message: "Cached before it was checked against the checksum database.",
         comment:
           "Shown when no checksum check was recorded for a cached file, because it was cached before kurra made them.",
       }),
       cdNotRecordedPending: t({
         id: "package-detail.trust.cd-not-recorded-pending",
         message:
-          "This file was cached before it was checked against the checksum database. kurra checks it the next time it is pulled.",
+          "Cached before it was checked against the checksum database. It is checked on its next pull.",
         comment:
           "Shown when no checksum check was recorded for a cached file and the policy will make one on its next pull.",
       }),
@@ -1375,12 +1392,6 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.cd-badge-mismatch",
         message: "Mismatch",
         comment: "Badge: the file's hash does not match the checksum database.",
-      }),
-      cdKey: t({
-        id: "package-detail.trust.cd-key",
-        message: "Log",
-        comment:
-          "Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.",
       }),
       atName: t({
         id: "package-detail.trust.at-name",
@@ -1453,8 +1464,10 @@ export function usePackageDetailMessages() {
       }),
       repClear: t({
         id: "package-detail.trust.rep-clear",
-        message: "The name doesn't closely resemble a well-known package.",
-        comment: "Result of the reputation check when it found no lookalike.",
+        message:
+          "This package doesn't show strong signs of a typosquatting attempt.",
+        comment:
+          "Result of the reputation check when its name heuristics found no strong sign that the package imitates a popular one. Typosquatting is publishing a package under a name that is a small typo of a well-known one.",
       }),
       repSuspicious: t({
         id: "package-detail.trust.rep-suspicious",
@@ -1506,12 +1519,86 @@ export function usePackageDetailMessages() {
         comment:
           "Shown on the advisory check row when a person's decision takes priority.",
       }),
-      aqMatched: t({
-        id: "package-detail.trust.aq-matched",
-        message: "Matching advisories",
+      decisionByAdvisories: (count: number, breakdown: string) =>
+        t({
+          id: "package-detail.trust.decision-by-advisories",
+          message: `${plural(count, {
+            one: "Blocked by # matching advisory:",
+            other: "Blocked by # matching advisories:",
+          })} ${{ breakdown }}.`,
+          comment:
+            "Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. The placeholder is the count for each severity, for example 8 critical and 3 high.",
+        }),
+      aqLevelCount: (level: SeverityLevel, count: number) => {
+        const n = format.number(count);
+        switch (level) {
+          case "critical":
+            return t({
+              id: "package-detail.advisories.level-critical",
+              message: `${{ count: n }} critical`,
+              comment:
+                "How many advisories have the highest severity, in a list such as 8 critical and 3 high. The placeholder is a number.",
+            });
+          case "high":
+            return t({
+              id: "package-detail.advisories.level-high",
+              message: `${{ count: n }} high`,
+              comment:
+                "How many advisories have high severity, in a list such as 8 critical and 3 high. The placeholder is a number.",
+            });
+          case "moderate":
+            return t({
+              id: "package-detail.advisories.level-moderate",
+              message: `${{ count: n }} moderate`,
+              comment:
+                "How many advisories have moderate severity, in a list such as 2 high and 4 moderate. The placeholder is a number.",
+            });
+          case "low":
+            return t({
+              id: "package-detail.advisories.level-low",
+              message: `${{ count: n }} low`,
+              comment:
+                "How many advisories have low severity, in a list such as 4 moderate and 1 low. The placeholder is a number.",
+            });
+          case "info":
+            return t({
+              id: "package-detail.advisories.level-info",
+              message: `${{ count: n }} informational`,
+              comment:
+                "How many advisories are informational only, the lowest severity, in a list such as 1 low and 2 informational. The placeholder is a number.",
+            });
+          default:
+            return t({
+              id: "package-detail.advisories.level-unknown",
+              message: `${{ count: n }} of unknown severity`,
+              comment:
+                "How many advisories have no severity the source gave, in a list such as 8 critical and 1 of unknown severity. The placeholder is a number.",
+            });
+        }
+      },
+      aqMatchedDescription: (count: number) =>
+        t({
+          id: "package-detail.trust.aq-matched-description",
+          message: `${plural(count, {
+            one: "# advisory reaches this tenant's severity thresholds.",
+            other: "# advisories reach this tenant's severity thresholds.",
+          })}`,
+          comment:
+            "Description of the advisory check row when advisories matched, in place of the general description. The number is how many advisories matched. Tenant is a business unit within an organization.",
+        }),
+      aqMostSevere: t({
+        id: "package-detail.trust.aq-most-severe",
+        message: "Most severe",
         comment:
-          "Label before the list of advisory IDs that matched this version.",
+          "Label before a short list of advisory IDs, the most severe ones of those that matched.",
       }),
+      aqMoreInPanel: (count: number) =>
+        t({
+          id: "package-detail.trust.aq-more-in-panel",
+          message: `and ${{ count: format.number(count) }} more in Advisories`,
+          comment:
+            "Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.",
+        }),
       aqNotEvaluated: t({
         id: "package-detail.trust.aq-not-evaluated",
         message: "kurra hasn't evaluated this exact version yet.",
