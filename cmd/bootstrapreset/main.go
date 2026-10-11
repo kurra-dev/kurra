@@ -118,12 +118,8 @@ func tenantHasRealAdmin(ctx context.Context, tokenStore auth.TokenStore, tenancy
 		if err != nil {
 			return false, err
 		}
-		for _, u := range page.Records {
-			membership, err := tenancyStore.GetMembership(ctx, u.ID, tenantID)
-			if err != nil {
-				continue // no membership row, or a lookup error — neither means "is an admin"
-			}
-			if membership.Role == tenancy.RoleAdmin {
+		for _, role := range page.Roles {
+			if role == tenancy.RoleAdmin {
 				return true, nil
 			}
 		}

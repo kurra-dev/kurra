@@ -359,7 +359,9 @@ func (s *Store) ListUsers(ctx context.Context, tenantID string, filter tenancy.U
 
 	q := s.db.NewSelect().
 		Model((*dbUser)(nil)).
+		ColumnExpr("u.*, r.name AS role_name").
 		Join("JOIN memberships m ON m.user_id = u.id").
+		Join("JOIN roles r ON r.id = m.role_id").
 		Where("m.tenant_id = ?", tenantID)
 	if filter.Cursor != "" {
 		fields, id, err := pagination.DecodeUUIDTiebreak(filter.Cursor, 2)
@@ -373,7 +375,7 @@ func (s *Store) ListUsers(ctx context.Context, tenantID string, filter tenancy.U
 		q = q.Where("(u.created_at, u.id) > (?, ?)", createdAt, id)
 	}
 
-	var rows []dbUser
+	var rows []dbUserWithRole
 	if err := q.OrderExpr("u.created_at ASC, u.id ASC").Limit(limit+1).Scan(ctx, &rows); err != nil {
 		return tenancy.UserPage{}, err
 	}
@@ -383,9 +385,14 @@ func (s *Store) ListUsers(ctx context.Context, tenantID string, filter tenancy.U
 		rows = rows[:limit]
 	}
 
-	page := tenancy.UserPage{Records: make([]tenancy.User, len(rows)), HasMore: hasMore}
+	page := tenancy.UserPage{
+		Records: make([]tenancy.User, len(rows)),
+		Roles:   make(map[string]tenancy.Role, len(rows)),
+		HasMore: hasMore,
+	}
 	for i, row := range rows {
 		page.Records[i] = row.toDomain()
+		page.Roles[row.ID] = tenancy.Role(row.RoleName)
 	}
 	if hasMore {
 		last := rows[len(rows)-1]

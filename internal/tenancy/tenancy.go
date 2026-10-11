@@ -266,9 +266,11 @@ type OrgMemberTenant struct {
 	Role       Role   `json:"role,omitempty" swaggertype:"string"`
 } //@name OrgMemberTenant
 
-// UserPage is one page of ListUsers's results.
+// UserPage is one page of ListUsers's results. Roles maps each record's
+// user ID to the role it holds in the listed tenant.
 type UserPage struct {
 	Records    []User
+	Roles      map[string]Role
 	NextCursor string
 	HasMore    bool
 }
@@ -353,8 +355,9 @@ type Store interface {
 	GetUserByEmail(ctx context.Context, organizationID, email string) (User, error)
 	// ListUsers lists tenantID's Users, keyset-paginated per filter —
 	// backs the web console's Users screen (internal/api's
-	// listTenantUsersHandler). Ordering is left to the implementation;
-	// small per-tenant N, not a hot path.
+	// listTenantUsersHandler), with each user's role in the page's Roles
+	// so callers needn't call GetMembership per user. Ordering is left to
+	// the implementation; small per-tenant N, not a hot path.
 	ListUsers(ctx context.Context, tenantID string, filter UserListFilter) (UserPage, error)
 	// AddMembership upserts userID's role within tenantID — INSERT on
 	// first grant, UPDATE on a role change, keyed on the
