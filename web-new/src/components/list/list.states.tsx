@@ -228,7 +228,7 @@ export const states = defineStates([
     widths: WIDTHS,
     mask: MASK,
     // The specimen puts an Allow button inside each selectable row (contract section 8, one trailing
-    // action). A button inside role=option is what nested-interactive flags; see the handoff notes.
+    // action). A button inside role=option is what nested-interactive flags.
     axeDisable: ["nested-interactive"],
     render: () => (
       <FocusOnMount id="library/postgres">
