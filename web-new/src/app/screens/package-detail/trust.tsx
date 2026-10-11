@@ -8,7 +8,6 @@ import {
 } from "@/components/description-list";
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
-import { SeverityPill } from "@/components/severity-pill";
 import { Skeleton } from "@/components/skeleton";
 import { VerdictPill } from "@/components/verdict-pill";
 import { useFormat } from "@/lib/i18n";
@@ -27,6 +26,7 @@ import { governanceKind } from "./governance-entries";
 import {
   PRICING_HREF,
   usePackageDetailMessages,
+  type PackageDetailMessages,
 } from "./package-detail.messages";
 import { DateOnly, Section, Time } from "./parts";
 import type { PackageDetailModel } from "./use-package-detail";
@@ -102,25 +102,14 @@ function LedgerRow({
   );
 }
 
-/** How many matching advisories there are at each severity, as a pill and a count each. */
-function AdvisoryBreakdown({ summary }: { summary: MatchedAdvisories }) {
-  const t = usePackageDetailMessages();
-  const format = useFormat();
-  return (
-    <span
-      role="group"
-      aria-label={t.aqBreakdownLabel}
-      className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 align-middle"
-    >
-      {summary.byLevel.map((b) => (
-        <span key={b.level} className="inline-flex items-center gap-1">
-          <SeverityPill severity={b.severity} />
-          <span className="text-small text-fg-default">
-            {format.number(b.count)}
-          </span>
-        </span>
-      ))}
-    </span>
+/** The matching advisories counted by severity, as words: "8 critical and 3 high". */
+function breakdownText(
+  summary: MatchedAdvisories,
+  t: PackageDetailMessages,
+  format: ReturnType<typeof useFormat>,
+): string {
+  return format.list(
+    summary.byLevel.map((b) => t.aqLevelCount(b.level, b.count)),
   );
 }
 
@@ -131,6 +120,7 @@ function AdvisoryBreakdown({ summary }: { summary: MatchedAdvisories }) {
  */
 function DecisionRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
+  const format = useFormat();
   const g = a.governance;
   if (g.decision === "allow") return null;
   const verdict = m.advisoryVerdict;
@@ -156,8 +146,10 @@ function DecisionRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
         description={
           <>
             <span className="sr-only">{t.reasonRecorded}: </span>
-            {t.decisionByAdvisories(summary.total)}{" "}
-            <AdvisoryBreakdown summary={summary} />
+            {t.decisionByAdvisories(
+              summary.total,
+              breakdownText(summary, t, format),
+            )}
             {others.length > 0 ? (
               <span className="mt-1 block">{others.join("; ")}</span>
             ) : null}
@@ -309,6 +301,7 @@ const ADVISORY_ECOSYSTEMS = new Set([
 
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
+  const format = useFormat();
   const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
   const summary = summariseMatched(matched, a.vulnerabilities.advisories ?? []);
   const shownIds = summary.ids.slice(0, MATCHED_ADVISORIES_SHOWN);
@@ -334,12 +327,19 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       {a.governance.source === "manual" ? (
         <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
       ) : null}
+      {matched.length > MATCHED_ADVISORIES_SHOWN ? (
+        <p className="m-0 text-small text-fg-muted">
+          {t.aqMatchedSummary(breakdownText(summary, t, format))}
+        </p>
+      ) : null}
       {matched.length > 0 ? (
         <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
-          <span>{t.aqMatched}:</span>
-          {matched.length > MATCHED_ADVISORIES_SHOWN ? (
-            <AdvisoryBreakdown summary={summary} />
-          ) : null}
+          <span>
+            {matched.length > MATCHED_ADVISORIES_SHOWN
+              ? t.aqMostSevere
+              : t.aqMatched}
+            :
+          </span>
           {shownIds.map((id) => (
             <Link
               key={id}

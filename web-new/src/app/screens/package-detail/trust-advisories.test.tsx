@@ -72,6 +72,11 @@ function render(list: AdvisoryDetail[], reasons: string[] = []) {
   return renderWithProviders(<TrustSection m={m} artifact={a} />);
 }
 
+async function waitForRow(id: string): Promise<HTMLElement> {
+  await screen.findByText("Advisory check");
+  return document.getElementById(id)!;
+}
+
 describe("summariseMatched", () => {
   it("groups by severity, most severe first, and orders the ids the same way", () => {
     const s = summariseMatched(
@@ -99,25 +104,35 @@ describe("summariseMatched", () => {
 });
 
 describe("Trust with many matching advisories", () => {
-  it("summarises the decision as a count with a severity breakdown, not a title each", async () => {
+  it("summarises the decision in words, a count and a severity breakdown, not a title each", async () => {
     render(advisories(12));
+    // 12 advisories cycle low, high, critical, high: 3 critical, 6 high, 3 low.
     expect(
-      await screen.findByText("Blocked by 12 matching advisories."),
+      await screen.findByText(
+        "Blocked by 12 matching advisories: 3 critical, 6 high, and 3 low.",
+      ),
     ).toBeInTheDocument();
     expect(screen.queryByText(/Advisory title/)).toBeNull();
-    const [decision] = screen.getAllByRole("group", {
-      name: "Matching advisories by severity",
-    });
-    // 12 advisories cycle low, high, critical, high: 3 low, 6 high, 3 critical.
+  });
+
+  it("uses plain text only in the Decision and Advisory check rows: no severity pills", async () => {
+    render(advisories(12));
+    await screen.findByText("Advisory check");
+    for (const id of ["governance-panel", "advisory-panel"]) {
+      const row = document.getElementById(id)!;
+      expect(row.querySelector("[data-slot=severity-pill]")).toBeNull();
+    }
+  });
+
+  it("says the same in the Advisory check row, then lists the most severe ids", async () => {
+    render(advisories(12));
+    const row = await waitForRow("advisory-panel");
     expect(
-      within(decision!).getByText("Critical").nextSibling,
-    ).toHaveTextContent("3");
-    expect(within(decision!).getByText("High").nextSibling).toHaveTextContent(
-      "6",
-    );
-    expect(within(decision!).getByText("Low").nextSibling).toHaveTextContent(
-      "3",
-    );
+      within(row).getByText(
+        "Matching advisories: 3 critical, 6 high, and 3 low.",
+      ),
+    ).toBeInTheDocument();
+    expect(within(row).getByText("Most severe:")).toBeInTheDocument();
   });
 
   it("bounds the advisory check row: the most severe ids and a link to the rest", async () => {
@@ -145,7 +160,7 @@ describe("Trust with many matching advisories", () => {
       "Reported upstream",
     ]);
     expect(
-      await screen.findByText("Blocked by 12 matching advisories."),
+      await screen.findByText(/^Blocked by 12 matching advisories: /),
     ).toBeInTheDocument();
     expect(screen.getByText("Reported upstream")).toBeInTheDocument();
   });
@@ -156,9 +171,7 @@ describe("Trust with a few matching advisories", () => {
     render(advisories(3));
     await screen.findByText("Advisory check");
     expect(screen.queryByText(/matching advisor/)).toBeNull();
-    expect(
-      screen.queryByRole("group", { name: "Matching advisories by severity" }),
-    ).toBeNull();
+    expect(screen.queryByText(/Matching advisories: \d/)).toBeNull();
     expect(
       screen.getByText("Advisory title 1; Advisory title 2; Advisory title 3"),
     ).toBeInTheDocument();

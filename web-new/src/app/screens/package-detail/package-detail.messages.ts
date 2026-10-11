@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 
+import type { SeverityLevel } from "@/components/severity-pill";
 import { useFormat } from "@/lib/i18n";
 
 /** Where a manual decision applies: one version, or every version of a package. */
@@ -1536,21 +1537,75 @@ export function usePackageDetailMessages() {
         comment:
           "Shown on the advisory check row when a person's decision takes priority.",
       }),
-      decisionByAdvisories: (count: number) =>
+      decisionByAdvisories: (count: number, breakdown: string) =>
         t({
           id: "package-detail.trust.decision-by-advisories",
           message: `${plural(count, {
-            one: "Blocked by # matching advisory.",
-            other: "Blocked by # matching advisories.",
-          })}`,
+            one: "Blocked by # matching advisory:",
+            other: "Blocked by # matching advisories:",
+          })} ${{ breakdown }}.`,
           comment:
-            "Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. A breakdown by severity follows it.",
+            "Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. The placeholder is the count for each severity, for example 8 critical and 3 high.",
         }),
-      aqBreakdownLabel: t({
-        id: "package-detail.trust.aq-breakdown-label",
-        message: "Matching advisories by severity",
+      aqLevelCount: (level: SeverityLevel, count: number) => {
+        const n = format.number(count);
+        switch (level) {
+          case "critical":
+            return t({
+              id: "package-detail.advisories.level-critical",
+              message: `${{ count: n }} critical`,
+              comment:
+                "How many advisories have the highest severity, in a list such as 8 critical and 3 high. The placeholder is a number.",
+            });
+          case "high":
+            return t({
+              id: "package-detail.advisories.level-high",
+              message: `${{ count: n }} high`,
+              comment:
+                "How many advisories have high severity, in a list such as 8 critical and 3 high. The placeholder is a number.",
+            });
+          case "moderate":
+            return t({
+              id: "package-detail.advisories.level-moderate",
+              message: `${{ count: n }} moderate`,
+              comment:
+                "How many advisories have moderate severity, in a list such as 2 high and 4 moderate. The placeholder is a number.",
+            });
+          case "low":
+            return t({
+              id: "package-detail.advisories.level-low",
+              message: `${{ count: n }} low`,
+              comment:
+                "How many advisories have low severity, in a list such as 4 moderate and 1 low. The placeholder is a number.",
+            });
+          case "info":
+            return t({
+              id: "package-detail.advisories.level-info",
+              message: `${{ count: n }} informational`,
+              comment:
+                "How many advisories are informational only, the lowest severity, in a list such as 1 low and 2 informational. The placeholder is a number.",
+            });
+          default:
+            return t({
+              id: "package-detail.advisories.level-unknown",
+              message: `${{ count: n }} of unknown severity`,
+              comment:
+                "How many advisories have no severity the source gave, in a list such as 8 critical and 1 of unknown severity. The placeholder is a number.",
+            });
+        }
+      },
+      aqMatchedSummary: (breakdown: string) =>
+        t({
+          id: "package-detail.trust.aq-matched-summary",
+          message: `Matching advisories: ${{ breakdown }}.`,
+          comment:
+            "Summary on the advisory check row when many advisories matched. The placeholder is the count for each severity, for example 8 critical and 3 high.",
+        }),
+      aqMostSevere: t({
+        id: "package-detail.trust.aq-most-severe",
+        message: "Most severe",
         comment:
-          "Accessible name of the group that counts the matching advisories for each severity, such as Critical 2 and High 5.",
+          "Label before a short list of advisory IDs, the most severe ones of those that matched.",
       }),
       aqMoreInPanel: (count: number) =>
         t({

@@ -13273,6 +13273,42 @@ msgstr "Advisory"
 msgid "package-detail.advisories.last-checked"
 msgstr "Last checked <0/>."
 
+#. How many advisories have the highest severity, in a list such as 8 critical and 3 high. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-critical"
+msgstr "{count} critical"
+
+#. How many advisories have high severity, in a list such as 8 critical and 3 high. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-high"
+msgstr "{count} high"
+
+#. How many advisories are informational only, the lowest severity, in a list such as 1 low and 2 informational. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-info"
+msgstr "{count} informational"
+
+#. How many advisories have low severity, in a list such as 4 moderate and 1 low. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-low"
+msgstr "{count} low"
+
+#. How many advisories have moderate severity, in a list such as 2 high and 4 moderate. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-moderate"
+msgstr "{count} moderate"
+
+#. How many advisories have no severity the source gave, in a list such as 8 critical and 1 of unknown severity. The placeholder is a number.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.level-unknown"
+msgstr "{count} of unknown severity"
+
 #. Status badge: no advisory is known for this version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14509,12 +14545,6 @@ msgstr "{dateTime} UTC"
 msgid "package-detail.time.just-now"
 msgstr "just now"
 
-#. Accessible name of the group that counts the matching advisories for each severity, such as Critical 2 and High 5.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.aq-breakdown-label"
-msgstr "Matching advisories by severity"
-
 #. Result of the advisory check when it didn't block.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14539,11 +14569,23 @@ msgstr "Last evaluated <0/>."
 msgid "package-detail.trust.aq-matched"
 msgstr "Matching advisories"
 
+#. Summary on the advisory check row when many advisories matched. The placeholder is the count for each severity, for example 8 critical and 3 high.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-matched-summary"
+msgstr "Matching advisories: {breakdown}."
+
 #. Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-more-in-panel"
 msgstr "and {count} more in Advisories"
+
+#. Label before a short list of advisory IDs, the most severe ones of those that matched.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-most-severe"
+msgstr "Most severe"
 
 #. Name of the row about the automatic decision from published advisories.
 #. js-lingui-explicit-id
@@ -14695,7 +14737,7 @@ msgstr "kurra couldn't check this file against the checksum database, because it
 msgid "package-detail.trust.cd-verified"
 msgstr "This file's hash matches the checksum database, the public log every download is checked against."
 
-#. Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. A breakdown by severity follows it.
+#. Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. The placeholder is the count for each severity, for example 8 critical and 3 high.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.decision-by-advisories"
