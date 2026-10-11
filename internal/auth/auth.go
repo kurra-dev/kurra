@@ -177,6 +177,17 @@ type TokenPage struct {
 	HasMore    bool
 }
 
+// TokenCounter is an optional extension of TokenStore: how many live tokens a
+// tenant has, which ListTokens would list. Callers type-assert, and show no
+// count when a store does not provide it.
+type TokenCounter interface {
+	CountTokens(ctx context.Context, tenantID string) (int, error)
+}
+
+// ErrCountUnsupported is what a wrapper of a TokenStore returns from CountTokens
+// when the store it wraps cannot count.
+var ErrCountUnsupported = errors.New("auth: the token store cannot count")
+
 // TokenStore issues, verifies, and revokes API tokens.
 type TokenStore interface {
 	// CreateToken mints a new token. createdBy may be empty for tokens not

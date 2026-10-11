@@ -335,6 +335,9 @@ type Store interface {
 	// CountMirrors returns the tenant's active (not removed) mirror
 	// registries, the count the upstream quota applies to.
 	CountMirrors(ctx context.Context, tenantID string) (int, error)
+
+	// CountActive returns the tenant's active registries of one kind.
+	CountActive(ctx context.Context, tenantID string, kind Kind) (int, error)
 	Update(ctx context.Context, tenantID, id string, u Update) (Registry, error)
 
 	// Remove soft-deletes an active registry: state becomes removed and

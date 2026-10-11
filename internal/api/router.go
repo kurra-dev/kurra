@@ -1115,6 +1115,7 @@ func NewRouter(deps Deps) http.Handler {
 	// The organization's plan as a tenant member sees it, without
 	// organization-wide usage.
 	tenants.GET("/entitlements", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantEntitlementsHandler(deps))
+	tenants.GET("/counts", RequireAdminPermission(rbac.PermissionTenantsRead), getTenantCountsHandler(deps))
 
 	// Tenant switching — re-scopes the caller's own browser session to
 	// a sibling tenant of the same organization. No RequireAdminPermission:

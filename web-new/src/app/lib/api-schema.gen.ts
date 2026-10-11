@@ -2282,6 +2282,18 @@ export interface components {
             };
             slug: string;
         };
+        TenantCounts: {
+            /** @description Credentials is the upstream credentials. */
+            credentials?: number;
+            /** @description Hosted is the active hosted registries. */
+            hosted?: number;
+            /** @description Members is the tenant's members. */
+            members?: number;
+            /** @description Mirrors is the active mirror registries. */
+            mirrors?: number;
+            /** @description Tokens is the live API tokens. */
+            tokens?: number;
+        };
         TenantEntitlements: {
             advanced_rbac: boolean;
             advisory_block: boolean;

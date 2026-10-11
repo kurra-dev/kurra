@@ -5877,6 +5877,46 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/counts": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role. Each count is\nreturned only to a caller who holds the permission to list it (`registries:read`,\n`credentials:read`, `users:read`, `tokens:read`), so the endpoint reveals nothing the lists would\nnot. A count that cannot be read is left out rather than failing the request. The counts are exact\nand cost one query each, which is why the console asks here instead of listing.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Count a tenant's registries, credentials, members and tokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TenantCounts"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/entitlements": {
             "get": {
                 "security": [
@@ -28297,6 +28337,31 @@
                 },
                 "slug": {
                     "type": "string"
+                }
+            }
+        },
+        "TenantCounts": {
+            "type": "object",
+            "properties": {
+                "credentials": {
+                    "description": "Credentials is the upstream credentials.",
+                    "type": "integer"
+                },
+                "hosted": {
+                    "description": "Hosted is the active hosted registries.",
+                    "type": "integer"
+                },
+                "members": {
+                    "description": "Members is the tenant's members.",
+                    "type": "integer"
+                },
+                "mirrors": {
+                    "description": "Mirrors is the active mirror registries.",
+                    "type": "integer"
+                },
+                "tokens": {
+                    "description": "Tokens is the live API tokens.",
+                    "type": "integer"
                 }
             }
         },

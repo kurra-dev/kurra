@@ -229,6 +229,17 @@ func memberKeyset(sort, dir, col, cursor string) (string, []any, error) {
 	}
 }
 
+// CountMembers counts the rows ListMembers would return unfiltered: memberships
+// with a user and a role.
+func (s *Store) CountMembers(ctx context.Context, tenantID string) (int, error) {
+	var n int
+	err := s.db.NewRaw(`SELECT count(*) FROM memberships m
+JOIN users u ON u.id = m.user_id
+JOIN roles r ON r.id = m.role_id
+WHERE m.tenant_id = ?`, tenantID).Scan(ctx, &n)
+	return n, err
+}
+
 func (s *Store) ListMembers(ctx context.Context, tenantID string, filter tenancy.MemberListFilter) (tenancy.MemberPage, error) {
 	sort := filter.Sort
 	if sort == "" {

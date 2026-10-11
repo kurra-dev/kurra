@@ -172,8 +172,12 @@ func (s *Store) ListSeedCandidateTenants(ctx context.Context, afterID string, li
 }
 
 func (s *Store) CountMirrors(ctx context.Context, tenantID string) (int, error) {
+	return s.CountActive(ctx, tenantID, registries.KindMirror)
+}
+
+func (s *Store) CountActive(ctx context.Context, tenantID string, kind registries.Kind) (int, error) {
 	return s.db.NewSelect().Model((*dbRegistry)(nil)).
-		Where("tenant_id = ? AND kind = ? AND state = ?", tenantID, string(registries.KindMirror), string(registries.StateActive)).
+		Where("tenant_id = ? AND kind = ? AND state = ?", tenantID, string(kind), string(registries.StateActive)).
 		Count(ctx)
 }
 

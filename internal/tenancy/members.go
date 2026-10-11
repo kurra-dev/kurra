@@ -215,6 +215,13 @@ type MemberRemoval struct {
 	UserDeleted     bool
 }
 
+// MemberCounter is an optional extension of MemberStore: how many members a
+// tenant has, without the activity, session and token figures a list computes.
+// Callers type-assert, and show no count when a store does not provide it.
+type MemberCounter interface {
+	CountMembers(ctx context.Context, tenantID string) (int, error)
+}
+
 // MemberStore is the member-management surface the users API needs beyond
 // Store. It is a separate interface so Store's other implementations
 // (test doubles) are unaffected; callers type-assert and fall back to the

@@ -170,6 +170,16 @@ func (s *instrumentedTokenStore) RevokeToken(ctx context.Context, tenantID, id s
 	return err
 }
 
+// CountTokens forwards to the wrapped store when it can count, so wrapping a
+// store does not hide the capability.
+func (s *instrumentedTokenStore) CountTokens(ctx context.Context, tenantID string) (int, error) {
+	counter, ok := s.next.(TokenCounter)
+	if !ok {
+		return 0, ErrCountUnsupported
+	}
+	return counter.CountTokens(ctx, tenantID)
+}
+
 func (s *instrumentedTokenStore) ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error) {
 	ctx, span := s.tracer.Start(ctx, "auth.list_tokens", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()

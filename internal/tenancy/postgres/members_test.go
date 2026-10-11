@@ -216,6 +216,39 @@ VALUES (?, ?, ?, 'alice-gh', 'Alice A')`, uniqueSlug("sub"), alice.ID, orgID)
 	}
 }
 
+// CountMembers counts what an unfiltered ListMembers lists, for this tenant only.
+func TestCountMembers_MatchesTheUnfilteredList(t *testing.T) {
+	e := newMembersEnv(t)
+	ctx := context.Background()
+	orgID, tenantID := e.orgAndTenant(t)
+	_, elsewhere := e.orgAndTenant(t)
+
+	count := func(tenant string) int {
+		t.Helper()
+		n, err := e.tenancy.CountMembers(ctx, tenant)
+		if err != nil {
+			t.Fatalf("CountMembers: %v", err)
+		}
+		if listed := len(listAll(t, e, tenant, tenancy.MemberListFilter{})); n != listed {
+			t.Fatalf("CountMembers = %d but ListMembers lists %d", n, listed)
+		}
+		return n
+	}
+
+	if n := count(tenantID); n != 0 {
+		t.Fatalf("empty tenant counts %d", n)
+	}
+	e.add(t, orgID, tenantID, "a@example.com", tenancy.RoleAdmin)
+	e.add(t, orgID, tenantID, "b@example.com", tenancy.RoleReader)
+	e.add(t, orgID, elsewhere, "c@example.com", tenancy.RoleReader)
+	if n := count(tenantID); n != 2 {
+		t.Fatalf("count = %d, want 2", n)
+	}
+	if n := count(elsewhere); n != 1 {
+		t.Fatalf("the other tenant counts %d, want 1", n)
+	}
+}
+
 func TestListMembers_LastActiveOrdersNullsLast(t *testing.T) {
 	e := newMembersEnv(t)
 	orgID, tenantID := e.orgAndTenant(t)
