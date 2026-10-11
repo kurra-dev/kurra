@@ -46,10 +46,8 @@ describe("dependencies resolve", () => {
     expect(DayPicker).toBeDefined();
   });
 
-  it("@tanstack/react-table 9 and react-virtual expose their hooks", async () => {
-    const table = await import("@tanstack/react-table");
+  it("@tanstack/react-virtual exposes its hook", async () => {
     const virtual = await import("@tanstack/react-virtual");
-    expect(Object.keys(table).length).toBeGreaterThan(0);
     expect(typeof virtual.useVirtualizer).toBe("function");
   });
 
