@@ -83,8 +83,45 @@ describe("VulnerabilitiesSection paging", () => {
     expect(screen.queryByText("Advisory 1")).toBeNull();
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
     expect(scrollIntoView.mock.contexts[0]).toBe(
-      document.getElementById("advisory-GHSA-11"),
+      document.querySelector('[data-row-id="advisory-GHSA-11"]'),
     );
+  });
+
+  it("starts with the most severe first and sorts the whole list from a column header, not only the page", async () => {
+    const severities = ["low", "critical", "moderate", "high"];
+    const v = status(12);
+    v.advisories.forEach((a, i) => {
+      a.severity = severities[i % severities.length]!;
+    });
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={v} />,
+    );
+    await screen.findByText("Advisory 2");
+    // Critical ones are advisories 2, 6 and 10; they lead, before the high ones.
+    expect(titles().slice(0, 3)).toEqual([
+      "Advisory 2",
+      "Advisory 6",
+      "Advisory 10",
+    ]);
+
+    const header = screen.getByRole("columnheader", { name: /Advisory/ });
+    await user.click(within(header).getByRole("button"));
+    // Ascending by title, natural order: 1, 2, 3, 4, 5 on the first page; the last page holds 11 and 12.
+    expect(titles()).toEqual([1, 2, 3, 4, 5].map((n) => `Advisory ${n}`));
+    await user.click(within(header).getByRole("button"));
+    expect(titles()[0]).toBe("Advisory 12");
+  });
+
+  it("returns to the first page when the sort changes", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={status(12)} />,
+    );
+    await screen.findByText("Advisory 1");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    expect(screen.getByText("6 to 10 of 12")).toBeInTheDocument();
+    const header = screen.getByRole("columnheader", { name: /^ID/ });
+    await user.click(within(header).getByRole("button"));
+    expect(screen.getByText("1 to 5 of 12")).toBeInTheDocument();
   });
 
   it("scrolls without changing page when the advisory is already shown", async () => {

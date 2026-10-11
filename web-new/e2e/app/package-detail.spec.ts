@@ -44,7 +44,7 @@ test.describe("ecosystem branches", () => {
     ).toBeVisible();
     // The detail links out only to http(s) advisories.
     await expect(
-      pane(page).getByRole("link", { name: /Details: Command injection/ }),
+      pane(page).getByRole("link", { name: /View advisory: Command injection/ }),
     ).toHaveAttribute("href", /^https:\/\/github\.com\/advisories\//);
     // Severity is the shared coloured pill: the word, a level, and a colour of its own.
     const high = pane(page).locator(
