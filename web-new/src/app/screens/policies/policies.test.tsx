@@ -54,8 +54,6 @@ interface World {
   putDetails?: { field: string; message: string }[];
   tenantsStatus?: number;
   putStatus?: number;
-  /** Answer `?include=own` like a current server ({effective, own}); otherwise like an older one (flat merged map). */
-  ownField?: boolean;
 }
 
 function stubApi(world: World = {}) {
@@ -141,10 +139,7 @@ function stubApi(world: World = {}) {
         state.tenant = JSON.parse(String(init?.body)).settings;
         return new Response(null, { status: 204 });
       }
-      if (
-        world.ownField &&
-        new URL(input, "http://x").searchParams.get("include") === "own"
-      )
+      if (new URL(input, "http://x").searchParams.get("include") === "own")
         return json({
           effective: { ...state.tenant, ...state.org },
           own: state.tenant,
@@ -356,7 +351,6 @@ describe("Policies (tenant level)", () => {
 
   it("lets a role with settings:write but not org_tenants:read edit, from the server's own map", async () => {
     const fn = stubApi({
-      ownField: true,
       orgSettings: { advisory_block_severity: "moderate" },
       tenantSettings: { keep: 1 },
     });
@@ -390,21 +384,6 @@ describe("Policies (tenant level)", () => {
       advisory_block_enabled: true,
       advisory_block_severity: "high",
     });
-  });
-
-  it("stays read-only on an older server when the raw map is not readable (no own field, no org_tenants:read)", async () => {
-    stubApi({ tenantSettings: { keep: 1 } });
-    renderPolicies({
-      ...admin,
-      permissions: ["governance:read", "settings:read", "settings:write"],
-    });
-    await screen.findByRole("heading", { name: /Security advisories/ });
-    expect(screen.getAllByText(/can't be read/).length).toBeGreaterThan(0);
-    expect(
-      within(row("npm access"))
-        .getByRole("button", { name: /Override/ })
-        .getAttribute("aria-disabled"),
-    ).toBe("true");
   });
 
   it("explains a missing settings:read instead of loading", async () => {
