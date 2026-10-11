@@ -164,6 +164,12 @@ const (
 	// ecosystem, the setting applied and the reason.
 	ActionOSVSyncEnable  = "osv.sync.enable"
 	ActionOSVSyncDisable = "osv.sync.disable"
+	// ActionSystemStart and ActionSystemStop record the server process
+	// starting to serve and completing a graceful shutdown (PCI 10.2.1.6).
+	// Deployment-level: no tenant or organization. Each instance writes its
+	// own pair; a crash writes no stop event.
+	ActionSystemStart = "system.start"
+	ActionSystemStop  = "system.stop"
 )
 
 // Background job administration. Detail names the job (kind and id), the

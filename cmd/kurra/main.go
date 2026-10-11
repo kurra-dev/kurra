@@ -1629,6 +1629,8 @@ func main() {
 		riverUIServeErr = startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", "")
 	}
 
+	recordLifecycle(ctx, auditLogger, audit.ActionSystemStart, version)
+
 	select {
 	case err := <-serveErr:
 		if err != nil {
@@ -1683,6 +1685,8 @@ func main() {
 			}
 			<-riverUIServeErr
 		}
+
+		recordLifecycle(ctx, auditLogger, audit.ActionSystemStop, version)
 	}
 }
 
