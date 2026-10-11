@@ -27,6 +27,10 @@ export const SCHEME_LABEL: Record<CredentialScheme, string> = {
 };
 /* eslint-enable lingui/no-unlocalized-strings */
 
+/** The label of a credential's scheme; the server sends it as a plain string, so an unknown one shows as sent. */
+export const schemeName = (scheme: string) =>
+  isScheme(scheme) ? SCHEME_LABEL[scheme] : scheme;
+
 /**
  * A mirror that references a credential. The server's usage carries only the id and the state; the name and ecosystem are
  * known when this person can list the mirrors (a removed or purged one is not in the active list, so it has none).
@@ -53,6 +57,9 @@ function sortUses(list: MirrorUse[]): MirrorUse[] {
       a.id.localeCompare(b.id),
   );
 }
+
+/** A usage entry's state; the spec types it as a plain string, but the server always writes a registry state. */
+export const usageState = (state: string) => state as RegistryState;
 
 /** Fallback for a server that does not send usage: derived from the mirrors list (every state). Hosted registries have no credential. */
 export function usageByCredential(
@@ -93,7 +100,7 @@ export function usageFromCredentials(
           const m = byId.get(r.id);
           return {
             id: r.id,
-            state: r.state,
+            state: usageState(r.state),
             ...(m ? { name: m.display_name, ecosystem: m.ecosystem } : {}),
           };
         }),
@@ -137,7 +144,7 @@ export function matchesQuery(
     c.name,
     c.description ?? "",
     c.username ?? "",
-    SCHEME_LABEL[c.scheme],
+    schemeName(c.scheme),
     c.scheme,
     ...(usage?.get(c.id) ?? []).flatMap((m) => (m.name ? [m.name] : [])),
   ].some((v) => v.toLowerCase().includes(needle));
@@ -186,7 +193,7 @@ export function sortRows(
     if (key === "used") return count(a) - count(b);
     if (key === "scheme")
       return (
-        byText(SCHEME_LABEL[a.scheme], SCHEME_LABEL[b.scheme]) ||
+        byText(schemeName(a.scheme), schemeName(b.scheme)) ||
         byText(a.name, b.name)
       );
     return byText(a.name, b.name);

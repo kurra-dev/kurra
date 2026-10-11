@@ -3,7 +3,6 @@
 import { t } from "@lingui/core/macro";
 
 import type {
-  CredentialScheme,
   Registry,
   RegistryAddressing,
   UpstreamCredential,
@@ -138,7 +137,7 @@ export const isPurgeable = (registry: Registry) =>
 export const isDefaultMirror = (registry: Registry) => !!registry.seed_key;
 
 /** The type of an upstream credential, resolved when called so it follows the active locale. */
-export function schemeLabel(scheme: CredentialScheme): string {
+export function schemeLabel(scheme: string): string {
   switch (scheme) {
     case "basic":
       return t({
@@ -165,7 +164,9 @@ export function schemeLabel(scheme: CredentialScheme): string {
 }
 
 /** "ci-bot (Basic, ci)": the upstream credential's name and how it authenticates. Never a secret. */
-export function credentialLabel(c: UpstreamCredential): string {
+export function credentialLabel(
+  c: Pick<UpstreamCredential, "name" | "scheme" | "username">,
+): string {
   const scheme = schemeLabel(c.scheme);
   return c.username
     ? t({
