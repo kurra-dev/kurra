@@ -29,6 +29,14 @@ webnew-api-gen: webnew-install ## Regenerate web-new's API types (src/app/lib/ap
 webnew-api-check: webnew-install ## Fail if web-new's generated API types are stale relative to docs/openapi/swagger.yaml
 	cd web-new && npm run gen:api:check
 
+.PHONY: webnew-bundle-report
+webnew-bundle-report: webnew-install ## Build web-new's app into a temp directory and report what the entry chunk ships and where its bytes come from (does not touch dist-app)
+	cd web-new && npm run bundle:report
+
+.PHONY: webnew-bundle-check
+webnew-bundle-check: webnew-install ## Fail if web-new's entry chunk or stylesheet outgrows web-new/scripts/bundle-budget.json
+	cd web-new && npm run bundle:check
+
 .PHONY: webnew-test
 webnew-test: webnew-install ## Run web-new's Vitest suite (unit, ARIA, keyboard, axe)
 	cd web-new && npm run test
