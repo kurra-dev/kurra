@@ -136,7 +136,7 @@ func (h *Handler) issueSession(c *gin.Context, span trace.Span, userID, tenantID
 
 	// Same cookie shape as githubauth.Handler.signIn: Secure always (no
 	// http:// carve-out — local dev already serves over the self-signed
-	// dev-TLS cert make run/make frontend-dev set up), HttpOnly,
+	// dev-TLS cert make run/make webnew-app-dev set up), HttpOnly,
 	// SameSite=Lax.
 	c.SetSameSite(http.SameSiteLaxMode)
 	maxAge := int(time.Until(sess.ExpiresAt).Seconds())

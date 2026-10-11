@@ -8,7 +8,7 @@
 # Variants of one target are selected with variables, not separate targets:
 #   EDITION=oss|enterprise|saas   which build (Go tags, compose profile)
 #   E=npm,pypi                    which ecosystems a test target runs
-#   DEVLOGIN=1                    the dev-only login build (run, web-e2e)
+#   DEVLOGIN=1                    the dev-only login build (run)
 #   STACK=isolated                the throwaway test stack (test-full)
 #   V=11 S=cache-hit CAT=cache    which client versions / scenarios / categories
 #                                 test-conformance runs (E= picks ecosystems);
