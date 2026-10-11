@@ -6,6 +6,7 @@ import {
 
 import {
   OrgSettings,
+  prefetchOrgSettings,
   validateOrgSettingsSearch,
 } from "../screens/org-settings";
 import type { NavigationBlockerState } from "../screens/org-settings";
@@ -15,6 +16,9 @@ import type { NavigationBlockerState } from "../screens/org-settings";
 // params of their own, each prefixed by its section), because a pathname change closes every open overlay.
 export const Route = createFileRoute("/_authenticated/organization/settings")({
   validateSearch: validateOrgSettingsSearch,
+  // The search only opens the sections' overlays; nothing the page reads first depends on it.
+  loaderDeps: () => ({}),
+  loader: ({ context }) => prefetchOrgSettings(context.queryClient, context.me),
   component: RouteComponent,
 });
 

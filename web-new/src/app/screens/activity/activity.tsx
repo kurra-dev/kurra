@@ -37,6 +37,7 @@ import { formatLocalTimestamp } from "../../lib/time";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { useActivityMessages } from "./activity.messages";
 import {
+  ACTIVITY_TABLE_ID,
   appliedFilterCount,
   isDefaultPeriod,
   joinList,
@@ -106,7 +107,7 @@ export function Activity({
   const [zone, setZone] = useTimeZonePreference();
   const queryClient = useQueryClient();
   const { pageSize, onPageSizeChange } = usePageSize({
-    tableId: "org-activity",
+    tableId: ACTIVITY_TABLE_ID,
     personId: me.user_id,
     urlValue: search.limit === undefined ? undefined : String(search.limit),
   });

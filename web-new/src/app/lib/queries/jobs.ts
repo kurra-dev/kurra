@@ -2,6 +2,7 @@
 // refreshes the queues, the list, the periodic jobs and an open job at once.
 import {
   keepPreviousData,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -134,6 +135,20 @@ export function usePeriodicJobs(orgID: string, enabled = true) {
   });
 }
 
+/** One page of jobs, as the page reads it and as the route starts it. */
+export const jobsListOptions = (
+  orgID: string,
+  filters: JobFilters,
+  cursor: string | undefined,
+  limit: number,
+) =>
+  queryOptions({
+    queryKey: jobKeys.list(orgID, filters, cursor, limit),
+    queryFn: ({ signal }) =>
+      jobsApi.list(orgID, filters, { cursor, limit }, signal),
+    placeholderData: keepPreviousData,
+  });
+
 /** One page of jobs, newest first. The cursor only moves forward; the last page shows while the next loads. */
 export function useJobs(
   orgID: string,
@@ -143,10 +158,7 @@ export function useJobs(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: jobKeys.list(orgID, filters, cursor, limit),
-    queryFn: ({ signal }) =>
-      jobsApi.list(orgID, filters, { cursor, limit }, signal),
-    placeholderData: keepPreviousData,
+    ...jobsListOptions(orgID, filters, cursor, limit),
     enabled,
   });
 }

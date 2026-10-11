@@ -2,6 +2,9 @@ import { PAGINATION_PARAMS } from "@/components/pagination";
 
 import { JOB_STATES, type JobFilters } from "../../lib/types-jobs";
 
+/** The list's table id, under which a person's page size is remembered. */
+export const JOBS_TABLE_ID = "org-jobs";
+
 /** The URL's params. Filters are comma lists; `job` is the open drawer's job id. */
 export interface JobsSearch {
   queue?: string;
