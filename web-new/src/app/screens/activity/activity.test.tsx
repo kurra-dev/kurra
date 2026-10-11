@@ -7,6 +7,7 @@ import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
 import { resetMultiFilterDetection } from "../../lib/queries/activity";
+import { retryPolicy } from "../../lib/query-client";
 import type { Me } from "../../lib/types";
 import type { OrgActivityEvent } from "../../lib/types-activity";
 import { Activity, type ActivityProps } from "./activity";
@@ -228,8 +229,9 @@ function renderActivity(
   props: Parameters<typeof Harness>[0] = {},
   meOverride: Me = me,
 ) {
+  // The app's retry rule (one retry of a server error), with the pause shortened.
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: retryPolicy, retryDelay: 1 } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>

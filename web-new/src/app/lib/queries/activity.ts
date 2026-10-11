@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { t } from "@lingui/core/macro";
 
 import { APIError, request, unwrap } from "../api";
+import { queryString } from "../query-string";
 import type {
   ActivityRequestFilters,
   ActivityScope,
@@ -13,22 +14,6 @@ import type {
 import { shellApi, shellKeys } from "./shell";
 
 const MINUTE = 60 * 1000;
-
-/** At most one retry, after a short pause, and never for a 4xx: a 403 will not change and must show at once. */
-export const ACTIVITY_RETRY_DELAY_MS = 400;
-export const retryActivity = (failureCount: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && failureCount < 1;
-
-function queryString(params: object): string {
-  const q = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (Array.isArray(value)) {
-      for (const v of value) if (v !== "") q.append(key, String(v));
-    } else if (value !== undefined && value !== "") q.set(key, String(value));
-  }
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
-}
 
 /** The wire's names: the URL says `tenant`, the API says `tenant_id`. */
 const wire = (f: ActivityRequestFilters) => ({
@@ -44,15 +29,20 @@ export const activityApi = {
     orgID: string,
     filters: ActivityRequestFilters,
     page: { cursor?: string; limit?: number },
+    signal?: AbortSignal,
   ) =>
     request<OrgActivityPage>(
       "GET",
       `/api/v1/organizations/${orgID}/activity${queryString({ ...wire(filters), ...page })}`,
+      undefined,
+      { signal },
     ),
-  members: (orgID: string) =>
+  members: (orgID: string, signal?: AbortSignal) =>
     request<{ data: OrgMember[] }>(
       "GET",
       `/api/v1/organizations/${orgID}/members`,
+      undefined,
+      { signal },
     ).then(unwrap),
   /** enterprise/auditexport: streams every event matching the filters; cursor and limit are ignored server side. */
   exportURL: (
@@ -117,6 +107,7 @@ async function fetchMerged(
   orgID: string,
   scope: ActivityScope,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<MergedActivityPage> {
   const streams = streamsOf(scope);
   if (streams.length > MAX_STREAMS)
@@ -132,7 +123,7 @@ async function fetchMerged(
       }),
     );
   const pages = await Promise.all(
-    streams.map((f) => activityApi.activity(orgID, f, { limit })),
+    streams.map((f) => activityApi.activity(orgID, f, { limit }, signal)),
   );
   const all = pages
     .flatMap((p) => p.data)
@@ -162,21 +153,29 @@ async function fetchScope(
   scope: ActivityScope,
   cursor: string | undefined,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<MergedActivityPage> {
   if (!isMultiValue(scope))
-    return activityApi.activity(orgID, multiOf(scope), { cursor, limit });
+    return activityApi.activity(
+      orgID,
+      multiOf(scope),
+      { cursor, limit },
+      signal,
+    );
   if (serverMultiFilter !== false) {
-    const page = await activityApi.activity(orgID, multiOf(scope), {
-      cursor,
-      limit,
-    });
+    const page = await activityApi.activity(
+      orgID,
+      multiOf(scope),
+      { cursor, limit },
+      signal,
+    );
     if (page.meta.multi_filter === true) {
       serverMultiFilter = true;
       return page;
     }
     serverMultiFilter = false;
   }
-  return fetchMerged(orgID, scope, limit);
+  return fetchMerged(orgID, scope, limit, signal);
 }
 
 export const activityKey = (
@@ -199,11 +198,9 @@ export function useOrgActivity(
 ) {
   return useQuery({
     queryKey: activityKey(orgID, filters, cursor, limit),
-    queryFn: () => fetchScope(orgID, filters, cursor, limit),
+    queryFn: ({ signal }) => fetchScope(orgID, filters, cursor, limit, signal),
     placeholderData: keepPreviousData,
     enabled,
-    retry: retryActivity,
-    retryDelay: ACTIVITY_RETRY_DELAY_MS,
   });
 }
 
@@ -213,11 +210,9 @@ export const orgMembersKey = (orgID: string) => ["org-members", orgID] as const;
 export function useOrgMembers(orgID: string, enabled = true) {
   return useQuery({
     queryKey: orgMembersKey(orgID),
-    queryFn: () => activityApi.members(orgID),
+    queryFn: ({ signal }) => activityApi.members(orgID, signal),
     staleTime: 5 * MINUTE,
     enabled,
-    retry: retryActivity,
-    retryDelay: ACTIVITY_RETRY_DELAY_MS,
   });
 }
 
@@ -228,7 +223,5 @@ export function useOrgTenantList(orgID: string, enabled = true) {
     queryFn: () => shellApi.orgTenants(orgID),
     staleTime: 5 * MINUTE,
     enabled,
-    retry: retryActivity,
-    retryDelay: ACTIVITY_RETRY_DELAY_MS,
   });
 }

@@ -1,7 +1,13 @@
 // Search page queries. Keys and stale times follow web/src/lib/queries/packages.ts so the two apps agree.
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  queryOptions,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
+import { request, unwrap } from "../api";
+import { queryString } from "../query-string";
 import type {
   BucketInfo,
   CredentialRow,
@@ -10,92 +16,94 @@ import type {
   TokenRow,
 } from "../types-packages";
 
-/** At most one retry, after a short pause, and never for a 4xx: the answer will not change, and the error state must show promptly. */
-export const PACKAGES_RETRY_DELAY_MS = 400;
-export const retryPackages = (failureCount: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && failureCount < 1;
-
 export type PackagesFilter = PackageSearchParams;
-
-function queryString(params: object): string {
-  const q = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") q.set(key, String(value));
-  }
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
-}
 
 export const searchApi = {
   artifacts: (
     tenantID: string,
     params: PackageSearchParams & { cursor?: string },
+    signal?: AbortSignal,
   ) =>
     request<PackagesPage>(
       "GET",
       `/api/v1/tenants/${tenantID}/artifacts${queryString(params)}`,
+      undefined,
+      { signal },
     ),
-  credentials: (tenantID: string) =>
+  credentials: (tenantID: string, signal?: AbortSignal) =>
     request<{ data: CredentialRow[] }>(
       "GET",
       `/api/v1/tenants/${tenantID}/upstream-credentials`,
+      undefined,
+      { signal },
     ).then(unwrap),
-  tokens: (tenantID: string) =>
+  tokens: (tenantID: string, signal?: AbortSignal) =>
     request<{ data: TokenRow[] }>(
       "GET",
       `/api/v1/tenants/${tenantID}/tokens?limit=1`,
+      undefined,
+      { signal },
     ).then(unwrap),
-  bucket: (tenantID: string) =>
-    request<BucketInfo>("GET", `/api/v1/tenants/${tenantID}/bucket`),
+  bucket: (tenantID: string, signal?: AbortSignal) =>
+    request<BucketInfo>(
+      "GET",
+      `/api/v1/tenants/${tenantID}/bucket`,
+      undefined,
+      { signal },
+    ),
 };
 
 export const packagesKey = (tenantID: string, filter: PackagesFilter) =>
   ["packages", tenantID, filter] as const;
 
-/** Cursor-paginated search; `enabled` false skips the fetch (nothing searched yet). */
+/** Cursor-paginated search. */
+export const packagesOptions = (tenantID: string, filter: PackagesFilter) =>
+  infiniteQueryOptions({
+    queryKey: packagesKey(tenantID, filter),
+    queryFn: ({ pageParam, signal }) =>
+      searchApi.artifacts(tenantID, { ...filter, cursor: pageParam }, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) =>
+      lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
+  });
+
+/** `enabled` false skips the fetch (nothing searched yet). */
 export function usePackages(
   tenantID: string,
   filter: PackagesFilter,
   enabled = true,
 ) {
-  return useInfiniteQuery({
-    queryKey: packagesKey(tenantID, filter),
-    queryFn: ({ pageParam }) =>
-      searchApi.artifacts(tenantID, { ...filter, cursor: pageParam }),
-    initialPageParam: undefined as string | undefined,
-    enabled,
-    retry: retryPackages,
-    retryDelay: PACKAGES_RETRY_DELAY_MS,
-    getNextPageParam: (lastPage) =>
-      lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
-  });
+  return useInfiniteQuery({ ...packagesOptions(tenantID, filter), enabled });
 }
 
 /** Has this tenant cached anything at all: unfiltered, one row is enough. */
 export const anyPackagesKey = (tenantID: string) =>
   ["packages-any", tenantID] as const;
 
-export function useHasCachedArtifacts(tenantID: string, enabled = true) {
-  return useQuery({
-    enabled,
+export const anyPackagesOptions = (tenantID: string) =>
+  queryOptions({
     queryKey: anyPackagesKey(tenantID),
-    queryFn: () => searchApi.artifacts(tenantID, { limit: 1 }),
+    queryFn: ({ signal }) =>
+      searchApi.artifacts(tenantID, { limit: 1 }, signal),
     select: (page) => page.data.length > 0,
-    retry: retryPackages,
-    retryDelay: PACKAGES_RETRY_DELAY_MS,
   });
+
+export function useHasCachedArtifacts(tenantID: string, enabled = true) {
+  return useQuery({ ...anyPackagesOptions(tenantID), enabled });
 }
 
 export const credentialsKey = (tenantID: string) =>
   ["credentials", tenantID] as const;
 
-export function useCredentials(tenantID: string, enabled = true) {
-  return useQuery({
+export const credentialsOptions = (tenantID: string) =>
+  queryOptions({
     queryKey: credentialsKey(tenantID),
-    queryFn: () => searchApi.credentials(tenantID),
+    queryFn: ({ signal }) => searchApi.credentials(tenantID, signal),
     staleTime: 5 * 60 * 1000, // shared with the menu count (same key)
-    enabled,
   });
+
+export function useCredentials(tenantID: string, enabled = true) {
+  return useQuery({ ...credentialsOptions(tenantID), enabled });
 }
 
 // A distinct key: this is the first page only (existence check), not the full list web/ caches under "tokens".
@@ -105,19 +113,20 @@ export const tokensKey = (tenantID: string) =>
 export function useTokens(tenantID: string, enabled = true) {
   return useQuery({
     queryKey: tokensKey(tenantID),
-    queryFn: () => searchApi.tokens(tenantID),
+    queryFn: ({ signal }) => searchApi.tokens(tenantID, signal),
     enabled,
   });
 }
 
 export const bucketKey = (tenantID: string) => ["bucket", tenantID] as const;
 
-// 404 means "no bucket configured yet", not a failure: no retries so the empty state renders at once.
-export function useBucket(tenantID: string, enabled = true) {
-  return useQuery({
+// A 404 means "no bucket configured yet", not a failure; the retry policy leaves a 4xx alone, so the empty state renders at once.
+export const bucketOptions = (tenantID: string) =>
+  queryOptions({
     queryKey: bucketKey(tenantID),
-    queryFn: () => searchApi.bucket(tenantID),
-    retry: false,
-    enabled,
+    queryFn: ({ signal }) => searchApi.bucket(tenantID, signal),
   });
+
+export function useBucket(tenantID: string, enabled = true) {
+  return useQuery({ ...bucketOptions(tenantID), enabled });
 }

@@ -7,11 +7,10 @@ import {
   anyPackagesKey,
   packagesKey,
   useBucket,
-  retryPackages,
   useHasCachedArtifacts,
   usePackages,
 } from "./packages";
-import { APIError } from "../api";
+import { retryPolicy } from "../query-client";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -27,10 +26,12 @@ const pkg = (name: string) => ({
   download_count: 0,
 });
 
-function wrapper() {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+function wrapper(
+  queries: { retry?: typeof retryPolicy | false; retryDelay?: number } = {
+    retry: false,
+  },
+) {
+  const client = new QueryClient({ defaultOptions: { queries } });
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );
@@ -103,23 +104,15 @@ describe("usePackages", () => {
   });
 });
 
-describe("retryPackages", () => {
-  it("retries a 5xx or a network failure once, never a 4xx", () => {
-    expect(retryPackages(0, new APIError(500, "internal", "x"))).toBe(true);
-    expect(retryPackages(1, new APIError(500, "internal", "x"))).toBe(false);
-    expect(retryPackages(0, new TypeError("network"))).toBe(true);
-    expect(retryPackages(1, new TypeError("network"))).toBe(false);
-    expect(retryPackages(0, new APIError(404, "not_found", "x"))).toBe(false);
-    expect(retryPackages(0, new APIError(400, "bad", "x"))).toBe(false);
-  });
-
-  it("usePackages gives up after one retry on a 500 and does not retry a 400", async () => {
+describe("usePackages under the app's retry policy", () => {
+  it("gives up after one retry on a 500 and does not retry a 400", async () => {
     const fail = (status: number) =>
       vi.fn(async () => json({ error: { code: "e", message: "m" } }, status));
     const five = fail(500);
     vi.stubGlobal("fetch", five);
+    const policy = { retry: retryPolicy, retryDelay: 1 };
     const a = renderHook(() => usePackages("t1", { name: "a" }), {
-      wrapper: wrapper(),
+      wrapper: wrapper(policy),
     });
     await waitFor(() => expect(a.result.current.isError).toBe(true), {
       timeout: 3000,
@@ -129,7 +122,7 @@ describe("retryPackages", () => {
     const four = fail(400);
     vi.stubGlobal("fetch", four);
     const b = renderHook(() => usePackages("t1", { name: "b" }), {
-      wrapper: wrapper(),
+      wrapper: wrapper(policy),
     });
     await waitFor(() => expect(b.result.current.isError).toBe(true));
     expect(four).toHaveBeenCalledTimes(1);

@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { resetMultiFilterDetection } from "../../lib/queries/advisories";
+import { retryPolicy } from "../../lib/query-client";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
@@ -147,8 +148,9 @@ function Harness({
 }
 
 function renderPage(props: Parameters<typeof Harness>[0] = {}, m: Me = me) {
+  // The app's retry rule (one retry of a server error), with the pause shortened.
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: retryPolicy, retryDelay: 1 } },
   });
   return renderWithProviders(
     <QueryClientProvider client={client}>
