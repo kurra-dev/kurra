@@ -143,6 +143,7 @@ const principal = (
   id,
   tenant_id: "t1",
   name,
+  description: "",
   role: roleName,
   disabled: false,
   token_count: 0,
@@ -196,6 +197,7 @@ const owner: Me = {
   permissions: OWNER_KEYS,
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
 };
 const auditor: Me = {
   ...owner,

@@ -27,6 +27,7 @@ const me: Me = {
   permissions: ["artifacts:read", "tokens:self"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 1 },
   organization: { id: "o1", name: "Acme Corp" },
+  org_role: null,
   name: "Ada Lovelace",
   token_lifetime: { default_days: 30, max_days: 90 },
 };

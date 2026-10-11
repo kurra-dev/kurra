@@ -16,6 +16,7 @@ const me = {
   permissions: [],
   tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme Org" },
+  org_role: null,
 };
 const client = () =>
   new QueryClient({ defaultOptions: { queries: { retry: false } } });

@@ -52,6 +52,7 @@ const me = (permissions: string[]): Me => ({
   permissions,
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 1 },
   organization: { id: "o1", name: "Acme Corp" },
+  org_role: null,
   name: "Ada Lovelace",
 });
 

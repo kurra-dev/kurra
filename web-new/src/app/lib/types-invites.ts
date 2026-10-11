@@ -1,38 +1,20 @@
 // Invitations to join an organization's tenant. The signed-in side is GET /api/v1/me/invites and its accept and
 // decline routes; the signed-out side is the GitHub onboarding endpoints (/oauth/github/onboarding).
+import type { Schema } from "./api-types";
 
 /** GET /api/v1/me/invites: one invitation waiting for the caller. */
-export interface MyInvite {
-  id: string;
-  tenant_id: string;
-  tenant_name: string;
-  organization_id: string;
-  organization_name: string;
-  role: string;
-  invited_by_email?: string;
-  expires_at: string;
-  created_at: string;
-}
+export type MyInvite = Schema<"MyInvite">;
 
 /** POST /api/v1/me/invites/{id}/accept: where the caller now belongs. */
-export interface AcceptedInvite {
-  tenant_id: string;
-  tenant_name: string;
-  organization_id: string;
-  organization_name: string;
-  role: string;
-}
+export type AcceptedInvite = Schema<"AcceptMyInviteResponse">;
 
 /** The invitation a brand-new GitHub identity can accept during onboarding. */
-export interface PendingInvite {
-  id: string;
-  tenant_name: string;
-  role: string;
-  invited_by_email?: string;
-  expires_at: string;
-}
+export type PendingInvite = Schema<"PendingInviteInfo">;
 
-/** GET /oauth/github/onboarding?token=T */
+/**
+ * GET /oauth/github/onboarding?token=T. The spec describes the body as an inline object, so it has no schema of its own;
+ * only `pending_invite` is a named one.
+ */
 export interface OnboardingInfo {
   login: string;
   name: string;

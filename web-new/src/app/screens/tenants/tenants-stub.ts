@@ -3,11 +3,17 @@
 import { vi } from "vitest";
 
 import type { OrgMember } from "../../lib/types-activity";
-import type { Tenant } from "../../lib/types-shell";
+import type { OrgTenant, Tenant } from "../../lib/types-shell";
 
 export const AT = "2026-03-01T10:00:00Z";
 
-export const tenant = (id: string, name: string, over: Partial<Tenant> = {}) =>
+// An older server lists a tenant without its counts; `over` adds the counts (and `deleted_at`) of a newer one, so the
+// result is cast to the listing shape of a newer server.
+export const tenant = (
+  id: string,
+  name: string,
+  over: Partial<OrgTenant> = {},
+) =>
   ({
     id,
     organization_id: "o1",
@@ -16,7 +22,7 @@ export const tenant = (id: string, name: string, over: Partial<Tenant> = {}) =>
     max_upstreams: 5,
     created_at: AT,
     ...over,
-  }) satisfies Tenant;
+  }) as OrgTenant;
 
 export const person = (
   email: string,
@@ -127,7 +133,11 @@ const derived = (name: string) =>
   `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-9f8e7d6c`;
 
 /** A tenant as a newer server lists it: with its counts (and `deleted_at` when removed). */
-function counted(world: TenantsWorld, t: Tenant, deletedAt?: string): Tenant {
+function counted(
+  world: TenantsWorld,
+  t: Tenant,
+  deletedAt?: string,
+): OrgTenant {
   return {
     ...t,
     member_count: world.people.filter((p) =>

@@ -25,6 +25,7 @@ const owner: Me = {
   permissions: ["org_tenants:read", "org_tenants:write", "entitlements:read"],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
   login: "ada",
   name: "Ada",
 };

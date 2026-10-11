@@ -27,6 +27,7 @@ const u = (
   id,
   email,
   role,
+  organization_id: "o1",
   created_at: "2026-01-01T00:00:00Z",
   ...(last ? { last_active_at: last } : {}),
 });

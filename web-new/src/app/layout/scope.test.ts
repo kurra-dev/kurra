@@ -21,11 +21,13 @@ const me: Me = {
     max_upstreams: 5,
   },
   organization: { id: "o1", name: "Acme Corp" },
+  org_role: null,
 };
 const org = (id: string, name: string): Organization => ({
   id,
   name,
   max_tenants: 3,
+  max_members: 0,
   created_at: "",
 });
 const tenant = (id: string, slug: string, orgId = "o1"): Tenant => ({

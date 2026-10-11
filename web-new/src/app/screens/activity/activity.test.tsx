@@ -50,6 +50,7 @@ const me: Me = {
     max_upstreams: 5,
   },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
 };
 
 const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
