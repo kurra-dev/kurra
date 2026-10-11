@@ -1,9 +1,7 @@
 import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { api } from "../lib/api";
-import { meQueryKey } from "../lib/auth";
-import type { Me } from "../lib/types";
+import { meOptions } from "../lib/auth";
 
 import { PersonaList } from "./persona-list";
 
@@ -16,11 +14,7 @@ export function PersonaSwitcher() {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   // Cache only: the router's beforeLoad already fetched it, and fetching here would trip the 401 redirect.
-  const { data: me } = useQuery<Me>({
-    queryKey: meQueryKey,
-    queryFn: api.me,
-    enabled: false,
-  });
+  const { data: me } = useQuery({ ...meOptions, enabled: false });
 
   useEffect(() => {
     if (!open) return;

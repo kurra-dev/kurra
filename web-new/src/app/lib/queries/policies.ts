@@ -3,7 +3,12 @@
 // The own (unmerged) map comes from GET /tenants/{id}/settings?include=own (settings:read), which answers
 // {effective, own}; a server that predates it answers the flat merged map, and the own map then comes off the
 // organization's tenant list (org_tenants:read), or is unknown (the form is read-only).
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { APIError, request, unwrap } from "../api";
 import {
@@ -35,8 +40,13 @@ export const policyKeys = {
 };
 
 export const policyApi = {
-  orgSettings: (orgId: string) =>
-    request<SettingsMap>("GET", `/api/v1/organizations/${orgId}/settings`),
+  orgSettings: (orgId: string, signal?: AbortSignal) =>
+    request<SettingsMap>(
+      "GET",
+      `/api/v1/organizations/${orgId}/settings`,
+      undefined,
+      { signal },
+    ),
   putOrgSettings: (orgId: string, settings: SettingsMap) =>
     request<void>("PUT", `/api/v1/organizations/${orgId}/settings`, {
       settings,
@@ -64,52 +74,55 @@ export const policyApi = {
     await request<void>("PUT", path, { settings: merged });
     return merged;
   },
-  orgTenants: (orgId: string) =>
+  orgTenants: (orgId: string, signal?: AbortSignal) =>
     request<{ data: TenantWithSettings[] }>(
       "GET",
       `/api/v1/organizations/${orgId}/tenants`,
+      undefined,
+      { signal },
     ).then(unwrap),
-  tenantSettings: (tenantId: string) =>
+  tenantSettings: (tenantId: string, signal?: AbortSignal) =>
     request<unknown>(
       "GET",
       `/api/v1/tenants/${tenantId}/settings?include=own`,
+      undefined,
+      { signal },
     ).then(normalizeTenantSettings),
   putTenantSettings: (tenantId: string, settings: SettingsMap) =>
     request<void>("PUT", `/api/v1/tenants/${tenantId}/settings`, { settings }),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
-
 /** The organization's own settings (floors and ecosystem denylist). Needs org_settings:read. */
-export function useOrgPolicySettings(orgId: string, enabled: boolean) {
-  return useQuery({
+export const orgPolicySettingsOptions = (orgId: string) =>
+  queryOptions({
     queryKey: policyKeys.orgSettings(orgId),
-    queryFn: () => policyApi.orgSettings(orgId),
-    enabled,
-    retry,
+    queryFn: ({ signal }) => policyApi.orgSettings(orgId, signal),
   });
+
+export function useOrgPolicySettings(orgId: string, enabled: boolean) {
+  return useQuery({ ...orgPolicySettingsOptions(orgId), enabled });
 }
 
 /** Every tenant of the organization with its own settings. Needs org_tenants:read. */
-export function useOrgPolicyTenants(orgId: string, enabled: boolean) {
-  return useQuery({
+export const orgPolicyTenantsOptions = (orgId: string) =>
+  queryOptions({
     queryKey: policyKeys.orgTenants(orgId),
-    queryFn: () => policyApi.orgTenants(orgId),
-    enabled,
-    retry,
+    queryFn: ({ signal }) => policyApi.orgTenants(orgId, signal),
   });
+
+export function useOrgPolicyTenants(orgId: string, enabled: boolean) {
+  return useQuery({ ...orgPolicyTenantsOptions(orgId), enabled });
 }
 
 /** The tenant's effective settings and, from a server that supports it, its own unmerged map. Needs settings:read. */
-export function useTenantSettings(tenantId: string, enabled: boolean) {
-  return useQuery({
+export const tenantSettingsOptions = (tenantId: string) =>
+  queryOptions({
     queryKey: policyKeys.tenantSettings(tenantId),
-    queryFn: () => policyApi.tenantSettings(tenantId),
-    enabled,
-    retry,
+    queryFn: ({ signal }) => policyApi.tenantSettings(tenantId, signal),
   });
+
+export function useTenantSettings(tenantId: string, enabled: boolean) {
+  return useQuery({ ...tenantSettingsOptions(tenantId), enabled });
 }
 
 /** PUT the tenant's whole own map; the cached tenant list is updated in place so the page never shows stale rows. */

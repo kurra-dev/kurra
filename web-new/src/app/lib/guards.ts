@@ -1,8 +1,8 @@
 import { redirect } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 
-import { api, APIError, isUnauthorized } from "./api";
-import { meQueryKey } from "./auth";
+import { APIError, isUnauthorized } from "./api";
+import { meOptions } from "./auth";
 import { APP_BASE, signInUrl } from "./paths";
 import type { Me } from "./types";
 
@@ -25,10 +25,7 @@ export class ForbiddenError extends APIError {
  */
 export async function ensureMe(queryClient: QueryClient): Promise<Me | null> {
   try {
-    return await queryClient.ensureQueryData({
-      queryKey: meQueryKey,
-      queryFn: api.me,
-    });
+    return await queryClient.ensureQueryData(meOptions);
   } catch (error) {
     if (isUnauthorized(error)) return null;
     throw error;

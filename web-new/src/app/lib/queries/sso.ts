@@ -1,9 +1,14 @@
 // Organization > Settings > Single sign-on queries (enterprise/sso/routes.go). Every route needs sso_connections:read or
 // :write on the organization and the `sso` entitlement. Mutations that carry a client secret keep no copy of it in the
 // cache (`gcTime: 0`).
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
+import { request, unwrap } from "../api";
 import type {
   CreateSsoConnectionBody,
   SsoConnection,
@@ -26,8 +31,10 @@ const one = (orgId: string, id: string) =>
   `${base(orgId)}/${encodeURIComponent(id)}`;
 
 export const ssoApi = {
-  list: (orgId: string) =>
-    request<{ data: SsoConnection[] }>("GET", base(orgId)).then(unwrap),
+  list: (orgId: string, signal?: AbortSignal) =>
+    request<{ data: SsoConnection[] }>("GET", base(orgId), undefined, {
+      signal,
+    }).then(unwrap),
   create: (orgId: string, body: CreateSsoConnectionBody) =>
     request<SsoConnection>("POST", base(orgId), body),
   update: (orgId: string, id: string, body: UpdateSsoConnectionBody) =>
@@ -38,10 +45,12 @@ export const ssoApi = {
     }),
   remove: (orgId: string, id: string) =>
     request<void>("DELETE", one(orgId, id)),
-  rules: (orgId: string, id: string) =>
+  rules: (orgId: string, id: string, signal?: AbortSignal) =>
     request<{ data: SsoMappingRule[] }>(
       "GET",
       `${one(orgId, id)}/mapping-rules`,
+      undefined,
+      { signal },
     ).then(unwrap),
   addRules: (
     orgId: string,
@@ -64,19 +73,15 @@ export const ssoApi = {
     }),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
-
 /** The organization's SSO connections. */
-export function useSsoConnections(orgId: string, enabled: boolean) {
-  return useQuery({
+export const ssoConnectionsOptions = (orgId: string) =>
+  queryOptions({
     queryKey: ssoKeys.connections(orgId),
-    queryFn: () => ssoApi.list(orgId),
-    enabled,
-    retry,
-    staleTime: 30_000,
+    queryFn: ({ signal }) => ssoApi.list(orgId, signal),
   });
+
+export function useSsoConnections(orgId: string, enabled: boolean) {
+  return useQuery({ ...ssoConnectionsOptions(orgId), enabled });
 }
 
 /** One connection's mapping rules. */
@@ -87,9 +92,8 @@ export function useSsoRules(
 ) {
   return useQuery({
     queryKey: ssoKeys.rules(orgId, connectionId),
-    queryFn: () => ssoApi.rules(orgId, connectionId),
+    queryFn: ({ signal }) => ssoApi.rules(orgId, connectionId, signal),
     enabled,
-    retry,
   });
 }
 

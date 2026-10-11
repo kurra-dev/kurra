@@ -189,5 +189,6 @@ export function unwrap<T>(resp: { data: T }): T {
 }
 
 export const api = {
-  me: () => request<Me>("GET", "/api/v1/me"),
+  me: (signal?: AbortSignal) =>
+    request<Me>("GET", "/api/v1/me", undefined, { signal }),
 };
