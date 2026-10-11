@@ -171,6 +171,7 @@ export function AdvisoriesTable({
 
   return (
     <Table<Row>
+      stickyHeader={false}
       aria-label={t.advisoriesTable}
       columns={columns}
       rows={shown}

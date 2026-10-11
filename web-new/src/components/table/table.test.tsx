@@ -1028,6 +1028,15 @@ describe("table", () => {
     ).toBeNull();
   });
 
+  it("the column header pins by default and stays where the table puts it with stickyHeader off", () => {
+    const { rerender } = renderWithProviders(<Basic />);
+    const head = () =>
+      document.querySelector<HTMLElement>('[data-slot="table-header"]')!;
+    expect(head().style.position).toBe("sticky");
+    rerender(<Basic stickyHeader={false} />);
+    expect(head().style.position).toBe("static");
+  });
+
   it("TBL-11 the select toggle and the sort menu drive the context", async () => {
     const sorts: (TableSort | null)[] = [];
     const { user } = renderWithProviders(
