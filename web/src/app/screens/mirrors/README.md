@@ -1,8 +1,7 @@
 # Mirrors page (`/registry/mirrors`)
 
 Route: `routes/_authenticated.registry.mirrors.tsx` (search params `q`, `eco`, `state`, `sort`, `dir`, `mirror`, `edit`, `new`).
-`/registry/upstreams` still resolves: `routes/_authenticated.registry.upstreams.tsx` redirects to it and keeps the search. Nav item
-`registry.mirrors` (`implemented: true`), section Registry, no nav permission and no entitlement.
+Nav item `registry.mirrors` (`implemented: true`), section Registry, no nav permission and no entitlement.
 
 ## Functional requirements (the new model, from the Go code)
 
@@ -178,6 +177,5 @@ shared `Timestamp` for every time.
 sort, href; unit tested), `mirrors-state.ts` (`validateSearch`), `mirrors.messages.ts`; shared with Hosted in `../registry-common/` (`create-dialog.tsx`,
 `edit-dialog.tsx`, `lifecycle-dialogs.tsx` for remove and purge, `registry-model.ts`, `settings-model.ts`, `snippets.ts`, `registry-status.tsx`,
 `choices.ts`, `list-state.ts`, `use-query-text.ts`, `registries-stub.ts` for tests); queries in `lib/queries/registries.ts` and
-`lib/queries/mirror-access.ts`; types in `lib/types-registries.ts`. Route `routes/_authenticated.registry.mirrors.tsx` and the redirect
-`routes/_authenticated.registry.upstreams.tsx`. Tests: `mirrors-model.test.ts`, `mirrors.test.tsx`, `../registry-common/*.test.ts`,
+`lib/queries/mirror-access.ts`; types in `lib/types-registries.ts`. Route `routes/_authenticated.registry.mirrors.tsx`. Tests: `mirrors-model.test.ts`, `mirrors.test.tsx`, `../registry-common/*.test.ts`,
 `e2e/app/mirrors.spec.ts` (fixtures in `e2e/app/fixtures/registries.ts`, shared with `hosted.spec.ts`).

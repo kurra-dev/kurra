@@ -6,7 +6,6 @@ blocked or it is not; there is no in-between state. Route: `routes/_authenticate
 (`validateSearch` = `validateBlockedSearch`, guard `requirePermission(..., "governance:read", "compliance.blocked")`).
 `BlockedPackages` takes plain props (`search`, `onSearchChange`), so it tests without a router. Nav:
 `compliance.blocked` in `layout/nav.ts`, right after Security advisories, gated on `governance:read`.
-`/compliance/governance` redirects to `?view=manual` (`routes/_authenticated.compliance.governance.tsx`).
 
 ## Layout
 
