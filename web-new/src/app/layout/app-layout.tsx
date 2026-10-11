@@ -1,6 +1,4 @@
 import {
-  Suspense,
-  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -11,6 +9,7 @@ import {
 import { useLocation } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { KeyboardShortcutSheet } from "@/components/keyboard-shortcut-sheet";
 import {
   readStoredMenuState,
   SECTION_ORDER,
@@ -54,20 +53,9 @@ import {
 } from "./nav";
 import { useLayoutMessages } from "./layout.messages";
 import { routeSearchKey } from "./search-focus";
+import { AppCommandPalette } from "./palette";
 import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
 import { useTheme } from "./theme";
-import { useAfterIdle } from "./use-after-idle";
-
-// The palette and the shortcut sheet are closed when the page appears, so their code loads once the page has settled
-// rather than with it. Each answers its own key, so each is mounted soon after the page appears.
-const AppCommandPalette = lazy(() =>
-  import("./palette").then((m) => ({ default: m.AppCommandPalette })),
-);
-const KeyboardShortcutSheet = lazy(() =>
-  import("@/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet").then(
-    (m) => ({ default: m.KeyboardShortcutSheet }),
-  ),
-);
 
 const DOCS_HREF = "/docs";
 // The scope switcher's "manage tenants" link (shown only with org_tenants:read, which the Tenants page needs).
@@ -156,7 +144,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const pathname = useLocation({ select: (l) => l.pathname });
   const { theme, toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const settled = useAfterIdle();
 
   const organizations = useMyOrganizations();
   const tenants = useMyTenantsInOrg(me.organization.id);
@@ -341,21 +328,13 @@ export function AppLayout({ children }: { children: ReactNode }) {
       >
         {children}
       </Shell>
-      {settled || paletteOpen ? (
-        <Suspense fallback={null}>
-          <AppCommandPalette
-            open={paletteOpen}
-            onOpenChange={setPaletteOpen}
-            access={access}
-            tenantName={me.tenant.name}
-          />
-        </Suspense>
-      ) : null}
-      {settled ? (
-        <Suspense fallback={null}>
-          <KeyboardShortcutSheet />
-        </Suspense>
-      ) : null}
+      <AppCommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        access={access}
+        tenantName={me.tenant.name}
+      />
+      <KeyboardShortcutSheet />
     </ShellChromeProvider>
   );
 }
