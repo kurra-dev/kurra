@@ -268,7 +268,7 @@ export function PackageBrowser({
             data-slot="package-browser-list"
             className={
               mode === "selected"
-                ? "hidden min-h-0 flex-col border-border-default @cq-lg/x-package-browser:flex @cq-lg/x-package-browser:w-master @cq-lg/x-package-browser:shrink-0 @cq-lg/x-package-browser:border-r"
+                ? "hidden min-h-0 flex-col border-border-default @cq-lg/x-package-browser:flex @cq-lg/x-package-browser:w-master @min-[2200px]/x-package-browser:w-[calc(var(--master-w)*2)] @cq-lg/x-package-browser:shrink-0 @cq-lg/x-package-browser:border-r"
                 : "mx-auto flex min-h-0 w-full max-w-form flex-1 flex-col"
             }
           >
