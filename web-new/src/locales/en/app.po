@@ -14965,7 +14965,7 @@ msgstr "Workflow"
 msgid "package-detail.trust.reason-recorded"
 msgstr "Recorded reason"
 
-#. Result of the reputation check when it found no lookalike.
+#. Result of the reputation check when its name heuristics found no strong sign that the package imitates a popular one. Typosquatting is publishing a package under a name that is a small typo of a well-known one.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-clear"

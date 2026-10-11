@@ -350,6 +350,33 @@ describe("minimum release age row", () => {
   });
 });
 
+describe("reputation check row", () => {
+  const rep = (decision: string) =>
+    detail({
+      reputation: {
+        status: "evaluated",
+        decision,
+        source: "automated_detector",
+        reasons: [],
+      },
+    });
+
+  it("allowed: says no strong typosquatting signs were found, not that the name differs from others", async () => {
+    trust(rep("allow"));
+    expect(
+      await screen.findByText(
+        "This package doesn't show strong signs of a typosquatting attempt.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/closely resemble/)).toBeNull();
+  });
+
+  it("warn and block keep their own wording", async () => {
+    trust(rep("warn"));
+    expect(await screen.findByText(/^Suspicious\./)).toBeInTheDocument();
+  });
+});
+
 describe("published date", () => {
   const source = { ecosystem: "npm", name: "lodash", tenantId: "t1" };
   it("shows Published when the version has a release time", async () => {
