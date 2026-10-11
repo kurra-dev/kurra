@@ -367,18 +367,27 @@ describe("published date", () => {
     renderWithProviders(
       <ArtifactFacts
         artifact={detail({
-          released_at: daysAgo(113),
+          released_at: daysAgo(12),
           cached_at: daysAgo(5),
           last_accessed_at: daysAgo(7),
         })}
         source={source}
       />,
     );
-    expect(await screen.findByText("113 days ago")).toBeInTheDocument();
+    expect(await screen.findByText("12 days ago")).toBeInTheDocument();
     expect(screen.getByText("5 days ago")).toBeInTheDocument();
     expect(screen.getByText("7 days ago")).toBeInTheDocument();
     // "Last accessed" is only ever the label of its own row.
     expect(screen.queryByText(/Last accessed .*ago/)).toBeNull();
+  });
+  it("shows the published date, not a relative time, once it is older than 30 days", async () => {
+    renderWithProviders(
+      <ArtifactFacts
+        artifact={detail({ released_at: "2026-01-05T10:00:00Z" })}
+        source={source}
+      />,
+    );
+    expect(await screen.findByText("Jan 5, 2026")).toBeInTheDocument();
   });
   it("omits it, with no placeholder, when there is none", async () => {
     renderWithProviders(<ArtifactFacts artifact={detail()} source={source} />);
