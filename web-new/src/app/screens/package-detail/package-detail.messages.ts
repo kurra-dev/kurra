@@ -1362,43 +1362,38 @@ export function usePackageDetailMessages() {
       }),
       cdVerified: t({
         id: "package-detail.trust.cd-verified",
-        message:
-          "This file's hash matches the checksum database, the public log every download is checked against.",
+        message: "Matches the public checksum database.",
         comment:
           "Shown when a file's hash matched the one recorded in the checksum database.",
       }),
       cdInvalid: t({
         id: "package-detail.trust.cd-invalid",
-        message:
-          "This file's hash does not match the checksum database. The bytes differ from what the public log recorded.",
+        message: "Doesn't match the public checksum database.",
         comment:
           "Shown when a file's hash did not match the checksum database, or the database failed its own checks. A serious warning.",
       }),
       cdUnverifiable: t({
         id: "package-detail.trust.cd-unverifiable",
-        message:
-          "kurra couldn't check this file against the checksum database, because it could not be reached or does not list this version.",
+        message: "Couldn't be checked against the public checksum database.",
         comment:
           "Shown when the checksum database could not be asked, or has no record of this version.",
       }),
       cdNotApplicable: t({
         id: "package-detail.trust.cd-not-applicable",
-        message:
-          "This registry's modules are not in a public checksum database, so there is nothing to compare.",
+        message: "Not listed in a public checksum database.",
         comment:
           "Shown for a private module registry, whose modules the public checksum database does not list.",
       }),
       cdNotRecorded: t({
         id: "package-detail.trust.cd-not-recorded",
-        message:
-          "This file was cached before it was checked against the checksum database.",
+        message: "Cached before it was checked against the checksum database.",
         comment:
           "Shown when no checksum check was recorded for a cached file, because it was cached before kurra made them.",
       }),
       cdNotRecordedPending: t({
         id: "package-detail.trust.cd-not-recorded-pending",
         message:
-          "This file was cached before it was checked against the checksum database. kurra checks it the next time it is pulled.",
+          "Cached before it was checked against the checksum database. It is checked on its next pull.",
         comment:
           "Shown when no checksum check was recorded for a cached file and the policy will make one on its next pull.",
       }),
