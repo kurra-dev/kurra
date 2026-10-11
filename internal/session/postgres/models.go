@@ -17,7 +17,7 @@ type dbSession struct {
 	TenantID      string     `bun:"tenant_id,notnull"`
 	SessionHash   []byte     `bun:"session_hash,notnull"`
 	UserAgent     string     `bun:"user_agent,notnull"`
-	IP            string     `bun:"ip,notnull"`
+	IP            *string    `bun:"ip,type:inet"`
 	CreatedAt     time.Time  `bun:"created_at,notnull,default:now()"`
 	LastSeenAt    time.Time  `bun:"last_seen_at,notnull,default:now()"`
 	ExpiresAt     time.Time  `bun:"expires_at,notnull"`
