@@ -1,5 +1,6 @@
 // A stateful fake of the tenants API for tests: the list, create, rename, delete and grant calls change the world the
 // way the server does (name order, the tenant limit as a 403, a soft delete that leaves the list).
+/* eslint-disable lingui/no-unlocalized-strings -- a test stub: its strings are schema names and fixture data, never shown */
 import { vi } from "vitest";
 
 import { expectMatchesSpec } from "@/test/contract";
