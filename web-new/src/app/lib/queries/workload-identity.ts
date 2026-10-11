@@ -2,13 +2,16 @@
 // needs workload_identity:read (reads) or workload_identity:write (writes) and the workload_identity plan. Creating or
 // changing a policy also needs service_principals:write in the tenant the policy belongs to.
 import {
+  infiniteQueryOptions,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
+import { queryString } from "../query-string";
 import type {
   CreatePolicyInput,
   PolicyFilter,
@@ -53,20 +56,32 @@ const onePath = (orgId: string, id: string) =>
 export const POLICY_PAGE_SIZE = 50;
 
 function listPath(orgId: string, filter: PolicyFilter, cursor?: string) {
-  const params = new URLSearchParams({ limit: String(POLICY_PAGE_SIZE) });
-  if (cursor) params.set("cursor", cursor);
-  if (filter.q?.trim()) params.set("q", filter.q.trim());
-  if (filter.providers && filter.providers.length > 0)
-    params.set("provider", filter.providers.join(","));
-  if (filter.tenantId) params.set("tenant_id", filter.tenantId);
-  return `${policiesPath(orgId)}?${params.toString()}`;
+  return `${policiesPath(orgId)}${queryString({
+    limit: POLICY_PAGE_SIZE,
+    cursor,
+    q: filter.q?.trim(),
+    provider: filter.providers?.join(","),
+    tenant_id: filter.tenantId,
+  })}`;
 }
 
 export const workloadIdentityApi = {
-  providers: (orgId: string) =>
-    request<{ data: WorkloadProvider[] }>("GET", `${base(orgId)}/providers`),
-  list: (orgId: string, filter: PolicyFilter, cursor?: string) =>
-    request<PolicyPage>("GET", listPath(orgId, filter, cursor)),
+  providers: (orgId: string, signal?: AbortSignal) =>
+    request<{ data: WorkloadProvider[] }>(
+      "GET",
+      `${base(orgId)}/providers`,
+      undefined,
+      { signal },
+    ),
+  list: (
+    orgId: string,
+    filter: PolicyFilter,
+    cursor?: string,
+    signal?: AbortSignal,
+  ) =>
+    request<PolicyPage>("GET", listPath(orgId, filter, cursor), undefined, {
+      signal,
+    }),
   create: (orgId: string, body: CreatePolicyInput) =>
     request<TrustPolicy>("POST", policiesPath(orgId), body),
   update: (orgId: string, id: string, body: UpdatePolicyInput) =>
@@ -77,38 +92,36 @@ export const workloadIdentityApi = {
     request<TestPolicyResponse>("POST", `${policiesPath(orgId)}/test`, body),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
-
 /** The CI providers this server can verify tokens from (workload_identity:read). */
-export function useWorkloadProviders(orgId: string, enabled: boolean) {
-  return useQuery({
+export const workloadProvidersOptions = (orgId: string) =>
+  queryOptions({
     queryKey: workloadIdentityKeys.providers(orgId),
-    queryFn: async () => (await workloadIdentityApi.providers(orgId)).data,
-    enabled,
-    retry,
+    queryFn: async ({ signal }) =>
+      (await workloadIdentityApi.providers(orgId, signal)).data,
     staleTime: 5 * 60 * 1000,
   });
+
+export function useWorkloadProviders(orgId: string, enabled: boolean) {
+  return useQuery({ ...workloadProvidersOptions(orgId), enabled });
 }
 
 /** The organization's trust policies, newest first, a page at a time (workload_identity:read). */
+export const trustPoliciesOptions = (orgId: string, filter: PolicyFilter) =>
+  infiniteQueryOptions({
+    queryKey: workloadIdentityKeys.list(orgId, filter),
+    queryFn: ({ pageParam, signal }) =>
+      workloadIdentityApi.list(orgId, filter, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) =>
+      last.meta.has_more ? last.meta.next_cursor : undefined,
+  });
+
 export function useTrustPolicies(
   orgId: string,
   filter: PolicyFilter,
   enabled: boolean,
 ) {
-  return useInfiniteQuery({
-    queryKey: workloadIdentityKeys.list(orgId, filter),
-    queryFn: ({ pageParam }) =>
-      workloadIdentityApi.list(orgId, filter, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) =>
-      last.meta.has_more ? last.meta.next_cursor : undefined,
-    enabled,
-    retry,
-    retryDelay: 400,
-  });
+  return useInfiniteQuery({ ...trustPoliciesOptions(orgId, filter), enabled });
 }
 
 /** The principals a policy can name: the tenant's live ones, a bounded read of the largest pages. */
@@ -134,8 +147,6 @@ export function usePrincipalChoices(tenantId: string, enabled: boolean) {
       return out;
     },
     enabled,
-    retry,
-    retryDelay: 400,
   });
 }
 

@@ -1,6 +1,11 @@
 // Hosted registries: reserved names (a hosted registry's own name patterns, registries:admin) and the tenant's ever-hosted
 // record (names mirrors refuse to serve). Endpoints: internal/api/registry_reservations.go and ever_hosted.go.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { APIError, request } from "../api";
 import type {
@@ -23,10 +28,12 @@ export const hostedKeys = {
 };
 
 export const hostedApi = {
-  reservations: (tenantId: string, registryId: string) =>
+  reservations: (tenantId: string, registryId: string, signal?: AbortSignal) =>
     request<{ data: Reservation[]; strict_mode: boolean }>(
       "GET",
       reservationsPath(tenantId, registryId),
+      undefined,
+      { signal },
     ),
   reserve: (
     tenantId: string,
@@ -43,8 +50,8 @@ export const hostedApi = {
       "DELETE",
       `${reservationsPath(tenantId, registryId)}/${encodeURIComponent(id)}`,
     ),
-  everHosted: (tenantId: string) =>
-    readAll<EverHostedName>(tenantPath(tenantId, "ever-hosted")),
+  everHosted: (tenantId: string, signal?: AbortSignal) =>
+    readAll<EverHostedName>(tenantPath(tenantId, "ever-hosted"), signal),
   /** 204 when every version is purged, or when `confirm` is true; else a 409 asking for confirmation. */
   release: (
     tenantId: string,
@@ -66,18 +73,21 @@ export const needsConfirm = (error: unknown) =>
   error.status === 409 &&
   !!error.details?.some((d) => d.field === "confirm");
 
+/** A hosted registry's reserved name patterns. */
+export const reservationsOptions = (tenantId: string, registryId: string) =>
+  queryOptions({
+    queryKey: hostedKeys.reservations(tenantId, registryId),
+    queryFn: ({ signal }) =>
+      hostedApi.reservations(tenantId, registryId, signal),
+    retry: false,
+  });
+
 export function useReservations(
   tenantId: string,
   registryId: string,
   enabled: boolean,
 ) {
-  return useQuery({
-    queryKey: hostedKeys.reservations(tenantId, registryId),
-    queryFn: () => hostedApi.reservations(tenantId, registryId),
-    enabled,
-    staleTime: 30_000,
-    retry: false,
-  });
+  return useQuery({ ...reservationsOptions(tenantId, registryId), enabled });
 }
 
 export function useReserveName(tenantId: string, registryId: string) {
@@ -103,15 +113,15 @@ export function useUnreserveName(tenantId: string, registryId: string) {
   });
 }
 
-export function useEverHosted(tenantId: string, enabled: boolean) {
-  return useQuery({
+/** The names mirrors refuse to serve because the tenant hosted them. */
+export const everHostedOptions = (tenantId: string) =>
+  queryOptions({
     queryKey: hostedKeys.everHosted(tenantId),
-    queryFn: () => hostedApi.everHosted(tenantId),
-    enabled,
-    staleTime: 30_000,
-    retry: (count, error) =>
-      !(error instanceof APIError && error.status < 500) && count < 1,
+    queryFn: ({ signal }) => hostedApi.everHosted(tenantId, signal),
   });
+
+export function useEverHosted(tenantId: string, enabled: boolean) {
+  return useQuery({ ...everHostedOptions(tenantId), enabled });
 }
 
 export function useReleaseEverHosted(tenantId: string) {

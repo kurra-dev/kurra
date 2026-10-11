@@ -1,5 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
 import {
+  queryOptions,
   useQuery,
   useQueryClient,
   type UseQueryResult,
@@ -12,13 +13,15 @@ import type { Me } from "./types";
 // Shared with anything that must invalidate identity after a mutation that could change it.
 export const meQueryKey = ["me"] as const;
 
+export const meOptions = queryOptions({
+  queryKey: meQueryKey,
+  queryFn: ({ signal }) => api.me(signal),
+  retry: false, // a 401 means "signed out", not "try again"
+  staleTime: 5 * 60 * 1000,
+});
+
 export function useMeQuery(): UseQueryResult<Me, unknown> {
-  return useQuery({
-    queryKey: meQueryKey,
-    queryFn: api.me,
-    retry: false, // a 401 means "signed out", not "try again"
-    staleTime: 5 * 60 * 1000,
-  });
+  return useQuery(meOptions);
 }
 
 interface AuthContextValue {
