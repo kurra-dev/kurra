@@ -132,7 +132,7 @@ test.describe("popups inside the dialog", () => {
   test("the Add me as select stays anchored and Escape closes only the popup", async ({
     page,
   }) => {
-    await mockTenants(page, newWorld({ newer: true }));
+    await mockTenants(page, newWorld());
     await page.goto(BASE);
     await expect(rowFor(page, "security")).toBeVisible();
     await page.getByRole("button", { name: "Add tenant" }).click();
@@ -257,7 +257,7 @@ test.describe("gates", () => {
 });
 
 test.describe("manage", () => {
-  test("adds a tenant by name, derives the slug and opens it", async ({
+  test("adds a tenant by name, leaves the slug to the server and opens it", async ({
     page,
   }) => {
     const world = newWorld();
@@ -269,9 +269,7 @@ test.describe("manage", () => {
     await dialog.getByRole("textbox", { name: /^Name/ }).fill("QA Staging");
     await dialog.getByRole("button", { name: "Add tenant" }).click();
     await expect(toast(page, "Tenant QA Staging added")).toBeVisible();
-    expect(world.creates).toHaveLength(1);
-    expect(world.creates[0]?.name).toBe("QA Staging");
-    expect(world.creates[0]?.slug).toMatch(/^qa-staging-[0-9a-f]{8}$/);
+    expect(world.creates).toEqual([{ name: "QA Staging" }]);
     const drawer = page.getByRole("complementary", { name: "QA Staging" });
     await expect(drawer).toContainText(
       "don't have an account in this tenant yet",
@@ -280,6 +278,9 @@ test.describe("manage", () => {
       drawer.getByRole("button", { name: "Switch to this tenant" }),
     ).toHaveAttribute("aria-disabled", "true");
     await expect(rowFor(page, "QA Staging")).toBeVisible();
+    await expect(rowFor(page, "QA Staging")).toContainText(
+      "qa-staging-9f8e7d6c",
+    );
   });
 
   test("a required name is refused before sending, and the limit makes Add unavailable", async ({
@@ -338,7 +339,8 @@ test.describe("manage", () => {
     const confirm = page.getByRole("alertdialog");
     await expect(confirm).toContainText("stop working at once");
     await expect(confirm).toContainText("2 people lose their accounts in it");
-    await expect(confirm).toContainText("kurra can't restore them");
+    await expect(confirm).toContainText("until it is restored");
+    await expect(confirm).toContainText("An organization owner can restore it");
     const button = confirm.getByRole("button", { name: "Delete tenant" });
     await expect(button).toHaveAttribute("aria-disabled", "true");
     await confirm.getByRole("textbox").fill("data-eng");
@@ -431,10 +433,9 @@ test.describe("manage", () => {
   });
 });
 
-test.describe("a newer server", () => {
+test.describe("registry counts, the creator's role and removed tenants", () => {
   const removedWorld = () =>
     newWorld({
-      newer: true,
       registries: { t1: 4, t2: 1 },
       removed: [record("t9", "legacy", "2025-12-01T10:00:00Z")],
     });
@@ -534,23 +535,4 @@ test.describe("a newer server", () => {
       await expectNoAxeViolations(page);
     });
   }
-});
-
-test.describe("an older server", () => {
-  test("has no removed filter, no registries column and no Add me field", async ({
-    page,
-  }) => {
-    await mockTenants(page, newWorld());
-    await page.goto(BASE);
-    await expect(ledger(page).getByRole("row")).toHaveCount(4);
-    await expect(
-      ledger(page).getByRole("columnheader", { name: "Registries" }),
-    ).toHaveCount(0);
-    await page.getByRole("button", { name: "Add tenant" }).click();
-    await expect(
-      page
-        .getByRole("dialog", { name: "Add tenant" })
-        .getByRole("combobox", { name: /Add me as/ }),
-    ).toHaveCount(0);
-  });
 });

@@ -70,15 +70,10 @@ export interface TenantsWorld {
   creates: { name: string; slug?: string; grant_creator?: string }[];
   renames: { id: string; name: string }[];
   deletes: string[];
-  /**
-   * A newer server: counts and `meta.total` on the list, `include_deleted`, a derived slug and `grant_creator` on create,
-   * the restore route and a 409 for deleting the tenant the caller is in. Default: the older behaviour.
-   */
-  newer: boolean;
-  /** Removed tenants (listed with `include_deleted=true` on a newer server). */
+  /** Removed tenants (listed with `include_deleted=true`). */
   removed: TenantRecord[];
   restores: { id: string; grant_creator?: string }[];
-  /** Registries per tenant id (`registry_count`, a newer server). */
+  /** Registries per tenant id (`registry_count`). */
   registries: Record<string, number>;
   grants: { id: string; email: string; role: string }[];
   switches: string[];
@@ -117,7 +112,6 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
     creates: [],
     renames: [],
     deletes: [],
-    newer: false,
     removed: [],
     restores: [],
     registries: {},
@@ -128,7 +122,7 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
   };
 }
 
-/** A tenant as a newer server lists it: with its counts, and `deleted_at` when removed. */
+/** A tenant as the server lists it: with its counts, and `deleted_at` when removed. */
 const counted = (world: TenantsWorld, t: TenantRecord, removed = false) => ({
   ...t,
   member_count: world.people.filter((p) =>
@@ -218,38 +212,30 @@ export async function mockTenants(
           );
         const created = {
           ...record(`t${world.tenants.length + 10}`, body.name),
-          slug: body.slug ?? `${body.name.toLowerCase()}-9f8e7d6c`,
+          slug:
+            body.slug ??
+            `${body.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-9f8e7d6c`,
         };
         world.tenants = [...world.tenants, created];
         return route.fulfill({
           status: 201,
-          json:
-            world.newer && body.grant_creator
-              ? { ...created, creator_role: body.grant_creator }
-              : created,
+          json: body.grant_creator
+            ? { ...created, creator_role: body.grant_creator }
+            : created,
         });
       }
       world.listCalls += 1;
       const includeDeleted =
-        world.newer &&
         new URL(route.request().url()).searchParams.get("include_deleted") ===
-          "true";
-      const all = world.newer
-        ? sorted([
-            ...world.tenants.map((t) => counted(world, t)),
-            ...(includeDeleted
-              ? world.removed.map((t) => counted(world, t, true))
-              : []),
-          ])
-        : sorted(world.tenants);
+        "true";
+      const all = sorted([
+        ...world.tenants.map((t) => counted(world, t)),
+        ...(includeDeleted
+          ? world.removed.map((t) => counted(world, t, true))
+          : []),
+      ]);
       return route.fulfill({
-        json: {
-          data: all,
-          meta: {
-            has_more: false,
-            ...(world.newer ? { total: all.length } : {}),
-          },
-        },
+        json: { data: all, meta: { has_more: false, total: all.length } },
       });
     },
   );
@@ -262,7 +248,7 @@ export async function mockTenants(
       const req = route.request();
       const id = new URL(req.url()).pathname.split("/").slice(-2)[0] ?? "";
       const found = world.removed.find((t) => t.id === id);
-      if (!world.newer || !found)
+      if (!found)
         return route.fulfill(error(404, "not_found", "tenant not found"));
       const body = (req.postDataJSON() ?? {}) as { grant_creator?: string };
       world.restores.push({ id, ...body });
@@ -297,7 +283,7 @@ export async function mockTenants(
         return route.fulfill({ json: { ...found, name } });
       }
       if (req.method() === "DELETE") {
-        if (world.newer && id === "t1")
+        if (id === "t1")
           return route.fulfill(
             error(
               409,
