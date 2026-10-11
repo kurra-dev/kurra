@@ -251,11 +251,20 @@ describe("results", () => {
   it("shows the searching status only after the 300ms loading delay", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise<Response>(() => { })),
+      vi.fn(() => new Promise<Response>(() => {})),
     );
     renderBrowser({ query: "l" });
     expect(screen.queryByText("Searching packages")).toBeNull();
     expect(await screen.findByText("Searching packages")).toBeInTheDocument();
+  });
+
+  it("styles each package name as a link, in the brand colour and underlined on hover", async () => {
+    stubApi();
+    renderBrowser({ query: "l" });
+    const row = await screen.findByRole("option", { name: /lodash/ });
+    const name = within(row).getByText("lodash");
+    expect(name).toHaveClass("text-brand", "group-hover/li:underline");
+    expect(row).toHaveClass("cursor-pointer");
   });
 
   it("uses compact density for the list", async () => {
@@ -397,9 +406,7 @@ describe("results", () => {
     expect(
       await screen.findByText(/ecosystem:cobol isn't valid for Ecosystem/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/size:abc isn't valid for/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/size:abc isn't valid for/)).toBeInTheDocument();
     expect(screen.getByText(/foo:bar isn't a filter/)).toBeInTheDocument();
   });
 
@@ -525,7 +532,7 @@ describe("selected", () => {
     expect(rows).toHaveLength(20);
     expect(
       rows[rows.length - 1]!.compareDocumentPosition(more) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await user.click(more);
     await waitFor(() =>
