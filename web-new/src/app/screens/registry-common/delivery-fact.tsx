@@ -7,7 +7,7 @@ import { useRegistryCommonMessages } from "./registry-common.messages";
 
 /**
  * The details panel's Delivery fact: the configured mode and where it comes from, and, when the mode actually used differs,
- * what happens instead and why. Draws nothing for a response with no delivery answer (an older server).
+ * what happens instead and why. Draws nothing for a registry without a delivery answer (the field is optional in the API schema).
  */
 export function DeliveryFact({ registry }: { registry: Registry }) {
   const t = useRegistryCommonMessages();
