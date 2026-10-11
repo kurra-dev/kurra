@@ -1,6 +1,6 @@
 import type { BlockRequest } from "../../lib/queries/governance-exceptions";
 import type { GovernanceException } from "../../lib/types-shell";
-import type { BlockedEntry } from "../../lib/types-blocked";
+import type { BlockedEntry, BlockGate } from "../../lib/types-blocked";
 
 export const REASON_MAX = 1000;
 
@@ -26,34 +26,38 @@ export const CUSTOM_DAYS_MIN = 1;
 export const CUSTOM_DAYS_MAX = 3650;
 export const DEFAULT_EXPIRY: ExceptionExpiry = "90d";
 
-const GATES_WITH_EXCEPTION = new Set([
-  "advisory",
-  "advisory_unavailable",
-  "license",
-  "governance",
-  "reputation",
-  "min_age",
-  "signature",
-  "attestation",
-]);
+/**
+ * What can be done about an entry of each gate. One row per gate the server names, so a new gate fails the build here
+ * until someone decides. Release age resolves by itself once `available_at` passes; a content scan refusal resolves
+ * when the file later passes, and no exception covers it.
+ */
+const GATE_ACTIONS: Record<
+  BlockGate,
+  { exception: boolean; recheck: boolean }
+> = {
+  governance: { exception: true, recheck: true },
+  advisory: { exception: true, recheck: true },
+  advisory_unavailable: { exception: true, recheck: true },
+  license: { exception: true, recheck: true },
+  reputation: { exception: true, recheck: true },
+  min_age: { exception: true, recheck: false },
+  signature: { exception: true, recheck: true },
+  attestation: { exception: true, recheck: true },
+  scan: { exception: false, recheck: false },
+};
 
-/** Whether an exception can cover this gate (every gate the server names; a gate this app doesn't know cannot). */
+const actionsOf = (gate: string) =>
+  (GATE_ACTIONS as Record<string, { exception: boolean; recheck: boolean }>)[
+    gate
+  ];
+
+/** Whether an exception can cover this gate (a gate this app doesn't know cannot). */
 export const exceptionSupported = (gate: string): boolean =>
-  GATES_WITH_EXCEPTION.has(gate);
+  actionsOf(gate)?.exception === true;
 
-const GATES_WITH_RECHECK = new Set([
-  "governance",
-  "advisory",
-  "advisory_unavailable",
-  "license",
-  "reputation",
-  "signature",
-  "attestation",
-]);
-
-/** Whether a re-check can run for this gate (release age resolves by itself once `available_at` passes). */
+/** Whether a re-check can run for this gate. */
 export const recheckSupported = (gate: string): boolean =>
-  GATES_WITH_RECHECK.has(gate);
+  actionsOf(gate)?.recheck === true;
 
 /** The narrower scope that matches the gate, or null when only "all" fits it. */
 export function narrowScope(
