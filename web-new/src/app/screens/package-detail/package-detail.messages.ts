@@ -1536,6 +1536,29 @@ export function usePackageDetailMessages() {
         comment:
           "Shown on the advisory check row when a person's decision takes priority.",
       }),
+      decisionByAdvisories: (count: number) =>
+        t({
+          id: "package-detail.trust.decision-by-advisories",
+          message: `${plural(count, {
+            one: "Blocked by # matching advisory.",
+            other: "Blocked by # matching advisories.",
+          })}`,
+          comment:
+            "Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. A breakdown by severity follows it.",
+        }),
+      aqBreakdownLabel: t({
+        id: "package-detail.trust.aq-breakdown-label",
+        message: "Matching advisories by severity",
+        comment:
+          "Accessible name of the group that counts the matching advisories for each severity, such as Critical 2 and High 5.",
+      }),
+      aqMoreInPanel: (count: number) =>
+        t({
+          id: "package-detail.trust.aq-more-in-panel",
+          message: `and ${{ count: format.number(count) }} more in Advisories`,
+          comment:
+            "Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.",
+        }),
       aqMatched: t({
         id: "package-detail.trust.aq-matched",
         message: "Matching advisories",

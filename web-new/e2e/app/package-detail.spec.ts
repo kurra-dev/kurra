@@ -44,7 +44,9 @@ test.describe("ecosystem branches", () => {
     ).toBeVisible();
     // The detail links out only to http(s) advisories.
     await expect(
-      pane(page).getByRole("link", { name: /View advisory: Command injection/ }),
+      pane(page).getByRole("link", {
+        name: /View advisory: Command injection/,
+      }),
     ).toHaveAttribute("href", /^https:\/\/github\.com\/advisories\//);
     // Severity is the shared coloured pill: the word, a level, and a colour of its own.
     const high = pane(page).locator(
@@ -743,5 +745,59 @@ test.describe("per-row downloads", () => {
     await expect(files.getByRole("button", { name: /^Download / })).toHaveCount(
       2,
     );
+  });
+});
+
+test.describe("sticky table header", () => {
+  // The first table is made tall by repeating its rows, so there is something to scroll past.
+  async function tallTable(page: Page) {
+    await page.waitForTimeout(500);
+    await page.evaluate(() => {
+      const body = document.querySelector("[data-slot=table-body]")!;
+      const row = body.firstElementChild!;
+      for (let i = 0; i < 60; i++) body.appendChild(row.cloneNode(true));
+    });
+  }
+  const headerTop = (page: Page) =>
+    page.evaluate(() =>
+      Math.round(
+        document
+          .querySelector("[data-slot=table-header]")!
+          .getBoundingClientRect().top,
+      ),
+    );
+
+  test("split view: the header stays flush with the top of the scrolling pane", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 700 });
+    await open(page, "ecosystem=npm&name=lodash");
+    await tallTable(page);
+    const detail = page.locator("[data-slot=package-browser-detail]");
+    const paneTop = Math.round((await detail.boundingBox())!.y);
+    await detail.evaluate((el) => (el.scrollTop += 400));
+    await page.waitForTimeout(300);
+    expect(await headerTop(page)).toBe(paneTop);
+  });
+
+  test("stacked layout: the header stays under the top bar while the page scrolls", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await open(page, "ecosystem=npm&name=lodash");
+    await tallTable(page);
+    await page.evaluate(() => {
+      const top = document
+        .querySelector("[data-slot=table-header]")!
+        .getBoundingClientRect().top;
+      window.scrollTo(0, top + window.scrollY + 200);
+    });
+    await page.waitForTimeout(300);
+    const bar = await page.evaluate(() =>
+      Math.round(
+        document.querySelector("header")!.getBoundingClientRect().bottom,
+      ),
+    );
+    expect(await headerTop(page)).toBe(bar);
   });
 });

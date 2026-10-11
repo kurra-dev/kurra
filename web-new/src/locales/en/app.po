@@ -14509,6 +14509,12 @@ msgstr "{dateTime} UTC"
 msgid "package-detail.time.just-now"
 msgstr "just now"
 
+#. Accessible name of the group that counts the matching advisories for each severity, such as Critical 2 and High 5.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-breakdown-label"
+msgstr "Matching advisories by severity"
+
 #. Result of the advisory check when it didn't block.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14532,6 +14538,12 @@ msgstr "Last evaluated <0/>."
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-matched"
 msgstr "Matching advisories"
+
+#. Link after a short list of advisory IDs. It goes to the Advisories panel, which lists every matching advisory. The number is how many IDs were left out.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.aq-more-in-panel"
+msgstr "and {count} more in Advisories"
 
 #. Name of the row about the automatic decision from published advisories.
 #. js-lingui-explicit-id
@@ -14682,6 +14694,12 @@ msgstr "kurra couldn't check this file against the checksum database, because it
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-verified"
 msgstr "This file's hash matches the checksum database, the public log every download is checked against."
+
+#. Summary of why a version was blocked automatically, when many advisories matched. The number is how many advisories matched this tenant's severity thresholds. A breakdown by severity follows it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.decision-by-advisories"
+msgstr "{count, plural, one {Blocked by # matching advisory.} other {Blocked by # matching advisories.}}"
 
 #. Name of the row showing the recorded decision (blocked) and its reason.
 #. js-lingui-explicit-id

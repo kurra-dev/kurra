@@ -8,14 +8,21 @@ import {
 } from "@/components/description-list";
 import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
+import { SeverityPill } from "@/components/severity-pill";
 import { Skeleton } from "@/components/skeleton";
 import { VerdictPill } from "@/components/verdict-pill";
+import { useFormat } from "@/lib/i18n";
 
 import type {
   ArtifactDetail,
   RegistrySignature,
 } from "../../lib/types-package-detail";
 import { revealAdvisory } from "./advisory-reveal";
+import {
+  MATCHED_ADVISORIES_SHOWN,
+  summariseMatched,
+  type MatchedAdvisories,
+} from "./advisory-summary";
 import { governanceKind } from "./governance-entries";
 import {
   PRICING_HREF,
@@ -95,11 +102,71 @@ function LedgerRow({
   );
 }
 
-/** Only a recorded decision shows here: its reason. Acting on it is in the header's Actions menu. */
-function DecisionRow({ a }: { a: ArtifactDetail }) {
+/** How many matching advisories there are at each severity, as a pill and a count each. */
+function AdvisoryBreakdown({ summary }: { summary: MatchedAdvisories }) {
+  const t = usePackageDetailMessages();
+  const format = useFormat();
+  return (
+    <span
+      role="group"
+      aria-label={t.aqBreakdownLabel}
+      className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 align-middle"
+    >
+      {summary.byLevel.map((b) => (
+        <span key={b.level} className="inline-flex items-center gap-1">
+          <SeverityPill severity={b.severity} />
+          <span className="text-small text-fg-default">
+            {format.number(b.count)}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * Only a recorded decision shows here: its reason. Acting on it is in the header's Actions menu. An automatic block
+ * by many advisories would list a title each, so it is a count with a severity breakdown instead (the advisory
+ * check row and the Advisories panel have the detail).
+ */
+function DecisionRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
   const g = a.governance;
   if (g.decision === "allow") return null;
+  const verdict = m.advisoryVerdict;
+  const matched = verdict?.matched_advisory_ids ?? [];
+  const advisories = a.vulnerabilities.advisories ?? [];
+  const summarised =
+    g.decision === "block" &&
+    g.source === "automated" &&
+    verdict?.decision === "block" &&
+    matched.length > MATCHED_ADVISORIES_SHOWN;
+  if (summarised) {
+    const summary = summariseMatched(matched, advisories);
+    const covered = new Set([
+      ...(verdict.reasons ?? []),
+      ...advisories.map((x) => x.title),
+    ]);
+    const others = (g.reasons ?? []).filter((r) => !covered.has(r));
+    return (
+      <LedgerRow
+        id="governance-panel"
+        name={t.decisionName}
+        kind={governanceKind(g.source, t)}
+        description={
+          <>
+            <span className="sr-only">{t.reasonRecorded}: </span>
+            {t.decisionByAdvisories(summary.total)}{" "}
+            <AdvisoryBreakdown summary={summary} />
+            {others.length > 0 ? (
+              <span className="mt-1 block">{others.join("; ")}</span>
+            ) : null}
+          </>
+        }
+        verdict={<DecisionPill decision={g.decision} />}
+      />
+    );
+  }
   const reason =
     g.reasons && g.reasons.length > 0 ? g.reasons.join("; ") : t.noReason;
   return (
@@ -243,6 +310,9 @@ const ADVISORY_ECOSYSTEMS = new Set([
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
   const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
+  const summary = summariseMatched(matched, a.vulnerabilities.advisories ?? []);
+  const shownIds = summary.ids.slice(0, MATCHED_ADVISORIES_SHOWN);
+  const hidden = summary.total - shownIds.length;
   return (
     <LedgerRow
       id="advisory-panel"
@@ -265,9 +335,12 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
         <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
       ) : null}
       {matched.length > 0 ? (
-        <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
+        <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">
           <span>{t.aqMatched}:</span>
-          {matched.map((id) => (
+          {matched.length > MATCHED_ADVISORIES_SHOWN ? (
+            <AdvisoryBreakdown summary={summary} />
+          ) : null}
+          {shownIds.map((id) => (
             <Link
               key={id}
               href={`#advisory-${id}`}
@@ -279,6 +352,19 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
               {`#${id}`}
             </Link>
           ))}
+          {hidden > 0 ? (
+            <Link
+              href="#advisories-panel"
+              onClick={(e) => {
+                e.preventDefault();
+                document
+                  .getElementById("advisories-panel")
+                  ?.scrollIntoView({ block: "start" });
+              }}
+            >
+              {t.aqMoreInPanel(hidden)}
+            </Link>
+          ) : null}
         </p>
       ) : null}
       <p className="m-0 text-small text-fg-muted">
@@ -569,7 +655,7 @@ export function TrustSection({
   return (
     <Section title={t.trustPanel} id="trust-panel">
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
-        <DecisionRow a={a} />
+        <DecisionRow m={m} a={a} />
         {a.reputation ? <ReputationRow m={m} a={a} /> : null}
         {a.release_age ? <MinimumAgeRow m={m} a={a} /> : null}
         {ADVISORY_ECOSYSTEMS.has(m.ecosystem) ? (
