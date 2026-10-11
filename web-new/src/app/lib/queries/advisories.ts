@@ -3,34 +3,22 @@
 // (`useAdvisoryVerdicts` in ./package-detail).
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
+import { queryString } from "../query-string";
 import type { AdvisoriesFilters, AdvisoriesPage } from "../types-advisories";
-
-/** At most one retry, after a short pause, and never for a 4xx: a 403 will not change and must show at once. */
-export const ADVISORIES_RETRY_DELAY_MS = 400;
-export const retryAdvisories = (failureCount: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && failureCount < 1;
-
-function queryString(params: object): string {
-  const q = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (Array.isArray(value)) {
-      for (const v of value) if (v !== "") q.append(key, String(v));
-    } else if (value !== undefined && value !== "") q.set(key, String(value));
-  }
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
-}
 
 export const advisoriesApi = {
   list: (
     tenantID: string,
     filters: AdvisoriesFilters,
     page: { cursor?: string; limit?: number },
+    signal?: AbortSignal,
   ) =>
     request<AdvisoriesPage>(
       "GET",
       `/api/v1/tenants/${tenantID}/security/advisories${queryString({ ...filters, ...page })}`,
+      undefined,
+      { signal },
     ),
 };
 
@@ -49,12 +37,13 @@ async function fetchPage(
   tenantID: string,
   filters: AdvisoriesFilters,
   page: { cursor?: string; limit?: number },
+  signal?: AbortSignal,
 ): Promise<AdvisoriesPage> {
   const multi =
     (filters.ecosystem?.length ?? 0) > 1 || (filters.decision?.length ?? 0) > 1;
-  if (!multi) return advisoriesApi.list(tenantID, filters, page);
+  if (!multi) return advisoriesApi.list(tenantID, filters, page, signal);
   if (serverMultiFilter !== false) {
-    const result = await advisoriesApi.list(tenantID, filters, page);
+    const result = await advisoriesApi.list(tenantID, filters, page, signal);
     if (result.meta.multi_filter === true) {
       serverMultiFilter = true;
       return result;
@@ -73,6 +62,7 @@ async function fetchPage(
       decision: first(filters.decision),
     },
     page,
+    signal,
   );
   return { ...result, singleValueOnly };
 }
@@ -97,10 +87,9 @@ export function useAdvisories(
 ) {
   return useQuery({
     queryKey: advisoriesKey(tenantID, filters, cursor, limit),
-    queryFn: () => fetchPage(tenantID, filters, { cursor, limit }),
+    queryFn: ({ signal }) =>
+      fetchPage(tenantID, filters, { cursor, limit }, signal),
     placeholderData: keepPreviousData,
     enabled,
-    retry: retryAdvisories,
-    retryDelay: ADVISORIES_RETRY_DELAY_MS,
   });
 }

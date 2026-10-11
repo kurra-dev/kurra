@@ -8,8 +8,9 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
+import { request, unwrap } from "../api";
 import { useAuth } from "../auth";
+import { queryString } from "../query-string";
 import { entitlementsQuery, planRoute } from "./shell";
 import type {
   AdvisoryVerdict,
@@ -54,14 +55,6 @@ export interface OCIConfigFilter {
 
 const t = (tenantID: string) => `/api/v1/tenants/${tenantID}`;
 
-function qs(params: Record<string, string | undefined>): string {
-  const q = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== "") q.set(k, v);
-  }
-  return q.toString();
-}
-
 // ecosystem/name/path are query parameters, not path segments: a name or path can itself contain "/".
 const artifactQuery = (
   p: Required<Pick<ArtifactParams, "path">> & ArtifactParams,
@@ -74,52 +67,93 @@ const artifactQuery = (
   }).toString();
 
 export const detailApi = {
-  versions: (tenantID: string, params: VersionsFilter & { cursor?: string }) =>
+  versions: (
+    tenantID: string,
+    params: VersionsFilter & { cursor?: string },
+    signal?: AbortSignal,
+  ) =>
     request<{ data: ArtifactSummary[]; meta: ListMeta }>(
       "GET",
-      `${t(tenantID)}/artifacts/versions?${qs({ ...params })}`,
+      `${t(tenantID)}/artifacts/versions${queryString(params)}`,
+      undefined,
+      { signal },
     ),
-  lookup: (tenantID: string, params: ArtifactParams & { path: string }) =>
+  lookup: (
+    tenantID: string,
+    params: ArtifactParams & { path: string },
+    signal?: AbortSignal,
+  ) =>
     request<ArtifactDetail>(
       "GET",
       `${t(tenantID)}/artifacts/lookup?${artifactQuery(params)}`,
+      undefined,
+      { signal },
     ),
   download: (tenantID: string, params: ArtifactParams & { path: string }) =>
     request<ArtifactDownload>(
       "GET",
       `${t(tenantID)}/artifacts/download?${artifactQuery(params)}`,
     ),
-  ociTags: (tenantID: string, params: VersionsFilter) =>
+  ociTags: (tenantID: string, params: VersionsFilter, signal?: AbortSignal) =>
     request<{ data: OCIImageTag[] }>(
       "GET",
-      `${t(tenantID)}/oci-images/tags?${qs({ ...params })}`,
+      `${t(tenantID)}/oci-images/tags${queryString(params)}`,
+      undefined,
+      { signal },
     ),
-  ociManifest: (tenantID: string, params: OCIDigestFilter) =>
+  ociManifest: (
+    tenantID: string,
+    params: OCIDigestFilter,
+    signal?: AbortSignal,
+  ) =>
     request<{ data: OCIManifestEntry[] }>(
       "GET",
-      `${t(tenantID)}/oci-images/manifest?${qs({ ...params })}`,
+      `${t(tenantID)}/oci-images/manifest${queryString(params)}`,
+      undefined,
+      { signal },
     ),
-  ociHistory: (tenantID: string, params: OCIConfigFilter) =>
+  ociHistory: (
+    tenantID: string,
+    params: OCIConfigFilter,
+    signal?: AbortSignal,
+  ) =>
     request<{ data: OCIImageHistoryEntry[] }>(
       "GET",
-      `${t(tenantID)}/oci-images/history?${qs({ ...params })}`,
+      `${t(tenantID)}/oci-images/history${queryString(params)}`,
+      undefined,
+      { signal },
     ),
-  ociChartMetadata: (tenantID: string, params: OCIConfigFilter) =>
+  ociChartMetadata: (
+    tenantID: string,
+    params: OCIConfigFilter,
+    signal?: AbortSignal,
+  ) =>
     request<{ found: boolean; data: ChartMetadata }>(
       "GET",
-      `${t(tenantID)}/oci-images/chart-metadata?${qs({ ...params })}`,
+      `${t(tenantID)}/oci-images/chart-metadata${queryString(params)}`,
+      undefined,
+      { signal },
     ),
-  sbomStatus: (tenantID: string, params: OCIDigestFilter) =>
-    request<SBOMStatus>("GET", `${t(tenantID)}/sbom?${qs({ ...params })}`),
+  sbomStatus: (
+    tenantID: string,
+    params: OCIDigestFilter,
+    signal?: AbortSignal,
+  ) =>
+    request<SBOMStatus>(
+      "GET",
+      `${t(tenantID)}/sbom${queryString(params)}`,
+      undefined,
+      { signal },
+    ),
   sbomDownload: (tenantID: string, params: OCIDigestFilter) =>
     request<SBOMDownload>(
       "GET",
-      `${t(tenantID)}/sbom/download?${qs({ ...params })}`,
+      `${t(tenantID)}/sbom/download${queryString(params)}`,
     ),
   sbomRetry: (tenantID: string, params: OCIDigestFilter) =>
     request<SBOMStatus>(
       "POST",
-      `${t(tenantID)}/sbom/retry?${qs({ ...params })}`,
+      `${t(tenantID)}/sbom/retry${queryString(params)}`,
     ),
   setGovernance: (
     tenantID: string,
@@ -150,18 +184,16 @@ export const detailApi = {
   ) =>
     request<void>(
       "DELETE",
-      `${t(tenantID)}/artifacts/governance?${qs({ ...params })}`,
+      `${t(tenantID)}/artifacts/governance${queryString(params)}`,
     ),
-  advisoryVerdicts: (tenantID: string) =>
+  advisoryVerdicts: (tenantID: string, signal?: AbortSignal) =>
     request<{ data: AdvisoryVerdict[] }>(
       "GET",
       `${t(tenantID)}/security/advisory-verdicts`,
+      undefined,
+      { signal },
     ).then(unwrap),
 };
-
-// A 404 is an answer ("not cached", "no such route on this build"), not a fault to retry with backoff.
-const retryUnlessClientError = (failureCount: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && failureCount < 2;
 
 export const versionsKey = (tenantID: string, filter: VersionsFilter) =>
   ["package-versions", tenantID, filter] as const;
@@ -170,13 +202,12 @@ export const versionsKey = (tenantID: string, filter: VersionsFilter) =>
 export function usePackageVersions(tenantID: string, filter: VersionsFilter) {
   return useInfiniteQuery({
     queryKey: versionsKey(tenantID, filter),
-    queryFn: ({ pageParam }) =>
-      detailApi.versions(tenantID, { ...filter, cursor: pageParam }),
+    queryFn: ({ pageParam, signal }) =>
+      detailApi.versions(tenantID, { ...filter, cursor: pageParam }, signal),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) =>
       lastPage.meta.has_more ? lastPage.meta.next_cursor : undefined,
     enabled: Boolean(filter.ecosystem && filter.name),
-    retry: retryUnlessClientError,
   });
 }
 
@@ -192,10 +223,13 @@ export function useArtifact(
 ) {
   return useQuery({
     queryKey: artifactKey(tenantID, params),
-    queryFn: () =>
-      detailApi.lookup(tenantID, { ...params, path: params.path ?? "" }),
+    queryFn: ({ signal }) =>
+      detailApi.lookup(
+        tenantID,
+        { ...params, path: params.path ?? "" },
+        signal,
+      ),
     enabled,
-    retry: retryUnlessClientError,
   });
 }
 
@@ -215,14 +249,17 @@ export function useArtifactDetails(
         version: r.version,
         path: r.path,
       }),
-      queryFn: () =>
-        detailApi.lookup(tenantID, {
-          ecosystem,
-          name,
-          version: r.version,
-          path: r.path,
-        }),
-      retry: retryUnlessClientError,
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        detailApi.lookup(
+          tenantID,
+          {
+            ecosystem,
+            name,
+            version: r.version,
+            path: r.path,
+          },
+          signal,
+        ),
     })),
   });
 }
@@ -242,9 +279,8 @@ export const ociTagsKey = (tenantID: string, filter: VersionsFilter) =>
 export function useOCIImageTags(tenantID: string, filter: VersionsFilter) {
   return useQuery({
     queryKey: ociTagsKey(tenantID, filter),
-    queryFn: () => detailApi.ociTags(tenantID, filter),
+    queryFn: ({ signal }) => detailApi.ociTags(tenantID, filter, signal),
     enabled: Boolean(filter.ecosystem && filter.name),
-    retry: retryUnlessClientError,
   });
 }
 
@@ -258,9 +294,8 @@ export function useOCIManifest(
 ) {
   return useQuery({
     queryKey: ociManifestKey(tenantID, filter),
-    queryFn: () => detailApi.ociManifest(tenantID, filter),
+    queryFn: ({ signal }) => detailApi.ociManifest(tenantID, filter, signal),
     enabled,
-    retry: retryUnlessClientError,
   });
 }
 
@@ -274,9 +309,8 @@ export function useOCIImageHistory(
 ) {
   return useQuery({
     queryKey: ociImageHistoryKey(tenantID, filter),
-    queryFn: () => detailApi.ociHistory(tenantID, filter),
+    queryFn: ({ signal }) => detailApi.ociHistory(tenantID, filter, signal),
     enabled,
-    retry: retryUnlessClientError,
   });
 }
 
@@ -292,9 +326,9 @@ export function useOCIChartMetadata(
 ) {
   return useQuery({
     queryKey: ociChartMetadataKey(tenantID, filter),
-    queryFn: () => detailApi.ociChartMetadata(tenantID, filter),
+    queryFn: ({ signal }) =>
+      detailApi.ociChartMetadata(tenantID, filter, signal),
     enabled,
-    retry: retryUnlessClientError,
   });
 }
 
@@ -309,9 +343,8 @@ export function useSBOMStatus(
 ) {
   return useQuery({
     queryKey: sbomStatusKey(tenantID, filter),
-    queryFn: () => detailApi.sbomStatus(tenantID, filter),
+    queryFn: ({ signal }) => detailApi.sbomStatus(tenantID, filter, signal),
     enabled,
-    retry: retryUnlessClientError,
   });
 }
 
@@ -386,10 +419,9 @@ export const advisoryVerdictsKey = (tenantID: string) =>
 export function useAdvisoryVerdicts(tenantID: string, enabled = true) {
   return useQuery({
     queryKey: advisoryVerdictsKey(tenantID),
-    queryFn: () =>
-      detailApi.advisoryVerdicts(tenantID).then((data) => data ?? []),
+    queryFn: ({ signal }) =>
+      detailApi.advisoryVerdicts(tenantID, signal).then((data) => data ?? []),
     enabled,
-    retry: retryUnlessClientError,
   });
 }
 
@@ -405,6 +437,5 @@ export function useEntitlements(orgID: string) {
     queryFn: q.queryFn,
     initialData: q.readable ? undefined : null,
     staleTime: q.readable ? 0 : Infinity,
-    retry: retryUnlessClientError,
   });
 }

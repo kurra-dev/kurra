@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query";
 
 import { request } from "../api";
+import { queryString } from "../query-string";
 import type {
   Job,
   JobFilters,
@@ -17,24 +18,19 @@ import type {
   JobsPage,
   PeriodicJob,
 } from "../types-jobs";
-import { ACTIVITY_RETRY_DELAY_MS, retryActivity } from "./activity";
 
 const MINUTE = 60 * 1000;
 
 const base = (orgID: string) => `/api/v1/organizations/${orgID}`;
 
-function queryString(params: Record<string, string | number | undefined>) {
-  const q = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") q.set(key, String(value));
-  }
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
-}
-
 export const jobsApi = {
-  queues: (orgID: string) =>
-    request<JobScoped<JobQueue[]>>("GET", `${base(orgID)}/job-queues`),
+  queues: (orgID: string, signal?: AbortSignal) =>
+    request<JobScoped<JobQueue[]>>(
+      "GET",
+      `${base(orgID)}/job-queues`,
+      undefined,
+      { signal },
+    ),
   pause: (orgID: string, queue: string) =>
     request<void>(
       "POST",
@@ -45,12 +41,18 @@ export const jobsApi = {
       "POST",
       `${base(orgID)}/job-queues/${encodeURIComponent(queue)}/resume`,
     ),
-  kinds: (orgID: string) =>
-    request<JobScoped<JobKind[]>>("GET", `${base(orgID)}/job-kinds`),
+  kinds: (orgID: string, signal?: AbortSignal) =>
+    request<JobScoped<JobKind[]>>(
+      "GET",
+      `${base(orgID)}/job-kinds`,
+      undefined,
+      { signal },
+    ),
   list: (
     orgID: string,
     filters: JobFilters,
     page: { cursor?: string; limit?: number },
+    signal?: AbortSignal,
   ) =>
     request<JobsPage>(
       "GET",
@@ -61,9 +63,16 @@ export const jobsApi = {
         cursor: page.cursor,
         limit: page.limit,
       })}`,
+      undefined,
+      { signal },
     ),
-  get: (orgID: string, id: string) =>
-    request<Job>("GET", `${base(orgID)}/jobs/${encodeURIComponent(id)}`),
+  get: (orgID: string, id: string, signal?: AbortSignal) =>
+    request<Job>(
+      "GET",
+      `${base(orgID)}/jobs/${encodeURIComponent(id)}`,
+      undefined,
+      { signal },
+    ),
   retry: (orgID: string, id: string) =>
     request<Job>("POST", `${base(orgID)}/jobs/${encodeURIComponent(id)}/retry`),
   cancel: (orgID: string, id: string) =>
@@ -71,8 +80,13 @@ export const jobsApi = {
       "POST",
       `${base(orgID)}/jobs/${encodeURIComponent(id)}/cancel`,
     ),
-  periodic: (orgID: string) =>
-    request<JobScoped<PeriodicJob[]>>("GET", `${base(orgID)}/periodic-jobs`),
+  periodic: (orgID: string, signal?: AbortSignal) =>
+    request<JobScoped<PeriodicJob[]>>(
+      "GET",
+      `${base(orgID)}/periodic-jobs`,
+      undefined,
+      { signal },
+    ),
   runPeriodic: (orgID: string, kind: string) =>
     request<Job>(
       "POST",
@@ -94,39 +108,29 @@ export const jobKeys = {
   job: (orgID: string, id: string) => ["org-jobs", orgID, "job", id] as const,
 };
 
-const retryOptions = {
-  retry: retryActivity,
-  retryDelay: ACTIVITY_RETRY_DELAY_MS,
-};
-
-/** Queue counts; they move, so they are stale after half a minute and refetch on focus. */
+/** Queue counts move, so they are as fresh as the default allows and refetch on focus once it passes. */
 export function useJobQueues(orgID: string, enabled = true) {
   return useQuery({
     queryKey: jobKeys.queues(orgID),
-    queryFn: () => jobsApi.queues(orgID),
-    staleTime: 30 * 1000,
+    queryFn: ({ signal }) => jobsApi.queues(orgID, signal),
     enabled,
-    ...retryOptions,
   });
 }
 
 export function useJobKinds(orgID: string, enabled = true) {
   return useQuery({
     queryKey: jobKeys.kinds(orgID),
-    queryFn: () => jobsApi.kinds(orgID),
+    queryFn: ({ signal }) => jobsApi.kinds(orgID, signal),
     staleTime: 5 * MINUTE,
     enabled,
-    ...retryOptions,
   });
 }
 
 export function usePeriodicJobs(orgID: string, enabled = true) {
   return useQuery({
     queryKey: jobKeys.periodic(orgID),
-    queryFn: () => jobsApi.periodic(orgID),
-    staleTime: 30 * 1000,
+    queryFn: ({ signal }) => jobsApi.periodic(orgID, signal),
     enabled,
-    ...retryOptions,
   });
 }
 
@@ -140,19 +144,18 @@ export function useJobs(
 ) {
   return useQuery({
     queryKey: jobKeys.list(orgID, filters, cursor, limit),
-    queryFn: () => jobsApi.list(orgID, filters, { cursor, limit }),
+    queryFn: ({ signal }) =>
+      jobsApi.list(orgID, filters, { cursor, limit }, signal),
     placeholderData: keepPreviousData,
     enabled,
-    ...retryOptions,
   });
 }
 
 export function useJob(orgID: string, id: string | undefined, enabled = true) {
   return useQuery({
     queryKey: jobKeys.job(orgID, id ?? ""),
-    queryFn: () => jobsApi.get(orgID, id ?? ""),
+    queryFn: ({ signal }) => jobsApi.get(orgID, id ?? "", signal),
     enabled: enabled && id !== undefined,
-    ...retryOptions,
   });
 }
 

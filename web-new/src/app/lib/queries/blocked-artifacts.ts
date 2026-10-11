@@ -2,36 +2,29 @@
 // tenantID], so one invalidation refreshes the list and an open entry.
 import {
   keepPreviousData,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 
 import { request } from "../api";
+import { queryString } from "../query-string";
 import type {
   BlockedEntry,
   BlockedFilters,
   BlockedPage,
 } from "../types-blocked";
-import { ADVISORIES_RETRY_DELAY_MS, retryAdvisories } from "./advisories";
 
 const base = (tenantID: string) =>
   `/api/v1/tenants/${tenantID}/security/blocked-artifacts`;
-
-function queryString(params: Record<string, string | number | undefined>) {
-  const q = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== "") q.set(key, String(value));
-  }
-  const qs = q.toString();
-  return qs ? `?${qs}` : "";
-}
 
 export const blockedApi = {
   list: (
     tenantID: string,
     filters: BlockedFilters,
     page: { cursor?: string; limit?: number },
+    signal?: AbortSignal,
   ) =>
     request<BlockedPage>(
       "GET",
@@ -43,9 +36,16 @@ export const blockedApi = {
         cursor: page.cursor,
         limit: page.limit,
       })}`,
+      undefined,
+      { signal },
     ),
-  get: (tenantID: string, id: string) =>
-    request<BlockedEntry>("GET", `${base(tenantID)}/${encodeURIComponent(id)}`),
+  get: (tenantID: string, id: string, signal?: AbortSignal) =>
+    request<BlockedEntry>(
+      "GET",
+      `${base(tenantID)}/${encodeURIComponent(id)}`,
+      undefined,
+      { signal },
+    ),
   recheck: (tenantID: string, id: string) =>
     request<BlockedEntry>(
       "POST",
@@ -73,12 +73,20 @@ export const blockedKeys = {
     ["blocked-artifacts", tenantID, "entry", id] as const,
 };
 
-const retryOptions = {
-  retry: retryAdvisories,
-  retryDelay: ADVISORIES_RETRY_DELAY_MS,
-};
-
 /** One page, newest refusal first. The cursor only moves forward; the last page shows while the next loads. */
+export const blockedListOptions = (
+  tenantID: string,
+  filters: BlockedFilters,
+  cursor: string | undefined,
+  limit: number,
+) =>
+  queryOptions({
+    queryKey: blockedKeys.list(tenantID, filters, cursor, limit),
+    queryFn: ({ signal }) =>
+      blockedApi.list(tenantID, filters, { cursor, limit }, signal),
+    placeholderData: keepPreviousData,
+  });
+
 export function useBlockedArtifacts(
   tenantID: string,
   filters: BlockedFilters,
@@ -87,11 +95,8 @@ export function useBlockedArtifacts(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: blockedKeys.list(tenantID, filters, cursor, limit),
-    queryFn: () => blockedApi.list(tenantID, filters, { cursor, limit }),
-    placeholderData: keepPreviousData,
+    ...blockedListOptions(tenantID, filters, cursor, limit),
     enabled,
-    ...retryOptions,
   });
 }
 
@@ -108,8 +113,7 @@ export function useRecheckBlockedArtifact(tenantID: string) {
 export function useBlockedArtifact(tenantID: string, id: string | undefined) {
   return useQuery({
     queryKey: blockedKeys.entry(tenantID, id ?? ""),
-    queryFn: () => blockedApi.get(tenantID, id ?? ""),
+    queryFn: ({ signal }) => blockedApi.get(tenantID, id ?? "", signal),
     enabled: id !== undefined,
-    ...retryOptions,
   });
 }
