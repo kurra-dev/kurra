@@ -1402,9 +1402,9 @@ export function usePackageDetailMessages() {
       atVerified: t({
         id: "package-detail.trust.at-verified",
         message:
-          "A signed attestation shows this exact file was built and published by the publisher below.",
+          "A signed attestation shows this exact file was built and published by its publisher.",
         comment:
-          "Shown when a file's attestation verified and names who built it.",
+          "Shown when a file's attestation verified. The details of the build are in the Provenance panel.",
       }),
       atUnsigned: t({
         id: "package-detail.trust.at-unsigned",
@@ -1444,12 +1444,6 @@ export function usePackageDetailMessages() {
           "This file was cached before its attestation was checked. kurra checks it the next time it is pulled.",
         comment:
           "Shown when no attestation check was recorded for a cached file and the policy will make one on its next pull.",
-      }),
-      atKey: t({
-        id: "package-detail.trust.at-key",
-        message: "Publisher",
-        comment:
-          "Label of who built and published a file, followed by their build workflow.",
       }),
       atBadgeUnattested: t({
         id: "package-detail.trust.at-badge-unattested",
@@ -1671,6 +1665,174 @@ export function usePackageDetailMessages() {
         message: "Trust root",
         comment:
           "Label of the root of trust the provenance was verified against.",
+      }),
+      provPanel: t({
+        id: "package-detail.provenance.panel",
+        message: "Provenance",
+        comment:
+          "Title of the panel about where and how a file was built, shown only when the file has a verified signed attestation.",
+      }),
+      provPanelIntro: t({
+        id: "package-detail.provenance.intro",
+        message:
+          "Where and how this file was built, according to its signed attestation.",
+        comment:
+          "One line under the Provenance panel title. The attestation is a signed statement from the publisher.",
+      }),
+      provGroupSource: t({
+        id: "package-detail.provenance.group-source",
+        message: "Source",
+        comment:
+          "Heading of the facts about the source code a file was built from: repository, ref and commit.",
+      }),
+      provGroupBuild: t({
+        id: "package-detail.provenance.group-build",
+        message: "Build",
+        comment:
+          "Heading of the facts about the pipeline that built a file: platform, workflow, trigger and run.",
+      }),
+      provGroupAttestation: t({
+        id: "package-detail.provenance.group-attestation",
+        message: "Attestation",
+        comment:
+          "Heading of the facts about the signed statement itself: its type, when it was signed and its transparency log entry.",
+      }),
+      provStepSource: t({
+        id: "package-detail.provenance.step-source",
+        message: "The code that was built.",
+        comment:
+          "One line under the Source step of the Provenance panel, which is the first of three steps: source, build, attestation.",
+      }),
+      provStepBuild: t({
+        id: "package-detail.provenance.step-build",
+        message: "The pipeline that ran.",
+        comment:
+          "One line under the Build step of the Provenance panel, the second of three steps. The pipeline is the automated build.",
+      }),
+      provStepAttestation: t({
+        id: "package-detail.provenance.step-attestation",
+        message: "The signed record of it.",
+        comment:
+          "One line under the Attestation step of the Provenance panel, the third of three steps. It refers to the build above it.",
+      }),
+      provTermRepository: t({
+        id: "package-detail.provenance.term-repository",
+        message: "Repository",
+        comment: "Label of the source code repository a file was built from.",
+      }),
+      provTermRef: t({
+        id: "package-detail.provenance.term-ref",
+        message: "Ref",
+        comment:
+          "Label of the branch or tag a file was built from, such as refs/tags/1.0.0. Ref is short for reference, as in git.",
+      }),
+      provTermCommit: t({
+        id: "package-detail.provenance.term-commit",
+        message: "Commit",
+        comment:
+          "Label of the exact source commit a file was built from, shown as a shortened hash.",
+      }),
+      provTermPlatform: t({
+        id: "package-detail.provenance.term-platform",
+        message: "Platform",
+        comment:
+          "Label of the build system that ran the pipeline, such as GitHub Actions.",
+      }),
+      provTermWorkflow: t({
+        id: "package-detail.provenance.term-workflow",
+        message: "Workflow",
+        comment:
+          "Label of the file in the repository that defines the build pipeline.",
+      }),
+      provTermTrigger: t({
+        id: "package-detail.provenance.term-trigger",
+        message: "Trigger",
+        comment:
+          "Label of the event that started the build, such as a push or a release. The value is shown as the platform names it.",
+      }),
+      provTermRunner: t({
+        id: "package-detail.provenance.term-runner",
+        message: "Runner",
+        comment:
+          "Label of where the build ran: on the platform's own machines or on machines the publisher runs.",
+      }),
+      provTermRun: t({
+        id: "package-detail.provenance.term-run",
+        message: "Build run",
+        comment:
+          "Label of the one execution of the pipeline that produced the file, with a link to its logs.",
+      }),
+      provTermType: t({
+        id: "package-detail.provenance.term-type",
+        message: "Type",
+        comment:
+          "Label of the kind of statement the attestation makes, such as a PyPI publish attestation.",
+      }),
+      provTermSigned: t({
+        id: "package-detail.provenance.term-signed",
+        message: "Signed",
+        comment:
+          "Label of when the transparency log recorded the attestation's signature.",
+      }),
+      provTermLog: t({
+        id: "package-detail.provenance.term-log",
+        message: "Transparency log",
+        comment:
+          "Label of the public, append-only log that records the signature, so it can be checked later.",
+      }),
+      provPlatformGithubActions: t({
+        id: "package-detail.provenance.platform-github-actions",
+        message: "GitHub Actions",
+        comment: "Name of a build platform. Don't translate it.",
+      }),
+      provPlatformGitlab: t({
+        id: "package-detail.provenance.platform-gitlab",
+        message: "GitLab CI/CD",
+        comment: "Name of a build platform. Don't translate it.",
+      }),
+      provRunnerGithubHosted: t({
+        id: "package-detail.provenance.runner-github-hosted",
+        message: "GitHub-hosted",
+        comment:
+          "Value: the build ran on machines GitHub provides, not on the publisher's own.",
+      }),
+      provRunnerSelfHosted: t({
+        id: "package-detail.provenance.runner-self-hosted",
+        message: "Self-hosted",
+        comment:
+          "Value: the build ran on machines the publisher runs, not on the platform's own.",
+      }),
+      provStatementPypiPublish: t({
+        id: "package-detail.provenance.statement-pypi-publish",
+        message: "PyPI publish attestation",
+        comment:
+          "Value: the kind of attestation PyPI publishers attach when they publish with a trusted publisher. PyPI is a name; don't translate it.",
+      }),
+      provStatementSlsa: (version: string) =>
+        t({
+          id: "package-detail.provenance.statement-slsa",
+          message: `SLSA provenance v${{ version }}`,
+          comment:
+            "Value: the kind of attestation, a SLSA build provenance statement. The placeholder is its version, such as 1 or 0.2. SLSA is a standard's name; don't translate it.",
+        }),
+      provViewRun: t({
+        id: "package-detail.provenance.view-run",
+        message: "View build run",
+        comment:
+          "Link to the page of the pipeline run that built the file, on the build platform. It opens in a new tab.",
+      }),
+      provLogEntry: (index: string) =>
+        t({
+          id: "package-detail.provenance.log-entry",
+          message: `Entry ${{ index }}`,
+          comment:
+            "Link to one record in the transparency log. The placeholder is the record's number, for example 1234567. It opens in a new tab.",
+        }),
+      provCopyCommit: t({
+        id: "package-detail.provenance.copy-commit",
+        message: "Copy commit hash",
+        comment:
+          "Accessible name of the button that copies a source commit's full hash.",
       }),
       lockedReputation: t({
         id: "package-detail.trust.locked-reputation",

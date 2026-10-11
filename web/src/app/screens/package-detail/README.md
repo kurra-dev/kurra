@@ -64,6 +64,23 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   row says what was found and adds a lock footnote instead of hiding. `policy`, `blocked` and `pending` need
   `governance:read`. The page reads only what was kept when the file was cached, so it works with the upstream down.
   A refused version also appears on Blocked packages under the Upstream verification gate.
+- **Build attestation** (`scheme: attestation`) is a Trust row in plain words: it says the file is attested and, like
+  the checksum database, has no box naming the publisher. Who built it, and how, is the Provenance panel. For an
+  ecosystem whose attestation is its only check (PyPI, RubyGems, OCI) the attestation is `registry_signature`; npm has
+  it as a second record, `upstream_attestation`, beside a real registry signature. The API never repeats one record
+  under both names, so the Trust ledger shows one attestation row per file.
+- **Provenance** is a `Section` directly below Trust, driven by the `provenance` object on that attestation record
+  (`provenance.tsx`, with `provenance-facts.ts` choosing the record and naming platforms, runners and statements). It
+  is absent unless an attestation **verified** and its certificate names the build, so a file with none shows no
+  panel. It is a flow of up to three cards in an ordered list, each shown only if it has a row: Source (repository,
+  ref, commit), then Build (platform, workflow, trigger, runner, run), then Attestation (type, when it was signed,
+  transparency log entry), joined by a connector (`chevron-right`, "next"). The cards sit in a row once the panel itself
+  is 640px wide (a container query on the panel, not the pane, since the sidebar takes a share of the pane from 1100px)
+  and stack below that with the connectors pointing down; long paths wrap at their slashes. Values come
+  from the signer's certificate and are shown as text; a link is made only from an `https` URL (`httpsHref`), and the
+  commit and workflow links exist only for GitHub, the one host whose URL layout the server knows. It is read from what
+  was cached, so a file verified before provenance was kept shows no panel until it is verified again. The build
+  provenance of a self-produced npm package (`attestations.slsa`) is still the Trust row, not this panel.
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).
 
 ## Backend needed

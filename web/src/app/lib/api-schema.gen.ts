@@ -1664,6 +1664,34 @@ export interface components {
             trust_root?: string;
             verified_at?: string;
         };
+        ProvenanceStatus: {
+            commit?: string;
+            commit_url?: string;
+            /**
+             * @description Issuer is the OIDC issuer that vouched for the build, such as
+             *     "https://token.actions.githubusercontent.com".
+             */
+            issuer?: string;
+            /**
+             * @description LogIndex is the entry's position in the transparency log, and LogURL
+             *     opens it. SignedAt is when the log recorded the signature.
+             */
+            log_index?: number;
+            log_url?: string;
+            /** @description PredicateType is the kind of statement the attestation makes. */
+            predicate_type?: string;
+            ref?: string;
+            repository?: string;
+            run_url?: string;
+            /** @description Runner is where the build ran, such as "github-hosted" or "self-hosted". */
+            runner?: string;
+            signed_at?: string;
+            /** @description Trigger is the event that started the run, such as "push". */
+            trigger?: string;
+            /** @description Workflow is the path of the build definition in the repository. */
+            workflow?: string;
+            workflow_url?: string;
+        };
         PyPIAdminResult: {
             /**
              * @description Files are the filenames the call acted on: the one file of a
@@ -1809,6 +1837,12 @@ export interface components {
              *     is not allowed). Omitted when the policy accepts it.
              */
             policy_reason?: string;
+            /**
+             * @description Provenance is where and how a verified attestation says the file was
+             *     built. Omitted when the state is not "verified" or the attestation names
+             *     none of it.
+             */
+            provenance?: components["schemas"]["ProvenanceStatus"];
             reason?: string;
             /**
              * @description Scheme is what the file was compared with: "signature" (a signature

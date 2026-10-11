@@ -35,6 +35,7 @@ import { PackageHeader, type HeaderActions } from "./header";
 import { usePackageDetailMessages } from "./package-detail.messages";
 import { GovernanceDialogs } from "./governance-actions";
 import { governanceEntries, type GovernanceAction } from "./governance-entries";
+import { ProvenanceSection } from "./provenance";
 import { TrustSection } from "./trust";
 import { UNKNOWN_PYPI, usePackageDetail } from "./use-package-detail";
 import type { PickerItem } from "./picker-items";
@@ -384,6 +385,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           <DetailLayoutMain className="flex flex-col gap-4">
             {body.main}
             {a ? <TrustSection m={m} artifact={a} /> : null}
+            {a ? <ProvenanceSection artifact={a} /> : null}
           </DetailLayoutMain>
           {body.sidebar}
         </DetailLayoutBody>

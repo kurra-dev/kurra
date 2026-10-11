@@ -484,7 +484,8 @@ function RegistrySignatureRow({
           notApplicable: t.atNotApplicable,
           notRecorded: t.atNotRecorded,
           notRecordedPending: t.atNotRecordedPending,
-          key: t.atKey,
+          // Who built the file is in the Provenance panel, so this row has no key box.
+          key: undefined,
           invalidBadge: t.rsBadgeInvalid,
         }
       : checksum

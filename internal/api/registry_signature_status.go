@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -47,7 +48,51 @@ type registrySignatureStatus struct {
 	// verdict's own words (for an attestation, for instance, that its publisher
 	// is not allowed). Omitted when the policy accepts it.
 	PolicyReason string `json:"policy_reason,omitempty"`
+	// Provenance is where and how a verified attestation says the file was
+	// built. Omitted when the state is not "verified" or the attestation names
+	// none of it.
+	Provenance *provenanceStatus `json:"provenance,omitempty"`
 } //@name RegistrySignatureStatus
+
+// provenanceStatus is where and how a verified attestation says a file was
+// built, read from the signer's certificate. Every field is omitted when the
+// certificate does not name it. Links are https only; commit_url and
+// workflow_url are built only for GitHub.
+type provenanceStatus struct {
+	// Issuer is the OIDC issuer that vouched for the build, such as
+	// "https://token.actions.githubusercontent.com".
+	Issuer     string `json:"issuer,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Ref        string `json:"ref,omitempty"`
+	Commit     string `json:"commit,omitempty"`
+	CommitURL  string `json:"commit_url,omitempty"`
+	// Workflow is the path of the build definition in the repository.
+	Workflow    string `json:"workflow,omitempty"`
+	WorkflowURL string `json:"workflow_url,omitempty"`
+	// Trigger is the event that started the run, such as "push".
+	Trigger string `json:"trigger,omitempty"`
+	// Runner is where the build ran, such as "github-hosted" or "self-hosted".
+	Runner string `json:"runner,omitempty"`
+	RunURL string `json:"run_url,omitempty"`
+	// PredicateType is the kind of statement the attestation makes.
+	PredicateType string `json:"predicate_type,omitempty"`
+	// LogIndex is the entry's position in the transparency log, and LogURL
+	// opens it. SignedAt is when the log recorded the signature.
+	LogIndex *int64     `json:"log_index,omitempty"`
+	LogURL   string     `json:"log_url,omitempty"`
+	SignedAt *time.Time `json:"signed_at,omitempty"`
+} //@name ProvenanceStatus
+
+func provenanceStatusOf(p *registry.Provenance) *provenanceStatus {
+	if p == nil {
+		return nil
+	}
+	return &provenanceStatus{
+		Issuer: p.Issuer, Repository: p.Repository, Ref: p.Ref, Commit: p.Commit, CommitURL: p.CommitURL,
+		Workflow: p.Workflow, WorkflowURL: p.WorkflowURL, Trigger: p.Trigger, Runner: p.Runner, RunURL: p.RunURL,
+		PredicateType: p.PredicateType, LogIndex: p.LogIndex, LogURL: p.LogURL, SignedAt: p.SignedAt,
+	}
+}
 
 // upstreamAttestationForDetail is artifactDetail.UpstreamAttestation's builder.
 // Like the registry signature it reads only what was kept when the file was
@@ -63,6 +108,10 @@ func upstreamAttestationForDetail(ctx context.Context, deps Deps, principal auth
 	}
 	adapter, ok := mirrorReleaseAdapter(deps, reg)
 	if !ok {
+		return nil
+	}
+	// Already the registry signature; a second row would show it twice.
+	if cache.AttestationIsPrimary(adapter, art) {
 		return nil
 	}
 	principal.TenantID = tenantID
@@ -88,6 +137,9 @@ func statusFromRecord(st cache.SignatureStatus) *registrySignatureStatus {
 		out.State = string(st.Record.State)
 		out.KeyID = st.Record.KeyID
 		out.Reason = st.Record.Reason
+		if st.Record.State == signature.StateVerified {
+			out.Provenance = provenanceStatusOf(st.Record.Provenance)
+		}
 		if !st.Record.VerifiedAt.IsZero() {
 			at := st.Record.VerifiedAt
 			out.VerifiedAt = &at

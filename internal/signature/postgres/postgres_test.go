@@ -174,6 +174,41 @@ func TestRecord_KeepsItsScheme(t *testing.T) {
 	}
 }
 
+// Where a verified attestation says the file was built is kept with each of the
+// two records, and a record kept without it reads back with none.
+func TestRecord_KeepsProvenance(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	key := f.tenantID + "/pypi/certifi/2026.7.22"
+	f.cache(t, key, "sha512-p")
+	index := int64(42)
+	signed := time.Now().UTC().Truncate(time.Microsecond)
+	prov := &registry.Provenance{Repository: "https://github.com/o/r", Commit: "f4bc676", Workflow: ".github/workflows/release.yml", LogIndex: &index, SignedAt: &signed}
+
+	if err := f.store.Put(ctx, f.tenantID, key, signature.Record{State: signature.StateVerified, Scheme: registry.SchemeAttestation, VerifiedAt: signed, Provenance: prov}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok, err := f.store.Get(ctx, f.tenantID, key)
+	if err != nil || !ok || got.Provenance == nil {
+		t.Fatalf("record = %+v, %v, %v", got, ok, err)
+	}
+	p := got.Provenance
+	if p.Repository != prov.Repository || p.Commit != prov.Commit || p.Workflow != prov.Workflow || p.LogIndex == nil || *p.LogIndex != index || p.SignedAt == nil || !p.SignedAt.Equal(signed) {
+		t.Fatalf("provenance = %+v, want %+v", p, prov)
+	}
+	if _, ok, _ := f.store.GetAttestation(ctx, f.tenantID, key); ok {
+		t.Fatal("the registry signature record's provenance leaked into the attestation record")
+	}
+
+	if err := f.store.PutAttestation(ctx, f.tenantID, key, signature.Record{State: signature.StateVerified, Scheme: registry.SchemeAttestation, VerifiedAt: signed}); err != nil {
+		t.Fatal(err)
+	}
+	att, ok, err := f.store.GetAttestation(ctx, f.tenantID, key)
+	if err != nil || !ok || att.Provenance != nil {
+		t.Fatalf("attestation = %+v, %v, %v, want no provenance", att, ok, err)
+	}
+}
+
 func TestRecord_IsTenantScoped(t *testing.T) {
 	f := setup(t)
 	other := setup(t)

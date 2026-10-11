@@ -74,6 +74,13 @@ func attestationSlotOf(adapter registry.Adapter, art registry.Artifact) attestat
 	return slotNone
 }
 
+// AttestationIsPrimary reports whether art's build attestation is the adapter's
+// only verification (PyPI, RubyGems, OCI), so SignatureStatus already reports
+// it and AttestationStatus would repeat that record.
+func AttestationIsPrimary(adapter registry.Adapter, art registry.Artifact) bool {
+	return attestationSlotOf(adapter, art) == slotPrimary
+}
+
 // attestationLookup is the AttestationLookup for one request.
 type attestationLookup struct {
 	g         *Gateway
