@@ -339,16 +339,6 @@ export function SecurityAdvisories({
             />
           </Toolbar>
 
-          {advisories.data?.singleValueOnly?.length ? (
-            <InlineAlert tone="info">
-              {t.singleValueNotice(
-                advisories.data.singleValueOnly.map((f) =>
-                  f === "ecosystem" ? t.filterEcosystem : t.filterDecision,
-                ),
-              )}
-            </InlineAlert>
-          ) : null}
-
           {entitlements.data && !entitled ? (
             <InlineAlert tone="info" title={t.decisionsLockedTitle}>
               {t.decisionsLockedBody}
