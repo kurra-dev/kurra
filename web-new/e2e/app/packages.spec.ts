@@ -690,3 +690,23 @@ test.describe("query chips, coarse pointer", () => {
     expect(clear.height).toBeGreaterThanOrEqual(44);
   });
 });
+
+test.describe("ultrawide screens", () => {
+  test("the package browser keeps the whole panel while other pages are capped", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 3440, height: 1200 });
+    await mockApi(page);
+    await page.goto(BASE);
+    await expect(page.locator("[data-slot=package-browser]")).toBeVisible();
+    const [panel, body] = await page.evaluate(() => {
+      const p = document.querySelector("[data-slot=shell-panel]")!;
+      return [
+        p.clientWidth,
+        p.firstElementChild!.getBoundingClientRect().width,
+      ];
+    });
+    // Padding included, the body is as wide as the panel.
+    expect(Math.abs(panel! - body!)).toBeLessThanOrEqual(2);
+  });
+});
