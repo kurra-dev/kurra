@@ -26,6 +26,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
+import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
@@ -489,7 +490,7 @@ export function Mirrors({
             : { status })}
           refreshing={data.isFetching && !data.isPending}
           scroll="self"
-          className="max-h-[36rem] isolate"
+          className={`${LEDGER_MAX_H} isolate`}
           empty={empty}
         />
       </>
