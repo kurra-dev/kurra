@@ -867,4 +867,34 @@ test.describe("layout", () => {
       page.locator('[data-slot="table-scroll"][data-scroll="self"]'),
     ).toHaveCount(1);
   });
+
+  for (const [height, taller] of [
+    [720, false],
+    [1600, true],
+  ] as const) {
+    test(`the ledger is ${taller ? "taller than" : "no taller than"} 36rem on a ${height}px-high window`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height });
+      const world = newWorld();
+      for (let i = 0; i < 80; i++)
+        world.registries.push(
+          reg({
+            id: `bulk-${i}`,
+            slug: `bulk-${i}`,
+            display_name: `bulk-${String(i).padStart(2, "0")}`,
+            upstream_url: "https://registry.example.com",
+          }),
+        );
+      await mockRegistries(page, world);
+      await page.goto(BASE);
+      await expect(rowFor(page, "Docker Hub")).toBeVisible();
+      const s = await box(
+        page.locator('[data-slot="table-scroll"][data-scroll="self"]').first(),
+      );
+      // 36rem is 576px; the bounded region grows with the window and never shrinks below that.
+      if (taller) expect(s.height).toBeGreaterThan(700);
+      else expect(s.height).toBeLessThanOrEqual(577);
+    });
+  }
 });
