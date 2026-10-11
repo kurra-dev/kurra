@@ -599,7 +599,7 @@ describe("registry signature row", () => {
       );
       expect(await screen.findByText("Checksum database")).toBeInTheDocument();
       expect(
-        screen.getByText(/hash matches the checksum database/),
+        screen.getByText("Matches the public checksum database."),
       ).toBeInTheDocument();
       expect(screen.getByText("sum.golang.org")).toBeInTheDocument();
       // Not worded as a signature: nobody signed this file.
@@ -611,7 +611,7 @@ describe("registry signature row", () => {
       trustWithPlan(goDetail({ state: "invalid", blocked: false }), true);
       expect(await screen.findByText("Mismatch")).toBeInTheDocument();
       expect(
-        screen.getByText(/hash does not match the checksum database/),
+        screen.getByText("Doesn't match the public checksum database."),
       ).toBeInTheDocument();
       expect(screen.queryByText("Invalid")).toBeNull();
       expect(screen.queryByText("Unsigned")).toBeNull();
@@ -629,7 +629,7 @@ describe("registry signature row", () => {
         true,
       );
       expect(
-        await screen.findByText(/not in a public checksum database/),
+        await screen.findByText("Not listed in a public checksum database."),
       ).toBeInTheDocument();
     });
 
@@ -645,7 +645,7 @@ describe("registry signature row", () => {
       );
       expect(
         await screen.findByText(
-          /checked against the checksum database. kurra checks it the next time it is pulled/,
+          "Cached before it was checked against the checksum database. It is checked on its next pull.",
         ),
       ).toBeInTheDocument();
     });
