@@ -1025,17 +1025,6 @@ export function usePackageDetailMessages() {
         comment:
           "Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.",
       }),
-      advisoriesColLink: t({
-        id: "package-detail.advisories.col-link",
-        message: "Details",
-        comment:
-          "Column header of the column of links to the full advisory on another website. Noun.",
-      }),
-      viewAdvisory: t({
-        id: "package-detail.advisories.view",
-        message: "View advisory",
-        comment: "Link to the full text of an advisory on another website.",
-      }),
       viewAdvisoryName: (title: string) =>
         t({
           id: "package-detail.advisories.view-name",
