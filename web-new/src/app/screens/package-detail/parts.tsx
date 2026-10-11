@@ -26,9 +26,15 @@ const DATE_TIME: Intl.DateTimeFormatOptions = {
 
 /**
  * A dated fact: a coarse relative time on its own ("1 hour ago"), so it reads after any label or inside a
- * sentence; the exact UTC instant is the tooltip.
+ * sentence; the exact UTC instant is the tooltip. With `maxRelativeDays`, an older instant reads as a calendar date.
  */
-export function Time({ iso }: { iso?: string }) {
+export function Time({
+  iso,
+  maxRelativeDays,
+}: {
+  iso?: string;
+  maxRelativeDays?: number;
+}) {
   const format = useFormat();
   const t = usePackageDetailMessages();
   if (!iso) return <span>{EMPTY_VALUE}</span>;
@@ -44,7 +50,11 @@ export function Time({ iso }: { iso?: string }) {
     >
       {ago.unit === "now"
         ? t.timeJustNow
-        : format.relativeTime(-ago.value, ago.unit)}
+        : ago.unit === "day" &&
+            maxRelativeDays !== undefined &&
+            ago.value > maxRelativeDays
+          ? format.dateTime(date, { dateStyle: "medium", timeZone: "UTC" })
+          : format.relativeTime(-ago.value, ago.unit)}
     </time>
   );
 }
