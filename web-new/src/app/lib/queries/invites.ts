@@ -1,13 +1,14 @@
 // Invitations of the signed-in person (GET /api/v1/me/invites) and the GitHub onboarding calls of a signed-out
 // browser. None is tenant scoped in the URL, so none is keyed by tenant.
 import {
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
 
-import { APIError, request, unwrap } from "../api";
+import { request, unwrap } from "../api";
 import { meQueryKey } from "../auth";
 import type {
   AcceptedInvite,
@@ -24,8 +25,10 @@ export const inviteKeys = {
 const ONBOARDING = "/oauth/github/onboarding";
 
 export const inviteApi = {
-  mine: () =>
-    request<{ data: MyInvite[] }>("GET", "/api/v1/me/invites").then(unwrap),
+  mine: (signal?: AbortSignal) =>
+    request<{ data: MyInvite[] }>("GET", "/api/v1/me/invites", undefined, {
+      signal,
+    }).then(unwrap),
   accept: (id: string) =>
     request<AcceptedInvite>(
       "POST",
@@ -36,10 +39,12 @@ export const inviteApi = {
       "POST",
       `/api/v1/me/invites/${encodeURIComponent(id)}/decline`,
     ),
-  onboardingInfo: (token: string) =>
+  onboardingInfo: (token: string, signal?: AbortSignal) =>
     request<OnboardingInfo>(
       "GET",
       `${ONBOARDING}?token=${encodeURIComponent(token)}`,
+      undefined,
+      { signal },
     ),
   onboardingAcceptInvite: (input: { token: string; invite_id: string }) =>
     request<{ ok: true }>("POST", `${ONBOARDING}/accept-invite`, input),
@@ -50,19 +55,16 @@ export const inviteApi = {
   }) => request<{ ok: true }>("POST", ONBOARDING, input),
 };
 
-/** One retry for a server error, none for a 4xx (a 403 or 404 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
+export const myInvitesOptions = () =>
+  queryOptions({
+    queryKey: inviteKeys.mine,
+    queryFn: ({ signal }) => inviteApi.mine(signal),
+    staleTime: 60 * 1000,
+  });
 
 /** Invitations waiting for the caller. Empty when there are none, or the account has no GitHub identity. */
 export function useMyInvites() {
-  return useQuery({
-    queryKey: inviteKeys.mine,
-    queryFn: inviteApi.mine,
-    retry,
-    retryDelay: 400,
-    staleTime: 60 * 1000,
-  });
+  return useQuery(myInvitesOptions());
 }
 
 // Joining a tenant changes the caller's identity, organizations and tenants, so their caches go stale.
@@ -96,7 +98,7 @@ export function useDeclineMyInvite() {
 export function useOnboardingInfo(token: string) {
   return useQuery({
     queryKey: inviteKeys.onboarding(token),
-    queryFn: () => inviteApi.onboardingInfo(token),
+    queryFn: ({ signal }) => inviteApi.onboardingInfo(token, signal),
     enabled: token !== "",
     retry: false,
     staleTime: Infinity,

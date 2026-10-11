@@ -1,7 +1,13 @@
 // Exceptions (decision "allow") on the governance override API, used by the Blocked packages drawer.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
+import { queryString } from "../query-string";
 import type { GovernanceException } from "../types-shell";
 import { blockedKeys } from "./blocked-artifacts";
 import { detailApi } from "./package-detail";
@@ -37,8 +43,27 @@ export interface BlockRequest {
   reason: string;
 }
 
-const retryOnce = (failureCount: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && failureCount < 1;
+/** Every exception for one package (all its versions). */
+export const packageExceptionsOptions = (
+  tenantID: string,
+  ecosystem: string,
+  name: string,
+) =>
+  queryOptions({
+    queryKey: [...overridesKey(tenantID), "exceptions", ecosystem, name],
+    queryFn: ({ signal }) =>
+      request<{ data: GovernanceException[] }>(
+        "GET",
+        `${base(tenantID)}${queryString({
+          q: name,
+          decision: "allow",
+          ecosystem,
+          limit: 200,
+        })}`,
+        undefined,
+        { signal },
+      ).then((r) => r.data),
+  });
 
 /** Every exception for one package (all its versions); `enabled` is false until an excepted entry is open. */
 export function usePackageExceptions(
@@ -48,22 +73,8 @@ export function usePackageExceptions(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: [...overridesKey(tenantID), "exceptions", ecosystem, name],
-    queryFn: () => {
-      const q = new URLSearchParams({
-        q: name,
-        decision: "allow",
-        ecosystem,
-        limit: "200",
-      });
-      return request<{ data: GovernanceException[] }>(
-        "GET",
-        `${base(tenantID)}?${q.toString()}`,
-      ).then((r) => r.data);
-    },
+    ...packageExceptionsOptions(tenantID, ecosystem, name),
     enabled,
-    retry: retryOnce,
-    retryDelay: 400,
   });
 }
 

@@ -4,6 +4,7 @@
 // parameters and sends pages of everything, so the page filters and sorts them here instead. The ledger hook detects which
 // it is talking to from the first response.
 import {
+  infiniteQueryOptions,
   keepPreviousData,
   useInfiniteQuery,
   useMutation,
@@ -12,7 +13,8 @@ import {
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { APIError, request } from "../api";
+import { request } from "../api";
+import { queryString } from "../query-string";
 import type {
   MemberInvite,
   MembersQuery,
@@ -43,36 +45,35 @@ export const memberKeys = {
 export const PAGE_LIMIT = 100;
 /** On an older server, a search or filter reads at most this many pages (a bounded read, never "all"). */
 export const MAX_PAGES = 50;
-const STALE = 30_000;
-
-/** One retry for a server error, none for a 4xx (a 403 or 404 will not change). */
-const retry = (count: number, error: unknown) =>
-  !(error instanceof APIError && error.status < 500) && count < 1;
 
 interface Page<T> {
   data: T[];
   meta?: PageMeta;
 }
 
-const listQuery = (query: MembersQuery, cursor: string | undefined) => {
-  const p = new URLSearchParams({ limit: String(PAGE_LIMIT) });
-  if (query.q) p.set("q", query.q);
-  for (const r of query.roles) p.append("role", r);
-  for (const a of query.activity) p.append("activity", a);
-  p.set("sort", query.sort);
-  p.set("dir", query.dir);
-  if (cursor) p.set("cursor", cursor);
-  return `?${p.toString()}`;
-};
-
-const tokensQuery = (cursor: string | undefined) =>
-  `?limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+const listQuery = (query: MembersQuery, cursor: string | undefined) =>
+  queryString({
+    limit: PAGE_LIMIT,
+    q: query.q,
+    role: query.roles,
+    activity: query.activity,
+    sort: query.sort,
+    dir: query.dir,
+    cursor,
+  });
 
 export const membersApi = {
-  page: (tenantId: string, query: MembersQuery, cursor?: string) =>
+  page: (
+    tenantId: string,
+    query: MembersQuery,
+    cursor?: string,
+    signal?: AbortSignal,
+  ) =>
     request<Page<TenantUser>>(
       "GET",
       `/api/v1/tenants/${tenantId}/users${listQuery(query, cursor)}`,
+      undefined,
+      { signal },
     ),
   /** `role` is sent in the same call; an older server ignores it and grants the baseline role (see useAddMemberByEmail). */
   create: (tenantId: string, email: string, role?: string) =>
@@ -92,10 +93,12 @@ export const membersApi = {
       "DELETE",
       `/api/v1/tenants/${tenantId}/users/${userId}/sessions`,
     ),
-  sessions: (tenantId: string, userId: string) =>
+  sessions: (tenantId: string, userId: string, signal?: AbortSignal) =>
     request<{ data: MemberSession[] }>(
       "GET",
       `/api/v1/tenants/${tenantId}/users/${userId}/sessions`,
+      undefined,
+      { signal },
     ),
   revokeSession: (tenantId: string, userId: string, sessionId: string) =>
     request<void>(
@@ -104,8 +107,13 @@ export const membersApi = {
     ),
   remove: (tenantId: string, userId: string) =>
     request<void>("DELETE", `/api/v1/tenants/${tenantId}/users/${userId}`),
-  invites: (tenantId: string) =>
-    request<MemberInvite[]>("GET", `/api/v1/tenants/${tenantId}/invites`),
+  invites: (tenantId: string, signal?: AbortSignal) =>
+    request<MemberInvite[]>(
+      "GET",
+      `/api/v1/tenants/${tenantId}/invites`,
+      undefined,
+      { signal },
+    ),
   createInvite: (tenantId: string, githubLogin: string, role: string) =>
     request<MemberInvite>("POST", `/api/v1/tenants/${tenantId}/invites`, {
       github_login: githubLogin,
@@ -113,18 +121,45 @@ export const membersApi = {
     }),
   revokeInvite: (tenantId: string, inviteId: string) =>
     request<void>("DELETE", `/api/v1/tenants/${tenantId}/invites/${inviteId}`),
-  tokensPage: (tenantId: string, cursor?: string) =>
+  tokensPage: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
     request<Page<MemberToken>>(
       "GET",
-      `/api/v1/tenants/${tenantId}/tokens${tokensQuery(cursor)}`,
+      `/api/v1/tenants/${tenantId}/tokens${queryString({ limit: 200, cursor })}`,
+      undefined,
+      { signal },
     ),
   /** One member's tokens: the server filters (`created_by`) on a newer server. */
-  userTokens: (tenantId: string, userId: string) =>
+  userTokens: (tenantId: string, userId: string, signal?: AbortSignal) =>
     request<Page<MemberToken>>(
       "GET",
-      `/api/v1/tenants/${tenantId}/tokens?limit=200&created_by=${encodeURIComponent(userId)}`,
+      `/api/v1/tenants/${tenantId}/tokens${queryString({ limit: 200, created_by: userId })}`,
+      undefined,
+      { signal },
     ),
 };
+
+/**
+ * One cursor-paginated read of the members list. `legacy` (an older server that ignores the query) keys the entry without
+ * the query, since it returns the same rows whatever is asked.
+ */
+export const membersOptions = (
+  tenantId: string,
+  query: MembersQuery,
+  legacy = false,
+) =>
+  infiniteQueryOptions({
+    queryKey: legacy
+      ? memberKeys.list(tenantId)
+      : ([...memberKeys.list(tenantId), query] as const),
+    queryFn: ({ pageParam, signal }) =>
+      membersApi.page(tenantId, query, pageParam, signal),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last: Page<TenantUser>) =>
+      last.meta?.has_more && last.meta.next_cursor
+        ? last.meta.next_cursor
+        : undefined,
+    placeholderData: keepPreviousData,
+  });
 
 /**
  * The tenant's members. A newer server filters, sorts and pages by `query` itself (`enhanced`): rows are the pages read so
@@ -141,24 +176,9 @@ export function useMembersLedger(
   const [legacy, setLegacy] = useState(
     () => client.getQueryData<boolean>(memberKeys.legacy(tenantId)) === true,
   );
-  // An older server returns the same rows whatever the query, so its cache entry does not depend on it.
-  const queryKey = legacy
-    ? memberKeys.list(tenantId)
-    : ([...memberKeys.list(tenantId), query] as const);
   const q = useInfiniteQuery({
-    queryKey,
+    ...membersOptions(tenantId, query, legacy),
     enabled,
-    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
-      membersApi.page(tenantId, query, pageParam),
-    initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last: Page<TenantUser>) =>
-      last.meta?.has_more && last.meta.next_cursor
-        ? last.meta.next_cursor
-        : undefined,
-    staleTime: STALE,
-    placeholderData: keepPreviousData,
-    retry,
-    retryDelay: 400,
   });
 
   const first = q.data?.pages[0];
@@ -215,11 +235,8 @@ export function useMembersLedger(
 export function usePendingInvites(tenantId: string, enabled: boolean) {
   return useQuery({
     queryKey: memberKeys.invites(tenantId),
-    queryFn: () => membersApi.invites(tenantId),
+    queryFn: ({ signal }) => membersApi.invites(tenantId, signal),
     enabled,
-    staleTime: STALE,
-    retry,
-    retryDelay: 400,
   });
 }
 
@@ -227,11 +244,13 @@ export function usePendingInvites(tenantId: string, enabled: boolean) {
 export function useTenantTokens(tenantId: string, enabled: boolean) {
   return useQuery({
     queryKey: memberKeys.tokens(tenantId),
-    queryFn: async (): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
+    queryFn: async ({
+      signal,
+    }): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
       const rows: MemberToken[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < 5; page += 1) {
-        const res = await membersApi.tokensPage(tenantId, cursor);
+        const res = await membersApi.tokensPage(tenantId, cursor, signal);
         rows.push(...res.data);
         cursor = res.meta?.has_more ? res.meta.next_cursor : undefined;
         if (!cursor) return { rows, truncated: false };
@@ -239,9 +258,6 @@ export function useTenantTokens(tenantId: string, enabled: boolean) {
       return { rows, truncated: true };
     },
     enabled,
-    staleTime: STALE,
-    retry,
-    retryDelay: 400,
   });
 }
 
@@ -253,14 +269,13 @@ export function useUserTokens(
 ) {
   return useQuery({
     queryKey: memberKeys.userTokens(tenantId, userId),
-    queryFn: async (): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
-      const res = await membersApi.userTokens(tenantId, userId);
+    queryFn: async ({
+      signal,
+    }): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
+      const res = await membersApi.userTokens(tenantId, userId, signal);
       return { rows: res.data, truncated: res.meta?.has_more === true };
     },
     enabled,
-    staleTime: STALE,
-    retry,
-    retryDelay: 400,
   });
 }
 
@@ -272,11 +287,10 @@ export function useMemberSessions(
 ) {
   return useQuery({
     queryKey: memberKeys.sessions(tenantId, userId),
-    queryFn: () => membersApi.sessions(tenantId, userId).then((r) => r.data),
+    queryFn: ({ signal }) =>
+      membersApi.sessions(tenantId, userId, signal).then((r) => r.data),
     enabled,
     staleTime: 10_000,
-    retry,
-    retryDelay: 400,
   });
 }
 
