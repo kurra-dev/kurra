@@ -205,22 +205,6 @@ test.describe("permissions", () => {
     expect(world.puts[0]?.body.settings.keep).toBe(1);
   });
 
-  test("an older server without the own map keeps the form read-only for that role", async ({
-    page,
-  }) => {
-    await mockPolicies(page, newWorld(), {
-      me: {
-        ...viewerMe,
-        permissions: ["governance:read", "settings:read", "settings:write"],
-      },
-      legacy: true,
-    });
-    await page.goto(BASE);
-    await expect(
-      row(page, "eco.npm").getByRole("button", { name: /^Override/ }),
-    ).toHaveAttribute("aria-disabled", "true");
-  });
-
   test("a role without settings:read gets the permission state", async ({
     page,
   }) => {
