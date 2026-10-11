@@ -1,4 +1,5 @@
-// Response shapes the Policies page reads (web/src/lib/types.ts: SettingsMap, Tenant.settings).
+// Shapes the Policies page reads (SettingsMap, Tenant.settings).
+import type { Schema } from "./api-types";
 
 /** The free-form settings bag tenants and organizations both carry (tenancy.EffectiveSettings). */
 export type SettingsMap = Record<string, unknown>;
@@ -13,11 +14,8 @@ export interface TenantSettingsView {
   own: SettingsMap | undefined;
 }
 
-/** GET /api/v1/organizations/{org}/tenants: each row carries the tenant's own, unmerged settings. */
-export interface TenantWithSettings {
-  id: string;
-  organization_id: string;
-  name: string;
-  slug: string;
-  settings?: SettingsMap;
-}
+/** GET /api/v1/organizations/{org}/tenants: each row carries the tenant's own, unmerged settings. Only what the page reads. */
+export type TenantWithSettings = Pick<
+  Schema<"OrgTenant">,
+  "id" | "organization_id" | "name" | "slug" | "settings"
+>;

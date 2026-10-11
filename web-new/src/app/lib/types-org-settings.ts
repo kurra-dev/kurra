@@ -1,12 +1,5 @@
-// Response shapes of Organization > Settings (internal/api/organizations.go, org.Organization).
+// Shapes of Organization > Settings (internal/api/organizations.go, org.Organization), from the generated schema.
+import type { Schema } from "./api-types";
 
 /** GET /api/v1/organizations/{org}: the record. The API has no slug or creator for an organization. */
-export interface OrganizationRecord {
-  id: string;
-  name: string;
-  max_tenants: number;
-  /** The seat limit; 0 is unlimited. Shown on Usage, not here. */
-  max_members: number;
-  created_at: string;
-  settings?: Record<string, unknown>;
-}
+export type OrganizationRecord = Schema<"Organization">;

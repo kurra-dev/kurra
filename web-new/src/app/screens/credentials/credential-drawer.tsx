@@ -22,9 +22,10 @@ import type { UpstreamCredential } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
 import type { UsageReason } from "./columns";
 import {
-  SCHEME_LABEL,
+  isScheme,
   mirrorLink,
   mirrorUseLabel,
+  schemeName,
   type MirrorUse,
 } from "./credentials-model";
 import { useCredentialsMessages } from "./credentials.messages";
@@ -93,10 +94,12 @@ export function CredentialDrawer({
           <DescriptionList variant="stacked">
             <DescriptionListItem term={t.factScheme}>
               <span className="grid gap-1">
-                <span>{SCHEME_LABEL[credential.scheme]}</span>
-                <span className="text-small text-fg-muted">
-                  {t.schemeHelp[credential.scheme]}
-                </span>
+                <span>{schemeName(credential.scheme)}</span>
+                {isScheme(credential.scheme) ? (
+                  <span className="text-small text-fg-muted">
+                    {t.schemeHelp[credential.scheme]}
+                  </span>
+                ) : null}
               </span>
             </DescriptionListItem>
             {credential.scheme === "basic" ? (

@@ -16,6 +16,18 @@ import type { TenantBucket } from "../../lib/types-storage";
 
 export const AT = "2026-03-01T10:00:00Z";
 
+type NewerCredentialFields = Pick<
+  UpstreamCredential,
+  "secret_rotated_at" | "registries" | "used_by_count"
+>;
+
+/** A credential as the stub stores it: without the fields only a newer server sends, which `credsNew` fills in. */
+export type StubCredential = Omit<
+  UpstreamCredential,
+  keyof NewerCredentialFields
+> &
+  Partial<NewerCredentialFields>;
+
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -125,7 +137,7 @@ export function reg(over: Partial<Registry> & { id: string }): Registry {
 
 export interface RegistryWorld {
   registries: Registry[];
-  credentials?: UpstreamCredential[];
+  credentials?: StubCredential[];
   entitlements?: Record<string, boolean>;
   /** Answer the list of a state with this status instead of its rows. */
   listStatus?: Partial<Record<"active" | "removed" | "purged", number>>;
@@ -202,7 +214,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
   const find = (id: string | undefined) =>
     world.registries.find((r) => r.id === id);
   /** A credential as the (newer or older) server returns it. */
-  const present = (c: UpstreamCredential): UpstreamCredential => {
+  const present = (c: StubCredential): StubCredential => {
     if (!world.credsNew) return c;
     const registries = world.registries
       .filter((r) => r.upstream_credential_id === c.id)
@@ -231,7 +243,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
       if (method === "POST") {
         if (world.credPostError) return world.credPostError();
         const b = body();
-        const created: UpstreamCredential = {
+        const created: StubCredential = {
           id: "cr-new",
           tenant_id: "t1",
           name: b.name,

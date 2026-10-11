@@ -428,7 +428,7 @@ export function DefaultAccessDialog({
   const hasDefault = !!connection.default_tenant_id;
   const [grant, setGrant] = useState(hasDefault ? SOME : NONE);
   const [tenantId, setTenantId] = useState(connection.default_tenant_id ?? "");
-  const [role, setRole] = useState(connection.default_role ?? "reader");
+  const [role, setRole] = useState<string>(connection.default_role ?? "reader");
 
   const validate = (): FormErrors =>
     grant === SOME && tenantId === ""

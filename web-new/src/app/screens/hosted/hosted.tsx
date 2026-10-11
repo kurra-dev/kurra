@@ -43,7 +43,11 @@ import {
 } from "../../lib/queries/registries";
 import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
-import type { Registry, RegistryState } from "../../lib/types-registries";
+import {
+  REGISTRY_STATES,
+  type Registry,
+  type RegistryState,
+} from "../../lib/types-registries";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { chosenLabel, type FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
@@ -152,7 +156,7 @@ export function Hosted({
 
   const stateOptions: FilterOption[] = useMemo(
     () =>
-      (["active", "removed", "purged"] as const).map((value) => ({
+      REGISTRY_STATES.map((value) => ({
         value,
         label: t.stateOptions[value],
       })),

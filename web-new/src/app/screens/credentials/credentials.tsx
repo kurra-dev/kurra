@@ -38,7 +38,10 @@ import {
   useRegistries,
   useUpstreamCredential,
 } from "../../lib/queries/registries";
-import type { RegistryState } from "../../lib/types-registries";
+import {
+  REGISTRY_STATES,
+  type RegistryState,
+} from "../../lib/types-registries";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import type { FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
@@ -58,6 +61,7 @@ import {
   applyFilters,
   appliedFilterCount,
   effectiveSort,
+  schemeName,
   mirrorUseLabel,
   serverSendsUsage,
   sortRows,
@@ -77,7 +81,7 @@ import type { UpstreamCredential } from "../../lib/types-registries";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 
 const PERM_WRITE = "credentials:write";
-const ALL_STATES: readonly RegistryState[] = ["active", "removed", "purged"];
+const ALL_STATES: readonly RegistryState[] = REGISTRY_STATES;
 const ACTIVE_ONLY: readonly RegistryState[] = ["active"];
 
 export interface CredentialsProps {
@@ -530,7 +534,7 @@ export function Credentials({
           aria-label={t.tableLabel}
           columns={columns}
           rows={filtered}
-          getRowLabel={(c) => t.rowLabel(c.name, SCHEME_LABEL[c.scheme])}
+          getRowLabel={(c) => t.rowLabel(c.name, schemeName(c.scheme))}
           onRowActivate={(c) => onOpen(c.id)}
           sort={sort}
           onSortChange={(next: TableSort | null) =>

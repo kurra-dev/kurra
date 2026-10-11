@@ -221,7 +221,7 @@ export function useRegistryCommonMessages() {
         comment:
           "Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.",
       }),
-      deliveryValue: (mode: "proxy" | "redirect", source: string) =>
+      deliveryValue: (mode: string, source: string) =>
         mode === "redirect"
           ? t({
               id: "registry-common.delivery-redirect",
@@ -235,7 +235,7 @@ export function useRegistryCommonMessages() {
               comment:
                 "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
             }),
-      deliverySource: (source: "registry" | "tenant" | "default") =>
+      deliverySource: (source: string) =>
         source === "registry"
           ? t({
               id: "registry-common.delivery-source-registry",
@@ -256,7 +256,7 @@ export function useRegistryCommonMessages() {
                 comment:
                   "Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.",
               }),
-      deliveryEffective: (mode: "proxy" | "redirect") =>
+      deliveryEffective: (mode: string) =>
         mode === "redirect"
           ? t({
               id: "registry-common.delivery-effective-redirect",

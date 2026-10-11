@@ -4,6 +4,9 @@ import { useLingui } from "@lingui/react/macro";
 
 import { useFormat } from "@/lib/i18n";
 
+import type { Labeled } from "../../lib/api-types";
+import type { RegistryState } from "../../lib/types-registries";
+
 /** Copy for Registry > Hosted, in the active locale. No literal text lives in the components. */
 export function useHostedMessages() {
   const { t } = useLingui();
@@ -323,7 +326,7 @@ export function useHostedMessages() {
           comment:
             "Registry status: its stored content was permanently deleted.",
         }),
-      },
+      } satisfies Labeled<RegistryState, string>,
       resultAnnouncement: (n: number) =>
         n === 0
           ? t({

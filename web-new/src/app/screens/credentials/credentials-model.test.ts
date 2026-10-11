@@ -23,6 +23,9 @@ const cred = (
   scheme,
   created_at: "2026-03-01T10:00:00Z",
   updated_at: "2026-03-01T10:00:00Z",
+  secret_rotated_at: "2026-03-01T10:00:00Z",
+  registries: [],
+  used_by_count: 0,
 });
 
 describe("usageByCredential", () => {
