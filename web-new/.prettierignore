@@ -8,5 +8,7 @@ package-lock.json
 src/styles/tokens.css
 dist-app
 src/app/routeTree.gen.ts
+# Written by scripts/gen-api.mjs from the OpenAPI spec.
+src/app/lib/api-schema.gen.ts
 # Translation catalogs (.po) are written by the Lingui CLI and the translation tooling; the compiled .js is generated.
 src/locales

@@ -3510,6 +3510,18 @@ msgstr "Name reputation"
 msgid "blocked-packages.gate-reputation-explain"
 msgstr "The package name looks like a typosquat or has a poor reputation."
 
+#. Name of the check that refused a package: scanning the file's contents found something the policy blocks.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-scan"
+msgstr "Content scan"
+
+#. One-line explanation of the content scan check, in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.gate-scan-explain"
+msgstr "Scanning this version's contents found something your policy blocks. It is served again if a later scan passes."
+
 #. Name of the check that refused a package: what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts

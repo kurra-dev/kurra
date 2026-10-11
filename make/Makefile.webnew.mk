@@ -21,6 +21,14 @@ webnew-build: webnew-install ## Build the web-new gallery into web-new/dist
 webnew-lint: webnew-install ## Lint + typecheck web-new/ (ESLint with the kurra/* rules, then tsc)
 	cd web-new && npm run lint
 
+.PHONY: webnew-api-gen
+webnew-api-gen: webnew-install ## Regenerate web-new's API types (src/app/lib/api-schema.gen.ts) from docs/openapi/swagger.yaml (commit the result; run `make openapi-gen EDITION=enterprise` first if the spec may be stale)
+	cd web-new && npm run gen:api
+
+.PHONY: webnew-api-check
+webnew-api-check: webnew-install ## Fail if web-new's generated API types are stale relative to docs/openapi/swagger.yaml
+	cd web-new && npm run gen:api:check
+
 .PHONY: webnew-test
 webnew-test: webnew-install ## Run web-new's Vitest suite (unit, ARIA, keyboard, axe)
 	cd web-new && npm run test

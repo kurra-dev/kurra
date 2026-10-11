@@ -3,9 +3,12 @@ import { i18n } from "@lingui/core";
 import { msg, plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
+import type { Labeled } from "../../lib/api-types";
+import type { BlockGate, BlockStatus } from "../../lib/types-blocked";
+
 type Descriptor = ReturnType<typeof msg>;
 
-const GATE_LABELS: Record<string, Descriptor> = {
+const GATE_LABELS: Labeled<BlockGate, Descriptor> = {
   governance: msg({
     id: "blocked-packages.gate-governance",
     message: "Manual decision",
@@ -54,9 +57,15 @@ const GATE_LABELS: Record<string, Descriptor> = {
     comment:
       "Name of the check that refused a package: the signed statement of who built it is missing where one is required, does not verify, or names a publisher the policy does not allow.",
   }),
+  scan: msg({
+    id: "blocked-packages.gate-scan",
+    message: "Content scan",
+    comment:
+      "Name of the check that refused a package: scanning the file's contents found something the policy blocks.",
+  }),
 };
 
-const GATE_EXPLANATIONS: Record<string, Descriptor> = {
+const GATE_EXPLANATIONS: Labeled<BlockGate, Descriptor> = {
   governance: msg({
     id: "blocked-packages.gate-governance-explain",
     message: "A person blocked this package version by hand.",
@@ -109,9 +118,15 @@ const GATE_EXPLANATIONS: Record<string, Descriptor> = {
     comment:
       "One-line explanation of the build attestation check, in the drawer.",
   }),
+  scan: msg({
+    id: "blocked-packages.gate-scan-explain",
+    message:
+      "Scanning this version's contents found something your policy blocks. It is served again if a later scan passes.",
+    comment: "One-line explanation of the content scan check, in the drawer.",
+  }),
 };
 
-const STATUS_LABELS: Record<string, Descriptor> = {
+const STATUS_LABELS: Labeled<BlockStatus, Descriptor> = {
   active: msg({
     id: "blocked-packages.status-active",
     message: "Active",
@@ -132,8 +147,8 @@ const STATUS_LABELS: Record<string, Descriptor> = {
   }),
 };
 
-const lookup = (table: Record<string, Descriptor>, key: string) => {
-  const d = table[key];
+const lookup = (table: Labeled<string, Descriptor>, key: string) => {
+  const d = (table as Record<string, Descriptor | undefined>)[key];
   return d ? i18n._(d) : key;
 };
 

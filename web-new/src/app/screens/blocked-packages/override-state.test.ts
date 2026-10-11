@@ -30,10 +30,10 @@ describe("applyOverrideFilters", () => {
     o("auto", "block", { set_by: undefined }),
   ];
 
-  it("lists the newest first", () => {
+  it("lists the newest first, equal times in row id order (ecosystem first)", () => {
     expect(applyOverrideFilters(all, {}).map((r) => r.name)).toEqual([
-      "a-pkg",
       "auto",
+      "a-pkg",
       "b-pkg",
     ]);
   });

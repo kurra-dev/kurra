@@ -1,7 +1,7 @@
 import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { BLOCK_GATES } from "../../lib/types-blocked";
+import { BLOCK_GATES, type BlockStatus } from "../../lib/types-blocked";
 import {
   packageHref,
   packageIdentity,
@@ -29,6 +29,7 @@ describe("gateLabel", () => {
       "Release age",
       "Upstream verification",
       "Build attestation",
+      "Content scan",
     ]);
   });
 
@@ -133,11 +134,13 @@ describe("packageHref", () => {
 });
 
 describe("rowActions", () => {
-  const e = (over: Partial<Parameters<typeof rowActions>[0]> = {}) => ({
-    gate: "advisory",
-    status: "active" as const,
-    ...over,
-  });
+  // `gate` is any string so a case can use one the generated type no longer admits, as a newer server could send.
+  const e = (over: { gate?: string; status?: BlockStatus } = {}) =>
+    ({
+      gate: "advisory",
+      status: "active",
+      ...over,
+    }) as Parameters<typeof rowActions>[0];
 
   it("offers only View details without write access", () => {
     expect(rowActions(e(), false)).toEqual({
