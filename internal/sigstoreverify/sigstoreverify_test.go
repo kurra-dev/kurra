@@ -3,6 +3,7 @@ package sigstoreverify
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestVerify_MalformedBundleIsInvalid(t *testing.T) {
@@ -40,5 +41,74 @@ func TestIdentityLabel(t *testing.T) {
 	}
 	if got := (Identity{Subject: "s"}).Label(); got != "s" {
 		t.Fatal(got)
+	}
+}
+
+func TestIdentityProvenance_GitHubBuild(t *testing.T) {
+	signed := time.Date(2026, 7, 22, 4, 5, 6, 0, time.UTC)
+	p := Identity{
+		Issuer:        "https://token.actions.githubusercontent.com",
+		Repository:    "https://github.com/certifi/python-certifi",
+		Ref:           "refs/tags/2026.07.22",
+		Commit:        "f4bc676bc101fe2235846e37044e8c693d6cbaf4",
+		BuildConfig:   "https://github.com/certifi/python-certifi/.github/workflows/release.yml@refs/tags/2026.07.22",
+		Trigger:       "push",
+		Runner:        "github-hosted",
+		RunURI:        "https://github.com/certifi/python-certifi/actions/runs/29888764268/attempts/1",
+		PredicateType: "https://docs.pypi.org/attestations/publish/v1",
+		HasLog:        true,
+		LogIndex:      1234,
+		LogV1:         true,
+		SignedAt:      signed,
+	}.Provenance()
+	if p == nil {
+		t.Fatal("no provenance")
+	}
+	want := map[string][2]string{
+		"workflow":     {p.Workflow, ".github/workflows/release.yml"},
+		"workflow url": {p.WorkflowURL, "https://github.com/certifi/python-certifi/blob/f4bc676bc101fe2235846e37044e8c693d6cbaf4/.github/workflows/release.yml"},
+		"commit url":   {p.CommitURL, "https://github.com/certifi/python-certifi/commit/f4bc676bc101fe2235846e37044e8c693d6cbaf4"},
+		"log url":      {p.LogURL, "https://search.sigstore.dev/?logIndex=1234"},
+		"run url":      {p.RunURL, "https://github.com/certifi/python-certifi/actions/runs/29888764268/attempts/1"},
+		"trigger":      {p.Trigger, "push"},
+		"runner":       {p.Runner, "github-hosted"},
+	}
+	for name, v := range want {
+		if v[0] != v[1] {
+			t.Errorf("%s = %q, want %q", name, v[0], v[1])
+		}
+	}
+	if p.LogIndex == nil || *p.LogIndex != 1234 || p.SignedAt == nil || !p.SignedAt.Equal(signed) {
+		t.Errorf("log = %v, signed at = %v", p.LogIndex, p.SignedAt)
+	}
+}
+
+// Only https links reach a screen, and a host whose URL layout is unknown
+// gets no built links.
+func TestIdentityProvenance_LinksAreSafe(t *testing.T) {
+	p := Identity{
+		Issuer:      "https://gitlab.com",
+		Repository:  "javascript:alert(1)",
+		Commit:      "f4bc676bc101fe2235846e37044e8c693d6cbaf4",
+		BuildConfig: "https://gitlab.com/g/p//.gitlab-ci.yml@refs/heads/main",
+		RunURI:      "http://insecure.example/run/1",
+	}.Provenance()
+	if p == nil {
+		t.Fatal("no provenance")
+	}
+	if p.Repository != "" || p.RunURL != "" || p.CommitURL != "" || p.WorkflowURL != "" || p.LogURL != "" {
+		t.Errorf("unsafe or unknown link kept: %+v", p)
+	}
+	if p.Workflow == "" || p.Commit == "" {
+		t.Errorf("text fields lost: %+v", p)
+	}
+	if got := (Identity{Issuer: "https://token.actions.githubusercontent.com", Repository: "https://github.com/o/r", Commit: "not a sha"}).Provenance(); got == nil || got.Commit != "" || got.CommitURL != "" {
+		t.Errorf("a commit that is not a hash was kept: %+v", got)
+	}
+}
+
+func TestIdentityProvenance_NothingNamedIsNil(t *testing.T) {
+	if got := (Identity{Subject: "someone@example.com"}).Provenance(); got != nil {
+		t.Fatalf("got %+v, want nil", got)
 	}
 }

@@ -14059,6 +14059,174 @@ msgstr "Layer"
 msgid "package-detail.oci.role-manifest"
 msgstr "Manifest"
 
+#. Accessible name of the button that copies a source commit's full hash.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.copy-commit"
+msgstr "Copy commit hash"
+
+#. Heading of the facts about the signed statement itself: its type, when it was signed and its transparency log entry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.group-attestation"
+msgstr "Attestation"
+
+#. Heading of the facts about the pipeline that built a file: platform, workflow, trigger and run.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.group-build"
+msgstr "Build"
+
+#. Heading of the facts about the source code a file was built from: repository, ref and commit.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.group-source"
+msgstr "Source"
+
+#. One line under the Provenance panel title. The attestation is a signed statement from the publisher.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.intro"
+msgstr "Where and how this file was built, according to its signed attestation."
+
+#. Link to one record in the transparency log. The placeholder is the record's number, for example 1234567. It opens in a new tab.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.log-entry"
+msgstr "Entry {index}"
+
+#. Title of the panel about where and how a file was built, shown only when the file has a verified signed attestation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.panel"
+msgstr "Provenance"
+
+#. Name of a build platform. Don't translate it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.platform-github-actions"
+msgstr "GitHub Actions"
+
+#. Name of a build platform. Don't translate it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.platform-gitlab"
+msgstr "GitLab CI/CD"
+
+#. Value: the build ran on machines GitHub provides, not on the publisher's own.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.runner-github-hosted"
+msgstr "GitHub-hosted"
+
+#. Value: the build ran on machines the publisher runs, not on the platform's own.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.runner-self-hosted"
+msgstr "Self-hosted"
+
+#. Value: the kind of attestation PyPI publishers attach when they publish with a trusted publisher. PyPI is a name; don't translate it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.statement-pypi-publish"
+msgstr "PyPI publish attestation"
+
+#. Value: the kind of attestation, a SLSA build provenance statement. The placeholder is its version, such as 1 or 0.2. SLSA is a standard's name; don't translate it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.statement-slsa"
+msgstr "SLSA provenance v{version}"
+
+#. One line under the Attestation step of the Provenance panel, the third of three steps. It refers to the build above it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.step-attestation"
+msgstr "The signed record of it."
+
+#. One line under the Build step of the Provenance panel, the second of three steps. The pipeline is the automated build.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.step-build"
+msgstr "The pipeline that ran."
+
+#. One line under the Source step of the Provenance panel, which is the first of three steps: source, build, attestation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.step-source"
+msgstr "The code that was built."
+
+#. Label of the exact source commit a file was built from, shown as a shortened hash.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-commit"
+msgstr "Commit"
+
+#. Label of the public, append-only log that records the signature, so it can be checked later.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-log"
+msgstr "Transparency log"
+
+#. Label of the build system that ran the pipeline, such as GitHub Actions.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-platform"
+msgstr "Platform"
+
+#. Label of the branch or tag a file was built from, such as refs/tags/1.0.0. Ref is short for reference, as in git.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-ref"
+msgstr "Ref"
+
+#. Label of the source code repository a file was built from.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-repository"
+msgstr "Repository"
+
+#. Label of the one execution of the pipeline that produced the file, with a link to its logs.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-run"
+msgstr "Build run"
+
+#. Label of where the build ran: on the platform's own machines or on machines the publisher runs.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-runner"
+msgstr "Runner"
+
+#. Label of when the transparency log recorded the attestation's signature.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-signed"
+msgstr "Signed"
+
+#. Label of the event that started the build, such as a push or a release. The value is shown as the platform names it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-trigger"
+msgstr "Trigger"
+
+#. Label of the kind of statement the attestation makes, such as a PyPI publish attestation.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-type"
+msgstr "Type"
+
+#. Label of the file in the repository that defines the build pipeline.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.term-workflow"
+msgstr "Workflow"
+
+#. Link to the page of the pipeline run that built the file, on the build platform. It opens in a new tab.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.provenance.view-run"
+msgstr "View build run"
+
 #. Description of the SBOM panel. CycloneDX is a format name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14587,12 +14755,6 @@ msgstr "No attestation"
 msgid "package-detail.trust.at-invalid"
 msgstr "The attestation published for this file does not verify. The file is not what the publisher attested."
 
-#. Label of who built and published a file, followed by their build workflow.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.at-key"
-msgstr "Publisher"
-
 #. Name of the Trust row about a signed statement, published with a file, saying which project and build workflow produced it.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14647,7 +14809,7 @@ msgstr "The publisher attached no attestation to this version."
 msgid "package-detail.trust.at-unverifiable"
 msgstr "kurra couldn't check this file's attestation."
 
-#. Shown when a file's attestation verified and names who built it.
+#. Shown when a file's attestation verified. The details of the build are in the Provenance panel.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-verified"

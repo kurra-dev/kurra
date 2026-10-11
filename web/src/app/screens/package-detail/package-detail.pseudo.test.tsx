@@ -214,6 +214,45 @@ describe("package detail under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
+  it("the provenance of a file with a verified build attestation", async () => {
+    const commit = "f4bc676bc101fe2235846e37044e8c693d6cbaf4";
+    const { container } = renderPane({
+      ecosystem: "npm",
+      name: "lodash",
+      versions: [summary({})],
+      lookup: detail({
+        upstream_attestation: {
+          scheme: "attestation",
+          state: "verified",
+          blocked: false,
+          provenance: {
+            issuer: "https://token.actions.githubusercontent.com",
+            repository: "https://github.com/lodash/lodash",
+            ref: "refs/tags/4.17.21",
+            commit,
+            commit_url: `https://github.com/lodash/lodash/commit/${commit}`,
+            workflow: ".github/workflows/release.yml",
+            workflow_url: `https://github.com/lodash/lodash/blob/${commit}/.github/workflows/release.yml`,
+            trigger: "push",
+            runner: "github-hosted",
+            run_url: "https://github.com/lodash/lodash/actions/runs/1/attempts/1",
+            predicate_type: "https://slsa.dev/provenance/v1",
+            log_index: 1234,
+            log_url: "https://search.sigstore.dev/?logIndex=1234",
+            signed_at: NOW,
+          },
+        },
+      }),
+    });
+    await screen.findByRole("heading", { name: "lodash" });
+    await waitFor(() =>
+      expect(document.querySelector("#provenance-panel")).toHaveTextContent(
+        /[À-ÿ]/,
+      ),
+    );
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
   it("a blocked release age and a published date", async () => {
     const { container } = renderPane({
       ecosystem: "npm",

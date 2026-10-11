@@ -16,7 +16,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
+	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	_ "embed"
 
@@ -24,6 +28,8 @@ import (
 	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/verify"
+
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 //go:embed trusted_root.json
@@ -62,8 +68,89 @@ type Identity struct {
 	Ref        string
 	Workflow   string
 	RunURI     string
+	// Commit is the source commit the build was based on. BuildConfig is the
+	// build definition at that commit, Trigger the event that started the run
+	// and Runner where it ran.
+	Commit      string
+	BuildConfig string
+	Trigger     string
+	Runner      string
 	// PredicateType is the in-toto statement's predicate type.
 	PredicateType string
+	// LogIndex is the signature's position in the transparency log, and LogV1
+	// is true when the log is one a public search page covers. SignedAt is when
+	// the log recorded it. HasLog is false when the bundle carries no entry.
+	HasLog   bool
+	LogIndex int64
+	LogV1    bool
+	SignedAt time.Time
+}
+
+const (
+	githubIssuer = "https://token.actions.githubusercontent.com"
+	githubHost   = "https://github.com/"
+	logSearchURL = "https://search.sigstore.dev/?logIndex="
+)
+
+var commitSHA = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
+
+// httpsOnly returns s when it is an https URL, else "": a certificate field is
+// shown as a link, so nothing else may reach a screen as one.
+func httpsOnly(s string) string {
+	if strings.HasPrefix(s, "https://") && !strings.ContainsAny(s, " \t\r\n") {
+		return s
+	}
+	return ""
+}
+
+// Provenance is the identity as a screen shows it: where and how the build
+// ran. It returns nil when the certificate names none of it.
+func (i Identity) Provenance() *registry.Provenance {
+	p := registry.Provenance{
+		Issuer:        httpsOnly(i.Issuer),
+		Repository:    httpsOnly(i.Repository),
+		Ref:           i.Ref,
+		Trigger:       i.Trigger,
+		Runner:        i.Runner,
+		RunURL:        httpsOnly(i.RunURI),
+		PredicateType: i.PredicateType,
+	}
+	if commitSHA.MatchString(i.Commit) {
+		p.Commit = i.Commit
+	}
+	workflow := i.BuildConfig
+	if workflow == "" {
+		workflow = i.Workflow
+	}
+	base, _, _ := strings.Cut(workflow, "@")
+	inRepo := p.Repository != "" && strings.HasPrefix(base, p.Repository+"/")
+	if inRepo {
+		base = strings.TrimPrefix(base, p.Repository+"/")
+	}
+	p.Workflow = base
+
+	// Only GitHub's URL layout is known, so only its links are built.
+	if i.Issuer == githubIssuer && strings.HasPrefix(p.Repository, githubHost) && p.Commit != "" {
+		p.CommitURL = p.Repository + "/commit/" + p.Commit
+		if inRepo {
+			p.WorkflowURL = p.Repository + "/blob/" + p.Commit + "/" + p.Workflow
+		}
+	}
+	if i.HasLog {
+		index := i.LogIndex
+		p.LogIndex = &index
+		if i.LogV1 {
+			p.LogURL = logSearchURL + strconv.FormatInt(index, 10)
+		}
+		if !i.SignedAt.IsZero() {
+			at := i.SignedAt.UTC()
+			p.SignedAt = &at
+		}
+	}
+	if p == (registry.Provenance{}) {
+		return nil
+	}
+	return &p
 }
 
 // Label is the identity in one line for a screen or a log: the workflow when
@@ -154,6 +241,14 @@ func Verify(in Input) (Identity, error) {
 		id.Ref = c.SourceRepositoryRef
 		id.Workflow = c.BuildSignerURI
 		id.RunURI = c.RunInvocationURI
+		id.Commit = c.SourceRepositoryDigest
+		id.BuildConfig = c.BuildConfigURI
+		id.Trigger = c.BuildTrigger
+		id.Runner = c.RunnerEnvironment
+	}
+	if entries, err := b.TlogEntries(); err == nil && len(entries) > 0 {
+		id.HasLog, id.LogIndex, id.LogV1 = true, entries[0].LogIndex(), !entries[0].IsRekorV2()
+		id.SignedAt = entries[0].IntegratedTime()
 	}
 	return id, nil
 }

@@ -29,12 +29,13 @@ func (s *Store) Get(ctx context.Context, tenantID, storageKey string) (signature
 	var (
 		state, scheme, keyID, reason string
 		verifiedAt                   sql.NullTime
+		provenance                   []byte
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT sig_state, sig_scheme, sig_key_id, sig_reason, sig_verified_at
+		`SELECT sig_state, sig_scheme, sig_key_id, sig_reason, sig_verified_at, sig_provenance
 		   FROM cached_artifacts
 		  WHERE tenant_id = ? AND storage_key = ? AND sig_state <> '' AND sig_verified_digest = sri`,
-		tenantID, storageKey).Scan(&state, &scheme, &keyID, &reason, &verifiedAt)
+		tenantID, storageKey).Scan(&state, &scheme, &keyID, &reason, &verifiedAt, &provenance)
 	if errors.Is(err, sql.ErrNoRows) {
 		return signature.Record{}, false, nil
 	}
@@ -44,17 +45,46 @@ func (s *Store) Get(ctx context.Context, tenantID, storageKey string) (signature
 	if scheme == "" {
 		scheme = registry.SchemeSignature // kept before schemes existed
 	}
-	return signature.Record{State: signature.State(state), Scheme: scheme, KeyID: keyID, Reason: reason, VerifiedAt: verifiedAt.Time}, true, nil
+	return signature.Record{State: signature.State(state), Scheme: scheme, KeyID: keyID, Reason: reason, VerifiedAt: verifiedAt.Time, Provenance: decodeProvenance(provenance)}, true, nil
 }
 
 // Put records rec against the file's current bytes.
 func (s *Store) Put(ctx context.Context, tenantID, storageKey string, rec signature.Record) error {
-	_, err := s.db.ExecContext(ctx,
+	provenance, err := encodeProvenance(rec.Provenance)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
 		`UPDATE cached_artifacts
-		    SET sig_state = ?, sig_scheme = ?, sig_key_id = ?, sig_reason = ?, sig_verified_digest = sri, sig_verified_at = ?
+		    SET sig_state = ?, sig_scheme = ?, sig_key_id = ?, sig_reason = ?, sig_verified_digest = sri, sig_verified_at = ?, sig_provenance = ?
 		  WHERE tenant_id = ? AND storage_key = ?`,
-		string(rec.State), rec.Scheme, rec.KeyID, rec.Reason, rec.VerifiedAt, tenantID, storageKey)
+		string(rec.State), rec.Scheme, rec.KeyID, rec.Reason, rec.VerifiedAt, provenance, tenantID, storageKey)
 	return err
+}
+
+// encodeProvenance is p as the jsonb column holds it; nil is SQL NULL.
+func encodeProvenance(p *registry.Provenance) (any, error) {
+	if p == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	return string(raw), nil
+}
+
+// decodeProvenance reads the jsonb column back. A NULL or unreadable value is
+// no provenance: the rest of the record still stands.
+func decodeProvenance(raw []byte) *registry.Provenance {
+	if len(raw) == 0 {
+		return nil
+	}
+	var p registry.Provenance
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil
+	}
+	return &p
 }
 
 // GetAttestation returns the build attestation record only while it was judged
@@ -63,28 +93,33 @@ func (s *Store) GetAttestation(ctx context.Context, tenantID, storageKey string)
 	var (
 		state, keyID, reason string
 		verifiedAt           sql.NullTime
+		provenance           []byte
 	)
 	err := s.db.QueryRowContext(ctx,
-		`SELECT att_state, att_key_id, att_reason, att_verified_at
+		`SELECT att_state, att_key_id, att_reason, att_verified_at, att_provenance
 		   FROM cached_artifacts
 		  WHERE tenant_id = ? AND storage_key = ? AND att_state <> '' AND att_verified_digest = sri`,
-		tenantID, storageKey).Scan(&state, &keyID, &reason, &verifiedAt)
+		tenantID, storageKey).Scan(&state, &keyID, &reason, &verifiedAt, &provenance)
 	if errors.Is(err, sql.ErrNoRows) {
 		return signature.Record{}, false, nil
 	}
 	if err != nil {
 		return signature.Record{}, false, err
 	}
-	return signature.Record{State: signature.State(state), Scheme: registry.SchemeAttestation, KeyID: keyID, Reason: reason, VerifiedAt: verifiedAt.Time}, true, nil
+	return signature.Record{State: signature.State(state), Scheme: registry.SchemeAttestation, KeyID: keyID, Reason: reason, VerifiedAt: verifiedAt.Time, Provenance: decodeProvenance(provenance)}, true, nil
 }
 
 // PutAttestation records rec against the file's current bytes.
 func (s *Store) PutAttestation(ctx context.Context, tenantID, storageKey string, rec signature.Record) error {
-	_, err := s.db.ExecContext(ctx,
+	provenance, err := encodeProvenance(rec.Provenance)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx,
 		`UPDATE cached_artifacts
-		    SET att_state = ?, att_key_id = ?, att_reason = ?, att_verified_digest = sri, att_verified_at = ?
+		    SET att_state = ?, att_key_id = ?, att_reason = ?, att_verified_digest = sri, att_verified_at = ?, att_provenance = ?
 		  WHERE tenant_id = ? AND storage_key = ?`,
-		string(rec.State), rec.KeyID, rec.Reason, rec.VerifiedAt, tenantID, storageKey)
+		string(rec.State), rec.KeyID, rec.Reason, rec.VerifiedAt, provenance, tenantID, storageKey)
 	return err
 }
 

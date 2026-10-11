@@ -40,11 +40,13 @@ type Record struct {
 	KeyID      string
 	Reason     string
 	VerifiedAt time.Time
+	// Provenance is where a verified attestation says the file was built.
+	Provenance *registry.Provenance
 }
 
 // RecordOf is the record for verification v, made at.
 func RecordOf(v registry.Verification, at time.Time) Record {
-	return Record{State: v.State, Scheme: v.Scheme, KeyID: v.KeyID, Reason: v.Reason, VerifiedAt: at}
+	return Record{State: v.State, Scheme: v.Scheme, KeyID: v.KeyID, Reason: v.Reason, VerifiedAt: at, Provenance: v.Provenance}
 }
 
 // Passes reports whether the record gives a signature policy no reason to

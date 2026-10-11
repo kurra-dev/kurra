@@ -1,6 +1,9 @@
 package registry
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // VerificationState is what judging a file against what its upstream
 // publishes found.
@@ -34,6 +37,35 @@ const (
 	SchemeAttestation = "attestation"
 )
 
+// Provenance is where and how a verified attestation says a file was built,
+// read from the signer's certificate. A field the certificate does not name is
+// empty. Links are https only, and the commit and workflow links are built
+// only for a host whose URL layout is known.
+type Provenance struct {
+	// Issuer is the OIDC issuer that vouched for the build, such as
+	// "https://token.actions.githubusercontent.com".
+	Issuer     string `json:"issuer,omitempty"`
+	Repository string `json:"repository,omitempty"`
+	Ref        string `json:"ref,omitempty"`
+	Commit     string `json:"commit,omitempty"`
+	CommitURL  string `json:"commit_url,omitempty"`
+	// Workflow is the path of the build definition in the repository.
+	Workflow    string `json:"workflow,omitempty"`
+	WorkflowURL string `json:"workflow_url,omitempty"`
+	// Trigger is the event that started the run, such as "push".
+	Trigger string `json:"trigger,omitempty"`
+	// Runner is where the build ran: "github-hosted" or "self-hosted".
+	Runner string `json:"runner,omitempty"`
+	RunURL string `json:"run_url,omitempty"`
+	// PredicateType is the kind of statement the attestation makes.
+	PredicateType string `json:"predicate_type,omitempty"`
+	// LogIndex is the entry's position in the transparency log; LogURL opens it.
+	LogIndex *int64 `json:"log_index,omitempty"`
+	LogURL   string `json:"log_url,omitempty"`
+	// SignedAt is when the transparency log recorded the signature.
+	SignedAt *time.Time `json:"signed_at,omitempty"`
+}
+
 // Verification is the outcome of judging one file.
 type Verification struct {
 	State  VerificationState
@@ -41,6 +73,9 @@ type Verification struct {
 	// KeyID names what vouched for the file: a signing key, or the log.
 	KeyID  string
 	Reason string
+	// Provenance is where the build ran, for a verified attestation that names
+	// it. Nil otherwise.
+	Provenance *Provenance
 }
 
 // ContentFile is a complete file on local disk, readable but not to be changed.

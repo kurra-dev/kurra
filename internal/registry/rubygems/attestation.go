@@ -78,7 +78,7 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 			}
 			continue
 		}
-		v.State, v.KeyID = registry.VerificationVerified, id.Label()
+		v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
 		return v
 	}
 	return fail(registry.VerificationInvalid, "the gem's attestation does not verify for these bytes")

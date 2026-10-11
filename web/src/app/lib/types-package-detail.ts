@@ -42,6 +42,9 @@ export type ReleaseAge = Schema<"ReleaseAgeStatus">;
 
 export type RegistrySignature = Schema<"RegistrySignatureStatus">;
 
+/** Where and how a verified attestation says a file was built, read from the signer's certificate. */
+export type Provenance = Schema<"ProvenanceStatus">;
+
 /**
  * What verifying the upstream registry's signature found. `not_recorded` is a version cached before signatures were
  * verified; `not_applicable` an upstream that publishes no signing keys; `error` a status that could not be read.

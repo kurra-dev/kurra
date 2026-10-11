@@ -73,7 +73,7 @@ func (a *Adapter) VerifyAttestation(ctx context.Context, art registry.Artifact, 
 			}
 			continue
 		}
-		v.State, v.KeyID = registry.VerificationVerified, id.Label()
+		v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
 		return v
 	}
 	return fail(registry.VerificationInvalid, "the version's build provenance does not verify for these bytes")

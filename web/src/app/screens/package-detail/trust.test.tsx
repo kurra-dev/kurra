@@ -697,7 +697,7 @@ describe("registry signature row", () => {
         registry_signature: { scheme: "attestation", ...rs },
       });
 
-    it("verified: names the publisher's workflow, not a key", async () => {
+    it("verified: says the file is attested in plain words, with no publisher or key", async () => {
       trustWithPlan(
         pypiDetail({
           state: "verified",
@@ -710,8 +710,13 @@ describe("registry signature row", () => {
       expect(
         await screen.findByText("Publisher attestation"),
       ).toBeInTheDocument();
-      expect(screen.getByText("Publisher")).toBeInTheDocument();
-      expect(screen.getByText(/pypa\/pip\/.github/)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "A signed attestation shows this exact file was built and published by its publisher.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Publisher")).toBeNull();
+      expect(screen.queryByText(/pypa\/pip\/.github/)).toBeNull();
       expect(screen.queryByText("Registry signature")).toBeNull();
       expect(screen.queryByText("Signing key")).toBeNull();
     });

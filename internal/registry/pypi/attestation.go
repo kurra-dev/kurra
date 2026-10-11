@@ -135,7 +135,7 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 				failure = err
 				continue
 			}
-			v.State, v.KeyID = registry.VerificationVerified, id.Label()
+			v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
 			return v
 		}
 	}

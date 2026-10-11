@@ -2944,6 +2944,47 @@ definitions:
     - scheme
     - status
     type: object
+  ProvenanceStatus:
+    properties:
+      commit:
+        type: string
+      commit_url:
+        type: string
+      issuer:
+        description: |-
+          Issuer is the OIDC issuer that vouched for the build, such as
+          "https://token.actions.githubusercontent.com".
+        type: string
+      log_index:
+        description: |-
+          LogIndex is the entry's position in the transparency log, and LogURL
+          opens it. SignedAt is when the log recorded the signature.
+        type: integer
+      log_url:
+        type: string
+      predicate_type:
+        description: PredicateType is the kind of statement the attestation makes.
+        type: string
+      ref:
+        type: string
+      repository:
+        type: string
+      run_url:
+        type: string
+      runner:
+        description: Runner is where the build ran, such as "github-hosted" or "self-hosted".
+        type: string
+      signed_at:
+        type: string
+      trigger:
+        description: Trigger is the event that started the run, such as "push".
+        type: string
+      workflow:
+        description: Workflow is the path of the build definition in the repository.
+        type: string
+      workflow_url:
+        type: string
+    type: object
   PyPIAdminResult:
     properties:
       files:
@@ -3227,6 +3268,13 @@ definitions:
           verdict's own words (for an attestation, for instance, that its publisher
           is not allowed). Omitted when the policy accepts it.
         type: string
+      provenance:
+        allOf:
+        - $ref: '#/definitions/ProvenanceStatus'
+        description: |-
+          Provenance is where and how a verified attestation says the file was
+          built. Omitted when the state is not "verified" or the attestation names
+          none of it.
       reason:
         type: string
       scheme:

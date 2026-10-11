@@ -217,6 +217,25 @@ func TestUpstreamAttestationForDetail(t *testing.T) {
 	}
 }
 
+// Provenance goes out only with a verified record: a file whose attestation
+// failed has no build to describe.
+func TestStatusFromRecord_ProvenanceOnlyWhenVerified(t *testing.T) {
+	prov := &registry.Provenance{Repository: "https://github.com/o/r", Commit: "f4bc676", Workflow: ".github/workflows/release.yml"}
+	st := func(state signature.State) cache.SignatureStatus {
+		return cache.SignatureStatus{Scheme: registry.SchemeAttestation, Recorded: true, Record: signature.Record{State: state, Provenance: prov}}
+	}
+	got := statusFromRecord(st(signature.StateVerified))
+	if got.Provenance == nil || got.Provenance.Repository != prov.Repository || got.Provenance.Commit != prov.Commit || got.Provenance.Workflow != prov.Workflow {
+		t.Fatalf("verified: provenance = %+v", got.Provenance)
+	}
+	if got := statusFromRecord(st(signature.StateInvalid)); got.Provenance != nil {
+		t.Fatalf("invalid: provenance = %+v, want none", got.Provenance)
+	}
+	if got := statusFromRecord(cache.SignatureStatus{Scheme: registry.SchemeAttestation}); got.Provenance != nil {
+		t.Fatalf("not recorded: provenance = %+v, want none", got.Provenance)
+	}
+}
+
 // The public PyPI index publishes attestations, so a file mirrored from it is
 // reported as attested, or as not yet checked; a private index is not asked.
 func TestRegistrySignatureForDetail_PyPIReportsAttestations(t *testing.T) {
@@ -230,6 +249,11 @@ func TestRegistrySignatureForDetail_PyPIReportsAttestations(t *testing.T) {
 	env.rec = catalog.Record{Ecosystem: "pypi", Name: "pip", Path: "https/files.pythonhosted.org/p/pip-25.2-py3-none-any.whl", UpstreamID: public.ID}
 	if got := env.signature(true); got == nil || got.Scheme != "attestation" {
 		t.Fatalf("public PyPI: status = %+v, want the attestation scheme", got)
+	}
+	// The attestation is the registry signature here, so it is not repeated.
+	principal := auth.Principal{TenantID: "t1", OrganizationID: "o1"}
+	if got := upstreamAttestationForDetail(context.Background(), env.deps, principal, "t1", env.rec, true); got != nil {
+		t.Fatalf("public PyPI: upstream attestation = %+v, want none", got)
 	}
 
 	private, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi-private", DisplayName: "private", UpstreamURL: "https://pypi.internal.example"})
