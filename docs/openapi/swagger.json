@@ -2494,7 +2494,10 @@
                             "advisory_unavailable",
                             "license",
                             "reputation",
-                            "min_age"
+                            "min_age",
+                            "signature",
+                            "attestation",
+                            "scan"
                         ],
                         "type": "string",
                         "description": "Gates",
@@ -13724,7 +13727,7 @@
                 "tags": [
                     "registries"
                 ],
-                "summary": "List a hosted registry's signing keys",
+                "summary": "List a registry's signing keys",
                 "parameters": [
                     {
                         "type": "string",
@@ -13769,7 +13772,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: the registry is not hosted",
+                        "description": "validation_error: the registry cannot hold signing keys",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -13788,7 +13791,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id` and a license that includes\nhosted registries. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; every primary key in it is registered, all or none. kurra only verifies\nsignatures against these keys and never holds private keys: a keyring containing private key\nmaterial, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with\nSHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already\nregistered on the registry (revoked or not) is a 409. Only hosted registries have signing keys.\nWith `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048\nbits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys\nverify what is uploaded to it, and a license that includes hosted registries is required; on\nan apt, rpm, apk or maven mirror they verify what its upstream publishes, and no license is\nrequired. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; every primary key in it is registered, all or none. kurra only verifies\nsignatures against these keys and never holds private keys: a keyring containing private key\nmaterial, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with\nSHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already\nregistered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.\nWith `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048\nbits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.",
                 "consumes": [
                     "application/json"
                 ],
@@ -13798,7 +13801,7 @@
                 "tags": [
                     "registries"
                 ],
-                "summary": "Register signing keys on a hosted registry",
+                "summary": "Register signing keys on a registry",
                 "parameters": [
                     {
                         "type": "string",
@@ -13864,7 +13867,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: unusable key, or the registry is not hosted",
+                        "description": "validation_error: unusable key, or the registry cannot hold signing keys",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -15553,7 +15556,10 @@
                             "advisory_unavailable",
                             "license",
                             "reputation",
-                            "min_age"
+                            "min_age",
+                            "signature",
+                            "attestation",
+                            "scan"
                         ],
                         "type": "string",
                         "description": "Gates",
@@ -23502,6 +23508,14 @@
                     "description": "Platform is a human-readable OS/arch label (\"linux_amd64\"). Omitted\nfor every ecosystem but Terraform's provider archives, where more\nthan one cached row can share ecosystem/name/version and differ\nonly by platform.",
                     "type": "string"
                 },
+                "registry_signature": {
+                    "description": "RegistrySignature is what verifying the upstream registry's signature\nfound, for a mirror whose registry signs its metadata. The policy\nfields inside it are omitted for a caller without governance:read.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RegistrySignatureStatus"
+                        }
+                    ]
+                },
                 "release_age": {
                     "description": "ReleaseAge is how the minimum release age policy treats this version.\nOmitted entirely for a caller without governance:read, like Reputation.",
                     "allOf": [
@@ -23534,6 +23548,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/ArtifactUpstream"
+                        }
+                    ]
+                },
+                "upstream_attestation": {
+                    "description": "UpstreamAttestation is what verifying the build attestation the\nupstream published for the file found (a signed statement of the\nworkflow that built it), for a mirror whose registry publishes them\nbeside its registry signature. No policy fields: nothing enforces it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/RegistrySignatureStatus"
                         }
                     ]
                 },
@@ -24831,6 +24853,9 @@
                     "type": "boolean"
                 },
                 "private_registry": {
+                    "type": "boolean"
+                },
+                "registry_signatures": {
                     "type": "boolean"
                 },
                 "sbom": {
@@ -26351,6 +26376,64 @@
                 }
             }
         },
+        "RegistrySignatureStatus": {
+            "type": "object",
+            "properties": {
+                "blocked": {
+                    "description": "Blocked is true when the policy stops the download. Pending is true\nwhen the policy has no usable record to judge and will verify the file\non its next pull, so there is no verdict yet.",
+                    "type": "boolean"
+                },
+                "key_id": {
+                    "description": "KeyID is the upstream key that made a verified signature, or for an\nattestation the publisher's build workflow.",
+                    "type": "string"
+                },
+                "pending": {
+                    "type": "boolean"
+                },
+                "policy": {
+                    "description": "Policy is the effective registry signature policy for this ecosystem\n(\"off\", \"warn\" or \"require\"). Omitted for a caller without\ngovernance:read and for an organization without the feature.",
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "warn",
+                        "require"
+                    ]
+                },
+                "policy_reason": {
+                    "description": "PolicyReason is why the policy refuses or warns about this version: the\nverdict's own words (for an attestation, for instance, that its publisher\nis not allowed). Omitted when the policy accepts it.",
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "scheme": {
+                    "description": "Scheme is what the file was compared with: \"signature\" (a signature\nover the registry's metadata, such as npm's) or \"checksum_database\" (the\nfile's hash against a signed log, such as Go's) or \"attestation\" (a signed\nstatement from the publisher that it built the file, such as PyPI's). It\ndecides how a screen words the result.",
+                    "type": "string",
+                    "enum": [
+                        "signature",
+                        "checksum_database",
+                        "attestation"
+                    ]
+                },
+                "state": {
+                    "description": "State is \"verified\", \"unsigned\", \"invalid\", \"unverifiable\",\n\"not_applicable\" (a private upstream that publishes no keys),\n\"not_recorded\" (cached before signatures were verified) or \"error\".",
+                    "type": "string",
+                    "enum": [
+                        "verified",
+                        "unsigned",
+                        "invalid",
+                        "unverifiable",
+                        "not_applicable",
+                        "not_recorded",
+                        "error"
+                    ]
+                },
+                "verified_at": {
+                    "description": "VerifiedAt is when the signature was last verified.",
+                    "type": "string"
+                }
+            }
+        },
         "RegistrySigningKey": {
             "type": "object",
             "properties": {
@@ -27290,6 +27373,9 @@
                     "type": "boolean"
                 },
                 "private_registry": {
+                    "type": "boolean"
+                },
+                "registry_signatures": {
                     "type": "boolean"
                 },
                 "sbom": {
@@ -28290,7 +28376,10 @@
                         "advisory_unavailable",
                         "license",
                         "reputation",
-                        "min_age"
+                        "min_age",
+                        "signature",
+                        "attestation",
+                        "scan"
                     ]
                 },
                 "hidden_count": {
