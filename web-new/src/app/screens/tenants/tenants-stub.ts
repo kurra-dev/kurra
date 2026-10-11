@@ -2,8 +2,10 @@
 // way the server does (name order, the tenant limit as a 403, a soft delete that leaves the list).
 import { vi } from "vitest";
 
-import type { OrgMember } from "../../lib/types-activity";
+import type { OrgMember, OrgMemberTenant } from "../../lib/types-activity";
 import type { Tenant } from "../../lib/types-shell";
+
+type MemberRole = NonNullable<OrgMemberTenant["role"]>;
 
 export const AT = "2026-03-01T10:00:00Z";
 
@@ -20,7 +22,7 @@ export const tenant = (id: string, name: string, over: Partial<Tenant> = {}) =>
 
 export const person = (
   email: string,
-  accounts: [tenantId: string, tenantName: string, role?: string][],
+  accounts: [tenantId: string, tenantName: string, role?: MemberRole][],
 ): OrgMember => ({
   email,
   tenants: accounts.map(([tenant_id, tenant_name, role], i) => ({
@@ -274,7 +276,7 @@ export function stubTenantsApi(world: TenantsWorld) {
     }
     m = p.match(/^\/api\/v1\/organizations\/o1\/tenants\/([^/]+)\/members$/);
     if (m && method === "POST") {
-      const { email, role } = body as { email: string; role: string };
+      const { email, role } = body as { email: string; role: MemberRole };
       const id = m[1] ?? "";
       const name = world.tenants.find((t) => t.id === id)?.name ?? id;
       world.people = world.people.map((x) =>

@@ -13,7 +13,6 @@ import { VerdictPill } from "@/components/verdict-pill";
 
 import type {
   ArtifactDetail,
-  Decision,
   RegistrySignature,
 } from "../../lib/types-package-detail";
 import { governanceKind } from "./governance-entries";
@@ -28,7 +27,8 @@ export function DecisionPill({
   decision,
   variant,
 }: {
-  decision: Decision;
+  /** Anything but "allow" reads as blocked. */
+  decision: string;
   variant?: "standard" | "header";
 }) {
   if (decision === "allow")

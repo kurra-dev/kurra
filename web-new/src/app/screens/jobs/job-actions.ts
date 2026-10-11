@@ -1,25 +1,25 @@
-import type { Job, JobQueue } from "../../lib/types-jobs";
+import type { Labeled } from "../../lib/api-types";
+import type { Job, JobQueue, JobState } from "../../lib/types-jobs";
 
 export type JobStateTone =
   "info" | "neutral" | "muted" | "warning" | "success" | "danger";
 
+const STATE_TONES: Labeled<JobState, JobStateTone> = {
+  pending: "neutral",
+  scheduled: "neutral",
+  available: "info",
+  running: "info",
+  retryable: "warning",
+  completed: "success",
+  cancelled: "muted",
+  discarded: "danger",
+};
+
 /** The tone of a state; a state this app does not know reads neutral. */
 export function jobStateTone(state: string): JobStateTone {
-  switch (state) {
-    case "running":
-    case "available":
-      return "info";
-    case "retryable":
-      return "warning";
-    case "completed":
-      return "success";
-    case "cancelled":
-      return "muted";
-    case "discarded":
-      return "danger";
-    default:
-      return "neutral";
-  }
+  return Object.hasOwn(STATE_TONES, state)
+    ? STATE_TONES[state as JobState]
+    : "neutral";
 }
 
 /** The active work of a queue: jobs running now plus jobs ready to run. */
