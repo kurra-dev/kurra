@@ -1195,6 +1195,11 @@ definitions:
         type: object
       slug:
         type: string
+      strict_mode:
+        description: |-
+          StrictMode is for hosted registries only. On (the default): only
+          names a reservation of the registry covers can be published.
+        type: boolean
       upstream_credential_id:
         description: UpstreamCredentialID names an upstream credential of this tenant.
         type: string
@@ -1209,6 +1214,7 @@ definitions:
     - retention_days
     - settings
     - slug
+    - strict_mode
     - upstream_credential_id
     - upstream_url
     type: object
@@ -10503,7 +10509,8 @@ paths:
         `upstream_credential_id`; a hosted registry has neither and needs a license that
         includes hosted registries. The slug is immutable and never reused, even after
         the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
-        stays restorable after removal.
+        stays restorable after removal. `strict_mode` (hosted only, default true) is
+        whether only names a reservation of the registry covers can be published.
       parameters:
       - description: Tenant ID
         in: path

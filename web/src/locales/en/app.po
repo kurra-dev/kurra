@@ -16369,11 +16369,17 @@ msgstr "That slug is taken. A slug stays taken after its registry is removed, be
 msgid "registry-common.create.slug-too-long"
 msgstr "Use {max} characters or fewer."
 
-#. Note in the Create hosted registry dialog. Strict mode is a setting of hosted registries.
+#. Helper text of the strict mode switch in the Create form.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.strict-note"
-msgstr "New hosted registries start in strict mode, which accepts only packages whose names are reserved in the registry. Reserve names after you create it, or turn strict mode off when you edit it."
+msgid "registry-common.create.strict-help"
+msgstr "On, the registry accepts only packages whose names are reserved in it; reserve names after you create it. Off, it accepts any name except one that a mirror in this tenant already serves."
+
+#. Label of the switch for a new hosted registry's strict mode, on by default.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.strict-label"
+msgstr "Strict mode"
 
 #. Helper text of the upstream URL field in the Add dialog.
 #. js-lingui-explicit-id

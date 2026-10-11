@@ -331,12 +331,17 @@ export function useCreateMessages() {
       }),
 
       // Hosted-only notes.
-      strictNote: t({
-        id: "registry-common.create.strict-note",
-        message:
-          "New hosted registries start in strict mode, which accepts only packages whose names are reserved in the registry. Reserve names after you create it, or turn strict mode off when you edit it.",
+      strictLabel: t({
+        id: "registry-common.create.strict-label",
+        message: "Strict mode",
         comment:
-          "Note in the Create hosted registry dialog. Strict mode is a setting of hosted registries.",
+          "Label of the switch for a new hosted registry's strict mode, on by default.",
+      }),
+      strictHelp: t({
+        id: "registry-common.create.strict-help",
+        message:
+          "On, the registry accepts only packages whose names are reserved in it; reserve names after you create it. Off, it accepts any name except one that a mirror in this tenant already serves.",
+        comment: "Helper text of the strict mode switch in the Create form.",
       }),
       hostnameNote: t({
         id: "registry-common.create.hostname-note",

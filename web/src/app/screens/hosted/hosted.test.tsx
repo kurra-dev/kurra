@@ -515,13 +515,19 @@ describe("Hosted: states", () => {
   });
 });
 
+/** A form page (six or more controls, CEF-01): its heading names it, and the form holds the fields and the save bar. */
+const formPage = async (name: string) => {
+  await screen.findByRole("heading", { level: 1, name });
+  return document.querySelector<HTMLElement>('form[data-variant="page"]')!;
+};
+
 describe("Hosted: create", () => {
   const openCreate = async (user: User) => {
     await screen.findByText("Corp apt");
     await user.click(
       screen.getByRole("button", { name: "Create hosted registry" }),
     );
-    return screen.findByRole("dialog", { name: "Create hosted registry" });
+    return formPage("Create hosted registry");
   };
   const submit = (user: User, dialog: HTMLElement) =>
     user.click(within(dialog).getByRole("button", { name: "Create registry" }));
@@ -537,8 +543,8 @@ describe("Hosted: create", () => {
       ),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(/start in strict mode/),
-    ).toBeInTheDocument();
+      within(dialog).getByRole("switch", { name: /Strict mode/ }),
+    ).toBeChecked();
     // A hosted registry has no upstream and no credential.
     expect(within(dialog).queryByLabelText(/^Upstream URL/)).toBeNull();
     expect(within(dialog).queryByLabelText(/^Credential/)).toBeNull();
@@ -594,12 +600,29 @@ describe("Hosted: create", () => {
     );
   });
 
+  it("creates a non-strict registry in one request when strict mode is turned off", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/^Slug/), "loose");
+    await user.click(
+      within(dialog).getByRole("switch", { name: /Strict mode/ }),
+    );
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({ kind: "hosted", slug: "loose", strict_mode: false }),
+    );
+    expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/new-1")).toEqual(
+      [],
+    );
+  });
+
   it("explains hostname addressing for an OCI Helm registry and sends settings.oci", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "helm-oci" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Create hosted registry",
-    });
+    const dialog = await formPage("Create hosted registry");
     expect(within(dialog).getByText(/own hostname/)).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText(/^Slug/), "charts");
     expect(
@@ -674,10 +697,8 @@ describe("Hosted: create", () => {
   it("makes the primary unavailable on a plan without hosted registries", async () => {
     stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
     renderPage(admin, { new: "npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Create hosted registry",
-    });
-    // The plan loads after the dialog opens: nothing is locked until it is known.
+    const dialog = await formPage("Create hosted registry");
+    // The plan loads after the page opens: nothing is locked until it is known.
     await waitFor(() =>
       expect(
         within(dialog).getByRole("button", { name: "Create registry" }),
@@ -996,17 +1017,11 @@ describe("Hosted: edit", () => {
 describe("Hosted: delivery mode", () => {
   const control = (scope: HTMLElement) =>
     within(scope).getByRole("combobox", { name: /^Delivery mode/ });
-  const formPage = async (name: string) => {
-    await screen.findByRole("heading", { level: 1, name });
-    return document.querySelector<HTMLElement>('form[data-variant="page"]')!;
-  };
 
-  it("is on the Create dialog (five controls), and sends the mode chosen", async () => {
+  it("is on the Create page, and sends the mode chosen", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Create hosted registry",
-    });
+    const dialog = await formPage("Create hosted registry");
     await waitFor(() =>
       expect(control(dialog)).toHaveTextContent(
         "Inherit from tenant (default)",
@@ -1035,9 +1050,7 @@ describe("Hosted: delivery mode", () => {
   it("sends no settings for inherit", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Create hosted registry",
-    });
+    const dialog = await formPage("Create hosted registry");
     await user.type(within(dialog).getByLabelText(/^Slug/), "web");
     await user.click(
       within(dialog).getByRole("button", { name: "Create registry" }),
@@ -1055,9 +1068,7 @@ describe("Hosted: delivery mode", () => {
   it("is unavailable for a classic Helm repository, with the server's reason", async () => {
     stubRegistriesApi(world());
     renderPage(admin, { new: "helm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Create hosted registry",
-    });
+    const dialog = await formPage("Create hosted registry");
     await waitFor(() => expect(control(dialog)).toBeDisabled());
     expect(dialog).toHaveTextContent(
       "This registry always streams through kurra. clients of this registry can't follow a redirect to storage.",

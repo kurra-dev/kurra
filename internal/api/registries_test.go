@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -75,8 +76,9 @@ func (f *fakeRegistryStore) Create(_ context.Context, r registries.Registry) (re
 			return registries.Registry{}, registries.ErrConflict
 		}
 	}
-	r.StrictMode = nil
-	if r.Kind == registries.KindHosted {
+	if r.Kind != registries.KindHosted {
+		r.StrictMode = nil
+	} else if r.StrictMode == nil {
 		on := true
 		r.StrictMode = &on
 	}
@@ -684,6 +686,58 @@ func TestRegistries_TenantIsolation(t *testing.T) {
 	// Same slug in another tenant is fine.
 	if rec := e.do(http.MethodPost, "/api/v1/tenants/t2/registries", "tok-admin-t2", mirrorBody("npmjs")); rec.Code != http.StatusCreated {
 		t.Fatalf("t2 create same slug: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRegistries_CreateStrictMode(t *testing.T) {
+	e := newRegistryEnv(t)
+
+	// Default: strict, and no strict_mode audit entry.
+	def := e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "default"})
+	if def.StrictMode == nil || !*def.StrictMode {
+		t.Fatalf("default strict_mode = %v, want true", def.StrictMode)
+	}
+	if slices.Contains(e.auditActions(), audit.ActionRegistryStrictMode) {
+		t.Fatalf("a create without strict_mode was audited as a strict mode change: %v", e.auditActions())
+	}
+
+	// Off in the same request, and audited.
+	loose := e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "loose", "strict_mode": false})
+	if loose.StrictMode == nil || *loose.StrictMode {
+		t.Fatalf("strict_mode = %v, want false", loose.StrictMode)
+	}
+	var detail string
+	for _, ev := range e.audit.events {
+		if ev.Action == audit.ActionRegistryStrictMode {
+			detail = ev.Detail
+		}
+	}
+	if !strings.Contains(detail, "strict_mode=false") {
+		t.Fatalf("strict_mode audit detail = %q, want strict_mode=false", detail)
+	}
+
+	// An explicit true is accepted and audited too.
+	strict := e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "strict", "strict_mode": true})
+	if strict.StrictMode == nil || !*strict.StrictMode {
+		t.Fatalf("strict_mode = %v, want true", strict.StrictMode)
+	}
+
+	// A mirror has no strict mode.
+	body := mirrorBody("mirror-strict")
+	body["strict_mode"] = false
+	rec := e.do(http.MethodPost, registriesPath, "tok-admin", body)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("mirror with strict_mode: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if b := decodeErr(t, rec); len(b.Error.Details) == 0 || b.Error.Details[0].Field != "strict_mode" {
+		t.Fatalf("error = %+v, want field strict_mode", b.Error)
+	}
+
+	// An unlicensed organization cannot create a hosted registry, strict or not.
+	e.ent.licensed = false
+	rec = e.do(http.MethodPost, registriesPath, "tok-admin", map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "nope", "strict_mode": false})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("unlicensed create: status %d: %s", rec.Code, rec.Body.String())
 	}
 }
 
