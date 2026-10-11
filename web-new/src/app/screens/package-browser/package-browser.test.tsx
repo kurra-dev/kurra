@@ -245,6 +245,15 @@ describe("results", () => {
     expect(await screen.findByText("Searching packages")).toBeInTheDocument();
   });
 
+  it("styles each package name as a link, in the brand colour and underlined on hover", async () => {
+    stubApi();
+    renderBrowser({ query: "l" });
+    const row = await screen.findByRole("option", { name: /lodash/ });
+    const name = within(row).getByText("lodash");
+    expect(name).toHaveClass("text-brand", "group-hover/li:underline");
+    expect(row).toHaveClass("cursor-pointer");
+  });
+
   it("uses compact density for the list", async () => {
     stubApi();
     renderBrowser({ query: "l" });

@@ -112,7 +112,9 @@ export function ResultsList({
           }
           onSelect={() => onSelect(p)}
         >
-          {p.name}
+          <span className="text-brand decoration-(length:--link-ul-w) underline-offset-2 group-hover/li:text-brand-hover group-hover/li:underline group-focus-visible/li:underline forced-colors:text-[LinkText] forced-colors:underline">
+            {p.name}
+          </span>
         </ListItem>
       ))}
     </List>
