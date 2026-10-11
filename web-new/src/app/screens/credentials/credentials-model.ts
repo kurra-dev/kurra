@@ -1,3 +1,6 @@
+import type { SortValue } from "@/components/table";
+import { sortRows as sortByValue } from "@/components/table/table-sort";
+
 import { APP_BASE } from "../../lib/paths";
 import type {
   CredentialScheme,
@@ -154,28 +157,42 @@ export const effectiveSort = (s: CredentialsSearch) => ({
 const byText = (a: string, b: string) =>
   a.localeCompare(b, undefined, { sensitivity: "base" });
 
+/** What a column sorts a credential by; one never used, or without a username, has no value and sorts last. */
+function sortValue(
+  key: SortKey,
+  usage: UsageMap,
+): (c: UpstreamCredential) => SortValue {
+  switch (key) {
+    case "scheme":
+      return (c) => schemeName(c.scheme);
+    case "username":
+      return (c) => c.username;
+    case "used":
+      return (c) => usage.get(c.id)?.length ?? 0;
+    case "created":
+      return (c) => new Date(c.created_at);
+    case "updated":
+      return (c) => new Date(c.updated_at);
+    case "rotated":
+      return (c) => new Date(c.secret_rotated_at);
+    case "lastused":
+      return (c) => (c.last_used_at ? new Date(c.last_used_at) : null);
+    default:
+      return (c) => c.name;
+  }
+}
+
+/** Sorted by the column's value; credentials that tie stay in name order. */
 export function sortRows(
   rows: readonly UpstreamCredential[],
   key: SortKey,
   direction: SortDir,
   usage: UsageMap,
 ): UpstreamCredential[] {
-  const sign = direction === "asc" ? 1 : -1;
-  const count = (c: UpstreamCredential) => usage.get(c.id)?.length ?? 0;
-  const compare = (a: UpstreamCredential, b: UpstreamCredential) => {
-    if (key === "created") return a.created_at.localeCompare(b.created_at);
-    if (key === "updated") return a.updated_at.localeCompare(b.updated_at);
-    if (key === "used") return count(a) - count(b);
-    if (key === "scheme")
-      return (
-        byText(schemeName(a.scheme), schemeName(b.scheme)) ||
-        byText(a.name, b.name)
-      );
-    return byText(a.name, b.name);
-  };
-  return [...rows].sort(
-    (a, b) => sign * compare(a, b) || a.id.localeCompare(b.id),
+  const byName = [...rows].sort(
+    (a, b) => byText(a.name, b.name) || a.id.localeCompare(b.id),
   );
+  return [...sortByValue(byName, sortValue(key, usage), { key, direction })];
 }
 
 export type FieldProblem = "required" | "too-long" | null;

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { retryPolicy } from "../../lib/query-client";
 import { AuthProvider } from "../../lib/auth";
@@ -222,6 +223,55 @@ describe("table", () => {
     expect(
       calls(fn, "/security/advisories")[0]!.searchParams.get("limit"),
     ).toBe("50");
+  });
+
+  it("has a sort button on every column", async () => {
+    stubApi();
+    renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByRole("link", {
+      name: t.openPackageLabel("@scope/left-pad@1.0.0"),
+    });
+    expectEveryColumnSortable(table);
+  });
+
+  it("sorts the loaded versions by a column and reverses on a second click", async () => {
+    stubApi();
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByRole("link", {
+      name: t.openPackageLabel("@scope/left-pad@1.0.0"),
+    });
+    const packages = () =>
+      within(table)
+        .getAllByRole("link")
+        .map((el) => el.textContent);
+    expect(packages()).toEqual([
+      "@scope/left-pad@1.0.0",
+      "pkg-1@1.1.0",
+      "pkg-2@1.2.0",
+    ]);
+    await user.click(within(table).getByRole("button", { name: "Advisories" }));
+    expect(packages()).toEqual([
+      "@scope/left-pad@1.0.0",
+      "pkg-1@1.1.0",
+      "pkg-2@1.2.0",
+    ]);
+    await user.click(within(table).getByRole("button", { name: "Advisories" }));
+    expect(packages()).toEqual([
+      "pkg-2@1.2.0",
+      "pkg-1@1.1.0",
+      "@scope/left-pad@1.0.0",
+    ]);
+    await user.click(
+      within(table).getByRole("button", { name: "Highest severity" }),
+    );
+    // Lowest severity first: the two critical rows keep their order after the high one.
+    expect(packages()).toEqual([
+      "pkg-1@1.1.0",
+      "@scope/left-pad@1.0.0",
+      "pkg-2@1.2.0",
+    ]);
   });
 
   it("a plain click on the package goes through onOpenHref", async () => {

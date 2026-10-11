@@ -134,6 +134,13 @@ export const isPurgeable = (registry: Registry) =>
   registry.state === "removed" ||
   (registry.state === "purged" && !registry.content_deleted_at);
 
+/** Where a registry's status sorts: serving, serving with a warning, removed and restorable, removed for good, purged. */
+export function statusRank(registry: Registry, now: Date): number {
+  if (registry.state === "purged") return 4;
+  if (registry.state === "removed") return isRestorable(registry, now) ? 2 : 3;
+  return registry.warnings?.length ? 1 : 0;
+}
+
 export const isDefaultMirror = (registry: Registry) => !!registry.seed_key;
 
 /** The type of an upstream credential, resolved when called so it follows the active locale. */
@@ -209,6 +216,9 @@ export const isPrivateNetworkRefusal = (message: string) =>
 /** The settings of a registry as [key, value] strings for a drawer (only the ones set; the delivery mode has its own fact). */
 export function settingEntries(r: Registry): [string, string][] {
   return Object.entries(r.settings ?? {})
-    .filter(([k, v]) => k !== "delivery_mode" && v !== undefined && v !== null && v !== "")
+    .filter(
+      ([k, v]) =>
+        k !== "delivery_mode" && v !== undefined && v !== null && v !== "",
+    )
     .map(([k, v]) => [k, Array.isArray(v) ? v.join(", ") : String(v)]);
 }

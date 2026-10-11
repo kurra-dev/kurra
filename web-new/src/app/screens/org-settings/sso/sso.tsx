@@ -65,6 +65,8 @@ function columns(
       header: t.colName,
       priority: 1,
       identity: true,
+      sortable: true,
+      sortValue: (row) => row.name,
       minWidth: 200,
       cell: (row) => (
         <Link
@@ -85,6 +87,8 @@ function columns(
       id: "type",
       header: t.colType,
       priority: 2,
+      sortable: true,
+      sortValue: (row) => (row.protocol === "oidc" ? t.typeOidc : t.typeSaml),
       width: 160,
       cell: (row) => (
         <Badge variant="outline">
@@ -96,6 +100,9 @@ function columns(
       id: "status",
       header: t.colStatus,
       priority: 2,
+      sortable: true,
+      // Active before disabled.
+      sortValue: (row) => (row.enabled ? 0 : 1),
       width: 130,
       cell: (row) => (
         <Badge>{row.enabled ? t.statusActive : t.statusDisabled}</Badge>
@@ -105,6 +112,8 @@ function columns(
       id: "created",
       header: t.colCreated,
       priority: 3,
+      sortable: true,
+      sortValue: (row) => new Date(row.created_at),
       width: 180,
       cell: (row) => <Timestamp iso={row.created_at} timeZone={zone} />,
     },
@@ -186,6 +195,7 @@ export function Sso(props: OrgSettingsSectionProps) {
         aria-label={t.tableLabel}
         columns={columns(t, zone, (row) => set({ [SSO_PARAMS.open]: row.id }))}
         rows={rows}
+        clientSort
         getRowLabel={(row) =>
           t.rowLabel(
             row.name,

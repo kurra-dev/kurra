@@ -256,6 +256,8 @@ export function EverHostedTab({
         id: "ecosystem",
         header: t.colEcosystem,
         priority: 1,
+        sortable: true,
+        sortValue: (r) => ecosystemName(r.ecosystem),
         width: 150,
         cell: (r) => (
           <EcosystemTile
@@ -270,6 +272,8 @@ export function EverHostedTab({
         header: t.colName2,
         priority: 1,
         identity: true,
+        sortable: true,
+        sortValue: (r) => r.name,
         mono: true,
         minWidth: 220,
         truncate: "end" as const,
@@ -279,6 +283,8 @@ export function EverHostedTab({
         id: "first",
         header: t.colFirstPublished,
         priority: 2,
+        sortable: true,
+        sortValue: (r) => new Date(r.first_published_at),
         width: 170,
         cell: (r) => <Timestamp iso={r.first_published_at} timeZone={zone} />,
       },
@@ -286,6 +292,8 @@ export function EverHostedTab({
         id: "registry",
         header: t.colFirstRegistry,
         priority: 2,
+        sortable: true,
+        sortValue: (r) => byId.get(r.first_registry_id),
         minWidth: 180,
         truncate: "end" as const,
         cell: (r) =>
@@ -381,6 +389,7 @@ export function EverHostedTab({
         aria-label={t.namesTableLabel}
         columns={columns}
         rows={rows}
+        clientSort
         getRowLabel={(r) => t.namesRowLabel(r.name, ecosystemName(r.ecosystem))}
         {...(status === "error"
           ? {

@@ -49,8 +49,8 @@ request origin (`ip`, `user_agent`). The row detail lists the metadata as labell
 keys such as decision, applies_to, scope, accepted_advisory_ids and expires_at in words, other keys as recorded; `ci_actor` is
 not repeated). An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
 as recorded), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
-for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Nothing sorts: the
-API is newest-first only. There is no Result or IP column because the API records neither.
+for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Every column sorts the
+events loaded so far (the API itself is newest-first only). There is no Result or IP column because the API records neither.
 
 Events have no id: a row id is `created_at|action|actor|artifact|n` with `n` counting identical events on the page.
 

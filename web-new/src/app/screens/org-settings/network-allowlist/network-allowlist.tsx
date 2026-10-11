@@ -56,6 +56,8 @@ function allowlistColumns({
       minWidth: 200,
       mono: true,
       truncate: "end",
+      sortable: true,
+      sortValue: (row) => row.prefix,
       cell: (row) => row.prefix,
     },
     {
@@ -64,6 +66,8 @@ function allowlistColumns({
       priority: 2,
       minWidth: 200,
       truncate: "end",
+      sortable: true,
+      sortValue: (row) => row.description,
       cell: (row) =>
         row.description ? (
           row.description
@@ -80,6 +84,8 @@ function allowlistColumns({
       priority: 3,
       width: 180,
       truncate: "end",
+      sortable: true,
+      sortValue: (row) => row.created_by_name,
       cell: (row) =>
         row.created_by_name ? (
           row.created_by_name
@@ -95,6 +101,8 @@ function allowlistColumns({
       header: t.colAdded,
       priority: 3,
       width: 140,
+      sortable: true,
+      sortValue: (row) => new Date(row.created_at),
       cell: (row) => (
         <Timestamp iso={row.created_at} timeZone={zone} format="date-long" />
       ),
@@ -207,6 +215,7 @@ export function NetworkAllowlist(_props: OrgSettingsSectionProps) {
             aria-label={t.tableLabel}
             columns={columns}
             rows={entries}
+            clientSort
             getRowLabel={(row) => t.rowLabel(row.prefix)}
             status={status === "error" ? "ready" : status}
             refreshing={list.isFetching && !list.isPending}

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -320,6 +321,43 @@ describe("Mirrors: list", () => {
     await table();
     await waitFor(() => expect(screen.getByText("Debian")).toBeInTheDocument());
     expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Mirrors: sorting", () => {
+  it("can be sorted by every column", async () => {
+    stubRegistriesApi(world());
+    renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expectEveryColumnSortable(t);
+  });
+
+  it("sorts by the upstream from its header, then reverses", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage();
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+    const header = within(await table()).getByRole("button", {
+      name: "Upstream",
+    });
+    await user.click(header);
+    // deb.debian.org sorts before both registry hosts.
+    await waitFor(async () => expect((await rowNames())[0]).toBe("Debian"));
+    await user.click(header);
+    await waitFor(async () => expect((await rowNames()).at(-1)).toBe("Debian"));
+  });
+
+  it("keeps the mirrors with no credential last either way", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage();
+    await waitFor(async () => expect((await rowNames()).length).toBe(3));
+    const header = within(await table()).getByRole("button", {
+      name: "Upstream credential",
+    });
+    await user.click(header);
+    await waitFor(async () => expect((await rowNames())[0]).toBe("Docker Hub"));
+    await user.click(header);
+    await waitFor(async () => expect((await rowNames())[0]).toBe("Docker Hub"));
   });
 });
 

@@ -190,8 +190,9 @@ export function Hosted({
 
   const sort = effectiveSort(search);
   const filtered = useMemo(
-    () => sortRows(applyFilters(data.rows, search), sort.key, sort.direction),
-    [data.rows, search, sort.key, sort.direction],
+    () =>
+      sortRows(applyFilters(data.rows, search), sort.key, sort.direction, now),
+    [data.rows, search, sort.key, sort.direction, now],
   );
   const applied = appliedFilterCount(search);
   const eco = splitList(search.eco);

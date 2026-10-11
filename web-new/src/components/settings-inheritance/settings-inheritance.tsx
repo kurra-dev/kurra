@@ -245,6 +245,8 @@ type CompareRow = {
   tenant: string;
   changed: boolean;
   source: ReactNode;
+  /** Inherited, then locked by the organization, then overridden by the tenant. */
+  sourceRank: number;
 };
 
 function compareRows(
@@ -265,6 +267,7 @@ function compareRows(
           organization: s.format(org),
           tenant: s.format(effective),
           changed,
+          sourceRank: changed ? 2 : state.kind === "locked" ? 1 : 0,
           source: changed ? (
             <span className="inline-flex items-center gap-1">
               <Icon name="edit" size={12} />
@@ -299,12 +302,16 @@ function Comparison({
       id: "setting",
       header: m.columnSetting,
       priority: 1,
+      sortable: true,
+      sortValue: (r) => r.label,
       cell: (r) => r.label,
     },
     {
       id: "organization",
       header: m.columnOrganization,
       priority: 1,
+      sortable: true,
+      sortValue: (r) => r.organization,
       cell: (r) => (
         <span className={r.changed ? cellRemove : undefined}>
           {r.changed ? <span aria-hidden="true">- </span> : null}
@@ -316,6 +323,8 @@ function Comparison({
       id: "tenant",
       header: m.columnTenant,
       priority: 1,
+      sortable: true,
+      sortValue: (r) => r.tenant,
       cell: (r) => (
         <span className={r.changed ? cellAdd : undefined}>
           {r.changed ? <span aria-hidden="true">+ </span> : null}
@@ -327,6 +336,8 @@ function Comparison({
       id: "source",
       header: m.columnSource,
       priority: 1,
+      sortable: true,
+      sortValue: (r) => r.sourceRank,
       cell: (r) => r.source,
     },
   ];
@@ -334,6 +345,7 @@ function Comparison({
     <div data-slot="settings-inheritance-comparison" className={comparisonWrap}>
       <Table
         caption={caption}
+        clientSort
         columns={columns}
         rows={rows}
         getRowLabel={(r) => r.label}

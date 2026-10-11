@@ -79,6 +79,8 @@ export function policyColumns({
       header: t.colPolicy,
       priority: 1,
       identity: true,
+      sortable: true,
+      sortValue: (row) => row.repository,
       minWidth: 220,
       cell: (row) => (
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -107,6 +109,8 @@ export function policyColumns({
       id: "trusts",
       header: t.colTrusts,
       priority: 2,
+      sortable: true,
+      sortValue: (row) => trustsLines(row, t).join(" "),
       minWidth: 150,
       cell: (row) => (
         <span className="grid min-w-0 gap-0.5 text-small">
@@ -122,6 +126,11 @@ export function policyColumns({
       id: "runs-as",
       header: t.colRunsAs,
       priority: 2,
+      sortable: true,
+      sortValue: (row) =>
+        row.service_principal_deleted
+          ? t.deletedPrincipal
+          : row.service_principal_name,
       minWidth: 130,
       cell: (row) => (
         <span className="grid min-w-0 gap-0.5">
@@ -140,6 +149,8 @@ export function policyColumns({
       id: "access",
       header: t.colAccess,
       priority: 2,
+      sortable: true,
+      sortValue: (row) => row.permissions.length,
       minWidth: 120,
       cell: (row) => (
         <span className="grid gap-0.5 text-small">
@@ -156,6 +167,8 @@ export function policyColumns({
       id: "created",
       header: t.colCreated,
       priority: 3,
+      sortable: true,
+      sortValue: (row) => new Date(row.created_at),
       width: 160,
       cell: (row) => (
         <span className="grid gap-0.5 text-small">

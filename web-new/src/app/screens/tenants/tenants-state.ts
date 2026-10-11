@@ -1,8 +1,14 @@
 import { text } from "../registry-common/list-state";
 
-export type SortKey = "name" | "slug" | "members" | "created";
+export type SortKey = "name" | "slug" | "members" | "registries" | "created";
 export type SortDir = "asc" | "desc";
-const SORT_KEYS: readonly SortKey[] = ["name", "slug", "members", "created"];
+const SORT_KEYS: readonly SortKey[] = [
+  "name",
+  "slug",
+  "members",
+  "registries",
+  "created",
+];
 
 /** The permission that reads the organization's tenants. */
 export const PERM_READ = "org_tenants:read";

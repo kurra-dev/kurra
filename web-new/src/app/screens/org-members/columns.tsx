@@ -11,6 +11,7 @@ import { Icon } from "@/components/icon";
 import type { TableColumn } from "@/components/table";
 
 import { Timestamp } from "../../lib/timestamp";
+import { ORG_ROLES } from "../../lib/types-org-members";
 import type { OrgMemberRow } from "./org-members-model";
 import type { OrgMembersMessages } from "./org-members.messages";
 
@@ -48,6 +49,8 @@ export function orgMemberColumns({
       header: t.colMember,
       priority: 1,
       identity: true,
+      sortable: true,
+      sortValue: (row) => row.email ?? row.id,
       minWidth: 240,
       cell: (row) => (
         <span className="flex min-w-0 items-center gap-2">
@@ -67,6 +70,9 @@ export function orgMemberColumns({
       id: "role",
       header: t.colRole,
       priority: 1,
+      sortable: true,
+      // Owner, then auditor, then viewer.
+      sortValue: (row) => ORG_ROLES.indexOf(row.role),
       minWidth: 150,
       cell: (row) => <Badge>{t.roleName(row.role)}</Badge>,
     },
@@ -74,6 +80,9 @@ export function orgMemberColumns({
       id: "tenants",
       header: t.colTenants,
       priority: 3,
+      sortable: true,
+      sortValue: (row) =>
+        row.tenants.length > 0 ? row.tenants.join(", ") : null,
       minWidth: 160,
       cell: (row) =>
         row.tenants.length > 0 ? (
@@ -86,6 +95,8 @@ export function orgMemberColumns({
       id: "granted",
       header: t.colGranted,
       priority: 2,
+      sortable: true,
+      sortValue: (row) => new Date(row.created_at),
       width: 150,
       cell: (row) => (
         <Timestamp iso={row.created_at} timeZone={zone} format="date-long" />

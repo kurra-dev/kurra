@@ -43,6 +43,27 @@ export function ecosystemProps(
     : { ecosystem: "unknown", name: ecosystem };
 }
 
+const AGE_UNIT_HOURS: Readonly<Record<string, number>> = {
+  s: 1 / 3600,
+  m: 1 / 60,
+  h: 1,
+  d: 24,
+  w: 168,
+  y: 8760,
+};
+
+/** An age such as "3d" or "1d 4h" in hours, to sort by; anything else (a node, free text) has no value. */
+export function ageSortValue(age: ReactNode): number | null {
+  if (typeof age !== "string") return null;
+  let hours = 0;
+  let found = false;
+  for (const [, n, unit] of age.matchAll(/(\d+(?:\.\d+)?)\s*([smhdwy])/gi)) {
+    hours += Number(n) * (AGE_UNIT_HOURS[unit!.toLowerCase()] ?? 0);
+    found = true;
+  }
+  return found ? hours : null;
+}
+
 export function ageText(
   age: ReactNode,
   format: (age: string) => string,

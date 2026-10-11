@@ -91,6 +91,8 @@ export function useOverrideColumns({
         identity: true,
         mono: true,
         minWidth: 220,
+        sortable: true,
+        sortValue: (r) => r.name,
         cell: (r) => (
           <span className="inline-flex min-w-0 items-center gap-2">
             <EcosystemGlyphTile ecosystem={r.ecosystem} />
@@ -118,6 +120,9 @@ export function useOverrideColumns({
         priority: 1,
         mono: true,
         width: 130,
+        sortable: true,
+        // A row that covers every version has none and sorts last.
+        sortValue: (r) => r.version || null,
         cell: (r) =>
           r.version || <span className="text-fg-muted">{t.allVersions}</span>,
       },
@@ -129,6 +134,8 @@ export function useOverrideColumns({
           header: t.colScope,
           priority: 2,
           minWidth: 190,
+          sortable: true,
+          sortValue: (r) => scopeLabel(r.scope),
           cell: (r) => scopeLabel(r.scope),
         },
         {
@@ -137,6 +144,8 @@ export function useOverrideColumns({
           priority: 3,
           mono: true,
           minWidth: 160,
+          sortable: true,
+          sortValue: advisoriesCell,
           cell: advisoriesCell,
         },
         {
@@ -144,6 +153,9 @@ export function useOverrideColumns({
           header: t.colExpires,
           priority: 2,
           width: 200,
+          sortable: true,
+          // An exception that never expires has no date and sorts last.
+          sortValue: (r) => (r.expires_at ? new Date(r.expires_at) : null),
           cell: (r) =>
             r.expires_at ? (
               <Timestamp
@@ -162,6 +174,8 @@ export function useOverrideColumns({
         header: t.colReason,
         priority: 2,
         minWidth: 200,
+        sortable: true,
+        sortValue: (r) => r.reason || null,
         cell: (r) =>
           r.reason ? (
             <span className="line-clamp-2 whitespace-pre-wrap break-words">
@@ -176,6 +190,8 @@ export function useOverrideColumns({
         header: t.colSetBy,
         priority: 3,
         minWidth: 140,
+        sortable: true,
+        sortValue: (r) => setByLabel(r) || null,
         cell: (r) => setByLabel(r) || t.notRecorded,
       },
       {
@@ -183,6 +199,8 @@ export function useOverrideColumns({
         header: t.colSetAt,
         priority: 3,
         width: 200,
+        sortable: true,
+        sortValue: (r) => new Date(r.set_at),
         cell: (r) => (
           <Timestamp iso={r.set_at} timeZone={zone} format="datetime-short" />
         ),

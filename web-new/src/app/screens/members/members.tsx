@@ -511,6 +511,7 @@ export function Members({
               : t.rowLabelNoRole(u.email)
           }
           onRowActivate={(u) => onOpen(u.id)}
+          clientSort
           sort={sort}
           onSortChange={(next: TableSort | null) =>
             change(

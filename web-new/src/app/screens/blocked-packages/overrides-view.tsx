@@ -342,6 +342,7 @@ export function OverridesView({
                 aria-label={t.tableLabel(view)}
                 columns={columns}
                 rows={rows}
+                clientSort
                 getRowLabel={(r) => t.overrideRowLabel(r.name, r.version)}
                 refreshing={list.isFetching && !list.isPending}
                 scroll="self"

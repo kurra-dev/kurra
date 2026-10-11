@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
+import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
@@ -227,6 +228,32 @@ describe("Organization members: list", () => {
       "aria-disabled",
       "true",
     );
+  });
+
+  it("lets every column sort from its header", async () => {
+    stub(world());
+    renderPage();
+    await rowOf("ada@acme.test");
+    expectEveryColumnSortable(await table());
+  });
+
+  it("sorts by the role header, owner first, and reverses on a second click", async () => {
+    stub(world());
+    const { user: u } = renderPage();
+    const t = await table();
+    await rowOf("ada@acme.test");
+    const order = () =>
+      within(t)
+        .getAllByRole("row")
+        .slice(1)
+        .map((r) => /ada@|bob@/.exec(r.textContent ?? "")?.[0]);
+    const header = within(t).getByRole("button", {
+      name: /^Organization role/,
+    });
+    await u.click(header);
+    expect(order()).toEqual(["ada@", "bob@"]);
+    await u.click(header);
+    expect(order()).toEqual(["bob@", "ada@"]);
   });
 
   it("has no axe violations", async () => {
