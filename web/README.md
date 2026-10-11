@@ -1,7 +1,7 @@
-# web-new
+# web
 
-The kurra design-system component library and the harness that proves each component is a pixel match of its
-specimen. It lives beside `web/` (which it never imports or edits; `web/` is dormant and has been replaced by this app as the console). 93 components plus the
+The kurra web console and design-system component library, plus the harness that proves each component is a pixel match of its
+specimen. 93 components plus the
 `hooks` module sit under `src/components/<slug>/`; they are router- and data-agnostic (no router, no query client, no
 API). The spec they implement is the `design-system/spec` branch (contracts, specimens, tokens), checked out beside this repo.
 
@@ -12,7 +12,7 @@ the visual debt list. Per-component proof (rules, tests, visual class): the veri
 ## Run it
 
 ```sh
-make webnew-install        # or: cd web-new && npm install; then: npx playwright install chromium
+make webnew-install        # or: cd web && npm install; then: npx playwright install chromium
 export KURRA_DS_DIR=<path to kurra-design-system>/design-system   # default ../../kurra-design-system/design-system
 export KURRA_WEBNEW_PORT=5180                                      # dev server and Playwright (strictPort)
 ```
@@ -55,8 +55,7 @@ thousands of cases; run the suite of the component you touched.
 
 ## The console
 
-This is the web console: the Go binary embeds the app build and serves it at `/dashboard/`. The old `web/` console is
-dormant (not built, embedded or served) and is going to be deleted. Pages that this app does not have yet show in the menu
+This is the web console: the Go binary embeds the app build and serves it at `/dashboard/`. Pages that this app does not have yet show in the menu
 as entries that are not links ("Not available yet", `implemented: false` in `src/app/layout/nav.ts`).
 
 ## The app (`/dashboard/`)
@@ -69,7 +68,7 @@ enforces it). It has the router, query client, auth guard, API core and provider
 app (`make build` runs `make webnew-app-build` first). Or run the dev server:
 
 ```sh
-make webnew-app-dev            # or: cd web-new && npm run dev:app
+make webnew-app-dev            # or: cd web && npm run dev:app
 # https://localhost:5174/dashboard/   (KURRA_WEBNEW_APP_PORT to change the port)
 ```
 
@@ -114,7 +113,7 @@ production build: the server code needs `-tags devlogin` (`make check-no-devlogi
 | App browser specs (mocked `/api`) | `npm run e2e:app`    |                         |
 | Regenerate the route tree         | `npm run gen:routes` |                         |
 
-**Build output and the Go server.** `npm run build:app` writes `web-new/dist-app/` (assets referenced under
+**Build output and the Go server.** `npm run build:app` writes `web/dist-app/` (assets referenced under
 `/dashboard/assets/`). `dist-app/index.html` is a tracked placeholder so a Go `//go:embed` compiles on a fresh clone;
 the real build overwrites it (do not commit the overwritten file). The server serves that directory under `/dashboard/*`
 with an SPA fallback to `index.html` and a 404 for a missing file under `assets/` (`internal/api/spa.go`). The router
@@ -141,7 +140,7 @@ the tree. Anything under `_authenticated` gets the guard, `useAuth()` and the fr
 **Add an API endpoint.** The shapes come from the server, not from hand-written types:
 
 1. Annotate the Go handler (swag), then `make openapi-gen EDITION=enterprise` and `make webnew-api-gen`. Both outputs are
-   committed (`docs/openapi/swagger.*`, `web-new/src/app/lib/api-schema.gen.ts`); `npm run lint` fails when the generated
+   committed (`docs/openapi/swagger.*`, `web/src/app/lib/api-schema.gen.ts`); `npm run lint` fails when the generated
    file is stale. A field is required in the generated type exactly when the Go struct has no `omitempty` on it; a pointer
    that can be `null` on the wire needs `extensions:"x-nullable"`, and a type whose enum is not the whole truth (custom
    role names) needs `swaggertype:"string"`, so the spec says what the server sends.

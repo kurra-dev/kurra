@@ -66,7 +66,7 @@ const (
 
 // kurraSources are the paths deploy/Dockerfile builds from; a change to any
 // of them rebuilds the kurra image.
-var kurraSources = []string{"cmd", "internal", "enterprise", "docs/openapi", "web-new/embed.go", "web-new/dist-app", "go.mod", "go.sum", "deploy/Dockerfile"}
+var kurraSources = []string{"cmd", "internal", "enterprise", "docs/openapi", "web/embed.go", "web/dist-app", "go.mod", "go.sum", "deploy/Dockerfile"}
 
 // Options configures a Stack.
 type Options struct {

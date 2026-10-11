@@ -11,11 +11,10 @@ docs/*
 contributing
 tests
 deploy
-web
-web-new/node_modules
-web-new/dist
-web-new/dist-app
-web-new/e2e
+web/node_modules
+web/dist
+web/dist-app
+web/e2e
 vendor
 *.test
 coverage.out

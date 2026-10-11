@@ -301,7 +301,7 @@ func TestPlatformIntegration(t *testing.T) {
 	}
 
 	// The package browser's search qualifiers (see
-	// web/src/lib/search-query.ts) layer onto everything RecordCache'd
+	// web/src/app/lib/search-query.ts) layer onto everything RecordCache'd
 	// above: version/sha exact-or-substring matches, ecosystem OR/negation,
 	// an exact platform match, and a size range.
 	versionFiltered, err := catalogStore.ListPackages(ctx, tenant.ID, catalog.ListFilter{Ecosystem: "npm", Version: "1.4"})

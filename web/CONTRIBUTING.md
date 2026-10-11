@@ -1,8 +1,7 @@
-# Building a component in web-new
+# Building a component in web
 
-web-new is the kurra design-system component library (`src/components/<slug>/`) and the harness that
-proves each component is a pixel match of its specimen in `design-system/spec`. It is developed beside
-`web/` and replaces it later. Components are router- and data-agnostic: no router, no query client, no API.
+web is the kurra design-system component library (`src/components/<slug>/`) and the harness that
+proves each component is a pixel match of its specimen in `design-system/spec`. Components are router- and data-agnostic: no router, no query client, no API.
 
 Read, in this order, before you start: your component's block in `design-system/spec/contracts-k*.md`
 (`<!-- contract: <slug> -->`), its fragment `frag-*.md`, `spec/CONTRACT_CONVENTIONS.md` (CC-nn),
@@ -14,12 +13,12 @@ follows the [content standard](COPY.md): voice, mechanics, and the patterns for 
 ## Setup
 
 ```sh
-make webnew-install            # or: cd web-new && npm install
+make webnew-install            # or: cd web && npm install
 npx playwright install chromium
 ```
 
 The spec must be checked out beside this repo: `KURRA_DS_DIR` (default
-`../../kurra-design-system/design-system`, relative to `web-new/`).
+`../../kurra-design-system/design-system`, relative to `web/`).
 
 ## Commands
 
@@ -56,12 +55,12 @@ Sparse worktree plus a cloned `node_modules` (fast, no reinstall). From the coor
 ```sh
 git worktree add --no-checkout -b wn/<slug> ../kurra-web-new-wt/<slug> feat/web-new
 cd ../kurra-web-new-wt/<slug>
-git sparse-checkout set web-new && git checkout
-cp -cR ../../kurra-web-new/web-new/node_modules web-new/node_modules   # -c: APFS copy-on-write clone
+git sparse-checkout set web && git checkout
+cp -cR ../../kurra-web-new/web/node_modules web/node_modules   # -c: APFS copy-on-write clone
 ```
 
 Branch prefix is `wn/<slug>`. The component agent commits on its branch only; the coordinator merges
-(`git merge --no-ff -m "web-new: merge <slug>" wn/<slug>`), applies the shared changes listed in the
+(`git merge --no-ff -m "web: merge <slug>" wn/<slug>`), applies the shared changes listed in the
 component's the handoff notes, then removes the worktree and deletes the branch.
 
 ### Test runner notes

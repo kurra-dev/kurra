@@ -1,12 +1,12 @@
-# Builds the web console (web-new/dist-app) so the image always carries the
-# real console, always served at /dashboard/ (web-new/embed.go's
+# Builds the web console (web/dist-app) so the image always carries the
+# real console, always served at /dashboard/ (web/embed.go's
 # //go:embed), instead of dist-app's checked-in placeholder.
-# Needs web-new's `build:app` npm script (writes web-new/dist-app).
-FROM node:20 AS webnewbuild
-WORKDIR /src/web-new
-COPY web-new/package.json web-new/package-lock.json ./
+# Needs web's `build:app` npm script (writes web/dist-app).
+FROM node:20 AS webbuild
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
-COPY web-new/ ./
+COPY web/ ./
 RUN npm run build:app
 
 FROM golang:1.26-alpine AS build
@@ -21,8 +21,8 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY enterprise ./enterprise
 COPY docs/openapi ./docs/openapi
-COPY web-new/embed.go ./web-new/embed.go
-COPY --from=webnewbuild /src/web-new/dist-app ./web-new/dist-app
+COPY web/embed.go ./web/embed.go
+COPY --from=webbuild /src/web/dist-app ./web/dist-app
 # Both empty by default — this is what makes the plain, no-args `docker
 # build`/`docker compose build kurra` path (deploy/docker-compose.dev.yml's
 # "kurra" service, and any real production build) an ordinary OSS build,

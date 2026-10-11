@@ -244,7 +244,7 @@ import (
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
-	webnew "github.com/kurra-dev/kurra/web-new"
+	"github.com/kurra-dev/kurra/web"
 )
 
 // shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
@@ -1391,10 +1391,10 @@ func main() {
 		log.Fatalf("build ratelimit.rejections counter: %v", err)
 	}
 
-	// The web console is always served at /dashboard/. webnew.Dist is rooted
+	// The web console is always served at /dashboard/. web.Dist is rooted
 	// at "dist-app" (the directory the //go:embed directive names);
 	// api.Deps.WebUI wants its contents, so this fs.Sub's one level down.
-	webUI, err := fs.Sub(webnew.Dist, "dist-app")
+	webUI, err := fs.Sub(web.Dist, "dist-app")
 	if err != nil {
 		log.Fatalf("mount web console assets: %v", err)
 	}

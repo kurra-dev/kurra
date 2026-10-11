@@ -20,7 +20,7 @@ import (
 // larger alias set. Good enough to bucket a real advisory range against
 // a real cached Maven coordinate's version, not a source of truth for
 // exact Maven Central ordering — same "best-effort" posture this repo
-// already gives parsePyPIFilename (web/src/screens/package-detail/
+// already gives parsePyPIFilename (web/src/app/screens/package-detail/
 // format.ts) for a comparable reason.
 type mavenComparator struct{}
 

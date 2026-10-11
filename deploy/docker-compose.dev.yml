@@ -145,7 +145,7 @@ services:
   # on <slug>.kurra.test — see the architecture doc.
   #
   # Also serves the web console itself at :8080/dashboard/
-  # (deploy/Dockerfile builds web-new/dist-app into this image) rather
+  # (deploy/Dockerfile builds web/dist-app into this image) rather
   # than through a separate Vite dev-server container — one process for
   # both, matching production. Iterating on the frontend with hot reload
   # is `make webnew-app-dev` against this container's :8080, not

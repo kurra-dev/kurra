@@ -142,27 +142,27 @@ tester.run("icon-registry", r("icon-registry"), {
   valid: [
     {
       code: `import { Copy } from "lucide-react";`,
-      filename: "/repo/web-new/src/components/icon/registry.ts",
+      filename: "/repo/web/src/components/icon/registry.ts",
     },
     {
       code: `import { siNpm } from "simple-icons";`,
-      filename: "/repo/web-new/src/components/icon/ecosystems.ts",
+      filename: "/repo/web/src/components/icon/ecosystems.ts",
     },
   ],
   invalid: [
     {
       code: `import { Copy } from "lucide-react";`,
-      filename: "/repo/web-new/src/components/button/button.tsx",
+      filename: "/repo/web/src/components/button/button.tsx",
       errors: 1,
     },
     {
       code: `import * as L from "lucide-react";`,
-      filename: "/repo/web-new/src/components/icon/registry.ts",
+      filename: "/repo/web/src/components/icon/registry.ts",
       errors: 1,
     },
     {
       code: `import { siGo } from "simple-icons";`,
-      filename: "/repo/web-new/src/components/card/card.tsx",
+      filename: "/repo/web/src/components/card/card.tsx",
       errors: 1,
     },
   ],

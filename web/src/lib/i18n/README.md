@@ -1,4 +1,4 @@
-# i18n in web-new
+# i18n in web
 
 [Lingui](https://lingui.dev) (v5, ICU MessageFormat, macros) plus a thin layer in this folder. The scaffolding is
 in, and strings that are not wrapped in the macros still render from their `*.messages.ts`, unchanged. What the copy

@@ -11,7 +11,7 @@ import (
 // dashboardPrefix is where the web console lives (no trailing slash).
 const dashboardPrefix = "/dashboard"
 
-// registerSPARoutes serves the built web console (webFS, see web-new/embed.go)
+// registerSPARoutes serves the built web console (webFS, see web/embed.go)
 // under /dashboard/*, only when webFS is non-nil. webFS is rooted at the built
 // directory's contents (index.html, assets/, ...), not at "dist-app" itself;
 // the caller fs.Sub's that off before passing it in.

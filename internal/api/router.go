@@ -825,7 +825,7 @@ type Deps struct {
 	// fixture.
 	RBAC rbac.Store
 
-	// WebUI, if non-nil, is the built web console (web-new/embed.go),
+	// WebUI, if non-nil, is the built web console (web/embed.go),
 	// served at /dashboard/* by registerSPARoutes. cmd/kurra always sets it;
 	// nil registers no console routes. Rooted at the build's contents, not
 	// "dist-app" itself: the caller fs.Sub's that off first.
@@ -964,7 +964,7 @@ func NewRouter(deps Deps) http.Handler {
 	//
 	// /authorize is unlike the other two: it's not part of the login.v1
 	// spec (kurra's discovery document never advertises it) — it's the
-	// JSON action web/src/routes/terraform-authorize.tsx calls, so it's
+	// JSON action web/src/app/screens/terraform-authorize calls, so it's
 	// behind withAdminAuth like any other session-authenticated route,
 	// not registered inside oauthGroup's spec-facing pair below it.
 	oauthGroup := engine.Group("/oauth/terraform")

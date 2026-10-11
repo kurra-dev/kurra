@@ -17,7 +17,7 @@ import (
 // identifier comparison, identifier count) — good enough for bucketing
 // real-world advisories against a real cached version, same "best-
 // effort, not a source of truth" posture as this repo's own
-// parsePyPIFilename (web/src/screens/package-detail/format.ts).
+// parsePyPIFilename (web/src/app/screens/package-detail/format.ts).
 type nugetComparator struct{}
 
 func (nugetComparator) Compare(a, b string) (int, error) {

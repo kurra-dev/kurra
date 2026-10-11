@@ -169,7 +169,7 @@ dev-up: $(DEV_UP_DEPS_$(EDITION)) ## Start the full local dev stack (docker comp
 	if [ -n "$(if $(filter enterprise,$(EDITION)),1,$(DEV_UP_PERSONAS))" ]; then \
 		echo ""; \
 		echo "  Persona switcher: 'make webnew-app-dev', then sign in as any role at"; \
-		echo "  https://localhost:5174/dashboard/dev-signin.html (see web-new/README.md)"; \
+		echo "  https://localhost:5174/dashboard/dev-signin.html (see web/README.md)"; \
 	fi
 
 .PHONY: dev-down
@@ -177,7 +177,7 @@ dev-down: ## Stop the whole local dev stack — OSS, enterprise, personas and th
 	KURRA_DEV_LICENSE_PUBLIC_KEY= $(DEV_COMPOSE) --profile oss --profile enterprise --profile personas down
 
 .PHONY: dev-restart
-dev-restart: ## Rebuild + restart just the kurra container (e.g. after web-new/ or Go changes; EDITION=enterprise for kurra-ee) — skips dev-up's fixture seeding, needs the rest of the stack already up
+dev-restart: ## Rebuild + restart just the kurra container (e.g. after web/ or Go changes; EDITION=enterprise for kurra-ee) — skips dev-up's fixture seeding, needs the rest of the stack already up
 	@$(if $(DEV_SVC),,$(DEV_NO_STACK))
 	$(DEV_UP_ENV_$(EDITION)) $(DEV_COMPOSE) up -d --build $(DEV_SVC)
 	@echo "==> Waiting for $(DEV_SVC)'s :8080 listener"
