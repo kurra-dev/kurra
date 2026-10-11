@@ -82,7 +82,7 @@ test.describe("cold start (empty tenant)", () => {
     await mockApi(page);
     await page.goto(BASE);
     await expect(
-      page.getByText(/Search for a package, or pick an ecosystem/),
+      page.getByText(/Search for a package by name, or select an ecosystem/),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "npm", exact: true }),
@@ -248,7 +248,7 @@ test.describe("results", () => {
       .click();
     await expect(page).not.toHaveURL(/q=/);
     await expect(
-      page.getByText(/Search for a package, or pick an ecosystem/),
+      page.getByText(/Search for a package by name, or select an ecosystem/),
     ).toBeVisible();
   });
 
@@ -476,7 +476,7 @@ for (const mode of ["light", "dark"] as const) {
       await mockApi(page);
       await page.goto(BASE);
       await expect(
-        page.getByText(/Search for a package, or pick an ecosystem/),
+        page.getByText(/Search for a package by name, or select an ecosystem/),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -525,7 +525,9 @@ test.describe("shots", () => {
           page.screenshot({ path: `${dir}/${name}-${mode}-${label}.png` });
         await page.goto(BASE);
         await expect(
-          page.getByText(/Search for a package, or pick an ecosystem/),
+          page.getByText(
+            /Search for a package by name, or select an ecosystem/,
+          ),
         ).toBeVisible();
         await shoot("unselected");
         await page.goto(`${BASE}?q=l`);
