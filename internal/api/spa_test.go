@@ -34,7 +34,7 @@ func TestSPARoutes(t *testing.T) {
 	}{
 		{"/dashboard/", "index-app"},
 		{"/dashboard/sign-in", "index-app"},
-		{"/dashboard/registry/upstreams", "index-app"},
+		{"/dashboard/registry/mirrors", "index-app"},
 		{"/dashboard/assets/app.js", "js-app"},
 	}
 	for _, tt := range tests {

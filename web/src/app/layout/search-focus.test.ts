@@ -27,7 +27,7 @@ describe("routeSearchKey", () => {
 
   it("any other target navigates as usual", () => {
     const navigate = vi.fn();
-    routeSearchKey("/dashboard/registry/upstreams", "search", navigate);
-    expect(navigate).toHaveBeenCalledWith("/dashboard/registry/upstreams");
+    routeSearchKey("/dashboard/registry/mirrors", "search", navigate);
+    expect(navigate).toHaveBeenCalledWith("/dashboard/registry/mirrors");
   });
 });

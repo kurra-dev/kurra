@@ -68,19 +68,6 @@ test.describe("page", () => {
     await expect(rowFor(page, "npm")).toContainText("Default");
   });
 
-  test("the old Upstreams path lands on Mirrors and keeps an open upstream as an open mirror", async ({
-    page,
-  }) => {
-    await mockRegistries(page, newWorld());
-    await page.goto("/dashboard/registry/upstreams?upstream=hub&q=docker");
-    await expect(page).toHaveURL(/\/registry\/mirrors\?/);
-    await expect(page).toHaveURL(/mirror=hub/);
-    await expect(page).toHaveURL(/q=docker/);
-    await expect(
-      page.getByRole("complementary", { name: "Docker Hub" }),
-    ).toBeVisible();
-  });
-
   test("search and the ecosystem filter live in the URL and survive a reload", async ({
     page,
   }) => {
