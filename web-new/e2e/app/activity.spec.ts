@@ -530,7 +530,7 @@ test.describe("narrower toolbar tiers", () => {
     await page.goto(BASE);
     await expect(rows(page).first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Export" })).toHaveCount(0);
-    // Keyboard: in Chromium the first mouse click on More is swallowed (see the handoff notes).
+    // Keyboard: in Chromium the first mouse click on More is swallowed.
     const exportItem = page.getByRole("menuitem", { name: "Export" });
     await expect(async () => {
       if (await exportItem.isVisible()) return;
