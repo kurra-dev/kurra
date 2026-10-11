@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
 
 import { Button } from "@/components/button";
 import { QueryInput } from "@/components/query-input";
-import { useAnnounce, useDelayedFlag } from "@/hooks";
+import { StickyScope } from "@/components/sticky-regions";
+import { useAnnounce, useDelayedFlag, useMediaQuery } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { useAuth } from "../../lib/auth";
@@ -27,6 +28,24 @@ import { useFittingPlaceholder } from "./fit-placeholder";
 import { ResultsList } from "./results-list";
 
 export type { PackageBrowserSelection } from "./browser-state";
+
+// From this viewport width the list and the detail scroll on their own (see the root's height rule below).
+const SPLIT_QUERY = "(min-width: 1100px)";
+
+/**
+ * In the split view the detail is its own scroll container, so a table header inside it must stick to the top of
+ * that container, not below the app top bar the way it does when the whole page scrolls. The detail is a sticky
+ * scope only while it is the scroller.
+ */
+function DetailScroller({
+  split,
+  children,
+}: {
+  split: boolean;
+  children: ReactElement;
+}) {
+  return split ? <StickyScope asChild>{children}</StickyScope> : children;
+}
 
 export interface PackageBrowserProps {
   /** The package picked in the URL, if any (ecosystem + name make a selection). */
@@ -60,6 +79,7 @@ export function PackageBrowser({
   const t = usePackageBrowserMessages();
   const qualifiers = usePackageQualifiers();
   const announce = useAnnounce();
+  const splitView = useMediaQuery(SPLIT_QUERY);
 
   // The text is the single source of truth: the pills are derived from it and a click rewrites it. A deep
   // link to a package with no `q` seeds the text with that package's ecosystem until the first edit.
@@ -276,28 +296,33 @@ export function PackageBrowser({
           </section>
 
           {mode === "selected" && selected && (
-            <section
-              aria-label={t.detailLabel}
-              data-slot="package-browser-detail"
-              className="min-w-0 flex-1 overflow-y-auto p-4"
-            >
-              <Button
-                variant="ghost"
-                onClick={onClearSelection}
-                className="mb-4 @cq-lg/x-package-browser:hidden"
+            <DetailScroller split={splitView}>
+              <section
+                aria-label={t.detailLabel}
+                data-slot="package-browser-detail"
+                className="min-w-0 flex-1 min-[1100px]:overflow-y-auto"
               >
-                {t.backToResults}
-              </Button>
-              {/* Keyed on ecosystem + name so a newly picked package starts fresh; a version change keeps the instance. */}
-              <PackageDetailPane
-                key={`${selected.ecosystem}:${selected.name}`}
-                ecosystem={selected.ecosystem!}
-                name={selected.name!}
-                version={selected.version}
-                path={selected.path}
-                onVersionChange={onVersionChange}
-              />
-            </section>
+                {/* The padding sits inside the scroller: padding on the scroller itself would leave a gap above a stuck table header. */}
+                <div className="p-4">
+                  <Button
+                    variant="ghost"
+                    onClick={onClearSelection}
+                    className="mb-4 @cq-lg/x-package-browser:hidden"
+                  >
+                    {t.backToResults}
+                  </Button>
+                  {/* Keyed on ecosystem + name so a newly picked package starts fresh; a version change keeps the instance. */}
+                  <PackageDetailPane
+                    key={`${selected.ecosystem}:${selected.name}`}
+                    ecosystem={selected.ecosystem!}
+                    name={selected.name!}
+                    version={selected.version}
+                    path={selected.path}
+                    onVersionChange={onVersionChange}
+                  />
+                </div>
+              </section>
+            </DetailScroller>
           )}
         </div>
       )}

@@ -68,7 +68,12 @@ export function VulnerabilitiesSection({
     );
   }
   return (
-    <Section title={t.advisoriesPanel} count={advisories.length} flush>
+    <Section
+      title={t.advisoriesPanel}
+      count={advisories.length}
+      id="advisories-panel"
+      flush
+    >
       <AdvisoriesTable advisories={advisories} />
       <p className="m-0 border-t border-border-default px-4 py-3 text-small text-fg-muted">
         <Trans
