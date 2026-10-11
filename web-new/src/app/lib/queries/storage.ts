@@ -1,6 +1,11 @@
 // The tenant's object storage: read, set, delete and test. The read shares its key with the Search page's bucket check
 // (queries/packages.ts), so one request serves both. A 404 `bucket_not_configured` means no storage yet, not a failure.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { APIError, request } from "../api";
 import type {
@@ -15,7 +20,8 @@ const path = (tenantId: string, tail = "") =>
   `/api/v1/tenants/${tenantId}/bucket${tail}`;
 
 export const storageApi = {
-  get: (tenantId: string) => request<TenantBucket>("GET", path(tenantId)),
+  get: (tenantId: string, signal?: AbortSignal) =>
+    request<TenantBucket>("GET", path(tenantId), undefined, { signal }),
   set: (tenantId: string, input: SetBucketInput) =>
     request<TenantBucket>("PUT", path(tenantId), input),
   remove: (tenantId: string) => request<void>("DELETE", path(tenantId)),
@@ -31,14 +37,15 @@ export const isBucketNotConfigured = (error: unknown): boolean =>
   (error.code === "bucket_not_configured" || error.code === "not_found");
 
 /** The tenant's storage; `retry` is off because a 404 is a state, and the page must show it at once. */
-export function useTenantBucket(tenantId: string, enabled: boolean) {
-  return useQuery({
+export const tenantBucketOptions = (tenantId: string) =>
+  queryOptions({
     queryKey: bucketKey(tenantId),
-    queryFn: () => storageApi.get(tenantId),
-    enabled,
+    queryFn: ({ signal }) => storageApi.get(tenantId, signal),
     retry: false,
-    staleTime: 30_000,
   });
+
+export function useTenantBucket(tenantId: string, enabled: boolean) {
+  return useQuery({ ...tenantBucketOptions(tenantId), enabled });
 }
 
 /** What the storage state means for a screen that depends on it. */
