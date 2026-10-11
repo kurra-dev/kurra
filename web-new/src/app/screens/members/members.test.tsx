@@ -47,6 +47,7 @@ const admin: Me = {
   permissions: ALL,
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
   login: "ada",
   name: "Ada",
 };
@@ -58,7 +59,14 @@ const user = (
   email: string,
   role: string,
   extra: Partial<TenantUser> = {},
-): TenantUser => ({ id, email, role, created_at: AT, ...extra });
+): TenantUser => ({
+  id,
+  email,
+  role,
+  organization_id: "o1",
+  created_at: AT,
+  ...extra,
+});
 
 const USERS = (): TenantUser[] => [
   user("u1", "ada@acme.test", "admin", { last_active_at: RECENT }),
@@ -105,6 +113,7 @@ const world = (over: Partial<World> = {}): World => ({
       github_login: "octocat",
       role: "publisher",
       invited_by: "u1",
+      expired: false,
       expires_at: new Date(Date.now() + 10 * 86_400_000).toISOString(),
       created_at: AT,
     },
@@ -193,6 +202,7 @@ function stub(w: World) {
           tenant_id: "t1",
           github_login: b.github_login,
           role: b.role,
+          expired: false,
           expires_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
           created_at: AT,
         };

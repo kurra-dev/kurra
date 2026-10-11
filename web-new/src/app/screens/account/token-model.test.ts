@@ -59,14 +59,16 @@ describe("grantable", () => {
   });
 
   it("treats a catalog without scope or the flag as having no registry permissions", () => {
-    const old: PermissionInfo[] = [{ key: "npm:pull", description: "x" }];
+    // An older server's catalog entry has no verb_class, scope or registry_scoped.
+    const old = [{ key: "npm:pull", description: "x" }] as PermissionInfo[];
     expect(grantable(old, ALL, true)).toEqual([]);
   });
 
   it("accepts an older server's registry_scoped flag when there is no scope", () => {
-    const old: PermissionInfo[] = [
+    // An older server's catalog entry has no verb_class or scope.
+    const old = [
       { key: "npm:pull", description: "x", registry_scoped: true },
-    ];
+    ] as PermissionInfo[];
     expect(grantable(old, ALL, true).map((c) => c.key)).toEqual(["npm:pull"]);
   });
 });
@@ -111,9 +113,10 @@ describe("presetKeys", () => {
   });
 
   it("selects nothing from a catalog without verb classes", () => {
-    const old: PermissionInfo[] = [
+    // An older server's catalog entry has no verb_class or scope.
+    const old = [
       { key: "npm:pull", description: "x", registry_scoped: true },
-    ];
+    ] as PermissionInfo[];
     expect(presetKeys("pull", old, new Set(["npm:pull"])).size).toBe(0);
   });
 
