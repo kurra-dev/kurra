@@ -1,4 +1,11 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEvent,
+} from "react";
 
 import {
   AnchoredOverlayBody,
@@ -12,7 +19,7 @@ import { Button } from "@/components/button";
 import { TextInput } from "@/components/text-input";
 import { useContainerWidth, useMergedRef } from "@/hooks";
 
-import { Calendar } from "./datetime-picker.calendar";
+import { loadCalendar } from "./datetime-picker.preload";
 import { zoneName } from "./datetime-picker.zone";
 import type { Limits } from "./datetime-picker.time";
 import type {
@@ -26,6 +33,10 @@ import {
   presetsVariants,
   surfaceVariants,
 } from "./datetime-picker.variants";
+
+const Calendar = lazy(() =>
+  loadCalendar().then((module) => ({ default: module.Calendar })),
+);
 
 /** Overlay root width from which two months sit side by side (DTP-09). */
 export const TWO_MONTHS_FROM_PX = 720;
@@ -233,17 +244,19 @@ function SurfaceBody({
       <AnchoredOverlayBody className="grid gap-3">
         <div className={bodyVariants({ two, sheet })}>
           <Presets model={model} two={two} />
-          <Calendar
-            mode={model.mode}
-            messages={model.messages}
-            from={model.from}
-            to={model.to}
-            month={model.month}
-            onMonthChange={model.setMonth}
-            months={two ? 2 : 1}
-            limits={model.limits}
-            onPick={model.pick}
-          />
+          <Suspense fallback={<div aria-hidden="true" className="min-h-72" />}>
+            <Calendar
+              mode={model.mode}
+              messages={model.messages}
+              from={model.from}
+              to={model.to}
+              month={model.month}
+              onMonthChange={model.setMonth}
+              months={two ? 2 : 1}
+              limits={model.limits}
+              onPick={model.pick}
+            />
+          </Suspense>
         </div>
         <div className={fieldsVariants({ two })}>
           {model.fields.map((field) => (
