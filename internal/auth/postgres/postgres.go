@@ -329,6 +329,15 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 	}, nil
 }
 
+// CountTokens counts the live tokens ListTokens lists.
+func (s *Store) CountTokens(ctx context.Context, tenantID string) (int, error) {
+	return s.db.NewSelect().Model((*apiToken)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("revoked_at IS NULL").
+		Where("expires_at IS NULL OR expires_at > now()").
+		Count(ctx)
+}
+
 // ListTokens keyset-paginates by (created_at, id) — id as the tiebreaker
 // since created_at alone isn't unique.
 func (s *Store) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {

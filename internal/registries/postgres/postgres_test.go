@@ -340,6 +340,51 @@ func TestTenantIsolation(t *testing.T) {
 	}
 }
 
+// CountActive counts active registries of one kind for one tenant: removed ones and other tenants' are not counted.
+func TestCountActive(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	a, b := e.tenant(t), e.tenant(t)
+
+	first, err := e.store.Create(ctx, mirror(a, registries.NPM, "one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(ctx, mirror(a, registries.PyPI, "two")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(ctx, mirror(b, registries.NPM, "elsewhere")); err != nil {
+		t.Fatal(err)
+	}
+
+	count := func(tenant string, kind registries.Kind) int {
+		t.Helper()
+		n, err := e.store.CountActive(ctx, tenant, kind)
+		if err != nil {
+			t.Fatalf("CountActive: %v", err)
+		}
+		return n
+	}
+	if n := count(a, registries.KindMirror); n != 2 {
+		t.Fatalf("mirrors = %d, want 2", n)
+	}
+	if n := count(a, registries.KindHosted); n != 0 {
+		t.Fatalf("hosted = %d, want 0", n)
+	}
+	if n := count(b, registries.KindMirror); n != 1 {
+		t.Fatalf("the other tenant's mirrors = %d, want 1", n)
+	}
+	if _, err := e.store.Remove(ctx, a, first.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(a, registries.KindMirror); n != 1 {
+		t.Fatalf("mirrors after a removal = %d, want 1", n)
+	}
+	if n, err := e.store.CountMirrors(ctx, a); err != nil || n != 1 {
+		t.Fatalf("CountMirrors = %d, %v, want 1", n, err)
+	}
+}
+
 func TestRemoveKeepsRowAndSlug(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

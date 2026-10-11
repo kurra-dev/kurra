@@ -144,7 +144,11 @@ func (f *fakeRegistryStore) FindByHostname(_ context.Context, hostname string) (
 	return registries.Registry{}, registries.ErrNotFound
 }
 
-func (f *fakeRegistryStore) CountMirrors(_ context.Context, tenantID string) (int, error) {
+func (f *fakeRegistryStore) CountMirrors(ctx context.Context, tenantID string) (int, error) {
+	return f.CountActive(ctx, tenantID, registries.KindMirror)
+}
+
+func (f *fakeRegistryStore) CountActive(_ context.Context, tenantID string, kind registries.Kind) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failWith != nil {
@@ -152,7 +156,7 @@ func (f *fakeRegistryStore) CountMirrors(_ context.Context, tenantID string) (in
 	}
 	n := 0
 	for _, r := range f.rows {
-		if r.TenantID == tenantID && r.Kind == registries.KindMirror && r.State == registries.StateActive {
+		if r.TenantID == tenantID && r.Kind == kind && r.State == registries.StateActive {
 			n++
 		}
 	}
