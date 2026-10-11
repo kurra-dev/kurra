@@ -16,6 +16,7 @@ import {
   useRetrySBOM,
 } from "../../lib/queries/package-detail";
 import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import { FLUSH_TABLE } from "./flush-table";
 import { formatBytes } from "./format";
 import {
   PRICING_HREF,
@@ -198,6 +199,7 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
       ) : (
         <Table<LayerRow>
           stickyHeader={false}
+          className={FLUSH_TABLE}
           caption={title}
           columns={columns(helm, t)}
           rows={rows}

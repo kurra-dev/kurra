@@ -18,6 +18,7 @@ import {
   parseSelectionKey,
 } from "./format";
 import type { RowDownload } from "./branches";
+import { FLUSH_TABLE } from "./flush-table";
 import {
   usePackageDetailMessages,
   type PackageDetailMessages,
@@ -268,6 +269,7 @@ export function FilesTable({
   return (
     <Table<FileRow>
       stickyHeader={false}
+      className={FLUSH_TABLE}
       caption={caption}
       columns={columns}
       rows={data}
