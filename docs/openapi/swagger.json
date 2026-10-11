@@ -23393,7 +23393,8 @@
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/TenantRole"
+                    "description": "Role is a system role's name or a custom role's.",
+                    "type": "string"
                 },
                 "scope": {
                     "description": "Scope is the permission subset and registry restriction the token\nwas minted with. Populated by creation and ListTokens.",
@@ -23876,7 +23877,9 @@
                         "advisory",
                         "license",
                         "min_age",
-                        "reputation"
+                        "reputation",
+                        "signature",
+                        "attestation"
                     ]
                 },
                 "set_at": {
@@ -25657,7 +25660,8 @@
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/TenantRole"
+                    "description": "Role is a system role's name or a custom role's.",
+                    "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
@@ -26023,7 +26027,8 @@
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/TenantRole"
+                    "description": "Role is a system role's name or a custom role's.",
+                    "type": "string"
                 },
                 "scope": {
                     "description": "Scope is the permission subset and registry restriction the token\nwas minted with. Populated by creation and ListTokens.",
@@ -26511,7 +26516,7 @@
             ],
             "properties": {
                 "role": {
-                    "$ref": "#/definitions/TenantRole"
+                    "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
@@ -27280,7 +27285,8 @@
                     "type": "string"
                 },
                 "expires_at_key": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "fingerprint": {
                     "type": "string"
@@ -27304,7 +27310,8 @@
                     "type": "string"
                 },
                 "revoked_at": {
-                    "type": "string"
+                    "type": "string",
+                    "x-nullable": true
                 },
                 "tenant_id": {
                     "type": "string"
@@ -27740,12 +27747,8 @@
                     "type": "string"
                 },
                 "role": {
-                    "description": "Role is the ceiling every token of the principal is bounded by.",
-                    "allOf": [
-                        {
-                            "$ref": "#/definitions/TenantRole"
-                        }
-                    ]
+                    "description": "Role is the ceiling every token of the principal is bounded by: a system role's name or a custom role's.",
+                    "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
@@ -27800,7 +27803,9 @@
                         "advisory",
                         "license",
                         "min_age",
-                        "reputation"
+                        "reputation",
+                        "signature",
+                        "attestation"
                     ]
                 },
                 "version": {
@@ -28458,7 +28463,8 @@
                     "type": "string"
                 },
                 "role": {
-                    "$ref": "#/definitions/TenantRole"
+                    "description": "Role is a system role's name or a custom role's.",
+                    "type": "string"
                 },
                 "tenant_id": {
                     "type": "string"
@@ -28732,7 +28738,8 @@
                         {
                             "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 }
             }
         },
@@ -29345,7 +29352,8 @@
                         {
                             "$ref": "#/definitions/WorkloadIdentityProviderField"
                         }
-                    ]
+                    ],
+                    "x-nullable": true
                 },
                 "example_subject": {
                     "type": "string"

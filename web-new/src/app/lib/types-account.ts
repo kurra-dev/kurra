@@ -1,6 +1,5 @@
 // Response shapes of the caller's own endpoints (internal/api/me_self_service.go), from the generated schema.
 import type { Schema } from "./api-types";
-import type { WithRoleName } from "./types-roles";
 
 /** What a token may do: its permissions, and whether it reaches every registry of its tenant or only the listed ones. */
 export type TokenScope =
@@ -10,7 +9,7 @@ export type TokenScope =
  * auth.Token plus the tenant name it belongs to (GET /api/v1/me/tokens). `plaintext` exists only on the create
  * response (POST /api/v1/me/tokens). `scope.registry_ids` is empty unless `scope.registry_scope` is `selected`.
  */
-export type MyToken = WithRoleName<Schema<"MyToken">>;
+export type MyToken = Schema<"MyToken">;
 
 /** GET /api/v1/me/sessions: one live browser session. user_agent and ip are what the session was created with. */
 export type MySession = Schema<"MySession">;

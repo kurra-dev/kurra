@@ -1,7 +1,6 @@
 // Response shapes for Access > Members (internal/api: listTenantUsersHandler, listInvitesHandler, listTokensHandler,
 // listTenantUserSessionsHandler), from the generated schema.
 import type { Schema } from "./api-types";
-import type { WithRoleName } from "./types-roles";
 
 /**
  * One member of the tenant (`tenantUserResponse`): the user row plus their role here and their latest activity. `role`
@@ -14,11 +13,11 @@ export type TenantUser = Schema<"TenantUser">;
  * A pending pre-authorization of a GitHub login (`tenancy.Invite`). The list holds unconsumed invites, expired ones
  * too: `expired` is computed by the server from `expires_at`.
  */
-export type MemberInvite = WithRoleName<Schema<"Invite">>;
+export type MemberInvite = Schema<"Invite">;
 
 /** The slice of an API token this page reads (`auth.Token`): who it is attributed to, never the secret. */
 export type MemberToken = Pick<
-  WithRoleName<Schema<"ApiToken">>,
+  Schema<"ApiToken">,
   | "id"
   | "name"
   | "role"

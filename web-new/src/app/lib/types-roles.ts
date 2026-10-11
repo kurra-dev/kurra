@@ -18,11 +18,3 @@ export type RoleRecord = Schema<"CustomRole">;
 
 /** The body of POST and PUT (a full replace). */
 export type RoleInput = Schema<"CustomRoleRequest">;
-
-/**
- * A schema type whose `role` is a role name. The spec types a role as the five system roles, but a tenant's own custom
- * roles are named by the tenant, so on the wire it is any string.
- */
-export type WithRoleName<T extends { role: string }> = Omit<T, "role"> & {
-  role: string;
-};

@@ -101,7 +101,8 @@ export interface components {
             last_used_at?: string;
             name: string;
             plaintext?: string;
-            role: components["schemas"]["TenantRole"];
+            /** @description Role is a system role's name or a custom role's. */
+            role: string;
             /**
              * @description Scope is the permission subset and registry restriction the token
              *     was minted with. Populated by creation and ListTokens.
@@ -314,7 +315,7 @@ export interface components {
              * @description Scope is the gate an allow is limited to, or all.
              * @enum {string}
              */
-            scope: "all" | "advisory" | "license" | "min_age" | "reputation";
+            scope: "all" | "advisory" | "license" | "min_age" | "reputation" | "signature" | "attestation";
             set_at: string;
             /**
              * @description SetBy is the id of the user who set it (absent: automated). Kept for
@@ -1229,7 +1230,8 @@ export interface components {
              *     later deleted or is unknown.
              */
             invited_by_email?: string;
-            role: components["schemas"]["TenantRole"];
+            /** @description Role is a system role's name or a custom role's. */
+            role: string;
             tenant_id: string;
         };
         LicensePolicy: {
@@ -1367,7 +1369,8 @@ export interface components {
             last_used_at?: string;
             name: string;
             plaintext?: string;
-            role: components["schemas"]["TenantRole"];
+            /** @description Role is a system role's name or a custom role's. */
+            role: string;
             /**
              * @description Scope is the permission subset and registry restriction the token
              *     was minted with. Populated by creation and ListTokens.
@@ -1564,7 +1567,7 @@ export interface components {
             user_id: string;
         };
         OrgMemberTenant: {
-            role?: components["schemas"]["TenantRole"];
+            role?: string;
             tenant_id: string;
             tenant_name: string;
             user_id: string;
@@ -1832,7 +1835,7 @@ export interface components {
             algorithm: string;
             bits: number;
             created_at_key: string;
-            expires_at_key: string;
+            expires_at_key: string | null;
             fingerprint: string;
             id: string;
             key_id: string;
@@ -1840,7 +1843,7 @@ export interface components {
             label: string;
             public_key: string;
             registry_id: string;
-            revoked_at: string;
+            revoked_at: string | null;
             tenant_id: string;
         };
         ReleaseAgeStatus: {
@@ -2074,8 +2077,8 @@ export interface components {
             disabled_at?: string;
             id: string;
             name: string;
-            /** @description Role is the ceiling every token of the principal is bounded by. */
-            role: components["schemas"]["TenantRole"];
+            /** @description Role is the ceiling every token of the principal is bounded by: a system role's name or a custom role's. */
+            role: string;
             tenant_id: string;
             /**
              * @description TokenCount is the principal's live tokens: neither revoked nor
@@ -2102,7 +2105,7 @@ export interface components {
              *     (typosquat detection).
              * @enum {string}
              */
-            scope?: "all" | "advisory" | "license" | "min_age" | "reputation";
+            scope?: "all" | "advisory" | "license" | "min_age" | "reputation" | "signature" | "attestation";
             /** @description "" = every version */
             version: string;
         };
@@ -2320,7 +2323,8 @@ export interface components {
         };
         TenantMembership: {
             created_at: string;
-            role: components["schemas"]["TenantRole"];
+            /** @description Role is a system role's name or a custom role's. */
+            role: string;
             tenant_id: string;
             user_id: string;
         };
@@ -2431,7 +2435,7 @@ export interface components {
             matched: boolean;
             results: components["schemas"]["TestWorkloadIdentityTrustPolicyResult"][];
             /** @description Winner is that policy. */
-            winner: components["schemas"]["WorkloadIdentityTrustPolicy"];
+            winner: components["schemas"]["WorkloadIdentityTrustPolicy"] | null;
         };
         TestWorkloadIdentityTrustPolicyResult: {
             actual: string;
@@ -2654,7 +2658,7 @@ export interface components {
             audience: string;
             display_name: string;
             /** @description Environment is nil where the platform has no environment claim. */
-            environment: components["schemas"]["WorkloadIdentityProviderField"];
+            environment: components["schemas"]["WorkloadIdentityProviderField"] | null;
             example_subject: string;
             id: string;
             /**

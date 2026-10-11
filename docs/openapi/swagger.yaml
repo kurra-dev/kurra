@@ -181,7 +181,8 @@ definitions:
       plaintext:
         type: string
       role:
-        $ref: '#/definitions/TenantRole'
+        description: Role is a system role's name or a custom role's.
+        type: string
       scope:
         allOf:
         - $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.TokenScope'
@@ -565,6 +566,8 @@ definitions:
         - license
         - min_age
         - reputation
+        - signature
+        - attestation
         type: string
       set_at:
         type: string
@@ -2010,7 +2013,8 @@ definitions:
           later deleted or is unknown.
         type: string
       role:
-        $ref: '#/definitions/TenantRole'
+        description: Role is a system role's name or a custom role's.
+        type: string
       tenant_id:
         type: string
     required:
@@ -2294,7 +2298,8 @@ definitions:
       plaintext:
         type: string
       role:
-        $ref: '#/definitions/TenantRole'
+        description: Role is a system role's name or a custom role's.
+        type: string
       scope:
         allOf:
         - $ref: '#/definitions/github_com_kurra-dev_kurra_internal_auth.TokenScope'
@@ -2659,7 +2664,7 @@ definitions:
   OrgMemberTenant:
     properties:
       role:
-        $ref: '#/definitions/TenantRole'
+        type: string
       tenant_id:
         type: string
       tenant_name:
@@ -3272,6 +3277,7 @@ definitions:
         type: string
       expires_at_key:
         type: string
+        x-nullable: true
       fingerprint:
         type: string
       id:
@@ -3288,6 +3294,7 @@ definitions:
         type: string
       revoked_at:
         type: string
+        x-nullable: true
       tenant_id:
         type: string
     required:
@@ -3639,9 +3646,9 @@ definitions:
       name:
         type: string
       role:
-        allOf:
-        - $ref: '#/definitions/TenantRole'
-        description: Role is the ceiling every token of the principal is bounded by.
+        description: 'Role is the ceiling every token of the principal is bounded
+          by: a system role''s name or a custom role''s.'
+        type: string
       tenant_id:
         type: string
       token_count:
@@ -3693,6 +3700,8 @@ definitions:
         - license
         - min_age
         - reputation
+        - signature
+        - attestation
         type: string
       version:
         description: '"" = every version'
@@ -4174,7 +4183,8 @@ definitions:
       created_at:
         type: string
       role:
-        $ref: '#/definitions/TenantRole'
+        description: Role is a system role's name or a custom role's.
+        type: string
       tenant_id:
         type: string
       user_id:
@@ -4395,6 +4405,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/WorkloadIdentityTrustPolicy'
         description: Winner is that policy.
+        x-nullable: true
     required:
     - matched
     - results
@@ -4860,6 +4871,7 @@ definitions:
         allOf:
         - $ref: '#/definitions/WorkloadIdentityProviderField'
         description: Environment is nil where the platform has no environment claim.
+        x-nullable: true
       example_subject:
         type: string
       id:

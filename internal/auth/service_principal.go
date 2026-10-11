@@ -24,8 +24,8 @@ type ServicePrincipal struct {
 	TenantID    string `json:"tenant_id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	// Role is the ceiling every token of the principal is bounded by.
-	Role   tenancy.Role `json:"role"`
+	// Role is the ceiling every token of the principal is bounded by: a system role's name or a custom role's.
+	Role   tenancy.Role `json:"role" swaggertype:"string"`
 	RoleID string       `json:"-"`
 	// CreatedBy is the user who created the principal; absent once that
 	// user is gone, or for one created by an unattributed token.
