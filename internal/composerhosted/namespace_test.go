@@ -92,12 +92,12 @@ func (e *env) mustUploadTo(t *testing.T, router http.Handler, regID, name, versi
 
 // mirrorP2 reads name's provider document from the tenant's mirror.
 func (e *env) mirrorP2(router http.Handler, name string) *httptest.ResponseRecorder {
-	return get(router, composerPath(e.namespace.mirror.Slug, "p2/"+name+".json"), "cg_test")
+	return get(router, composerPath(e.namespace.mirror.Slug, "p2/"+name+".json"), "kurra_test")
 }
 
 // mirrorDist downloads the dist of a public name through the tenant's mirror.
 func (e *env) mirrorDist(router http.Handler, name string) *httptest.ResponseRecorder {
-	return get(router, composerPath(e.namespace.mirror.Slug, "dists/"+name+"/"+publicReference+".zip"), "cg_test")
+	return get(router, composerPath(e.namespace.mirror.Slug, "dists/"+name+"/"+publicReference+".zip"), "kurra_test")
 }
 
 // With strict mode on (the default of a hosted registry) an upload whose
@@ -195,7 +195,7 @@ func TestEverHosted_UploadFeedsTheMirrorDenyList(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		e.mustUploadTo(t, router, e.hosted, "acme/foo", "1.0.0")
-		if rec := get(router, composerPath(hostedSlug, "p2/acme/foo.json"), "cg_test"); rec.Code != http.StatusOK {
+		if rec := get(router, composerPath(hostedSlug, "p2/acme/foo.json"), "kurra_test"); rec.Code != http.StatusOK {
 			t.Fatalf("the hosted registry itself must still serve it: %d", rec.Code)
 		}
 
@@ -284,7 +284,7 @@ func TestEverHosted_RecordingIsRetriedAndRepeatedByLaterUploads(t *testing.T) {
 	if everHostedHas(t, e, "flaky/two") || eh.Calls != 3 {
 		t.Fatalf("recorded = %v after %d attempts, want 3 failed attempts", everHostedHas(t, e, "flaky/two"), eh.Calls)
 	}
-	if rec := get(router, composerPath(hostedSlug, "p2/flaky/two.json"), "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, composerPath(hostedSlug, "p2/flaky/two.json"), "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatal("the upload must stand when recording fails")
 	}
 	failed := e.govEvents(audit.ActionEverHostedRecordFailed)
@@ -581,7 +581,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("before the override: %d", rec.Code)
 		}
 		// Only registries:admin may set it.
-		if rec := override("cg_test"); rec.Code != http.StatusForbidden {
+		if rec := override("kurra_test"); rec.Code != http.StatusForbidden {
 			t.Fatalf("override as a publisher: %d, want 403", rec.Code)
 		}
 		rec := override(tokenAdmin)

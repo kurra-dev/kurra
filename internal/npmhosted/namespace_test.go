@@ -25,7 +25,7 @@ func mustReserve(t *testing.T, env *npmEnv, router http.Handler, regID, pattern 
 
 func mustPublish(t *testing.T, router http.Handler, slug, name, version string) {
 	t.Helper()
-	if rec := publishTo(router, slug, name, version, "cg_test"); rec.Code != http.StatusCreated {
+	if rec := publishTo(router, slug, name, version, "kurra_test"); rec.Code != http.StatusCreated {
 		t.Fatalf("publish %s@%s to %s: status = %d, body = %s", name, version, slug, rec.Code, rec.Body.String())
 	}
 }
@@ -56,7 +56,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 		regID := env.hostedRegID()
 		env.setStrict(t, regID, true)
 
-		rec := publishTo(router, hostedSlug, "left-pad", "1.0.0", "cg_test")
+		rec := publishTo(router, hostedSlug, "left-pad", "1.0.0", "kurra_test")
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("unreserved name: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
@@ -80,7 +80,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 		// A scope covers every name under it and nothing else.
 		mustReserve(t, env, router, regID, "@acme")
 		mustPublish(t, router, hostedSlug, "@acme/widget", "1.0.0")
-		if rec := publishTo(router, hostedSlug, "@other/widget", "1.0.0", "cg_test"); rec.Code != http.StatusForbidden {
+		if rec := publishTo(router, hostedSlug, "@other/widget", "1.0.0", "kurra_test"); rec.Code != http.StatusForbidden {
 			t.Fatalf("name under another scope: status = %d", rec.Code)
 		}
 
@@ -88,7 +88,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 		mustReserve(t, env, router, regID, "acme-*")
 		mustPublish(t, router, hostedSlug, "acme-tools", "1.0.0")
 		for _, name := range []string{"acme", "acmetools", "tools-acme"} {
-			if rec := publishTo(router, hostedSlug, name, "1.0.0", "cg_test"); rec.Code != http.StatusForbidden {
+			if rec := publishTo(router, hostedSlug, name, "1.0.0", "kurra_test"); rec.Code != http.StatusForbidden {
 				t.Fatalf("%q is not covered by acme-*: status = %d", name, rec.Code)
 			}
 		}
@@ -100,7 +100,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 		// A reservation of another registry admits nothing here.
 		other := env.newHosted(t, uniqueSlug("strict"))
 		env.setStrict(t, other.ID, true)
-		if rec := publishTo(router, other.Slug, "@acme/gadget", "1.0.0", "cg_test"); rec.Code != http.StatusForbidden {
+		if rec := publishTo(router, other.Slug, "@acme/gadget", "1.0.0", "kurra_test"); rec.Code != http.StatusForbidden {
 			t.Fatalf("another registry's reservation admitted a publish: status = %d", rec.Code)
 		}
 
@@ -119,7 +119,7 @@ func TestEverHosted_PublishFeedsTheMirrorDenyList(t *testing.T) {
 		router := api.NewRouter(env.deps)
 		env.upstream.setPublic("foo")
 		get := func(path string) *httptest.ResponseRecorder {
-			return doNpmRequest(router, http.MethodGet, path, "cg_test", nil)
+			return doNpmRequest(router, http.MethodGet, path, "kurra_test", nil)
 		}
 
 		// Before: the mirror serves the public foo, and caches it.
@@ -132,7 +132,7 @@ func TestEverHosted_PublishFeedsTheMirrorDenyList(t *testing.T) {
 
 		// The name is public, so publishing it needs the administrator's
 		// override.
-		if rec := publishTo(router, hostedSlug, "foo", "1.0.0", "cg_test"); rec.Code != http.StatusConflict {
+		if rec := publishTo(router, hostedSlug, "foo", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict {
 			t.Fatalf("publishing a public name: %d %s", rec.Code, rec.Body.String())
 		}
 		if rec := env.apiCall(router, http.MethodPut, "/shadow-overrides", tokenAdmin, map[string]string{"ecosystem": "npm", "name": "foo"}); rec.Code != http.StatusOK {
@@ -169,7 +169,7 @@ func TestEverHosted_PublishFeedsTheMirrorDenyList(t *testing.T) {
 
 		// npm audit sends every name in the tree: the published one never
 		// leaves kurra.
-		rec := doNpmRequest(router, http.MethodPost, "/npm/"+mirrorSlug+"/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(router, http.MethodPost, "/npm/"+mirrorSlug+"/-/npm/v1/security/advisories/bulk", "kurra_test",
 			[]byte(`{"foo":["1.0.0"],"bar":["1.0.0"]}`))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("audit through the mirror: %d %s", rec.Code, rec.Body.String())
@@ -192,13 +192,13 @@ func TestEverHosted_FailedPublishRecordsNothing(t *testing.T) {
 		// publish after the claim is taken.
 		body := []byte(`{"name":"fresh","dist-tags":{"latest":"9.9.9"},"versions":{"1.0.0":{"name":"fresh","version":"1.0.0"}},` +
 			`"_attachments":{"fresh-1.0.0.tgz":{"content_type":"application/octet-stream","data":"AAAA"}}}`)
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/"+hostedSlug+"/fresh", "cg_test", body); rec.Code != http.StatusBadRequest {
+		if rec := doNpmRequest(router, http.MethodPut, "/npm/"+hostedSlug+"/fresh", "kurra_test", body); rec.Code != http.StatusBadRequest {
 			t.Fatalf("publish with a bad dist-tag: %d %s", rec.Code, rec.Body.String())
 		}
 		// A mismatching integrity is refused before the claim.
 		bad := []byte(`{"name":"fresh2","dist-tags":{"latest":"1.0.0"},"versions":{"1.0.0":{"name":"fresh2","version":"1.0.0","dist":{"integrity":"sha512-AAAA"}}},` +
 			`"_attachments":{"fresh2-1.0.0.tgz":{"content_type":"application/octet-stream","data":"AAAA"}}}`)
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/"+hostedSlug+"/fresh2", "cg_test", bad); rec.Code != http.StatusBadRequest {
+		if rec := doNpmRequest(router, http.MethodPut, "/npm/"+hostedSlug+"/fresh2", "kurra_test", bad); rec.Code != http.StatusBadRequest {
 			t.Fatalf("publish with a bad integrity: %d %s", rec.Code, rec.Body.String())
 		}
 		for _, name := range []string{"fresh", "fresh2"} {
@@ -213,7 +213,7 @@ func TestEverHosted_FailedPublishRecordsNothing(t *testing.T) {
 			t.Fatal("the successful publish did not record the name")
 		}
 		// A duplicate is a 409 and changes nothing.
-		if rec := publishTo(router, hostedSlug, "fresh", "1.0.0", "cg_test"); rec.Code != http.StatusConflict {
+		if rec := publishTo(router, hostedSlug, "fresh", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict {
 			t.Fatalf("duplicate: %d", rec.Code)
 		}
 	})
@@ -238,7 +238,7 @@ func TestEverHosted_RecordingIsRetriedAndRepeatedByLaterPublishes(t *testing.T) 
 	if everHostedHas(t, env, "flaky-two") || eh.calls != 3 {
 		t.Fatalf("recorded = %v after %d attempts, want 3 failed attempts", everHostedHas(t, env, "flaky-two"), eh.calls)
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/"+hostedSlug+"/flaky-two/-/flaky-two-1.0.0.tgz", "cg_test", nil); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/"+hostedSlug+"/flaky-two/-/flaky-two-1.0.0.tgz", "kurra_test", nil); rec.Code != http.StatusOK {
 		t.Fatal("the publish must stand when recording fails")
 	}
 	failed := env.auditEvents(audit.ActionEverHostedRecordFailed)
@@ -267,7 +267,7 @@ func TestEverHosted_ConcurrentFirstPublishesRecordOnce(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				codes[i] = publishTo(router, hostedSlug, "racer", fmt.Sprintf("1.0.%d", i), "cg_test").Code
+				codes[i] = publishTo(router, hostedSlug, "racer", fmt.Sprintf("1.0.%d", i), "kurra_test").Code
 			}()
 		}
 		close(start)
@@ -347,7 +347,7 @@ func TestEverHosted_ReleaseUsesTheNpmPurgeChecker(t *testing.T) {
 		release := func(extra string) int {
 			return env.apiCall(router, http.MethodDelete, "/ever-hosted?ecosystem=npm&name=foo"+extra, tokenAdmin, nil).Code
 		}
-		if code := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/foo", "cg_test", nil).Code; code != http.StatusForbidden {
+		if code := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/foo", "kurra_test", nil).Code; code != http.StatusForbidden {
 			t.Fatalf("mirror before release: %d", code)
 		}
 
@@ -374,7 +374,7 @@ func TestEverHosted_ReleaseUsesTheNpmPurgeChecker(t *testing.T) {
 		if everHostedHas(t, env, "foo") {
 			t.Fatal("the name is still recorded")
 		}
-		if code := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/foo", "cg_test", nil).Code; code == http.StatusForbidden {
+		if code := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/foo", "kurra_test", nil).Code; code == http.StatusForbidden {
 			t.Fatal("the mirror still refuses a released name")
 		}
 		events := env.auditEvents(audit.ActionEverHostedRelease)
@@ -396,7 +396,7 @@ func TestEverHosted_ReleaseKeepsReservedNamesDenied(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("confirmed release: %d %s", rec.Code, rec.Body.String())
 	}
-	if code := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/@acme/foo", "cg_test", nil).Code; code != http.StatusForbidden {
+	if code := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/@acme/foo", "kurra_test", nil).Code; code != http.StatusForbidden {
 		t.Fatalf("a reserved name must stay denied after release: %d", code)
 	}
 }
@@ -411,7 +411,7 @@ func TestLicenseLapse_NamespaceRules(t *testing.T) {
 		mustPublish(t, router, hostedSlug, "@acme/widget", "1.0.0")
 
 		env.ent.licensed = false
-		if rec := publishTo(router, hostedSlug, "@acme/widget", "1.1.0", "cg_test"); rec.Code != http.StatusForbidden || errorCode(t, rec) != api.CodeQuotaExceeded {
+		if rec := publishTo(router, hostedSlug, "@acme/widget", "1.1.0", "kurra_test"); rec.Code != http.StatusForbidden || errorCode(t, rec) != api.CodeQuotaExceeded {
 			t.Fatalf("publish in a lapse: %d %s", rec.Code, rec.Body.String())
 		}
 		if rec := env.reserveOn(router, regID, "other-*", nil); rec.Code != http.StatusForbidden {
@@ -449,7 +449,7 @@ func TestNamespace_TenantIsolation(t *testing.T) {
 	}
 	// t1's mirror still serves the name: it is only denied to t2's mirrors.
 	env.upstream.setPublic("only-t2")
-	if code := doNpmRequest(t1, http.MethodGet, "/npm/"+mirrorSlug+"/only-t2", "cg_test", nil).Code; code != http.StatusOK {
+	if code := doNpmRequest(t1, http.MethodGet, "/npm/"+mirrorSlug+"/only-t2", "kurra_test", nil).Code; code != http.StatusOK {
 		t.Fatalf("t1's mirror for t2's name: %d", code)
 	}
 

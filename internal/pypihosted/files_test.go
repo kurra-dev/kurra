@@ -116,7 +116,7 @@ func TestFile_RangeAndIfRange(t *testing.T) {
 	}
 	// Ranges are cut from ranged storage reads: the object itself is
 	// unchanged.
-	if rec = get(router, path, "cg_test"); rec.Body.String() != fileBody {
+	if rec = get(router, path, "kurra_test"); rec.Body.String() != fileBody {
 		t.Fatalf("whole file after ranges = %q", rec.Body.String())
 	}
 }
@@ -128,7 +128,7 @@ func TestFile_MetadataHeadRangeAndAdvertised(t *testing.T) {
 	router := e.router()
 	wheel := buildWheel(t, "demo_pkg", "1.0", ">=3.8")
 	mustUpload(t, router, uploadSpec{name: "demo-pkg", version: "1.0", filetype: "bdist_wheel", content: wheel})
-	doc := getIndex(t, e, "/pypi/main/simple/demo-pkg/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/demo-pkg/", "kurra_test")
 	if len(doc.Files) != 1 || doc.Files[0].CoreMetadata["sha256"] == "" {
 		t.Fatalf("index = %+v, want the wheel to advertise core-metadata", doc.Files)
 	}

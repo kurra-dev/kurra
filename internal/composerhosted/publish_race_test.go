@@ -39,7 +39,7 @@ func TestConcurrentUploadsOfOneVersion(t *testing.T) {
 		if created != 1 {
 			t.Fatalf("%d uploads succeeded, want exactly 1 (%v)", created, codes)
 		}
-		requireStatus(t, get(router, e.zipPath(t, router, "acme/race", "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, e.zipPath(t, router, "acme/race", "1.0.0"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -67,7 +67,7 @@ func TestConcurrentFirstUploadsOfDifferentVersions(t *testing.T) {
 				t.Fatalf("upload %s: status = %d", versions[i], code)
 			}
 		}
-		rec := get(router, composerPath(hostedSlug, "p2/acme/multi.json"), "cg_test")
+		rec := get(router, composerPath(hostedSlug, "p2/acme/multi.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if got := len(decodeP2(t, rec.Body.Bytes(), "acme/multi")); got != 5 {
 			t.Fatalf("tagged versions = %d, want 5", got)

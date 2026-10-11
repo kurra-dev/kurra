@@ -22,7 +22,7 @@ func TestGoClient_MirrorRefusesAHostedPath(t *testing.T) {
 	const mod = "example.com/pub/foo"
 	e.upstream.setPublic(mod)
 	consumer := newConsumer(t, mod)
-	mirror := newGoRun(t, base+"/go/"+mirrorSlug, host, cert, "cg_test")
+	mirror := newGoRun(t, base+"/go/"+mirrorSlug, host, cert, "kurra_test")
 
 	// Before the upload the mirror lists the public module.
 	if got := mirror.must(consumer, "list", "-m", "-versions", mod); strings.TrimSpace(got) != mod+" v1.0.0" {
@@ -48,7 +48,7 @@ func TestGoClient_MirrorRefusesAHostedPath(t *testing.T) {
 
 	// A comma does not rescue it: only 404 and 410 move on to the next proxy,
 	// and the hosted registry listed second is never asked for the reason.
-	both := newGoRun(t, base+"/go/"+mirrorSlug+","+base+"/go/"+hostedSlug, host, cert, "cg_test")
+	both := newGoRun(t, base+"/go/"+mirrorSlug+","+base+"/go/"+hostedSlug, host, cert, "kurra_test")
 	out, err = both.cmd(consumer, "list", "-m", "-versions", mod)
 	t.Logf("go list -m -versions with GOPROXY=mirror,hosted (err=%v):\n%s", err, out)
 	if err == nil || !strings.Contains(out, "403") {
@@ -57,7 +57,7 @@ func TestGoClient_MirrorRefusesAHostedPath(t *testing.T) {
 
 	// The hosted registry first serves the module, and the mirror is not asked.
 	hits := e.upstream.hitsFor("/" + mod + "/@v/list")
-	hostedFirst := newGoRun(t, base+"/go/"+hostedSlug+","+base+"/go/"+mirrorSlug, host, cert, "cg_test")
+	hostedFirst := newGoRun(t, base+"/go/"+hostedSlug+","+base+"/go/"+mirrorSlug, host, cert, "kurra_test")
 	if got := hostedFirst.must(consumer, "list", "-m", "-versions", mod); strings.TrimSpace(got) != mod+" v1.0.0" {
 		t.Fatalf("hosted first: go list -m -versions = %q", got)
 	}

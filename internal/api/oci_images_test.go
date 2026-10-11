@@ -294,7 +294,7 @@ func TestOCIProxyGetAuthenticated_RecordsTagAndManifestStructure(t *testing.T) {
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -344,7 +344,7 @@ func TestOCIProxyGetAuthenticated_TagsListDoesNotRecord(t *testing.T) {
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -371,7 +371,7 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 	manifestDigest := ociDigestOf(ociManifestBodyWithLayers)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+manifestDigest, nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -478,7 +478,7 @@ func TestOCIBlobGetHandler_ExtractsImageHistoryOnFirstConfigDownload(t *testing.
 	cfgDigest := ociDigestOf(ociImageConfigBodyWithHistory)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+cfgDigest, nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -531,7 +531,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionForOrdinaryLayerBlob(t *testing
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("layer-bytes"), nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -557,7 +557,7 @@ func TestOCIBlobGetHandler_SkipsHistoryExtractionWhenConfigTooLarge(t *testing.T
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf(ociImageConfigBodyWithHistory), nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -674,7 +674,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataOnFirstConfigDownload(t *testing
 	cfgDigest := ociDigestOf(ociHelmChartConfigBody)
 	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/"+cfgDigest, nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -741,7 +741,7 @@ func TestOCIBlobGetHandler_ExtractsChartMetadataThroughDockerLabeledUpstream(t *
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/grafana/loki/blobs/"+ociDigestOf(ociHelmChartConfigBody), nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -783,7 +783,7 @@ func TestOCIBlobGetHandler_FallsBackToUpstreamLabelForAnUnresolvedDigest(t *test
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("layer-bytes"), nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 

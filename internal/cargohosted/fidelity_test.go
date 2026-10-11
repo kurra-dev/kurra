@@ -79,7 +79,7 @@ func TestIndex_ETagFollowsEveryChange(t *testing.T) {
 		path := hostedURL + "/le/ft/left-pad"
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v1")})
 
-		rec := get(router, path, "cg_test")
+		rec := get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		etag := rec.Header().Get("ETag")
 		if etag == "" || strings.HasPrefix(etag, "W/") || rec.Header().Get("Last-Modified") == "" {
@@ -90,7 +90,7 @@ func TestIndex_ETagFollowsEveryChange(t *testing.T) {
 		}
 
 		cond := func(tag string) *httptest.ResponseRecorder {
-			return request(router, http.MethodGet, path, "cg_test", map[string]string{"If-None-Match": tag})
+			return request(router, http.MethodGet, path, "kurra_test", map[string]string{"If-None-Match": tag})
 		}
 		if rec := cond(etag); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 			t.Fatalf("matching If-None-Match: status %d, %d body bytes", rec.Code, rec.Body.Len())
@@ -99,14 +99,14 @@ func TestIndex_ETagFollowsEveryChange(t *testing.T) {
 			t.Fatalf("other tag: status %d", rec.Code)
 		}
 		lastMod := rec.Header().Get("Last-Modified")
-		if rec := request(router, http.MethodGet, path, "cg_test", map[string]string{"If-Modified-Since": lastMod}); rec.Code != http.StatusNotModified {
+		if rec := request(router, http.MethodGet, path, "kurra_test", map[string]string{"If-Modified-Since": lastMod}); rec.Code != http.StatusNotModified {
 			t.Fatalf("If-Modified-Since: status %d", rec.Code)
 		}
 
 		changed := func(what string, do func()) string {
 			t.Helper()
 			do()
-			rec := get(router, path, "cg_test")
+			rec := get(router, path, "kurra_test")
 			requireStatus(t, rec, http.StatusOK)
 			next := rec.Header().Get("ETag")
 			if next == etag {
@@ -130,19 +130,19 @@ func TestIndex_ETagFollowsEveryChange(t *testing.T) {
 		changed("an unyank", func() { yank(http.MethodPut, "unyank") })
 
 		// A refused duplicate leaves it alone too.
-		etag = get(router, path, "cg_test").Header().Get("ETag")
+		etag = get(router, path, "kurra_test").Header().Get("ETag")
 		requireStatus(t, publish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")}), http.StatusConflict)
 		if cond(etag).Code != http.StatusNotModified {
 			t.Fatal("a refused publish changed the ETag")
 		}
 
 		// HEAD answers the headers only.
-		head := request(router, http.MethodHead, path, "cg_test", nil)
+		head := request(router, http.MethodHead, path, "kurra_test", nil)
 		if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("ETag") != etag {
 			t.Fatalf("HEAD: status %d, %d body bytes, ETag %q", head.Code, head.Body.Len(), head.Header().Get("ETag"))
 		}
 		// An unknown crate has no validators.
-		miss := get(router, hostedURL+"/no/pe/nope", "cg_test")
+		miss := get(router, hostedURL+"/no/pe/nope", "kurra_test")
 		requireCargoError(t, miss, http.StatusNotFound)
 		if miss.Header().Get("ETag") != "" {
 			t.Fatal("a 404 carries an ETag")
@@ -164,7 +164,7 @@ func TestIndexLine_PubtimeAndFeatureSyntax(t *testing.T) {
 		mustPublish(t, router, publishSpec{meta: m, crate: []byte("f1")})
 		mustPublish(t, router, publishSpec{meta: meta("feat", "1.1.0"), crate: []byte("f2")})
 
-		lines := indexLines(t, get(router, hostedURL+"/fe/at/feat", "cg_test"))
+		lines := indexLines(t, get(router, hostedURL+"/fe/at/feat", "kurra_test"))
 		first := lines[0]
 		pub, err := time.Parse("2006-01-02T15:04:05Z", first["pubtime"].(string))
 		if err != nil || pub.Before(before) || pub.After(time.Now().Add(time.Second)) {
@@ -187,7 +187,7 @@ func TestIndexLine_PubtimeAndFeatureSyntax(t *testing.T) {
 
 		// pubtime is the publish time and stays put on yank.
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/feat/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
-		again := indexLines(t, get(router, hostedURL+"/fe/at/feat", "cg_test"))[0]
+		again := indexLines(t, get(router, hostedURL+"/fe/at/feat", "kurra_test"))[0]
 		if again["pubtime"] != first["pubtime"] || again["yanked"] != true {
 			t.Fatalf("after yank: pubtime %v (was %v), yanked %v", again["pubtime"], first["pubtime"], again["yanked"])
 		}
@@ -200,31 +200,31 @@ func TestDownload_ValidatorsHeadAndRange(t *testing.T) {
 		crate := []byte("0123456789abcdef")
 		mustPublish(t, router, publishSpec{meta: meta("dl", "1.0.0"), crate: crate})
 		path := hostedURL + "/api/v1/crates/dl/1.0.0/download"
-		cksum := indexLines(t, get(router, hostedURL+"/2/dl", "cg_test"))[0]["cksum"].(string)
+		cksum := indexLines(t, get(router, hostedURL+"/2/dl", "kurra_test"))[0]["cksum"].(string)
 
-		rec := get(router, path, "cg_test")
+		rec := get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Header().Get("ETag") != `"`+cksum+`"` || rec.Header().Get("Accept-Ranges") != "bytes" || rec.Header().Get("Last-Modified") == "" {
 			t.Fatalf("headers: %v", rec.Header())
 		}
-		if rec := request(router, http.MethodGet, path, "cg_test", map[string]string{"If-None-Match": `"` + cksum + `"`}); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
+		if rec := request(router, http.MethodGet, path, "kurra_test", map[string]string{"If-None-Match": `"` + cksum + `"`}); rec.Code != http.StatusNotModified || rec.Body.Len() != 0 {
 			t.Fatalf("conditional GET: status %d", rec.Code)
 		}
-		head := request(router, http.MethodHead, path, "cg_test", nil)
+		head := request(router, http.MethodHead, path, "kurra_test", nil)
 		if head.Code != http.StatusOK || head.Body.Len() != 0 || head.Header().Get("Content-Length") != "16" {
 			t.Fatalf("HEAD: status %d, body %d, Content-Length %q", head.Code, head.Body.Len(), head.Header().Get("Content-Length"))
 		}
-		part := request(router, http.MethodGet, path, "cg_test", map[string]string{"Range": "bytes=4-9"})
+		part := request(router, http.MethodGet, path, "kurra_test", map[string]string{"Range": "bytes=4-9"})
 		if part.Code != http.StatusPartialContent || part.Body.String() != "456789" || part.Header().Get("Content-Range") != "bytes 4-9/16" {
 			t.Fatalf("Range: status %d, body %q, Content-Range %q", part.Code, part.Body.String(), part.Header().Get("Content-Range"))
 		}
 		// A yanked version is still served with the same validators.
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/dl/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
-		if rec := get(router, path, "cg_test"); rec.Code != http.StatusOK || rec.Header().Get("ETag") != `"`+cksum+`"` {
+		if rec := get(router, path, "kurra_test"); rec.Code != http.StatusOK || rec.Header().Get("ETag") != `"`+cksum+`"` {
 			t.Fatalf("yanked download: status %d", rec.Code)
 		}
-		requireCargoError(t, request(router, http.MethodGet, hostedURL+"/api/v1/crates/dl/9.9.9/download", "cg_test", nil), http.StatusNotFound)
-		if rec := request(router, http.MethodHead, hostedURL+"/api/v1/crates/dl/9.9.9/download", "cg_test", nil); rec.Code != http.StatusNotFound {
+		requireCargoError(t, request(router, http.MethodGet, hostedURL+"/api/v1/crates/dl/9.9.9/download", "kurra_test", nil), http.StatusNotFound)
+		if rec := request(router, http.MethodHead, hostedURL+"/api/v1/crates/dl/9.9.9/download", "kurra_test", nil); rec.Code != http.StatusNotFound {
 			t.Fatalf("HEAD of a missing version: status %d", rec.Code)
 		}
 	})
@@ -282,14 +282,14 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused {
 			t.Fatalf("forbidden yank event = %+v", ev)
 		}
-		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/aud/owners", "cg_test", []byte(`{"users":["x"]}`)), http.StatusNotImplemented)
+		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/aud/owners", "kurra_test", []byte(`{"users":["x"]}`)), http.StatusNotImplemented)
 		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported {
 			t.Fatalf("owner event = %+v", ev)
 		}
 
 		// Reads are metered, not audited as writes; a HEAD or 304 meters nothing.
 		before := rec.count()
-		requireStatus(t, get(router, hostedURL+"/api/v1/crates/aud/1.0.0/download", "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, hostedURL+"/api/v1/crates/aud/1.0.0/download", "kurra_test"), http.StatusOK)
 		if rec.count() != before+1 {
 			t.Fatalf("a download reported %d events", rec.count()-before)
 		}
@@ -297,8 +297,8 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 			t.Fatalf("read event = %+v", ev)
 		}
 		before = rec.count()
-		request(router, http.MethodHead, hostedURL+"/api/v1/crates/aud/1.0.0/download", "cg_test", nil)
-		get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		request(router, http.MethodHead, hostedURL+"/api/v1/crates/aud/1.0.0/download", "kurra_test", nil)
+		get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
 		if rec.count() != before {
 			t.Fatalf("HEAD and index reads reported %d events", rec.count()-before)
 		}
@@ -314,24 +314,24 @@ func TestOwnersAndSearchAnswerClearly(t *testing.T) {
 		var doc struct {
 			Users []map[string]any `json:"users"`
 		}
-		rec := get(router, owners, "cg_test")
+		rec := get(router, owners, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || len(doc.Users) != 1 {
 			t.Fatalf("owners = %s", rec.Body.String())
 		}
-		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/nope/owners", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/nope/owners", "kurra_test"), http.StatusNotFound)
 		for _, method := range []string{http.MethodPut, http.MethodDelete} {
-			detail := requireCargoError(t, doCargoRequest(router, method, owners, "cg_test", []byte(`{"users":["x"]}`)), http.StatusNotImplemented)
+			detail := requireCargoError(t, doCargoRequest(router, method, owners, "kurra_test", []byte(`{"users":["x"]}`)), http.StatusNotImplemented)
 			if !strings.Contains(detail, "kurra") {
 				t.Fatalf("detail = %q", detail)
 			}
 		}
 		requireCargoError(t, doCargoRequest(router, http.MethodPut, owners, tokenReader, nil), http.StatusForbidden)
 
-		requireCargoError(t, get(router, hostedURL+"/api/v1/crates?q=own&per_page=10", "cg_test"), http.StatusNotImplemented)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates?q=own&per_page=10", "kurra_test"), http.StatusNotImplemented)
 
 		// A mirror's search is an empty result, not an error.
-		rec = get(router, "/cargo/"+mirrorSlug+"/api/v1/crates?q=serde", "cg_test")
+		rec = get(router, "/cargo/"+mirrorSlug+"/api/v1/crates?q=serde", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if strings.ReplaceAll(rec.Body.String(), " ", "") != `{"crates":[],"meta":{"total":0}}` {
 			t.Fatalf("mirror search = %s", rec.Body.String())
@@ -342,7 +342,7 @@ func TestOwnersAndSearchAnswerClearly(t *testing.T) {
 func TestUnauthorizedCarriesTheCargoChallenge(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
-	for _, token := range []string{"", "cg_unknown"} {
+	for _, token := range []string{"", "kurra_unknown"} {
 		rec := request(router, http.MethodGet, hostedURL+"/config.json", token, nil)
 		requireStatus(t, rec, http.StatusUnauthorized)
 		if got, want := rec.Header().Get("WWW-Authenticate"), `Cargo login_url="`+publicBase+`/"`; got != want {
@@ -356,16 +356,16 @@ func TestMirrorIndex_ConditionalAndNoHead(t *testing.T) {
 	router := e.router()
 	path := "/cargo/" + mirrorSlug + "/3/f/foo"
 
-	rec := get(router, path, "cg_test")
+	rec := get(router, path, "kurra_test")
 	requireStatus(t, rec, http.StatusOK)
 	etag := rec.Header().Get("ETag")
 	if etag == "" || rec.Header().Get("Cache-Control") != "private, no-cache" {
 		t.Fatalf("mirror index validators: ETag %q, Cache-Control %q", etag, rec.Header().Get("Cache-Control"))
 	}
-	if rec := request(router, http.MethodGet, path, "cg_test", map[string]string{"If-None-Match": etag}); rec.Code != http.StatusNotModified {
+	if rec := request(router, http.MethodGet, path, "kurra_test", map[string]string{"If-None-Match": etag}); rec.Code != http.StatusNotModified {
 		t.Fatalf("matching If-None-Match: status %d", rec.Code)
 	}
-	if rec := request(router, http.MethodHead, path, "cg_test", nil); rec.Code != http.StatusMethodNotAllowed {
+	if rec := request(router, http.MethodHead, path, "kurra_test", nil); rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("HEAD on a mirror: status %d, want 405", rec.Code)
 	}
 }

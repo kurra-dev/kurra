@@ -55,12 +55,12 @@ const (
 	hostedSlug  = "corp"
 	signedSlug  = "signed"
 	mirrorSlug  = "alpine"
-	tokenMember = "cg_member" // a publisher in the env's tenant
-	tokenAdmin  = "cg_admin"  // an administrator of the env's tenant
-	tokenReader = "cg_reader" // a reader in the env's tenant
+	tokenMember = "kurra_member" // a publisher in the env's tenant
+	tokenAdmin  = "kurra_admin"  // an administrator of the env's tenant
+	tokenReader = "kurra_reader" // a reader in the env's tenant
 	// tokenDeleter holds apk:pull and apk:delete in the env's tenant, not
 	// apk:publish or registries:admin.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 	keyName      = "corp@example.test-5f3a9c10.rsa.pub"
 	branch       = "v3.20"
 )

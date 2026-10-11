@@ -27,7 +27,7 @@ import (
 const (
 	orgPermOrg    = "o1"
 	orgPermUser   = "u-org"
-	orgPermToken  = "cg_org_perm"
+	orgPermToken  = "kurra_org_perm"
 	orgPermTarget = "66666666-6666-6666-6666-666666666666"
 )
 
@@ -353,7 +353,7 @@ func (e *orgRouteEnv) callAs(token, method, path, body string) *httptest.Respons
 // next request in this process, not after the cache expires.
 func TestOrgMemberships_ChangesApplyImmediately(t *testing.T) {
 	env := newOrgRouteEnv(t, tenancy.OrgRoleOwner, tenantAdminPrincipalFor(orgPermUser))
-	const targetToken = "cg_target"
+	const targetToken = "kurra_target"
 	env.tokens.tokens[targetToken] = tenantAdminPrincipalFor(orgPermTarget)
 	settings := "/api/v1/organizations/o1/settings"
 

@@ -12,7 +12,7 @@ import (
 )
 
 func getSimple(e *env, accept string) *httptest.ResponseRecorder {
-	return doRequest(e.router(), http.MethodGet, "/pypi/main/simple/my-package/", "cg_test", accept)
+	return doRequest(e.router(), http.MethodGet, "/pypi/main/simple/my-package/", "kurra_test", accept)
 }
 
 // pip and uv reject the index unless the Content-Type is a
@@ -88,11 +88,11 @@ func TestSimpleIndex_HTMLIsPEP503(t *testing.T) {
 // of the same registry, and an invalid one is a 404.
 func TestSimpleIndex_RedirectsNonNormalizedNameWithinRegistry(t *testing.T) {
 	e := newEnv(t)
-	rec := get(e.router(), "/pypi/main/simple/My_Package/", "cg_test")
+	rec := get(e.router(), "/pypi/main/simple/My_Package/", "kurra_test")
 	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/pypi/main/simple/my-package/" {
 		t.Fatalf("status = %d, Location = %q, want 301 to /pypi/main/simple/my-package/", rec.Code, rec.Header().Get("Location"))
 	}
-	if rec := get(e.router(), "/pypi/main/simple/-bad/", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(e.router(), "/pypi/main/simple/-bad/", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("invalid name: status = %d, want 404", rec.Code)
 	}
 }
@@ -142,7 +142,7 @@ func TestHostedLookupFailure_Is502AndNeverReachesUpstream(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e.handler.Store = tc.store
-			if rec := get(router, tc.path, "cg_test"); rec.Code != http.StatusBadGateway {
+			if rec := get(router, tc.path, "kurra_test"); rec.Code != http.StatusBadGateway {
 				t.Fatalf("status = %d, want 502", rec.Code)
 			}
 			if n := e.upstreamHits.Load(); n != 0 {

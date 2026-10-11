@@ -101,7 +101,7 @@ func TestUpload_IngesterError_DoesNotFailUpload(t *testing.T) {
 	if rec := uploadPip25(t, router); rec.Code != http.StatusOK {
 		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := get(router, "/pypi/main/files/pip/pip-25.2-py3-none-any.whl", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/main/files/pip/pip-25.2-py3-none-any.whl", "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("file GET status = %d, want 200", rec.Code)
 	}
 }

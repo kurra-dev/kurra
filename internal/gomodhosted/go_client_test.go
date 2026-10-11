@@ -133,7 +133,7 @@ func TestGoClient_ConsumesHostedModule(t *testing.T) {
 			e.mustUpload(t, router, mod, v, buildModuleZipWith(t, mod, v, "1.21", fooSource))
 		}
 
-		g := newGoRun(t, base+"/go/"+hostedSlug, host, cert, "cg_test")
+		g := newGoRun(t, base+"/go/"+hostedSlug, host, cert, "kurra_test")
 		consumer := newConsumer(t, mod)
 
 		versions := g.must(consumer, "list", "-m", "-versions", mod)
@@ -167,7 +167,7 @@ func TestGoClient_ConsumesHostedModule(t *testing.T) {
 		if out, err := wrong.cmd(consumer, "list", "-m", "-versions", mod); err == nil || !strings.Contains(out, "401") {
 			t.Fatalf("a wrong token: err = %v, output %q; want 401", err, out)
 		}
-		unknown := newGoRun(t, base+"/go/nope", host, cert, "cg_test")
+		unknown := newGoRun(t, base+"/go/nope", host, cert, "kurra_test")
 		if out, err := unknown.cmd(consumer, "list", "-m", "-versions", mod); err == nil || !strings.Contains(out, "404") {
 			t.Fatalf("an unknown registry: err = %v, output %q; want 404", err, out)
 		}
@@ -186,7 +186,7 @@ func TestGoClient_CommaListFallsThroughOnHostedMiss(t *testing.T) {
 	e.mustUpload(t, router, mod, "v1.0.0", buildModuleZipWith(t, mod, "v1.0.0", "1.21", fooSource))
 
 	proxies := base + "/go/" + hostedSlug + "," + base + "/go/" + mirrorSlug
-	g := newGoRun(t, proxies, host, cert, "cg_test")
+	g := newGoRun(t, proxies, host, cert, "kurra_test")
 	consumer := newConsumer(t, mod)
 
 	if got := g.must(consumer, "list", "-m", "-versions", mod); strings.TrimSpace(got) != mod+" v1.0.0" {

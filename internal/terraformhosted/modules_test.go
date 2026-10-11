@@ -445,7 +445,7 @@ func TestModule_AuthAndTenants(t *testing.T) {
 		path := versionsPath(nsAcme, modVPC, sysAWS)
 
 		requireStatus(t, e.get(e.hosted, path, ""), http.StatusUnauthorized)
-		requireStatus(t, e.get(e.hosted, path, "cg_nonsense"), http.StatusUnauthorized)
+		requireStatus(t, e.get(e.hosted, path, "kurra_nonsense"), http.StatusUnauthorized)
 		// A token of another tenant is valid for kurra but not for this registry.
 		requireStatus(t, e.get(e.hosted, path, tokenOther), http.StatusForbidden)
 		requireStatus(t, e.get(e.hosted, downloadPath(nsAcme, modVPC, sysAWS, "1.0.0"), tokenOther), http.StatusForbidden)
@@ -464,7 +464,7 @@ func TestModule_UploadRouteAuthAndRegistryChecks(t *testing.T) {
 		fields := [][2]string{{"namespace", nsAcme}, {"name", modVPC}, {"system", sysAWS}, {"version", "1.0.0"}}
 		files := []file{{"archive", "m.tar.gz", archive}}
 
-		requireStatus(t, e.post(t, "cg_nonsense", e.moduleUploadPath(e.hosted.ID), fields, files), http.StatusUnauthorized)
+		requireStatus(t, e.post(t, "kurra_nonsense", e.moduleUploadPath(e.hosted.ID), fields, files), http.StatusUnauthorized)
 		if rec := e.post(t, tokenReader, e.moduleUploadPath(e.hosted.ID), fields, files); rec.Code != http.StatusForbidden {
 			t.Errorf("a reader uploading: status = %d, want 403", rec.Code)
 		}

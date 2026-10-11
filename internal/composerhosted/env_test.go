@@ -479,12 +479,12 @@ const (
 	hostedSlug  = "corp"
 	otherSlug   = "second"
 	mirrorSlug  = "packagist"
-	tokenOther  = "cg_other" // a publisher in tenant t2
-	tokenReader = "cg_read"  // a reader in tenant t1
-	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+	tokenOther  = "kurra_other" // a publisher in tenant t2
+	tokenReader = "kurra_read"  // a reader in tenant t1
+	tokenAdmin  = "kurra_admin" // an administrator of tenant t1
 	// tokenDeleter holds composer:pull and composer:delete in tenant t1, not
 	// composer:publish or registries:admin. newEnv only.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 	publicBase   = "https://kurra.example.com"
 )
 
@@ -588,7 +588,7 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -661,9 +661,9 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+		"kurra_test": {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+		tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A publisher in a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}}
@@ -748,7 +748,7 @@ func (e *env) zipPath(t *testing.T, router http.Handler, name, version string) s
 	if strings.HasPrefix(version, "dev-") || strings.HasSuffix(version, "-dev") {
 		doc = "p2/" + name + "~dev.json"
 	}
-	rec := get(router, composerPath(hostedSlug, doc), "cg_test")
+	rec := get(router, composerPath(hostedSlug, doc), "kurra_test")
 	requireStatus(t, rec, http.StatusOK)
 	for _, entry := range decodeP2(t, rec.Body.Bytes(), name) {
 		if entry["version"] == version {
@@ -895,7 +895,7 @@ func newUploadRequest(t *testing.T, token, path, version string, zipBytes []byte
 func (e *env) upload(t *testing.T, router http.Handler, registryID, version string, zipBytes []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, newUploadRequest(t, "cg_test", e.uploadPath(registryID), version, zipBytes))
+	router.ServeHTTP(rec, newUploadRequest(t, "kurra_test", e.uploadPath(registryID), version, zipBytes))
 	return rec
 }
 

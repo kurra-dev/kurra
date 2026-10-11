@@ -148,7 +148,7 @@ func TestNpmMirrorDeny_OtherNamesStillServed(t *testing.T) {
 
 // bulkAudit posts a bulk advisory request to the registry's slug.
 func bulkAudit(env *npmMirrorEnv, slug, body string) (code int, resp string) {
-	rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/"+slug+"/-/npm/v1/security/advisories/bulk", "cg_test", []byte(body))
+	rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/"+slug+"/-/npm/v1/security/advisories/bulk", "kurra_test", []byte(body))
 	return rec.Code, rec.Body.String()
 }
 
@@ -211,7 +211,7 @@ func TestNpmMirrorAudit_DeniedNamesNeverReachTheUpstream(t *testing.T) {
 		body := `{"name":"reserved-name","version":"1.0.0","requires":{"lodash":"^4","@reserved/lib":"^1"},` +
 			`"dependencies":{"lodash":{"version":"4.17.4"},` +
 			`"@reserved/lib":{"version":"1.0.0","requires":{"minimist":"1.2.0"},"dependencies":{"minimist":{"version":"1.2.0"}}}}}`
-		rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/mirror-a/-/npm/v1/security/audits/quick", "cg_test", []byte(body))
+		rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/mirror-a/-/npm/v1/security/audits/quick", "kurra_test", []byte(body))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
@@ -254,13 +254,13 @@ func TestNpmMirrorAudit_DeniedNamesNeverReachTheAdvisoryCache(t *testing.T) {
 	deps.MirrorDenier = den
 	router := NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/advisories/bulk", "cg_test",
+	rec := doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/advisories/bulk", "kurra_test",
 		[]byte(`{"lodash":["4.17.4"],"@reserved/lib":["1.0.0"]}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("bulk: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	quick := `{"name":"app","version":"1.0.0","requires":{"@reserved/lib":"^1"},"dependencies":{"left-pad":{"version":"1.3.0"},"@reserved/lib":{"version":"1.0.0"}}}`
-	rec = doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/audits/quick", "cg_test", []byte(quick))
+	rec = doNpmRequest(router, http.MethodPost, "/npm/"+npmTestMirror+"/-/npm/v1/security/audits/quick", "kurra_test", []byte(quick))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("quick: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -291,7 +291,7 @@ func TestNpmHostedAudit_IsAnsweredLocally(t *testing.T) {
 	if code != http.StatusOK || resp != `{}` {
 		t.Fatalf("bulk: status = %d, body = %q, want 200 {}", code, resp)
 	}
-	rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/team/-/npm/v1/security/audits/quick", "cg_test",
+	rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/team/-/npm/v1/security/audits/quick", "kurra_test",
 		[]byte(`{"name":"@acme/app","version":"1.0.0","dependencies":{"@acme/secret":{"version":"1.0.0"}}}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("quick: status = %d", rec.Code)

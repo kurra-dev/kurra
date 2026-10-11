@@ -45,7 +45,7 @@ func TestRealComposer_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	// The tenant's mirror now refuses the name, whatever the upstream has.
 	res := client.runProject(project{
 		repositories: []any{client.hostedRepo(mirrorSlug), map[string]any{"packagist.org": false}},
-		require:      map[string]string{"acme/demo": "*"}, auth: client.basicAuth("cg_test"),
+		require:      map[string]string{"acme/demo": "*"}, auth: client.basicAuth("kurra_test"),
 		script: "composer update --no-interaction --no-progress --no-install --no-scripts --no-plugins 2>&1",
 	})
 	t.Logf("composer through the mirror (err=%v):\n%s", res.err, res.output)
@@ -57,7 +57,7 @@ func TestRealComposer_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	}
 
 	// The hosted registry itself still serves it.
-	if res := client.run(hostedSlug, "cg_test", "stable", map[string]string{"acme/demo": "^1.0"}); res.err != nil || res.lockedPackage("acme/demo") == nil {
+	if res := client.run(hostedSlug, "kurra_test", "stable", map[string]string{"acme/demo": "^1.0"}); res.err != nil || res.lockedPackage("acme/demo") == nil {
 		t.Fatalf("install from the hosted registry: %v\n%s", res.err, res.output)
 	}
 }

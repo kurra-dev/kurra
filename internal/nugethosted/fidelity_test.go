@@ -76,7 +76,7 @@ func conditional(router http.Handler, method, path string, header map[string]str
 	for k, v := range header {
 		h.Set(k, v)
 	}
-	return request(router, method, path, "cg_test", nil, h)
+	return request(router, method, path, "kurra_test", nil, h)
 }
 
 // validators returns the ETag and Last-Modified of a successful response.
@@ -275,7 +275,7 @@ func TestValidators_Registration(t *testing.T) {
 			{"a push", func() { mustPush(t, router, simple(t, "Acme.Widgets", "1.1.0")) }},
 			{"an unlist", func() { unlist(t, router, "acme.widgets", "1.0.0") }},
 			{"a deprecation", func() {
-				requireStatus(t, e.adminDo(router, http.MethodPut, e.deprecationPath(e.hosted, "acme.widgets", "1.1.0"), "cg_test", `{"reasons":["Legacy"],"message":"old"}`), http.StatusOK)
+				requireStatus(t, e.adminDo(router, http.MethodPut, e.deprecationPath(e.hosted, "acme.widgets", "1.1.0"), "kurra_test", `{"reasons":["Legacy"],"message":"old"}`), http.StatusOK)
 			}},
 		}
 		for _, ch := range changes {
@@ -308,7 +308,7 @@ func TestDeprecation_Registration(t *testing.T) {
 		mustPush(t, router, simple(t, "Acme.Widgets", "2.0.0"))
 		path := e.deprecationPath(e.hosted, "ACME.widgets", "1")
 
-		rec := e.adminDo(router, http.MethodPut, path, "cg_test", `{"reasons":["legacy","CriticalBugs","Legacy"],"message":"use the new one","alternate_package":{"id":"Acme.Gadgets","range":"[2.0.0,)"}}`)
+		rec := e.adminDo(router, http.MethodPut, path, "kurra_test", `{"reasons":["legacy","CriticalBugs","Legacy"],"message":"use the new one","alternate_package":{"id":"Acme.Gadgets","range":"[2.0.0,)"}}`)
 		requireStatus(t, rec, http.StatusOK)
 		var resp struct {
 			ID         string   `json:"id"`
@@ -367,14 +367,14 @@ func TestDeprecation_Registration(t *testing.T) {
 		}
 
 		// An alternate package without a range defaults to any version.
-		requireStatus(t, e.adminDo(router, http.MethodPut, path, "cg_test", `{"reasons":["Other"],"alternate_package":{"id":"Acme.Gadgets"}}`), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodPut, path, "kurra_test", `{"reasons":["Other"],"alternate_package":{"id":"Acme.Gadgets"}}`), http.StatusOK)
 		if !strings.Contains(get(router, hostedURL+"/v3/registration/acme.widgets/index.json").Body.String(), `"range":"*"`) {
 			t.Error("an alternate package with no range does not default to *")
 		}
 
 		// Clearing removes it; clearing again is a no-op.
-		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "cg_test", ""), http.StatusOK)
-		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "cg_test", ""), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "kurra_test", ""), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "kurra_test", ""), http.StatusOK)
 		if strings.Contains(get(router, hostedURL+"/v3/registration/acme.widgets/index.json").Body.String(), `"deprecation"`) {
 			t.Error("a cleared deprecation is still served")
 		}
@@ -399,14 +399,14 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 			rec    *httptest.ResponseRecorder
 			status int
 		}{
-			{"no reasons", put("cg_test", path, `{}`), http.StatusBadRequest},
-			{"unknown reason", put("cg_test", path, `{"reasons":["Boring"]}`), http.StatusBadRequest},
-			{"bad json", put("cg_test", path, `{`), http.StatusBadRequest},
-			{"bad alternate id", put("cg_test", path, `{"reasons":["Legacy"],"alternate_package":{"id":"not valid!"}}`), http.StatusBadRequest},
-			{"unknown version", put("cg_test", e.deprecationPath(e.hosted, "acme.widgets", "9.9.9"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
-			{"unknown package", put("cg_test", e.deprecationPath(e.hosted, "acme.nope", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
-			{"malformed version", put("cg_test", e.deprecationPath(e.hosted, "acme.widgets", "x.y"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
-			{"the mirror", put("cg_test", e.deprecationPath(e.mirror, "acme.widgets", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusConflict},
+			{"no reasons", put("kurra_test", path, `{}`), http.StatusBadRequest},
+			{"unknown reason", put("kurra_test", path, `{"reasons":["Boring"]}`), http.StatusBadRequest},
+			{"bad json", put("kurra_test", path, `{`), http.StatusBadRequest},
+			{"bad alternate id", put("kurra_test", path, `{"reasons":["Legacy"],"alternate_package":{"id":"not valid!"}}`), http.StatusBadRequest},
+			{"unknown version", put("kurra_test", e.deprecationPath(e.hosted, "acme.widgets", "9.9.9"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
+			{"unknown package", put("kurra_test", e.deprecationPath(e.hosted, "acme.nope", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
+			{"malformed version", put("kurra_test", e.deprecationPath(e.hosted, "acme.widgets", "x.y"), `{"reasons":["Legacy"]}`), http.StatusNotFound},
+			{"the mirror", put("kurra_test", e.deprecationPath(e.mirror, "acme.widgets", "1.0.0"), `{"reasons":["Legacy"]}`), http.StatusConflict},
 			{"reader token", put(tokenReader, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
 			{"another tenant", put(tokenOther, path, `{"reasons":["Legacy"]}`), http.StatusForbidden},
 		}
@@ -435,14 +435,14 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 		// does not stop it.
 		e.ent.licensed.Store(false)
 		e.gov.reset()
-		requireStatus(t, put("cg_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
+		requireStatus(t, put("kurra_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
 		ev := e.gov.only(t)
 		if ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedDeprecate || ev.Outcome != hosted.OutcomeSuccess || ev.Name != "acme.widgets" ||
 			!strings.Contains(ev.Detail, "changed=true") || ev.Registry.ID != e.hosted {
 			t.Errorf("event = %+v", ev)
 		}
 		e.gov.reset()
-		requireStatus(t, put("cg_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
+		requireStatus(t, put("kurra_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
 		if ev := e.gov.only(t); !strings.Contains(ev.Detail, "changed=false") {
 			t.Errorf("a repeat is not recorded as a no-op: %+v", ev)
 		}
@@ -725,7 +725,7 @@ func TestUnsupportedMethods(t *testing.T) {
 		for _, doc := range docs {
 			for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 				e.gov.reset()
-				rec := request(router, method, hostedURL+doc, "cg_test", nil, nil)
+				rec := request(router, method, hostedURL+doc, "kurra_test", nil, nil)
 				if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
 					t.Errorf("%s %s: status %d, Allow %q; want 405, GET, HEAD", method, doc, rec.Code, rec.Header().Get("Allow"))
 					continue
@@ -745,7 +745,7 @@ func TestUnsupportedMethods(t *testing.T) {
 			{http.MethodPut, "/v3/push/acme.widgets/1.0.0", "DELETE, POST"},
 			{http.MethodPatch, "/v3/push/acme.widgets/1.0.0", "DELETE, POST"},
 		} {
-			rec := request(router, tc.method, hostedURL+tc.path, "cg_test", nil, nil)
+			rec := request(router, tc.method, hostedURL+tc.path, "kurra_test", nil, nil)
 			if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != tc.allow {
 				t.Errorf("%s %s: status %d, Allow %q; want 405, %q", tc.method, tc.path, rec.Code, rec.Header().Get("Allow"), tc.allow)
 			}
@@ -759,13 +759,13 @@ func TestUnsupportedMethods(t *testing.T) {
 			{http.MethodDelete, "/v3-flatcontainer/acme.widgets/index.json"},
 			{http.MethodPut, "/v3/index.json"},
 		} {
-			rec := request(router, tc.method, mirror+tc.path, "cg_test", nil, nil)
+			rec := request(router, tc.method, mirror+tc.path, "kurra_test", nil, nil)
 			if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
 				t.Errorf("mirror %s %s: status %d, Allow %q", tc.method, tc.path, rec.Code, rec.Header().Get("Allow"))
 			}
 		}
 		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, newPush(t, mirror, "cg_test", simple(t, "Acme.Other", "1.0.0")))
+		router.ServeHTTP(rec, newPush(t, mirror, "kurra_test", simple(t, "Acme.Other", "1.0.0")))
 		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") == "" {
 			t.Errorf("mirror push: status %d, Allow %q", rec.Code, rec.Header().Get("Allow"))
 		}

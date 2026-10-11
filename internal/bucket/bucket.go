@@ -161,5 +161,5 @@ func GenerateExternalID() (string, error) {
 	if _, err := rand.Read(raw); err != nil {
 		return "", fmt.Errorf("bucket: generate external id: %w", err)
 	}
-	return "cg_ext_" + hex.EncodeToString(raw), nil
+	return "kurra_ext_" + hex.EncodeToString(raw), nil
 }

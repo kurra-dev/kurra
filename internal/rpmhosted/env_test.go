@@ -63,13 +63,13 @@ const (
 	mirrorSlug = "epel"
 	// privateMirrorSlug is a mirror whose upstream needs a Basic credential.
 	privateMirrorSlug = "vendor"
-	tokenMember       = "cg_member" // a publisher in the env's tenant
-	tokenAdmin        = "cg_admin"  // an administrator of the env's tenant
-	tokenReader       = "cg_reader" // a reader in the env's tenant
-	tokenOther        = "cg_other"  // a publisher in a second tenant that has its own "corp" registry
+	tokenMember       = "kurra_member" // a publisher in the env's tenant
+	tokenAdmin        = "kurra_admin"  // an administrator of the env's tenant
+	tokenReader       = "kurra_reader" // a reader in the env's tenant
+	tokenOther        = "kurra_other"  // a publisher in a second tenant that has its own "corp" registry
 	// tokenDeleter holds rpm:pull and rpm:delete in the env's tenant, not
 	// rpm:publish or registries:admin.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 )
 
 type fakeTokenStore struct {

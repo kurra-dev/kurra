@@ -83,7 +83,7 @@ if it is not 443):
 
 ```hcl
 credentials "acme.registry.example.com" {
-  token = "cg_..."
+  token = "kurra_..."
 }
 ```
 

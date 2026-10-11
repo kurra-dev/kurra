@@ -11,8 +11,8 @@ func TestGoAuth_UnauthorizedChallenges(t *testing.T) {
 	engine := authTestEngine(withGoAuth(authTestTokens(), nil))
 	for name, setup := range map[string]func(*http.Request){
 		"no credentials": nil,
-		"bad bearer":     func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_wrong") },
-		"bad basic":      func(r *http.Request) { r.SetBasicAuth("anything", "cg_wrong") },
+		"bad bearer":     func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_wrong") },
+		"bad basic":      func(r *http.Request) { r.SetBasicAuth("anything", "kurra_wrong") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			rec := doAuthRequest(engine, http.MethodGet, "/example.com/m/@v/list", setup)

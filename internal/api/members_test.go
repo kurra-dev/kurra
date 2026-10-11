@@ -895,11 +895,11 @@ func TestTenantEntitlements(t *testing.T) {
 	principal := func(tenantID string, role tenancy.Role, roleID string) auth.Principal {
 		return auth.Principal{TenantID: tenantID, OrganizationID: "org1", UserID: "u-" + roleID, Role: role, RoleID: roleID}
 	}
-	tokens.tokens["cg_reader"] = principal("t1", tenancy.RoleReader, string(tenancy.RoleReader))
-	tokens.tokens["cg_publisher"] = principal("t1", tenancy.RolePublisher, string(tenancy.RolePublisher))
-	tokens.tokens["cg_auditor"] = principal("t1", tenancy.RoleAuditor, string(tenancy.RoleAuditor))
-	tokens.tokens["cg_other_tenant"] = principal("t2", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
-	tokens.tokens["cg_nothing"] = principal("t1", tenancy.RolePublisher, empty.ID)
+	tokens.tokens["kurra_reader"] = principal("t1", tenancy.RoleReader, string(tenancy.RoleReader))
+	tokens.tokens["kurra_publisher"] = principal("t1", tenancy.RolePublisher, string(tenancy.RolePublisher))
+	tokens.tokens["kurra_auditor"] = principal("t1", tenancy.RoleAuditor, string(tenancy.RoleAuditor))
+	tokens.tokens["kurra_other_tenant"] = principal("t2", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
+	tokens.tokens["kurra_nothing"] = principal("t1", tenancy.RolePublisher, empty.ID)
 
 	deps := Deps{
 		Tokens:             tokens,
@@ -924,7 +924,7 @@ func TestTenantEntitlements(t *testing.T) {
 		return rec
 	}
 
-	for _, token := range []string{"cg_reader", "cg_publisher", "cg_auditor"} {
+	for _, token := range []string{"kurra_reader", "kurra_publisher", "kurra_auditor"} {
 		t.Run(token, func(t *testing.T) {
 			rec := call(token)
 			if rec.Code != http.StatusOK {
@@ -951,12 +951,12 @@ func TestTenantEntitlements(t *testing.T) {
 	}
 
 	t.Run("another tenant's admin is refused", func(t *testing.T) {
-		if rec := call("cg_other_tenant"); rec.Code != http.StatusForbidden {
+		if rec := call("kurra_other_tenant"); rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})
 	t.Run("a principal with no permission is refused", func(t *testing.T) {
-		if rec := call("cg_nothing"); rec.Code != http.StatusForbidden {
+		if rec := call("kurra_nothing"); rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
 		}
 	})

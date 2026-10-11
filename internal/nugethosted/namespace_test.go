@@ -603,7 +603,7 @@ func TestGuardrail_OverrideLetsAPublicIDThrough(t *testing.T) {
 			t.Fatalf("before the override: %d", rec.Code)
 		}
 		// Only registries:admin may set it.
-		if rec := override("cg_test"); rec.Code != http.StatusForbidden {
+		if rec := override("kurra_test"); rec.Code != http.StatusForbidden {
 			t.Fatalf("override as a publisher: %d, want 403", rec.Code)
 		}
 		rec := override(tokenAdmin)

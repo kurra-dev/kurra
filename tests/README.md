@@ -173,7 +173,7 @@ On first run against an empty database, the server logs a one-time admin
 token and the organization/tenant it belongs to:
 
 ```json
-{"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "admin_token":"cg_..."}
+{"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "admin_token":"kurra_..."}
 ```
 
 `make dev-up` prints the equivalent token `cmd/devseed` mints, and saves
@@ -182,7 +182,7 @@ defaults `KURRA_TOKEN` from that file, so exporting it by hand is only
 needed if you're driving a README's `curl` commands directly:
 
 ```sh
-export KURRA_TOKEN=cg_...
+export KURRA_TOKEN=kurra_...
 ```
 
 ## Confirming a cache hit

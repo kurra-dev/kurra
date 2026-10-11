@@ -114,7 +114,7 @@ func TestNuGetAge_FilteredBodyHasItsOwnValidator(t *testing.T) {
 	}
 
 	req := httptest.NewRequest(http.MethodGet, path, nil)
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	req.Header.Set("If-None-Match", plain.Header().Get("ETag"))
 	stale := httptest.NewRecorder()
 	env.router.ServeHTTP(stale, req)

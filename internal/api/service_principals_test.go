@@ -56,7 +56,7 @@ func (w *spWorld) addMember(userID, roleID string) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.members[userID] = roleID
-	plaintext := "cg_user_" + userID
+	plaintext := "kurra_user_" + userID
 	w.tokens[plaintext] = &spToken{
 		token:     auth.Token{ID: uuid.NewString(), TenantID: walkTenant, CreatedBy: userID},
 		principal: auth.Principal{TenantID: walkTenant, OrganizationID: walkOrg, UserID: userID, Role: tenancy.Role(roleID), RoleID: roleID},
@@ -238,7 +238,7 @@ func (w *spWorld) CreateServicePrincipalToken(_ context.Context, tenantID, spID,
 	if r.sp.Disabled {
 		return auth.Token{}, auth.ErrServicePrincipalDisabled
 	}
-	plaintext := "cg_sp_" + uuid.NewString()
+	plaintext := "kurra_sp_" + uuid.NewString()
 	perms := map[string]struct{}{}
 	for _, p := range scope.Permissions {
 		perms[p] = struct{}{}
@@ -512,7 +512,7 @@ func TestServicePrincipals_CRUDAndValidation(t *testing.T) {
 	t.Run("a custom role cannot hand a principal registry permissions it lacks", func(t *testing.T) {
 		e.customRole("sp-manager", "service_principals:write", "service_principals:read", "npm:pull")
 		e.world.addMember("u-manager", e.custom["sp-manager"])
-		manager := "cg_user_u-manager"
+		manager := "kurra_user_u-manager"
 		_, rec := e.create(manager, "too-strong", "publisher")
 		wantCode(t, "escalation", rec, http.StatusForbidden, CodePermissionEscalation)
 		e.customRole("npm-only", "npm:pull")
@@ -525,7 +525,7 @@ func TestServicePrincipals_CRUDAndValidation(t *testing.T) {
 func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 	e := newSPEnv(t)
 	e.world.addMember("u-bob", "admin")
-	bob := "cg_user_u-bob"
+	bob := "kurra_user_u-bob"
 	sp, rec := e.create(bob, "ci", "publisher")
 	wantStatus(t, "create as bob", rec, http.StatusCreated)
 

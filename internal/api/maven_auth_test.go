@@ -22,7 +22,7 @@ func authTestEngine(mw gin.HandlerFunc) *gin.Engine {
 }
 
 func authTestTokens() *fakeOCITokenStore {
-	return &fakeOCITokenStore{validToken: "cg_secret", principal: auth.Principal{TenantID: "t1"}}
+	return &fakeOCITokenStore{validToken: "kurra_secret", principal: auth.Principal{TenantID: "t1"}}
 }
 
 // captureLogs routes slog's default logger into a buffer for the test.
@@ -61,7 +61,7 @@ func TestMavenAuth_ChallengeAndBasic(t *testing.T) {
 
 	t.Run("valid Basic password succeeds", func(t *testing.T) {
 		rec := doAuthRequest(engine, http.MethodGet, "/org/x/1/x-1.pom", func(r *http.Request) {
-			r.SetBasicAuth("ci", "cg_secret")
+			r.SetBasicAuth("ci", "kurra_secret")
 		})
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200", rec.Code)
@@ -70,7 +70,7 @@ func TestMavenAuth_ChallengeAndBasic(t *testing.T) {
 
 	t.Run("invalid Basic password is 401 with challenge and no echo", func(t *testing.T) {
 		rec := doAuthRequest(engine, http.MethodGet, "/org/x/1/x-1.pom", func(r *http.Request) {
-			r.SetBasicAuth("ci", "cg_wrong")
+			r.SetBasicAuth("ci", "kurra_wrong")
 		})
 		if rec.Code != http.StatusUnauthorized {
 			t.Fatalf("status = %d, want 401", rec.Code)
@@ -78,12 +78,12 @@ func TestMavenAuth_ChallengeAndBasic(t *testing.T) {
 		if got := rec.Header().Get("WWW-Authenticate"); got != `Basic realm="kurra"` {
 			t.Fatalf("WWW-Authenticate = %q", got)
 		}
-		if strings.Contains(rec.Body.String(), "cg_wrong") {
+		if strings.Contains(rec.Body.String(), "kurra_wrong") {
 			t.Fatal("response body echoes the presented token")
 		}
 	})
 
-	if strings.Contains(logs.String(), "cg_secret") || strings.Contains(logs.String(), "cg_wrong") {
+	if strings.Contains(logs.String(), "kurra_secret") || strings.Contains(logs.String(), "kurra_wrong") {
 		t.Fatal("token appeared in logs")
 	}
 }

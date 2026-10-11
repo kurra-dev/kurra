@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Fixture:   fx,
 		Ecosystem: registries.PyPI,
 		Do: hostedparity.Sender(router, "/pypi/"+hostedSlug, func(r *http.Request) {
-			r.SetBasicAuth("__token__", "cg_test")
+			r.SetBasicAuth("__token__", "kurra_test")
 		}),
 		Artifact: "/files/my-package/" + spec.filename,
 		Body:     spec.content,

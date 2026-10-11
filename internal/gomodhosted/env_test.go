@@ -323,12 +323,12 @@ const (
 	hostedSlug  = "corp"
 	otherSlug   = "second"
 	mirrorSlug  = "go-proxy"
-	tokenOther  = "cg_other" // a publisher in tenant t2
-	tokenReader = "cg_read"  // a reader in tenant t1
-	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+	tokenOther  = "kurra_other" // a publisher in tenant t2
+	tokenReader = "kurra_read"  // a reader in tenant t1
+	tokenAdmin  = "kurra_admin" // an administrator of tenant t1
 	// tokenDeleter holds go:pull and go:delete in tenant t1, not go:publish
 	// or registries:admin. newEnv only.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 )
 
 // env is the router wiring of the hosted Go tests: tenant t1 with a hosted
@@ -415,7 +415,7 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -487,9 +487,9 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+		"kurra_test": {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+		tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A publisher in a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}}
@@ -622,7 +622,7 @@ func newUploadRequest(t *testing.T, token, path, modulePath, version string, zip
 func (e *env) upload(t *testing.T, router http.Handler, registryID, modulePath, version string, zipBytes []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, newUploadRequest(t, "cg_test", e.uploadPath(registryID), modulePath, version, zipBytes))
+	router.ServeHTTP(rec, newUploadRequest(t, "kurra_test", e.uploadPath(registryID), modulePath, version, zipBytes))
 	return rec
 }
 
@@ -637,7 +637,7 @@ func (e *env) mustUpload(t *testing.T, router http.Handler, modulePath, version 
 // get sends a GOPROXY request authenticated the way GOAUTH does: Bearer.
 func get(router http.Handler, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec

@@ -107,7 +107,7 @@ func TestRouting_Auth(t *testing.T) {
 		path := goPath(hostedSlug, testModule+"/@v/list")
 
 		requireStatus(t, get(router, path), http.StatusOK)
-		requireStatus(t, getBasic(router, path, "cg_test"), http.StatusOK)
+		requireStatus(t, getBasic(router, path, "kurra_test"), http.StatusOK)
 		requireStatus(t, getBasic(router, path, "wrong"), http.StatusUnauthorized)
 		requireStatus(t, getWithToken(router, path, "wrong"), http.StatusUnauthorized)
 		requireStatus(t, getWithToken(router, path, ""), http.StatusUnauthorized)

@@ -18,7 +18,7 @@ func publishVersions(t *testing.T, router http.Handler, name string, versions ..
 	t.Helper()
 	path := "/npm/main/" + strings.ReplaceAll(name, "/", "%2f")
 	for _, v := range versions {
-		if rec := doNpmRequest(router, http.MethodPut, path, "cg_test", buildNpmPublishBody(name, v, "bytes-"+v)); rec.Code != http.StatusCreated {
+		if rec := doNpmRequest(router, http.MethodPut, path, "kurra_test", buildNpmPublishBody(name, v, "bytes-"+v)); rec.Code != http.StatusCreated {
 			t.Fatalf("publish %s@%s: status = %d, body = %s", name, v, rec.Code, rec.Body.String())
 		}
 	}
@@ -90,20 +90,20 @@ func TestWrite_RevRoundTripsAndWriteTrueIsFull(t *testing.T) {
 	publishVersions(t, router, "left-pad", "1.1.0")
 	check("second publish", 2)
 
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/beta", "cg_test", []byte(`"1.0.0"`)); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/beta", "kurra_test", []byte(`"1.0.0"`)); rec.Code != http.StatusOK {
 		t.Fatalf("dist-tag: %d %s", rec.Code, rec.Body.String())
 	}
 	check("dist-tag add", 3)
 
 	body, _ := json.Marshal(map[string]any{"_rev": currentRev(t, router, "left-pad"), "name": "left-pad", "versions": map[string]any{"1.0.0": map[string]any{"deprecated": "old"}}})
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", body); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", body); rec.Code != http.StatusOK {
 		t.Fatalf("deprecate: %d %s", rec.Code, rec.Body.String())
 	}
 	check("deprecate", 4)
 
 	for _, accept := range []string{"application/vnd.npm.install-v1+json", "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*", "application/json", ""} {
 		req := httptest.NewRequest(http.MethodGet, "/npm/main/left-pad?write=true", nil)
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		if accept != "" {
 			req.Header.Set("Accept", accept)
 		}
@@ -136,7 +136,7 @@ func TestWrite_StaleRevisionIsConflict(t *testing.T) {
 
 	t.Run("deprecate", func(t *testing.T) {
 		body, _ := json.Marshal(map[string]any{"_rev": stale, "versions": map[string]any{"1.0.0": map[string]any{"deprecated": "old"}}})
-		rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", body)
+		rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", body)
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("status = %d, want 409 (%s)", rec.Code, rec.Body.String())
 		}
@@ -164,7 +164,7 @@ func TestWrite_StaleRevisionIsConflict(t *testing.T) {
 	if v.Deprecated != "" {
 		t.Fatal("a refused deprecate changed the version")
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "kurra_test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("a refused unpublish removed the tarball: %d", rec.Code)
 	}
 
@@ -191,7 +191,7 @@ func TestWrite_MalformedOrMissingRev(t *testing.T) {
 		}
 	}
 	body, _ := json.Marshal(map[string]any{"versions": map[string]any{"1.0.0": map[string]any{"deprecated": "old"}}})
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", body); rec.Code != http.StatusBadRequest {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", body); rec.Code != http.StatusBadRequest {
 		t.Fatalf("deprecate without _rev: status = %d, want 400", rec.Code)
 	}
 	if got := versionsOf(t, env, "left-pad"); len(got) != 2 {
@@ -248,7 +248,7 @@ func TestWrite_UnpublishVersionAppliesClientTags(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
 	publishVersions(t, router, "left-pad", "1.0.0", "1.1.0")
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/stable", "cg_test", []byte(`"1.0.0"`)); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/stable", "kurra_test", []byte(`"1.0.0"`)); rec.Code != http.StatusOK {
 		t.Fatal(rec.Body.String())
 	}
 	rev := currentRev(t, router, "left-pad")
@@ -293,7 +293,7 @@ func TestWrite_TarballDeleteIsAnAcknowledgement(t *testing.T) {
 	if got := versionsOf(t, env, "@acme/widget"); len(got) != 2 {
 		t.Fatalf("the acknowledgement removed versions: %v", got)
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/@acme%2fwidget/-/widget-1.0.0.tgz", "cg_test", nil); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/@acme%2fwidget/-/widget-1.0.0.tgz", "kurra_test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("the acknowledgement removed the tarball: %d", rec.Code)
 	}
 }
@@ -356,7 +356,7 @@ func TestWrite_UnsupportedCommandsAreRefusedAndChangeNothing(t *testing.T) {
 func TestWrite_OwnerUserLookupExplainsNotSupported(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
-	rec := doNpmRequest(router, http.MethodGet, "/npm/main/-/user/org.couchdb.user:alice", "cg_test", nil)
+	rec := doNpmRequest(router, http.MethodGet, "/npm/main/-/user/org.couchdb.user:alice", "kurra_test", nil)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 (%s)", rec.Code, rec.Body.String())
 	}
@@ -381,7 +381,7 @@ func TestWrite_PermissionMatrix(t *testing.T) {
 		// destructive routes must leave every version in place when refused.
 		destructive bool
 	}
-	pubOnly, unpubOnly, readOnly, admin := "cg_test", tokenUnpublish, tokenReadOnly, tokenAdmin
+	pubOnly, unpubOnly, readOnly, admin := "kurra_test", tokenUnpublish, tokenReadOnly, tokenAdmin
 	routes := []route{
 		{"publish", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad", tok, buildNpmPublishBody("left-pad", "2.0.0", "v"))
@@ -460,7 +460,7 @@ func TestWrite_ReadsNeedThePullPermission(t *testing.T) {
 	router := api.NewRouter(env.deps)
 	publishVersions(t, router, "left-pad", "1.0.0")
 	for _, path := range []string{"/npm/main/left-pad", "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "/npm/main/-/package/left-pad/dist-tags"} {
-		for _, tok := range []string{"cg_test", tokenUnpublish, tokenReadOnly, tokenAdmin} {
+		for _, tok := range []string{"kurra_test", tokenUnpublish, tokenReadOnly, tokenAdmin} {
 			if rec := doNpmRequest(router, http.MethodGet, path, tok, nil); rec.Code != http.StatusOK {
 				t.Fatalf("GET %s with %s: status = %d", path, tok, rec.Code)
 			}
@@ -503,24 +503,24 @@ func TestWrite_ScopedNamesOnEveryRoute(t *testing.T) {
 			rev := func() string { return currentRevIn(t, router, "main", tc.escape) }
 
 			for _, v := range []string{"1.0.0", "1.1.0", "1.2.0"} {
-				do(http.MethodPut, base, "cg_test", buildNpmPublishBody("@acme/widget", v, "b-"+v), 201)
+				do(http.MethodPut, base, "kurra_test", buildNpmPublishBody("@acme/widget", v, "b-"+v), 201)
 			}
-			do(http.MethodGet, base, "cg_test", nil, 200)
-			do(http.MethodGet, tagBase, "cg_test", nil, 200)
-			do(http.MethodPut, tagBase+"/beta", "cg_test", []byte(`"1.0.0"`), 200)
-			do(http.MethodDelete, tagBase+"/beta", "cg_test", nil, 200)
+			do(http.MethodGet, base, "kurra_test", nil, 200)
+			do(http.MethodGet, tagBase, "kurra_test", nil, 200)
+			do(http.MethodPut, tagBase+"/beta", "kurra_test", []byte(`"1.0.0"`), 200)
+			do(http.MethodDelete, tagBase+"/beta", "kurra_test", nil, 200)
 
 			dep, _ := json.Marshal(map[string]any{"_rev": rev(), "versions": map[string]any{"1.0.0": map[string]any{"deprecated": "old"}}})
-			do(http.MethodPut, base, "cg_test", dep, 200)
+			do(http.MethodPut, base, "kurra_test", dep, 200)
 			v, err := env.packages.GetVersion(t.Context(), "t1", hostedID, "@acme/widget", "1.0.0")
 			if err != nil || v.Deprecated != "old" {
 				t.Fatalf("deprecate did not reach @acme/widget: %+v, %v", v, err)
 			}
 
-			do(http.MethodPut, base+"/-rev/"+rev(), "cg_test", []byte(`{"_id":"@acme/widget","maintainers":[]}`), 501)
-			do(http.MethodPost, "/npm/main/-/package/"+tc.escape+"/access", "cg_test", []byte(`{}`), 501)
-			do(http.MethodPost, "/npm/main/-/stage/package/"+tc.escape, "cg_test", []byte(`{}`), 501)
-			do(http.MethodPut, base, "cg_test", []byte(`{"_id":"@acme/widget","users":{"a":true}}`), 501)
+			do(http.MethodPut, base+"/-rev/"+rev(), "kurra_test", []byte(`{"_id":"@acme/widget","maintainers":[]}`), 501)
+			do(http.MethodPost, "/npm/main/-/package/"+tc.escape+"/access", "kurra_test", []byte(`{}`), 501)
+			do(http.MethodPost, "/npm/main/-/stage/package/"+tc.escape, "kurra_test", []byte(`{}`), 501)
+			do(http.MethodPut, base, "kurra_test", []byte(`{"_id":"@acme/widget","users":{"a":true}}`), 501)
 			if got := versionsOf(t, env, "@acme/widget"); len(got) != 3 {
 				t.Fatalf("versions = %v after the refused commands", got)
 			}
@@ -557,17 +557,17 @@ func TestWrite_AuditEvents(t *testing.T) {
 	rev := func() string { return currentRev(t, router, "@acme%2fwidget") }
 
 	dep, _ := json.Marshal(map[string]any{"_rev": rev(), "versions": map[string]any{"1.0.0": map[string]any{"deprecated": "old"}}})
-	do(http.MethodPut, "/npm/main/@acme%2fwidget", "cg_test", dep)
-	do(http.MethodPut, "/npm/main/-/package/@acme%2fwidget/dist-tags/beta", "cg_test", []byte(`"1.0.0"`))
-	do(http.MethodDelete, "/npm/main/-/package/@acme%2fwidget/dist-tags/beta", "cg_test", nil)
+	do(http.MethodPut, "/npm/main/@acme%2fwidget", "kurra_test", dep)
+	do(http.MethodPut, "/npm/main/-/package/@acme%2fwidget/dist-tags/beta", "kurra_test", []byte(`"1.0.0"`))
+	do(http.MethodDelete, "/npm/main/-/package/@acme%2fwidget/dist-tags/beta", "kurra_test", nil)
 
 	// Refused: owner, star, access, stage, no permission, stale revision.
 	r := rev()
-	do(http.MethodPut, "/npm/main/@acme%2fwidget/-rev/"+r, "cg_test", []byte(`{"_id":"@acme/widget","maintainers":[]}`))
-	do(http.MethodPut, "/npm/main/@acme%2fwidget", "cg_test", []byte(`{"_id":"@acme/widget","users":{"a":true}}`))
-	do(http.MethodPost, "/npm/main/-/package/@acme%2fwidget/access", "cg_test", []byte(`{}`))
-	do(http.MethodPost, "/npm/main/-/stage/package/@acme%2fwidget", "cg_test", []byte(`{}`))
-	do(http.MethodDelete, "/npm/main/@acme%2fwidget/-rev/"+r, "cg_test", nil)
+	do(http.MethodPut, "/npm/main/@acme%2fwidget/-rev/"+r, "kurra_test", []byte(`{"_id":"@acme/widget","maintainers":[]}`))
+	do(http.MethodPut, "/npm/main/@acme%2fwidget", "kurra_test", []byte(`{"_id":"@acme/widget","users":{"a":true}}`))
+	do(http.MethodPost, "/npm/main/-/package/@acme%2fwidget/access", "kurra_test", []byte(`{}`))
+	do(http.MethodPost, "/npm/main/-/stage/package/@acme%2fwidget", "kurra_test", []byte(`{}`))
+	do(http.MethodDelete, "/npm/main/@acme%2fwidget/-rev/"+r, "kurra_test", nil)
 	do(http.MethodPut, "/npm/main/@acme%2fwidget/-rev/"+r, tokenReadOnly, packumentBody("@acme/widget", r, nil, "1.1.0"))
 	do(http.MethodDelete, "/npm/main/@acme%2fwidget/-rev/1-stale", tokenAdmin, nil)
 	stale := "1-0000"
@@ -652,7 +652,7 @@ func TestWrite_PostgresPublishDistTagsAndFirstPublishRace(t *testing.T) {
 			defer wg.Done()
 			version := "1.0." + string(rune('0'+i))
 			<-start
-			codes[i] = doNpmRequest(router, http.MethodPut, "/npm/main/race-pad", "cg_test", buildNpmPublishBody("race-pad", version, "bytes-"+version)).Code
+			codes[i] = doNpmRequest(router, http.MethodPut, "/npm/main/race-pad", "kurra_test", buildNpmPublishBody("race-pad", version, "bytes-"+version)).Code
 		}()
 	}
 	close(start)
@@ -671,7 +671,7 @@ func TestWrite_PostgresPublishDistTagsAndFirstPublishRace(t *testing.T) {
 	publishVersions(t, router, "left-pad", "1.0.0")
 	before := currentRev(t, router, "left-pad")
 	body := buildNpmPublishBodyTags("left-pad", "1.1.0", "bytes", map[string]string{"latest": "1.1.0", "next": "9.9.9"})
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", body)
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", body)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("publish with a dangling dist-tag: status = %d, want 400 (%s)", rec.Code, rec.Body.String())
 	}
@@ -682,7 +682,7 @@ func TestWrite_PostgresPublishDistTagsAndFirstPublishRace(t *testing.T) {
 	if currentRev(t, router, "left-pad") != before {
 		t.Fatal("the failed publish changed the revision")
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.1.0.tgz", "cg_test", nil); rec.Code != http.StatusNotFound {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.1.0.tgz", "kurra_test", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("the failed publish left a servable tarball: %d", rec.Code)
 	}
 }

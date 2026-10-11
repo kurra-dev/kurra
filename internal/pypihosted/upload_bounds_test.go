@@ -34,7 +34,7 @@ func doCountedUpload(router http.Handler, body []byte, contentType string, conte
 	req := httptest.NewRequest(http.MethodPost, "/pypi/main/legacy/", cr)
 	req.ContentLength = contentLength
 	req.Header.Set("Content-Type", contentType)
-	req.SetBasicAuth("__token__", "cg_test")
+	req.SetBasicAuth("__token__", "kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec, cr
@@ -117,7 +117,7 @@ func TestUpload_FileAtLimitAccepted(t *testing.T) {
 	router := e.router()
 	mustUpload(t, router, uploadSpec{name: "fits", content: []byte(content)})
 
-	rec := get(router, "/pypi/main/files/fits/fits-1.0.0.tar.gz", "cg_test")
+	rec := get(router, "/pypi/main/files/fits/fits-1.0.0.tar.gz", "kurra_test")
 	if rec.Body.String() != content {
 		t.Fatalf("stored file is %d bytes, want 1024", rec.Body.Len())
 	}
@@ -131,7 +131,7 @@ func TestUpload_LargeFileStreamsThrough(t *testing.T) {
 	content := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB
 	mustUpload(t, router, uploadSpec{name: "large", content: content})
 
-	rec := get(router, "/pypi/main/files/large/large-1.0.0.tar.gz", "cg_test")
+	rec := get(router, "/pypi/main/files/large/large-1.0.0.tar.gz", "kurra_test")
 	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), content) {
 		t.Fatalf("large file: status = %d, %d bytes back, want %d identical", rec.Code, rec.Body.Len(), len(content))
 	}

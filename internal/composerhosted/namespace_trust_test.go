@@ -106,7 +106,7 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 		}
 
 		// Reading and the rest keep working.
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/lapse/one.json"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/lapse/one.json"), "kurra_test"), http.StatusOK)
 		one := adminBody{"package": "lapse/one", "version": "1.1.0"}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, one)
 		e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, one)

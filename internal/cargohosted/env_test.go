@@ -363,12 +363,12 @@ const (
 	hostedSlug  = "main"
 	mirrorID    = "reg-mirror"
 	mirrorSlug  = "crates"
-	tokenOther  = "cg_other" // a publisher in tenant t2
-	tokenReader = "cg_read"  // a reader in tenant t1
-	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+	tokenOther  = "kurra_other" // a publisher in tenant t2
+	tokenReader = "kurra_read"  // a reader in tenant t1
+	tokenAdmin  = "kurra_admin" // an administrator of tenant t1
 	// tokenDeleter holds cargo:pull and cargo:delete in tenant t1, not
 	// cargo:publish or registries:admin. newEnv only.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 	publicBase   = "https://kurra.example.com"
 )
 
@@ -437,7 +437,7 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -495,9 +495,9 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+		"kurra_test": {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+		tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 	}}
 	e.deps.Registries = regStore
 	e.database = database
@@ -591,7 +591,7 @@ func doCargoRequest(router http.Handler, method, path, token string, body []byte
 func publish(t *testing.T, router http.Handler, s publishSpec) *httptest.ResponseRecorder {
 	t.Helper()
 	if s.token == "" {
-		s.token = "cg_test"
+		s.token = "kurra_test"
 	}
 	if s.slug == "" {
 		s.slug = hostedSlug

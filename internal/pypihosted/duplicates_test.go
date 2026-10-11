@@ -109,7 +109,7 @@ func TestUpload_DuplicateSemantics(t *testing.T) {
 			// Whatever the answer, the original file is still served intact
 			// (unless its release was removed on purpose).
 			if !strings.Contains(tc.name, "removed") {
-				rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test")
+				rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test")
 				if rec.Code != http.StatusOK || rec.Body.String() != string(original) {
 					t.Fatalf("original file: status = %d, body = %q, want it intact", rec.Code, rec.Body.String())
 				}
@@ -137,8 +137,8 @@ func TestUpload_PendingClaimHiddenFromReadsAndAnswers503(t *testing.T) {
 		e.packages.afterClaim = nil
 		rec := upload(t, router, uploadSpec{})
 		second, retryAfter = rec.Code, rec.Header().Get("Retry-After")
-		index = get(router, "/pypi/main/simple/my-package/", "cg_test").Code
-		file = get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test").Code
+		index = get(router, "/pypi/main/simple/my-package/", "kurra_test").Code
+		file = get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test").Code
 	}
 	mustUpload(t, router, uploadSpec{})
 
@@ -151,7 +151,7 @@ func TestUpload_PendingClaimHiddenFromReadsAndAnswers503(t *testing.T) {
 	if index != http.StatusOK {
 		t.Fatalf("index GET while pending: status = %d, want 200", index)
 	}
-	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("file GET after the upload finished: status = %d, want 200", rec.Code)
 	}
 }
@@ -172,7 +172,7 @@ func TestUpload_ReleaseRemovedMidUploadDoesNotPublish(t *testing.T) {
 		t.Fatalf("upload racing a removal: status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
 	}
 	for _, name := range []string{"my-package-1.0.0.tar.gz", "my_package-1.0.0-py3-none-any.whl"} {
-		if rec := get(router, "/pypi/main/files/my-package/"+name, "cg_test"); rec.Code != http.StatusNotFound {
+		if rec := get(router, "/pypi/main/files/my-package/"+name, "kurra_test"); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s after the race: status = %d, want 404", name, rec.Code)
 		}
 	}
@@ -213,11 +213,11 @@ func TestUpload_ConcurrentSameFile_ExactlyOneWins(t *testing.T) {
 	if won != 1 {
 		t.Fatalf("winners = %d of %d, want exactly 1 (codes %v)", won, n, codes)
 	}
-	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test")
 	if len(doc.Files) != 1 {
 		t.Fatalf("index files = %+v, want 1", doc.Files)
 	}
-	rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test")
+	rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test")
 	if sha, _, _ := digests(rec.Body.Bytes()); rec.Code != http.StatusOK || sha != doc.Files[0].Hashes["sha256"] {
 		t.Fatalf("served file %q has sha256 %s, index says %s", rec.Body.String(), sha, doc.Files[0].Hashes["sha256"])
 	}

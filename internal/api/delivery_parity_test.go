@@ -71,7 +71,7 @@ func npmDeliveryRig(t *testing.T) *deliveryRig {
 	return &deliveryRig{
 		deps: &env.deps,
 		do: func(method, path string) *httptest.ResponseRecorder {
-			return doNpmRequest(NewRouter(env.deps), method, "/npm/mirror-a"+path, "cg_test", nil)
+			return doNpmRequest(NewRouter(env.deps), method, "/npm/mirror-a"+path, "kurra_test", nil)
 		},
 		artifact: "/lodash/-/lodash-1.0.0.tgz",
 		body:     "bytes-from-a",
@@ -122,7 +122,7 @@ func goDeliveryRig(t *testing.T) *deliveryRig {
 		deps: &env.deps,
 		do: func(method, path string) *httptest.ResponseRecorder {
 			req := httptest.NewRequest(method, "/go/mirror-a"+path, nil)
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := httptest.NewRecorder()
 			NewRouter(env.deps).ServeHTTP(rec, req)
 			return rec

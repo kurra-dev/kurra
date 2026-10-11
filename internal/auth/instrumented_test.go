@@ -336,3 +336,41 @@ func TestNewInstrumentedTokenStore_VerifyTokenOutcome(t *testing.T) {
 		})
 	}
 }
+
+type countingTokenStore struct {
+	fakeTokenStore
+	verifyCalls int
+}
+
+func (s *countingTokenStore) VerifyToken(ctx context.Context, plaintext string) (Principal, error) {
+	s.verifyCalls++
+	return s.fakeTokenStore.VerifyToken(ctx, plaintext)
+}
+
+// A token without the kurra prefix is refused before the wrapped store (and
+// so the database) is reached, and without an audit write.
+func TestNewInstrumentedTokenStore_VerifyTokenWithoutPrefix(t *testing.T) {
+	next := &countingTokenStore{fakeTokenStore: fakeTokenStore{principal: Principal{TenantID: "t1"}}}
+	auditStore := &recordingAuditStore{}
+	auditLogger := audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditStore)
+	store := NewInstrumentedTokenStore(next, sdktrace.NewTracerProvider(), auditLogger)
+
+	for _, token := range []string{"", "cg_0123456789abcdef", "ghp_abc", "kurra", "Kurra_abc", " kurra_abc"} {
+		if _, err := store.VerifyToken(context.Background(), token); !errors.Is(err, ErrInvalidToken) {
+			t.Errorf("VerifyToken(%q) error = %v, want ErrInvalidToken", token, err)
+		}
+	}
+	if next.verifyCalls != 0 {
+		t.Errorf("wrapped store reached %d times, want 0", next.verifyCalls)
+	}
+	if len(auditStore.events) != 0 {
+		t.Errorf("recorded %d audit events, want 0: %+v", len(auditStore.events), auditStore.events)
+	}
+
+	if _, err := store.VerifyToken(context.Background(), "kurra_abc"); err != nil {
+		t.Fatalf("VerifyToken(kurra_abc) error = %v, want nil", err)
+	}
+	if next.verifyCalls != 1 {
+		t.Errorf("wrapped store reached %d times for a prefixed token, want 1", next.verifyCalls)
+	}
+}

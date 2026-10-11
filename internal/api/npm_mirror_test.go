@@ -157,7 +157,7 @@ func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 		Gateway:            gw,
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1", OrganizationID: "o1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -170,7 +170,7 @@ func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 }
 
 func (e *npmMirrorEnv) get(path string) *httptest.ResponseRecorder {
-	return doNpmRequest(NewRouter(e.deps), http.MethodGet, path, "cg_test", nil)
+	return doNpmRequest(NewRouter(e.deps), http.MethodGet, path, "kurra_test", nil)
 }
 
 func tarballOf(t *testing.T, body []byte, version string) string {
@@ -306,7 +306,7 @@ func TestNpmMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 			t.Fatalf("GET %s: status = %d, want 502", path, rec.Code)
 		}
 	}
-	rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/mirror-a/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["1.0.0"]}`))
+	rec := doNpmRequest(NewRouter(env.deps), http.MethodPost, "/npm/mirror-a/-/npm/v1/security/advisories/bulk", "kurra_test", []byte(`{"lodash":["1.0.0"]}`))
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("audit: status = %d, want 502", rec.Code)
 	}

@@ -32,7 +32,7 @@ func TestPublish_ConcurrentSameVersion_KeepsWinnersCrate(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				codes[i] = doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/new", "cg_test", bodies[i]).Code
+				codes[i] = doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/new", "kurra_test", bodies[i]).Code
 			}()
 		}
 		close(start)
@@ -52,7 +52,7 @@ func TestPublish_ConcurrentSameVersion_KeepsWinnersCrate(t *testing.T) {
 			t.Fatalf("created = %d of %d, want exactly 1 (codes %v)", created, n, codes)
 		}
 
-		rec := get(router, hostedURL+"/ra/ce/race-pad", "cg_test")
+		rec := get(router, hostedURL+"/ra/ce/race-pad", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
 		if len(lines) != 1 {
@@ -64,7 +64,7 @@ func TestPublish_ConcurrentSameVersion_KeepsWinnersCrate(t *testing.T) {
 		if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
 			t.Fatalf("invalid index line JSON: %v", err)
 		}
-		rec = get(router, hostedURL+"/api/v1/crates/race-pad/1.0.0/download", "cg_test")
+		rec = get(router, hostedURL+"/api/v1/crates/race-pad/1.0.0/download", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		sum := sha256.Sum256(rec.Body.Bytes())
 		if got := hex.EncodeToString(sum[:]); got != line.Cksum {
@@ -89,7 +89,7 @@ func TestPublish_ConcurrentFirstPublishesOfNewName(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				codes[i] = doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/new", "cg_test",
+				codes[i] = doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/new", "kurra_test",
 					buildPublishBody(t, meta("multi-pad", fmt.Sprintf("1.0.%d", i)), fmt.Appendf(nil, "crate-%d", i))).Code
 			}()
 		}
@@ -100,7 +100,7 @@ func TestPublish_ConcurrentFirstPublishesOfNewName(t *testing.T) {
 				t.Fatalf("publisher %d: status = %d, want 200", i, code)
 			}
 		}
-		rec := get(router, hostedURL+"/mu/lt/multi-pad", "cg_test")
+		rec := get(router, hostedURL+"/mu/lt/multi-pad", "kurra_test")
 		if got := strings.Count(strings.TrimSpace(rec.Body.String()), "\n") + 1; got != n {
 			t.Fatalf("index lines = %d, want %d: %s", got, n, rec.Body.String())
 		}

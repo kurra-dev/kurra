@@ -69,7 +69,7 @@ const widgets = "acme/widgets"
 // first, and the response.
 func p2Versions(t *testing.T, router http.Handler, doc string) ([]string, *httptest.ResponseRecorder) {
 	t.Helper()
-	rec := get(router, composerPath(hostedSlug, "p2/"+doc+".json"), "cg_test")
+	rec := get(router, composerPath(hostedSlug, "p2/"+doc+".json"), "kurra_test")
 	requireStatus(t, rec, http.StatusOK)
 	var versions []string
 	name := strings.TrimSuffix(doc, "~dev")
@@ -135,7 +135,7 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"package": widgets, "version": "1.2.0"})
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"package": "acme/nothing", "version": "1.0.0"})
-		requireStatus(t, get(router, kept, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, kept, "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -162,8 +162,8 @@ func TestAdmin_RemovePackageKeepsTheNameWithAnEmptyList(t *testing.T) {
 		if len(versions) != 0 {
 			t.Fatalf("p2 versions = %v, want an empty list", versions)
 		}
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+"~dev.json"), "cg_test"), http.StatusNotFound)
-		root := get(router, composerPath(hostedSlug, "packages.json"), "cg_test")
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+"~dev.json"), "kurra_test"), http.StatusNotFound)
+		root := get(router, composerPath(hostedSlug, "packages.json"), "kurra_test")
 		if !strings.Contains(root.Body.String(), `"`+widgets+`"`) {
 			t.Fatalf("packages.json dropped the name: %s", root.Body.String())
 		}
@@ -185,20 +185,20 @@ func TestAdmin_RemoveDevVersionTakesSupersededUploadsAndIsNotTombstoned(t *testi
 		oldPath := e.zipPath(t, router, widgets, "dev-main")
 		e.mustUpload(t, router, "dev-main", buildZip(t, zipSpec{name: widgets, payload: "two"}))
 		newPath := e.zipPath(t, router, widgets, "dev-main")
-		requireStatus(t, get(router, oldPath, "cg_test"), http.StatusOK) // superseded, inside its window
+		requireStatus(t, get(router, oldPath, "kurra_test"), http.StatusOK) // superseded, inside its window
 
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets, "version": "dev-main"}))
 		if len(res.Versions) != 1 || res.Versions[0] != "dev-main" {
 			t.Fatalf("remove result = %+v", res)
 		}
-		requireStatus(t, get(router, newPath, "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, oldPath, "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+"~dev.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, newPath, "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, oldPath, "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+"~dev.json"), "kurra_test"), http.StatusNotFound)
 
 		// No tombstone: the branch uploads again and serves.
 		e.mustUpload(t, router, "dev-main", buildZip(t, zipSpec{name: widgets, payload: "three"}))
-		requireStatus(t, get(router, e.zipPath(t, router, widgets, "dev-main"), "cg_test"), http.StatusOK)
-		requireStatus(t, get(router, oldPath, "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, e.zipPath(t, router, widgets, "dev-main"), "kurra_test"), http.StatusOK)
+		requireStatus(t, get(router, oldPath, "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -215,9 +215,9 @@ func TestAdmin_RestoreDevVersion(t *testing.T) {
 
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, body)
 		e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
-		requireStatus(t, get(router, newPath, "cg_test"), http.StatusOK)
-		requireStatus(t, get(router, oldPath, "cg_test"), http.StatusOK)
-		entries := decodeP2(t, get(router, composerPath(hostedSlug, "p2/"+widgets+"~dev.json"), "cg_test").Body.Bytes(), widgets)
+		requireStatus(t, get(router, newPath, "kurra_test"), http.StatusOK)
+		requireStatus(t, get(router, oldPath, "kurra_test"), http.StatusOK)
+		entries := decodeP2(t, get(router, composerPath(hostedSlug, "p2/"+widgets+"~dev.json"), "kurra_test").Body.Bytes(), widgets)
 		if len(entries) != 1 || !strings.HasSuffix(strings.TrimPrefix(newPath, "/"), entries[0]["dist"].(map[string]any)["reference"].(string)+".zip") {
 			t.Fatalf("~dev document after the restore = %v, want the newest upload only", entries)
 		}
@@ -229,7 +229,7 @@ func TestAdmin_RestoreDevVersion(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "uploaded again") {
 			t.Fatalf("restore over a new upload: body = %s", rec.Body.String())
 		}
-		requireStatus(t, get(router, newPath, "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, newPath, "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -241,7 +241,7 @@ func TestAdmin_RemovalNeedsComposerDelete(t *testing.T) {
 	e.mustUpload(t, router, "1.0.0", pkgZip(t, widgets))
 	body := adminBody{"package": widgets, "version": "1.0.0"}
 
-	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", body)
 	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
 	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
 	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
@@ -260,17 +260,17 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // composer:publish is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "kurra_test", restore) // composer:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"package": widgets})
-		requireStatus(t, get(router, zip, "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, zip, "kurra_test"), http.StatusNotFound)
 
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, adminBody{"package": widgets, "version": "v1.0.0.0"}))
 		if res.Package != widgets || res.State != "ready" || len(res.Versions) != 1 || res.Versions[0] != "1.0.0" {
 			t.Fatalf("restore result = %+v", res)
 		}
-		requireStatus(t, get(router, zip, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, zip, "kurra_test"), http.StatusOK)
 		if versions, _ := p2Versions(t, router, widgets); len(versions) != 1 || versions[0] != "1.0.0" {
 			t.Fatalf("p2 versions after the restore = %v", versions)
 		}
@@ -289,7 +289,7 @@ func TestAdmin_Restore(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "retention") {
 			t.Fatalf("restore after retention: body = %s", rec.Body.String())
 		}
-		requireStatus(t, get(router, zip, "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, zip, "kurra_test"), http.StatusNotFound)
 
 		// After a purge.
 		e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, restore)
@@ -315,7 +315,7 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		purge := adminBody{"package": widgets, "version": "1.0.0"}
 		e.mustAdmin(t, http.StatusConflict, "purge", tokenAdmin, purge) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, purge)
-		e.mustAdmin(t, http.StatusForbidden, "purge", "cg_test", purge)
+		e.mustAdmin(t, http.StatusForbidden, "purge", "kurra_test", purge)
 		e.mustAdmin(t, http.StatusForbidden, "purge", tokenReader, purge)
 		if e.blobs.Len() != base {
 			t.Fatalf("a refused purge deleted objects: %d, want %d", e.blobs.Len(), base)
@@ -335,7 +335,7 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		if e.blobs.Len() != base-1 {
 			t.Fatalf("a refused re-upload wrote an object: %d", e.blobs.Len())
 		}
-		requireStatus(t, get(router, e.zipPath(t, router, "acme/other", "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, e.zipPath(t, router, "acme/other", "1.0.0"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -358,7 +358,7 @@ func TestAdmin_PurgeKeepsContentAnotherVersionReferences(t *testing.T) {
 		if e.blobs.Len() != 1 {
 			t.Fatalf("objects = %d, want the shared object kept", e.blobs.Len())
 		}
-		rec := get(router, zip, "cg_test")
+		rec := get(router, zip, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(same) {
 			t.Fatal("the other version no longer serves its bytes")
@@ -395,7 +395,7 @@ func TestAdmin_PurgeLeavesAnotherRegistrysCopy(t *testing.T) {
 		if e.blobs.Len() != 1 {
 			t.Fatalf("objects = %d, want the other registry's copy kept", e.blobs.Len())
 		}
-		rec := get(router, composerPath(otherSlug, "p2/"+widgets+".json"), "cg_test")
+		rec := get(router, composerPath(otherSlug, "p2/"+widgets+".json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if versions := decodeP2(t, rec.Body.Bytes(), widgets); len(versions) != 1 {
 			t.Fatalf("the other registry's document = %v", versions)
@@ -419,7 +419,7 @@ func TestAdmin_PurgePackageNeedsEveryVersionRemoved(t *testing.T) {
 			t.Fatalf("a refused purge deleted objects: %d", e.blobs.Len())
 		}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets})
-		e.mustAdmin(t, http.StatusForbidden, "purge", "cg_test", adminBody{"package": widgets})
+		e.mustAdmin(t, http.StatusForbidden, "purge", "kurra_test", adminBody{"package": widgets})
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"package": widgets}))
 		if res.State != "purged" || len(res.Versions) != 3 {
 			t.Fatalf("purge result = %+v", res)
@@ -451,12 +451,12 @@ func TestAdmin_NotGatedByTheLicense(t *testing.T) {
 		requireStatus(t, e.upload(t, router, e.hosted, "1.3.0", pkgZip(t, widgets)), http.StatusForbidden)
 		one := adminBody{"package": widgets, "version": "1.0.0"}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, one)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+".json"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+".json"), "kurra_test"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, one)
-		requireStatus(t, get(router, zip, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, zip, "kurra_test"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets})
 		e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"package": widgets})
-		requireStatus(t, get(router, zip, "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, zip, "kurra_test"), http.StatusNotFound)
 		if e.blobs.Len() != 0 {
 			t.Fatalf("objects = %d, want 0 after the purge", e.blobs.Len())
 		}
@@ -495,7 +495,7 @@ func TestAdmin_RegistryAndTenantScope(t *testing.T) {
 
 		other := "/api/v1/tenants/other-tenant/registries/" + e.hosted + "/composer-packages/remove"
 		requireStatus(t, e.adminCallAt(other, tokenAdmin, body), http.StatusForbidden)
-		e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+		e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", body)
 		e.mustAdmin(t, http.StatusForbidden, "remove", tokenReader, body)
 		e.mustAdmin(t, http.StatusUnauthorized, "remove", "not-a-token", body)
 		e.mustAdmin(t, http.StatusForbidden, "remove", tokenOther, body)
@@ -506,7 +506,7 @@ func TestAdmin_RegistryAndTenantScope(t *testing.T) {
 
 		// Another registry of the same tenant holds a package of its own.
 		requireStatus(t, e.adminCallAt(e.adminPath(e.second, "remove"), tokenAdmin, body), http.StatusNotFound)
-		requireStatus(t, get(router, e.zipPath(t, router, widgets, "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, e.zipPath(t, router, widgets, "1.0.0"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -533,7 +533,7 @@ func TestAdmin_ValidatesTheBody(t *testing.T) {
 				e.mustAdmin(t, http.StatusUnprocessableEntity, action, tokenAdmin, body)
 			}
 		}
-		requireStatus(t, get(router, e.zipPath(t, router, widgets, "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, e.zipPath(t, router, widgets, "1.0.0"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -553,7 +553,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		before := len(rec.all())
-		e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", adminBody{"package": widgets, "version": "1.2.0"})
+		e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", adminBody{"package": widgets, "version": "1.2.0"})
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		if len(rec.all()) != before {
 			t.Fatalf("refused calls reported %d events", len(rec.all())-before)
@@ -614,7 +614,7 @@ func TestAdmin_RemovalRacingUpload(t *testing.T) {
 			}
 			status := 0
 			if isListed {
-				status = get(router, e.zipPath(t, router, widgets, v), "cg_test").Code
+				status = get(router, e.zipPath(t, router, widgets, v), "kurra_test").Code
 				if status != http.StatusOK {
 					t.Fatalf("version %s is listed but its zip answers %d", v, status)
 				}

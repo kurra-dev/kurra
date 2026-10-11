@@ -120,7 +120,7 @@ func TestPushBodyShapes(t *testing.T) {
 		body, ct := multipartBody(t, "whatever", nupkg)
 		req := httptest.NewRequest(http.MethodPut, hostedURL+"/v3/push", bytes.NewReader(body))
 		req.Header.Set("Content-Type", ct)
-		req.Header.Set("X-NuGet-ApiKey", "cg_test")
+		req.Header.Set("X-NuGet-ApiKey", "kurra_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		requireStatus(t, rec, http.StatusCreated)
@@ -145,7 +145,7 @@ func TestPushBodyShapes(t *testing.T) {
 			},
 		} {
 			req := mk()
-			req.Header.Set("X-NuGet-ApiKey", "cg_test")
+			req.Header.Set("X-NuGet-ApiKey", "kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if rec.Code != http.StatusBadRequest {
@@ -164,7 +164,7 @@ func TestPushPathWithAndWithoutTrailingSlash(t *testing.T) {
 			body, ct := multipartBody(t, "package", simple(t, "Acme.Widgets", []string{"1.0.0", "2.0.0"}[i]))
 			req := httptest.NewRequest(http.MethodPut, hostedURL+path, bytes.NewReader(body))
 			req.Header.Set("Content-Type", ct)
-			req.Header.Set("X-NuGet-ApiKey", "cg_test")
+			req.Header.Set("X-NuGet-ApiKey", "kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if rec.Code != http.StatusCreated {
@@ -181,7 +181,7 @@ func TestPushWithBasicAuth(t *testing.T) {
 		body, ct := multipartBody(t, "package", simple(t, "Acme.Widgets", "1.0.0"))
 		req := httptest.NewRequest(http.MethodPut, hostedURL+"/v3/push", bytes.NewReader(body))
 		req.Header.Set("Content-Type", ct)
-		req.SetBasicAuth("x", "cg_test")
+		req.SetBasicAuth("x", "kurra_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		requireStatus(t, rec, http.StatusCreated)
@@ -189,8 +189,8 @@ func TestPushWithBasicAuth(t *testing.T) {
 		// An API key that disagrees with the Basic password is refused.
 		req = httptest.NewRequest(http.MethodPut, hostedURL+"/v3/push", bytes.NewReader(body))
 		req.Header.Set("Content-Type", ct)
-		req.Header.Set("X-NuGet-ApiKey", "cg_test")
-		req.SetBasicAuth("x", "cg_other")
+		req.Header.Set("X-NuGet-ApiKey", "kurra_test")
+		req.SetBasicAuth("x", "kurra_other")
 		rec = httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		requireStatus(t, rec, http.StatusUnauthorized)

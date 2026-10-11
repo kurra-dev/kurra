@@ -93,7 +93,7 @@ func TestUpload_ValidManifestLayouts(t *testing.T) {
 			"wrapped/deeper/other/composer.json": `{"name":"acme/deep"}`,
 		})
 		requireStatus(t, e.upload(t, router, e.hosted, "1.0.0", zipBytes), http.StatusCreated)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/outer.json"), "cg_test"), http.StatusOK)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/inner.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/outer.json"), "kurra_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/inner.json"), "kurra_test"), http.StatusNotFound)
 	})
 }

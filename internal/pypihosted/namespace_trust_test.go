@@ -108,7 +108,7 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 		}
 
 		// Reading and the rest keep working.
-		if rec := get(router, "/pypi/main/simple/lapse-one/", "cg_test"); rec.Code != http.StatusOK {
+		if rec := get(router, "/pypi/main/simple/lapse-one/", "kurra_test"); rec.Code != http.StatusOK {
 			t.Fatalf("read in a lapse: %d", rec.Code)
 		}
 		for _, step := range []struct {

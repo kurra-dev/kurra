@@ -67,10 +67,10 @@ func newCountsEnv(t *testing.T, tokens func(*fakeTokenStore) auth.TokenStore) *c
 	principal := func(tenantID string, role tenancy.Role, roleID string) auth.Principal {
 		return auth.Principal{TenantID: tenantID, OrganizationID: "org1", UserID: "u-" + roleID, Role: role, RoleID: roleID}
 	}
-	fakeTokens.tokens["cg_admin"] = principal("t1", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
-	fakeTokens.tokens["cg_other_tenant"] = principal("t2", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
-	fakeTokens.tokens["cg_nothing"] = principal("t1", tenancy.RolePublisher, nothing.ID)
-	fakeTokens.tokens["cg_registries"] = principal("t1", tenancy.RolePublisher, registriesOnly.ID)
+	fakeTokens.tokens["kurra_admin"] = principal("t1", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
+	fakeTokens.tokens["kurra_other_tenant"] = principal("t2", tenancy.RoleAdmin, string(tenancy.RoleAdmin))
+	fakeTokens.tokens["kurra_nothing"] = principal("t1", tenancy.RolePublisher, nothing.ID)
+	fakeTokens.tokens["kurra_registries"] = principal("t1", tenancy.RolePublisher, registriesOnly.ID)
 
 	regs := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
@@ -131,7 +131,7 @@ func withTokenCounter(f *fakeTokenStore) auth.TokenStore {
 
 func TestTenantCounts_AnAdminSeesEveryCount(t *testing.T) {
 	env := newCountsEnv(t, withTokenCounter)
-	got := decodeCounts(t, env.get("cg_admin"))
+	got := decodeCounts(t, env.get("kurra_admin"))
 	want := map[string]any{"mirrors": 2.0, "hosted": 1.0, "credentials": 3.0, "members": 7.0, "tokens": 4.0}
 	for k, v := range want {
 		if got[k] != v {
@@ -142,7 +142,7 @@ func TestTenantCounts_AnAdminSeesEveryCount(t *testing.T) {
 
 func TestTenantCounts_OnlyWhatTheCallerMayRead(t *testing.T) {
 	env := newCountsEnv(t, withTokenCounter)
-	got := decodeCounts(t, env.get("cg_registries"))
+	got := decodeCounts(t, env.get("kurra_registries"))
 	if got["mirrors"] != 2.0 || got["hosted"] != 1.0 {
 		t.Errorf("registry counts = %v, want 2 and 1", got)
 	}
@@ -155,7 +155,7 @@ func TestTenantCounts_OnlyWhatTheCallerMayRead(t *testing.T) {
 
 func TestTenantCounts_ARefusedCallerGetsNothing(t *testing.T) {
 	env := newCountsEnv(t, withTokenCounter)
-	for _, token := range []string{"cg_other_tenant", "cg_nothing"} {
+	for _, token := range []string{"kurra_other_tenant", "kurra_nothing"} {
 		if rec := env.get(token); rec.Code != http.StatusForbidden {
 			t.Errorf("%s: status = %d, want 403 (body: %s)", token, rec.Code, rec.Body.String())
 		}
@@ -168,7 +168,7 @@ func TestTenantCounts_AFailingSourceLeavesOnlyItsOwnFieldOut(t *testing.T) {
 		return countingTokens{fakeTokenStore: f, err: errors.New("db down")}
 	})
 	env.regs.failWith = errors.New("db down")
-	got := decodeCounts(t, env.get("cg_admin"))
+	got := decodeCounts(t, env.get("kurra_admin"))
 	for _, k := range []string{"mirrors", "hosted", "tokens"} {
 		if _, ok := got[k]; ok {
 			t.Errorf("body %v carries %s although its source failed", got, k)
@@ -181,7 +181,7 @@ func TestTenantCounts_AFailingSourceLeavesOnlyItsOwnFieldOut(t *testing.T) {
 
 func TestTenantCounts_AStoreThatCannotCountLeavesTheFieldOut(t *testing.T) {
 	env := newCountsEnv(t, func(f *fakeTokenStore) auth.TokenStore { return f })
-	got := decodeCounts(t, env.get("cg_admin"))
+	got := decodeCounts(t, env.get("kurra_admin"))
 	if _, ok := got["tokens"]; ok {
 		t.Errorf("body %v carries tokens from a store that cannot count", got)
 	}
@@ -193,7 +193,7 @@ func TestTenantCounts_AStoreThatCannotCountLeavesTheFieldOut(t *testing.T) {
 func TestTenantCounts_ZeroIsReportedNotOmitted(t *testing.T) {
 	env := newCountsEnv(t, withTokenCounter)
 	env.regs.rows = map[string]registries.Registry{}
-	got := decodeCounts(t, env.get("cg_admin"))
+	got := decodeCounts(t, env.get("kurra_admin"))
 	if v, ok := got["hosted"]; !ok || v != 0.0 {
 		t.Errorf("hosted = %v (present %v), want 0", v, ok)
 	}

@@ -62,7 +62,7 @@ func (fixedCredentials) Resolve(_ context.Context, tenantID, id string) (upstrea
 	return upstreamcred.Resolved{Credential: upstreamcred.Credential{ID: id, TenantID: tenantID, Scheme: "basic", Username: "u"}, Secret: "s"}, nil
 }
 
-func ociGetReq(path string) *http.Request { return ociGet(path, "cg_test") }
+func ociGetReq(path string) *http.Request { return ociGet(path, "kurra_test") }
 
 // Docker Hub files a one-segment name under library/; the upstream, the cache
 // and the reservation check all see that one name, so "alpine" and
@@ -310,7 +310,7 @@ func TestOCIMirror_ExhaustedAnonymousBudgetIs429NamingTheCredentialFix(t *testin
 	// Another tenant's anonymous mirror shares that one budget.
 	other := ociMirrorRegistry()
 	other.ID, other.TenantID, other.UpstreamCredentialID = "22222222-2222-4222-8222-222222222222", "t2", ""
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: "publisher", RoleID: "publisher"}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{TenantID: "t2", Role: "publisher", RoleID: "publisher"}}
 	if rec := serveOCIHost(deps, other, ociGetReq("/v2/library/alpine/manifests/"+ociDigestOf("m"))); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("another tenant's anonymous mirror = %d, want the shared budget to be spent", rec.Code)
 	}
@@ -438,7 +438,7 @@ func TestOCIMirror_ReferrersTakeNoWrites(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "x"})
 	req := httptest.NewRequest(http.MethodPut, "/v2/library/alpine/referrers/"+ociDigestOf("m"), strings.NewReader("x"))
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	reg := ociMirrorRegistry()
 	reg.UpstreamCredentialID = ""
 	if rec := serveOCIHost(deps, reg, req); rec.Code != http.StatusMethodNotAllowed {

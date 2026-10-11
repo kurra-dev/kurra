@@ -76,7 +76,7 @@ func mustPublishTo(t *testing.T, router http.Handler, slug, name, version string
 
 // mirrorGet reads a path of the tenant's mirror.
 func (e *env) mirrorGet(router http.Handler, path string) *httptest.ResponseRecorder {
-	return get(router, "/cargo/"+e.namespace.mirror.Slug+path, "cg_test")
+	return get(router, "/cargo/"+e.namespace.mirror.Slug+path, "kurra_test")
 }
 
 // mirrorIndex reads name's index file from the tenant's mirror.
@@ -198,7 +198,7 @@ func TestEverHosted_PublishFeedsTheMirrorDenyList(t *testing.T) {
 			t.Errorf("an unrelated name is relayed from the upstream: %d", rec.Code)
 		}
 		// The hosted registry itself still serves it.
-		requireStatus(t, get(router, hostedURL+"/"+cargo.IndexPath("foo"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, hostedURL+"/"+cargo.IndexPath("foo"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -243,7 +243,7 @@ func TestEverHosted_RecordingIsRetriedAndRepeatedByLaterPublishes(t *testing.T) 
 	if everHostedHas(t, e, "flaky-two") || eh.Calls != 3 {
 		t.Fatalf("recorded = %v after %d attempts, want 3 failed attempts", everHostedHas(t, e, "flaky-two"), eh.Calls)
 	}
-	if rec := get(router, downloadPath("flaky-two", "1.0.0"), "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, downloadPath("flaky-two", "1.0.0"), "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatal("the publish must stand when recording fails")
 	}
 	failed := e.govEvents(audit.ActionEverHostedRecordFailed)
@@ -559,7 +559,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("before the override: %d", rec.Code)
 		}
 		// Only registries:admin may set it.
-		if rec := override("cg_test"); rec.Code != http.StatusForbidden {
+		if rec := override("kurra_test"); rec.Code != http.StatusForbidden {
 			t.Fatalf("override as a publisher: %d, want 403", rec.Code)
 		}
 		rec := override(tokenAdmin)
@@ -721,7 +721,7 @@ func TestPublish_WarnsAboutDependenciesTheMirrorsRefuse(t *testing.T) {
 		if got := warningsOf("app-two", dep("hosted-dep", ""), dep("serde", git), dep("hosted-dep", "https://other.example/index")); len(got) != 0 {
 			t.Fatalf("warnings = %q, want none", got)
 		}
-		requireStatus(t, get(router, hostedURL+"/"+cargo.IndexPath("app-one"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, hostedURL+"/"+cargo.IndexPath("app-one"), "kurra_test"), http.StatusOK)
 	})
 }
 

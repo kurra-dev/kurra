@@ -28,7 +28,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Fixture:   fx,
 		Ecosystem: registries.Cargo,
 		// cargo sends the raw token, with no scheme.
-		Do:       hostedparity.Sender(router, hostedURL, func(r *http.Request) { r.Header.Set("Authorization", "cg_test") }),
+		Do:       hostedparity.Sender(router, hostedURL, func(r *http.Request) { r.Header.Set("Authorization", "kurra_test") }),
 		Artifact: "/api/v1/crates/my-crate/1.0.0/download",
 		Body:     crate,
 		Key:      cargopackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),

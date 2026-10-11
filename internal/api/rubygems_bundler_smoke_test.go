@@ -117,7 +117,7 @@ func TestRubyGemsAge_RealBundlerAgainstFilteredInfo(t *testing.T) {
 	env.deps.Gateway.Age = age
 	router := NewRouter(env.deps)
 	kurra := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Header.Set("Authorization", "cg_test")
+		r.Header.Set("Authorization", "kurra_test")
 		router.ServeHTTP(w, r)
 	}))
 	defer kurra.Close()

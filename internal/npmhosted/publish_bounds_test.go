@@ -37,7 +37,7 @@ func doCountedNpmPut(router http.Handler, path string, body io.Reader, contentLe
 	cr := &countingReader{r: body}
 	req := httptest.NewRequest(http.MethodPut, path, cr)
 	req.ContentLength = contentLength
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -90,7 +90,7 @@ func TestNpmPublish_OversizeChunkedBodyStopsAtLimit(t *testing.T) {
 func TestNpmPublish_DecodedTarballOverLimitRejected(t *testing.T) {
 	router, packages := newBoundedNpmRouter(t, 1024)
 	// Small JSON body, but the decoded tarball is over the 1 KiB limit.
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/big", "cg_test", buildNpmPublishBody("big", "1.0.0", strings.Repeat("x", 1025)))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/big", "kurra_test", buildNpmPublishBody("big", "1.0.0", strings.Repeat("x", 1025)))
 	assertNpm413(t, rec)
 	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "big"); err == nil {
 		t.Fatal("oversize tarball created a package")
@@ -100,11 +100,11 @@ func TestNpmPublish_DecodedTarballOverLimitRejected(t *testing.T) {
 func TestNpmPublish_TarballAtLimitAccepted(t *testing.T) {
 	for _, size := range []int{1022, 1023, 1024} { // every base64 padding length
 		router, _ := newBoundedNpmRouter(t, 1024)
-		rec := doNpmRequest(router, http.MethodPut, "/npm/main/fits", "cg_test", buildNpmPublishBody("fits", "1.0.0", strings.Repeat("x", size)))
+		rec := doNpmRequest(router, http.MethodPut, "/npm/main/fits", "kurra_test", buildNpmPublishBody("fits", "1.0.0", strings.Repeat("x", size)))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("size %d: status = %d, body = %s", size, rec.Code, rec.Body.String())
 		}
-		rec = doNpmRequest(router, http.MethodGet, "/npm/main/fits/-/fits-1.0.0.tgz", "cg_test", nil)
+		rec = doNpmRequest(router, http.MethodGet, "/npm/main/fits/-/fits-1.0.0.tgz", "kurra_test", nil)
 		if rec.Body.Len() != size {
 			t.Fatalf("size %d: stored tarball is %d bytes", size, rec.Body.Len())
 		}

@@ -63,7 +63,7 @@ func withPermissions(t *testing.T, deps Deps, perms ...rbac.Permission) Deps {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: role.ID}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: role.ID}}
 	deps.PermissionResolver = NewPermissionResolver(store, nil)
 	return deps
 }
@@ -73,7 +73,7 @@ func TestOCIHost_HelmMirrorUsesTheRegistryRow(t *testing.T) {
 	adapter := &fakeOCIAdapter{ecosystem: "helm", body: "chart-layer"}
 	stubOCIAdapterFactory(t, adapter)
 	reg := helmMirrorRegistry()
-	req := ociGet("/v2/bitnami/nginx/blobs/"+ociDigestOf("chart-layer"), "cg_test")
+	req := ociGet("/v2/bitnami/nginx/blobs/"+ociDigestOf("chart-layer"), "kurra_test")
 	req.Host = reg.Hostname
 
 	rec := serveOCIHost(deps, reg, req)
@@ -88,7 +88,7 @@ func TestOCIHost_HelmMirrorUsesTheRegistryRow(t *testing.T) {
 	}
 	// A mirror takes no pushes.
 	push := httptest.NewRequest(http.MethodPut, "/v2/bitnami/nginx/manifests/1.0.0", strings.NewReader("x"))
-	push.Header.Set("Authorization", "Bearer cg_test")
+	push.Header.Set("Authorization", "Bearer kurra_test")
 	if rec := serveOCIHost(deps, reg, push); rec.Code != http.StatusMethodNotAllowed || !strings.Contains(rec.Body.String(), "UNSUPPORTED") {
 		t.Fatalf("push to a Helm mirror = %d %s", rec.Code, rec.Body)
 	}
@@ -120,7 +120,7 @@ func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 				want int
 				perm string
 			}{{helm, tc.helm, "helm:pull"}, {docker, tc.dock, "oci:pull"}} {
-				rec := serveOCIHost(deps, c.reg, ociGet("/v2/library/alpine/manifests/latest", "cg_test"))
+				rec := serveOCIHost(deps, c.reg, ociGet("/v2/library/alpine/manifests/latest", "kurra_test"))
 				if rec.Code != c.want {
 					t.Errorf("%s registry = %d %s, want %d", c.reg.Ecosystem, rec.Code, rec.Body, c.want)
 				}
@@ -129,7 +129,7 @@ func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 				}
 			}
 			// Logging in needs only a valid token.
-			if rec := serveOCIHost(deps, helm, ociGet("/v2/", "cg_test")); rec.Code != http.StatusOK {
+			if rec := serveOCIHost(deps, helm, ociGet("/v2/", "kurra_test")); rec.Code != http.StatusOK {
 				t.Errorf("version probe = %d", rec.Code)
 			}
 		})
@@ -143,15 +143,15 @@ func TestOCIHost_HostedHelmAndDockerAreServedByTheirOwnHandlers(t *testing.T) {
 	dockerHosted.Kind, dockerHosted.UpstreamURL, dockerHosted.UpstreamCredentialID = registries.KindHosted, "", ""
 
 	// Without an implementation a hosted registry is a 404.
-	if rec := serveOCIHost(deps, helmHosted, ociGet("/v2/team/chart/manifests/1.0.0", "cg_test")); rec.Code != http.StatusNotFound {
+	if rec := serveOCIHost(deps, helmHosted, ociGet("/v2/team/chart/manifests/1.0.0", "kurra_test")); rec.Code != http.StatusNotFound {
 		t.Fatalf("hosted Helm without a handler = %d", rec.Code)
 	}
 	helmFake, dockerFake := &fakeHelmHosted{}, &fakeOCIHosted{}
 	deps.HelmHosted, deps.OCIHosted = helmFake, dockerFake
-	if rec := serveOCIHost(deps, helmHosted, ociGet("/v2/team/chart/manifests/1.0.0", "cg_test")); rec.Code != http.StatusTeapot {
+	if rec := serveOCIHost(deps, helmHosted, ociGet("/v2/team/chart/manifests/1.0.0", "kurra_test")); rec.Code != http.StatusTeapot {
 		t.Fatalf("hosted Helm = %d", rec.Code)
 	}
-	if rec := serveOCIHost(deps, dockerHosted, ociGet("/v2/team/app/manifests/v1", "cg_test")); rec.Code != http.StatusTeapot {
+	if rec := serveOCIHost(deps, dockerHosted, ociGet("/v2/team/app/manifests/v1", "kurra_test")); rec.Code != http.StatusTeapot {
 		t.Fatalf("hosted Docker = %d", rec.Code)
 	}
 	if len(helmFake.served) != 1 || helmFake.served[0].Ecosystem != registries.Helm || len(dockerFake.served) != 1 || dockerFake.served[0].Ecosystem != registries.Docker {
@@ -195,7 +195,7 @@ func helmRouteDeps(t *testing.T, perms ...rbac.Permission) (http.Handler, *fakeH
 func helmDo(router http.Handler, method, path string, basic bool) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	if basic {
-		req.SetBasicAuth("helm", "cg_test")
+		req.SetBasicAuth("helm", "kurra_test")
 	}
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)

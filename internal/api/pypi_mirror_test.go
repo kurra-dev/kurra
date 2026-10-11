@@ -201,7 +201,7 @@ func newPyPIMirrorEnv(t *testing.T) *pypiMirrorEnv {
 		Gateway:            gw,
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1", OrganizationID: "o1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -215,7 +215,7 @@ func newPyPIMirrorEnv(t *testing.T) *pypiMirrorEnv {
 
 func (e *pypiMirrorEnv) do(method, path, accept string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	req.SetBasicAuth("x", "cg_test")
+	req.SetBasicAuth("x", "kurra_test")
 	if accept != "" {
 		req.Header.Set("Accept", accept)
 	}

@@ -55,7 +55,7 @@ func TestUpload_ThenGetSimpleIndexAndFile(t *testing.T) {
 
 	// Real pip and twine normalize before building the URL; the upload itself
 	// declared "My-Package".
-	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test")
 	if doc.Name != "my-package" || doc.Meta["api-version"] != "1.3" {
 		t.Fatalf("index name = %q, api-version = %q, want my-package and 1.3", doc.Name, doc.Meta["api-version"])
 	}
@@ -81,7 +81,7 @@ func TestUpload_ThenGetSimpleIndexAndFile(t *testing.T) {
 		t.Fatalf("hashes = %v, want sha256 %s", f.Hashes, sha)
 	}
 
-	rec := get(router, "/pypi/main/files/my-package/My-Package-1.0.0.tar.gz", "cg_test")
+	rec := get(router, "/pypi/main/files/my-package/My-Package-1.0.0.tar.gz", "kurra_test")
 	if rec.Code != http.StatusOK || rec.Body.String() != "sdist-bytes" {
 		t.Fatalf("file GET: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
@@ -123,7 +123,7 @@ func TestUpload_StoresContentAddressedUnderRegistryPrefix(t *testing.T) {
 		t.Fatalf("stored objects = %d, want 2 (one per distinct content, nothing outside the registry prefix)", e.blobs.Len())
 	}
 	for _, v := range []string{"1.0.0", "2.0.0"} {
-		rec := get(router, "/pypi/main/files/my-package/my-package-"+v+".tar.gz", "cg_test")
+		rec := get(router, "/pypi/main/files/my-package/my-package-"+v+".tar.gz", "kurra_test")
 		if rec.Body.String() != string(same) {
 			t.Fatalf("file %s body = %q", v, rec.Body.String())
 		}
@@ -139,7 +139,7 @@ func TestUpload_WheelMetadataServedWhenPresent(t *testing.T) {
 	mustUpload(t, router, uploadSpec{name: "demo-pkg", version: "1.0", filetype: "bdist_wheel", content: wheel})
 	mustUpload(t, router, uploadSpec{name: "demo-pkg", version: "1.0"})
 
-	doc := getIndex(t, e, "/pypi/main/simple/demo-pkg/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/demo-pkg/", "kurra_test")
 	byName := map[string]int{}
 	for i, f := range doc.Files {
 		byName[f.Filename] = i
@@ -153,17 +153,17 @@ func TestUpload_WheelMetadataServedWhenPresent(t *testing.T) {
 		t.Fatalf("sdist advertises core-metadata: %+v", sdist)
 	}
 
-	rec := get(router, "/pypi/main/files/demo-pkg/demo_pkg-1.0-py3-none-any.whl.metadata", "cg_test")
+	rec := get(router, "/pypi/main/files/demo-pkg/demo_pkg-1.0-py3-none-any.whl.metadata", "kurra_test")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Requires-Python: >=3.8") {
 		t.Fatalf(".metadata GET: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 	if sha, _, _ := digests(rec.Body.Bytes()); sha != whl.CoreMetadata["sha256"] {
 		t.Fatalf("served metadata sha256 %s, index says %s", sha, whl.CoreMetadata["sha256"])
 	}
-	if rec := get(router, "/pypi/main/files/demo-pkg/demo-pkg-1.0.tar.gz.metadata", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/main/files/demo-pkg/demo-pkg-1.0.tar.gz.metadata", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("sdist .metadata: status = %d, want 404", rec.Code)
 	}
-	if rec := get(router, "/pypi/main/files/demo-pkg/nothing.whl.metadata", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/main/files/demo-pkg/nothing.whl.metadata", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown .metadata: status = %d, want 404", rec.Code)
 	}
 }
@@ -179,11 +179,11 @@ func TestHostedRegistries_SameProjectInTwoRegistriesIsIndependent(t *testing.T) 
 	mustUpload(t, router, uploadSpec{slug: "other", content: []byte("bytes-in-other")})
 
 	for slug, want := range map[string]string{"main": "bytes-in-main", "other": "bytes-in-other"} {
-		rec := get(router, "/pypi/"+slug+"/files/my-package/my-package-1.0.0.tar.gz", "cg_test")
+		rec := get(router, "/pypi/"+slug+"/files/my-package/my-package-1.0.0.tar.gz", "kurra_test")
 		if rec.Code != http.StatusOK || rec.Body.String() != want {
 			t.Fatalf("%s: status = %d, body = %q, want %q", slug, rec.Code, rec.Body.String(), want)
 		}
-		doc := getIndex(t, e, "/pypi/"+slug+"/simple/my-package/", "cg_test")
+		doc := getIndex(t, e, "/pypi/"+slug+"/simple/my-package/", "kurra_test")
 		if want := publicBase + "/pypi/" + slug + "/files/my-package/my-package-1.0.0.tar.gz"; doc.Files[0].URL != want {
 			t.Fatalf("%s: url = %q, want %q", slug, doc.Files[0].URL, want)
 		}
@@ -192,10 +192,10 @@ func TestHostedRegistries_SameProjectInTwoRegistriesIsIndependent(t *testing.T) 
 	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove in main: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("removed file in main: status = %d, want 404", rec.Code)
 	}
-	if rec := get(router, "/pypi/other/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/other/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("file in other after removing in main: status = %d, want 200", rec.Code)
 	}
 }
@@ -222,7 +222,7 @@ func TestHostedRegistries_SameSlugInAnotherTenantIsIsolated(t *testing.T) {
 	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", tokenOther); rec.Body.String() != "t2-bytes" {
 		t.Fatalf("t2 file = %q", rec.Body.String())
 	}
-	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Body.String() != "t1-bytes" {
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Body.String() != "t1-bytes" {
 		t.Fatalf("t1 file = %q after t2's upload", rec.Body.String())
 	}
 	if _, err := e.packages.GetPackage(t.Context(), "t1", other.ID, "my-package"); err == nil {
@@ -255,7 +255,7 @@ func TestHostedRegistries_RemovedRegistryIs404(t *testing.T) {
 		{http.MethodGet, "/pypi/main/simple/my-package/"},
 		{http.MethodGet, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz"},
 	} {
-		if rec := doRequest(router, tc.method, tc.path, "cg_test", ""); rec.Code != http.StatusNotFound {
+		if rec := doRequest(router, tc.method, tc.path, "kurra_test", ""); rec.Code != http.StatusNotFound {
 			t.Fatalf("%s %s on a removed registry: status = %d, want 404", tc.method, tc.path, rec.Code)
 		}
 	}
@@ -282,7 +282,7 @@ func TestHostedRegistry_NeverFallsThroughToUpstream(t *testing.T) {
 		"/pypi/main/files/private-pkg/private-pkg-1.0.0.tar.gz.metadata",
 		"/pypi/main/files/private-pkg/packages/ab/cd/private-pkg-1.0.0.tar.gz",
 	} {
-		if rec := get(router, path, "cg_test"); rec.Code != http.StatusNotFound {
+		if rec := get(router, path, "kurra_test"); rec.Code != http.StatusNotFound {
 			t.Fatalf("GET %s: status = %d, want 404", path, rec.Code)
 		}
 	}
@@ -297,7 +297,7 @@ func TestMirrorRegistry_ProxiesRewritesAndRefusesUploads(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 
-	rec := get(router, "/pypi/pypi/simple/left-pad/", "cg_test")
+	rec := get(router, "/pypi/pypi/simple/left-pad/", "kurra_test")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), publicBase+"/pypi/pypi/files/left-pad/") {
 		t.Fatalf("mirror index: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -321,16 +321,16 @@ func TestRoutes_UnprefixedAndUnknownSlugAre404(t *testing.T) {
 		"/pypi/nosuch/simple/my-package/",
 		"/pypi/nosuch/files/my-package/my-package-1.0.0.tar.gz",
 	} {
-		if rec := get(router, path, "cg_test"); rec.Code != http.StatusNotFound {
+		if rec := get(router, path, "kurra_test"); rec.Code != http.StatusNotFound {
 			t.Fatalf("GET %s: status = %d, want 404", path, rec.Code)
 		}
 	}
 	for _, path := range []string{"/pypi/legacy/", "/pypi/nosuch/legacy/"} {
-		rec := doRequest(router, http.MethodPost, path, "cg_test", "")
+		rec := doRequest(router, http.MethodPost, path, "kurra_test", "")
 		// The router may first redirect to the path without its trailing
 		// slash; that path must be a 404 too.
 		if rec.Code == http.StatusTemporaryRedirect {
-			rec = doRequest(router, http.MethodPost, rec.Header().Get("Location"), "cg_test", "")
+			rec = doRequest(router, http.MethodPost, rec.Header().Get("Location"), "kurra_test", "")
 		}
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("POST %s: status = %d, want 404", path, rec.Code)
@@ -394,10 +394,10 @@ func TestHosted_LapsedLicenseKeepsReadingAndRemoval(t *testing.T) {
 	if rec := upload(t, router, uploadSpec{version: "1.0.1"}); rec.Code != http.StatusForbidden {
 		t.Fatalf("lapsed upload: status = %d, want 403", rec.Code)
 	}
-	if rec := get(router, "/pypi/main/simple/my-package/", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/main/simple/my-package/", "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("lapsed index GET: status = %d, want 200", rec.Code)
 	}
-	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("lapsed file GET: status = %d, want 200", rec.Code)
 	}
 	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusNoContent {
@@ -421,10 +421,10 @@ func TestAdminDelete_SoftRemovesRelease(t *testing.T) {
 	if rec := doAdminRequest(router, http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNotFound {
 		t.Fatalf("admin delete (already gone): status = %d, want 404", rec.Code)
 	}
-	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); len(doc.Files) != 0 || len(doc.Versions) != 0 {
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); len(doc.Files) != 0 || len(doc.Versions) != 0 {
 		t.Fatalf("index after removal = %+v, want no files or versions", doc)
 	}
-	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("file after removal: status = %d, want 404", rec.Code)
 	}
 	if e.blobs.Len() != blobs {

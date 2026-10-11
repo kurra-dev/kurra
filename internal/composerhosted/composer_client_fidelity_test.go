@@ -31,7 +31,7 @@ func TestRealComposer_AllRemovedDoesNotFallThrough(t *testing.T) {
 		repos := []any{client.hostedRepo(hostedSlug), publicLookalike(), map[string]any{"packagist.org": false}}
 		resolve := func(name string) composerRun {
 			return client.runProject(project{
-				repositories: repos, require: map[string]string{name: "*"}, auth: client.basicAuth("cg_test"),
+				repositories: repos, require: map[string]string{name: "*"}, auth: client.basicAuth("kurra_test"),
 				script: "composer update --no-interaction --no-progress --no-install --no-scripts --no-plugins 2>&1",
 			})
 		}
@@ -67,7 +67,7 @@ func TestRealComposer_DevBranchMovesAndOldLockStillInstalls(t *testing.T) {
 			return client.runProject(project{
 				repositories: []any{client.hostedRepo(hostedSlug), map[string]any{"packagist.org": false}},
 				require:      map[string]string{"acme/widgets": "dev-main"}, stability: "dev",
-				auth: client.basicAuth("cg_test"), lock: lock, script: script,
+				auth: client.basicAuth("kurra_test"), lock: lock, script: script,
 			})
 		}
 		zipFor := func(marker string) []byte {
@@ -132,7 +132,7 @@ func TestRealComposer_AbandonedFlag(t *testing.T) {
 		install := func() composerRun {
 			return client.runProject(project{
 				repositories: []any{client.hostedRepo(hostedSlug), map[string]any{"packagist.org": false}},
-				require:      map[string]string{"acme/widgets": "^1.0"}, auth: client.basicAuth("cg_test"), script: installCmd,
+				require:      map[string]string{"acme/widgets": "^1.0"}, auth: client.basicAuth("kurra_test"), script: installCmd,
 			})
 		}
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
@@ -142,7 +142,7 @@ func TestRealComposer_AbandonedFlag(t *testing.T) {
 		}
 
 		abandon := e.abandonPath(e.hosted, "acme/widgets")
-		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "cg_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "kurra_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
 		res := install()
 		if res.err != nil || !strings.Contains(res.output, "Package acme/widgets is abandoned") || !strings.Contains(res.output, "Use acme/gadgets instead") {
 			t.Fatalf("an abandoned package: err = %v, output:\n%s; want Composer's abandoned warning naming the replacement", res.err, res.output)
@@ -151,12 +151,12 @@ func TestRealComposer_AbandonedFlag(t *testing.T) {
 			t.Fatalf("the lock does not record the flag: %v", res.lockedPackage("acme/widgets"))
 		}
 
-		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "cg_test", ""), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "kurra_test", ""), http.StatusOK)
 		if res := install(); res.err != nil || !strings.Contains(res.output, "Package acme/widgets is abandoned") || strings.Contains(res.output, "Use ") {
 			t.Fatalf("abandoned without a replacement: err = %v, output:\n%s", res.err, res.output)
 		}
 
-		requireStatus(t, e.adminDo(router, http.MethodDelete, abandon, "cg_test", ""), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodDelete, abandon, "kurra_test", ""), http.StatusOK)
 		if res := install(); res.err != nil || strings.Contains(res.output, "abandoned") {
 			t.Fatalf("after clearing the flag: err = %v, output:\n%s", res.err, res.output)
 		}
@@ -174,7 +174,7 @@ func TestRealComposer_RevalidationAndCredentialStyles(t *testing.T) {
 		repos := []any{client.hostedRepo(hostedSlug), map[string]any{"packagist.org": false}}
 
 		res := client.runProject(project{
-			repositories: repos, require: map[string]string{"acme/widgets": "^1.0"}, auth: client.basicAuth("cg_test"),
+			repositories: repos, require: map[string]string{"acme/widgets": "^1.0"}, auth: client.basicAuth("kurra_test"),
 			script: updateCmd + "; " + updateCmd + "; " + updateCmd,
 		})
 		if res.err != nil {
@@ -200,7 +200,7 @@ func TestRealComposer_RevalidationAndCredentialStyles(t *testing.T) {
 		}
 
 		res = client.runProject(project{
-			repositories: repos, require: map[string]string{"acme/widgets": "^1.0"}, auth: client.bearerAuth("cg_test"), script: installCmd,
+			repositories: repos, require: map[string]string{"acme/widgets": "^1.0"}, auth: client.bearerAuth("kurra_test"), script: installCmd,
 		})
 		if res.err != nil || res.lockedPackage("acme/widgets") == nil {
 			t.Fatalf("a bearer token: err = %v, output:\n%s", res.err, res.output)

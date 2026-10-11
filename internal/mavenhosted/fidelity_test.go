@@ -294,9 +294,9 @@ func TestAuth_CredentialStyles(t *testing.T) {
 		tokenAsUser := request(router, http.MethodGet, path, "", nil, header("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(tokenA+":"))))
 		requireStatus(t, tokenAsUser, http.StatusOK)
 
-		wrong := request(router, http.MethodGet, path, "", nil, header("Authorization", "Bearer cg_wrong"))
+		wrong := request(router, http.MethodGet, path, "", nil, header("Authorization", "Bearer kurra_wrong"))
 		requireStatus(t, wrong, http.StatusUnauthorized)
-		if got := wrong.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Basic ") || strings.Contains(wrong.Body.String(), "cg_wrong") {
+		if got := wrong.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Basic ") || strings.Contains(wrong.Body.String(), "kurra_wrong") {
 			t.Errorf("WWW-Authenticate = %q, body %q", got, wrong.Body.String())
 		}
 	})

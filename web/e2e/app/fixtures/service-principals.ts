@@ -97,7 +97,7 @@ export const principal = (
   ...extra,
 });
 
-export const SECRET = "cg_e2e0123456789abcdef0123456789ab";
+export const SECRET = "kurra_e2e0123456789abcdef0123456789ab";
 
 export function newSpWorld(over: Partial<SpWorld> = {}): SpWorld {
   return {

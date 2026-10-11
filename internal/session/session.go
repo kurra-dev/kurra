@@ -18,7 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/settings"
 )
 
-// idPrefix marks a session id recognizably in logs, like auth's "cg_" for
+// idPrefix marks a session id recognizably in logs, like auth's "kurra_" for
 // API tokens.
 const idPrefix = "cgs_"
 

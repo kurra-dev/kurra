@@ -203,14 +203,14 @@ const (
 	hostedSlug  = "main"
 	secondSlug  = "second"
 	mirrorSlug  = "maven-central"
-	tokenA      = "cg_test"   // a publisher in tenant t1: one pipeline
-	tokenB      = "cg_pipe_b" // another publisher in t1: a second pipeline
-	tokenOther  = "cg_other"  // a publisher in tenant t2
-	tokenReader = "cg_read"   // a reader in tenant t1
-	tokenAdmin  = "cg_admin"  // an administrator of tenant t1
+	tokenA      = "kurra_test"   // a publisher in tenant t1: one pipeline
+	tokenB      = "kurra_pipe_b" // another publisher in t1: a second pipeline
+	tokenOther  = "kurra_other"  // a publisher in tenant t2
+	tokenReader = "kurra_read"   // a reader in tenant t1
+	tokenAdmin  = "kurra_admin"  // an administrator of tenant t1
 	// tokenDeleter holds maven:pull and maven:delete in tenant t1, not
 	// maven:publish or registries:admin. newEnv only.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 	publicBase   = "https://kurra.example.com"
 )
 

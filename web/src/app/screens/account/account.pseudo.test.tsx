@@ -112,7 +112,7 @@ function stubApi() {
             tenant_name: "platform-team",
             name: "new-token",
             role: "viewer",
-            plaintext: "cg_0123456789abcdef",
+            plaintext: "kurra_0123456789abcdef",
             created_at: "2026-09-01T10:00:00Z",
             expires_at: "2026-12-01T00:00:00Z",
             scope,

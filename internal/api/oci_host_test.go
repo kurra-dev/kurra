@@ -45,13 +45,13 @@ func TestOCIHost_MirrorUsesTheRegistryRow(t *testing.T) {
 
 	// No upstream credential store is configured, so a mirror that names a
 	// credential must fail closed instead of fetching anonymously.
-	rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "cg_test"))
+	rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "kurra_test"))
 	if rec.Code == http.StatusOK || adapter.calls != 0 {
 		t.Fatalf("status = %d, upstream calls = %d: a configured credential that cannot be resolved must refuse the fetch", rec.Code, adapter.calls)
 	}
 
 	reg.UpstreamCredentialID = ""
-	rec = serveOCIHost(deps, reg, ociGet("/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), "cg_test"))
+	rec = serveOCIHost(deps, reg, ociGet("/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), "kurra_test"))
 	if rec.Code != http.StatusOK || rec.Body.String() != "blob-bytes" {
 		t.Fatalf("status = %d body = %q", rec.Code, rec.Body.String())
 	}
@@ -77,7 +77,7 @@ func TestOCIHost_TwoMirrorsOfOneUpstreamDoNotShareCacheEntries(t *testing.T) {
 	path := "/v2/library/alpine/blobs/" + ociDigestOf("blob-bytes")
 
 	for _, reg := range []registries.Registry{a, b, a, b} {
-		if rec := serveOCIHost(deps, reg, ociGet(path, "cg_test")); rec.Code != http.StatusOK {
+		if rec := serveOCIHost(deps, reg, ociGet(path, "kurra_test")); rec.Code != http.StatusOK {
 			t.Fatalf("status = %d", rec.Code)
 		}
 	}
@@ -97,7 +97,7 @@ func TestOCIHost_MirrorRefusesWrites(t *testing.T) {
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, strings.NewReader("x"))
 		req.Host = "hub.registry.test"
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		rec := serveOCIHost(deps, ociMirrorRegistry(), req)
 		if rec.Code != http.StatusMethodNotAllowed || !strings.Contains(rec.Body.String(), "UNSUPPORTED") {
 			t.Errorf("%s %s = %d %s, want 405 UNSUPPORTED", tc.method, tc.path, rec.Code, rec.Body)
@@ -120,24 +120,24 @@ func TestOCIHost_Authentication(t *testing.T) {
 	if rec := serveOCIHost(deps, reg, ociGet("/v2/", "nope")); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong token = %d", rec.Code)
 	}
-	if rec := serveOCIHost(deps, reg, ociGet("/v2/", "cg_test")); rec.Code != http.StatusOK {
+	if rec := serveOCIHost(deps, reg, ociGet("/v2/", "kurra_test")); rec.Code != http.StatusOK {
 		t.Fatalf("valid token = %d", rec.Code)
 	}
 
 	// docker login stores the token as the Basic password for the host.
 	req := ociGet("/v2/token?service=hub.registry.test", "")
-	req.SetBasicAuth("anyone", "cg_test")
+	req.SetBasicAuth("anyone", "kurra_test")
 	rec = serveOCIHost(deps, reg, req)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"token":"cg_test"`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"token":"kurra_test"`) {
 		t.Fatalf("token endpoint = %d %s", rec.Code, rec.Body)
 	}
 }
 
 func TestOCIHost_TokenOfAnotherTenantIsRefused(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	for _, path := range []string{"/v2/", "/v2/token", "/v2/library/alpine/manifests/latest"} {
-		rec := serveOCIHost(deps, ociMirrorRegistry(), ociGet(path, "cg_test"))
+		rec := serveOCIHost(deps, ociMirrorRegistry(), ociGet(path, "kurra_test"))
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s = %d, want 403", path, rec.Code)
 		}
@@ -150,11 +150,11 @@ func TestOCIHost_PullPermission(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleSecurityManager, RoleID: string(tenancy.RoleSecurityManager)}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{TenantID: "t1", Role: tenancy.RoleSecurityManager, RoleID: string(tenancy.RoleSecurityManager)}}
 	reg := ociMirrorRegistry()
 	reg.UpstreamCredentialID = ""
 
-	rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "cg_test"))
+	rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "kurra_test"))
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "DENIED") {
 		t.Fatalf("pull without oci:pull = %d %s", rec.Code, rec.Body)
 	}
@@ -162,7 +162,7 @@ func TestOCIHost_PullPermission(t *testing.T) {
 		t.Fatal("the upstream was contacted for a refused pull")
 	}
 	for _, path := range []string{"/v2/", "/v2/token"} {
-		if rec := serveOCIHost(deps, reg, ociGet(path, "cg_test")); rec.Code != http.StatusOK {
+		if rec := serveOCIHost(deps, reg, ociGet(path, "kurra_test")); rec.Code != http.StatusOK {
 			t.Errorf("%s = %d, want 200", path, rec.Code)
 		}
 	}
@@ -183,17 +183,17 @@ func TestOCIHost_DispatchByKind(t *testing.T) {
 	hosted.Kind, hosted.UpstreamURL, hosted.UpstreamCredentialID = registries.KindHosted, "", ""
 
 	// Without a hosted implementation a hosted registry is a 404.
-	if rec := serveOCIHost(deps, hosted, ociGet("/v2/library/alpine/manifests/latest", "cg_test")); rec.Code != http.StatusNotFound {
+	if rec := serveOCIHost(deps, hosted, ociGet("/v2/library/alpine/manifests/latest", "kurra_test")); rec.Code != http.StatusNotFound {
 		t.Fatalf("hosted without an engine = %d, want 404", rec.Code)
 	}
 
 	fake := &fakeOCIHosted{}
 	deps.OCIHosted = fake
-	if rec := serveOCIHost(deps, hosted, ociGet("/v2/library/alpine/manifests/latest", "cg_test")); rec.Code != http.StatusTeapot {
+	if rec := serveOCIHost(deps, hosted, ociGet("/v2/library/alpine/manifests/latest", "kurra_test")); rec.Code != http.StatusTeapot {
 		t.Fatalf("hosted = %d, want the hosted handler's answer", rec.Code)
 	}
 	// The token endpoint is the same for both kinds and never reaches the engine.
-	if rec := serveOCIHost(deps, hosted, ociGet("/v2/token", "cg_test")); rec.Code != http.StatusOK {
+	if rec := serveOCIHost(deps, hosted, ociGet("/v2/token", "kurra_test")); rec.Code != http.StatusOK {
 		t.Fatalf("token on a hosted registry = %d", rec.Code)
 	}
 	if len(fake.served) != 1 || fake.served[0].ID != hosted.ID {
@@ -205,11 +205,11 @@ func TestOCIHost_OnlyDockerRegistriesAreServed(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
 	other := ociMirrorRegistry()
 	other.Ecosystem = registries.Terraform
-	if rec := serveOCIHost(deps, other, ociGet("/v2/", "cg_test")); rec.Code != http.StatusNotFound {
+	if rec := serveOCIHost(deps, other, ociGet("/v2/", "kurra_test")); rec.Code != http.StatusNotFound {
 		t.Fatalf("terraform registry on the docker handler = %d, want 404", rec.Code)
 	}
 	rec := httptest.NewRecorder()
-	NewOCIHostHandler(deps).ServeHTTP(rec, ociGet("/v2/", "cg_test"))
+	NewOCIHostHandler(deps).ServeHTTP(rec, ociGet("/v2/", "kurra_test"))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("no registry in the context = %d, want 404", rec.Code)
 	}
@@ -219,7 +219,7 @@ func TestOCIHost_MirrorWithoutAUsableUpstreamIsAnError(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
 	reg := ociMirrorRegistry()
 	reg.UpstreamURL = "not a url"
-	if rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "cg_test")); rec.Code != http.StatusBadGateway {
+	if rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "kurra_test")); rec.Code != http.StatusBadGateway {
 		t.Fatalf("mirror without an upstream = %d, want 502", rec.Code)
 	}
 }

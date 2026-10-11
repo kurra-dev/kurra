@@ -44,7 +44,7 @@ func TestUploadThenPackagesJSONP2AndZip(t *testing.T) {
 			t.Fatalf("upload response = %v", resp)
 		}
 
-		rec = get(router, composerPath(hostedSlug, "packages.json"), "cg_test")
+		rec = get(router, composerPath(hostedSlug, "packages.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		var root map[string]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &root); err != nil {
@@ -54,7 +54,7 @@ func TestUploadThenPackagesJSONP2AndZip(t *testing.T) {
 			t.Fatalf("metadata-url = %v, want %s", got, want)
 		}
 
-		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		entries := decodeP2(t, rec.Body.Bytes(), "acme/widgets")
 		if len(entries) != 1 {
@@ -82,7 +82,7 @@ func TestUploadThenPackagesJSONP2AndZip(t *testing.T) {
 		}
 
 		// The dist URL path (after the host) downloads the exact bytes.
-		rec = get(router, strings.TrimPrefix(wantURL, publicBase), "cg_test")
+		rec = get(router, strings.TrimPrefix(wantURL, publicBase), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Header().Get("Content-Type") != "application/zip" || rec.Header().Get("Content-Length") != strconv.Itoa(len(zipBytes)) {
 			t.Fatalf("zip headers = %v", rec.Header())
@@ -103,7 +103,7 @@ func TestP2SplitsTaggedAndDevVersions(t *testing.T) {
 		e.mustUpload(t, router, "dev-main", pkgZip(t, "acme/widgets"))
 		e.mustUpload(t, router, "2.x-dev", pkgZip(t, "acme/widgets"))
 
-		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		var tagged []string
 		for _, en := range decodeP2(t, rec.Body.Bytes(), "acme/widgets") {
@@ -113,7 +113,7 @@ func TestP2SplitsTaggedAndDevVersions(t *testing.T) {
 			t.Fatalf("plain document versions = %v", tagged)
 		}
 
-		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "cg_test")
+		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		var dev []string
 		norm := map[string]string{}
@@ -127,12 +127,12 @@ func TestP2SplitsTaggedAndDevVersions(t *testing.T) {
 
 		// A package with only tags has no ~dev document.
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/tagged-only"))
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/tagged-only~dev.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/tagged-only.json"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/tagged-only~dev.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/tagged-only.json"), "kurra_test"), http.StatusOK)
 		// Both an unknown package and a malformed path are 404s.
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/nope.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/a/b/c.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/nope.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/a/b/c.json"), "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -142,10 +142,10 @@ func TestBranchVersionWithSlashDownloads(t *testing.T) {
 		router := e.router()
 		zipBytes := buildZip(t, zipSpec{name: "acme/widgets", payload: "branch"})
 		e.mustUpload(t, router, "dev-feature/x", zipBytes)
-		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "cg_test")
+		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		dist := decodeP2(t, rec.Body.Bytes(), "acme/widgets")[0]["dist"].(map[string]any)
-		rec = get(router, strings.TrimPrefix(dist["url"].(string), publicBase), "cg_test")
+		rec = get(router, strings.TrimPrefix(dist["url"].(string), publicBase), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(zipBytes) {
 			t.Fatal("zip differs")
@@ -163,7 +163,7 @@ func TestP2DropsSourceAndOverridesDist(t *testing.T) {
 			"dist":   map[string]any{"type": "zip", "url": "https://evil.example/x.zip"},
 		}})
 		e.mustUpload(t, router, "1.0.0", zipBytes)
-		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if strings.Contains(rec.Body.String(), "github.com") || strings.Contains(rec.Body.String(), "evil.example") {
 			t.Fatalf("p2 leaked a foreign URL: %s", rec.Body.String())
@@ -188,7 +188,7 @@ func TestDuplicateVersionSemantics(t *testing.T) {
 		requireStatus(t, rec, http.StatusConflict)
 
 		// The first upload's bytes still stand.
-		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test")
+		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if string(rec.Body.Bytes()) != string(buildZip(t, zipSpec{name: "acme/widgets", payload: "one"})) {
 			t.Fatal("a refused duplicate changed the stored zip")
@@ -196,7 +196,7 @@ func TestDuplicateVersionSemantics(t *testing.T) {
 
 		// The same name and version in another registry is not a duplicate.
 		requireStatus(t, e.upload(t, router, e.second, "1.0.0", pkgZip(t, "acme/widgets")), http.StatusCreated)
-		requireStatus(t, get(router, composerPath(otherSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(otherSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -212,7 +212,7 @@ func TestRemovedVersionCannotBePublishedAgain(t *testing.T) {
 		}
 		requireStatus(t, e.upload(t, router, e.hosted, "1.0.1", pkgZip(t, "acme/widgets")), http.StatusCreated)
 		// The refused uploads left nothing behind.
-		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0.zip"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0.zip"), "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -228,9 +228,9 @@ func TestLicense(t *testing.T) {
 			t.Fatalf("unlicensed upload: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 		// Reads never check the license.
-		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json"), "cg_test"), http.StatusOK)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusOK)
-		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test")
+		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json"), "kurra_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusOK)
+		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(zipBytes) {
 			t.Fatal("zip differs")
@@ -262,7 +262,7 @@ func TestUploadRouteTargets(t *testing.T) {
 		req.Header.Del("Authorization")
 		requireStatus(t, serve(router, req), http.StatusUnauthorized)
 		// Nothing was stored by any of them.
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -276,19 +276,19 @@ func TestRegistryResolutionAndAuth(t *testing.T) {
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), ""), http.StatusUnauthorized)
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "nope"), http.StatusUnauthorized)
 		// An unknown slug and another tenant's slug are the same 404.
-		requireStatus(t, get(router, composerPath("nope", "packages.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath("nope", "packages.json"), "kurra_test"), http.StatusNotFound)
 		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json"), tokenOther), http.StatusNotFound)
 		// The registry root itself is a route, not a redirect.
-		requireStatus(t, get(router, "/composer/"+hostedSlug, "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, "/composer/nope", "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, "/composer/"+hostedSlug, "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, "/composer/nope", "kurra_test"), http.StatusNotFound)
 		// Unrecognized hosted paths are 404s.
 		for _, p := range []string{"dist/abc", "api/security-advisories", "p2/acme/widgets.txt", "files/acme/widgets", "files/acme/widgets/1.0.0.tar", "files/acme/widgets/9.9.9.zip", "other.json"} {
-			requireStatus(t, get(router, composerPath(hostedSlug, p), "cg_test"), http.StatusNotFound)
+			requireStatus(t, get(router, composerPath(hostedSlug, p), "kurra_test"), http.StatusNotFound)
 		}
 		// A hosted registry advertises no advisory API: a POST to it is a
 		// refused write, not a lookup.
 		req := httptest.NewRequest(http.MethodPost, composerPath(hostedSlug, "api/security-advisories/"), strings.NewReader("packages[]=acme/widgets"))
-		req.SetBasicAuth("token", "cg_test")
+		req.SetBasicAuth("token", "kurra_test")
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		requireStatus(t, serve(router, req), http.StatusMethodNotAllowed)
 	})
@@ -300,10 +300,10 @@ func TestRemovedRegistryIsNotFound(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusOK)
 		e.removeRegistry()
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0.zip"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0.zip"), "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -316,9 +316,9 @@ func TestNoFallThroughAndNoUnprefixedRoutes(t *testing.T) {
 
 		// "mirrored/pkg" exists upstream; the hosted registry does not have
 		// it, so it is a miss, with no upstream request.
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/mirrored/pkg.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/mirrored/pkg~dev.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json")+"/../x", "cg_test"), http.StatusBadRequest)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/mirrored/pkg.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/mirrored/pkg~dev.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json")+"/../x", "kurra_test"), http.StatusBadRequest)
 		if got := e.upstreamHits.Load(); got != before {
 			t.Fatalf("a hosted miss made %d upstream requests", got-before)
 		}
@@ -326,7 +326,7 @@ func TestNoFallThroughAndNoUnprefixedRoutes(t *testing.T) {
 		// A removed or never-uploaded name stays a 404 after an upload of
 		// another version of it.
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "mirrored/pkg"))
-		requireStatus(t, get(router, composerPath(hostedSlug, "files/mirrored/pkg/2.0.0.zip"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "files/mirrored/pkg/2.0.0.zip"), "kurra_test"), http.StatusNotFound)
 		if got := e.upstreamHits.Load(); got != before {
 			t.Fatalf("a hosted miss made %d upstream requests", got-before)
 		}
@@ -334,7 +334,7 @@ func TestNoFallThroughAndNoUnprefixedRoutes(t *testing.T) {
 		// The earlier unprefixed addressing is gone: the first segment is a
 		// slug, so these are the slug lookup's 404, never a file or a mirror.
 		for _, p := range []string{"/composer/packages.json", "/composer/p2/mirrored/pkg.json"} {
-			requireStatus(t, get(router, p, "cg_test"), http.StatusNotFound)
+			requireStatus(t, get(router, p, "kurra_test"), http.StatusNotFound)
 		}
 		if got := e.upstreamHits.Load(); got != before {
 			t.Fatalf("unprefixed requests made %d upstream requests", got-before)
@@ -346,25 +346,25 @@ func TestNoFallThroughAndNoUnprefixedRoutes(t *testing.T) {
 func TestMirrorRegistryStillProxies(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
-		rec := get(router, composerPath(mirrorSlug, "packages.json"), "cg_test")
+		rec := get(router, composerPath(mirrorSlug, "packages.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if !strings.Contains(rec.Body.String(), publicBase+"/composer/"+mirrorSlug+"/p2/%package%.json") {
 			t.Fatalf("mirror packages.json = %s", rec.Body.String())
 		}
-		rec = get(router, composerPath(mirrorSlug, "p2/mirrored/pkg.json"), "cg_test")
+		rec = get(router, composerPath(mirrorSlug, "p2/mirrored/pkg.json"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		dist := decodeP2(t, rec.Body.Bytes(), "mirrored/pkg")[0]["dist"].(map[string]any)
 		url := dist["url"].(string)
 		if !strings.HasPrefix(url, publicBase+"/composer/"+mirrorSlug+"/dist/") {
 			t.Fatalf("mirror dist url = %s", url)
 		}
-		rec = get(router, strings.TrimPrefix(url, publicBase), "cg_test")
+		rec = get(router, strings.TrimPrefix(url, publicBase), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != "mirror-zip" {
 			t.Fatalf("mirror dist body = %q", rec.Body.String())
 		}
 		// A mirror has no hosted routes.
-		requireStatus(t, get(router, composerPath(mirrorSlug, "files/mirrored/pkg/1.0.0.zip"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(mirrorSlug, "files/mirrored/pkg/1.0.0.zip"), "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -379,7 +379,7 @@ func TestGeneratedURLsUseBaseURLNotHost(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, composerPath(hostedSlug, path), nil)
 		req.Host = "attacker.example"
 		req.Header.Set("X-Forwarded-Host", "attacker.example")
-		req.SetBasicAuth("token", "cg_test")
+		req.SetBasicAuth("token", "kurra_test")
 		rec := serve(router, req)
 		requireStatus(t, rec, http.StatusOK)
 		if strings.Contains(rec.Body.String(), "attacker.example") || !strings.Contains(rec.Body.String(), publicBase) {

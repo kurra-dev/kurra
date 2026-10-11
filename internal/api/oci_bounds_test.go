@@ -18,7 +18,7 @@ func getOCIManifestByDigest(t *testing.T, body string) *httptest.ResponseRecorde
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+ociDigestOf(body), nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 	return rec
@@ -51,7 +51,7 @@ func TestOCIMirror_OversizeLiveAnswerIs502(t *testing.T) {
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "UNAVAILABLE") {

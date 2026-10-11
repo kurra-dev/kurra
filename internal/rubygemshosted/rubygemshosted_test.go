@@ -88,7 +88,7 @@ func TestCompactIndex_ETagAndRange(t *testing.T) {
 			}
 
 			req := httptest.NewRequest(http.MethodGet, hostedURL+path, nil)
-			req.Header.Set("Authorization", "cg_test")
+			req.Header.Set("Authorization", "kurra_test")
 			req.Header.Set("If-None-Match", etag)
 			cond := httptest.NewRecorder()
 			router.ServeHTTP(cond, req)
@@ -99,7 +99,7 @@ func TestCompactIndex_ETagAndRange(t *testing.T) {
 			// A range request gets the tail, with the validators of the whole
 			// document.
 			req = httptest.NewRequest(http.MethodGet, hostedURL+path, nil)
-			req.Header.Set("Authorization", "cg_test")
+			req.Header.Set("Authorization", "kurra_test")
 			req.Header.Set("Range", "bytes=4-")
 			ranged := httptest.NewRecorder()
 			router.ServeHTTP(ranged, req)
@@ -122,7 +122,7 @@ func TestBundlerBasicAuthIsAccepted(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		mustPush(t, router, fixture(t))
-		rec := requestBasic(router, hostedURL+"/info/kurra-test", "cg_test")
+		rec := requestBasic(router, hostedURL+"/info/kurra-test", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec := requestBasic(router, hostedURL+"/info/kurra-test", "wrong"); rec.Code != http.StatusUnauthorized {
 			t.Errorf("a wrong token: status = %d, want 401", rec.Code)
@@ -154,7 +154,7 @@ func TestYank_HidesVersionEverywhere(t *testing.T) {
 
 		// RubyGems has no unyank: the route does not exist and the version
 		// stays gone, and it can never be pushed again.
-		requireStatus(t, request(router, http.MethodPut, hostedURL+"/api/v1/gems/unyank", "cg_test", nil, form), http.StatusNotFound)
+		requireStatus(t, request(router, http.MethodPut, hostedURL+"/api/v1/gems/unyank", "kurra_test", nil, form), http.StatusNotFound)
 		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"); rec.Code != http.StatusNotFound {
 			t.Errorf("gem download after an unyank attempt: status = %d, want 404", rec.Code)
 		}
@@ -386,8 +386,8 @@ func TestMirrorTakesNoWrites(t *testing.T) {
 		}
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
 		requireStatus(t, request(router, http.MethodDelete, mirror+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusMethodNotAllowed)
-		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/gems/kurra-test/owners", "cg_test", nil, form), http.StatusMethodNotAllowed)
-		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/api_key", "cg_test", nil, nil), http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/gems/kurra-test/owners", "kurra_test", nil, form), http.StatusMethodNotAllowed)
+		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/api_key", "kurra_test", nil, nil), http.StatusMethodNotAllowed)
 		// Without the permission the answer is 403, as for any registry.
 		requireStatus(t, request(router, http.MethodPost, mirror+"/api/v1/gems", tokenReader, fixture(t), nil), http.StatusForbidden)
 	})

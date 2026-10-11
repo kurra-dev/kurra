@@ -154,7 +154,7 @@ func newRubyGemsMirrorEnv(t *testing.T) *rubygemsMirrorEnv {
 		Registry: reg,
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -168,7 +168,7 @@ func newRubyGemsMirrorEnv(t *testing.T) *rubygemsMirrorEnv {
 
 func (e *rubygemsMirrorEnv) do(method, path string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	req.Header.Set("Authorization", "cg_test")
+	req.Header.Set("Authorization", "kurra_test")
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}

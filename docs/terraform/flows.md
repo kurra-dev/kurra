@@ -235,7 +235,7 @@ sequenceDiagram
 
     CLI->>CG: POST /oauth/terraform/token (code, redirect_uri, client_id, code_verifier)
     CG->>CG: verify signature/expiry/nonce, redirect_uri, client id equal to the one in the code, PKCE
-    CG-->>CLI: {"access_token": "cg_...", "token_type": "bearer"}
+    CG-->>CLI: {"access_token": "kurra_...", "token_type": "bearer"}
     Note over CLI: stores the token under the registry hostname given to terraform login
 ```
 

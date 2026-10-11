@@ -145,7 +145,7 @@ func newUploadRequestWithoutContent(t *testing.T) *http.Request {
 	}
 	req := httptest.NewRequest(http.MethodPost, "/pypi/main/legacy/", body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.SetBasicAuth("__token__", "cg_test")
+	req.SetBasicAuth("__token__", "kurra_test")
 	return req
 }
 
@@ -171,11 +171,11 @@ func TestUpload_RealWheelMetadata(t *testing.T) {
 	router := e.router()
 	mustUpload(t, router, uploadSpec{name: "pip", version: "25.2", filetype: "bdist_wheel", content: wheel})
 
-	doc := getIndex(t, e, "/pypi/main/simple/pip/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/pip/", "kurra_test")
 	if len(doc.Files) != 1 || doc.Files[0].RequiresPython != ">=3.9" || doc.Files[0].CoreMetadata["sha256"] == "" {
 		t.Fatalf("index = %+v, want requires-python >=3.9 and a core-metadata hash", doc.Files)
 	}
-	rec := get(router, "/pypi/main/files/pip/pip-25.2-py3-none-any.whl.metadata", "cg_test")
+	rec := get(router, "/pypi/main/files/pip/pip-25.2-py3-none-any.whl.metadata", "kurra_test")
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Name: pip") {
 		t.Fatalf(".metadata: status = %d, body prefix %q", rec.Code, rec.Body.String()[:min(80, rec.Body.Len())])
 	}

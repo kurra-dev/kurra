@@ -94,12 +94,12 @@ func TestFlatContainerHead(t *testing.T) {
 		mustPush(t, router, nupkg)
 		// net/http drops the body of a JSON answer to a HEAD; the file routes
 		// must not even read it.
-		requireStatus(t, request(router, http.MethodHead, hostedURL+"/v3-flatcontainer/acme.widgets/index.json", "cg_test", nil, nil), http.StatusOK)
+		requireStatus(t, request(router, http.MethodHead, hostedURL+"/v3-flatcontainer/acme.widgets/index.json", "kurra_test", nil, nil), http.StatusOK)
 		for _, path := range []string{
 			"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
 			"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.nuspec",
 		} {
-			rec := request(router, http.MethodHead, hostedURL+path, "cg_test", nil, nil)
+			rec := request(router, http.MethodHead, hostedURL+path, "kurra_test", nil, nil)
 			requireStatus(t, rec, http.StatusOK)
 			if rec.Body.Len() != 0 {
 				t.Errorf("HEAD %s returned a body", path)
@@ -188,7 +188,7 @@ func TestRoutingAndNoFallthrough(t *testing.T) {
 		} {
 			requireStatus(t, get(router, path), http.StatusNotFound)
 		}
-		rec := request(router, http.MethodPut, "/nuget/v3/push", "cg_test", nil, nil)
+		rec := request(router, http.MethodPut, "/nuget/v3/push", "kurra_test", nil, nil)
 		requireStatus(t, rec, http.StatusNotFound)
 
 		// A hosted miss is a 404, never an answer from the mirror.
@@ -251,7 +251,7 @@ func TestRemovalNeedsNuGetDelete(t *testing.T) {
 
 	for _, method := range []string{http.MethodDelete, http.MethodPost} {
 		e.gov.reset()
-		rec := request(router, method, path, "cg_test", nil, nil)
+		rec := request(router, method, path, "kurra_test", nil, nil)
 		requireStatus(t, rec, http.StatusForbidden)
 		if !strings.Contains(rec.Body.String(), "nuget:delete") {
 			t.Fatalf("%s body = %q", method, rec.Body.String())
@@ -264,7 +264,7 @@ func TestRemovalNeedsNuGetDelete(t *testing.T) {
 	requireStatus(t, request(router, http.MethodPost, path, tokenDeleter, nil, nil), http.StatusOK)
 
 	body := adminBody{"package": widgets, "version": "1.0.0"}
-	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", body)
 	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
 	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
 	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
@@ -286,7 +286,7 @@ func TestPermissionsAndMirrorWrites(t *testing.T) {
 
 		mirrorURL := "/nuget/" + mirrorSlug
 		rec = httptest.NewRecorder()
-		router.ServeHTTP(rec, newPush(t, mirrorURL, "cg_test", simple(t, "Acme.Other", "1.0.0")))
+		router.ServeHTTP(rec, newPush(t, mirrorURL, "kurra_test", simple(t, "Acme.Other", "1.0.0")))
 		requireStatus(t, rec, http.StatusMethodNotAllowed)
 		requireStatus(t, request(router, http.MethodDelete, mirrorURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusMethodNotAllowed)
 
@@ -338,7 +338,7 @@ func TestGeneratedURLsUseBaseURL(t *testing.T) {
 		req.Host = "evil.example.net"
 		req.Header.Set("X-Forwarded-Proto", "http")
 		req.Header.Set("X-Forwarded-Host", "evil.example.net")
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		requireStatus(t, rec, http.StatusOK)
@@ -348,7 +348,7 @@ func TestGeneratedURLsUseBaseURL(t *testing.T) {
 		for _, path := range []string{"/v3/index.json", "/v3/search"} {
 			req := httptest.NewRequest(http.MethodGet, hostedURL+path, nil)
 			req.Host = "evil.example.net"
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if strings.Contains(rec.Body.String(), "evil.example.net") {

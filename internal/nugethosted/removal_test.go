@@ -101,7 +101,7 @@ func requireGone(t *testing.T, router http.Handler, version string) {
 			nuspecPath(widgets, version),
 			hostedURL + "/v3/registration/acme.widgets/" + version + ".json",
 		} {
-			if rec := request(router, method, path, "cg_test", nil, nil); rec.Code != http.StatusNotFound {
+			if rec := request(router, method, path, "kurra_test", nil, nil); rec.Code != http.StatusNotFound {
 				t.Fatalf("%s %s = %d, want 404", method, path, rec.Code)
 			}
 		}
@@ -135,7 +135,7 @@ func TestRemoval_VersionIsGoneEverywhere(t *testing.T) {
 
 		requireGone(t, router, "1.2.0")
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
-			requireStatus(t, request(router, method, nupkgPath(widgets, "1.1.0"), "cg_test", nil, nil), http.StatusOK)
+			requireStatus(t, request(router, method, nupkgPath(widgets, "1.1.0"), "kurra_test", nil, nil), http.StatusOK)
 		}
 		versions, after := listedVersions(t, router, widgets)
 		if len(versions) != 2 || versions[0] != "1.0.0" || versions[1] != "1.1.0" {
@@ -245,7 +245,7 @@ func TestRemoval_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // nuget:publish is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "kurra_test", restore) // nuget:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"package": widgets})
@@ -297,7 +297,7 @@ func TestRemoval_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		purge := adminBody{"package": widgets, "version": "1.0.0"}
 		e.mustAdmin(t, http.StatusConflict, "purge", tokenAdmin, purge) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, purge)
-		e.mustAdmin(t, http.StatusForbidden, "purge", "cg_test", purge)
+		e.mustAdmin(t, http.StatusForbidden, "purge", "kurra_test", purge)
 		e.mustAdmin(t, http.StatusForbidden, "purge", tokenReader, purge)
 		if e.blobs.Len() != base {
 			t.Fatalf("a refused purge deleted objects: %d, want %d", e.blobs.Len(), base)
@@ -358,7 +358,7 @@ func TestRemoval_PurgePackageNeedsEveryVersionRemoved(t *testing.T) {
 			t.Fatalf("a refused purge deleted objects: %d", e.blobs.Len())
 		}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets})
-		e.mustAdmin(t, http.StatusForbidden, "purge", "cg_test", adminBody{"package": widgets})
+		e.mustAdmin(t, http.StatusForbidden, "purge", "kurra_test", adminBody{"package": widgets})
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"package": widgets}))
 		if res.State != "purged" || len(res.Versions) != 2 {
 			t.Fatalf("purge result = %+v", res)
@@ -427,7 +427,7 @@ func TestRemoval_RegistryAndTenantScope(t *testing.T) {
 
 		other := "/api/v1/tenants/other-tenant/registries/" + e.hosted + "/nuget-packages/remove"
 		requireStatus(t, e.adminCallAt(other, tokenAdmin, body), http.StatusForbidden)
-		e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+		e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", body)
 		e.mustAdmin(t, http.StatusForbidden, "remove", tokenReader, body)
 		e.mustAdmin(t, http.StatusUnauthorized, "remove", "not-a-token", body)
 		e.mustAdmin(t, http.StatusForbidden, "remove", tokenOther, body)
@@ -485,7 +485,7 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		rec.reset()
-		e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", adminBody{"package": widgets, "version": "1.2.0"})
+		e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", adminBody{"package": widgets, "version": "1.2.0"})
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"package": widgets, "version": "9.9.9"})
 		if n := len(rec.all()); n != 0 {
 			t.Fatalf("refused calls reported %d events", n)

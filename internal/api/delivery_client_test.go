@@ -17,7 +17,7 @@ func npmClientRig(userAgent string) func(t *testing.T) *deliveryRig {
 			deps: &env.deps,
 			do: func(method, path string) *httptest.ResponseRecorder {
 				req := httptest.NewRequest(method, "/npm/mirror-a"+path, nil)
-				req.Header.Set("Authorization", "Bearer cg_test")
+				req.Header.Set("Authorization", "Bearer kurra_test")
 				req.Header.Set("User-Agent", userAgent)
 				rec := httptest.NewRecorder()
 				NewRouter(env.deps).ServeHTTP(rec, req)

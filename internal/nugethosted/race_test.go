@@ -23,7 +23,7 @@ func TestPush_ConcurrentSameVersion(t *testing.T) {
 		}
 		reqs := make([]*http.Request, n)
 		for i := range n {
-			reqs[i] = newPush(t, hostedURL, "cg_test", bodies[i])
+			reqs[i] = newPush(t, hostedURL, "kurra_test", bodies[i])
 		}
 
 		codes := make([]int, n)
@@ -83,7 +83,7 @@ func TestPush_ConcurrentFirstPushesOfNewPackage(t *testing.T) {
 		const n = 10
 		reqs := make([]*http.Request, n)
 		for i := range n {
-			reqs[i] = newPush(t, hostedURL, "cg_test", simple(t, "New.Package", fmt.Sprintf("1.0.%d", i)))
+			reqs[i] = newPush(t, hostedURL, "kurra_test", simple(t, "New.Package", fmt.Sprintf("1.0.%d", i)))
 		}
 		codes := make([]int, n)
 		var wg sync.WaitGroup

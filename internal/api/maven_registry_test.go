@@ -61,7 +61,7 @@ func newMavenRouterEnv(t *testing.T) *mavenRouterEnv {
 		Registry: reg,
 		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -76,7 +76,7 @@ func newMavenRouterEnv(t *testing.T) *mavenRouterEnv {
 func (e *mavenRouterEnv) do(method, path string, authenticated bool) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	if authenticated {
-		req.SetBasicAuth("ci", "cg_test")
+		req.SetBasicAuth("ci", "kurra_test")
 	}
 	rec := httptest.NewRecorder()
 	NewRouter(e.deps).ServeHTTP(rec, req)
@@ -164,7 +164,7 @@ func TestMaven_NoRoutesWithoutResolver(t *testing.T) {
 	router := NewRouter(Deps{Registry: registry.NewManager()})
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodHead} {
 		req := httptest.NewRequest(method, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", nil)
-		req.SetBasicAuth("ci", "cg_sometoken")
+		req.SetBasicAuth("ci", "kurra_sometoken")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {

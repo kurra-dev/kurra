@@ -136,9 +136,9 @@ func TestAuth_ChallengeAndWrongCredentials(t *testing.T) {
 			if got := rec.Header().Get("WWW-Authenticate"); !strings.HasPrefix(got, "Basic ") {
 				t.Errorf("%s: WWW-Authenticate = %q, want a Basic challenge", method, got)
 			}
-			rec = request(router, method, path, "cg_wrong", []byte("x"), nil)
+			rec = request(router, method, path, "kurra_wrong", []byte("x"), nil)
 			requireStatus(t, rec, http.StatusUnauthorized)
-			if strings.Contains(rec.Body.String(), "cg_wrong") {
+			if strings.Contains(rec.Body.String(), "kurra_wrong") {
 				t.Errorf("%s: the response echoes the presented token", method)
 			}
 		}

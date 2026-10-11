@@ -18,12 +18,12 @@ func TestGoClient_RetractionDeprecationAndTime(t *testing.T) {
 		router := e.router()
 
 		const mod = "example.com/acme/foo"
-		rec := e.uploadFields(t, router, "cg_test", mod, "v1.0.0", buildModuleZipWith(t, mod, "v1.0.0", "1.21", fooSource), map[string]string{"time": "2024-03-04T05:06:07Z"})
+		rec := e.uploadFields(t, router, "kurra_test", mod, "v1.0.0", buildModuleZipWith(t, mod, "v1.0.0", "1.21", fooSource), map[string]string{"time": "2024-03-04T05:06:07Z"})
 		requireStatus(t, rec, http.StatusCreated)
 		goMod := "// Deprecated: use example.com/acme/bar instead.\nmodule " + mod + "\n\ngo 1.21\n\nretract v1.0.0 // broken\n"
 		e.mustUpload(t, router, mod, "v1.1.0", buildModuleZipFiles(t, mod, "v1.1.0", map[string]string{"go.mod": goMod, "foo.go": fooSource}))
 
-		g := newGoRun(t, base+"/go/"+hostedSlug, host, cert, "cg_test")
+		g := newGoRun(t, base+"/go/"+hostedSlug, host, cert, "kurra_test")
 		consumer := newConsumer(t, mod)
 
 		if got := g.must(consumer, "list", "-m", "-versions", mod); strings.TrimSpace(got) != mod+" v1.1.0" {

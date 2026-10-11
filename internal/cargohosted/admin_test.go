@@ -84,7 +84,7 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 		mustPublish(t, router, publishSpec{meta: meta("foo", "1.0.0+build"), crate: []byte("one")})
 		mustPublish(t, router, publishSpec{meta: meta("foo", "2.0.0"), crate: []byte("two")})
 		blobs := e.blobs.Len()
-		etag := get(router, indexPath("foo"), "cg_test").Header().Get("ETag")
+		etag := get(router, indexPath("foo"), "kurra_test").Header().Get("ETag")
 
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("FOO", "1.0.0+other"), tokenAdmin))
 		if res.Name != "foo" || res.State != "removed" || len(res.Versions) != 1 || res.Versions[0] != "1.0.0+build" {
@@ -92,7 +92,7 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 		}
 
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
-			rec := request(router, method, downloadPath("foo", "1.0.0+build"), "cg_test", nil)
+			rec := request(router, method, downloadPath("foo", "1.0.0+build"), "kurra_test", nil)
 			requireStatus(t, rec, http.StatusNotFound)
 			if method == http.MethodGet {
 				if detail := errorDetail(t, rec); !strings.Contains(detail, "removed by an administrator") || !strings.Contains(detail, "1.0.0+build") {
@@ -100,11 +100,11 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 				}
 			}
 		}
-		if rec := get(router, downloadPath("foo", "2.0.0"), "cg_test"); rec.Code != http.StatusOK || rec.Body.String() != "two" {
+		if rec := get(router, downloadPath("foo", "2.0.0"), "kurra_test"); rec.Code != http.StatusOK || rec.Body.String() != "two" {
 			t.Fatalf("the other version: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
 
-		rec := get(router, indexPath("foo"), "cg_test")
+		rec := get(router, indexPath("foo"), "kurra_test")
 		if rec.Header().Get("ETag") == etag {
 			t.Fatal("the index ETag did not change with the removal")
 		}
@@ -157,16 +157,16 @@ func TestAdmin_RemoveCrate(t *testing.T) {
 		if res.State != "removed" || len(res.Versions) != 1 || res.Versions[0] != "2.0.0" {
 			t.Fatalf("remove result = %+v, want only the version still published", res)
 		}
-		if got := yankedByVersion(t, get(router, indexPath("my-crate"), "cg_test")); len(got) != 2 || !got["1.0.0"] || !got["2.0.0"] {
+		if got := yankedByVersion(t, get(router, indexPath("my-crate"), "kurra_test")); len(got) != 2 || !got["1.0.0"] || !got["2.0.0"] {
 			t.Fatalf("index yanked flags = %v, want both yanked", got)
 		}
 		for _, v := range []string{"1.0.0", "2.0.0"} {
-			requireStatus(t, get(router, downloadPath("my-crate", v), "cg_test"), http.StatusNotFound)
+			requireStatus(t, get(router, downloadPath("my-crate", v), "kurra_test"), http.StatusNotFound)
 			requireStatus(t, publish(t, router, publishSpec{meta: meta("my-crate", v)}), http.StatusConflict)
 		}
 		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.crateURL("my-crate"), tokenAdmin)
 		mustPublish(t, router, publishSpec{meta: meta("my-crate", "3.0.0"), crate: []byte("three")})
-		if got := yankedByVersion(t, get(router, indexPath("my-crate"), "cg_test")); len(got) != 3 || got["3.0.0"] {
+		if got := yankedByVersion(t, get(router, indexPath("my-crate"), "kurra_test")); len(got) != 3 || got["3.0.0"] {
 			t.Fatalf("index yanked flags = %v, want 3.0.0 live", got)
 		}
 	})
@@ -185,9 +185,9 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, restore, tokenAdmin) // not removed
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/my-crate/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), tokenAdmin)
-		removedETag := get(router, indexPath("my-crate"), "cg_test").Header().Get("ETag")
+		removedETag := get(router, indexPath("my-crate"), "kurra_test").Header().Get("ETag")
 
-		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "cg_test") // cargo:publish is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "kurra_test") // cargo:publish is not registries:admin
 		if e.database == nil {
 			e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, tokenDeleter) // nor is cargo:delete
 		}
@@ -197,10 +197,10 @@ func TestAdmin_Restore(t *testing.T) {
 		if res.Name != "my-crate" || res.State != "ready" || len(res.Versions) != 1 || res.Versions[0] != "1.0.0" {
 			t.Fatalf("restore result = %+v", res)
 		}
-		if rec := get(router, downloadPath("my-crate", "1.0.0"), "cg_test"); rec.Code != http.StatusOK || rec.Body.String() != "one" {
+		if rec := get(router, downloadPath("my-crate", "1.0.0"), "kurra_test"); rec.Code != http.StatusOK || rec.Body.String() != "one" {
 			t.Fatalf("restored download: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
-		rec := get(router, indexPath("my-crate"), "cg_test")
+		rec := get(router, indexPath("my-crate"), "kurra_test")
 		if rec.Header().Get("ETag") == removedETag {
 			t.Fatal("the index ETag did not change with the restore")
 		}
@@ -218,7 +218,7 @@ func TestAdmin_Restore(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "retention") {
 			t.Fatalf("restore after retention: body = %s", rec.Body.String())
 		}
-		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "kurra_test"), http.StatusNotFound)
 
 		// After a purge.
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("my-crate", "1.0.0", "purge"), tokenAdmin)
@@ -247,7 +247,7 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		purge := e.crateURL("my-crate", "1.0.0", "purge")
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, purge, tokenAdmin) // not removed
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), tokenAdmin)
-		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, "kurra_test")
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, tokenReader)
 		if e.blobs.Len() != base {
 			t.Fatalf("a refused purge deleted objects: %d, want %d", e.blobs.Len(), base)
@@ -262,8 +262,8 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, purge, tokenAdmin) // repeatable
 		e.mustAdmin(t, http.StatusNotFound, http.MethodPost, e.crateURL("my-crate", "9.9.9", "purge"), tokenAdmin)
 
-		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "cg_test"), http.StatusNotFound)
-		if got := yankedByVersion(t, get(router, indexPath("my-crate"), "cg_test")); !got["1.0.0"] {
+		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "kurra_test"), http.StatusNotFound)
+		if got := yankedByVersion(t, get(router, indexPath("my-crate"), "kurra_test")); !got["1.0.0"] {
 			t.Fatalf("index after the purge = %v, want the line kept and yanked", got)
 		}
 		requireStatus(t, publish(t, router, publishSpec{meta: meta("my-crate", "1.0.0"), crate: []byte("mine")}), http.StatusConflict)
@@ -277,7 +277,7 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		if e.blobs.Len() != base-1 {
 			t.Fatalf("objects = %d: the shared object was deleted while two-crate still has it", e.blobs.Len())
 		}
-		if rec := get(router, downloadPath("two-crate", "1.0.0"), "cg_test"); rec.Code != http.StatusOK || rec.Body.String() != string(shared) {
+		if rec := get(router, downloadPath("two-crate", "1.0.0"), "kurra_test"); rec.Code != http.StatusOK || rec.Body.String() != string(shared) {
 			t.Fatalf("two-crate download: status = %d", rec.Code)
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("two-crate", "1.0.0"), tokenAdmin)
@@ -301,7 +301,7 @@ func TestAdmin_PurgeCrateNeedsEveryVersionRemoved(t *testing.T) {
 			t.Fatalf("a refused purge deleted objects: %d", e.blobs.Len())
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate"), tokenAdmin)
-		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.crateURL("my-crate", "purge"), "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.crateURL("my-crate", "purge"), "kurra_test")
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("my-crate", "purge"), tokenAdmin))
 		if res.State != "purged" || len(res.Versions) != 2 {
 			t.Fatalf("purge result = %+v", res)
@@ -324,12 +324,12 @@ func TestAdmin_NotGatedByTheLicense(t *testing.T) {
 
 		requireStatus(t, publish(t, router, publishSpec{meta: meta("my-crate", "3.0.0")}), http.StatusForbidden)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), tokenAdmin)
-		requireStatus(t, get(router, indexPath("my-crate"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, indexPath("my-crate"), "kurra_test"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("my-crate", "1.0.0", "restore"), tokenAdmin)
-		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "kurra_test"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("my-crate", "purge"), tokenAdmin)
-		requireStatus(t, get(router, downloadPath("my-crate", "2.0.0"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, downloadPath("my-crate", "2.0.0"), "kurra_test"), http.StatusNotFound)
 		if e.blobs.Len() != 0 {
 			t.Fatalf("objects = %d, want 0 after the purge", e.blobs.Len())
 		}
@@ -347,7 +347,7 @@ func TestAdmin_RegistryAndTenantScope(t *testing.T) {
 
 		other := "/api/v1/tenants/other-tenant/registries/" + e.hosted + "/cargo-crates/my-crate/1.0.0"
 		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, other, tokenAdmin)
-		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), "kurra_test")
 		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), tokenReader)
 		e.mustAdmin(t, http.StatusUnauthorized, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), "not-a-token")
 
@@ -356,7 +356,7 @@ func TestAdmin_RegistryAndTenantScope(t *testing.T) {
 		unknown := "/api/v1/tenants/" + e.tenant + "/registries/00000000-0000-4000-8000-000000000000/cargo-crates/my-crate/1.0.0"
 		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, unknown, tokenAdmin)
 
-		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, downloadPath("my-crate", "1.0.0"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -389,7 +389,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		before := rec.count()
-		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("my-crate", "2.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("my-crate", "2.0.0"), "kurra_test")
 		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.crateURL("my-crate", "9.9.9"), tokenAdmin)
 		if rec.count() != before {
 			t.Fatalf("refused calls reported %d events", rec.count()-before)
@@ -440,9 +440,9 @@ func TestAdmin_RemovalRacingPublish(t *testing.T) {
 		close(start)
 		wg.Wait()
 
-		flags := yankedByVersion(t, get(router, indexPath("race-crate"), "cg_test"))
+		flags := yankedByVersion(t, get(router, indexPath("race-crate"), "kurra_test"))
 		for version, yanked := range flags {
-			status := get(router, downloadPath("race-crate", version), "cg_test").Code
+			status := get(router, downloadPath("race-crate", version), "kurra_test").Code
 			if yanked && status != http.StatusNotFound || !yanked && status != http.StatusOK {
 				t.Fatalf("version %s: yanked = %v but the download answers %d", version, yanked, status)
 			}

@@ -50,7 +50,7 @@ func TestClient_UnauthorizedIsReportedAsSuch(t *testing.T) {
 	hostport, ca := tlsRegistry(t, e)
 
 	eachClient(t, func(t *testing.T, name, image, entrypoint string) {
-		c := newClient(t, image, entrypoint, hostport, ca, "cg_wrong")
+		c := newClient(t, image, entrypoint, hostport, ca, "kurra_wrong")
 		c.write("main.tf", fmt.Sprintf("module \"m\" {\n  source  = %q\n  version = \"1.0.0\"\n}\n", hostport+"/kurra/vpc/aws"))
 		out, err := c.run("init", "-no-color")
 		t.Logf("%s init with a wrong token:\n%s", name, out)

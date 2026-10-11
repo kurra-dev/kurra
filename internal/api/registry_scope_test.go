@@ -162,9 +162,9 @@ func TestRegistryLimitedToken_TerraformHost(t *testing.T) {
 	deps := tfHostDeps(spy)
 	reg := tfHostedRegistry()
 	store := deps.Tokens.(*fakeTokenStore)
-	store.tokens["cg_here"] = limitedTo([]string{"terraform:pull"}, reg.ID)
-	store.tokens["cg_there"] = limitedTo([]string{"terraform:pull"}, "some-other-registry")
-	for _, tok := range []string{"cg_here", "cg_there"} {
+	store.tokens["kurra_here"] = limitedTo([]string{"terraform:pull"}, reg.ID)
+	store.tokens["kurra_there"] = limitedTo([]string{"terraform:pull"}, "some-other-registry")
+	for _, tok := range []string{"kurra_here", "kurra_there"} {
 		p := store.tokens[tok]
 		p.TenantID = tfHostTenant
 		store.tokens[tok] = p
@@ -172,13 +172,13 @@ func TestRegistryLimitedToken_TerraformHost(t *testing.T) {
 	h := NewTerraformHostHandler(deps)
 	path := "/terraform/modules/v1/acme/vpc/aws/versions"
 
-	if rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_here"); rec.Code != http.StatusOK {
+	if rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_here"); rec.Code != http.StatusOK {
 		t.Fatalf("the chosen registry: status = %d (%s), want 200", rec.Code, rec.Body)
 	}
 	spy.mu.Lock()
 	spy.calls = nil
 	spy.mu.Unlock()
-	if rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_there"); rec.Code != http.StatusForbidden {
+	if rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_there"); rec.Code != http.StatusForbidden {
 		t.Fatalf("another registry: status = %d, want 403", rec.Code)
 	}
 	if spy.last() != "" {
@@ -198,9 +198,9 @@ func TestRegistryLimitedToken_OCIHost(t *testing.T) {
 		"no registry at all":  {nil, http.StatusForbidden},
 	} {
 		p := limitedTo([]string{"oci:pull"}, tc.ids...)
-		deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: p}
+		deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: p}
 		for _, path := range []string{"/v2/", "/v2/token"} {
-			if rec := serveOCIHost(deps, reg, ociGet(path, "cg_test")); rec.Code != tc.want {
+			if rec := serveOCIHost(deps, reg, ociGet(path, "kurra_test")); rec.Code != tc.want {
 				t.Errorf("%s: %s = %d, want %d", name, path, rec.Code, tc.want)
 			}
 		}

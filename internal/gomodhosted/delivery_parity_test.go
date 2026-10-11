@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
 		Ecosystem: registries.Go,
-		Do:        hostedparity.Sender(router, goPath(hostedSlug, ""), hostedparity.Bearer("cg_test")),
+		Do:        hostedparity.Sender(router, goPath(hostedSlug, ""), hostedparity.Bearer("kurra_test")),
 		Artifact:  "example.com/acme/foo/@v/v1.0.0.zip",
 		Body:      zip,
 		Key:       gomodpackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),

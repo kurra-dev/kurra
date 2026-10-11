@@ -24,7 +24,7 @@ import (
 const (
 	walkTenant = "t1"
 	walkOrg    = "o1"
-	walkToken  = "cg_walk_empty"
+	walkToken  = "kurra_walk_empty"
 )
 
 // adminRoutesWithoutPermission are the /api/v1 routes that deliberately carry

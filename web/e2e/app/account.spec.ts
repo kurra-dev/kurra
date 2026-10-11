@@ -178,7 +178,7 @@ test.describe("personal tokens", () => {
     const table = tokensTable(page);
     await expect(table).toContainText("my laptop");
     await expect(table).toContainText("data-eng");
-    await expect(table).not.toContainText("cg_");
+    await expect(table).not.toContainText("kurra_");
     // A token with an expiry shows it as a time; one without shows Never.
     await expect(
       table.locator("time[datetime='2027-01-01T00:00:00Z']"),

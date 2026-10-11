@@ -58,14 +58,14 @@ func TestRealClients_YankedReleaseResolution(t *testing.T) {
 	for _, version := range []string{"1.0.0", "1.0.1"} {
 		dist := c.buildProject(version)
 		files, _ := filepath.Glob(filepath.Join(dist, "*"))
-		args := append([]string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "cg_test"}, files...)
+		args := append([]string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "kurra_test"}, files...)
 		if out, err := c.run(dist, filepath.Join(c.venv, "bin", "twine"), args...); err != nil {
 			t.Fatalf("twine upload %s: %v\n%s", version, err, out)
 		}
 	}
 	yank(t, e, "kurra-demo", "1.0.1", "broke the build")
 
-	indexURL := "http://__token__:cg_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
+	indexURL := "http://__token__:kurra_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
 	pip := filepath.Join(c.venv, "bin", "pip")
 	install := func(name, spec string) (string, error) {
 		return c.run(c.home, pip, "install", "--no-cache-dir", "--no-deps", "--index-url", indexURL, "--target", filepath.Join(c.home, "site-"+name), spec)
@@ -132,14 +132,14 @@ func TestRealClients_PipWithHTMLIndex(t *testing.T) {
 	for _, version := range []string{"1.0.0", "1.0.1"} {
 		dist := c.buildProject(version)
 		files, _ := filepath.Glob(filepath.Join(dist, "*"))
-		args := append([]string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "cg_test"}, files...)
+		args := append([]string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "kurra_test"}, files...)
 		if out, err := c.run(dist, filepath.Join(c.venv, "bin", "twine"), args...); err != nil {
 			t.Fatalf("twine upload %s: %v\n%s", version, err, out)
 		}
 	}
 	yank(t, e, "kurra-demo", "1.0.1", "bad")
 
-	indexURL := "http://__token__:cg_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
+	indexURL := "http://__token__:kurra_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
 	run := func(client *pyClient, name, spec string) (string, string) {
 		target := filepath.Join(c.home, "site-"+name)
 		out, err := client.run(c.home, filepath.Join(client.venv, "bin", "pip"), "install", "--no-cache-dir", "--no-deps", "--index-url", indexURL, "--target", target, spec)

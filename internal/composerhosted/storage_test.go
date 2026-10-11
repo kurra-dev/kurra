@@ -117,12 +117,12 @@ func TestUpload_FailedStorageWriteReleasesClaim(t *testing.T) {
 		if rec.Code != http.StatusInternalServerError {
 			t.Fatalf("upload with storage down: status = %d, want 500, body = %s", rec.Code, rec.Body.String())
 		}
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0/"+noSuchRef+".zip"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "files/acme/widgets/1.0.0/"+noSuchRef+".zip"), "kurra_test"), http.StatusNotFound)
 
 		store.failPut.Store(false)
 		requireStatus(t, e.upload(t, router, e.hosted, "1.0.0", zipBytes), http.StatusCreated)
-		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test")
+		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if !bytes.Equal(rec.Body.Bytes(), zipBytes) {
 			t.Fatal("the retried upload is not served")
@@ -140,9 +140,9 @@ func TestServeZip_StorageFailureIs502(t *testing.T) {
 
 		zipPath := e.zipPath(t, router, "acme/widgets", "1.0.0")
 		store.failGet.Store(true)
-		requireStatus(t, get(router, zipPath, "cg_test"), http.StatusBadGateway)
+		requireStatus(t, get(router, zipPath, "kurra_test"), http.StatusBadGateway)
 		// The p2 document comes from the database and does not need storage.
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -157,7 +157,7 @@ func TestServeZip_MissingObjectIs502(t *testing.T) {
 		if err := e.blobs.Delete(context.Background(), composerpackage.BlobKey(e.hosted, hex.EncodeToString(sum[:]))); err != nil {
 			t.Fatal(err)
 		}
-		requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test"), http.StatusBadGateway)
+		requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test"), http.StatusBadGateway)
 	})
 }
 
@@ -171,6 +171,6 @@ func TestUpload_NoBucket(t *testing.T) {
 		if rec.Code != http.StatusFailedDependency || !strings.Contains(rec.Body.String(), "no storage configured") {
 			t.Fatalf("upload without a bucket: status = %d, body = %q, want 424 naming the missing bucket", rec.Code, rec.Body.String())
 		}
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusNotFound)
 	})
 }

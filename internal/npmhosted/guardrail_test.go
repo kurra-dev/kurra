@@ -90,7 +90,7 @@ func TestGuardrail_PublishOfAPublicNameIsRefused(t *testing.T) {
 		env.upstream.setPublic("requests", "@acme/widget")
 		regID := env.hostedRegID()
 
-		rec := publishTo(router, hostedSlug, "requests", "1.0.0", "cg_test")
+		rec := publishTo(router, hostedSlug, "requests", "1.0.0", "kurra_test")
 		if rec.Code != http.StatusConflict {
 			t.Fatalf("public name: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
@@ -114,7 +114,7 @@ func TestGuardrail_PublishOfAPublicNameIsRefused(t *testing.T) {
 		// A scoped name is probed under its escaped form, and a scope
 		// reservation does not exempt it.
 		mustReserve(t, env, router, regID, "@acme")
-		if rec := publishTo(router, hostedSlug, "@acme/widget", "1.0.0", "cg_test"); rec.Code != http.StatusConflict {
+		if rec := publishTo(router, hostedSlug, "@acme/widget", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict {
 			t.Fatalf("scoped public name: %d %s", rec.Code, rec.Body.String())
 		}
 		if env.upstream.hitsFor("/@acme%2fwidget") != 1 {
@@ -142,11 +142,11 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCacheRecords(t *testing.T) {
 
 		// A packument the mirror fetched earlier.
 		env.upstream.setPublic("lodash")
-		if rec := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/lodash", "cg_test", nil); rec.Code != http.StatusOK {
+		if rec := doNpmRequest(router, http.MethodGet, "/npm/"+mirrorSlug+"/lodash", "kurra_test", nil); rec.Code != http.StatusOK {
 			t.Fatalf("mirror packument: %d", rec.Code)
 		}
 		env.upstream.setStatus("lodash", http.StatusInternalServerError)
-		rec := publishTo(router, hostedSlug, "lodash", "1.0.0", "cg_test")
+		rec := publishTo(router, hostedSlug, "lodash", "1.0.0", "kurra_test")
 		if rec.Code != http.StatusConflict || !strings.Contains(errorBody(t, rec), "cache holds a record") {
 			t.Fatalf("name with a cached packument: %d %s", rec.Code, rec.Body.String())
 		}
@@ -154,7 +154,7 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCacheRecords(t *testing.T) {
 		// A tarball the mirror cached earlier.
 		env.recordCachedTarball(t, "chalk")
 		env.upstream.setStatus("chalk", http.StatusServiceUnavailable)
-		if rec := publishTo(router, hostedSlug, "chalk", "1.0.0", "cg_test"); rec.Code != http.StatusConflict || !strings.Contains(errorBody(t, rec), "cache holds a record") {
+		if rec := publishTo(router, hostedSlug, "chalk", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict || !strings.Contains(errorBody(t, rec), "cache holds a record") {
 			t.Fatalf("name with a cached tarball: %d %s", rec.Code, rec.Body.String())
 		}
 		if everHostedHas(t, env, "lodash") || everHostedHas(t, env, "chalk") {
@@ -170,7 +170,7 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCacheRecords(t *testing.T) {
 		} {
 			setup()
 			started := time.Now()
-			rec := publishTo(router, hostedSlug, name, "1.0.0", "cg_test")
+			rec := publishTo(router, hostedSlug, name, "1.0.0", "kurra_test")
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("%s: status = %d, body = %s", name, rec.Code, rec.Body.String())
 			}
@@ -203,11 +203,11 @@ func TestGuardrail_ThrottledUpstreamIsNotProbedAgain(t *testing.T) {
 	router := api.NewRouter(env.deps)
 	env.upstream.setStatus("first", http.StatusTooManyRequests)
 
-	if rec := publishTo(router, hostedSlug, "first", "1.0.0", "cg_test"); rec.Code != http.StatusCreated {
+	if rec := publishTo(router, hostedSlug, "first", "1.0.0", "kurra_test"); rec.Code != http.StatusCreated {
 		t.Fatalf("first: %d", rec.Code)
 	}
 	before := len(env.upstream.requests())
-	rec := publishTo(router, hostedSlug, "second", "1.0.0", "cg_test")
+	rec := publishTo(router, hostedSlug, "second", "1.0.0", "kurra_test")
 	if rec.Code != http.StatusCreated || len(decodePublish(t, rec).Warnings) != 1 {
 		t.Fatalf("second: %d %s", rec.Code, rec.Body.String())
 	}
@@ -227,11 +227,11 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			return env.apiCall(router, http.MethodPut, "/shadow-overrides", token, map[string]string{"ecosystem": "npm", "name": "Requests"})
 		}
 
-		if rec := publishTo(router, hostedSlug, "requests", "1.0.0", "cg_test"); rec.Code != http.StatusConflict {
+		if rec := publishTo(router, hostedSlug, "requests", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict {
 			t.Fatalf("before the override: %d", rec.Code)
 		}
 		// Only registries:admin may set it.
-		for _, token := range []string{"cg_test", tokenReadOnly, tokenUnpublish} {
+		for _, token := range []string{"kurra_test", tokenReadOnly, tokenUnpublish} {
 			if rec := override(token); rec.Code != http.StatusForbidden {
 				t.Fatalf("override with %s: %d, want 403", token, rec.Code)
 			}
@@ -252,7 +252,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatal("a name with an override was probed")
 		}
 		// The override is per name.
-		if rec := publishTo(router, hostedSlug, "numpy", "1.0.0", "cg_test"); rec.Code != http.StatusConflict {
+		if rec := publishTo(router, hostedSlug, "numpy", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict {
 			t.Fatalf("another public name: %d", rec.Code)
 		}
 
@@ -344,7 +344,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 		// A reserved public name without an override is still refused at
 		// publish.
 		env.setStrict(t, regID, false)
-		if rec := publishTo(router, hostedSlug, "express", "1.0.0", "cg_test"); rec.Code != http.StatusConflict {
+		if rec := publishTo(router, hostedSlug, "express", "1.0.0", "kurra_test"); rec.Code != http.StatusConflict {
 			t.Fatalf("express: %d", rec.Code)
 		}
 	})

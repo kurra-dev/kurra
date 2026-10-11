@@ -622,7 +622,7 @@ type fakeAdminTokenStore struct {
 
 func (f *fakeAdminTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	f.lastCreatedBy = createdBy
-	return auth.Token{ID: "tok1", TenantID: tenantID, Name: name, Role: role, Plaintext: "cg_test"}, nil
+	return auth.Token{ID: "tok1", TenantID: tenantID, Name: name, Role: role, Plaintext: "kurra_test"}, nil
 }
 func (f *fakeAdminTokenStore) CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope auth.TokenScope) (auth.Token, error) {
 	tok, err := f.CreateToken(ctx, tenantID, name, role, createdBy)

@@ -147,7 +147,7 @@ func (e *helmMirrorEnv) get(slug, path string) *httptest.ResponseRecorder {
 
 func (e *helmMirrorEnv) do(method, slug, path string, header map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, "/helm/"+slug+path, nil)
-	req.SetBasicAuth("helm", "cg_test")
+	req.SetBasicAuth("helm", "kurra_test")
 	for k, v := range header {
 		req.Header.Set(k, v)
 	}
@@ -635,7 +635,7 @@ func TestHelmMirror_PermissionsWritesAndTenants(t *testing.T) {
 	}
 
 	other := *e
-	other.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
+	other.deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{TenantID: "t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	other.rebuild(e.reg)
 	for _, path := range []string{"/index.yaml", helmChartPath("nginx", "1.0.0")} {
 		if rec := other.get("up", path); rec.Code != http.StatusNotFound {

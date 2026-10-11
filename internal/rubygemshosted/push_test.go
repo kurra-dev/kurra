@@ -112,7 +112,7 @@ func TestPush_SizeLimit(t *testing.T) {
 		// The request does not: the limit is enforced as the bytes arrive.
 		req := httptest.NewRequest(http.MethodPost, hostedURL+"/api/v1/gems", io.NopCloser(bytes.NewReader(gem)))
 		req.ContentLength = -1
-		req.Header.Set("Authorization", "cg_test")
+		req.Header.Set("Authorization", "kurra_test")
 		unknown := httptest.NewRecorder()
 		router.ServeHTTP(unknown, req)
 		requireStatus(t, unknown, http.StatusRequestEntityTooLarge)

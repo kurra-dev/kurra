@@ -118,7 +118,7 @@ func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, up
 		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -149,7 +149,7 @@ func TestNpmSecurity_CachedPath_SecondIdenticalRequestMakesNoUpstreamCall(t *tes
 
 	body := []byte(`{"lodash":["4.17.4"]}`)
 
-	rec1 := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", body)
+	rec1 := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test", body)
 	if rec1.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec1.Code, rec1.Body.String())
 	}
@@ -160,7 +160,7 @@ func TestNpmSecurity_CachedPath_SecondIdenticalRequestMakesNoUpstreamCall(t *tes
 		t.Fatalf("expected 1 upstream fetch call after the first request, got %d", fetch.callCount())
 	}
 
-	rec2 := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", body)
+	rec2 := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test", body)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec2.Code, rec2.Body.String())
 	}
@@ -185,7 +185,7 @@ func TestNpmSecurity_CachedPath_AuditsQuick(t *testing.T) {
 
 	body := []byte(`{"name":"test","version":"1.0.0","requires":{"left-pad":"1.3.0"},"dependencies":{"left-pad":{"version":"1.3.0"}}}`)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "cg_test", body)
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "kurra_test", body)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -202,7 +202,7 @@ func TestNpmSecurity_CachedPath_AuditsQuick(t *testing.T) {
 		t.Fatalf("totalDependencies = %d, want 1", resp.Metadata.TotalDependencies)
 	}
 
-	rec2 := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "cg_test", body)
+	rec2 := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "kurra_test", body)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("2nd status = %d, body = %s", rec2.Code, rec2.Body.String())
 	}
@@ -235,7 +235,7 @@ func TestNpmSecurity_PrivateUpstreamBypassesCacheEntirely(t *testing.T) {
 	deps := npmAdvisoryTestDeps(store, fetch.Fetch, private.URL)
 	router := NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test", []byte(`{"lodash":["4.17.4"]}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -267,7 +267,7 @@ func TestNpmSecurity_NilAdvisoryDepsFallsBackToLiveProxy(t *testing.T) {
 	deps := npmSecurityTestDeps(private.URL)
 	router := NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", []byte(`{"lodash":["4.17.4"]}`))
+	rec := doNpmRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test", []byte(`{"lodash":["4.17.4"]}`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -325,7 +325,7 @@ func TestNpmSecurity_CachedPath_GzipEncodedBody(t *testing.T) {
 	router := NewRouter(deps)
 
 	gzipped := gzipBody(t, []byte(`{"lodash":["4.17.4"]}`))
-	rec := doNpmGzipRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", gzipped)
+	rec := doNpmGzipRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test", gzipped)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -356,7 +356,7 @@ func TestNpmSecurity_LiveProxy_GzipEncodedBodyDecodedBeforeRelay(t *testing.T) {
 	router := NewRouter(deps)
 
 	gzipped := gzipBody(t, []byte(`{"lodash":["4.17.4"]}`))
-	rec := doNpmGzipRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test", gzipped)
+	rec := doNpmGzipRequest(router, http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test", gzipped)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
