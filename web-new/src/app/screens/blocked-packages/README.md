@@ -39,8 +39,8 @@ or remove an exception, block a package), `override-dialogs.tsx` (clear a manual
   (confirmation with an optional reason).
 - **Manual blocks**: governance overrides with decision `block`. Same columns without the exception-only ones. Row menu:
   View package, Clear (confirmation with an optional reason, success toast with Undo). A block with no person recorded
-  as setting it has no Clear. With `governance:write` rows have checkboxes and a bulk **Clear** (the batch route when the
-  list's `meta.batch` is true, else one call per row; Undo sets the blocks again).
+  as setting it has no Clear. With `governance:write` rows have checkboxes and a bulk **Clear** (one atomic request to the batch
+  route; Undo sets the blocks again).
 - **History** (`status=resolved,excepted`): the ledger of blocks that no longer apply.
 
 Exceptions and Manual blocks read the whole override list (`GET .../artifacts/governance?decision=allow|block`) and filter

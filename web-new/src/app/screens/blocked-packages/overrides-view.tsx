@@ -16,7 +16,6 @@ import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { APP_BASE } from "../../lib/paths";
 import {
-  useGovernanceBatchSupport,
   useGovernanceOverrides,
   useGovernanceWrites,
 } from "../../lib/queries/governance";
@@ -198,18 +197,15 @@ export function OverridesView({
     onClear: setClearing,
   });
 
-  // The server advertises the batch route (and the Clear reason that came with it) in the list's meta.
-  const batch = useGovernanceBatchSupport(tenantID, view === "manual");
   const bulkReason = useRef("");
   const perform = useMemo(
     () =>
       makePerform(rows, writes, {
-        batch,
         reason: () => bulkReason.current,
         messages: t,
         describeError: (e) => errorCopy(e).reason,
       }),
-    [rows, writes, batch, t, errorCopy],
+    [rows, writes, t, errorCopy],
   );
   const selectable = canWrite && view === "manual";
 
@@ -253,13 +249,13 @@ export function OverridesView({
         pageIds={rows.map((r) => r.id)}
         total={rows.length}
         resetKey={resetKey}
-        actions={selectable ? bulkActions(t, batch) : []}
+        actions={selectable ? bulkActions(t) : []}
         perform={perform}
         status={status}
         itemNoun={t.bulkNoun}
         filtersSummary={t.filtersSummary(applied)}
         confirmFields={(action) =>
-          action.id === CLEAR_ID && batch ? (
+          action.id === CLEAR_ID ? (
             <BulkReason onChange={(v) => (bulkReason.current = v)} />
           ) : null
         }
@@ -389,7 +385,6 @@ export function OverridesView({
         onClose={() => setClearing(null)}
         writes={writes}
         tenantName={tenantName}
-        reasonSupported={batch}
       />
       {removing ? (
         <RemoveExceptionDialog

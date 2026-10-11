@@ -79,14 +79,11 @@ export function ClearBlockDialog({
   onClose,
   writes,
   tenantName,
-  reasonSupported,
 }: {
   row: OverrideRow | null;
   onClose: () => void;
   writes: Writes;
   tenantName: string;
-  /** The server records a clear reason; an older one would ignore it, so the field is not offered. */
-  reasonSupported: boolean;
 }) {
   const t = useOverrideMessages();
   const b = useBlockedMessages();
@@ -118,11 +115,7 @@ export function ClearBlockDialog({
       scope={<Chip>{b.scope(tenantName)}</Chip>}
       effect={<Effect name={row.name} version={row.version} />}
       confirmLabel={t.clearConfirm}
-      fields={
-        reasonSupported ? (
-          <ReasonField value={reason} onValueChange={setReason} />
-        ) : null
-      }
+      fields={<ReasonField value={reason} onValueChange={setReason} />}
       target={{ kind: "single", name: row.name }}
       impact={{
         tenantCount: 1,
@@ -141,7 +134,7 @@ export function ClearBlockDialog({
         setError(null);
         await writes.clear({
           ...refOf(row),
-          reason: reasonSupported ? reason.trim() || undefined : undefined,
+          reason: reason.trim() || undefined,
         });
         await writes.refresh();
         setReason("");
