@@ -15,7 +15,11 @@ export const Route = createFileRoute("/_authenticated/compliance/blocked")({
     requirePermission(context.me, "governance:read", "compliance.blocked"),
   validateSearch: validateBlockedSearch,
   // Opening an entry's drawer changes `entry` only, and must not start the list again.
-  loaderDeps: ({ search: { entry: _entry, ...list } }) => list,
+  loaderDeps: ({ search }) => {
+    const list = { ...search };
+    delete list.entry;
+    return list;
+  },
   loader: ({ context, deps }) =>
     prefetchBlocked(context.queryClient, context.me, deps),
   component: RouteComponent,

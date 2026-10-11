@@ -81,7 +81,9 @@ function hangingFetch() {
 
 // A fetch that answers every call with a fresh response (a Response body can be read once).
 function answeringFetch() {
-  const fn = vi.fn(async (..._args: [string, RequestInit?]) => json({}));
+  const fn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(
+    async () => json({}),
+  );
   vi.stubGlobal("fetch", fn);
   return fn;
 }
