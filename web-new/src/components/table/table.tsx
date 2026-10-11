@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils";
 import "./table.css";
 import { TableCtx, type TableInternal } from "./table-context";
 import type { VirtualHandle } from "./table-virtual";
+import { sortRows } from "./table-sort";
 import { useTableMessages } from "./table.messages";
 import {
   cellTextClasses,
@@ -199,6 +200,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     selected: selectedProp,
     defaultSelected,
     onSelectedChange,
+    clientSort = false,
     sort: sortProp,
     defaultSort,
     onSortChange,
@@ -242,7 +244,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
   } = props as unknown as TableLooseProps<TRow>;
 
   const columns = columnsProp as unknown as readonly TableColumn<AnyRow>[];
-  const rows = rowsProp as readonly AnyRow[];
+  const givenRows = rowsProp as readonly AnyRow[];
   const density =
     densityProp ?? (variant === "ledger" ? "compact" : "comfortable");
   const defaultMessages = useTableMessages();
@@ -287,6 +289,11 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     onChange: onSortChange,
     name: "Table sort",
   });
+  const rows = useMemo(() => {
+    if (!clientSort || !sort) return givenRows;
+    const column = columns.find((c) => c.id === sort.key);
+    return sortRows(givenRows, column?.sortValue, sort);
+  }, [clientSort, sort, givenRows, columns]);
   const [expanded, setExpanded] = useControllableState<readonly string[]>({
     value: expandedProp,
     defaultValue: defaultExpanded,
@@ -366,7 +373,15 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
       warnOnce("table-status-first", "The status column comes first (TBL-02).");
     if (visibleCols.filter((c) => c.identity).length !== 1)
       warnOnce("table-identity", "A table needs exactly one identity column.");
-  }, [visibleCols]);
+    if (
+      clientSort &&
+      visibleCols.some((c) => c.def.sortable && !c.def.sortValue)
+    )
+      warnOnce(
+        "table-sort-value",
+        "A sortable column of a clientSort table needs a sortValue, or its header changes nothing.",
+      );
+  }, [visibleCols, clientSort]);
 
   const templates = useMemo(() => {
     const lead = (toggle: boolean) => [
