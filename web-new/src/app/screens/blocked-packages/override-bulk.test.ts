@@ -8,7 +8,6 @@ import type { OverrideMessages } from "./overrides.messages";
 
 const messages = {
   bulkBatchFailed: (r: string) => `none: ${r}`,
-  bulkFailed: (r: string) => `some: ${r}`,
 } as unknown as OverrideMessages;
 
 const action = { id: "clear" } as FilterBulkAction;
@@ -21,7 +20,7 @@ const rows = [
     reason: "bad",
     scope: "all",
     accepted_advisory_ids: [],
-    set_by: "ada",
+    set_by_id: "ada",
     set_at: "2026-09-29T10:00:00Z",
   }),
   toRow({
@@ -31,7 +30,7 @@ const rows = [
     decision: "block",
     scope: "all",
     accepted_advisory_ids: [],
-    set_by: "ada",
+    set_by_id: "ada",
     set_at: "2026-09-29T10:00:00Z",
   }),
   toRow({
@@ -45,8 +44,6 @@ const rows = [
 ];
 
 const writes = (over: Partial<BulkWrites> = {}): BulkWrites => ({
-  set: vi.fn(async () => undefined),
-  clear: vi.fn(async () => undefined),
   batch: vi.fn(async () => undefined),
   refresh: vi.fn(async () => undefined),
   ...over,
@@ -59,7 +56,7 @@ const options = {
 };
 
 describe("makePerform", () => {
-  it("clears each row, skips a block nobody set and undoes by setting the blocks again", async () => {
+  it("clears the rows in one batch, skips a block nobody set and undoes by setting the blocks again", async () => {
     const w = writes();
     const perform = makePerform(rows, w, options);
     const result = await perform(action, { mode: "all" } as never);
@@ -68,23 +65,22 @@ describe("makePerform", () => {
       changed: 2,
       skipped: 1,
     });
-    expect(w.clear).toHaveBeenCalledTimes(2);
-    expect(w.clear).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "a", reason: "no longer needed" }),
-    );
-    if (result.status === "applied") await result.undo?.();
-    expect(w.set).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "a", decision: "block", reason: "bad" }),
-    );
-  });
-
-  it("sends one batch request when the server has the route", async () => {
-    const w = writes();
-    const perform = makePerform(rows, w, { ...options, batch: true });
-    await perform(action, { mode: "all" } as never);
     expect(w.batch).toHaveBeenCalledTimes(1);
-    expect(w.clear).not.toHaveBeenCalled();
-    expect(vi.mocked(w.batch).mock.calls[0]?.[0]).toHaveLength(2);
+    const cleared = vi.mocked(w.batch).mock.calls[0]?.[0];
+    expect(cleared).toHaveLength(2);
+    expect(cleared?.[0]).toMatchObject({
+      action: "clear",
+      name: "a",
+      reason: "no longer needed",
+    });
+    if (result.status === "applied") await result.undo?.();
+    expect(w.batch).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(w.batch).mock.calls[1]?.[0][0]).toMatchObject({
+      action: "set",
+      name: "a",
+      decision: "block",
+      reason: "bad",
+    });
   });
 
   it("keeps the whole selection when the batch is rejected", async () => {
@@ -93,25 +89,13 @@ describe("makePerform", () => {
         throw new Error("nope");
       }),
     });
-    const perform = makePerform(rows, w, { ...options, batch: true });
+    const perform = makePerform(rows, w, options);
     const result = await perform(action, { mode: "all" } as never);
     expect(result).toMatchObject({
       status: "failed",
       changed: 0,
       error: "none: Error: nope",
     });
-  });
-
-  it("reports rows that failed without a batch", async () => {
-    const w = writes({
-      clear: vi.fn(async (ref) => {
-        if (ref.name === "b") throw new Error("boom");
-      }),
-    });
-    const perform = makePerform(rows, w, options);
-    const result = await perform(action, { mode: "all" } as never);
-    expect(result).toMatchObject({ status: "failed", changed: 1 });
-    expect(result.status === "failed" && result.failedIds).toHaveLength(1);
   });
 
   it("changes nothing when only blocks nobody set are selected", async () => {
@@ -122,6 +106,6 @@ describe("makePerform", () => {
       ids: [rows[2]!.id],
     } as never);
     expect(result).toEqual({ status: "unchanged", skipped: 1 });
-    expect(w.clear).not.toHaveBeenCalled();
+    expect(w.batch).not.toHaveBeenCalled();
   });
 });

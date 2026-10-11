@@ -58,7 +58,7 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   `scheme` says what was compared and so how the row reads: `signature` (a signature over the registry's metadata, npm)
   is "Registry signature" with a signing key; `checksum_database` (the file's hash against a signed public log, Go) is
   "Checksum database", a hash mismatch badge rather than "Invalid", and never "Unsigned" (a version the log does not list
-  is "Unverified"). A missing scheme, from an older server, reads as a signature. It takes the place of the muted
+  is "Unverified"). It takes the place of the muted
   "no signature" line. The state (verified, unsigned, invalid, unverifiable, not applicable, not recorded) is shown to
   everyone with `artifacts:read`; only enforcing it is the `registry_signatures` plan feature, so without the plan the
   row says what was found and adds a lock footnote instead of hiding. `policy`, `blocked` and `pending` need
