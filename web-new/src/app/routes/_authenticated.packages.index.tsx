@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { PackageBrowser } from "../screens/package-browser";
+import { PackageBrowser, prefetchPackages } from "../screens/package-browser";
 
 // ecosystem/name/version/path/q are all optional: the route renders with none of them (unselected state).
 // They travel as query params, not path segments: a name or path can itself contain "/" (scoped npm names,
@@ -22,6 +22,10 @@ export const Route = createFileRoute("/_authenticated/packages/")({
     path: search.path ? String(search.path) : undefined,
     q: search.q ? String(search.q) : undefined,
   }),
+  // Switching versions changes `version` and `path` only, and must not start the list again.
+  loaderDeps: ({ search: { ecosystem, name, q } }) => ({ ecosystem, name, q }),
+  loader: ({ context, deps }) =>
+    prefetchPackages(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

@@ -18,6 +18,17 @@ export function hasSearched(query: string): boolean {
   return Boolean(query.trim());
 }
 
+/**
+ * The search text a deep link to a package starts with when it carries no `q`: that package's ecosystem, until the
+ * first edit. "" when there is nothing to seed.
+ */
+export function seedText(
+  query: string,
+  selected?: PackageBrowserSelection,
+): string {
+  return !query && selected?.ecosystem ? `ecosystem:${selected.ecosystem}` : "";
+}
+
 export function browserMode(
   query: string,
   selected?: PackageBrowserSelection,

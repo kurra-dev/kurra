@@ -13,6 +13,7 @@ import {
   PAGINATION_PARAMS,
   Pagination,
   parsePageSize,
+  resolvePageSize,
   usePageSize,
   usePaginationMessages,
   type PaginationProps,
@@ -186,6 +187,26 @@ describe("Pagination", () => {
     expect(() =>
       act(() => c.result.current.onPageSizeChange(25)),
     ).not.toThrow();
+  });
+
+  it("V3 PGN-02 [unit]: resolvePageSize, for code with no component, agrees with usePageSize at every step", () => {
+    const opts = { tableId: "jobs", personId: "p1" };
+    const both = (urlValue: string | null) => ({
+      fn: resolvePageSize({ ...opts, urlValue }),
+      hook: renderHook(() => usePageSize({ ...opts, urlValue })).result.current
+        .pageSize,
+    });
+    expect(both(null)).toEqual({ fn: 50, hook: 50 });
+    expect(both("25")).toEqual({ fn: 25, hook: 25 });
+    expect(both("31")).toEqual({ fn: 50, hook: 50 });
+    const saved = renderHook(() => usePageSize({ ...opts, urlValue: null }));
+    act(() => saved.result.current.onPageSizeChange(100));
+    expect(both(null)).toEqual({ fn: 100, hook: 100 });
+    expect(both("25")).toEqual({ fn: 25, hook: 25 });
+    expect(both("31")).toEqual({ fn: 100, hook: 100 });
+    const media = mockMatchMedia({ "(pointer: coarse)": true });
+    expect(resolvePageSize({ tableId: "fresh", urlValue: null })).toBe(25);
+    media.restore();
   });
 
   it("V3 PGN-02 [unit]: coarse pointers default to 25", () => {

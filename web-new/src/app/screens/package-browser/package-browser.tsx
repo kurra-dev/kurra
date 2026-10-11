@@ -17,6 +17,7 @@ import { PackageDetailPane } from "../package-detail";
 import {
   browserMode,
   rowId,
+  seedText,
   type PackageBrowserSelection,
 } from "./browser-state";
 import { UnselectedPane } from "./cold-start";
@@ -62,8 +63,7 @@ export function PackageBrowser({
 
   // The text is the single source of truth: the pills are derived from it and a click rewrites it. A deep
   // link to a package with no `q` seeds the text with that package's ecosystem until the first edit.
-  const seed =
-    !query && selected?.ecosystem ? `ecosystem:${selected.ecosystem}` : "";
+  const seed = seedText(query, selected);
   const [seeded, setSeeded] = useState(seed !== "");
   const text = seeded ? seed : query;
   const pills = new Set(selectedEcosystems(text));

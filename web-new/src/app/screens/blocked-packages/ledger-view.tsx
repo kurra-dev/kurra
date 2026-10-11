@@ -29,6 +29,7 @@ import { FilterMulti } from "../activity/filters";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import {
+  LEDGER_TABLE_ID,
   appliedFilterCount,
   joinList,
   resolveBlockedFilters,
@@ -92,7 +93,7 @@ export function LedgerView({
   const filters = resolveBlockedFilters(search);
   const applied = appliedFilterCount(search);
   const { pageSize, onPageSizeChange } = usePageSize({
-    tableId: "blocked-packages",
+    tableId: LEDGER_TABLE_ID,
     personId: me.user_id,
     urlValue: search.limit === undefined ? undefined : String(search.limit),
   });
