@@ -183,6 +183,29 @@ describe("list", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it("[unit] an option row shows the pointer cursor; a plain row and an unavailable option do not", () => {
+    renderWithProviders(
+      <List aria-label="Needs review" selectionMode="single">
+        <ListItem id="a">lodash-es 4.17.22</ListItem>
+        <ListItem id="b" unavailable={{ reason: "Blocked" }}>
+          event-stream 3.3.6
+        </ListItem>
+      </List>,
+    );
+    const [open, blocked] = screen.getAllByRole("option");
+    expect(open).toHaveClass("cursor-pointer");
+    expect(blocked).not.toHaveClass("cursor-pointer");
+  });
+
+  it("[unit] a plain list row does not show the pointer cursor", () => {
+    renderWithProviders(
+      <List aria-label="Needs review">
+        <ListItem id="a">lodash-es 4.17.22</ListItem>
+      </List>,
+    );
+    expect(screen.getByRole("listitem")).not.toHaveClass("cursor-pointer");
+  });
+
   it("V4 LST-07 [axe] a selectable list is a listbox of options without aria-multiselectable", async () => {
     const { container } = renderWithProviders(<Selectable />);
     const box = screen.getByRole("listbox", { name: "Needs review" });

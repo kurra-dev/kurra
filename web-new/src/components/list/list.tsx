@@ -236,7 +236,11 @@ export function ListItem({
         onFocus?.(e);
         if (isOption && e.target === e.currentTarget) ctx.activate(id);
       }}
-      className={cn(listItemVariants({ variant }), className)}
+      className={cn(
+        listItemVariants({ variant }),
+        isOption && !unavailable && "cursor-pointer",
+        className,
+      )}
     >
       {hasLeading && (
         <>
