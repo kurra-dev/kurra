@@ -1,5 +1,9 @@
 // Organization Activity queries. Endpoints and keys follow web/src/lib (api.organizations.activity, queries/org-activity.ts).
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  queryOptions,
+  useQuery,
+} from "@tanstack/react-query";
 
 import { request, unwrap } from "../api";
 import { queryString } from "../query-string";
@@ -72,6 +76,20 @@ export const activityKey = (
   limit: number,
 ) => ["org-activity", orgID, filters, cursor ?? null, limit] as const;
 
+/** One page of the feed, as the page reads it and as the route starts it. */
+export const orgActivityOptions = (
+  orgID: string,
+  filters: ActivityScope,
+  cursor: string | undefined,
+  limit: number,
+) =>
+  queryOptions({
+    queryKey: activityKey(orgID, filters, cursor, limit),
+    queryFn: ({ signal }) =>
+      activityApi.activity(orgID, multiOf(filters), { cursor, limit }, signal),
+    placeholderData: keepPreviousData,
+  });
+
 /**
  * One page of the feed. The server cursor only moves forward, so a page is a query of its own (keyed on its
  * cursor) and the previous page stays cached; the last page shows while the next one loads.
@@ -84,10 +102,7 @@ export function useOrgActivity(
   enabled = true,
 ) {
   return useQuery({
-    queryKey: activityKey(orgID, filters, cursor, limit),
-    queryFn: ({ signal }) =>
-      activityApi.activity(orgID, multiOf(filters), { cursor, limit }, signal),
-    placeholderData: keepPreviousData,
+    ...orgActivityOptions(orgID, filters, cursor, limit),
     enabled,
   });
 }

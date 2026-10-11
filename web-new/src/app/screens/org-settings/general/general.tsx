@@ -38,7 +38,6 @@ import {
 } from "./general-model";
 import { useGeneralMessages } from "./general.messages";
 
-export const ORGANIZATIONS_READ = "organizations:read";
 export const ORGANIZATIONS_WRITE = "organizations:write";
 
 /**

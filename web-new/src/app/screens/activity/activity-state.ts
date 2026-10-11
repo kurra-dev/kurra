@@ -17,6 +17,9 @@ const PERIOD_SPAN: Record<PeriodPreset, number> = {
   "30d": 30 * 24 * 60 * MINUTE,
 };
 
+/** The feed's table id, under which a person's page size is remembered. */
+export const ACTIVITY_TABLE_ID = "org-activity";
+
 /** The URL's query params: the four table-wide names of PGN-03 (`after`, `limit`) plus one per filter. */
 export interface ActivitySearch extends ActivityFilters {
   /** A rolling period ending now; absent means the last 24 hours. An explicit `from`/`to` wins over it. */

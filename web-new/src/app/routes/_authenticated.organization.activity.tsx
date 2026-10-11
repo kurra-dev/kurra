@@ -1,11 +1,18 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { Activity, validateActivitySearch } from "../screens/activity";
+import {
+  Activity,
+  prefetchActivity,
+  validateActivitySearch,
+} from "../screens/activity";
 
 // tenant/actor/action/from/to are the feed's server-side filters; `after` and `limit` are the cursor and page
 // size under the names every table uses (PGN-03). All are optional: the bare route is the unfiltered first page.
 export const Route = createFileRoute("/_authenticated/organization/activity")({
   validateSearch: validateActivitySearch,
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, deps }) =>
+    prefetchActivity(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

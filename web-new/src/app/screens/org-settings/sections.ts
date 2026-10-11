@@ -4,13 +4,14 @@
 import { msg } from "@lingui/core/macro";
 
 import { linkForId } from "../../layout/nav";
-import { General, ORGANIZATIONS_READ } from "./general/general";
-import { Limits, ORG_SETTINGS_READ } from "./limits/limits";
+import { General } from "./general/general";
+import { Limits } from "./limits/limits";
 import {
   NETWORK_ALLOWLIST_READ,
   NetworkAllowlist,
 } from "./network-allowlist/network-allowlist";
 import type { OrgSettingsSection } from "./section-access";
+import { ORGANIZATIONS_READ, ORG_SETTINGS_READ } from "./section-permissions";
 import { Sso } from "./sso/sso";
 import { SSO_READ } from "./sso/sso-model";
 import { WI_READ } from "./workload-identity/workload-identity-model";

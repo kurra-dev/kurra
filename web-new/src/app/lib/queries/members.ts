@@ -130,7 +130,7 @@ export const membersApi = {
 };
 
 /** One cursor-paginated read of the members list, filtered and sorted by the server. */
-const membersOptions = (tenantId: string, query: MembersQuery) =>
+export const membersOptions = (tenantId: string, query: MembersQuery) =>
   infiniteQueryOptions({
     queryKey: [...memberKeys.list(tenantId), query] as const,
     queryFn: ({ pageParam, signal }) =>

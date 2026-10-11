@@ -4,6 +4,7 @@ import { useNavigateToHref } from "../layout/navigate";
 import { requirePermission } from "../lib/guards";
 import {
   SecurityAdvisories,
+  prefetchAdvisories,
   validateAdvisoriesSearch,
 } from "../screens/security-advisories";
 
@@ -13,6 +14,9 @@ export const Route = createFileRoute("/_authenticated/compliance/security")({
   beforeLoad: ({ context }) =>
     requirePermission(context.me, "governance:read", "compliance.advisories"),
   validateSearch: validateAdvisoriesSearch,
+  loaderDeps: ({ search }) => search,
+  loader: ({ context, deps }) =>
+    prefetchAdvisories(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

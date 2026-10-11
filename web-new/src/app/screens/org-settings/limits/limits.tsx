@@ -37,7 +37,6 @@ import {
 } from "./limits-model";
 import { useLimitsMessages } from "./limits.messages";
 
-export const ORG_SETTINGS_READ = "org_settings:read";
 export const ORG_SETTINGS_WRITE = "org_settings:write";
 
 /**

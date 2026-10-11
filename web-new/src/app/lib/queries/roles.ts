@@ -43,13 +43,15 @@ export const rolesApi = {
 };
 
 /** The permission catalog: deployment-wide and fixed at runtime. */
-export function usePermissionCatalog(enabled: boolean) {
-  return useQuery({
+export const permissionCatalogOptions = () =>
+  queryOptions({
     queryKey: roleKeys.catalog,
     queryFn: ({ signal }) => rolesApi.catalog(signal),
     staleTime: 5 * 60 * 1000,
-    enabled,
   });
+
+export function usePermissionCatalog(enabled: boolean) {
+  return useQuery({ ...permissionCatalogOptions(), enabled });
 }
 
 /** Every system role plus the tenant's own custom roles. */

@@ -2,13 +2,20 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
 import { APP_BASE } from "../lib/paths";
-import { Credentials, validateCredentialsSearch } from "../screens/credentials";
+import {
+  Credentials,
+  prefetchCredentials,
+  validateCredentialsSearch,
+} from "../screens/credentials";
 
 // q, scheme, use, sort and dir are the list's. `credential` (an id) opens that credential's drawer, `edit` and `rotate` (an id)
 // their dialogs and `new` the Add dialog: all search state on this one path, because a pathname change closes every open overlay
 // (OVS-16).
 export const Route = createFileRoute("/_authenticated/registry/credentials")({
   validateSearch: validateCredentialsSearch,
+  // Every URL starts from the first, unfiltered page of the ledger; nothing in the search changes that request.
+  loaderDeps: () => ({}),
+  loader: ({ context }) => prefetchCredentials(context.queryClient, context.me),
   component: RouteComponent,
 });
 

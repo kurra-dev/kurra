@@ -3,7 +3,11 @@ import { createFileRoute, useBlocker } from "@tanstack/react-router";
 import type { NavigationBlocker } from "@/components/settings-inheritance";
 
 import { requirePermission } from "../lib/guards";
-import { Policies, validatePoliciesSearch } from "../screens/policies";
+import {
+  Policies,
+  prefetchPolicies,
+  validatePoliciesSearch,
+} from "../screens/policies";
 
 // `level` picks tenant (default) or organization policy. Permissions are enforced by the page and the API:
 // the Compliance section is already hidden without governance:read (nav.ts), and
@@ -12,6 +16,9 @@ export const Route = createFileRoute("/_authenticated/compliance/policies")({
   beforeLoad: ({ context }) =>
     requirePermission(context.me, "governance:read", "compliance.policies"),
   validateSearch: validatePoliciesSearch,
+  // The level only picks which of the settings read here the page shows; switching it must not read them again.
+  loaderDeps: () => ({}),
+  loader: ({ context }) => prefetchPolicies(context.queryClient, context.me),
   component: RouteComponent,
 });
 

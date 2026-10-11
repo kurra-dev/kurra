@@ -1,12 +1,20 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { Tenants, validateTenantsSearch } from "../screens/tenants";
+import {
+  Tenants,
+  prefetchTenants,
+  validateTenantsSearch,
+} from "../screens/tenants";
 
 // q, sort and dir are the list's. `tenant` (an id) opens that tenant's drawer, `rename` and `grant` (an id) their dialogs
 // and `new` the Add dialog: all search state on this one path, because a pathname change closes every open overlay. No
 // route guard: without org_tenants:read the page shows its own no-access state.
 export const Route = createFileRoute("/_authenticated/organization/tenants")({
   validateSearch: validateTenantsSearch,
+  // Searching, sorting and opening a tenant or a dialog do not change what is read; only showing removed tenants does.
+  loaderDeps: ({ search: { removed } }) => ({ removed }),
+  loader: ({ context, deps }) =>
+    prefetchTenants(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 

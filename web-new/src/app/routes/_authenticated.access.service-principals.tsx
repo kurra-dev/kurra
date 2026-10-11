@@ -5,6 +5,7 @@ import { APP_BASE } from "../lib/paths";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 import {
   ServicePrincipals,
+  prefetchServicePrincipals,
   validateServicePrincipalsSearch,
 } from "../screens/service-principals";
 
@@ -15,6 +16,10 @@ export const Route = createFileRoute(
   "/_authenticated/access/service-principals",
 )({
   validateSearch: validateServicePrincipalsSearch,
+  // Dialogs and the create token page change nothing the page reads first; only the principal opened in place of the list does.
+  loaderDeps: ({ search: { principal } }) => ({ principal }),
+  loader: ({ context, deps }) =>
+    prefetchServicePrincipals(context.queryClient, context.me, deps),
   component: RouteComponent,
 });
 
