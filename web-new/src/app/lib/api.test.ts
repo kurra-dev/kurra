@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { api, APIError, isUnauthorized } from "./api";
+import {
+  api,
+  APIError,
+  isAbort,
+  isOutage,
+  isUnauthorized,
+  NetworkError,
+  request,
+} from "./api";
 
 function mockFetch(res: Response) {
   const fn = vi.fn().mockResolvedValue(res);
@@ -54,5 +62,96 @@ describe("api wrapper", () => {
       code: "unknown",
       message: "Server Error",
     });
+  });
+});
+
+// A fetch that never answers on its own and rejects with the signal's reason when aborted, as the browser's does.
+function hangingFetch() {
+  const fn = vi.fn(
+    (_url: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () =>
+          reject(init.signal?.reason),
+        );
+      }),
+  );
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+// A fetch that answers every call with a fresh response (a Response body can be read once).
+function answeringFetch() {
+  const fn = vi.fn(async (..._args: [string, RequestInit?]) => json({}));
+  vi.stubGlobal("fetch", fn);
+  return fn;
+}
+
+describe("request cancellation and timeout", () => {
+  it("passes the caller's signal on, and an abort is not an outage", async () => {
+    const fn = hangingFetch();
+    const controller = new AbortController();
+    const pending = request(
+      "POST",
+      "/api/v1/x",
+      {},
+      { signal: controller.signal },
+    );
+    controller.abort();
+    const err = await pending.catch((e: unknown) => e);
+    expect(isAbort(err)).toBe(true);
+    expect(err).not.toBeInstanceOf(NetworkError);
+    expect(isOutage(err)).toBe(false);
+    expect(fn.mock.calls[0]?.[1]?.signal).toBeDefined();
+  });
+
+  it("gives up on a read that never answers, as a network failure", async () => {
+    hangingFetch();
+    const err = await request("GET", "/api/v1/x", undefined, {
+      timeoutMs: 20,
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(NetworkError);
+    expect(isOutage(err)).toBe(true);
+    expect(isAbort(err)).toBe(false);
+  });
+
+  it("limits a read by default and leaves a write unlimited", async () => {
+    const fn = answeringFetch();
+    await request("GET", "/api/v1/x");
+    await request("POST", "/api/v1/x", {});
+    expect(fn.mock.calls[0]?.[1]?.signal).toBeDefined();
+    expect(fn.mock.calls[1]?.[1]?.signal).toBeUndefined();
+  });
+
+  it("lets a call lift the limit or set its own", async () => {
+    const fn = answeringFetch();
+    await request("GET", "/api/v1/x", undefined, { timeoutMs: false });
+    await request("POST", "/api/v1/x", {}, { timeoutMs: 5000 });
+    expect(fn.mock.calls[0]?.[1]?.signal).toBeUndefined();
+    expect(fn.mock.calls[1]?.[1]?.signal).toBeDefined();
+  });
+
+  it("leaves no timer behind once the request has settled", async () => {
+    vi.useFakeTimers();
+    try {
+      answeringFetch();
+      await request("GET", "/api/v1/x");
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops reading a body the caller abandoned", async () => {
+    const controller = new AbortController();
+    const res = json({ ok: true });
+    vi.spyOn(res, "json").mockImplementation(() => {
+      controller.abort();
+      return Promise.reject(controller.signal.reason);
+    });
+    mockFetch(res);
+    const err = await request("GET", "/api/v1/x", undefined, {
+      signal: controller.signal,
+    }).catch((e: unknown) => e);
+    expect(isAbort(err)).toBe(true);
   });
 });
