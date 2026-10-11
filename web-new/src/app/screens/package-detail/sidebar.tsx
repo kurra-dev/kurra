@@ -44,7 +44,7 @@ export function ArtifactFacts({
         <DescriptionList>
           {a?.released_at ? (
             <DescriptionListItem term={t.publishedAt}>
-              <Time iso={a.released_at} />
+              <Time iso={a.released_at} maxRelativeDays={30} />
             </DescriptionListItem>
           ) : null}
           <DescriptionListItem term={t.cachedAt}>
