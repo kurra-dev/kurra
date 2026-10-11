@@ -311,6 +311,13 @@ definitions:
           than one cached row can share ecosystem/name/version and differ
           only by platform.
         type: string
+      registry_signature:
+        allOf:
+        - $ref: '#/definitions/RegistrySignatureStatus'
+        description: |-
+          RegistrySignature is what verifying the upstream registry's signature
+          found, for a mirror whose registry signs its metadata. The policy
+          fields inside it are omitted for a caller without governance:read.
       release_age:
         allOf:
         - $ref: '#/definitions/ReleaseAgeStatus'
@@ -346,6 +353,14 @@ definitions:
           Upstream is where the artifact was fetched from; omitted when
           unknown (an ecosystem with no fixed upstream, or a since-removed
           mirror registry). See artifactUpstream.
+      upstream_attestation:
+        allOf:
+        - $ref: '#/definitions/RegistrySignatureStatus'
+        description: |-
+          UpstreamAttestation is what verifying the build attestation the
+          upstream published for the file found (a signed statement of the
+          workflow that built it), for a mirror whose registry publishes them
+          beside its registry signature. No policy fields: nothing enforces it.
       version:
         type: string
       vulnerabilities:
@@ -1397,6 +1412,8 @@ definitions:
       private_network_allowlist:
         type: boolean
       private_registry:
+        type: boolean
+      registry_signatures:
         type: boolean
       sbom:
         type: boolean
@@ -2540,6 +2557,69 @@ definitions:
         description: 'Source says where Mode came from: registry, tenant or default.'
         type: string
     type: object
+  RegistrySignatureStatus:
+    properties:
+      blocked:
+        description: |-
+          Blocked is true when the policy stops the download. Pending is true
+          when the policy has no usable record to judge and will verify the file
+          on its next pull, so there is no verdict yet.
+        type: boolean
+      key_id:
+        description: |-
+          KeyID is the upstream key that made a verified signature, or for an
+          attestation the publisher's build workflow.
+        type: string
+      pending:
+        type: boolean
+      policy:
+        description: |-
+          Policy is the effective registry signature policy for this ecosystem
+          ("off", "warn" or "require"). Omitted for a caller without
+          governance:read and for an organization without the feature.
+        enum:
+        - "off"
+        - warn
+        - require
+        type: string
+      policy_reason:
+        description: |-
+          PolicyReason is why the policy refuses or warns about this version: the
+          verdict's own words (for an attestation, for instance, that its publisher
+          is not allowed). Omitted when the policy accepts it.
+        type: string
+      reason:
+        type: string
+      scheme:
+        description: |-
+          Scheme is what the file was compared with: "signature" (a signature
+          over the registry's metadata, such as npm's) or "checksum_database" (the
+          file's hash against a signed log, such as Go's) or "attestation" (a signed
+          statement from the publisher that it built the file, such as PyPI's). It
+          decides how a screen words the result.
+        enum:
+        - signature
+        - checksum_database
+        - attestation
+        type: string
+      state:
+        description: |-
+          State is "verified", "unsigned", "invalid", "unverifiable",
+          "not_applicable" (a private upstream that publishes no keys),
+          "not_recorded" (cached before signatures were verified) or "error".
+        enum:
+        - verified
+        - unsigned
+        - invalid
+        - unverifiable
+        - not_applicable
+        - not_recorded
+        - error
+        type: string
+      verified_at:
+        description: VerifiedAt is when the signature was last verified.
+        type: string
+    type: object
   RegistrySigningKey:
     properties:
       added_at:
@@ -3237,6 +3317,8 @@ definitions:
       private_network_allowlist:
         type: boolean
       private_registry:
+        type: boolean
+      registry_signatures:
         type: boolean
       sbom:
         type: boolean
@@ -3991,6 +4073,9 @@ definitions:
         - license
         - reputation
         - min_age
+        - signature
+        - attestation
+        - scan
         type: string
       hidden_count:
         type: integer
@@ -6134,6 +6219,9 @@ paths:
         - license
         - reputation
         - min_age
+        - signature
+        - attestation
+        - scan
         in: query
         name: gate
         type: string
@@ -14458,7 +14546,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: the registry is not hosted'
+          description: 'validation_error: the registry cannot hold signing keys'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -14467,20 +14555,22 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: List a hosted registry's signing keys
+      summary: List a registry's signing keys
       tags:
       - registries
     post:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id` and a license that includes
-        hosted registries. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
+        Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys
+        verify what is uploaded to it, and a license that includes hosted registries is required; on
+        an apt, rpm, apk or maven mirror they verify what its upstream publishes, and no license is
+        required. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
         form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
         signatures against these keys and never holds private keys: a keyring containing private key
         material, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with
         SHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already
-        registered on the registry (revoked or not) is a 409. Only hosted registries have signing keys.
+        registered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.
         With `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048
         bits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.
       parameters:
@@ -14531,7 +14621,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: unusable key, or the registry is not hosted'
+          description: 'validation_error: unusable key, or the registry cannot hold
+            signing keys'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -14540,7 +14631,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Register signing keys on a hosted registry
+      summary: Register signing keys on a registry
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys/{key_id}/revoke:
@@ -15778,6 +15869,9 @@ paths:
         - license
         - reputation
         - min_age
+        - signature
+        - attestation
+        - scan
         in: query
         name: gate
         type: string
