@@ -1,0 +1,99 @@
+import { act, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithProviders } from "@/test/render";
+
+import { revealAdvisory } from "./advisory-reveal";
+import { VulnerabilitiesSection } from "./vulnerabilities";
+
+const scrollIntoView = vi.fn();
+beforeEach(() => {
+  scrollIntoView.mockClear();
+  Element.prototype.scrollIntoView = scrollIntoView;
+});
+
+function status(count: number) {
+  return {
+    status: "checked" as const,
+    checked_at: new Date().toISOString(),
+    advisories: Array.from({ length: count }, (_, i) => ({
+      id: `GHSA-${i + 1}`,
+      title: `Advisory ${i + 1}`,
+      severity: "high",
+      url: `https://example.com/${i + 1}`,
+    })),
+  };
+}
+
+const titles = () =>
+  screen.getAllByText(/^Advisory \d+$/).map((el) => el.textContent);
+
+describe("VulnerabilitiesSection paging", () => {
+  it("shows every advisory and no pager at five or fewer", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={status(5)} />);
+    await screen.findByText("Advisory 5");
+    expect(titles()).toHaveLength(5);
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("shows five at a time with a range and Previous/Next once there are more", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={status(12)} />,
+    );
+    await screen.findByText("Advisory 1");
+    expect(titles()).toEqual([1, 2, 3, 4, 5].map((n) => `Advisory ${n}`));
+    const nav = screen.getByRole("navigation", { name: "Pagination" });
+    expect(within(nav).getByText("1 to 5 of 12")).toBeInTheDocument();
+    expect(
+      within(nav).getByRole("button", { name: "Previous page" }),
+    ).toBeDisabled();
+
+    await user.click(within(nav).getByRole("button", { name: "Next page" }));
+    expect(titles()).toEqual([6, 7, 8, 9, 10].map((n) => `Advisory ${n}`));
+    expect(within(nav).getByText("6 to 10 of 12")).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("button", { name: "Next page" }));
+    expect(titles()).toEqual(["Advisory 11", "Advisory 12"]);
+    expect(within(nav).getByText("11 to 12 of 12")).toBeInTheDocument();
+    expect(
+      within(nav).getByRole("button", { name: "Next page" }),
+    ).toBeDisabled();
+
+    await user.click(
+      within(nav).getByRole("button", { name: "Previous page" }),
+    );
+    expect(within(nav).getByText("6 to 10 of 12")).toBeInTheDocument();
+  });
+
+  it("keeps the total in the panel count", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={status(12)} />,
+    );
+    await screen.findByText("Advisory 1");
+    expect(screen.getByText("12")).toBeInTheDocument();
+  });
+
+  it("reveals an advisory on another page, then scrolls to it", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={status(12)} />,
+    );
+    await screen.findByText("Advisory 1");
+    act(() => revealAdvisory("GHSA-11"));
+    expect(await screen.findByText("Advisory 11")).toBeInTheDocument();
+    expect(screen.queryByText("Advisory 1")).toBeNull();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scrollIntoView.mock.contexts[0]).toBe(
+      document.getElementById("advisory-GHSA-11"),
+    );
+  });
+
+  it("scrolls without changing page when the advisory is already shown", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={status(12)} />,
+    );
+    await screen.findByText("Advisory 1");
+    act(() => revealAdvisory("GHSA-3"));
+    expect(titles()[0]).toBe("Advisory 1");
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});

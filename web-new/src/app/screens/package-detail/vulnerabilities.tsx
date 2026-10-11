@@ -1,20 +1,25 @@
+import { useEffect, useState } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
+import { Button } from "@/components/button";
 import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
 import { Link } from "@/components/link";
+import { usePaginationMessages } from "@/components/pagination";
 import { SeverityPill } from "@/components/severity-pill";
 import { EMPTY_VALUE } from "@/hooks";
 
 import type {
+  AdvisoryDetail,
   ArtifactDetail,
   ArtifactSummary,
   SigningKey,
   VulnerabilityStatus,
 } from "../../lib/types-package-detail";
+import { ADVISORIES_PER_PAGE, REVEAL_EVENT } from "./advisory-reveal";
 import type { FileDetailsQuery } from "./files-tables";
 import { isSafeHttpUrl, lastPathSegment } from "./format";
 import { usePackageDetailMessages } from "./package-detail.messages";
@@ -70,8 +75,61 @@ export function VulnerabilitiesSection({
   }
   return (
     <Section title={t.advisoriesPanel} count={advisories.length}>
+      <AdvisoryList advisories={advisories} />
+      <p className="m-0 mt-3 text-small text-fg-muted">
+        <Trans
+          id="package-detail.advisories.last-checked"
+          comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
+        >
+          Last checked <Time iso={v.checked_at} />.
+        </Trans>
+      </p>
+    </Section>
+  );
+}
+
+function AdvisoryList({
+  advisories,
+}: {
+  advisories: readonly AdvisoryDetail[];
+}) {
+  const t = usePackageDetailMessages();
+  const p = usePaginationMessages();
+  const [view, setView] = useState({ page: 0, reveal: "", tick: 0 });
+  const pages = Math.max(1, Math.ceil(advisories.length / ADVISORIES_PER_PAGE));
+  const page = Math.min(view.page, pages - 1);
+  const from = page * ADVISORIES_PER_PAGE;
+  const shown = advisories.slice(from, from + ADVISORIES_PER_PAGE);
+
+  useEffect(() => {
+    const on = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      const at = advisories.findIndex((a) => a.id === id);
+      if (at < 0) return;
+      setView((v) => ({
+        page: Math.floor(at / ADVISORIES_PER_PAGE),
+        reveal: id,
+        tick: v.tick + 1,
+      }));
+    };
+    window.addEventListener(REVEAL_EVENT, on);
+    return () => window.removeEventListener(REVEAL_EVENT, on);
+  }, [advisories]);
+
+  // After the revealed advisory's page has rendered.
+  useEffect(() => {
+    if (!view.reveal) return;
+    document
+      .getElementById(`advisory-${view.reveal}`)
+      ?.scrollIntoView({ block: "start" });
+  }, [view.tick, view.reveal]);
+
+  const go = (next: number) =>
+    setView((v) => ({ ...v, page: next, reveal: "" }));
+  return (
+    <>
       <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
-        {advisories.map((a) => (
+        {shown.map((a) => (
           <li
             key={a.id}
             id={`advisory-${a.id}`}
@@ -91,15 +149,34 @@ export function VulnerabilitiesSection({
           </li>
         ))}
       </ul>
-      <p className="m-0 mt-3 text-small text-fg-muted">
-        <Trans
-          id="package-detail.advisories.last-checked"
-          comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
+      {advisories.length > ADVISORIES_PER_PAGE ? (
+        <nav
+          aria-label={p.navLabel}
+          data-slot="advisories-pagination"
+          className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border-default pt-3"
         >
-          Last checked <Time iso={v.checked_at} />.
-        </Trans>
-      </p>
-    </Section>
+          <span aria-live="polite" className="text-small text-fg-muted">
+            {p.rangeWithTotal(from + 1, from + shown.length, advisories.length)}
+          </span>
+          <span className="flex items-center gap-2">
+            <Button
+              aria-label={p.previousName}
+              disabled={page === 0}
+              onClick={() => go(page - 1)}
+            >
+              {p.previousLabel}
+            </Button>
+            <Button
+              aria-label={p.nextName}
+              disabled={page === pages - 1}
+              onClick={() => go(page + 1)}
+            >
+              {p.nextLabel}
+            </Button>
+          </span>
+        </nav>
+      ) : null}
+    </>
   );
 }
 
