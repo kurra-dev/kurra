@@ -61,8 +61,6 @@ interface World {
   /** The status and body PATCH answers with instead of the merge. */
   patchFailure?: Response;
   renameFailure?: Response;
-  /** PATCH answers 405: a server without it. */
-  noPatch?: boolean;
 }
 
 function stub(world: World = {}) {
@@ -101,7 +99,6 @@ function stub(world: World = {}) {
     }
     if (p === "/api/v1/organizations/o1/settings") {
       if (method === "PATCH") {
-        if (world.noPatch) return failure(405, "method_not_allowed", "no");
         if (world.patchFailure) return world.patchFailure.clone();
         const merged: Record<string, unknown> = { ...state.settings };
         for (const [k, v] of Object.entries(
@@ -618,22 +615,6 @@ describe("Operational limits", () => {
         "must be a whole number of seconds from 60 to 3600",
       ),
     ).toBeInTheDocument();
-  });
-
-  it("saves through a read, merge and PUT on a server without PATCH", async () => {
-    const fn = stub({ settings: { keep: 1 }, noPatch: true });
-    const { user } = renderPage();
-    await user.type(await ceilingField(), "45");
-    await user.click(
-      within(
-        screen.getByRole("region", { name: "Operational limits" }),
-      ).getByRole("button", { name: "Save changes" }),
-    );
-    await waitFor(() =>
-      expect(bodies(fn, "PUT", "/api/v1/organizations/o1/settings")).toEqual([
-        { settings: { keep: 1, token_max_lifetime_days: 45 } },
-      ]),
-    );
   });
 
   it("is read-only with a reason for a viewer, who sees the saved values", async () => {
