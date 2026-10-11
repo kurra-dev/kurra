@@ -129,17 +129,38 @@ basepath, `base` in `vite.app.config.ts`, the Playwright base URL and the server
   KbdProvider). `router.ts`: `createAppRouter`.
 - `routes/`: file-based TanStack routes (`routeTree.gen.ts` is generated and gitignored). `__root` (providers, not-found),
   `index` (`/`), `_authenticated` (guard, `AuthProvider`, `AppLayout`), `_authenticated.packages.index` (`/packages`).
-- `lib/`: `api.ts` (fetch wrapper, `APIError`, `api`), `types.ts`, `auth.tsx` (`useMeQuery`, `useAuth`, `signOut`),
-  `guards.ts`, `paths.ts` (base path, sign-in hand-off), `next-path.ts` (`safeNextPath`, keep its tests), `query-client.ts`.
+- `lib/`: `api.ts` (fetch wrapper, `APIError`, `api`), `types.ts` and `types-*.ts` (aliases of the generated
+  `api-schema.gen.ts`), `query-client.ts`, `query-string.ts`, `queries/`, `auth.tsx` (`useMeQuery`, `useAuth`, `signOut`),
+  `guards.ts`, `paths.ts` (base path, sign-in hand-off), `next-path.ts` (`safeNextPath`, keep its tests).
 - `layout/app-layout.tsx`: placeholder frame the shell replaces. `screens/`: page components.
 
 **Add a route.** Create `routes/_authenticated.<name>.index.tsx` (or `.$param.tsx`) with `createFileRoute("/_authenticated/<name>/")`,
 `validateSearch` for query params, and a component from `screens/`. Run `npm run dev:app` (or `npm run gen:routes`) to regenerate
 the tree. Anything under `_authenticated` gets the guard, `useAuth()` and the frame.
 
-**Add an API endpoint.** Put the response type in `lib/types.ts` (from the OpenAPI spec in `docs/openapi`), add an entry to `api` in
-`lib/api.ts` (`request<T>(method, path, body)`; list endpoints `.then(unwrap)`), and wrap it in a `useQuery` with a query key
-beside the screen that uses it. A 401 from any query or mutation sends the browser to sign-in via `lib/query-client.ts`.
+**Add an API endpoint.** The shapes come from the server, not from hand-written types:
+
+1. Annotate the Go handler (swag), then `make openapi-gen EDITION=enterprise` and `make webnew-api-gen`. Both outputs are
+   committed (`docs/openapi/swagger.*`, `web-new/src/app/lib/api-schema.gen.ts`); `npm run lint` fails when the generated
+   file is stale. A field is required in the generated type exactly when the Go struct has no `omitempty` on it; a pointer
+   that can be `null` on the wire needs `extensions:"x-nullable"`, and a type whose enum is not the whole truth (custom
+   role names) needs `swaggertype:"string"`, so the spec says what the server sends.
+2. Alias the schema in `lib/types-<area>.ts` with `Schema<"...">` (see `lib/api-types.ts`). Use `allOf<Union>()` for a
+   runtime list of an enum and `Labeled<Union, V>` for a label table, so a new server value fails the build.
+3. Add the call to a `lib/queries/<area>.ts` module: a function with a trailing `signal?: AbortSignal` that passes it to
+   `request(method, path, body, { signal })`, and a `queryOptions(...)` factory for the page's primary query whose `queryFn`
+   forwards TanStack's `signal`. The hook spreads the factory. Do not add `retry` or `staleTime` unless the query really
+   differs: `lib/query-client.ts` sets one retry of a 5xx or network error, never a 4xx, and a 30 s freshness.
+4. If a route's first request can start before its page renders, add a `<screen>-prefetch.ts` that builds the same query
+   the page builds and call it from the route's `loader` (`screens/blocked-packages/blocked-prefetch.ts` is the model;
+   `src/app/route-loaders.test.tsx` proves the request is issued before the page renders and is not repeated).
+
+A 401 from any query or mutation sends the browser to sign-in via `lib/query-client.ts`; a successful mutation refreshes
+the menu counts. Reads time out after 30 s (`READ_TIMEOUT_MS` in `lib/api.ts`).
+
+**Bundle.** `make webnew-bundle-report` shows what the entry chunk ships and where its bytes come from;
+`make webnew-bundle-check` fails above `scripts/bundle-budget.json`. React, the router and the UI primitives are vendor
+chunks (`vite.app.config.ts`); load a heavy part that only an open overlay needs with `React.lazy`.
 
 ## Not done
 
