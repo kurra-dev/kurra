@@ -109,7 +109,7 @@ func composerTestDeps(upstreamBase, credentialID string, publish ComposerHosted)
 		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -123,7 +123,7 @@ func composerTestDeps(upstreamBase, credentialID string, publish ComposerHosted)
 
 func doComposerRequest(router http.Handler, method, path string, form url.Values) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}

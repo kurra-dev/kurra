@@ -30,12 +30,12 @@ func TestYank_FlagOnlyFilesStayDownloadable(t *testing.T) {
 		t.Fatalf("yank response = %s (%v)", rec.Body.String(), err)
 	}
 
-	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test")
 	if len(doc.Files) != 1 || doc.Files[0].Yanked != "broke the build" || len(doc.Versions) != 1 {
 		t.Fatalf("index = %+v, want the file listed with the yank reason", doc)
 	}
 	file := "/pypi/main/files/my-package/my-package-1.0.0.tar.gz"
-	if rec := get(router, file, "cg_test"); rec.Code != http.StatusOK || rec.Body.String() != fileBody {
+	if rec := get(router, file, "kurra_test"); rec.Code != http.StatusOK || rec.Body.String() != fileBody {
 		t.Fatalf("yanked file GET: status = %d, body = %q, want the file", rec.Code, rec.Body.String())
 	}
 	if rec := send(router, http.MethodGet, file, map[string]string{"Range": "bytes=0-3"}); rec.Code != http.StatusPartialContent {
@@ -49,7 +49,7 @@ func TestYank_FlagOnlyFilesStayDownloadable(t *testing.T) {
 	// another file, which is yanked with its release.
 	wheel := buildWheel(t, "my_package", "1.0.0", ">=3.9")
 	mustUpload(t, router, uploadSpec{filetype: "bdist_wheel", content: wheel})
-	doc = getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
+	doc = getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test")
 	if len(doc.Files) != 2 || doc.Files[0].Yanked != "broke the build" || doc.Files[1].Yanked != "broke the build" {
 		t.Fatalf("index = %+v, want both files yanked", doc.Files)
 	}
@@ -57,11 +57,11 @@ func TestYank_FlagOnlyFilesStayDownloadable(t *testing.T) {
 	// Yanking again with the same reason changes nothing; unyank clears it.
 	yank(t, e, "my-package", "1.0.0", "broke the build")
 	unyank(t, e, "my-package", "v1.0")
-	doc = getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test")
+	doc = getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test")
 	if len(doc.Files) != 2 || doc.Files[0].Yanked != nil || doc.Files[1].Yanked != nil {
 		t.Fatalf("index after unyank = %+v, want no yank flags", doc.Files)
 	}
-	if body := get(router, "/pypi/main/simple/my-package/", "cg_test").Body.String(); strings.Contains(body, "yanked") {
+	if body := get(router, "/pypi/main/simple/my-package/", "kurra_test").Body.String(); strings.Contains(body, "yanked") {
 		t.Fatalf("index after unyank still mentions yanked: %s", body)
 	}
 }
@@ -89,8 +89,8 @@ func TestYank_RouteErrors(t *testing.T) {
 		{"reader token", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenReader, "", http.StatusForbidden},
 		{"reader token unyank", releasePath(hostedID, "my-package", "2.0.0", "unyank"), tokenReader, "", http.StatusForbidden},
 		{"another tenant's token", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenOtherAdmin, "", http.StatusForbidden},
-		{"publish-only token", releasePath(hostedID, "my-package", "2.0.0", "yank"), "cg_test", "", http.StatusForbidden},
-		{"publish-only token unyank", releasePath(hostedID, "my-package", "2.0.0", "unyank"), "cg_test", "", http.StatusForbidden},
+		{"publish-only token", releasePath(hostedID, "my-package", "2.0.0", "yank"), "kurra_test", "", http.StatusForbidden},
+		{"publish-only token unyank", releasePath(hostedID, "my-package", "2.0.0", "unyank"), "kurra_test", "", http.StatusForbidden},
 		{"reason too long", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenAdmin, long, http.StatusUnprocessableEntity},
 		{"malformed body", releasePath(hostedID, "my-package", "2.0.0", "yank"), tokenAdmin, "{", http.StatusBadRequest},
 	}
@@ -102,7 +102,7 @@ func TestYank_RouteErrors(t *testing.T) {
 		})
 	}
 	// None of the refused calls changed anything.
-	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); len(doc.Files) != 1 || doc.Files[0].Yanked != nil {
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); len(doc.Files) != 1 || doc.Files[0].Yanked != nil {
 		t.Fatalf("index = %+v, want one unyanked file", doc.Files)
 	}
 }
@@ -125,7 +125,7 @@ func TestYank_TenantIsolation(t *testing.T) {
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("t2's own registry has no such release: status = %d, want 404", rec.Code)
 	}
-	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); doc.Files[0].Yanked != nil {
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); doc.Files[0].Yanked != nil {
 		t.Fatalf("t1's file was yanked: %+v", doc.Files[0])
 	}
 }
@@ -138,11 +138,11 @@ func TestYank_AllowedDuringLicenseLapse(t *testing.T) {
 	e.ent.licensed = false
 
 	yank(t, e, "my-package", "1.0.0", "lapsed")
-	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); doc.Files[0].Yanked != "lapsed" {
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); doc.Files[0].Yanked != "lapsed" {
 		t.Fatalf("index = %+v, want the yank", doc.Files)
 	}
 	unyank(t, e, "my-package", "1.0.0")
-	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "cg_test"); doc.Files[0].Yanked != nil {
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); doc.Files[0].Yanked != nil {
 		t.Fatalf("index = %+v, want the yank cleared", doc.Files)
 	}
 }

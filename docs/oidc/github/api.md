@@ -33,7 +33,7 @@ non-browser caller):
 | Brand-new identity, self-signup mode, no invite | `302` to `/dashboard/onboarding?token=<signed onboarding token>`, no session yet. |
 | Returning identity with live membership in more than one organization | `302` to `/dashboard/select-organization?token=<signed select-organization token>`, no session yet. |
 
-A token that was minted the old way (a long-lived `cg_...` API token
+A token that was minted the old way (a long-lived `kurra_...` API token
 handed back once on login) is **not** produced by this flow. Minting
 one is a separate, in-app action from the web console's Tokens screen
 (`POST /api/v1/tenants/{tenantID}/tokens`) once signed in.
@@ -146,7 +146,7 @@ the login actually created:
 - **Every session for a user** (an admin force-logging-out someone
   else, e.g. on role change or offboarding): `DELETE
   /api/v1/tenants/{tenantID}/users/{userID}/sessions`.
-- **A `cg_...` API token** minted separately from the Tokens screen
+- **A `kurra_...` API token** minted separately from the Tokens screen
   after signing in: the ordinary token-management route, `DELETE
   /api/v1/tenants/{tenantID}/tokens/{tokenID}`, unaffected by
   revoking a session, since a token and a session are independent

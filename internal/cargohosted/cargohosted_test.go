@@ -23,7 +23,7 @@ func TestPublish_ThenGetIndexAndDownload(t *testing.T) {
 		m["rust_version"] = "1.70"
 		mustPublish(t, router, publishSpec{meta: m, crate: crateBytes})
 
-		rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
 		if len(lines) != 1 {
@@ -48,7 +48,7 @@ func TestPublish_ThenGetIndexAndDownload(t *testing.T) {
 			t.Fatalf("dep's \"version_req\" wasn't remapped to \"req\": %v", deps[0])
 		}
 
-		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test")
+		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test")
 		if rec.Code != http.StatusOK || rec.Body.String() != "crate-bytes" {
 			t.Fatalf("download: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
@@ -79,7 +79,7 @@ func TestPublish_RenamedDependency_IndexLineSwapsNameAndPackage(t *testing.T) {
 		}
 		mustPublish(t, router, publishSpec{meta: m})
 
-		rec := get(router, hostedURL+"/3/f/foo", "cg_test")
+		rec := get(router, hostedURL+"/3/f/foo", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		var line struct {
 			Deps []map[string]any `json:"deps"`
@@ -111,22 +111,22 @@ func TestIndex_NameSpellingAndEquivalence(t *testing.T) {
 		router := e.router()
 		mustPublish(t, router, publishSpec{meta: meta("Foo_Bar", "1.0.0")})
 
-		rec := get(router, hostedURL+"/fo/o_/foo_bar", "cg_test")
+		rec := get(router, hostedURL+"/fo/o_/foo_bar", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if !strings.Contains(rec.Body.String(), `"name":"Foo_Bar"`) {
 			t.Fatalf("index line must name the crate as published: %s", rec.Body.String())
 		}
-		requireCargoError(t, get(router, hostedURL+"/fo/o-/foo-bar", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/fo/o-/foo-bar", "kurra_test"), http.StatusNotFound)
 
 		for _, spelling := range []string{"Foo_Bar", "foo_bar", "foo-bar", "FOO-BAR"} {
-			rec := get(router, hostedURL+"/api/v1/crates/"+spelling+"/1.0.0/download", "cg_test")
+			rec := get(router, hostedURL+"/api/v1/crates/"+spelling+"/1.0.0/download", "kurra_test")
 			if rec.Code != http.StatusOK {
 				t.Errorf("download as %q: status = %d", spelling, rec.Code)
 			}
 		}
 		// Another version under another spelling is the same crate.
 		mustPublish(t, router, publishSpec{meta: meta("foo-bar", "1.1.0")})
-		rec = get(router, hostedURL+"/fo/o_/foo_bar", "cg_test")
+		rec = get(router, hostedURL+"/fo/o_/foo_bar", "kurra_test")
 		if n := strings.Count(strings.TrimSpace(rec.Body.String()), "\n") + 1; n != 2 {
 			t.Fatalf("index has %d lines, want 2: %s", n, rec.Body.String())
 		}
@@ -148,7 +148,7 @@ func TestPublish_DuplicateVersion_Returns409(t *testing.T) {
 		requireCargoError(t, publish(t, router, publishSpec{meta: meta("left-pad", "1.0.0+build"), crate: []byte("v3")}), http.StatusConflict)
 
 		// The rejected republishes must not touch the original crate.
-		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test")
+		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test")
 		if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
 			t.Fatalf("original crate after rejected republish: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
 		}
@@ -184,17 +184,17 @@ func TestLapsedLicenseRefusesPublishKeepsReadsAndYank(t *testing.T) {
 		if detail := requireCargoError(t, rec, http.StatusForbidden); !strings.Contains(detail, "not licensed") {
 			t.Fatalf("detail = %q", detail)
 		}
-		rec = get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		rec = get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"vers":"1.0.0"`) || strings.Contains(rec.Body.String(), "1.1.0") {
 			t.Fatalf("index after lapse: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
-		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test")
+		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test")
 		if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
 			t.Fatalf("download after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", tokenAdmin, nil), http.StatusOK)
-		requireStatus(t, get(router, hostedURL+"/config.json", "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, hostedURL+"/config.json", "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -205,18 +205,18 @@ func TestYankUnyank_FlipsIndexLine(t *testing.T) {
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")})
 
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
-		rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+		rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
 		lines := strings.Split(strings.TrimSpace(rec.Body.String()), "\n")
 		if len(lines) != 2 || !strings.Contains(lines[0], `"yanked":true`) || !strings.Contains(lines[1], `"yanked":false`) {
 			t.Fatalf("expected only 1.0.0 yanked, got %s", rec.Body.String())
 		}
 		// A yanked version stays downloadable, so existing lockfiles build.
-		if rec := get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Code != http.StatusOK {
+		if rec := get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"); rec.Code != http.StatusOK {
 			t.Fatalf("download of a yanked version: status = %d", rec.Code)
 		}
 
 		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", tokenAdmin, nil), http.StatusOK)
-		if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+		if rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
 			t.Fatalf("expected no yanked line after unyank, got %s", rec.Body.String())
 		}
 		requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/9.9.9/yank", tokenAdmin, nil), http.StatusNotFound)
@@ -233,7 +233,7 @@ func TestConfigJSON_HostedRegistry(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, hostedURL+"/config.json", nil)
 	req.Host = "evil.example"
-	req.Header.Set("Authorization", "cg_test")
+	req.Header.Set("Authorization", "kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	requireStatus(t, rec, http.StatusOK)
@@ -262,12 +262,12 @@ func TestHostedMiss_IsA404AndNeverReachesAnUpstream(t *testing.T) {
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")})
 
 		// "foo" exists on the fake crates.io, not in the hosted registry.
-		requireCargoError(t, get(router, hostedURL+"/3/f/foo", "cg_test"), http.StatusNotFound)
-		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/foo/1.0.0/download", "cg_test"), http.StatusNotFound)
-		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/9.9.9/download", "cg_test"), http.StatusNotFound)
-		requireStatus(t, get(router, hostedURL+"/xx/yy/nothere", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/3/f/foo", "kurra_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/foo/1.0.0/download", "kurra_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/9.9.9/download", "kurra_test"), http.StatusNotFound)
+		requireStatus(t, get(router, hostedURL+"/xx/yy/nothere", "kurra_test"), http.StatusNotFound)
 		// A malformed index path is a 404 too.
-		requireStatus(t, get(router, hostedURL+"/zz/left-pad", "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, hostedURL+"/zz/left-pad", "kurra_test"), http.StatusNotFound)
 
 		if n := e.upstreamHits.Load(); n != 0 {
 			t.Fatalf("%d requests reached the upstream, want 0", n)
@@ -281,10 +281,10 @@ func TestUnprefixedRoutesAreGone(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 
-	requireStatus(t, get(router, "/cargo/config.json", "cg_test"), http.StatusNotFound)
-	requireStatus(t, get(router, "/cargo/le/ft/left-pad", "cg_test"), http.StatusNotFound)
-	requireStatus(t, get(router, "/cargo/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusNotFound)
-	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "cg_test", buildPublishBody(t, meta("left-pad", "1.0.0"), []byte("x")))
+	requireStatus(t, get(router, "/cargo/config.json", "kurra_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/le/ft/left-pad", "kurra_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/api/v1/crates/left-pad/1.0.0/download", "kurra_test"), http.StatusNotFound)
+	rec := doCargoRequest(router, http.MethodPut, "/cargo/api/v1/crates/new", "kurra_test", buildPublishBody(t, meta("left-pad", "1.0.0"), []byte("x")))
 	requireStatus(t, rec, http.StatusNotFound)
 	if e.blobs.Len() != 0 {
 		t.Fatal("a publish to the unprefixed route stored something")
@@ -301,22 +301,22 @@ func TestRegistryResolution(t *testing.T) {
 
 	// An unknown slug and another tenant's slug are the same 404, in cargo's
 	// error shape.
-	requireCargoError(t, get(router, "/cargo/nope/config.json", "cg_test"), http.StatusNotFound)
+	requireCargoError(t, get(router, "/cargo/nope/config.json", "kurra_test"), http.StatusNotFound)
 	requireCargoError(t, get(router, hostedURL+"/config.json", tokenOther), http.StatusNotFound)
 	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", tokenOther), http.StatusNotFound)
 	requireCargoError(t, publish(t, router, publishSpec{token: tokenOther, meta: meta("intruder", "1.0.0")}), http.StatusNotFound)
 	// A path that is not a registry's of this ecosystem is a 404.
-	if rec := get(router, "/cargo/"+mirrorSlug+"x/config.json", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/cargo/"+mirrorSlug+"x/config.json", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d", rec.Code)
 	}
 
 	// No token and a bad token are 401.
 	requireStatus(t, doCargoRequest(router, http.MethodGet, hostedURL+"/config.json", "", nil), http.StatusUnauthorized)
-	requireStatus(t, get(router, hostedURL+"/config.json", "cg_bogus"), http.StatusUnauthorized)
+	requireStatus(t, get(router, hostedURL+"/config.json", "kurra_bogus"), http.StatusUnauthorized)
 
 	// A removed registry looks unknown.
 	e.regs.remove(hostedID)
-	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "cg_test"), http.StatusNotFound)
+	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "kurra_test"), http.StatusNotFound)
 	requireCargoError(t, publish(t, router, publishSpec{meta: meta("left-pad", "1.1.0")}), http.StatusNotFound)
 }
 
@@ -330,7 +330,7 @@ func TestWritesNeedThePublishPermission(t *testing.T) {
 	requireCargoError(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenReader, nil), http.StatusForbidden)
 	requireStatus(t, get(router, hostedURL+"/le/ft/left-pad", tokenReader), http.StatusOK)
 	requireStatus(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", tokenReader), http.StatusOK)
-	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+	if rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
 		t.Fatal("a forbidden yank took effect")
 	}
 }
@@ -346,7 +346,7 @@ func TestRemovalNeedsCargoDelete(t *testing.T) {
 	yank := hostedURL + "/api/v1/crates/left-pad/1.0.0/"
 
 	for _, c := range []struct{ method, op string }{{http.MethodDelete, "yank"}, {http.MethodPut, "unyank"}} {
-		detail := requireCargoError(t, doCargoRequest(router, c.method, yank+c.op, "cg_test", nil), http.StatusForbidden)
+		detail := requireCargoError(t, doCargoRequest(router, c.method, yank+c.op, "kurra_test", nil), http.StatusForbidden)
 		if !strings.Contains(detail, "cargo:delete") {
 			t.Fatalf("%s detail = %q", c.op, detail)
 		}
@@ -354,14 +354,14 @@ func TestRemovalNeedsCargoDelete(t *testing.T) {
 			t.Fatalf("refused %s event = %+v", c.op, ev)
 		}
 	}
-	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+	if rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
 		t.Fatal("a forbidden yank took effect")
 	}
 	requireStatus(t, doCargoRequest(router, http.MethodDelete, yank+"yank", tokenDeleter, nil), http.StatusOK)
 	requireStatus(t, doCargoRequest(router, http.MethodPut, yank+"unyank", tokenAdmin, nil), http.StatusOK)
 
-	e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("left-pad", "1.0.0"), "cg_test")
-	e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("left-pad"), "cg_test")
+	e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("left-pad", "1.0.0"), "kurra_test")
+	e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.crateURL("left-pad"), "kurra_test")
 	e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("left-pad", "1.0.0"), tokenDeleter)
 	e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.crateURL("left-pad", "1.0.0", "restore"), tokenDeleter)
 	e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("left-pad", "1.0.0", "restore"), tokenAdmin)
@@ -377,7 +377,7 @@ func TestMirrorAnswers405ToWrites(t *testing.T) {
 	requireCargoError(t, publish(t, router, publishSpec{slug: mirrorSlug, meta: meta("left-pad", "1.0.0")}), http.StatusMethodNotAllowed)
 	requireCargoError(t, doCargoRequest(router, http.MethodDelete, mirror+"/api/v1/crates/foo/1.0.0/yank", tokenAdmin, nil), http.StatusMethodNotAllowed)
 	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/1.0.0/unyank", tokenAdmin, nil), http.StatusMethodNotAllowed)
-	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/owners", "cg_test", nil), http.StatusMethodNotAllowed)
+	requireCargoError(t, doCargoRequest(router, http.MethodPut, mirror+"/api/v1/crates/foo/owners", "kurra_test", nil), http.StatusMethodNotAllowed)
 	// The permission check still comes first.
 	requireCargoError(t, publish(t, router, publishSpec{slug: mirrorSlug, token: tokenReader, meta: meta("left-pad", "1.0.0")}), http.StatusForbidden)
 	if e.blobs.Len() != 0 {
@@ -389,7 +389,7 @@ func TestMirrorAnswers405ToWrites(t *testing.T) {
 func TestMirrorServesTheUpstreamIndex(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
-	rec := get(router, "/cargo/"+mirrorSlug+"/3/f/foo", "cg_test")
+	rec := get(router, "/cargo/"+mirrorSlug+"/3/f/foo", "kurra_test")
 	requireStatus(t, rec, http.StatusOK)
 	if !strings.Contains(rec.Body.String(), `"name":"foo"`) {
 		t.Fatalf("body = %s", rec.Body.String())
@@ -397,7 +397,7 @@ func TestMirrorServesTheUpstreamIndex(t *testing.T) {
 	if e.upstreamHits.Load() == 0 {
 		t.Fatal("the mirror did not reach its upstream")
 	}
-	requireCargoError(t, get(router, "/cargo/"+mirrorSlug+"/api/v1/crates/foo/owners", "cg_test"), http.StatusNotFound)
+	requireCargoError(t, get(router, "/cargo/"+mirrorSlug+"/api/v1/crates/foo/owners", "kurra_test"), http.StatusNotFound)
 }
 
 // The same crate name in two hosted registries of a tenant is two independent
@@ -410,18 +410,18 @@ func TestTwoHostedRegistriesAreIndependent(t *testing.T) {
 	mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("in-main")})
 	mustPublish(t, router, publishSpec{slug: "second", meta: meta("left-pad", "1.0.0"), crate: []byte("in-second")})
 
-	if rec := get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Body.String() != "in-main" {
+	if rec := get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"); rec.Body.String() != "in-main" {
 		t.Fatalf("main serves %q", rec.Body.String())
 	}
-	if rec := get(router, "/cargo/second/api/v1/crates/left-pad/1.0.0/download", "cg_test"); rec.Body.String() != "in-second" {
+	if rec := get(router, "/cargo/second/api/v1/crates/left-pad/1.0.0/download", "kurra_test"); rec.Body.String() != "in-second" {
 		t.Fatalf("second serves %q", rec.Body.String())
 	}
 	requireStatus(t, doCargoRequest(router, http.MethodDelete, "/cargo/second/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
-	if rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
+	if rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test"); strings.Contains(rec.Body.String(), `"yanked":true`) {
 		t.Fatal("yanking in one registry yanked the other's version")
 	}
 	// A crate only the second registry has is a 404 in the first.
 	mustPublish(t, router, publishSpec{slug: "second", meta: meta("only-second", "1.0.0")})
-	requireCargoError(t, get(router, hostedURL+"/on/ly/only-second", "cg_test"), http.StatusNotFound)
-	requireStatus(t, get(router, "/cargo/second/on/ly/only-second", "cg_test"), http.StatusOK)
+	requireCargoError(t, get(router, hostedURL+"/on/ly/only-second", "kurra_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/second/on/ly/only-second", "kurra_test"), http.StatusOK)
 }

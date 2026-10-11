@@ -16,10 +16,10 @@ func TestGoAuth_BearerAndBasic(t *testing.T) {
 		want  int
 	}{
 		{"no credentials", nil, 401},
-		{"bearer (GOAUTH)", func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_secret") }, 200},
-		{"basic (netrc)", func(r *http.Request) { r.SetBasicAuth("anything", "cg_secret") }, 200},
-		{"bearer invalid", func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_wrong") }, 401},
-		{"basic invalid", func(r *http.Request) { r.SetBasicAuth("anything", "cg_wrong") }, 401},
+		{"bearer (GOAUTH)", func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_secret") }, 200},
+		{"basic (netrc)", func(r *http.Request) { r.SetBasicAuth("anything", "kurra_secret") }, 200},
+		{"bearer invalid", func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_wrong") }, 401},
+		{"basic invalid", func(r *http.Request) { r.SetBasicAuth("anything", "kurra_wrong") }, 401},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -27,12 +27,12 @@ func TestGoAuth_BearerAndBasic(t *testing.T) {
 			if rec.Code != tc.want {
 				t.Fatalf("status = %d, want %d", rec.Code, tc.want)
 			}
-			if strings.Contains(rec.Body.String(), "cg_") {
+			if strings.Contains(rec.Body.String(), "kurra_") {
 				t.Fatal("response body echoes a token")
 			}
 		})
 	}
-	if strings.Contains(logs.String(), "cg_") {
+	if strings.Contains(logs.String(), "kurra_") {
 		t.Fatal("token appeared in logs")
 	}
 }

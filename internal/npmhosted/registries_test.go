@@ -37,7 +37,7 @@ func currentRev(t *testing.T, router http.Handler, name string) string {
 func currentRevIn(t *testing.T, router http.Handler, slug, name string) string {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/npm/"+slug+"/"+name+"?write=true", nil)
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	req.Header.Set("Accept", "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -80,7 +80,7 @@ func TestHostedRegistries_SameNameInTwoRegistriesIsIndependent(t *testing.T) {
 		"/npm/main/left-pad":  "bytes-in-main",
 		"/npm/other/left-pad": "bytes-in-other",
 	} {
-		rec := doNpmRequest(router, http.MethodPut, path, "cg_test", buildNpmPublishBody("left-pad", "1.0.0", body))
+		rec := doNpmRequest(router, http.MethodPut, path, "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", body))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("PUT %s: status = %d, body = %s", path, rec.Code, rec.Body.String())
 		}
@@ -90,23 +90,23 @@ func TestHostedRegistries_SameNameInTwoRegistriesIsIndependent(t *testing.T) {
 		"/npm/main/left-pad/-/left-pad-1.0.0.tgz":  "bytes-in-main",
 		"/npm/other/left-pad/-/left-pad-1.0.0.tgz": "bytes-in-other",
 	} {
-		rec := doNpmRequest(router, http.MethodGet, path, "cg_test", nil)
+		rec := doNpmRequest(router, http.MethodGet, path, "kurra_test", nil)
 		if rec.Code != http.StatusOK || rec.Body.String() != want {
 			t.Fatalf("GET %s: status = %d, body = %q, want %q", path, rec.Code, rec.Body.String(), want)
 		}
 	}
-	mainDoc := getPackument(t, router, "/npm/main/left-pad", "cg_test")
-	otherDoc := getPackument(t, router, "/npm/other/left-pad", "cg_test")
+	mainDoc := getPackument(t, router, "/npm/main/left-pad", "kurra_test")
+	otherDoc := getPackument(t, router, "/npm/other/left-pad", "kurra_test")
 	if tarballURL(t, mainDoc, "1.0.0") == tarballURL(t, otherDoc, "1.0.0") {
 		t.Fatal("both registries advertise the same tarball URL")
 	}
 
 	// A dist-tag set in one registry does not appear in the other.
-	rec := doNpmRequest(router, http.MethodPut, "/npm/other/-/package/left-pad/dist-tags/beta", "cg_test", []byte(`"1.0.0"`))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/other/-/package/left-pad/dist-tags/beta", "kurra_test", []byte(`"1.0.0"`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("dist-tag add: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if _, ok := getPackument(t, router, "/npm/main/left-pad", "cg_test")["dist-tags"].(map[string]any)["beta"]; ok {
+	if _, ok := getPackument(t, router, "/npm/main/left-pad", "kurra_test")["dist-tags"].(map[string]any)["beta"]; ok {
 		t.Fatal("dist-tag set in registry other shows in registry main")
 	}
 
@@ -115,10 +115,10 @@ func TestHostedRegistries_SameNameInTwoRegistriesIsIndependent(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish in other: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/other/left-pad", "cg_test", nil); rec.Code != http.StatusNotFound {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/other/left-pad", "kurra_test", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("package still served from other after unpublish: %d", rec.Code)
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil); rec.Code != http.StatusOK || rec.Body.String() != "bytes-in-main" {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "kurra_test", nil); rec.Code != http.StatusOK || rec.Body.String() != "bytes-in-main" {
 		t.Fatalf("main lost its package: %d %q", rec.Code, rec.Body.String())
 	}
 	if _, err := env.packages.GetVersion(t.Context(), "t1", other.ID, "left-pad", "1.0.0"); err == nil {
@@ -134,7 +134,7 @@ func TestHostedRegistries_SameSlugInAnotherTenantIsIsolated(t *testing.T) {
 	t1 := api.NewRouter(env.deps)
 	t2 := env.routerAs("tok2", member("t2"))
 
-	rec := doNpmRequest(t1, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "t1-bytes"))
+	rec := doNpmRequest(t1, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "t1-bytes"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("t1 publish: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -145,7 +145,7 @@ func TestHostedRegistries_SameSlugInAnotherTenantIsIsolated(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("t2 publishes the same name and version: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := doNpmRequest(t1, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil); rec.Body.String() != "t1-bytes" {
+	if rec := doNpmRequest(t1, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "kurra_test", nil); rec.Body.String() != "t1-bytes" {
 		t.Fatalf("t1's tarball was replaced: %q", rec.Body.String())
 	}
 	if rec := doNpmRequest(t2, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "tok2", nil); rec.Body.String() != "t2-bytes" {
@@ -160,7 +160,7 @@ func TestHostedRegistries_SameSlugInAnotherTenantIsIsolated(t *testing.T) {
 func TestHostedRegistries_RemovedRegistryIs404(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1")); rec.Code != http.StatusCreated {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1")); rec.Code != http.StatusCreated {
 		t.Fatalf("publish: status = %d", rec.Code)
 	}
 	env.resolver.Invalidate(env.regs.remove(hostedID))
@@ -171,7 +171,7 @@ func TestHostedRegistries_RemovedRegistryIs404(t *testing.T) {
 		{http.MethodPut, "/npm/main/left-pad"},
 		{http.MethodDelete, "/npm/main/left-pad/-rev/1-kurra"},
 	} {
-		rec := doNpmRequest(router, tc.method, tc.path, "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+		rec := doNpmRequest(router, tc.method, tc.path, "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("%s %s: status = %d, want 404", tc.method, tc.path, rec.Code)
 		}
@@ -201,13 +201,13 @@ func TestHostedRegistries_NeverFallsThroughToTheMirror(t *testing.T) {
 		"/npm/main/lodash/-/lodash-4.17.21.tgz",
 		"/npm/main/-/package/lodash/dist-tags",
 	} {
-		rec := doNpmRequest(router, http.MethodGet, path, "cg_test", nil)
+		rec := doNpmRequest(router, http.MethodGet, path, "kurra_test", nil)
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("GET %s: status = %d, want 404 (body: %s)", path, rec.Code, rec.Body.String())
 		}
 	}
 	// The mirror registry of the same tenant does reach it.
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/local-mirror/lodash", "cg_test", nil); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/local-mirror/lodash", "kurra_test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("mirror registry: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	if got := hits.Load(); got != 1 {
@@ -225,14 +225,14 @@ func TestHostedRegistries_TarballURLHasRegistryPrefix(t *testing.T) {
 		{"left-pad", "left-pad", "https://kurra.example.com/npm/main/left-pad/-/left-pad-1.0.0.tgz"},
 		{"@acme/bar", "@acme%2fbar", "https://kurra.example.com/npm/main/@acme/bar/-/bar-1.0.0.tgz"},
 	} {
-		rec := doNpmRequest(router, http.MethodPut, "/npm/main/"+tc.escaped, "cg_test", buildNpmPublishBody(tc.name, "1.0.0", "bytes"))
+		rec := doNpmRequest(router, http.MethodPut, "/npm/main/"+tc.escaped, "kurra_test", buildNpmPublishBody(tc.name, "1.0.0", "bytes"))
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("publish %s: status = %d, body = %s", tc.name, rec.Code, rec.Body.String())
 		}
 
 		req := httptest.NewRequest(http.MethodGet, "/npm/main/"+tc.escaped, nil)
 		req.Host = "evil.example"
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		req.Header.Set("X-Forwarded-Proto", "http")
 		rec = httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -247,7 +247,7 @@ func TestHostedRegistries_TarballURLHasRegistryPrefix(t *testing.T) {
 
 		// The advertised URL, taken back to a path, downloads the tarball.
 		path := strings.TrimPrefix(got, "https://kurra.example.com")
-		rec = doNpmRequest(router, http.MethodGet, path, "cg_test", nil)
+		rec = doNpmRequest(router, http.MethodGet, path, "kurra_test", nil)
 		if rec.Code != http.StatusOK || rec.Body.String() != "bytes" {
 			t.Fatalf("GET %s: status = %d, body = %q", path, rec.Code, rec.Body.String())
 		}
@@ -271,7 +271,7 @@ func TestHostedRegistries_TarballsLiveUnderRegistryPrefixAndPurgeDeletesThem(t *
 	other := env.addHosted("t1", "other")
 	router := api.NewRouter(env.deps)
 	for _, path := range []string{"/npm/main/left-pad", "/npm/other/left-pad"} {
-		if rec := doNpmRequest(router, http.MethodPut, path, "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "bytes")); rec.Code != http.StatusCreated {
+		if rec := doNpmRequest(router, http.MethodPut, path, "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "bytes")); rec.Code != http.StatusCreated {
 			t.Fatalf("PUT %s: status = %d", path, rec.Code)
 		}
 	}
@@ -307,7 +307,7 @@ func TestHostedRegistries_TarballsLiveUnderRegistryPrefixAndPurgeDeletesThem(t *
 func TestHostedRegistries_ReaderTokenCanReadButNotWrite(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1")); rec.Code != http.StatusCreated {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1")); rec.Code != http.StatusCreated {
 		t.Fatalf("publish: status = %d", rec.Code)
 	}
 	reader := env.routerAs("tok-ro", auth.Principal{TenantID: "t1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)})
@@ -329,7 +329,7 @@ func TestHostedRegistries_ReaderTokenCanReadButNotWrite(t *testing.T) {
 			t.Fatalf("reader %s %s: status = %d, want 403", tc.method, tc.path, rec.Code)
 		}
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "cg_test", nil); rec.Code != http.StatusOK {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "kurra_test", nil); rec.Code != http.StatusOK {
 		t.Fatalf("package changed by refused writes: %d", rec.Code)
 	}
 }
@@ -338,8 +338,8 @@ func TestHostedRegistries_ReaderTokenCanReadButNotWrite(t *testing.T) {
 // publish of another spelling would collide with.
 func TestHostedRegistries_PublishRecordsPublisherAndVersionKey(t *testing.T) {
 	env := newNpmEnv(t)
-	router := env.routerAs("cg_test", member("t1"))
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0-beta.1", "v1")); rec.Code != http.StatusCreated {
+	router := env.routerAs("kurra_test", member("t1"))
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0-beta.1", "v1")); rec.Code != http.StatusCreated {
 		t.Fatalf("publish: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	v, err := env.packages.GetVersion(t.Context(), "t1", hostedID, "left-pad", "1.0.0-beta.1")
@@ -350,7 +350,7 @@ func TestHostedRegistries_PublishRecordsPublisherAndVersionKey(t *testing.T) {
 		t.Fatalf("version = %+v, want PublishedBy user-t1 and a version key", v)
 	}
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "not-a-version", "v2"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "not-a-version", "v2"))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("publish of a non-semver version: status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -362,7 +362,7 @@ func TestHostedRegistries_ScopedUnpublish(t *testing.T) {
 	env := newNpmEnv(t)
 	router := api.NewRouter(env.deps)
 	for _, v := range []string{"1.0.0", "1.1.0"} {
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/@acme%2fwidget", "cg_test", buildNpmPublishBody("@acme/widget", v, "bytes-"+v)); rec.Code != http.StatusCreated {
+		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/@acme%2fwidget", "kurra_test", buildNpmPublishBody("@acme/widget", v, "bytes-"+v)); rec.Code != http.StatusCreated {
 			t.Fatalf("publish %s: status = %d, body = %s", v, rec.Code, rec.Body.String())
 		}
 	}
@@ -385,7 +385,7 @@ func TestHostedRegistries_ScopedUnpublish(t *testing.T) {
 	if rec := doNpmRequest(router, http.MethodDelete, "/npm/main/@acme/widget/-rev/"+currentRev(t, router, "@acme/widget"), tokenAdmin, nil); rec.Code != http.StatusOK {
 		t.Fatalf("scoped whole-package DELETE: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/@acme%2fwidget", "cg_test", nil); rec.Code != http.StatusNotFound {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/@acme%2fwidget", "kurra_test", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("packument after its last version was unpublished: status = %d, want 404", rec.Code)
 	}
 }

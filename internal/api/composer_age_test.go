@@ -82,7 +82,7 @@ func TestComposerAge_HidesTooNewVersions(t *testing.T) {
 	// The ETag follows the filtered bytes, so a revalidation is a 304.
 	etag := rec.Header().Get("ETag")
 	req := httptest.NewRequest(http.MethodGet, "/composer/mirror-age/p2/age/pkg.json", nil)
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	req.Header.Set("If-None-Match", etag)
 	again := httptest.NewRecorder()
 	NewRouter(env.deps).ServeHTTP(again, req)

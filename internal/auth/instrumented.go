@@ -138,6 +138,12 @@ func (s *instrumentedTokenStore) VerifyToken(ctx context.Context, plaintext stri
 	ctx, span := s.tracer.Start(ctx, "auth.verify_token")
 	defer span.End()
 
+	// Not a kurra token: refused without a lookup or an audit write.
+	if !HasTokenPrefix(plaintext) {
+		span.SetAttributes(attribute.String("auth.outcome", "invalid"))
+		return Principal{}, ErrInvalidToken
+	}
+
 	principal, err := s.next.VerifyToken(ctx, plaintext)
 	switch {
 	case errors.Is(err, ErrInvalidToken):

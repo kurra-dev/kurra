@@ -273,7 +273,7 @@ func (e *tfMirrorEnv) request(method, host, path, token string) *httptest.Respon
 }
 
 func (e *tfMirrorEnv) get(host, path string) *httptest.ResponseRecorder {
-	return e.request(http.MethodGet, host, path, "cg_t1")
+	return e.request(http.MethodGet, host, path, "kurra_t1")
 }
 
 // archive requests a download URL a kurra answer handed out: no credentials,
@@ -804,7 +804,7 @@ func TestTerraformMirror_TamperedProviderIsRefused(t *testing.T) {
 func TestTerraformMirror_WritesAreRefused(t *testing.T) {
 	env := newTFMirrorEnv(t)
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
-		rec := env.request(method, tfHostA, "/terraform/modules/v1/acme/vpc/aws/versions", "cg_t1")
+		rec := env.request(method, tfHostA, "/terraform/modules/v1/acme/vpc/aws/versions", "kurra_t1")
 		if rec.Code != http.StatusMethodNotAllowed && rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status = %d, want 405 or 404", method, rec.Code)
 		}

@@ -38,7 +38,7 @@ func cargoAgeServe(t *testing.T, index string, checker ageTestChecker) func(head
 	env.deps.Gateway.Age = checker
 	return func(header ...string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/cargo/age/3/f/foo", nil)
-		req.Header.Set("Authorization", "cg_test")
+		req.Header.Set("Authorization", "kurra_test")
 		for i := 0; i+1 < len(header); i += 2 {
 			req.Header.Set(header[i], header[i+1])
 		}

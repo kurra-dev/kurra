@@ -28,7 +28,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Fixture:   fx,
 		Ecosystem: registries.Composer,
 		Do: hostedparity.Sender(router, "", func(r *http.Request) {
-			r.SetBasicAuth("token", "cg_test")
+			r.SetBasicAuth("token", "kurra_test")
 		}),
 		Artifact: e.zipPath(t, router, "acme/widgets", "1.0.0"),
 		Body:     zip,

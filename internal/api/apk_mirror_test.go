@@ -104,7 +104,7 @@ func newApkMirrorEnv(t *testing.T, settings map[string]any) *apkMirrorEnv {
 		Registry: registry.NewManager(),
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -119,7 +119,7 @@ func newApkMirrorEnv(t *testing.T, settings map[string]any) *apkMirrorEnv {
 func (e *apkMirrorEnv) do(method, path string, withAuth bool, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	if withAuth {
-		req.SetBasicAuth("kurra", "cg_test")
+		req.SetBasicAuth("kurra", "kurra_test")
 	}
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])

@@ -28,7 +28,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Fixture:   fx,
 		Ecosystem: registries.RubyGems,
 		Do: hostedparity.Sender(router, hostedURL, func(r *http.Request) {
-			r.Header.Set("Authorization", "cg_test")
+			r.Header.Set("Authorization", "kurra_test")
 		}),
 		Artifact: "/gems/kurra-test-1.0.0.gem",
 		Body:     gem,

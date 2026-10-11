@@ -30,7 +30,7 @@ func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 	deps := Deps{
 		Registry: reg,
 		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
-		Tokens: &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{
+		Tokens: &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{
 			TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher),
 		}},
 		PermissionResolver:    NewPermissionResolver(rbactest.NewStore(), nil),
@@ -46,7 +46,7 @@ func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 
 func doMavenMetadata(router http.Handler) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodGet, "/maven/central/org/example/lib/maven-metadata.xml", nil)
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec

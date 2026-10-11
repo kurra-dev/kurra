@@ -491,17 +491,17 @@ const (
 	hostedSlug  = "acme"
 	otherSlug   = "second"
 	mirrorSlug  = "terraform-public"
-	tokenOwner  = "cg_test"  // a publisher in tenant t1
-	tokenOther  = "cg_other" // a publisher in tenant t2
-	tokenReader = "cg_read"  // a reader in tenant t1
-	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+	tokenOwner  = "kurra_test"  // a publisher in tenant t1
+	tokenOther  = "kurra_other" // a publisher in tenant t2
+	tokenReader = "kurra_read"  // a reader in tenant t1
+	tokenAdmin  = "kurra_admin" // an administrator of tenant t1
 
 	// tokenOtherAdmin is an administrator of tenant t2, which owns no
 	// registries of t1.
-	tokenOtherAdmin = "cg_other_admin"
+	tokenOtherAdmin = "kurra_other_admin"
 	// tokenDeleter holds terraform:pull and terraform:delete in tokenAdmin's
 	// tenant, not terraform:publish or registries:admin.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 )
 
 // env is the wiring of the hosted Terraform tests: tenant t1 with a hosted

@@ -42,7 +42,7 @@ func TestComposerAdvisories_ReaderMayPost(t *testing.T) {
 	up := newFakePackagist(t)
 	deps := composerTestDeps(up.srv.URL, "", fakeHostedComposerPublish{})
 	deps.Tokens = &fakeOCITokenStore{
-		validToken: "cg_test",
+		validToken: "kurra_test",
 		principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 	}
 	deps.PermissionResolver = NewPermissionResolver(rbactest.NewStore(), nil)

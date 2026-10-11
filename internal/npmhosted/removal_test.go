@@ -80,7 +80,7 @@ func mustAdmin(t *testing.T, rec *httptest.ResponseRecorder, wantState string) a
 
 func publishV(t *testing.T, router http.Handler, name, version string) {
 	t.Helper()
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/"+name, "cg_test", buildNpmPublishBody(name, version, "bytes-"+version)); rec.Code != http.StatusCreated {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/"+name, "kurra_test", buildNpmPublishBody(name, version, "bytes-"+version)); rec.Code != http.StatusCreated {
 		t.Fatalf("publish %s@%s: status = %d, body = %s", name, version, rec.Code, rec.Body.String())
 	}
 }
@@ -90,14 +90,14 @@ func tarballPath(name, version string) string {
 }
 
 func status(router http.Handler, path string) int {
-	return doNpmRequest(router, http.MethodGet, path, "cg_test", nil).Code
+	return doNpmRequest(router, http.MethodGet, path, "kurra_test", nil).Code
 }
 
 // servedPackument is the versions and dist-tags the registry serves for name.
 func servedPackument(t *testing.T, router http.Handler, name string, abbreviated bool) (map[string]any, map[string]any) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/npm/main/"+name, nil)
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	if abbreviated {
 		req.Header.Set("Accept", "application/vnd.npm.install-v1+json")
 	}
@@ -165,7 +165,7 @@ func TestRemoval_UnpublishedVersionIsGoneAndStaysGone(t *testing.T) {
 		}
 
 		for _, spelling := range []string{"1.1.0", "v1.1.0", "1.1.0+build.7"} {
-			rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", spelling, "other-bytes"))
+			rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", spelling, "other-bytes"))
 			if rec.Code != http.StatusConflict {
 				t.Fatalf("republish of 1.1.0 as %q: status = %d, want 409 (body %s)", spelling, rec.Code, rec.Body.String())
 			}
@@ -238,7 +238,7 @@ func TestRemoval_WholePackageUnpublishThenNewVersion(t *testing.T) {
 			t.Fatalf("after the new publish: versions %v tags %v", versions, tags)
 		}
 		for _, v := range []string{"1.0.0", "1.1.0"} {
-			if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", v, "again")); rec.Code != http.StatusConflict {
+			if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", v, "again")); rec.Code != http.StatusConflict {
 				t.Fatalf("republish of removed %s: status = %d, want 409", v, rec.Code)
 			}
 		}
@@ -291,7 +291,7 @@ func TestRemoval_AdminRemoveRestorePurge(t *testing.T) {
 		}
 		// A restored version stays published: its removal tombstone is gone, but
 		// it is a normal published version now.
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "x")); rec.Code != http.StatusConflict {
+		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "x")); rec.Code != http.StatusConflict {
 			t.Fatalf("republish of a restored version: status = %d, want 409", rec.Code)
 		}
 		if rec := env.admin(router, tokenAdmin, "restore", map[string]string{"name": "left-pad", "version": "1.1.0"}); rec.Code != http.StatusConflict {
@@ -314,7 +314,7 @@ func TestRemoval_AdminRemoveRestorePurge(t *testing.T) {
 		if rec := env.admin(router, tokenAdmin, "restore", map[string]string{"name": "left-pad", "version": "1.1.0"}); rec.Code != http.StatusConflict {
 			t.Fatalf("restore of a purged version: status = %d, want 409 (body %s)", rec.Code, rec.Body.String())
 		}
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "x")); rec.Code != http.StatusConflict {
+		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "x")); rec.Code != http.StatusConflict {
 			t.Fatalf("republish of a purged version: status = %d, want 409", rec.Code)
 		}
 		// Purging again is allowed (it repeats the delete).
@@ -357,7 +357,7 @@ func TestRemoval_AdminRoutesNeedTheirPermissions(t *testing.T) {
 	publishV(t, router, "left-pad", "1.0.0")
 	body := map[string]string{"name": "left-pad", "version": "1.0.0"}
 
-	for _, token := range []string{"cg_test", tokenUnpublish, tokenReadOnly} {
+	for _, token := range []string{"kurra_test", tokenUnpublish, tokenReadOnly} {
 		for _, action := range []string{"remove", "restore", "purge"} {
 			if token == tokenUnpublish && action == "remove" {
 				continue // npm:delete removes, below
@@ -387,7 +387,7 @@ func TestRemoval_LicenseLapseStillAllowsRemovalRestoreAndPurge(t *testing.T) {
 		publishV(t, router, "left-pad", "1.2.0")
 		lapse(env.deps)
 
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.3.0", "x")); rec.Code != http.StatusForbidden {
+		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.3.0", "x")); rec.Code != http.StatusForbidden {
 			t.Fatalf("publish while lapsed: status = %d, want 403", rec.Code)
 		}
 		if rec := unpublishVersionWire(t, router, "left-pad", []string{"1.0.0", "1.1.0"}, "1.1.0"); rec.Code != http.StatusOK {
@@ -491,7 +491,7 @@ func TestRemoval_ConcurrentUnpublishAndPublish(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		<-start
-		codes[1] = doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "bytes-1.1.0")).Code
+		codes[1] = doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "bytes-1.1.0")).Code
 	}()
 	close(start)
 	wg.Wait()

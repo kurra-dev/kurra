@@ -7,7 +7,7 @@ import (
 
 const dotnetNamespaceScript = dotnetHelpers + `
 T="${ADMIN%/registries/*}"
-admin() { curl -sS -w '\nHTTP %{http_code}\n' -H "Authorization: Bearer cg_admin" -H 'Content-Type: application/json' "$@"; }
+admin() { curl -sS -w '\nHTTP %{http_code}\n' -H "Authorization: Bearer kurra_admin" -H 'Content-Type: application/json' "$@"; }
 SOURCE="${SOURCE%/nuget/*}/nuget/nuget-org/v3/index.json" conf NuGet.mirror.Config "$TOKEN"
 
 mkproj Acme.Core 1.0.0
@@ -48,7 +48,7 @@ func TestDotnetClient_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	e.upstream.setPublic("acme.core", "pub.lic")
 	e.setStrict(t, e.hosted, true)
 
-	steps := runDotnet(t, e, hostedSlug, "cg_test", dotnetNamespaceScript)
+	steps := runDotnet(t, e, hostedSlug, "kurra_test", dotnetNamespaceScript)
 
 	expect(t, steps, "pack-core", true, "")
 	expect(t, steps, "pack-pub", true, "")

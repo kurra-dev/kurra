@@ -45,7 +45,7 @@ func (e *env) doCountedUpload(body []byte, contentType string, contentLength int
 	req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), cr)
 	req.ContentLength = contentLength
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	e.router().ServeHTTP(rec, req)
 	return rec, cr

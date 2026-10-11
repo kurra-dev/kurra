@@ -15,7 +15,7 @@ func TestRealCargo_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	e.enableNamespace(t)
 	base := startServer(t, e)
 	router := e.router()
-	run := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test")
+	run := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test")
 	work := t.TempDir()
 
 	crate := func(dir, name, deps string) string {
@@ -56,7 +56,7 @@ func TestRealCargo_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	run.must(demo, publishArgs...)
 
 	// The tenant's mirror now refuses the name, whatever the upstream has.
-	mirror := newCargoRun(t, base+"/cargo/"+e.namespace.mirror.Slug, "cg_test")
+	mirror := newCargoRun(t, base+"/cargo/"+e.namespace.mirror.Slug, "kurra_test")
 	consumer := crate("consumer", "consumer", "\n[dependencies]\nkurra-ns-demo = { version = \"0.1\", registry = \"kurra\" }\n")
 	out, err = mirror.cmd(consumer, "fetch")
 	t.Logf("cargo fetch through the mirror (err=%v):\n%s", err, out)

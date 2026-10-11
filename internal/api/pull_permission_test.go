@@ -25,7 +25,7 @@ func TestCargoRead_NeedsPullPermission(t *testing.T) {
 	}
 	hits := env.hits.Load()
 
-	env.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
+	env.deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
 	if rec := env.do(http.MethodGet, "/cargo/crates/3/f/foo"); rec.Code != http.StatusForbidden {
 		t.Fatalf("security_manager: status = %d, want 403", rec.Code)
 	}
@@ -40,7 +40,7 @@ func TestNuGetRead_NeedsPullPermission(t *testing.T) {
 		t.Fatalf("publisher: status = %d, want 200", rec.Code)
 	}
 
-	env.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
+	env.deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
 	env.router = nil
 	if rec := env.get(nugetA + "/v3/index.json"); rec.Code != http.StatusForbidden {
 		t.Fatalf("security_manager: status = %d, want 403", rec.Code)
@@ -53,7 +53,7 @@ func TestRubyGemsRead_NeedsPullPermission(t *testing.T) {
 		t.Fatalf("publisher: status = %d, want 200", rec.Code)
 	}
 
-	env.deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
+	env.deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})}
 	if rec := env.get("/rubygems/mirror-a/versions"); rec.Code != http.StatusForbidden {
 		t.Fatalf("security_manager: status = %d, want 403", rec.Code)
 	}
@@ -62,7 +62,7 @@ func TestRubyGemsRead_NeedsPullPermission(t *testing.T) {
 func TestTerraformHostRead_NeedsPullPermission(t *testing.T) {
 	spy := &spyHosted{}
 	deps := tfHostDeps(spy)
-	deps.Tokens.(*fakeTokenStore).tokens["cg_sm"] = asSecurityManager(auth.Principal{TenantID: tfHostTenant, OrganizationID: "org1", UserID: "u3"})
+	deps.Tokens.(*fakeTokenStore).tokens["kurra_sm"] = asSecurityManager(auth.Principal{TenantID: tfHostTenant, OrganizationID: "org1", UserID: "u3"})
 	h := NewTerraformHostHandler(deps)
 	reg := tfHostedRegistry()
 
@@ -72,7 +72,7 @@ func TestTerraformHostRead_NeedsPullPermission(t *testing.T) {
 		"/terraform/providers/v1/acme/random/versions",
 		"/terraform/providers/v1/acme/random/1.0.0/download/linux/amd64",
 	} {
-		rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_sm")
+		rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_sm")
 		if rec.Code != http.StatusForbidden {
 			t.Errorf("%s: status = %d, want 403", path, rec.Code)
 		}

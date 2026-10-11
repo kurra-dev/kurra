@@ -67,7 +67,7 @@ func TestProvenance_ServedBackAndLinkedFromIndex(t *testing.T) {
 	}
 	mustUpload(t, router, uploadSpec{name: "plain", content: []byte("no attestations")})
 
-	rec := get(router, "/pypi/main/simple/pip/", "cg_test")
+	rec := get(router, "/pypi/main/simple/pip/", "kurra_test")
 	var doc struct {
 		Files []map[string]any `json:"files"`
 	}
@@ -82,11 +82,11 @@ func TestProvenance_ServedBackAndLinkedFromIndex(t *testing.T) {
 	if !strings.Contains(html, `data-provenance="`+wantURL+`"`) {
 		t.Fatalf("HTML index lacks data-provenance:\n%s", html)
 	}
-	if body := get(router, "/pypi/main/simple/plain/", "cg_test").Body.String(); strings.Contains(body, "provenance") {
+	if body := get(router, "/pypi/main/simple/plain/", "kurra_test").Body.String(); strings.Contains(body, "provenance") {
 		t.Fatalf("a file without attestations advertises provenance: %s", body)
 	}
 
-	prov := get(router, pip25Path, "cg_test")
+	prov := get(router, pip25Path, "kurra_test")
 	if prov.Code != http.StatusOK || prov.Header().Get("Content-Type") != "application/vnd.pypi.integrity.v1+json" {
 		t.Fatalf("provenance: status = %d, Content-Type = %q, body = %s", prov.Code, prov.Header().Get("Content-Type"), prov.Body.String())
 	}
@@ -159,13 +159,13 @@ func TestProvenance_NotFoundCases(t *testing.T) {
 		name, path, token string
 		want              int
 	}{
-		{"another spelling of the version", "/pypi/main/integrity/pip/25.2.0/pip-25.2-py3-none-any.whl/provenance", "cg_test", http.StatusOK},
-		{"a different version", "/pypi/main/integrity/pip/25.3/pip-25.2-py3-none-any.whl/provenance", "cg_test", http.StatusNotFound},
-		{"an invalid version", "/pypi/main/integrity/pip/zzz/pip-25.2-py3-none-any.whl/provenance", "cg_test", http.StatusNotFound},
-		{"an unknown file", "/pypi/main/integrity/pip/25.2/other.whl/provenance", "cg_test", http.StatusNotFound},
-		{"an unknown project", "/pypi/main/integrity/nope/25.2/pip-25.2-py3-none-any.whl/provenance", "cg_test", http.StatusNotFound},
-		{"a file without attestations", "/pypi/main/integrity/plain/1.0.0/plain-1.0.0.tar.gz/provenance", "cg_test", http.StatusNotFound},
-		{"a mirror", "/pypi/pypi/integrity/pip/25.2/pip-25.2-py3-none-any.whl/provenance", "cg_test", http.StatusNotFound},
+		{"another spelling of the version", "/pypi/main/integrity/pip/25.2.0/pip-25.2-py3-none-any.whl/provenance", "kurra_test", http.StatusOK},
+		{"a different version", "/pypi/main/integrity/pip/25.3/pip-25.2-py3-none-any.whl/provenance", "kurra_test", http.StatusNotFound},
+		{"an invalid version", "/pypi/main/integrity/pip/zzz/pip-25.2-py3-none-any.whl/provenance", "kurra_test", http.StatusNotFound},
+		{"an unknown file", "/pypi/main/integrity/pip/25.2/other.whl/provenance", "kurra_test", http.StatusNotFound},
+		{"an unknown project", "/pypi/main/integrity/nope/25.2/pip-25.2-py3-none-any.whl/provenance", "kurra_test", http.StatusNotFound},
+		{"a file without attestations", "/pypi/main/integrity/plain/1.0.0/plain-1.0.0.tar.gz/provenance", "kurra_test", http.StatusNotFound},
+		{"a mirror", "/pypi/pypi/integrity/pip/25.2/pip-25.2-py3-none-any.whl/provenance", "kurra_test", http.StatusNotFound},
 		{"another tenant", pip25Path, tokenOther, http.StatusNotFound},
 		{"a bad token", pip25Path, "bad", http.StatusUnauthorized},
 	}
@@ -178,7 +178,7 @@ func TestProvenance_NotFoundCases(t *testing.T) {
 	}
 
 	removeRelease(t, e, "pip", "25.2")
-	if rec := get(router, pip25Path, "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, pip25Path, "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("removed file: status = %d, want 404", rec.Code)
 	}
 }
@@ -256,14 +256,14 @@ func TestAttestationPolicy_Matrix(t *testing.T) {
 				if rec.Code != want.status {
 					t.Fatalf("status = %d, want %d, body = %s", rec.Code, want.status, rec.Body.String())
 				}
-				index := get(router, "/pypi/main/simple/pip/", "cg_test")
+				index := get(router, "/pypi/main/simple/pip/", "kurra_test")
 				if published := index.Code == http.StatusOK && strings.Contains(index.Body.String(), "pip-25.2-py3-none-any.whl"); published != want.published {
 					t.Fatalf("published = %v, want %v (index %d: %s)", published, want.published, index.Code, index.Body.String())
 				}
 				if !want.published && e.blobs.Len() != blobs {
 					t.Fatalf("a refused upload wrote %d objects", e.blobs.Len()-blobs)
 				}
-				stored := get(router, pip25Path, "cg_test").Code == http.StatusOK
+				stored := get(router, pip25Path, "kurra_test").Code == http.StatusOK
 				if stored != want.stored || (stored && !strings.Contains(index.Body.String(), "/integrity/pip/25.2/")) {
 					t.Fatalf("provenance stored = %v, want %v", stored, want.stored)
 				}
@@ -310,7 +310,7 @@ func TestAttestationPolicy_RequireValidRetryAfterVerifierOutage(t *testing.T) {
 	if rec := uploadPip25With(t, router, field); rec.Code != http.StatusOK {
 		t.Fatalf("retry: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := get(router, pip25Path, "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, pip25Path, "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("provenance after the retry: status = %d", rec.Code)
 	}
 }

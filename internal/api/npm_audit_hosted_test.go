@@ -85,7 +85,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		deps := npmSecurityTestDeps(srv.URL)
 		deps.NpmHosted = hosted
 
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test",
 			[]byte(`{"lodash":["4.17.4"],"@acme/secret":["1.0.0"],"acme-internal":["2.0.0"]}`))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -108,7 +108,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		body := `{"name":"app","version":"1.0.0","requires":{"lodash":"^4","@acme/secret":"^1"},` +
 			`"dependencies":{"lodash":{"version":"4.17.4"},` +
 			`"@acme/secret":{"version":"1.0.0","requires":{"minimist":"1.2.0"},"dependencies":{"minimist":{"version":"1.2.0"}}}}}`
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "cg_test", []byte(body))
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/audits/quick", "kurra_test", []byte(body))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 		}
@@ -132,7 +132,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		deps := npmAdvisoryTestDeps(store, fetch, "")
 		deps.NpmHosted = hosted
 
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test",
 			[]byte(`{"lodash":["4.17.4"],"@acme/secret":["1.0.0"]}`))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
@@ -153,7 +153,7 @@ func TestNpmSecurity_HostedNamesNeverLeaveKurra(t *testing.T) {
 		deps := npmSecurityTestDeps(srv.URL)
 		deps.NpmHosted = fakeHostedNpmPublish{err: errors.New("db down")}
 
-		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "cg_test",
+		rec := doNpmRequest(NewRouter(deps), http.MethodPost, "/npm/npmjs/-/npm/v1/security/advisories/bulk", "kurra_test",
 			[]byte(`{"@acme/secret":["1.0.0"]}`))
 		if rec.Code != http.StatusBadGateway {
 			t.Fatalf("status = %d, want 502", rec.Code)

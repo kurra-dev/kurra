@@ -21,7 +21,7 @@ import (
 // do sends a request with the publisher token and extra headers.
 func do(router http.Handler, method, path string, headers ...string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	req.Header.Set("Authorization", "cg_test")
+	req.Header.Set("Authorization", "kurra_test")
 	for i := 0; i+1 < len(headers); i += 2 {
 		req.Header.Set(headers[i], headers[i+1])
 	}
@@ -318,10 +318,10 @@ func TestAuth_ChallengeAndCredentialStyles(t *testing.T) {
 	}
 
 	for name, set := range map[string]func(*http.Request){
-		"raw":                     func(r *http.Request) { r.Header.Set("Authorization", "cg_test") },
-		"bearer":                  func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_test") },
-		"basic password":          func(r *http.Request) { r.SetBasicAuth("x", "cg_test") },
-		"basic user, no password": func(r *http.Request) { r.SetBasicAuth("cg_test", "") },
+		"raw":                     func(r *http.Request) { r.Header.Set("Authorization", "kurra_test") },
+		"bearer":                  func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_test") },
+		"basic password":          func(r *http.Request) { r.SetBasicAuth("x", "kurra_test") },
+		"basic user, no password": func(r *http.Request) { r.SetBasicAuth("kurra_test", "") },
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		set(req)
@@ -370,7 +370,7 @@ func TestWrites_AreAudited(t *testing.T) {
 		}
 		requireStatus(t, yank(router, tokenReader, "kurra-test", "1.0.0"), http.StatusForbidden)
 		// A token that may push but not delete is refused, and audited.
-		requireStatus(t, yank(router, "cg_test", "kurra-test", "1.0.0"), http.StatusForbidden)
+		requireStatus(t, yank(router, "kurra_test", "kurra-test", "1.0.0"), http.StatusForbidden)
 		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, "rubygems:delete") {
 			t.Errorf("publish-only yank event = %+v", ev)
 		}
@@ -405,7 +405,7 @@ func TestUnsupportedOperations_AreRefusedClearly(t *testing.T) {
 
 		form := url.Values{"email": {"someone@example.com"}}
 		for _, method := range []string{http.MethodPost, http.MethodDelete} {
-			rec := request(router, method, hostedURL+"/api/v1/gems/kurra-test/owners", "cg_test", nil, form)
+			rec := request(router, method, hostedURL+"/api/v1/gems/kurra-test/owners", "kurra_test", nil, form)
 			requireStatus(t, rec, http.StatusNotImplemented)
 			if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, "outcome=unsupported") || !strings.Contains(ev.Detail, `operation="owners"`) || !strings.Contains(ev.Detail, `name="kurra-test"`) {
 				t.Errorf("%s owners event = %+v", method, ev)
@@ -414,7 +414,7 @@ func TestUnsupportedOperations_AreRefusedClearly(t *testing.T) {
 		requireStatus(t, request(router, http.MethodPost, hostedURL+"/api/v1/gems/kurra-test/owners", tokenReader, nil, form), http.StatusForbidden)
 
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
-			rec := request(router, method, hostedURL+"/api/v1/api_key", "cg_test", nil, nil)
+			rec := request(router, method, hostedURL+"/api/v1/api_key", "kurra_test", nil, nil)
 			requireStatus(t, rec, http.StatusNotImplemented)
 			if !strings.Contains(rec.Body.String(), "token") {
 				t.Errorf("api_key body = %q, want it to point at tokens", rec.Body.String())

@@ -431,12 +431,12 @@ const (
 	secondID    = "00000000-0000-0000-0000-00000000a002"
 	mirrorSlug  = "nuget-org"
 	otherSlug   = "second"
-	tokenOther  = "cg_other" // a publisher in tenant t2
-	tokenReader = "cg_read"  // a reader in tenant t1
-	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+	tokenOther  = "kurra_other" // a publisher in tenant t2
+	tokenReader = "kurra_read"  // a reader in tenant t1
+	tokenAdmin  = "kurra_admin" // an administrator of tenant t1
 	// tokenDeleter holds nuget:pull and nuget:delete in tenant t1, not
 	// nuget:publish or registries:admin. newEnv only.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 	publicBase   = "https://kurra.example.com"
 )
 
@@ -517,7 +517,7 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  e.gateway,
 		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
-			"cg_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -584,9 +584,9 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
-		"cg_test":   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+		"kurra_test": {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+		tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A publisher in a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 	}}
@@ -654,7 +654,7 @@ func request(router http.Handler, method, path, token string, body []byte, heade
 }
 
 func get(router http.Handler, path string) *httptest.ResponseRecorder {
-	return request(router, http.MethodGet, path, "cg_test", nil, nil)
+	return request(router, http.MethodGet, path, "kurra_test", nil, nil)
 }
 
 // multipartBody wraps nupkg as NuGet.Client sends it: one part named
@@ -690,7 +690,7 @@ func newPush(t *testing.T, prefix, token string, nupkg []byte) *http.Request {
 func push(router http.Handler, prefix string, nupkg []byte, t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, newPush(t, prefix, "cg_test", nupkg))
+	router.ServeHTTP(rec, newPush(t, prefix, "kurra_test", nupkg))
 	return rec
 }
 

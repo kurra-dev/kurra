@@ -123,7 +123,7 @@ func TestPyPIUpload_RequireValid_RealVerifier(t *testing.T) {
 	if rec := uploadPip25With(t, router, field); rec.Code != http.StatusOK {
 		t.Fatalf("genuine attestation: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := get(router, pip25Path, "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, pip25Path, "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatalf("provenance: status = %d", rec.Code)
 	}
 
@@ -139,7 +139,7 @@ func TestPyPIUpload_RequireValid_RealVerifier(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "did not verify") {
 		t.Fatalf("an attestation for another file: status = %d, body = %s, want 400 did not verify", rec.Code, rec.Body.String())
 	}
-	if rec := get(other.router(), "/pypi/main/simple/pip/", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(other.router(), "/pypi/main/simple/pip/", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("the refused file was published: status = %d", rec.Code)
 	}
 }

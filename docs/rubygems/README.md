@@ -295,7 +295,7 @@ document or the `.gem` is the `403` with the reason.
 ```
 Fetching gem metadata from http://127.0.0.1:64224/rubygems/rubygems/.
 Could not find gem 'kurra-ns-demo (= 0.1.0)' in rubygems repository
-http://x:cg_test@127.0.0.1:64224/rubygems/rubygems/ or installed locally.
+http://x:kurra_test@127.0.0.1:64224/rubygems/rubygems/ or installed locally.
 ```
 
 ### Pending claims

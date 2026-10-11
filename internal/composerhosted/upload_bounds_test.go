@@ -56,7 +56,7 @@ func TestUpload_OversizeIs413AndCleansUp(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), io.NopCloser(bytes.NewReader(body)))
 		req.ContentLength = -1
 		req.Header.Set("Content-Type", contentType)
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		requireStatus(t, serve(router, req), http.StatusRequestEntityTooLarge)
 
 		if left := leftoverTempFiles(t, tmp); len(left) != 0 {
@@ -65,7 +65,7 @@ func TestUpload_OversizeIs413AndCleansUp(t *testing.T) {
 		if e.blobs.Len() != 0 {
 			t.Fatal("an oversize upload stored an object")
 		}
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusNotFound)
 	})
 }
 
@@ -127,7 +127,7 @@ func TestUpload_MalformedMultipart(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), strings.NewReader(body))
 			req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := serve(router, req)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, body = %s; want 400", rec.Code, rec.Body.String())
@@ -153,10 +153,10 @@ func TestUpload_SecondZipPartIsIgnored(t *testing.T) {
 	_ = mw.Close()
 	req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	requireStatus(t, serve(router, req), http.StatusCreated)
-	requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test"), http.StatusOK)
-	requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/other.json"), "cg_test"), http.StatusNotFound)
+	requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusOK)
+	requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/other.json"), "kurra_test"), http.StatusNotFound)
 }
 
 // countingBody counts the bytes read from it.
@@ -181,7 +181,7 @@ func TestUpload_OversizeBodyIsNotReadToTheEnd(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), cb)
 	req.ContentLength = -1
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	requireStatus(t, serve(router, req), http.StatusRequestEntityTooLarge)
 	if got := cb.n.Load(); got > 1<<20 {
 		t.Fatalf("read %d bytes of a body past a %d byte limit", got, e.handler.MaxUploadBytes)

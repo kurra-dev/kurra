@@ -124,7 +124,7 @@ func TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball(t *testing.T) {
 			defer wg.Done()
 			body := buildNpmPublishBody("race-pad", "1.0.0", fmt.Sprintf("bytes-from-publisher-%d", i))
 			<-start
-			codes[i] = doNpmRequest(router, http.MethodPut, "/npm/main/race-pad", "cg_test", body).Code
+			codes[i] = doNpmRequest(router, http.MethodPut, "/npm/main/race-pad", "kurra_test", body).Code
 		}()
 	}
 	close(start)
@@ -144,7 +144,7 @@ func TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball(t *testing.T) {
 		t.Fatalf("created = %d of %d, want exactly 1 (codes %v)", created, n, codes)
 	}
 
-	rec := doNpmRequest(router, http.MethodGet, "/npm/main/race-pad", "cg_test", nil)
+	rec := doNpmRequest(router, http.MethodGet, "/npm/main/race-pad", "kurra_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("packument GET status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -160,7 +160,7 @@ func TestNpmPublish_ConcurrentSameVersion_KeepsWinnersTarball(t *testing.T) {
 	}
 	want := doc.Versions["1.0.0"].Dist.Integrity
 
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/race-pad/-/race-pad-1.0.0.tgz", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/race-pad/-/race-pad-1.0.0.tgz", "kurra_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tarball GET status = %d, want 200 (body %q)", rec.Code, rec.Body.String())
 	}

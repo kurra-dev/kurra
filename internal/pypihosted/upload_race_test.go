@@ -59,7 +59,7 @@ func newPostgresEnv(t *testing.T) *env {
 
 	e := newEnv(t)
 	e.deps.Tokens = &fakeTokenStore{
-		validToken: "cg_test",
+		validToken: "kurra_test",
 		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		others: map[string]auth.Principal{
 			tokenAdmin: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
@@ -120,11 +120,11 @@ func TestUpload_Postgres_ConcurrentSameFile_KeepsWinnersFile(t *testing.T) {
 		t.Fatalf("winners = %d of %d, want exactly 1 (codes %v)", won, n, codes)
 	}
 
-	doc := getIndex(t, e, "/pypi/main/simple/race-pkg/", "cg_test")
+	doc := getIndex(t, e, "/pypi/main/simple/race-pkg/", "kurra_test")
 	if len(doc.Files) != 1 {
 		t.Fatalf("index files = %+v, want exactly 1", doc.Files)
 	}
-	rec := get(router, "/pypi/main/files/race-pkg/race-pkg-1.0.0.tar.gz", "cg_test")
+	rec := get(router, "/pypi/main/files/race-pkg/race-pkg-1.0.0.tar.gz", "kurra_test")
 	if sha, _, _ := digests(rec.Body.Bytes()); rec.Code != http.StatusOK || sha != doc.Files[0].Hashes["sha256"] {
 		t.Fatalf("served file %q has sha256 %s, index says %s", rec.Body.String(), sha, doc.Files[0].Hashes["sha256"])
 	}
@@ -164,7 +164,7 @@ func TestUpload_Postgres_ConcurrentIdenticalFile_NoneFails(t *testing.T) {
 	if ok == 0 {
 		t.Fatalf("no upload succeeded (codes %v)", codes)
 	}
-	if rec := get(router, "/pypi/main/files/race-same/race-same-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK || rec.Body.String() != "same bytes" {
+	if rec := get(router, "/pypi/main/files/race-same/race-same-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK || rec.Body.String() != "same bytes" {
 		t.Fatalf("file GET: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 }
@@ -184,7 +184,7 @@ func TestUpload_Postgres_RemovalTombstonesTheRelease(t *testing.T) {
 	if rec := doAdminRequest(router, http.MethodDelete, path, tokenAdmin); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if rec := get(router, "/pypi/main/files/gone-pkg/gone-pkg-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/main/files/gone-pkg/gone-pkg-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("file after removal: status = %d, want 404", rec.Code)
 	}
 	if rec := upload(t, router, uploadSpec{name: "gone-pkg", version: "1.0.0.0", filename: "gone-pkg-1.0.0.0.tar.gz"}); rec.Code != http.StatusForbidden {

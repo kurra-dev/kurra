@@ -25,7 +25,7 @@ func TestGoClient_RemoveRestorePurge(t *testing.T) {
 		proxy := base + "/go/" + hostedSlug
 
 		// The first project resolves and pins v1.0.0.
-		warm := newGoRun(t, proxy, host, cert, "cg_test")
+		warm := newGoRun(t, proxy, host, cert, "kurra_test")
 		first := newConsumer(t, mod)
 		warm.must(first, "get", mod+"@v1.0.0")
 		warm.must(first, "build", "./...")
@@ -50,7 +50,7 @@ func TestGoClient_RemoveRestorePurge(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			return newGoRun(t, proxy, host, cert, "cg_test").cmd(dir, "build", "./...")
+			return newGoRun(t, proxy, host, cert, "kurra_test").cmd(dir, "build", "./...")
 		}
 		if out, err := build(); err != nil {
 			t.Fatalf("clean build before the removal: %v\n%s", err, out)

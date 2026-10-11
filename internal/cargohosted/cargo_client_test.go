@@ -114,7 +114,7 @@ func startServer(t *testing.T, e *env) string {
 func TestRealCargo_PublishResolveBuildAndYank(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		base := startServer(t, e)
-		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test")
+		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test")
 		work := t.TempDir()
 
 		// A depends on nothing.
@@ -136,7 +136,7 @@ func TestRealCargo_PublishResolveBuildAndYank(t *testing.T) {
 		run.must(b, "publish", "--registry", "kurra", "--allow-dirty", "--no-verify")
 
 		// The index names the renamed dependency the way cargo reads it.
-		rec := get(e.router(), hostedURL+"/ku/rr/kurra-real-b", "cg_test")
+		rec := get(e.router(), hostedURL+"/ku/rr/kurra-real-b", "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if !strings.Contains(rec.Body.String(), `"name":"renamed-a"`) || !strings.Contains(rec.Body.String(), `"package":"kurra-real-a"`) {
 			t.Fatalf("index line of kurra-real-b = %s", rec.Body.String())
@@ -170,12 +170,12 @@ func TestRealCargo_PublishResolveBuildAndYank(t *testing.T) {
 		}
 		run = newCargoRun(t, base+"/cargo/"+hostedSlug, tokenAdmin)
 		run.must(a, "yank", "kurra-real-a@0.1.0", "--registry", "kurra")
-		rec = get(e.router(), hostedURL+"/ku/rr/kurra-real-a", "cg_test")
+		rec = get(e.router(), hostedURL+"/ku/rr/kurra-real-a", "kurra_test")
 		if !strings.Contains(rec.Body.String(), `"yanked":true`) {
 			t.Fatalf("index after yank = %s", rec.Body.String())
 		}
 		run.must(a, "yank", "--undo", "kurra-real-a@0.1.0", "--registry", "kurra")
-		rec = get(e.router(), hostedURL+"/ku/rr/kurra-real-a", "cg_test")
+		rec = get(e.router(), hostedURL+"/ku/rr/kurra-real-a", "kurra_test")
 		if !strings.Contains(rec.Body.String(), `"yanked":false`) {
 			t.Fatalf("index after unyank = %s", rec.Body.String())
 		}
@@ -230,7 +230,7 @@ func startRecordingServer(t *testing.T, e *env) (string, func() []string) {
 func TestRealCargo_ConditionalIndexSearchAndOwners(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		base, requests := startRecordingServer(t, e)
-		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test")
+		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test")
 		work := t.TempDir()
 
 		a := filepath.Join(work, "a")
@@ -289,11 +289,11 @@ func TestRealCargo_UnknownRegistryAndBadToken(t *testing.T) {
 		"src/lib.rs": "",
 	})
 
-	run := newCargoRun(t, base+"/cargo/nope", "cg_test")
+	run := newCargoRun(t, base+"/cargo/nope", "kurra_test")
 	if out, err := run.cmd(work, "publish", "--registry", "kurra", "--allow-dirty", "--no-verify"); err == nil {
 		t.Fatalf("publish to an unknown registry succeeded:\n%s", out)
 	}
-	run = newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_bogus")
+	run = newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_bogus")
 	if out, err := run.cmd(work, "publish", "--registry", "kurra", "--allow-dirty", "--no-verify"); err == nil {
 		t.Fatalf("publish with a bad token succeeded:\n%s", out)
 	}

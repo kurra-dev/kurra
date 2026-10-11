@@ -36,7 +36,7 @@ func doCountedPut(router http.Handler, body []byte, contentLength int64) (*httpt
 	cr := &countingReader{r: bytes.NewReader(body)}
 	req := httptest.NewRequest(http.MethodPut, hostedURL+"/api/v1/crates/new", cr)
 	req.ContentLength = contentLength
-	req.Header.Set("Authorization", "cg_test")
+	req.Header.Set("Authorization", "kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec, cr
@@ -126,7 +126,7 @@ func TestPublish_CrateJustOverLimitRejected(t *testing.T) {
 	if e.blobs.Len() != 0 {
 		t.Fatal("oversize crate was stored")
 	}
-	if rec := get(router, hostedURL+"/3/b/big", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, hostedURL+"/3/b/big", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("oversize crate was published: status = %d", rec.Code)
 	}
 }
@@ -138,7 +138,7 @@ func TestPublish_CrateAtLimitAccepted(t *testing.T) {
 
 	rec, _ := doCountedPut(router, body, int64(len(body)))
 	requireStatus(t, rec, http.StatusOK)
-	rec = get(router, hostedURL+"/api/v1/crates/fits/1.0.0/download", "cg_test")
+	rec = get(router, hostedURL+"/api/v1/crates/fits/1.0.0/download", "kurra_test")
 	if !bytes.Equal(rec.Body.Bytes(), crate) {
 		t.Fatalf("stored crate is %d bytes, want 1024", rec.Body.Len())
 	}

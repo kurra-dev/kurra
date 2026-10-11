@@ -437,14 +437,14 @@ const (
 	hostedSlug  = "main"
 	mirrorID    = "reg-mirror"
 	mirrorSlug  = "pypi"
-	tokenOther  = "cg_other" // a publisher in tenant t2
-	tokenReader = "cg_read"  // a reader in tenant t1
-	tokenAdmin  = "cg_admin" // an administrator of tenant t1
+	tokenOther  = "kurra_other" // a publisher in tenant t2
+	tokenReader = "kurra_read"  // a reader in tenant t1
+	tokenAdmin  = "kurra_admin" // an administrator of tenant t1
 	// tokenOtherAdmin is an administrator of tenant t2.
-	tokenOtherAdmin = "cg_other_admin"
+	tokenOtherAdmin = "kurra_other_admin"
 	// tokenDeleter holds pypi:pull and pypi:delete in tenant t1, not
 	// pypi:publish or registries:admin.
-	tokenDeleter = "cg_deleter"
+	tokenDeleter = "kurra_deleter"
 	publicBase   = "https://kurra.example.com"
 )
 
@@ -505,7 +505,7 @@ func newEnv(t *testing.T) *env {
 		Registry: reg,
 		Gateway:  gw,
 		Tokens: &fakeTokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			others: map[string]auth.Principal{
 				tokenOther:      {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
@@ -555,7 +555,7 @@ type uploadSpec struct {
 
 func (s uploadSpec) filled() uploadSpec {
 	if s.token == "" {
-		s.token = "cg_test"
+		s.token = "kurra_test"
 	}
 	if s.slug == "" {
 		s.slug = hostedSlug
@@ -692,7 +692,7 @@ func doRequest(router http.Handler, method, path, token, accept string) *httptes
 func newRequestWithHost(path, host string) *http.Request {
 	req := httptest.NewRequest(http.MethodGet, path, nil)
 	req.Host = host
-	req.SetBasicAuth("__token__", "cg_test")
+	req.SetBasicAuth("__token__", "kurra_test")
 	return req
 }
 

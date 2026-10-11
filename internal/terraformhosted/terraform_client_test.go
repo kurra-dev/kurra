@@ -199,7 +199,7 @@ func TestClient_InstallsHostedModule(t *testing.T) {
 			}
 
 			c.reset()
-			c.setToken("cg_wrong")
+			c.setToken("kurra_wrong")
 			out, err := c.run("init", "-no-color")
 			t.Logf("%s init with a wrong token:\n%s", name, out)
 			if err == nil || !strings.Contains(out, "401") && !strings.Contains(strings.ToLower(out), "unauthorized") && !strings.Contains(strings.ToLower(out), "credentials") {
@@ -295,7 +295,7 @@ func TestClient_InstallsHostedProvider(t *testing.T) {
 
 			// A wrong token is refused.
 			c.reset()
-			c.setToken("cg_wrong")
+			c.setToken("kurra_wrong")
 			if out, err := c.run("init", "-no-color"); err == nil {
 				t.Fatalf("%s init with a wrong token succeeded:\n%s", name, out)
 			}

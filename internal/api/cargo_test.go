@@ -28,16 +28,16 @@ func TestCargoAuthToken(t *testing.T) {
 		t.Fatal("expected no token when Authorization header is absent")
 	}
 
-	req.Header.Set("Authorization", "cg_sometoken")
+	req.Header.Set("Authorization", "kurra_sometoken")
 	token, ok := cargoAuthToken(req)
-	if !ok || token != "cg_sometoken" {
-		t.Fatalf("cargoAuthToken = %q, %v; want \"cg_sometoken\", true", token, ok)
+	if !ok || token != "kurra_sometoken" {
+		t.Fatalf("cargoAuthToken = %q, %v; want \"kurra_sometoken\", true", token, ok)
 	}
 
 	// Cargo sends the raw token with no scheme prefix (RFC 3139) — unlike
 	// bearerToken, a "Bearer " prefix should NOT be stripped here.
-	req.Header.Set("Authorization", "Bearer cg_sometoken")
-	if token, _ := cargoAuthToken(req); token != "Bearer cg_sometoken" {
+	req.Header.Set("Authorization", "Bearer kurra_sometoken")
+	if token, _ := cargoAuthToken(req); token != "Bearer kurra_sometoken" {
 		t.Fatalf("cargoAuthToken should return the header verbatim, got %q", token)
 	}
 }
@@ -188,7 +188,7 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 		Registry: reg,
 		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -204,7 +204,7 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 func (e *cargoRouterEnv) do(method, path string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	req.Host = "evil.example"
-	req.Header.Set("Authorization", "cg_test")
+	req.Header.Set("Authorization", "kurra_test")
 	rec := httptest.NewRecorder()
 	NewRouter(e.deps).ServeHTTP(rec, req)
 	return rec
@@ -294,7 +294,7 @@ func TestCargo_NoRoutesWithoutResolver(t *testing.T) {
 	router := NewRouter(Deps{Registry: registry.NewManager()})
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete} {
 		req := httptest.NewRequest(method, "/cargo/crates/api/v1/crates/new", nil)
-		req.Header.Set("Authorization", "cg_sometoken")
+		req.Header.Set("Authorization", "kurra_sometoken")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {

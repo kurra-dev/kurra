@@ -56,8 +56,8 @@ func TestComposerAuth_ChallengeAndCredentialStyles(t *testing.T) {
 		}
 	}
 	for name, setup := range map[string]func(*http.Request){
-		"basic":  func(r *http.Request) { r.SetBasicAuth("anything", "cg_test") },
-		"bearer": func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_test") },
+		"basic":  func(r *http.Request) { r.SetBasicAuth("anything", "kurra_test") },
+		"bearer": func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_test") },
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		setup(req)

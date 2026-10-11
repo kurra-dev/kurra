@@ -86,7 +86,7 @@ func TestTerraformHosted_UpstreamAccessNotApplied(t *testing.T) {
 	access := &stubUpstreamAccess{allow: false}
 	deps.UpstreamAccess = access
 	reg := tfHostedRegistry()
-	rec := tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, "/terraform/modules/v1/acme/vpc/aws/versions", "cg_t1")
+	rec := tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, "/terraform/modules/v1/acme/vpc/aws/versions", "kurra_t1")
 	if rec.Code == http.StatusForbidden {
 		t.Fatalf("status = %d body %s, want the hosted registry to answer", rec.Code, rec.Body)
 	}

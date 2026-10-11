@@ -76,7 +76,7 @@ func (c *countingUsage) TenantUsage(context.Context, string) ([]usage.Counters, 
 // Composer's http-basic does, with the publisher token.
 func do(router http.Handler, method, path string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -107,7 +107,7 @@ func TestFidelity_P2ValidatorsAndConditionalGet(t *testing.T) {
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
 		path := composerPath(hostedSlug, "p2/acme/widgets.json")
 
-		rec := get(router, path, "cg_test")
+		rec := get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		etag, lastModified := rec.Header().Get("ETag"), rec.Header().Get("Last-Modified")
 		if !strings.HasPrefix(etag, `"`) || lastModified == "" || rec.Header().Get("Cache-Control") != "private, no-cache" {
@@ -116,7 +116,7 @@ func TestFidelity_P2ValidatorsAndConditionalGet(t *testing.T) {
 		if !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/json") {
 			t.Fatalf("Content-Type = %q", rec.Header().Get("Content-Type"))
 		}
-		if again := get(router, path, "cg_test"); again.Header().Get("ETag") != etag || again.Header().Get("Last-Modified") != lastModified {
+		if again := get(router, path, "kurra_test"); again.Header().Get("ETag") != etag || again.Header().Get("Last-Modified") != lastModified {
 			t.Fatalf("a repeated read changed the validators: %q %q", again.Header().Get("ETag"), again.Header().Get("Last-Modified"))
 		}
 
@@ -141,13 +141,13 @@ func TestFidelity_P2ValidatorsAndConditionalGet(t *testing.T) {
 
 		// A refused publish changes nothing.
 		requireStatus(t, e.upload(t, router, e.hosted, "1.0.0", pkgZip(t, "acme/widgets")), http.StatusConflict)
-		if same := get(router, path, "cg_test"); same.Header().Get("ETag") != etag {
+		if same := get(router, path, "kurra_test"); same.Header().Get("ETag") != etag {
 			t.Fatal("a refused publish changed the ETag")
 		}
 
 		// A new version moves both validators, so a stale client refetches.
 		e.mustUpload(t, router, "1.1.0", pkgZip(t, "acme/widgets"))
-		next := get(router, path, "cg_test")
+		next := get(router, path, "kurra_test")
 		requireStatus(t, next, http.StatusOK)
 		if next.Header().Get("ETag") == etag || next.Header().Get("Last-Modified") == lastModified {
 			t.Fatalf("a publish left the validators at %q / %q", next.Header().Get("ETag"), next.Header().Get("Last-Modified"))
@@ -158,21 +158,21 @@ func TestFidelity_P2ValidatorsAndConditionalGet(t *testing.T) {
 		// The abandoned flag moves them, a repeat does not, and clearing it moves them again.
 		before := next.Header().Get("ETag")
 		abandon := e.abandonPath(e.hosted, "acme/widgets")
-		requireStatus(t, e.adminDo(router, http.MethodDelete, abandon, "cg_test", ""), http.StatusOK)
-		if same := get(router, path, "cg_test"); same.Header().Get("ETag") != before {
+		requireStatus(t, e.adminDo(router, http.MethodDelete, abandon, "kurra_test", ""), http.StatusOK)
+		if same := get(router, path, "kurra_test"); same.Header().Get("ETag") != before {
 			t.Fatal("clearing a flag that was not set changed the ETag")
 		}
-		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "cg_test", ""), http.StatusOK)
-		flagged := get(router, path, "cg_test").Header().Get("ETag")
+		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "kurra_test", ""), http.StatusOK)
+		flagged := get(router, path, "kurra_test").Header().Get("ETag")
 		if flagged == before {
 			t.Fatal("abandoning left the ETag unchanged")
 		}
-		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "cg_test", ""), http.StatusOK)
-		if same := get(router, path, "cg_test").Header().Get("ETag"); same != flagged {
+		requireStatus(t, e.adminDo(router, http.MethodPut, abandon, "kurra_test", ""), http.StatusOK)
+		if same := get(router, path, "kurra_test").Header().Get("ETag"); same != flagged {
 			t.Fatal("repeating the flag changed the ETag")
 		}
-		requireStatus(t, e.adminDo(router, http.MethodDelete, abandon, "cg_test", ""), http.StatusOK)
-		if cleared := get(router, path, "cg_test").Header().Get("ETag"); cleared == flagged || cleared == before {
+		requireStatus(t, e.adminDo(router, http.MethodDelete, abandon, "kurra_test", ""), http.StatusOK)
+		if cleared := get(router, path, "kurra_test").Header().Get("ETag"); cleared == flagged || cleared == before {
 			t.Fatalf("clearing the flag gave ETag %q, which was already used", cleared)
 		}
 	})
@@ -187,9 +187,9 @@ func TestFidelity_ETagIsPerPackageVariantAndBase(t *testing.T) {
 		e.mustUpload(t, router, "dev-main", pkgZip(t, "acme/widgets"))
 		requireStatus(t, e.upload(t, router, e.second, "1.0.0", pkgZip(t, "acme/widgets")), http.StatusCreated)
 
-		plain := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test").Header().Get("ETag")
-		dev := get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "cg_test").Header().Get("ETag")
-		other := get(router, composerPath(otherSlug, "p2/acme/widgets.json"), "cg_test").Header().Get("ETag")
+		plain := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test").Header().Get("ETag")
+		dev := get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "kurra_test").Header().Get("ETag")
+		other := get(router, composerPath(otherSlug, "p2/acme/widgets.json"), "kurra_test").Header().Get("ETag")
 		if plain == "" || plain == dev || plain == other {
 			t.Fatalf("ETags are not distinct: plain %q, dev %q, other registry %q", plain, dev, other)
 		}
@@ -197,7 +197,7 @@ func TestFidelity_ETagIsPerPackageVariantAndBase(t *testing.T) {
 		requireStatus(t, do(router, http.MethodGet, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), map[string]string{"If-None-Match": plain}), http.StatusOK)
 
 		e.handler.BaseURL = "https://elsewhere.example.com"
-		moved := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		moved := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		if moved.Header().Get("ETag") == plain {
 			t.Fatal("a document with other URLs kept its ETag")
 		}
@@ -214,17 +214,17 @@ func TestFidelity_AllRemovedKeepsTheNameWithAnEmptyList(t *testing.T) {
 		e.mustUpload(t, router, "1.1.0", pkgZip(t, "acme/widgets"))
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/other")) // another package stays whole
 		path := composerPath(hostedSlug, "p2/acme/widgets.json")
-		first := get(router, path, "cg_test").Header().Get("ETag")
+		first := get(router, path, "kurra_test").Header().Get("ETag")
 
 		e.removeVersion("acme/widgets", "1.0.0")
-		rec := get(router, path, "cg_test")
+		rec := get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if got := decodeP2(t, rec.Body.Bytes(), "acme/widgets"); len(got) != 1 || got[0]["version"] != "1.1.0" {
 			t.Fatalf("after removing one version: %v", got)
 		}
 
 		e.removeVersion("acme/widgets", "1.1.0")
-		rec = get(router, path, "cg_test")
+		rec = get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		var doc map[string]map[string][]any
 		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
@@ -238,13 +238,13 @@ func TestFidelity_AllRemovedKeepsTheNameWithAnEmptyList(t *testing.T) {
 			t.Fatalf("a removal left the ETag at %q", rec.Header().Get("ETag"))
 		}
 		// No version means no ~dev document, which is not an empty answer.
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets~dev.json"), "kurra_test"), http.StatusNotFound)
 		// The name is still the registry's: listed, and not found nowhere else.
-		root := get(router, composerPath(hostedSlug, "packages.json"), "cg_test")
+		root := get(router, composerPath(hostedSlug, "packages.json"), "kurra_test")
 		if !strings.Contains(root.Body.String(), `"acme/widgets"`) {
 			t.Fatalf("packages.json dropped an all-removed name: %s", root.Body.String())
 		}
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/never-uploaded.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/never-uploaded.json"), "kurra_test"), http.StatusNotFound)
 		if got := e.upstreamHits.Load(); got != 0 {
 			t.Fatalf("the all-removed package made %d upstream requests", got)
 		}
@@ -267,7 +267,7 @@ func TestFidelity_RootAvailablePackagesAndList(t *testing.T) {
 		path := composerPath(hostedSlug, "packages.json")
 
 		var empty rootDoc
-		rec := get(router, path, "cg_test")
+		rec := get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if err := json.Unmarshal(rec.Body.Bytes(), &empty); err != nil || empty.AvailablePackages == nil || len(empty.AvailablePackages) != 0 {
 			t.Fatalf("an empty registry's packages.json = %s, %v; want an empty available-packages list", rec.Body.String(), err)
@@ -278,7 +278,7 @@ func TestFidelity_RootAvailablePackagesAndList(t *testing.T) {
 		e.mustUpload(t, router, "dev-main", pkgZip(t, "acme/gadgets"))
 		requireStatus(t, e.upload(t, router, e.second, "1.0.0", pkgZip(t, "other/registry")), http.StatusCreated)
 
-		rec = get(router, path, "cg_test")
+		rec = get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		var root rootDoc
 		if err := json.Unmarshal(rec.Body.Bytes(), &root); err != nil {
@@ -302,7 +302,7 @@ func TestFidelity_RootAvailablePackagesAndList(t *testing.T) {
 
 		list := func(query string) []string {
 			t.Helper()
-			rec := get(router, composerPath(hostedSlug, "packages/list.json"+query), "cg_test")
+			rec := get(router, composerPath(hostedSlug, "packages/list.json"+query), "kurra_test")
 			requireStatus(t, rec, http.StatusOK)
 			var doc struct {
 				PackageNames []string `json:"packageNames"`
@@ -328,7 +328,7 @@ func TestFidelity_RootAvailablePackagesAndList(t *testing.T) {
 		if got := list("?filter=" + "acme/widgets|zeta/last"); len(got) != 0 {
 			t.Fatalf("list with a regexp alternation = %v", got)
 		}
-		lrec := get(router, composerPath(hostedSlug, "packages/list.json"), "cg_test")
+		lrec := get(router, composerPath(hostedSlug, "packages/list.json"), "kurra_test")
 		requireStatus(t, do(router, http.MethodGet, composerPath(hostedSlug, "packages/list.json"), map[string]string{"If-None-Match": lrec.Header().Get("ETag")}), http.StatusNotModified)
 		// Another registry's names never appear.
 		for _, name := range list("") {
@@ -353,7 +353,7 @@ func TestFidelity_EntryFields(t *testing.T) {
 		e.mustUpload(t, router, "1.0.0", zipBytes)
 		e.mustUpload(t, router, "1.1.0", pkgZip(t, "acme/widgets"))
 
-		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		rec := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		entries := decodeP2(t, rec.Body.Bytes(), "acme/widgets")
 		if len(entries) != 2 || entries[0]["version"] != "1.1.0" || entries[1]["version"] != "1.0.0" {
 			t.Fatalf("entries are not newest first: %v", entries)
@@ -378,22 +378,22 @@ func TestFidelity_EntryFields(t *testing.T) {
 			t.Fatalf("the manifest's own fields were dropped: %v", entries[1])
 		}
 
-		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/widgets"), "cg_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
-		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/widgets"), "kurra_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
+		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		for _, entry := range decodeP2(t, rec.Body.Bytes(), "acme/widgets") {
 			if entry["abandoned"] != "acme/gadgets" {
 				t.Fatalf("abandoned = %v, want the replacement's name", entry["abandoned"])
 			}
 		}
-		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/widgets"), "cg_test", ""), http.StatusOK)
-		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/widgets"), "kurra_test", ""), http.StatusOK)
+		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		for _, entry := range decodeP2(t, rec.Body.Bytes(), "acme/widgets") {
 			if entry["abandoned"] != true {
 				t.Fatalf("abandoned = %v, want true", entry["abandoned"])
 			}
 		}
-		requireStatus(t, e.adminDo(router, http.MethodDelete, e.abandonPath(e.hosted, "acme/widgets"), "cg_test", ""), http.StatusOK)
-		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		requireStatus(t, e.adminDo(router, http.MethodDelete, e.abandonPath(e.hosted, "acme/widgets"), "kurra_test", ""), http.StatusOK)
+		rec = get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		for _, entry := range decodeP2(t, rec.Body.Bytes(), "acme/widgets") {
 			if _, has := entry["abandoned"]; has {
 				t.Fatalf("the flag is still set after clearing it: %v", entry)
@@ -421,28 +421,28 @@ func TestFidelity_DevUploadSupersedesAndKeepsTheOldZip(t *testing.T) {
 		}
 		oldPath := e.zipPath(t, router, "acme/widgets", "dev-main")
 		devDoc := composerPath(hostedSlug, "p2/acme/widgets~dev.json")
-		oldETag := get(router, devDoc, "cg_test").Header().Get("ETag")
+		oldETag := get(router, devDoc, "kurra_test").Header().Get("ETag")
 
 		requireStatus(t, e.upload(t, router, e.hosted, "dev-main", second), http.StatusCreated)
 		newPath := e.zipPath(t, router, "acme/widgets", "dev-main")
 		if newPath == oldPath || !strings.HasSuffix(newPath, composerpackage.Reference(sha256Hex(second))+".zip") {
 			t.Fatalf("the moved branch's dist URL = %s, was %s", newPath, oldPath)
 		}
-		entries := decodeP2(t, get(router, devDoc, "cg_test").Body.Bytes(), "acme/widgets")
+		entries := decodeP2(t, get(router, devDoc, "kurra_test").Body.Bytes(), "acme/widgets")
 		if len(entries) != 1 || entries[0]["dist"].(map[string]any)["reference"] != composerpackage.Reference(sha256Hex(second)) {
 			t.Fatalf("the ~dev document after the move = %v, want the new upload only", entries)
 		}
-		if get(router, devDoc, "cg_test").Header().Get("ETag") == oldETag {
+		if get(router, devDoc, "kurra_test").Header().Get("ETag") == oldETag {
 			t.Fatal("moving a branch left the ETag unchanged")
 		}
 
 		// The new upload serves its bytes; the old reference still serves the old.
-		rec = get(router, newPath, "cg_test")
+		rec = get(router, newPath, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(second) {
 			t.Fatal("the new reference serves other bytes")
 		}
-		rec = get(router, oldPath, "cg_test")
+		rec = get(router, oldPath, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(first) {
 			t.Fatal("the superseded upload's zip changed")
@@ -450,18 +450,18 @@ func TestFidelity_DevUploadSupersedesAndKeepsTheOldZip(t *testing.T) {
 
 		// Inside the retention window it is served; past it, it is gone.
 		e.ageSuperseded("acme/widgets", "dev-main", time.Now().Add(-29*24*time.Hour))
-		requireStatus(t, get(router, oldPath, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, oldPath, "kurra_test"), http.StatusOK)
 		e.ageSuperseded("acme/widgets", "dev-main", time.Now().Add(-31*24*time.Hour))
-		gone := get(router, oldPath, "cg_test")
+		gone := get(router, oldPath, "kurra_test")
 		requireStatus(t, gone, http.StatusNotFound)
 		if !strings.Contains(gone.Body.String(), "replaced") {
 			t.Fatalf("the expired upload's 404 does not say why: %q", gone.Body.String())
 		}
-		requireStatus(t, get(router, newPath, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, newPath, "kurra_test"), http.StatusOK)
 
 		// Uploading the same bytes again keeps the reference and supersedes nothing that matters.
 		requireStatus(t, e.upload(t, router, e.hosted, "dev-main", second), http.StatusCreated)
-		requireStatus(t, get(router, newPath, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, newPath, "kurra_test"), http.StatusOK)
 
 		// A release is still written once.
 		e.mustUpload(t, router, "1.0.0", first)
@@ -489,7 +489,7 @@ func TestFidelity_ZipHeadRangeAndValidators(t *testing.T) {
 		path := e.zipPath(t, router, "acme/widgets", "1.0.0")
 		wantETag := `"` + sha256Hex(zipBytes) + `"`
 
-		rec := get(router, path, "cg_test")
+		rec := get(router, path, "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		h := rec.Header()
 		if h.Get("ETag") != wantETag || h.Get("Last-Modified") == "" || h.Get("Accept-Ranges") != "bytes" ||
@@ -549,7 +549,7 @@ func TestFidelity_ReadsAreMetered(t *testing.T) {
 			composerPath(hostedSlug, "packages.json"), composerPath(hostedSlug, "packages/list.json"),
 			composerPath(hostedSlug, "p2/acme/widgets.json"), zipPath,
 		} {
-			rec := get(router, path, "cg_test")
+			rec := get(router, path, "kurra_test")
 			requireStatus(t, rec, http.StatusOK)
 			ev := e.gov.last(t)
 			if ev.Kind != hosted.EventRead || ev.Bytes != int64(rec.Body.Len()) || ev.Bytes == 0 {
@@ -560,7 +560,7 @@ func TestFidelity_ReadsAreMetered(t *testing.T) {
 			t.Fatalf("%d read events for four reads", got)
 		}
 
-		etag := get(router, zipPath, "cg_test").Header().Get("ETag")
+		etag := get(router, zipPath, "kurra_test").Header().Get("ETag")
 		before := e.gov.count(hosted.EventRead)
 		do(router, http.MethodHead, zipPath, nil)
 		do(router, http.MethodGet, zipPath, map[string]string{"If-None-Match": etag})
@@ -575,7 +575,7 @@ func TestFidelity_ReadsAreMetered(t *testing.T) {
 		}
 		// A miss is not a read.
 		before = e.gov.count(hosted.EventRead)
-		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/none.json"), "cg_test"), http.StatusNotFound)
+		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/none.json"), "kurra_test"), http.StatusNotFound)
 		if e.gov.count(hosted.EventRead) != before {
 			t.Fatal("a 404 was metered")
 		}
@@ -590,7 +590,7 @@ func TestFidelity_ReadsAreMeteredWithoutGovernance(t *testing.T) {
 	e.handler.Usage = usageStore
 	router := e.router()
 	e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
-	requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test"), http.StatusOK)
+	requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test"), http.StatusOK)
 	if usageStore.bytes.Load() == 0 {
 		t.Fatal("the zip read was not metered")
 	}
@@ -631,19 +631,19 @@ func TestFidelity_UploadAuditsEveryAttempt(t *testing.T) {
 			}
 		}
 
-		refused("duplicate", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "1.0.0", zipBytes), http.StatusConflict, hosted.OutcomeConflict, "acme/widgets", "1.0.0")
+		refused("duplicate", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "1.0.0", zipBytes), http.StatusConflict, hosted.OutcomeConflict, "acme/widgets", "1.0.0")
 		refused("no permission", newUploadRequest(t, tokenReader, e.uploadPath(e.hosted), "1.0.1", zipBytes), http.StatusForbidden, hosted.OutcomeRefused, "", "")
-		refused("bad version", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "not a version", zipBytes), http.StatusBadRequest, hosted.OutcomeRefused, "", "not a version")
-		refused("no version", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "", zipBytes), http.StatusBadRequest, hosted.OutcomeRefused, "", "")
-		refused("no zip", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "1.0.2", nil), http.StatusBadRequest, hosted.OutcomeRefused, "", "1.0.2")
-		refused("not a zip", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "1.0.3", []byte("nope")), http.StatusBadRequest, hosted.OutcomeRefused, "", "1.0.3")
-		refused("bad name", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "1.0.4", buildZip(t, zipSpec{name: "Not A Name"})), http.StatusBadRequest, hosted.OutcomeRefused, "Not A Name", "1.0.4")
-		refused("version mismatch", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "1.0.5", buildZip(t, zipSpec{name: "acme/widgets", extra: map[string]any{"version": "9.9.9"}})), http.StatusBadRequest, hosted.OutcomeRefused, "acme/widgets", "1.0.5")
+		refused("bad version", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "not a version", zipBytes), http.StatusBadRequest, hosted.OutcomeRefused, "", "not a version")
+		refused("no version", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "", zipBytes), http.StatusBadRequest, hosted.OutcomeRefused, "", "")
+		refused("no zip", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "1.0.2", nil), http.StatusBadRequest, hosted.OutcomeRefused, "", "1.0.2")
+		refused("not a zip", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "1.0.3", []byte("nope")), http.StatusBadRequest, hosted.OutcomeRefused, "", "1.0.3")
+		refused("bad name", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "1.0.4", buildZip(t, zipSpec{name: "Not A Name"})), http.StatusBadRequest, hosted.OutcomeRefused, "Not A Name", "1.0.4")
+		refused("version mismatch", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "1.0.5", buildZip(t, zipSpec{name: "acme/widgets", extra: map[string]any{"version": "9.9.9"}})), http.StatusBadRequest, hosted.OutcomeRefused, "acme/widgets", "1.0.5")
 		e.tombstone("acme/widgets", "2.0.0")
-		refused("removed", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "2.0.0", zipBytes), http.StatusConflict, hosted.OutcomeConflict, "acme/widgets", "2.0.0")
+		refused("removed", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "2.0.0", zipBytes), http.StatusConflict, hosted.OutcomeConflict, "acme/widgets", "2.0.0")
 
 		e.ent.licensed.Store(false)
-		refused("unlicensed", newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), "3.0.0", zipBytes), http.StatusForbidden, hosted.OutcomeRefused, "", "")
+		refused("unlicensed", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "3.0.0", zipBytes), http.StatusForbidden, hosted.OutcomeRefused, "", "")
 		e.ent.licensed.Store(true)
 
 		// A registry that is a mirror has nothing to audit under a hosted registry.
@@ -673,7 +673,7 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
 		path := e.abandonPath(e.hosted, "acme/widgets")
 
-		rec := e.adminDo(router, http.MethodPut, path, "cg_test", `{"replacement":"acme/gadgets"}`)
+		rec := e.adminDo(router, http.MethodPut, path, "kurra_test", `{"replacement":"acme/gadgets"}`)
 		requireStatus(t, rec, http.StatusOK)
 		var resp map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &resp)
@@ -688,21 +688,21 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 		}
 
 		// The same flag again changes nothing, and says so.
-		requireStatus(t, e.adminDo(router, http.MethodPut, path, "cg_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodPut, path, "kurra_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
 		if ev := e.gov.last(t); !strings.Contains(ev.Detail, "changed=false") {
 			t.Fatalf("repeat event = %+v", ev)
 		}
 
 		// Not gated by the license: a lapsed organization can still flag or unflag.
 		e.ent.licensed.Store(false)
-		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "cg_test", ""), http.StatusOK)
+		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "kurra_test", ""), http.StatusOK)
 		if ev := e.gov.last(t); ev.Action != audit.ActionHostedDeprecate || !strings.Contains(ev.Detail, `operation="unabandon"`) {
 			t.Fatalf("unabandon event = %+v", ev)
 		}
 		e.ent.licensed.Store(true)
 
 		// The versions were never touched.
-		requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test"), http.StatusOK)
 
 		refusedStatus := func(name string, rec *httptest.ResponseRecorder, want int) {
 			t.Helper()
@@ -718,15 +718,15 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, "composer:publish") {
 			t.Fatalf("permission refusal event = %+v", ev)
 		}
-		refusedStatus("unknown package", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/nope"), "cg_test", ""), http.StatusNotFound)
-		refusedStatus("malformed name", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "Acme/Widgets"), "cg_test", ""), http.StatusNotFound)
-		refusedStatus("bad replacement", e.adminDo(router, http.MethodPut, path, "cg_test", `{"replacement":"Not A Name"}`), http.StatusBadRequest)
-		refusedStatus("bad body", e.adminDo(router, http.MethodPut, path, "cg_test", `{"replacement":`), http.StatusBadRequest)
+		refusedStatus("unknown package", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/nope"), "kurra_test", ""), http.StatusNotFound)
+		refusedStatus("malformed name", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "Acme/Widgets"), "kurra_test", ""), http.StatusNotFound)
+		refusedStatus("bad replacement", e.adminDo(router, http.MethodPut, path, "kurra_test", `{"replacement":"Not A Name"}`), http.StatusBadRequest)
+		refusedStatus("bad body", e.adminDo(router, http.MethodPut, path, "kurra_test", `{"replacement":`), http.StatusBadRequest)
 
 		// A mirror, an unknown registry and another tenant are refused without a hosted event.
 		before := len(e.gov.all())
-		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath(e.mirror, "acme/widgets"), "cg_test", ""), http.StatusConflict)
-		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath("00000000-0000-4000-8000-0000000000ff", "acme/widgets"), "cg_test", ""), http.StatusNotFound)
+		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath(e.mirror, "acme/widgets"), "kurra_test", ""), http.StatusConflict)
+		requireStatus(t, e.adminDo(router, http.MethodPut, e.abandonPath("00000000-0000-4000-8000-0000000000ff", "acme/widgets"), "kurra_test", ""), http.StatusNotFound)
 		if rec := e.adminDo(router, http.MethodPut, path, tokenOther, ""); rec.Code != http.StatusForbidden && rec.Code != http.StatusNotFound {
 			t.Fatalf("another tenant: status = %d", rec.Code)
 		}
@@ -735,8 +735,8 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 		}
 		// The same package in another registry of the tenant is not flagged.
 		requireStatus(t, e.upload(t, router, e.second, "1.0.0", pkgZip(t, "acme/widgets")), http.StatusCreated)
-		requireStatus(t, e.adminDo(router, http.MethodPut, path, "cg_test", ""), http.StatusOK)
-		other := get(router, composerPath(otherSlug, "p2/acme/widgets.json"), "cg_test")
+		requireStatus(t, e.adminDo(router, http.MethodPut, path, "kurra_test", ""), http.StatusOK)
+		other := get(router, composerPath(otherSlug, "p2/acme/widgets.json"), "kurra_test")
 		for _, entry := range decodeP2(t, other.Body.Bytes(), "acme/widgets") {
 			if _, has := entry["abandoned"]; has {
 				t.Fatal("a flag leaked into another registry")
@@ -753,7 +753,7 @@ func TestFidelity_UnsupportedMethods(t *testing.T) {
 		router := e.router()
 		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
 		zipPath := e.zipPath(t, router, "acme/widgets", "1.0.0")
-		before := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		before := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 
 		for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
 			for _, path := range []string{composerPath(hostedSlug, "p2/acme/widgets.json"), zipPath, composerPath(hostedSlug, "packages.json"), composerPath(hostedSlug, "api/security-advisories/")} {
@@ -774,11 +774,11 @@ func TestFidelity_UnsupportedMethods(t *testing.T) {
 			}
 		}
 		// Nothing changed.
-		after := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "cg_test")
+		after := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
 		if after.Body.String() != before.Body.String() || after.Header().Get("ETag") != before.Header().Get("ETag") {
 			t.Fatal("a refused write changed the package")
 		}
-		requireStatus(t, get(router, zipPath, "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, zipPath, "kurra_test"), http.StatusOK)
 
 		// A mirror: writes and HEAD are refused with Allow: GET.
 		for _, method := range []string{http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodHead} {
@@ -808,7 +808,7 @@ func TestFidelity_ChallengeAndCredentialStyles(t *testing.T) {
 			"none":         func(*http.Request) {},
 			"wrong basic":  func(r *http.Request) { r.SetBasicAuth("token", "nope") },
 			"wrong bearer": func(r *http.Request) { r.Header.Set("Authorization", "Bearer nope") },
-			"other scheme": func(r *http.Request) { r.Header.Set("Authorization", "Token cg_test") },
+			"other scheme": func(r *http.Request) { r.Header.Set("Authorization", "Token kurra_test") },
 		} {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			setup(req)
@@ -826,9 +826,9 @@ func TestFidelity_ChallengeAndCredentialStyles(t *testing.T) {
 		}
 
 		for name, setup := range map[string]func(*http.Request){
-			"basic, any username": func(r *http.Request) { r.SetBasicAuth("anything", "cg_test") },
-			"basic, empty user":   func(r *http.Request) { r.SetBasicAuth("", "cg_test") },
-			"bearer":              func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_test") },
+			"basic, any username": func(r *http.Request) { r.SetBasicAuth("anything", "kurra_test") },
+			"basic, empty user":   func(r *http.Request) { r.SetBasicAuth("", "kurra_test") },
+			"bearer":              func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_test") },
 		} {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			setup(req)
@@ -845,13 +845,13 @@ func TestFidelity_MirrorDocumentsAreConditional(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		for _, path := range []string{composerPath(mirrorSlug, "packages.json"), composerPath(mirrorSlug, "p2/mirrored/pkg.json")} {
-			rec := get(router, path, "cg_test")
+			rec := get(router, path, "kurra_test")
 			requireStatus(t, rec, http.StatusOK)
 			etag := rec.Header().Get("ETag")
 			if etag == "" {
 				t.Fatalf("%s: no ETag", path)
 			}
-			if again := get(router, path, "cg_test"); again.Header().Get("ETag") != etag {
+			if again := get(router, path, "kurra_test"); again.Header().Get("ETag") != etag {
 				t.Fatalf("%s: ETag changed between identical reads", path)
 			}
 			cond := do(router, http.MethodGet, path, map[string]string{"If-None-Match": etag})

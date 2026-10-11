@@ -109,7 +109,7 @@ func TestRealClients_TwineUploadsAndPipInstalls(t *testing.T) {
 	}
 
 	twine := func() (string, error) {
-		args := []string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "cg_test"}
+		args := []string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "kurra_test"}
 		return c.run(dist, filepath.Join(c.venv, "bin", "twine"), append(args, files...)...)
 	}
 	if out, err := twine(); err != nil {
@@ -122,7 +122,7 @@ func TestRealClients_TwineUploadsAndPipInstalls(t *testing.T) {
 		t.Fatalf("second twine upload: %v\n%s", err, out)
 	}
 
-	indexURL := "http://__token__:cg_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
+	indexURL := "http://__token__:kurra_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
 	target := filepath.Join(c.home, "site-pip")
 	out := c.mustRun(c.home, filepath.Join(c.venv, "bin", "pip"), "install", "--no-cache-dir", "--no-deps", "--index-url", indexURL, "--target", target, "kurra-demo==1.2.3")
 	if !strings.Contains(out, "Successfully installed kurra_demo-1.2.3") && !strings.Contains(out, "Successfully installed kurra-demo-1.2.3") {
@@ -154,7 +154,7 @@ func TestRealClients_TwineUploadsAndPipInstalls(t *testing.T) {
 		files2, _ := filepath.Glob(filepath.Join(dist2, "*"))
 		publish := func() {
 			t.Helper()
-			args := append([]string{"publish", "--publish-url", srv.URL + "/pypi/main/legacy/", "--username", "__token__", "--password", "cg_test"}, files2...)
+			args := append([]string{"publish", "--publish-url", srv.URL + "/pypi/main/legacy/", "--username", "__token__", "--password", "kurra_test"}, files2...)
 			if out, err := c.run(dist2, uv, args...); err != nil {
 				t.Fatalf("uv publish: %v\n%s", err, out)
 			}
@@ -188,7 +188,7 @@ func TestRealClients_TwineUploadsAndPipInstalls(t *testing.T) {
 	// The removed file's route is a 404 for a client that holds its URL (a
 	// lockfile), not a fall-through to a public index.
 	locked := "/pypi/main/files/kurra-demo/" + filepath.Base(files[0])
-	if rec := get(router, locked, "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, locked, "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("locked URL of a removed file: status = %d, want 404", rec.Code)
 	}
 

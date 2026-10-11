@@ -33,7 +33,7 @@ func newFakeTokenStore() *fakeTokenStore {
 }
 
 func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
-	plaintext := "cg_minted_" + tenantID + "_" + name
+	plaintext := "kurra_minted_" + tenantID + "_" + name
 	f.tokens[plaintext] = auth.Principal{TenantID: tenantID, Role: role, UserID: createdBy}
 	return auth.Token{ID: "tok_1", TenantID: tenantID, Name: name, Role: role, Plaintext: plaintext, CreatedAt: time.Now()}, nil
 }
@@ -41,7 +41,7 @@ func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string,
 // CreateScopedToken records the scope on the principal VerifyToken returns, so
 // a test can read back what a login minted.
 func (f *fakeTokenStore) CreateScopedToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt *time.Time, scope auth.TokenScope) (auth.Token, error) {
-	plaintext := "cg_minted_" + tenantID + "_" + name
+	plaintext := "kurra_minted_" + tenantID + "_" + name
 	ids := map[string]struct{}{}
 	for _, id := range scope.RegistryIDs {
 		ids[id] = struct{}{}

@@ -46,7 +46,7 @@ func realNpmNamespace(t *testing.T, env *npmEnv) {
 	root := t.TempDir()
 	hostPort := strings.TrimPrefix(srv.URL, "http://")
 	rc := filepath.Join(root, "npmrc")
-	writeFile(t, rc, "registry="+srv.URL+"/npm/"+hostedSlug+"/\n//"+hostPort+"/npm/"+hostedSlug+"/:_authToken=cg_test\n")
+	writeFile(t, rc, "registry="+srv.URL+"/npm/"+hostedSlug+"/\n//"+hostPort+"/npm/"+hostedSlug+"/:_authToken=kurra_test\n")
 	client := &npmClient{t: t, home: filepath.Join(root, "home"), rc: rc}
 	pkgDir := filepath.Join(root, "pkg")
 	publish := func(name string) (string, error) {
@@ -100,7 +100,7 @@ func realNpmNamespace(t *testing.T, env *npmEnv) {
 
 	// The tenant's mirror now refuses the published names for npm too.
 	mirrorRC := filepath.Join(root, "mirror-npmrc")
-	writeFile(t, mirrorRC, "registry="+srv.URL+"/npm/"+mirrorSlug+"/\n//"+hostPort+"/npm/"+mirrorSlug+"/:_authToken=cg_test\n")
+	writeFile(t, mirrorRC, "registry="+srv.URL+"/npm/"+mirrorSlug+"/\n//"+hostPort+"/npm/"+mirrorSlug+"/:_authToken=kurra_test\n")
 	mirror := &npmClient{t: t, home: filepath.Join(root, "home-mirror"), rc: mirrorRC}
 	out, err = mirror.run(root, "view", "requests", "version")
 	t.Logf("npm view of a hosted name through the mirror:\n%s", out)

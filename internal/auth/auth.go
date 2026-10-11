@@ -9,13 +9,14 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // tokenPrefix marks kurra tokens recognizably, like GitHub's "ghp_".
-const tokenPrefix = "cg_"
+const tokenPrefix = "kurra_"
 
 // BootstrapTokenName is the fixed name cmd/kurra's bootstrap step gives
 // the one-time, unattributed admin token it mints on a fresh, empty
@@ -262,6 +263,13 @@ func GenerateToken() (plaintext string, hash []byte, err error) {
 	}
 	plaintext = tokenPrefix + hex.EncodeToString(raw)
 	return plaintext, HashToken(plaintext), nil
+}
+
+// HasTokenPrefix reports whether s starts with the kurra token prefix. A
+// presented token without it can't be one kurra minted, so it is refused
+// before any hashing or database lookup.
+func HasTokenPrefix(s string) bool {
+	return strings.HasPrefix(s, tokenPrefix)
 }
 
 // HashToken returns the stored form of a plaintext token. Verification

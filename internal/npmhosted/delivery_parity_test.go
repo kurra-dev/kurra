@@ -22,14 +22,14 @@ func TestHostedDeliveryParity(t *testing.T) {
 	handler.Governance = nil
 	router := api.NewRouter(env.deps)
 	const tarball = "tarball-bytes"
-	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", tarball)); rec.Code != http.StatusCreated {
+	if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", tarball)); rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
 		Ecosystem: registries.NPM,
-		Do:        hostedparity.Sender(router, "/npm/"+hostedSlug, hostedparity.Bearer("cg_test")),
+		Do:        hostedparity.Sender(router, "/npm/"+hostedSlug, hostedparity.Bearer("kurra_test")),
 		Artifact:  "/left-pad/-/left-pad-1.0.0.tgz",
 		Body:      []byte(tarball),
 		Key:       npmpackage.TarballKey(hostedID, "left-pad", "1.0.0"),

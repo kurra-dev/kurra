@@ -411,7 +411,7 @@ for c in tf tofu; do
   mx_check "${c}: modules.json records the registry's own address" recorded_host
   newest() { [ "$(installed_module_version "$d")" = "1.1.0" ]; }
   mx_check "${c}: a version range picks the newest hosted version" newest
-  wrong() { module_init "$c" "$d" "cg_wrong"; }
+  wrong() { module_init "$c" "$d" "kurra_wrong"; }
   mx_check_fails "${c} init with a wrong token is rejected" '401|Unauthorized|credentials' wrong
 done
 
@@ -421,7 +421,7 @@ for c in tf tofu; do
   mx_check "${c} init installs the hosted provider (signature and checksum verified)" provider_init "$c" "$d" "$MX_TOKEN"
   lock_has_host() { grep -q "provider \"${PA}/${NSA}/${PPLAIN}\"" "$d/.terraform.lock.hcl" && grep -q "version     = \"${VER}\"" "$d/.terraform.lock.hcl"; }
   mx_check "${c}: the lock file records the registry's own address and the version" lock_has_host
-  wrong() { provider_init "$c" "$d" "cg_wrong"; }
+  wrong() { provider_init "$c" "$d" "kurra_wrong"; }
   mx_check_fails "${c} init of the provider with a wrong token is rejected" '401|Unauthorized|credentials|Failed' wrong
 done
 PBASE="$(provider_base "$PA" "$NSA" "$PPLAIN")"

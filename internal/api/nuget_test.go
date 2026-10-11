@@ -305,7 +305,7 @@ func newNuGetMirrorEnv(t *testing.T) *nugetMirrorEnv {
 		Registry: registry.NewManager(),
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -334,7 +334,7 @@ func (e *nugetMirrorEnv) do(method, path string) *httptest.ResponseRecorder {
 		e.router = NewRouter(e.deps)
 	}
 	req := httptest.NewRequest(method, path, nil)
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	rec := httptest.NewRecorder()
 	e.router.ServeHTTP(rec, req)
 	return rec

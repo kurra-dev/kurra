@@ -14,7 +14,7 @@ import (
 func TestRealCargo_RemoveRestorePurge(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		base := startServer(t, e)
-		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test")
+		run := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test")
 		work := t.TempDir()
 
 		lib := filepath.Join(work, "lib")
@@ -39,7 +39,7 @@ func TestRealCargo_RemoveRestorePurge(t *testing.T) {
 		run.must(app, "build", "--locked")
 
 		// A clean build of the pinned version fails with the registry's message.
-		cold := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test")
+		cold := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test")
 		out, err := cold.cmd(app, "fetch", "--locked")
 		if err == nil {
 			t.Fatalf("a clean fetch of a removed version succeeded:\n%s", out)
@@ -55,18 +55,18 @@ func TestRealCargo_RemoveRestorePurge(t *testing.T) {
 				"[dependencies]\nkurra-removal-lib = { version = \"0.1\", registry = \"kurra\" }\n",
 			"src/main.rs": "fn main() {}\n",
 		})
-		if out, err := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test").cmd(fresh, "generate-lockfile"); err == nil {
+		if out, err := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test").cmd(fresh, "generate-lockfile"); err == nil {
 			t.Fatalf("a new resolution selected a removed version:\n%s", out)
 		}
 
 		// Restore: the pin installs again from a clean cache.
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("kurra-removal-lib", "0.1.0", "restore"), tokenAdmin)
-		newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test").must(app, "fetch", "--locked")
+		newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test").must(app, "fetch", "--locked")
 
 		// Purge ends it: removed, purged, and no restore.
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("kurra-removal-lib", "0.1.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("kurra-removal-lib", "0.1.0", "purge"), tokenAdmin)
-		if out, err := newCargoRun(t, base+"/cargo/"+hostedSlug, "cg_test").cmd(app, "fetch", "--locked"); err == nil {
+		if out, err := newCargoRun(t, base+"/cargo/"+hostedSlug, "kurra_test").cmd(app, "fetch", "--locked"); err == nil {
 			t.Fatalf("a clean fetch of a purged version succeeded:\n%s", out)
 		}
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, e.crateURL("kurra-removal-lib", "0.1.0", "restore"), tokenAdmin)

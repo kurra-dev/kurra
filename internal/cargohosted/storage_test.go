@@ -86,7 +86,7 @@ func TestPublish_IdenticalBytesShareOneObject(t *testing.T) {
 		t.Fatalf("%d objects stored, want 1", e.blobs.Len())
 	}
 	for _, name := range []string{"left-pad", "right-pad"} {
-		if rec := get(router, hostedURL+"/api/v1/crates/"+name+"/1.0.0/download", "cg_test"); rec.Body.String() != "same" {
+		if rec := get(router, hostedURL+"/api/v1/crates/"+name+"/1.0.0/download", "kurra_test"); rec.Body.String() != "same" {
 			t.Fatalf("%s serves %q", name, rec.Body.String())
 		}
 	}
@@ -102,12 +102,12 @@ func TestPublish_FailedWriteLeavesNothingBehind(t *testing.T) {
 		store.failPut.Store(true)
 
 		requireCargoError(t, publish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")}), http.StatusBadGateway)
-		requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "cg_test"), http.StatusNotFound)
-		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "kurra_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"), http.StatusNotFound)
 
 		store.failPut.Store(false)
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0")})
-		requireStatus(t, get(router, hostedURL+"/le/ft/left-pad", "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, hostedURL+"/le/ft/left-pad", "kurra_test"), http.StatusOK)
 	})
 }
 
@@ -120,16 +120,16 @@ func TestDownload_StorageFailureIsNotAMiss(t *testing.T) {
 
 	store := flaky(e)
 	store.failGet.Store(true)
-	requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusBadGateway)
+	requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"), http.StatusBadGateway)
 
 	store.failGet.Store(false)
-	requireStatus(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusOK)
+	requireStatus(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"), http.StatusOK)
 
 	sum := sha256.Sum256([]byte("bytes"))
 	if err := e.blobs.Delete(context.Background(), cargopackage.BlobKey(e.hosted, hex.EncodeToString(sum[:]))); err != nil {
 		t.Fatal(err)
 	}
-	requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusNotFound)
+	requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"), http.StatusNotFound)
 }
 
 // A version removed earlier (it has a tombstone) is never published again, in
@@ -150,7 +150,7 @@ func TestPublish_TombstonedVersionIsRefused(t *testing.T) {
 		if e.blobs.Len() != before {
 			t.Fatal("a refused publish wrote to storage")
 		}
-		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "cg_test"), http.StatusNotFound)
+		requireCargoError(t, get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test"), http.StatusNotFound)
 		// Another version publishes.
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.2.0")})
 	})
@@ -169,6 +169,6 @@ func TestPurgeHook_DeletesTheRegistrysCrates(t *testing.T) {
 	if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.Cargo}); err != nil {
 		t.Fatal(err)
 	}
-	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "cg_test"), http.StatusNotFound)
-	requireStatus(t, get(router, "/cargo/second/le/ft/left-pad", "cg_test"), http.StatusOK)
+	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "kurra_test"), http.StatusNotFound)
+	requireStatus(t, get(router, "/cargo/second/le/ft/left-pad", "kurra_test"), http.StatusOK)
 }

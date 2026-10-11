@@ -101,7 +101,7 @@ func newSwitchRequest(targetTenantID, cookie string, bearer bool) (*gin.Context,
 		c.Request.AddCookie(&http.Cookie{Name: session.CookieName, Value: cookie})
 	}
 	if bearer {
-		c.Request.Header.Set("Authorization", "Bearer cg_something")
+		c.Request.Header.Set("Authorization", "Bearer kurra_something")
 	}
 	c.Params = gin.Params{{Key: "tenant_id", Value: targetTenantID}}
 	return c, rec

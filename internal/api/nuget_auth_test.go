@@ -17,19 +17,19 @@ func TestNugetAuth(t *testing.T) {
 		want   int
 	}{
 		{"no credentials", http.MethodGet, nil, 401},
-		{"bearer", http.MethodGet, func(r *http.Request) { r.Header.Set("Authorization", "Bearer cg_secret") }, 200},
-		{"basic after challenge", http.MethodGet, func(r *http.Request) { r.SetBasicAuth("u", "cg_secret") }, 200},
-		{"basic invalid", http.MethodGet, func(r *http.Request) { r.SetBasicAuth("u", "cg_wrong") }, 401},
-		{"api key on push", http.MethodPut, func(r *http.Request) { r.Header.Set("X-NuGet-ApiKey", "cg_secret") }, 200},
-		{"api key invalid on push", http.MethodPut, func(r *http.Request) { r.Header.Set("X-NuGet-ApiKey", "cg_wrong") }, 401},
-		{"api key ignored on read", http.MethodGet, func(r *http.Request) { r.Header.Set("X-NuGet-ApiKey", "cg_secret") }, 401},
+		{"bearer", http.MethodGet, func(r *http.Request) { r.Header.Set("Authorization", "Bearer kurra_secret") }, 200},
+		{"basic after challenge", http.MethodGet, func(r *http.Request) { r.SetBasicAuth("u", "kurra_secret") }, 200},
+		{"basic invalid", http.MethodGet, func(r *http.Request) { r.SetBasicAuth("u", "kurra_wrong") }, 401},
+		{"api key on push", http.MethodPut, func(r *http.Request) { r.Header.Set("X-NuGet-ApiKey", "kurra_secret") }, 200},
+		{"api key invalid on push", http.MethodPut, func(r *http.Request) { r.Header.Set("X-NuGet-ApiKey", "kurra_wrong") }, 401},
+		{"api key ignored on read", http.MethodGet, func(r *http.Request) { r.Header.Set("X-NuGet-ApiKey", "kurra_secret") }, 401},
 		{"api key and basic agree", http.MethodPut, func(r *http.Request) {
-			r.Header.Set("X-NuGet-ApiKey", "cg_secret")
-			r.SetBasicAuth("u", "cg_secret")
+			r.Header.Set("X-NuGet-ApiKey", "kurra_secret")
+			r.SetBasicAuth("u", "kurra_secret")
 		}, 200},
 		{"api key and basic differ", http.MethodPut, func(r *http.Request) {
-			r.Header.Set("X-NuGet-ApiKey", "cg_secret")
-			r.SetBasicAuth("u", "cg_wrong")
+			r.Header.Set("X-NuGet-ApiKey", "kurra_secret")
+			r.SetBasicAuth("u", "kurra_wrong")
 		}, 401},
 	}
 	for _, tc := range cases {
@@ -42,13 +42,13 @@ func TestNugetAuth(t *testing.T) {
 				if got := rec.Header().Get("WWW-Authenticate"); got != `Basic realm="kurra"` {
 					t.Fatalf("WWW-Authenticate = %q", got)
 				}
-				if strings.Contains(rec.Body.String(), "cg_") {
+				if strings.Contains(rec.Body.String(), "kurra_") {
 					t.Fatal("response body echoes a token")
 				}
 			}
 		})
 	}
-	if strings.Contains(logs.String(), "cg_") {
+	if strings.Contains(logs.String(), "kurra_") {
 		t.Fatal("token appeared in logs")
 	}
 }

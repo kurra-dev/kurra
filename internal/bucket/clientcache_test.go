@@ -174,7 +174,7 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 		fake := &fakeSTSClient{}
 		store, err := newStore(ctx, StaticSTS{Client: fake}, time.Minute, ResolvedBucket{Bucket: Bucket{
 			Name: "b", Region: "us-east-1", AuthMode: AuthModeAssumeRole,
-			RoleARN: "arn:aws:iam::1:role/r", ExternalID: "cg_ext_1",
+			RoleARN: "arn:aws:iam::1:role/r", ExternalID: "kurra_ext_1",
 		}})
 		if err != nil {
 			t.Fatal(err)
@@ -190,7 +190,7 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 			t.Fatalf("AssumeRole called %d times, want 1", len(fake.inputs))
 		}
 		in := fake.inputs[0]
-		if aws.ToString(in.RoleArn) != "arn:aws:iam::1:role/r" || aws.ToString(in.ExternalId) != "cg_ext_1" || aws.ToInt32(in.DurationSeconds) != 3600 {
+		if aws.ToString(in.RoleArn) != "arn:aws:iam::1:role/r" || aws.ToString(in.ExternalId) != "kurra_ext_1" || aws.ToInt32(in.DurationSeconds) != 3600 {
 			t.Fatalf("AssumeRole input = %+v", in)
 		}
 	})

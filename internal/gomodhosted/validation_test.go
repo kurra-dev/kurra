@@ -133,7 +133,7 @@ func TestUpload_MalformedBody(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPost, e.uploadPath(e.hosted), strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", tc.contentType)
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := serve(router, req)
 			assertEnvelopeStatus(t, rec, http.StatusBadRequest)
 		})

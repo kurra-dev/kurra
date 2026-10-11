@@ -100,8 +100,8 @@ func tfMirrorRegistry() registries.Registry {
 func tfHostDeps(hosted TerraformHosted) Deps {
 	return Deps{
 		Tokens: &fakeTokenStore{tokens: map[string]auth.Principal{
-			"cg_t1": {TenantID: tfHostTenant, OrganizationID: "org1", UserID: "u1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-			"cg_t2": {TenantID: tfOtherTenant, OrganizationID: "org2", UserID: "u2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_t1": {TenantID: tfHostTenant, OrganizationID: "org1", UserID: "u1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_t2": {TenantID: tfOtherTenant, OrganizationID: "org2", UserID: "u2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		}},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
@@ -188,10 +188,10 @@ func TestTerraformHost_AuthAndTenant(t *testing.T) {
 	if rec := tfHostGet(h, &reg, http.MethodGet, path, ""); rec.Code != http.StatusUnauthorized {
 		t.Errorf("no token: status = %d, want 401", rec.Code)
 	}
-	if rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_wrong"); rec.Code != http.StatusUnauthorized {
+	if rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_wrong"); rec.Code != http.StatusUnauthorized {
 		t.Errorf("wrong token: status = %d, want 401", rec.Code)
 	}
-	rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_t2")
+	rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_t2")
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("token of another tenant: status = %d, want 403 (body %s)", rec.Code, rec.Body.String())
 	}
@@ -201,7 +201,7 @@ func TestTerraformHost_AuthAndTenant(t *testing.T) {
 	if spy.last() != "" {
 		t.Fatalf("a refused request reached the hosted handler: %q", spy.last())
 	}
-	if rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_t1"); rec.Code != http.StatusOK || spy.last() != "module-versions acme/vpc/aws" {
+	if rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_t1"); rec.Code != http.StatusOK || spy.last() != "module-versions acme/vpc/aws" {
 		t.Errorf("owner token: status = %d, call = %q", rec.Code, spy.last())
 	}
 }
@@ -217,7 +217,7 @@ func TestTerraformHost_HostedRoutesReachHostedHandler(t *testing.T) {
 		{"/terraform/providers/v1/acme/random/1.0.0/download/linux/amd64", "provider-download acme/random@1.0.0 linux_amd64"},
 	}
 	for _, tc := range cases {
-		rec := tfHostGet(h, &reg, http.MethodGet, tc.path, "cg_t1")
+		rec := tfHostGet(h, &reg, http.MethodGet, tc.path, "kurra_t1")
 		if rec.Code != http.StatusOK || rec.Body.String() != tc.want {
 			t.Errorf("%s: status = %d, body = %q, want %q", tc.path, rec.Code, rec.Body.String(), tc.want)
 		}
@@ -231,7 +231,7 @@ func TestTerraformHost_HostedWithoutHandlerIs404(t *testing.T) {
 		"/terraform/modules/v1/acme/vpc/aws/versions",
 		"/terraform/providers/v1/acme/random/versions",
 	} {
-		if rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_t1"); rec.Code != http.StatusNotFound {
+		if rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_t1"); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status = %d, want 404 and no fall-through to an upstream", path, rec.Code)
 		}
 	}
@@ -257,7 +257,7 @@ func TestTerraformHost_HostedNeverReachesUpstream(t *testing.T) {
 		"/terraform/providers/v1/hashicorp/random/versions",
 		"/terraform/providers/v1/hashicorp/random/1.0.0/download/linux/amd64",
 	} {
-		if rec := tfHostGet(h, &reg, http.MethodGet, path, "cg_t1"); rec.Code != http.StatusNotFound {
+		if rec := tfHostGet(h, &reg, http.MethodGet, path, "kurra_t1"); rec.Code != http.StatusNotFound {
 			t.Errorf("%s: status = %d, want 404", path, rec.Code)
 		}
 	}
@@ -292,7 +292,7 @@ func TestTerraformHost_MirrorNeedsTheOwnersToken(t *testing.T) {
 		"/terraform/modules/v1/hashicorp/consul/aws/versions",
 		"/terraform/providers/v1/hashicorp/random/versions",
 	} {
-		if rec := tfHostGet(h, &mirror, http.MethodGet, path, "cg_t2"); rec.Code != http.StatusForbidden {
+		if rec := tfHostGet(h, &mirror, http.MethodGet, path, "kurra_t2"); rec.Code != http.StatusForbidden {
 			t.Errorf("%s with another tenant's token: status = %d, want 403", path, rec.Code)
 		}
 		if rec := tfHostGet(h, &mirror, http.MethodGet, path, ""); rec.Code != http.StatusUnauthorized {

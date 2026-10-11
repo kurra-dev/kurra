@@ -687,7 +687,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		Registry: reg,
 		Gateway:  gw,
 		Tokens: &fakeTokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			// RoleID set too — resolvePrincipalPermissions resolves by
 			// RoleID, and rbactest's system-role "id" is
 			// just the role's name (see its doc).
@@ -716,13 +716,13 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	return env
 }
 
-// Tokens of newNpmEnv besides cg_test (a publisher: it can publish, deprecate
+// Tokens of newNpmEnv besides kurra_test (a publisher: it can publish, deprecate
 // and tag, but not unpublish).
 const (
-	tokenAdmin     = "cg_admin"
-	tokenUnpublish = "cg_unpublish"
-	tokenReadOnly  = "cg_read"
-	tokenNoPull    = "cg_nopull"
+	tokenAdmin     = "kurra_admin"
+	tokenUnpublish = "kurra_unpublish"
+	tokenReadOnly  = "kurra_read"
+	tokenNoPull    = "kurra_nopull"
 )
 
 // recordingAudit is the audit sink of the hosted governance seam.
@@ -777,12 +777,12 @@ func TestNpmPublish_CreatesVersion_AndGetServesPublishedPackument(t *testing.T) 
 	deps, _ := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "kurra_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("packument GET status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -794,7 +794,7 @@ func TestNpmPublish_CreatesVersion_AndGetServesPublishedPackument(t *testing.T) 
 		t.Fatalf("packument name = %v, want left-pad", doc["name"])
 	}
 
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "kurra_test", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != "tarball-bytes" {
 		t.Fatalf("tarball GET: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
@@ -837,7 +837,7 @@ func TestNpmPublish_RecordsCatalogEntry(t *testing.T) {
 	deps.Gateway.Catalog = recorder
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "tarball-bytes"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -857,18 +857,18 @@ func TestNpmPublish_DuplicateVersion_Returns409(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("first publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v2-different-bytes"))
+	rec = doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v2-different-bytes"))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("republish status = %d, want 409, body = %s", rec.Code, rec.Body.String())
 	}
 
 	// The rejected republish must not touch the original tarball.
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad/-/left-pad-1.0.0.tgz", "kurra_test", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
 		t.Fatalf("original tarball after rejected republish: status = %d, body = %q, want 200 %q", rec.Code, rec.Body.String(), "v1")
 	}
@@ -877,12 +877,12 @@ func TestNpmPublish_DuplicateVersion_Returns409(t *testing.T) {
 func TestNpmPublish_ReadOnlyTokenForbidden(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	deps.Tokens = &fakeTokenStore{
-		validToken: "cg_readonly",
+		validToken: "kurra_readonly",
 		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 	}
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_readonly", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_readonly", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("publish with a reader token: status = %d, want 403, body = %s", rec.Code, rec.Body.String())
 	}
@@ -897,7 +897,7 @@ func TestNpmPublish_RejectsPathTraversalInNameOrVersion(t *testing.T) {
 	router := api.NewRouter(deps)
 
 	t.Run("traversal in the URL-decoded package name", func(t *testing.T) {
-		rec := doNpmRequest(router, http.MethodPut, "/npm/main/..%2f..%2f..%2fetc%2fevil", "cg_test", buildNpmPublishBody("../../../etc/evil", "1.0.0", "tarball-bytes"))
+		rec := doNpmRequest(router, http.MethodPut, "/npm/main/..%2f..%2f..%2fetc%2fevil", "kurra_test", buildNpmPublishBody("../../../etc/evil", "1.0.0", "tarball-bytes"))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
 		}
@@ -917,7 +917,7 @@ func TestNpmPublish_RejectsPathTraversalInNameOrVersion(t *testing.T) {
 				},
 			},
 		})
-		rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", body)
+		rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", body)
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
 		}
@@ -928,7 +928,7 @@ func TestNpmPublish_TenantIsolation(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "t1-bytes"))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "t1-bytes"))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("publish status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -942,14 +942,14 @@ func TestNpmDistTag_AddListDelete(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/beta", "cg_test", []byte(`"1.0.0"`))
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/beta", "kurra_test", []byte(`"1.0.0"`))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("dist-tag add status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/-/package/left-pad/dist-tags", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/-/package/left-pad/dist-tags", "kurra_test", nil)
 	var tags map[string]string
 	if err := json.Unmarshal(rec.Body.Bytes(), &tags); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
@@ -958,11 +958,11 @@ func TestNpmDistTag_AddListDelete(t *testing.T) {
 		t.Fatalf("unexpected dist-tags: %v", tags)
 	}
 
-	rec = doNpmRequest(router, http.MethodDelete, "/npm/main/-/package/left-pad/dist-tags/beta", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodDelete, "/npm/main/-/package/left-pad/dist-tags/beta", "kurra_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("dist-tag delete status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/-/package/left-pad/dist-tags", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/-/package/left-pad/dist-tags", "kurra_test", nil)
 	tags = nil // json.Unmarshal merges into an existing map rather than replacing it
 	_ = json.Unmarshal(rec.Body.Bytes(), &tags)
 	if _, ok := tags["beta"]; ok {
@@ -973,7 +973,7 @@ func TestNpmDistTag_AddListDelete(t *testing.T) {
 func TestNpmDeprecate_SetsAndClearsMessage(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 
 	deprecateBody, _ := json.Marshal(map[string]any{
 		"name": "left-pad",
@@ -982,12 +982,12 @@ func TestNpmDeprecate_SetsAndClearsMessage(t *testing.T) {
 			"1.0.0": map[string]any{"name": "left-pad", "version": "1.0.0", "deprecated": "no longer maintained"},
 		},
 	})
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", deprecateBody)
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", deprecateBody)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("deprecate status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "cg_test", nil)
+	rec = doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "kurra_test", nil)
 	var doc map[string]any
 	_ = json.Unmarshal(rec.Body.Bytes(), &doc)
 	v := doc["versions"].(map[string]any)["1.0.0"].(map[string]any)
@@ -999,7 +999,7 @@ func TestNpmDeprecate_SetsAndClearsMessage(t *testing.T) {
 func TestNpmUnpublish_WholePackage(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 
 	rec := doNpmRequest(router, http.MethodDelete, "/npm/main/left-pad/-rev/"+currentRev(t, router, "left-pad"), tokenAdmin, nil)
 	if rec.Code != http.StatusOK {
@@ -1007,7 +1007,7 @@ func TestNpmUnpublish_WholePackage(t *testing.T) {
 	}
 	// The package is removed, not deleted: nothing is served, but the row
 	// keeps the name with this registry.
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "cg_test", nil); rec.Code != http.StatusNotFound {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "kurra_test", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("packument after unpublish: status = %d, want 404", rec.Code)
 	}
 	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "left-pad"); err != nil {
@@ -1018,8 +1018,8 @@ func TestNpmUnpublish_WholePackage(t *testing.T) {
 func TestNpmUnpublish_OneOfSeveralVersions_ViaPublishPayload(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
 
 	// Real npm CLI's own wire shape for "unpublish one of several
 	// versions": PUT to the package's own -rev path with the full
@@ -1057,15 +1057,15 @@ func TestNpmUnpublish_OneOfSeveralVersions_ViaPublishPayload(t *testing.T) {
 func TestNpmOwnerAdd_PutWithoutVersions_IsRejectedAndDestroysNothing(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
 
 	body, _ := json.Marshal(map[string]any{
 		"_id":         "left-pad",
 		"_rev":        "1-kurra",
 		"maintainers": []map[string]string{{"name": "alice", "email": "alice@example.com"}},
 	})
-	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/1-kurra", "cg_test", body)
+	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad/-rev/1-kurra", "kurra_test", body)
 	if rec.Code != http.StatusNotImplemented {
 		t.Fatalf("owner PUT status = %d, want 501, body = %s", rec.Code, rec.Body.String())
 	}
@@ -1086,9 +1086,9 @@ func TestNpmOwnerAdd_PutWithoutVersions_IsRejectedAndDestroysNothing(t *testing.
 func TestNpmUnpublish_ViaPublishPayload_MultipleRemovalsConflict(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.2.0", "v3"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.2.0", "v3"))
 
 	body, _ := json.Marshal(map[string]any{
 		"_id":      "left-pad",
@@ -1118,8 +1118,8 @@ func lapse(deps api.Deps) {
 func TestNpmPublish_LapsedOrgIsForbiddenFromWrites(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
 	lapse(deps)
 
 	deprecateBody, _ := json.Marshal(map[string]any{
@@ -1140,7 +1140,7 @@ func TestNpmPublish_LapsedOrgIsForbiddenFromWrites(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := doNpmRequest(router, tc.method, tc.path, "cg_test", tc.body)
+			rec := doNpmRequest(router, tc.method, tc.path, "kurra_test", tc.body)
 			if rec.Code != http.StatusForbidden {
 				t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
 			}
@@ -1175,7 +1175,7 @@ func TestNpmPublish_LapsedOrgIsForbiddenFromWrites(t *testing.T) {
 func TestNpmPublish_LapsedOrgCanStillReadAlreadyPublishedPackage(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 	lapse(deps)
 
 	for _, path := range []string{
@@ -1183,7 +1183,7 @@ func TestNpmPublish_LapsedOrgCanStillReadAlreadyPublishedPackage(t *testing.T) {
 		"/npm/main/left-pad/-/left-pad-1.0.0.tgz",
 		"/npm/main/-/package/left-pad/dist-tags",
 	} {
-		rec := doNpmRequest(router, http.MethodGet, path, "cg_test", nil)
+		rec := doNpmRequest(router, http.MethodGet, path, "kurra_test", nil)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s status = %d, want 200 (body: %s)", path, rec.Code, rec.Body.String())
 		}
@@ -1195,9 +1195,9 @@ func TestNpmPublish_LapsedOrgCanStillReadAlreadyPublishedPackage(t *testing.T) {
 func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "cg_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/right-pad", "cg_test", buildNpmPublishBody("right-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
+	doNpmRequest(router, http.MethodPut, "/npm/main/right-pad", "kurra_test", buildNpmPublishBody("right-pad", "1.0.0", "v1"))
 	lapse(deps)
 
 	body, _ := json.Marshal(map[string]any{
@@ -1218,7 +1218,7 @@ func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("unpublish package status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
-	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/right-pad", "cg_test", nil); rec.Code != http.StatusNotFound {
+	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/right-pad", "kurra_test", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("right-pad after unpublish: status = %d, want 404", rec.Code)
 	}
 }

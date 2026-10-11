@@ -72,7 +72,7 @@ func mustUploadTo(t *testing.T, router http.Handler, slug, name, version string)
 
 // mirrorGet reads a path of the tenant's mirror.
 func (e *env) mirrorGet(router http.Handler, path string) *httptest.ResponseRecorder {
-	return doRequest(router, http.MethodGet, "/pypi/"+e.namespace.mirror.Slug+path, "cg_test", jsonIndex)
+	return doRequest(router, http.MethodGet, "/pypi/"+e.namespace.mirror.Slug+path, "kurra_test", jsonIndex)
 }
 
 // With strict mode on (the default of a hosted registry) an upload whose name
@@ -170,7 +170,7 @@ func TestEverHosted_UploadFeedsTheMirrorDenyList(t *testing.T) {
 			t.Fatalf("mirror index = %s (%v)", rec.Body.String(), err)
 		}
 		fileRoute := strings.TrimPrefix(index.Files[0].URL, publicBase)
-		if rec := doRequest(router, http.MethodGet, fileRoute, "cg_test", ""); rec.Code != http.StatusOK || rec.Body.String() != "public-file-bytes" {
+		if rec := doRequest(router, http.MethodGet, fileRoute, "kurra_test", ""); rec.Code != http.StatusOK || rec.Body.String() != "public-file-bytes" {
 			t.Fatalf("mirror file before the upload: %d %s", rec.Code, rec.Body.String())
 		}
 
@@ -209,7 +209,7 @@ func TestEverHosted_UploadFeedsTheMirrorDenyList(t *testing.T) {
 			}
 		}
 		for _, path := range []string{fileRoute, fileRoute + ".metadata"} {
-			if rec := doRequest(router, http.MethodGet, path, "cg_test", ""); rec.Code != http.StatusForbidden {
+			if rec := doRequest(router, http.MethodGet, path, "kurra_test", ""); rec.Code != http.StatusForbidden {
 				t.Errorf("GET %s: status = %d, want 403", path, rec.Code)
 			} else if !strings.Contains(rec.Body.String(), "reserved by a hosted registry") {
 				t.Errorf("GET %s: body %q does not say why", path, rec.Body.String())
@@ -262,7 +262,7 @@ func TestEverHosted_RecordingIsRetriedAndRepeatedByLaterUploads(t *testing.T) {
 	if everHostedHas(t, e, "flaky-two") || eh.Calls != 3 {
 		t.Fatalf("recorded = %v after %d attempts, want 3 failed attempts", everHostedHas(t, e, "flaky-two"), eh.Calls)
 	}
-	if rec := get(router, "/pypi/main/files/flaky-two/flaky-two-1.0.0.tar.gz", "cg_test"); rec.Code != http.StatusOK {
+	if rec := get(router, "/pypi/main/files/flaky-two/flaky-two-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK {
 		t.Fatal("the upload must stand when recording fails")
 	}
 	failed := e.govEvents(audit.ActionEverHostedRecordFailed)
@@ -534,7 +534,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("before the override: %d", rec.Code)
 		}
 		// Only registries:admin may set it.
-		for _, token := range []string{"cg_test"} {
+		for _, token := range []string{"kurra_test"} {
 			if rec := override(token); rec.Code != http.StatusForbidden {
 				t.Fatalf("override with %s: %d, want 403", token, rec.Code)
 			}

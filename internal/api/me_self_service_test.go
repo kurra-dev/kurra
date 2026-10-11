@@ -32,7 +32,7 @@ type fakeMyTokenStore struct {
 
 func (f *fakeMyTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	f.nextID++
-	tok := auth.Token{ID: "tok" + string(rune('0'+f.nextID)), TenantID: tenantID, Name: name, Role: role, CreatedBy: createdBy, Plaintext: "cg_test"}
+	tok := auth.Token{ID: "tok" + string(rune('0'+f.nextID)), TenantID: tenantID, Name: name, Role: role, CreatedBy: createdBy, Plaintext: "kurra_test"}
 	f.tokens = append(f.tokens, tok)
 	return tok, nil
 }

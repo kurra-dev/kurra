@@ -96,7 +96,7 @@ func (e *env) uploadFields(t *testing.T, router http.Handler, token, modulePath,
 // do sends an authenticated request with the given method and headers.
 func do(router http.Handler, method, path string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -319,7 +319,7 @@ func TestFidelity_InfoTime(t *testing.T) {
 		router := e.router()
 		before := time.Now().Add(-2 * time.Second)
 		const commit = "2024-03-04T05:06:07Z"
-		rec := e.uploadFields(t, router, "cg_test", testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0"), map[string]string{"time": commit})
+		rec := e.uploadFields(t, router, "kurra_test", testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0"), map[string]string{"time": commit})
 		requireStatus(t, rec, http.StatusCreated)
 		e.mustUpload(t, router, testModule, "v1.1.0", buildModuleZip(t, testModule, "v1.1.0"))
 
@@ -349,7 +349,7 @@ func TestFidelity_InfoTime(t *testing.T) {
 			t.Errorf("@latest = %s, .info = %s", latest.Body.String(), info.Body.String())
 		}
 
-		bad := e.uploadFields(t, router, "cg_test", testModule, "v1.2.0", buildModuleZip(t, testModule, "v1.2.0"), map[string]string{"time": "yesterday"})
+		bad := e.uploadFields(t, router, "kurra_test", testModule, "v1.2.0", buildModuleZip(t, testModule, "v1.2.0"), map[string]string{"time": "yesterday"})
 		requireStatus(t, bad, http.StatusBadRequest)
 	})
 }
@@ -364,13 +364,13 @@ func TestFidelity_PseudoVersions(t *testing.T) {
 			olderByTime = "v1.2.4-0.20190101000000-bbbbbbbbbbbb" // higher by semver
 			newerByTime = "v0.0.0-20200101000000-aaaaaaaaaaaa"
 		)
-		refused := e.uploadFields(t, router, "cg_test", testModule, newerByTime, buildModuleZip(t, testModule, newerByTime), nil)
+		refused := e.uploadFields(t, router, "kurra_test", testModule, newerByTime, buildModuleZip(t, testModule, newerByTime), nil)
 		requireStatus(t, refused, http.StatusBadRequest)
 		if !strings.Contains(refused.Body.String(), "allow_pseudo") {
 			t.Errorf("body = %s, want allow_pseudo named", refused.Body.String())
 		}
 		for v, commit := range map[string]string{olderByTime: "2019-01-01T00:00:00Z", newerByTime: "2020-01-01T00:00:00Z"} {
-			rec := e.uploadFields(t, router, "cg_test", testModule, v, buildModuleZip(t, testModule, v), map[string]string{"allow_pseudo": "true", "time": commit})
+			rec := e.uploadFields(t, router, "kurra_test", testModule, v, buildModuleZip(t, testModule, v), map[string]string{"allow_pseudo": "true", "time": commit})
 			requireStatus(t, rec, http.StatusCreated)
 		}
 

@@ -162,7 +162,7 @@ func newComposerMirrorEnv(t *testing.T) *composerMirrorEnv {
 		Registry: registry.NewManager(),
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -180,7 +180,7 @@ func (e *composerMirrorEnv) do(method, path string, body *strings.Reader) *httpt
 		body = strings.NewReader("")
 	}
 	req := httptest.NewRequest(method, path, body)
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	if method == http.MethodPost {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
@@ -803,7 +803,7 @@ func TestComposerAdvisories_DeniedNamesNeverLeaveKurra(t *testing.T) {
 
 func postAdvisories(deps Deps, form string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/composer/packagist/api/security-advisories/", strings.NewReader(form))
-	req.SetBasicAuth("token", "cg_test")
+	req.SetBasicAuth("token", "kurra_test")
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
 	NewRouter(deps).ServeHTTP(rec, req)

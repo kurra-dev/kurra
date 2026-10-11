@@ -28,7 +28,7 @@ func doCountedPush(e *env, body []byte, contentType string, contentLength int64)
 	req := httptest.NewRequest(http.MethodPut, hostedURL+"/v3/push", cr)
 	req.ContentLength = contentLength
 	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("X-NuGet-ApiKey", "cg_test")
+	req.Header.Set("X-NuGet-ApiKey", "kurra_test")
 	rec := httptest.NewRecorder()
 	e.router().ServeHTTP(rec, req)
 	return rec, cr

@@ -26,7 +26,7 @@ func TestRealClients_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	dist := c.buildProject("1.2.3")
 	files, _ := filepath.Glob(filepath.Join(dist, "*"))
 	twine := func(extra ...string) (string, error) {
-		args := []string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "cg_test"}
+		args := []string{"upload", "--non-interactive", "--disable-progress-bar", "--repository-url", srv.URL + "/pypi/main/legacy/", "-u", "__token__", "-p", "kurra_test"}
 		return c.run(dist, filepath.Join(c.venv, "bin", "twine"), append(append(args, extra...), files...)...)
 	}
 
@@ -58,7 +58,7 @@ func TestRealClients_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 		t.Fatalf("twine --verbose against the guardrail: err = %v\n%s", err, out)
 	}
 	if uv, lookErr := exec.LookPath("uv"); lookErr == nil {
-		args := append([]string{"publish", "--publish-url", srv.URL + "/pypi/main/legacy/", "--username", "__token__", "--password", "cg_test"}, files...)
+		args := append([]string{"publish", "--publish-url", srv.URL + "/pypi/main/legacy/", "--username", "__token__", "--password", "kurra_test"}, files...)
 		out, err := c.run(dist, uv, args...)
 		t.Logf("uv publish, public name (err=%v):\n%s", err, out)
 		if err == nil || !strings.Contains(out, "409") || !strings.Contains(out, "already public") {
@@ -92,7 +92,7 @@ func TestRealClients_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	}
 
 	// The tenant's mirror now refuses the name, whatever the upstream has.
-	mirror := "http://__token__:cg_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/" + e.namespace.mirror.Slug + "/simple/"
+	mirror := "http://__token__:kurra_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/" + e.namespace.mirror.Slug + "/simple/"
 	pip := filepath.Join(c.venv, "bin", "pip")
 	out, err = c.run(c.home, pip, "install", "--no-cache-dir", "--no-deps", "--index-url", mirror, "--target", filepath.Join(c.home, "site-denied"), "kurra-demo")
 	t.Logf("pip install through the mirror:\n%s", out)
@@ -114,7 +114,7 @@ func TestRealClients_StrictModeGuardrailAndMirrorDenial(t *testing.T) {
 	}
 
 	// The hosted registry itself still serves it.
-	hosted := "http://__token__:cg_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
+	hosted := "http://__token__:kurra_test@" + strings.TrimPrefix(srv.URL, "http://") + "/pypi/main/simple/"
 	c.mustRun(c.home, pip, "install", "--no-cache-dir", "--no-deps", "--index-url", hosted, "--target", filepath.Join(c.home, "site-hosted"), "kurra-demo==1.2.3")
 	if _, err := os.Stat(filepath.Join(c.home, "site-hosted", "kurra_demo.py")); err != nil {
 		t.Fatalf("pip installed no module from the hosted registry: %v", err)

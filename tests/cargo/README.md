@@ -84,7 +84,7 @@ kurra = { index = "sparse+http://localhost:8080/cargo/crates-io/", credential-pr
 ```toml
 # $CARGO_HOME/credentials.toml
 [registries.kurra]
-token = "cg_..."
+token = "kurra_..."
 ```
 
 ```sh

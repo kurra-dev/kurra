@@ -260,7 +260,7 @@ export async function mockAccount(
           name: body.name,
           role: "viewer",
           created_at: "2026-09-30T00:00:00Z",
-          plaintext: "cg_0123456789abcdef0123456789abcdef",
+          plaintext: "kurra_0123456789abcdef0123456789abcdef",
           ...(body.never_expires
             ? {}
             : {

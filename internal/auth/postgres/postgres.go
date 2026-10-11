@@ -222,6 +222,9 @@ func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy
 }
 
 func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
+	if !auth.HasTokenPrefix(plaintext) {
+		return auth.Principal{}, auth.ErrInvalidToken
+	}
 	hash := auth.HashToken(plaintext)
 
 	row := new(apiToken)

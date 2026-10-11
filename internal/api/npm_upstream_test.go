@@ -79,7 +79,7 @@ func TestNpmMetadataGET_UsesRegistryUpstream(t *testing.T) {
 		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -88,7 +88,7 @@ func TestNpmMetadataGET_UsesRegistryUpstream(t *testing.T) {
 	}
 
 	router := NewRouter(withNpmMirrorUpstream(deps, private.URL))
-	rec := doNpmRequest(router, http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
+	rec := doNpmRequest(router, http.MethodGet, "/npm/npmjs/left-pad", "kurra_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -115,7 +115,7 @@ func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
 		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -133,7 +133,7 @@ func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := doNpmRequest(router, http.MethodGet, tc.path, "cg_test", nil)
+			rec := doNpmRequest(router, http.MethodGet, tc.path, "kurra_test", nil)
 			if rec.Code != http.StatusBadRequest {
 				t.Fatalf("status = %d, want 400 (body: %s)", rec.Code, rec.Body.String())
 			}
@@ -156,7 +156,7 @@ func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  asMember(auth.Principal{TenantID: "t1"}),
 		},
 		Usage:                &fakeOCIUsageStore{},
@@ -164,7 +164,7 @@ func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
 
-	rec := doNpmRequest(NewRouter(withNpmMirrorUpstream(deps, private.URL)), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
+	rec := doNpmRequest(NewRouter(withNpmMirrorUpstream(deps, private.URL)), http.MethodGet, "/npm/npmjs/left-pad", "kurra_test", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502; body = %s", rec.Code, rec.Body.String())
 	}

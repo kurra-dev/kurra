@@ -22,7 +22,7 @@ func TestUpload_ConcurrentSameVersion_KeepsWinnersZip(t *testing.T) {
 		reqs := make([]*http.Request, n)
 		for i := range n {
 			zips[i] = buildModuleZipWith(t, modulePath, "v1.0.0", fmt.Sprintf("1.%d", 20+i), fmt.Sprintf("package foo // uploader %d\n", i))
-			reqs[i] = newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), modulePath, "v1.0.0", zips[i])
+			reqs[i] = newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), modulePath, "v1.0.0", zips[i])
 		}
 
 		codes := make([]int, n)
@@ -85,7 +85,7 @@ func TestUpload_ConcurrentFirstUploadsOfNewModule(t *testing.T) {
 		reqs := make([]*http.Request, n)
 		for i := range n {
 			v := "v1.0." + strconv.Itoa(i)
-			reqs[i] = newUploadRequest(t, "cg_test", e.uploadPath(e.hosted), modulePath, v, buildModuleZip(t, modulePath, v))
+			reqs[i] = newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), modulePath, v, buildModuleZip(t, modulePath, v))
 		}
 		codes := make([]int, n)
 		var wg sync.WaitGroup

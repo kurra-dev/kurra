@@ -170,7 +170,7 @@ func serveOCIMirrorOf(t *testing.T, upstreamURL string, req *http.Request) *http
 	deps, upstreams, _ := newOCITestDeps(t)
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamURL, "http://")}
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 	return rec
@@ -330,7 +330,7 @@ func TestOCIProxyGetAuthenticated_InsufficientScopeChallengeNotRelayed(t *testin
 	for _, path := range []string{"/v2/library/alpine/manifests/latest", "/v2/library/alpine/tags/list"} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Host = "mirror.test"
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 
@@ -487,7 +487,7 @@ func newOCITestDeps(t *testing.T) (Deps, *ociTestMirrors, *fakeOCIUsageStore) {
 		Registry: reg,
 		Gateway:  cache.New(reg, storagetest.Shared{Store: store}),
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -537,7 +537,7 @@ func TestOCIHostMirror_BlobCachedOnSecondRequest(t *testing.T) {
 	do := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 		req.Host = "mirror.test"
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec
@@ -583,7 +583,7 @@ func TestOCIHostMirror_BlobGet_RejectsMalformedDigest(t *testing.T) {
 		t.Run(ref, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ref, nil)
 			req.Host = "mirror.test"
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 
@@ -613,7 +613,7 @@ func TestOCIHostMirror_ManifestGetByDigest_RejectsMalformedDigest(t *testing.T) 
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/evil:..%2f..%2f..%2fetc%2fpasswd", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -661,7 +661,7 @@ func TestOCIHostMirror_RejectsInvalidRepoNameAndTag(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
 			req.Host = "mirror.test"
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 
@@ -685,7 +685,7 @@ func TestOCIHostMirror_RejectsInvalidRepoNameAndTag(t *testing.T) {
 	} {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
 		req.Host = "mirror.test"
-		req.Header.Set("Authorization", "Bearer cg_test")
+		req.Header.Set("Authorization", "Bearer kurra_test")
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusOK {
@@ -707,7 +707,7 @@ func TestOCIHostMirror_ArtifactCarriesUpstreamID(t *testing.T) {
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -729,7 +729,7 @@ func TestOCIHostMirror_ManifestByDigestCached(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/myorg/mychart/manifests/"+ociDigestOf(`{"schemaVersion":2}`), nil)
 	req.Host = "helm-mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -761,7 +761,7 @@ func TestOCIHostMirror_ManifestByDigestSetsContentTypeFromBody(t *testing.T) {
 	wantDigest := ociDigestOf(body)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+wantDigest, nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -790,7 +790,7 @@ func TestOCIHostMirror_ProbeReachableAtRoot(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -825,7 +825,7 @@ func TestWithOCIAuth_AcceptsBasicWithTokenAsPassword(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	req.Host = "mirror.test"
-	req.SetBasicAuth("any-username", "cg_test")
+	req.SetBasicAuth("any-username", "kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -868,7 +868,7 @@ func TestWithOCIAuth_RejectsCrossTenantToken(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -928,14 +928,14 @@ func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
 	req.Host = "mirror.test"
-	req.SetBasicAuth("any-username", "cg_test")
+	req.SetBasicAuth("any-username", "kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200, body: %s", rec.Code, rec.Body.String())
 	}
-	if !strings.Contains(rec.Body.String(), `"token":"cg_test"`) || !strings.Contains(rec.Body.String(), `"access_token":"cg_test"`) {
+	if !strings.Contains(rec.Body.String(), `"token":"kurra_test"`) || !strings.Contains(rec.Body.String(), `"access_token":"kurra_test"`) {
 		t.Fatalf("body = %s, want token/access_token echoing the verified credential", rec.Body.String())
 	}
 }
@@ -985,20 +985,20 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	// 2. Token exchange, using real username + kurra token as Basic.
 	tokenReq := httptest.NewRequest(http.MethodGet, "/v2/token", nil)
 	tokenReq.Host = "mirror.test"
-	tokenReq.SetBasicAuth("kurra", "cg_test")
+	tokenReq.SetBasicAuth("kurra", "kurra_test")
 	tokenRec := httptest.NewRecorder()
 	router.ServeHTTP(tokenRec, tokenReq)
 	if tokenRec.Code != http.StatusOK {
 		t.Fatalf("token status = %d, want 200, body: %s", tokenRec.Code, tokenRec.Body.String())
 	}
-	if !strings.Contains(tokenRec.Body.String(), `"access_token":"cg_test"`) {
-		t.Fatalf("token body = %s, want access_token cg_test", tokenRec.Body.String())
+	if !strings.Contains(tokenRec.Body.String(), `"access_token":"kurra_test"`) {
+		t.Fatalf("token body = %s, want access_token kurra_test", tokenRec.Body.String())
 	}
 
 	// 3. Real pull, replaying the returned bearer token.
 	pullReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/"+ociDigestOf("blob-bytes"), nil)
 	pullReq.Host = "mirror.test"
-	pullReq.Header.Set("Authorization", "Bearer cg_test")
+	pullReq.Header.Set("Authorization", "Bearer kurra_test")
 	pullRec := httptest.NewRecorder()
 	router.ServeHTTP(pullRec, pullReq)
 	if pullRec.Code != http.StatusOK || pullRec.Body.String() != "blob-bytes" {
@@ -1014,7 +1014,7 @@ func TestOCIDockerLoginFlow_EndToEnd(t *testing.T) {
 	// 401 back as if kurra itself had rejected the already-valid token.
 	reprobeReq := httptest.NewRequest(http.MethodGet, "/v2/", nil)
 	reprobeReq.Host = "mirror.test"
-	reprobeReq.Header.Set("Authorization", "Bearer cg_test")
+	reprobeReq.Header.Set("Authorization", "Bearer kurra_test")
 	reprobeRec := httptest.NewRecorder()
 	router.ServeHTTP(reprobeRec, reprobeReq)
 	if reprobeRec.Code != http.StatusOK {
@@ -1074,7 +1074,7 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 
 	tagsReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/tags/list", nil)
 	tagsReq.Host = "mirror.test"
-	tagsReq.Header.Set("Authorization", "Bearer cg_test")
+	tagsReq.Header.Set("Authorization", "Bearer kurra_test")
 	tagsRec := httptest.NewRecorder()
 	router.ServeHTTP(tagsRec, tagsReq)
 	if tagsRec.Code != http.StatusOK {
@@ -1086,7 +1086,7 @@ func TestOCILiveProxiedRoutes_RunAuthChallengeAgainstRealUpstream(t *testing.T) 
 
 	manReq := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	manReq.Host = "mirror.test"
-	manReq.Header.Set("Authorization", "Bearer cg_test")
+	manReq.Header.Set("Authorization", "Bearer kurra_test")
 	manRec := httptest.NewRecorder()
 	router.ServeHTTP(manRec, manReq)
 	if manRec.Code != http.StatusOK {
@@ -1152,7 +1152,7 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -1173,7 +1173,7 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 // it, a unit-level assertion since fakeOCIAdapter never dials the network.
 func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 	deps, upstreams, _ := newOCITestDeps(t)
-	deps.Tokens = &fakeOCITokenStore{validToken: "cg_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
+	deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}}
 	adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
 	stubOCIAdapterFactory(t, adapter)
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
@@ -1181,7 +1181,7 @@ func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -1230,7 +1230,7 @@ func TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog(t *testin
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -1269,7 +1269,7 @@ func pushOCITestDeps(t *testing.T) (Deps, *ociTestMirrors) {
 	t.Helper()
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Tokens = &fakeOCITokenStore{
-		validToken: "cg_test",
+		validToken: "kurra_test",
 		// RoleID set too — resolvePrincipalPermissions resolves by
 		// RoleID, and rbactest's system-role "id" is just
 		// the role's name (see its doc).
@@ -1294,7 +1294,7 @@ func TestOCI_BlobGet_StreamsByDefault(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
 
@@ -1323,7 +1323,7 @@ func TestOCI_BlobGet_RedirectsWhenStoreSupportsPresigning(t *testing.T) {
 	router := ociTestHostRouter(deps, upstreams)
 	req := httptest.NewRequest(http.MethodGet, "/v2/library/alpine/blobs/sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 
@@ -1382,7 +1382,7 @@ func ociCachedBlobEnv(t *testing.T) (http.Handler, Deps, *storagetest.PresignSto
 func ociBlobRequest(router http.Handler, method string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, "/v2/library/alpine/blobs/"+ociGateBlobDigest, nil)
 	req.Host = "mirror.test"
-	req.Header.Set("Authorization", "Bearer cg_test")
+	req.Header.Set("Authorization", "Bearer kurra_test")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	return rec
@@ -1527,7 +1527,7 @@ func TestOCIHostMirror_MirrorRefusesPush(t *testing.T) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString(body))
 			req.Host = "mirror.test"
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 
@@ -1581,7 +1581,7 @@ func TestOCIHostMirror_HeadManifestAndBlob(t *testing.T) {
 
 			req := httptest.NewRequest(http.MethodHead, tc.path, nil)
 			req.Host = "mirror.test"
-			req.Header.Set("Authorization", "Bearer cg_test")
+			req.Header.Set("Authorization", "Bearer kurra_test")
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 

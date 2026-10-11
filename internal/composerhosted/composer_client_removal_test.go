@@ -20,7 +20,7 @@ func TestRealComposer_RemoveRestorePurge(t *testing.T) {
 			}
 			return client.runProject(project{
 				repositories: repos, require: map[string]string{widgets: "1.0.0"},
-				auth: client.basicAuth("cg_test"), lock: lock, script: installCmd,
+				auth: client.basicAuth("kurra_test"), lock: lock, script: installCmd,
 			})
 		}
 		for _, v := range []string{"1.0.0", "1.1.0"} {
@@ -48,7 +48,7 @@ func TestRealComposer_RemoveRestorePurge(t *testing.T) {
 		if res = install(""); res.err == nil {
 			t.Fatalf("resolving a removed version succeeded:\n%s", res.output)
 		}
-		res = client.run(hostedSlug, "cg_test", "stable", map[string]string{widgets: "^1.0"})
+		res = client.run(hostedSlug, "kurra_test", "stable", map[string]string{widgets: "^1.0"})
 		if res.err != nil || res.lockedPackage(widgets)["version"] != "1.1.0" {
 			t.Fatalf("install of what remains: err = %v\n%s; want 1.1.0", res.err, res.output)
 		}
@@ -73,7 +73,7 @@ func TestRealComposer_RemoveRestorePurge(t *testing.T) {
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets})
 		res = client.runProject(project{
 			repositories: []any{client.hostedRepo(hostedSlug), publicLookalike(), map[string]any{"packagist.org": false}},
-			require:      map[string]string{widgets: "*"}, auth: client.basicAuth("cg_test"),
+			require:      map[string]string{widgets: "*"}, auth: client.basicAuth("kurra_test"),
 			script: "composer update --no-interaction --no-progress --no-install --no-scripts --no-plugins 2>&1",
 		})
 		if res.err == nil || res.lockedPackage(widgets) != nil || strings.Contains(res.output, "9.9.9") {

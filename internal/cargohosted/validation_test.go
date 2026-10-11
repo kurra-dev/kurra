@@ -106,7 +106,7 @@ func TestPublish_MalformedPayloads(t *testing.T) {
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
-			rec := doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/new", "cg_test", body)
+			rec := doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/new", "kurra_test", body)
 			requireCargoError(t, rec, http.StatusBadRequest)
 		})
 	}
@@ -124,7 +124,7 @@ func TestPublish_ClientCksumIsIgnored(t *testing.T) {
 	m["cksum"] = strings.Repeat("0", 64)
 	mustPublish(t, router, publishSpec{meta: m, crate: []byte("real bytes")})
 
-	rec := get(router, hostedURL+"/le/ft/left-pad", "cg_test")
+	rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
 	if strings.Contains(rec.Body.String(), strings.Repeat("0", 64)) {
 		t.Fatalf("the client's cksum reached the index: %s", rec.Body.String())
 	}

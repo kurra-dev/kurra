@@ -53,7 +53,7 @@ func realNpmWrites(t *testing.T, env *npmEnv) {
 		writeFile(t, rc, "registry="+registry+"\n//"+hostPort+"/npm/"+hostedSlug+"/:_authToken="+token+"\n")
 		return &npmClient{t: t, home: filepath.Join(root, "home-"+name), rc: rc}
 	}
-	publisher := clientFor("publisher", "cg_test")
+	publisher := clientFor("publisher", "kurra_test")
 	unpublisher := clientFor("unpublisher", tokenUnpublish)
 	admin := clientFor("admin", tokenAdmin)
 

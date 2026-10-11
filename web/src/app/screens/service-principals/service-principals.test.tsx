@@ -18,7 +18,7 @@ import { ServicePrincipals } from "./service-principals";
 import type { ServicePrincipalsSearch } from "./service-principals-state";
 
 const AT = "2026-09-01T10:00:00Z";
-const SECRET = "cg_0123456789abcdef0123456789abcdef";
+const SECRET = "kurra_0123456789abcdef0123456789abcdef";
 const BASE = "/api/v1/tenants/t1/service-principals";
 
 const json = (body: unknown, status = 200) =>

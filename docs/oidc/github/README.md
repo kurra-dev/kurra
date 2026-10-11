@@ -35,7 +35,7 @@ reach for instead.
 A successful GitHub login signs the browser into kurra's web console:
 it creates a server-side session, sets its cookie
 (`kurra_session`), and redirects into `/dashboard/`. There's no token
-shown on screen: minting a long-lived `cg_...` API token (the same
+shown on screen: minting a long-lived `kurra_...` API token (the same
 `auth.Token` the admin API issues) is a separate, in-app action from the
 console's Tokens screen once signed in, not something login itself
 does. See [auth.md](auth.md) for why that split exists and

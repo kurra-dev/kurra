@@ -112,7 +112,7 @@ func newCosignMirrorEnv(t *testing.T) *cosignMirrorEnv {
 		Registry: rm,
 		Gateway:  gw,
 		Tokens: &fakeOCITokenStore{
-			validToken: "cg_test",
+			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		},
 		PermissionResolver:   NewPermissionResolver(rbactest.NewStore(), nil),
@@ -129,7 +129,7 @@ func newCosignMirrorEnv(t *testing.T) *cosignMirrorEnv {
 }
 
 func (e *cosignMirrorEnv) get(path string) *httptest.ResponseRecorder {
-	req := ociGet(path, "cg_test")
+	req := ociGet(path, "kurra_test")
 	req.Host = "gcr.registry.test"
 	return serveOCIHost(e.deps, e.reg, req)
 }

@@ -166,7 +166,7 @@ func TestAdmin_RemovesPseudoAndIncompatibleVersions(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		const pseudo = "v0.0.0-20200101000000-aaaaaaaaaaaa"
-		rec := e.uploadFields(t, router, "cg_test", testModule, pseudo, buildModuleZip(t, testModule, pseudo), map[string]string{"allow_pseudo": "true"})
+		rec := e.uploadFields(t, router, "kurra_test", testModule, pseudo, buildModuleZip(t, testModule, pseudo), map[string]string{"allow_pseudo": "true"})
 		requireStatus(t, rec, http.StatusCreated)
 		const legacy, incompatible = "example.com/legacy", "v2.0.0+incompatible"
 		legacyZip := buildModuleZipFiles(t, legacy, incompatible, map[string]string{"foo.go": "package foo\n"})
@@ -179,7 +179,7 @@ func TestAdmin_RemovesPseudoAndIncompatibleVersions(t *testing.T) {
 		// v2.0.0 without the suffix is a different version.
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"module": legacy, "version": "v2.0.0"})
 		requireStatus(t, e.upload(t, router, e.hosted, legacy, incompatible, legacyZip), http.StatusConflict)
-		rec = e.uploadFields(t, router, "cg_test", testModule, pseudo, buildModuleZip(t, testModule, pseudo), map[string]string{"allow_pseudo": "true"})
+		rec = e.uploadFields(t, router, "kurra_test", testModule, pseudo, buildModuleZip(t, testModule, pseudo), map[string]string{"allow_pseudo": "true"})
 		requireStatus(t, rec, http.StatusConflict)
 	})
 }
@@ -196,7 +196,7 @@ func TestAdmin_Restore(t *testing.T) {
 		e.mustAdmin(t, http.StatusConflict, "restore", tokenAdmin, restore) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, restore)
 
-		e.mustAdmin(t, http.StatusForbidden, "restore", "cg_test", restore) // go:publish is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, "restore", "kurra_test", restore) // go:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, "restore", tokenReader, restore)
 		e.mustAdmin(t, http.StatusNotFound, "restore", tokenAdmin, adminBody{"module": testModule, "version": "v9.9.9"})
 		e.mustAdmin(t, http.StatusUnprocessableEntity, "restore", tokenAdmin, adminBody{"module": testModule})
@@ -253,7 +253,7 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		purge := adminBody{"module": testModule, "version": "v1.0.0"}
 		e.mustAdmin(t, http.StatusConflict, "purge", tokenAdmin, purge) // not removed
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, purge)
-		e.mustAdmin(t, http.StatusForbidden, "purge", "cg_test", purge)
+		e.mustAdmin(t, http.StatusForbidden, "purge", "kurra_test", purge)
 		e.mustAdmin(t, http.StatusForbidden, "purge", tokenReader, purge)
 		if e.blobs.Len() != base {
 			t.Fatalf("a refused purge deleted objects: %d, want %d", e.blobs.Len(), base)
@@ -313,7 +313,7 @@ func TestAdmin_PurgeModuleNeedsEveryVersionRemoved(t *testing.T) {
 			t.Fatalf("a refused purge deleted objects: %d", e.blobs.Len())
 		}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"module": testModule})
-		e.mustAdmin(t, http.StatusForbidden, "purge", "cg_test", adminBody{"module": testModule})
+		e.mustAdmin(t, http.StatusForbidden, "purge", "kurra_test", adminBody{"module": testModule})
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"module": testModule}))
 		if res.State != "purged" || len(res.Versions) != 2 {
 			t.Fatalf("purge result = %+v", res)
@@ -378,7 +378,7 @@ func TestAdmin_RemovalNeedsGoDelete(t *testing.T) {
 	e.uploadVersion(t, router, testModule, "v1.0.0")
 	body := adminBody{"module": testModule, "version": "v1.0.0"}
 
-	e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+	e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", body)
 	e.mustAdmin(t, http.StatusOK, "remove", tokenDeleter, body)
 	e.mustAdmin(t, http.StatusForbidden, "restore", tokenDeleter, body)
 	e.mustAdmin(t, http.StatusOK, "restore", tokenAdmin, body)
@@ -396,7 +396,7 @@ func TestAdmin_RegistryAndTenantScope(t *testing.T) {
 
 		other := "/api/v1/tenants/other-tenant/registries/" + e.hosted + "/go-modules/remove"
 		requireStatus(t, e.adminDoAt(other, tokenAdmin, body), http.StatusForbidden)
-		e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", body)
+		e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", body)
 		e.mustAdmin(t, http.StatusForbidden, "remove", tokenReader, body)
 		e.mustAdmin(t, http.StatusUnauthorized, "remove", "not-a-token", body)
 		e.mustAdmin(t, http.StatusForbidden, "remove", tokenOther, body)
@@ -454,7 +454,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		before := len(rec.all())
-		e.mustAdmin(t, http.StatusForbidden, "remove", "cg_test", adminBody{"module": testModule, "version": "v1.2.0"})
+		e.mustAdmin(t, http.StatusForbidden, "remove", "kurra_test", adminBody{"module": testModule, "version": "v1.2.0"})
 		e.mustAdmin(t, http.StatusNotFound, "remove", tokenAdmin, adminBody{"module": testModule, "version": "v9.9.9"})
 		if len(rec.all()) != before {
 			t.Fatalf("refused calls reported %d events", len(rec.all())-before)

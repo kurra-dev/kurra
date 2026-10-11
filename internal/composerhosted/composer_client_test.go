@@ -268,7 +268,7 @@ func TestRealComposerClient(t *testing.T) {
 			e.mustUpload(t, router, v, z)
 		}
 
-		res := client.run(hostedSlug, "cg_test", "stable", map[string]string{"acme/widgets": "^1.0"})
+		res := client.run(hostedSlug, "kurra_test", "stable", map[string]string{"acme/widgets": "^1.0"})
 		if res.err != nil {
 			t.Fatalf("composer install failed: %v\n%s", res.err, res.output)
 		}
@@ -292,7 +292,7 @@ func TestRealComposerClient(t *testing.T) {
 		}
 
 		// A branch version comes from the ~dev document.
-		res = client.run(hostedSlug, "cg_test", "dev", map[string]string{"acme/widgets": "dev-main"})
+		res = client.run(hostedSlug, "kurra_test", "dev", map[string]string{"acme/widgets": "dev-main"})
 		if res.err != nil {
 			t.Fatalf("composer install of dev-main failed: %v\n%s", res.err, res.output)
 		}
@@ -308,12 +308,12 @@ func TestRealComposerClient(t *testing.T) {
 
 		// A package the registry does not hold is not found, with Packagist
 		// disabled in the project and no fall-through in kurra.
-		res = client.run(hostedSlug, "cg_test", "stable", map[string]string{"acme/missing": "*"})
+		res = client.run(hostedSlug, "kurra_test", "stable", map[string]string{"acme/missing": "*"})
 		if res.err == nil || !strings.Contains(res.output, "acme/missing") {
 			t.Fatalf("a missing package: err = %v, output:\n%s; want a not-found failure", res.err, res.output)
 		}
 		// An unknown registry slug fails on the packages.json fetch.
-		res = client.run("no-such-registry", "cg_test", "stable", map[string]string{"acme/widgets": "^1.0"})
+		res = client.run("no-such-registry", "kurra_test", "stable", map[string]string{"acme/widgets": "^1.0"})
 		if res.err == nil || !strings.Contains(res.output, "404") {
 			t.Fatalf("an unknown registry: err = %v, output:\n%s; want a 404 failure", res.err, res.output)
 		}

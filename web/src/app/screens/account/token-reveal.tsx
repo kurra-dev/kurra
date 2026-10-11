@@ -6,7 +6,7 @@ import type { MyToken } from "../../lib/types-account";
 import { useAccountMessages } from "./account.messages";
 import { useTokenMessages } from "./tokens.messages";
 
-const TOKEN_PREFIX = "cg_";
+const TOKEN_PREFIX = "kurra_";
 
 /**
  * A new token's secret, shown once in its own dialog after the form page closes. The summary is the access the server

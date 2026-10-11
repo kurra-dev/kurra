@@ -23,7 +23,7 @@ func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 		UpstreamHTTPClient:   fakeUpstreamClient(body, http.Header{"Content-Type": {"application/json"}}),
 		NpmMaxMetadataBytes:  limit,
 		PermissionResolver:   testPermissionResolver(),
-		Tokens:               &fakeOCITokenStore{validToken: "cg_test", principal: asMember(auth.Principal{TenantID: "t1"})},
+		Tokens:               &fakeOCITokenStore{validToken: "kurra_test", principal: asMember(auth.Principal{TenantID: "t1"})},
 		Usage:                &fakeOCIUsageStore{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
@@ -36,7 +36,7 @@ func npmBoundsRouter(body *countingBody, limit int64) http.Handler {
 func TestNpmMetadataGET_OversizePackumentIs502(t *testing.T) {
 	const limit = 4096
 	body := &countingBody{head: `{"name":"left-pad","pad":"`, endless: true}
-	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
+	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/npmjs/left-pad", "kurra_test", nil)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502 (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -51,7 +51,7 @@ func TestNpmMetadataGET_AtLimitPackumentStillServed(t *testing.T) {
 	prefix, suffix := `{"name":"left-pad","pad":"`, `"}`
 	doc := prefix + strings.Repeat("a", limit-len(prefix)-len(suffix)) + suffix
 	body := &countingBody{head: doc}
-	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/npmjs/left-pad", "cg_test", nil)
+	rec := doNpmRequest(npmBoundsRouter(body, limit), http.MethodGet, "/npm/npmjs/left-pad", "kurra_test", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %.200s)", rec.Code, rec.Body.String())
 	}

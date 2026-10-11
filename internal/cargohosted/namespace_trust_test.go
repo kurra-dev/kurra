@@ -106,7 +106,7 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 		}
 
 		// Reading and the rest keep working.
-		requireStatus(t, get(router, indexPath("lapse-one"), "cg_test"), http.StatusOK)
+		requireStatus(t, get(router, indexPath("lapse-one"), "kurra_test"), http.StatusOK)
 		yank := hostedURL + "/api/v1/crates/lapse-one/1.0.0/"
 		for _, step := range []struct {
 			name string

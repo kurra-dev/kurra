@@ -230,7 +230,7 @@ function stubApi(world: World = {}) {
       const ids: string[] = body.registry_ids ?? [];
       const created = token("new", {
         name: body.name,
-        plaintext: "cg_0123456789abcdef0123456789abcdef",
+        plaintext: "kurra_0123456789abcdef0123456789abcdef",
         ...(body.never_expires ? {} : { expires_at: "2026-12-01T00:00:00Z" }),
         scope: {
           permissions: body.permissions ?? [],

@@ -125,7 +125,7 @@ func TestAdmin_RemoveVersionIsGoneEverywhere(t *testing.T) {
 		}
 
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
-			requireStatus(t, request(router, method, gemFile("rake", "1.0"), "cg_test", nil, nil), http.StatusNotFound)
+			requireStatus(t, request(router, method, gemFile("rake", "1.0"), "kurra_test", nil, nil), http.StatusNotFound)
 		}
 		if rec := get(router, gemFile("rake", "2.0.0")); rec.Code != http.StatusOK {
 			t.Fatalf("the other version: status = %d", rec.Code)
@@ -237,7 +237,7 @@ func TestAdmin_Restore(t *testing.T) {
 		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, yankForm("my-gem", "1.0.0")), http.StatusOK)
 		removedETag := get(router, hostedURL+"/info/my-gem").Header().Get("ETag")
 
-		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "cg_test") // rubygems:publish is not registries:admin
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, "kurra_test") // rubygems:publish is not registries:admin
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, restore, tokenReader)
 		e.mustAdmin(t, http.StatusNotFound, http.MethodPost, e.gemURL("my-gem", "9.9.9", "restore"), tokenAdmin)
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodPost, restore, tokenAdmin))
@@ -291,7 +291,7 @@ func TestAdmin_PurgeDeletesContentAndKeepsTheTombstone(t *testing.T) {
 		purge := e.gemURL("my-gem", "1.0.0", "purge")
 		e.mustAdmin(t, http.StatusConflict, http.MethodPost, purge, tokenAdmin) // not removed
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.gemURL("my-gem", "1.0.0"), tokenAdmin)
-		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, "kurra_test")
 		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, purge, tokenReader)
 		if e.blobs.Len() != base {
 			t.Fatalf("a refused purge deleted objects: %d, want %d", e.blobs.Len(), base)
@@ -331,7 +331,7 @@ func TestAdmin_PurgeGemNeedsEveryVersionRemoved(t *testing.T) {
 			t.Fatalf("a refused purge deleted objects: %d", e.blobs.Len())
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.gemURL("my-gem"), tokenAdmin)
-		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.gemURL("my-gem", "purge"), "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodPost, e.gemURL("my-gem", "purge"), "kurra_test")
 		res := decodeResult(t, e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "purge"), tokenAdmin))
 		if res.State != "purged" || len(res.Versions) != 2 {
 			t.Fatalf("purge result = %+v", res)
@@ -380,7 +380,7 @@ func TestAdmin_RegistryAndTenantScope(t *testing.T) {
 
 		other := "/api/v1/tenants/other-tenant/registries/" + e.hosted + "/rubygems-gems/my-gem/1.0.0"
 		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, other, tokenAdmin)
-		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.gemURL("my-gem", "1.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.gemURL("my-gem", "1.0.0"), "kurra_test")
 		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.gemURL("my-gem", "1.0.0"), tokenReader)
 		e.mustAdmin(t, http.StatusUnauthorized, http.MethodDelete, e.gemURL("my-gem", "1.0.0"), "not-a-token")
 
@@ -426,7 +426,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		before := rec.count()
-		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.gemURL("my-gem", "2.0.0"), "cg_test")
+		e.mustAdmin(t, http.StatusForbidden, http.MethodDelete, e.gemURL("my-gem", "2.0.0"), "kurra_test")
 		e.mustAdmin(t, http.StatusNotFound, http.MethodDelete, e.gemURL("my-gem", "9.9.9"), tokenAdmin)
 		if rec.count() != before {
 			t.Fatalf("refused calls reported %d events", rec.count()-before)

@@ -183,7 +183,7 @@ neither has a browser to leave signed into anything: a CLI or a
 non-interactive SAML/OIDC callback has nothing to render a cookie
 into. GitHub login is the one flow with a browser sitting in front of a
 web console the whole time, so it signs that browser in directly instead
-of making the human copy-paste a token to use it. Minting a `cg_...`
+of making the human copy-paste a token to use it. Minting a `kurra_...`
 token is still possible once signed in: it's a separate, ordinary
 in-app action from the Tokens screen (`POST
 /api/v1/tenants/{tenantID}/tokens`), independent of any session; either

@@ -22,7 +22,7 @@ const (
 // send is an authenticated request with extra headers.
 func send(router http.Handler, method, path string, headers map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
-	req.SetBasicAuth("__token__", "cg_test")
+	req.SetBasicAuth("__token__", "kurra_test")
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -145,7 +145,7 @@ func TestSimpleIndex_JSONGolden(t *testing.T) {
 	sdistSHA, _, _ := digests(sdist)
 	wheelSHA, _, _ := digests(wheel)
 	v2SHA, _, _ := digests([]byte("v2"))
-	rec := get(router, "/pypi/main/simple/demo-pkg/", "cg_test")
+	rec := get(router, "/pypi/main/simple/demo-pkg/", "kurra_test")
 	if got := rec.Header().Get("Content-Type"); got != jsonType {
 		t.Fatalf("Content-Type = %q, want %q", got, jsonType)
 	}
@@ -186,7 +186,7 @@ func TestSimpleIndex_JSONGolden(t *testing.T) {
 	// Yank with a reason and without: the reason, or true.
 	yank(t, e, "demo-pkg", "1.0", `bad "build" <broken>`)
 	yank(t, e, "demo-pkg", "2.0", "")
-	got = decodeIndex(t, get(router, "/pypi/main/simple/demo-pkg/", "cg_test").Body.Bytes())
+	got = decodeIndex(t, get(router, "/pypi/main/simple/demo-pkg/", "kurra_test").Body.Bytes())
 	files := got["files"].([]any)
 	for i, wantYank := range []any{`bad "build" <broken>`, `bad "build" <broken>`, true} {
 		if y := files[i].(map[string]any)["yanked"]; y != wantYank {
@@ -240,7 +240,7 @@ func TestSimpleIndex_AllRemovedIsEmpty200(t *testing.T) {
 	mustUpload(t, router, uploadSpec{})
 	removeRelease(t, e, "my-package", "1.0.0")
 
-	rec := get(router, "/pypi/main/simple/my-package/", "cg_test")
+	rec := get(router, "/pypi/main/simple/my-package/", "kurra_test")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
@@ -252,7 +252,7 @@ func TestSimpleIndex_AllRemovedIsEmpty200(t *testing.T) {
 	if html.Code != http.StatusOK || strings.Contains(html.Body.String(), "<a ") {
 		t.Fatalf("HTML: status = %d, body = %s, want 200 with no links", html.Code, html.Body.String())
 	}
-	if rec := get(router, "/pypi/main/simple/never-published/", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/main/simple/never-published/", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("unpublished name: status = %d, want 404", rec.Code)
 	}
 }
@@ -327,11 +327,11 @@ func TestSimpleIndex_NoOpWritesKeepETag(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 	mustUpload(t, router, uploadSpec{})
-	tag := get(router, "/pypi/main/simple/my-package/", "cg_test").Header().Get("ETag")
+	tag := get(router, "/pypi/main/simple/my-package/", "kurra_test").Header().Get("ETag")
 
 	mustUpload(t, router, uploadSpec{}) // identical re-upload
 	unyank(t, e, "my-package", "1.0.0") // not yanked
-	if got := get(router, "/pypi/main/simple/my-package/", "cg_test").Header().Get("ETag"); got != tag {
+	if got := get(router, "/pypi/main/simple/my-package/", "kurra_test").Header().Get("ETag"); got != tag {
 		t.Fatalf("ETag = %s after no-op writes, want %s", got, tag)
 	}
 }
@@ -347,7 +347,7 @@ func TestSimpleRoot_ListsProjects(t *testing.T) {
 	other := e.addHosted("t1", "other")
 	mustUpload(t, router, uploadSpec{name: "elsewhere", slug: other.Slug})
 
-	rec := get(router, "/pypi/main/simple/", "cg_test")
+	rec := get(router, "/pypi/main/simple/", "kurra_test")
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != jsonType {
 		t.Fatalf("status = %d, Content-Type = %q", rec.Code, rec.Header().Get("Content-Type"))
 	}
@@ -381,7 +381,7 @@ func TestSimpleRoot_ListsProjects(t *testing.T) {
 	if rec := send(router, http.MethodGet, "/pypi/main/simple/", map[string]string{"Accept": "image/png"}); rec.Code != http.StatusNotAcceptable {
 		t.Fatalf("unacceptable: status = %d, want 406", rec.Code)
 	}
-	if rec := get(router, "/pypi/pypi/simple/", "cg_test"); rec.Code != http.StatusNotFound {
+	if rec := get(router, "/pypi/pypi/simple/", "kurra_test"); rec.Code != http.StatusNotFound {
 		t.Fatalf("mirror root: status = %d, want 404", rec.Code)
 	}
 	if rec := get(router, "/pypi/main/simple/", tokenOther); rec.Code != http.StatusNotFound {

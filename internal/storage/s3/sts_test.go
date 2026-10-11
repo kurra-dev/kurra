@@ -56,7 +56,7 @@ func assumedStore(fake *fakeSTS, ttl time.Duration) *Store {
 	return NewAssumeRole(AssumeRoleConfig{
 		Bucket: "tenant-bucket", Region: "us-east-1",
 		RoleARN:    "arn:aws:iam::123456789012:role/tenant-bucket",
-		ExternalID: "cg_ext_test", STSClient: fake, PresignTTL: ttl,
+		ExternalID: "kurra_ext_test", STSClient: fake, PresignTTL: ttl,
 	})
 }
 
@@ -111,7 +111,7 @@ func TestNewAssumeRole_RequestsAnHourSessionForTheTenantsRole(t *testing.T) {
 	if aws.ToString(in.RoleArn) != "arn:aws:iam::123456789012:role/tenant-bucket" {
 		t.Fatalf("RoleArn = %q", aws.ToString(in.RoleArn))
 	}
-	if aws.ToString(in.ExternalId) != "cg_ext_test" {
+	if aws.ToString(in.ExternalId) != "kurra_ext_test" {
 		t.Fatalf("ExternalId = %q", aws.ToString(in.ExternalId))
 	}
 	if aws.ToString(in.RoleSessionName) == "" {
