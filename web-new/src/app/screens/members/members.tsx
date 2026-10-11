@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
@@ -50,6 +43,7 @@ import type {
   MemberSession,
   TenantUser,
 } from "../../lib/types-members";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import type { FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
@@ -179,13 +173,7 @@ export function Members({
     null,
   );
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const forbidden =
     !canRead ||

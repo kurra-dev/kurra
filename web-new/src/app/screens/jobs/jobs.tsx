@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
 import { Banner } from "@/components/banner";
 import { resolveZone } from "@/components/datetime-picker";
@@ -30,8 +30,9 @@ import {
   useJobQueues,
   useJobs,
 } from "../../lib/queries/jobs";
-import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { JOB_STATES } from "../../lib/types-jobs";
+import { useDocumentTitle } from "../../lib/use-document-title";
+import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { usePageTrail } from "../activity/activity-state";
 import { FilterMulti } from "../activity/filters";
 import { useJobColumns } from "./columns";
@@ -76,13 +77,7 @@ export function Jobs({ search, onSearchChange }: JobsProps) {
   const iana = resolveZone(zone);
   const columns = useJobColumns(iana, (j) => onSearchChange({ job: j.id }));
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const canRead = me.permissions.includes("org_jobs:read");
   const canWrite = me.permissions.includes("org_jobs:write");

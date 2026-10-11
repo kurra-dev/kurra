@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
@@ -24,6 +24,7 @@ import { useAuth } from "../../lib/auth";
 import { useAdvisories } from "../../lib/queries/advisories";
 import { useAdvisoryVerdicts } from "../../lib/queries/package-detail";
 import { useEntitlements } from "../../lib/queries/shell";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { joinList, splitList, usePageTrail } from "../activity/activity-state";
 import { FilterMulti } from "../activity/filters";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
@@ -84,13 +85,7 @@ export function SecurityAdvisories({
   const apiErrorCopy = useApiErrorCopy();
 
   // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   const canRead = me.permissions.includes("governance:read");
   const applied = appliedFilterCount(search);

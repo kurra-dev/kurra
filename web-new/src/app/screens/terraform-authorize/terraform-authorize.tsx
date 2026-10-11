@@ -39,6 +39,7 @@ import {
   useTerraformAuthorize,
   type TerraformAuthorizeInput,
 } from "../../lib/queries/terraform";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useLifetimeMessages } from "../account/account.messages";
 import {
   lifetimeHelper,
@@ -72,17 +73,6 @@ function CenteredCard({ children }: { children: ReactNode }) {
       </div>
     </main>
   );
-}
-
-function useDocumentTitle(title: string) {
-  // Before the page's own content paints.
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = title;
-    return () => {
-      document.title = previous;
-    };
-  }, [title]);
 }
 
 /** A request that cannot be used: no consent is shown and nothing is navigated to. */

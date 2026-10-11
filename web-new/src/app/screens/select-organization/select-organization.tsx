@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Avatar } from "@/components/avatar";
 import { initialsOf } from "@/components/avatar/avatar.initials";
@@ -23,6 +17,7 @@ import {
   type OrganizationChoice,
   type SelectOrganizationInfo,
 } from "../../lib/queries/select-organization";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useSelectOrganizationMessages } from "./select-organization.messages";
 
 /** Full navigation: the session cookie was just set, so the app has to load from scratch. */
@@ -122,13 +117,7 @@ export function SelectOrganization({
 
   const info = useSelectOrganizationInfo(heldToken);
 
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   if (heldToken === "" || (info.isError && isRefused(info.error))) {
     return <DeadEnd title={t.invalidTitle} body={t.invalidBody} />;

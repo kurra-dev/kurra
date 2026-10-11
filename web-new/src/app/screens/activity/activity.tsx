@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   resolveZone,
@@ -34,6 +34,7 @@ import { multiOf } from "../../lib/queries/activity";
 import { useServicePrincipalNames } from "../../lib/queries/service-principals";
 import { useEntitlements } from "../../lib/queries/shell";
 import { formatLocalTimestamp } from "../../lib/time";
+import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { useActivityMessages } from "./activity.messages";
 import {
@@ -92,13 +93,7 @@ export function Activity({
   const [exporting, setExporting] = useState(false);
 
   // Before the header's own effect checks the title (PGH-05).
-  useLayoutEffect(() => {
-    const previous = document.title;
-    document.title = t.documentTitle;
-    return () => {
-      document.title = previous;
-    };
-  }, [t.documentTitle]);
+  useDocumentTitle(t.documentTitle);
 
   // The org-wide feed; a tenant's own audit trail is audit:read.
   const canRead = me.permissions.includes("org_audit:read");
