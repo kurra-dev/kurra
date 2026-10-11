@@ -100,8 +100,7 @@ test.describe("signed-in render", () => {
     await expect(nav.getByRole("link", { name: /^Members/ })).toContainText(
       "24",
     );
-    // Tokens spans two server pages: the total is not known from the first page, so no count is shown
-    // (the cursor is never followed for a menu badge).
+    // Tokens is a page not built yet: its entry is not a link and shows no count.
     await expect(
       nav.getByRole("link", { name: "Tokens", exact: true }),
     ).toBeVisible();
@@ -214,7 +213,8 @@ test.describe("network", () => {
     page,
   }) => {
     const paths: string[] = [];
-    page.on("request", (r) => {
+    // Finished requests: the dev server mounts every component twice, and a cancelled first request does not finish.
+    page.on("requestfinished", (r) => {
       const u = new URL(r.url());
       if (u.pathname.startsWith("/api/")) paths.push(u.pathname);
     });
@@ -254,15 +254,28 @@ test.describe("network", () => {
     expect(errors).toEqual([]);
   });
 
-  test("a viewer requests only the sources they may read", async ({ page }) => {
+  test("the menu asks for its counts in one request, and a viewer is told only what they may list", async ({
+    page,
+  }) => {
     const paths: string[] = [];
-    page.on("request", (r) => paths.push(new URL(r.url()).pathname));
+    // Finished requests, as above.
+    page.on("requestfinished", (r) => paths.push(new URL(r.url()).pathname));
     await open(page, { me: viewerMe });
     await page.waitForTimeout(500);
-    for (const tail of ["/credentials", "/users", "/tokens", "/governance"]) {
+    for (const tail of [
+      "/upstream-credentials",
+      "/users",
+      "/tokens",
+      "/governance",
+    ]) {
       expect(paths.some((p) => p.endsWith(tail))).toBe(false);
     }
-    expect(paths.some((p) => p.endsWith("/registries"))).toBe(true);
+    expect(paths.filter((p) => p.endsWith("/counts"))).toHaveLength(1);
+    const nav = menu(page);
+    await expect(nav.getByRole("link", { name: /^Mirrors/ })).toContainText(
+      "4",
+    );
+    await expect(nav.getByRole("link", { name: /^Members/ })).toHaveCount(0);
   });
 });
 

@@ -5,6 +5,7 @@ import {
   createQueryClient,
   DEFAULT_STALE_TIME_MS,
   retryPolicy,
+  TENANT_COUNTS_KEY,
 } from "./query-client";
 
 const goToSignIn = vi.hoisted(() => vi.fn());
@@ -59,6 +60,30 @@ describe("createQueryClient", () => {
       .fetchQuery({ queryKey: ["packages"], queryFn: signedOut })
       .catch(() => {});
     expect(goToSignIn).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes the menu's counts after any mutation succeeds, and not after one fails", async () => {
+    const client = createQueryClient();
+    let counted = 0;
+    await client.prefetchQuery({
+      queryKey: [TENANT_COUNTS_KEY, "t1"],
+      queryFn: async () => ++counted,
+    });
+    // An unmounted query is only marked stale; a mounted one would refetch at once.
+    const mutate = (fn: () => Promise<unknown>) =>
+      client
+        .getMutationCache()
+        .build(client, { mutationFn: fn })
+        .execute(undefined)
+        .catch(() => {});
+    await mutate(() => Promise.reject(new Error("no")));
+    expect(client.getQueryState([TENANT_COUNTS_KEY, "t1"])?.isInvalidated).toBe(
+      false,
+    );
+    await mutate(() => Promise.resolve("ok"));
+    expect(client.getQueryState([TENANT_COUNTS_KEY, "t1"])?.isInvalidated).toBe(
+      true,
+    );
   });
 
   it("sends a signed-out mutation to sign-in", async () => {

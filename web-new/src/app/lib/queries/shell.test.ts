@@ -2,46 +2,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   entitlementsQuery,
-  firstPageCount,
   planAllows,
   planLacks,
   planRoute,
   shellApi,
   shellCountQueries,
+  tenantCountsKey,
+  toShellCounts,
 } from "./shell";
-
-const page = (n: number, more = false) => ({
-  data: Array.from({ length: n }, (_, i) => ({ id: String(i) })),
-  meta: more ? { has_more: true, next_cursor: "c" } : { has_more: false },
-});
-
-describe("firstPageCount", () => {
-  it("is the row count when the first page is the whole list", async () => {
-    expect(await firstPageCount(async () => page(3))).toBe(3);
-    expect(await firstPageCount(async () => page(0))).toBe(0);
-  });
-
-  it("is unknown (null) when there is more, and never follows the cursor", async () => {
-    let calls = 0;
-    const n = await firstPageCount(async () => {
-      calls++;
-      return page(200, true);
-    });
-    expect(n).toBeNull();
-    expect(calls).toBe(1);
-  });
-});
 
 const scope = { tenantId: "t1", orgId: "o1" };
 const all = {
-  permissions: [
-    "registries:read",
-    "credentials:read",
-    "users:read",
-    "tokens:read",
-    "governance:read",
-    "org_tenants:read",
-  ],
+  permissions: ["tenants:read", "org_tenants:read", "governance:read"],
   entitlements: { artifact_governance: true } as never,
 };
 const enabledOf = (q: ReturnType<typeof shellCountQueries>): string[] =>
@@ -50,18 +22,12 @@ const enabledOf = (q: ReturnType<typeof shellCountQueries>): string[] =>
     .map(([k]) => k);
 
 describe("shellCountQueries", () => {
-  it("shares web/'s query keys for lists the pages already load", () => {
+  it("asks the tenant for all its counts at once, and the organization for its tenant count", () => {
     const q = shellCountQueries(scope, all, {
-      sections: ["registry", "compliance", "organization"],
+      sections: ["registry", "access", "organization"],
     });
-    expect(q.mirrors.queryKey).toEqual([
-      "registries",
-      "t1",
-      "mirror",
-      "active",
-    ]);
-    expect(q.hosted.queryKey).toEqual(["registries", "t1", "hosted", "active"]);
-    expect(q.credentials.queryKey).toEqual(["credentials", "t1"]);
+    expect(q.counts.queryKey).toEqual(tenantCountsKey("t1"));
+    expect(q.counts.queryKey).toEqual(["tenant-counts", "t1"]);
     expect(q.tenants.queryKey).toEqual(["org-tenants", "o1"]);
   });
 
@@ -75,22 +41,27 @@ describe("shellCountQueries", () => {
     }
   });
 
-  it("fetches only counts of visible sections", () => {
+  it("asks for the tenant's counts only while a section that shows them is visible", () => {
+    for (const section of ["registry", "access"] as const) {
+      expect(
+        enabledOf(shellCountQueries(scope, all, { sections: [section] })),
+      ).toEqual(["counts"]);
+    }
     expect(
-      enabledOf(shellCountQueries(scope, all, { sections: ["access"] })),
-    ).toEqual(["members", "tokens"]);
+      enabledOf(shellCountQueries(scope, all, { sections: ["compliance"] })),
+    ).toEqual([]);
     expect(
-      enabledOf(shellCountQueries(scope, all, { sections: ["registry"] })),
-    ).toEqual(["mirrors", "hosted", "credentials"]);
+      enabledOf(shellCountQueries(scope, all, { sections: ["organization"] })),
+    ).toEqual(["tenants"]);
   });
 
   it("fetches nothing while the menu is not showing (closed drawer)", () => {
-    expect(
-      enabledOf(shellCountQueries(scope, all, { sections: [] })),
-    ).toEqual([]);
+    expect(enabledOf(shellCountQueries(scope, all, { sections: [] }))).toEqual(
+      [],
+    );
   });
 
-  it("skips sources the caller may not read", () => {
+  it("skips what the caller may not read", () => {
     expect(
       enabledOf(
         shellCountQueries(
@@ -100,6 +71,67 @@ describe("shellCountQueries", () => {
         ),
       ),
     ).toEqual([]);
+  });
+
+  it("reads the counts from the tenant's counts route", async () => {
+    const fn = vi.fn<(url: string) => Promise<Response>>(
+      async () =>
+        new Response(JSON.stringify({ mirrors: 2 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fn);
+    try {
+      expect(await shellApi.counts("t1")).toEqual({ mirrors: 2 });
+      expect(String(fn.mock.calls[0]![0])).toBe("/api/v1/tenants/t1/counts");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("toShellCounts", () => {
+  it("passes through what the server sent and leaves out what it did not", () => {
+    expect(
+      toShellCounts(
+        { mirrors: 2, credentials: 3, members: 7, tokens: 4 },
+        5,
+        undefined,
+      ),
+    ).toEqual({
+      mirrors: 2,
+      hosted: undefined,
+      credentials: 3,
+      members: 7,
+      tokens: 4,
+      tenants: 5,
+    });
+    expect(toShellCounts(undefined, undefined, undefined)).toEqual({
+      mirrors: undefined,
+      hosted: undefined,
+      credentials: undefined,
+      members: undefined,
+      tokens: undefined,
+      tenants: undefined,
+    });
+  });
+
+  it("shows no hosted count of zero on a plan without hosted registries (it would only be noise)", () => {
+    expect(toShellCounts({ hosted: 0 }, undefined, undefined).hosted).toBe(
+      undefined,
+    );
+    expect(
+      toShellCounts({ hosted: 0 }, undefined, {
+        hosted_registry: false,
+      } as never).hosted,
+    ).toBe(undefined);
+    expect(
+      toShellCounts({ hosted: 0 }, undefined, {
+        hosted_registry: true,
+      } as never).hosted,
+    ).toBe(0);
+    expect(toShellCounts({ hosted: 3 }, undefined, undefined).hosted).toBe(3);
   });
 });
 

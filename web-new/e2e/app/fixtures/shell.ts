@@ -23,6 +23,7 @@ export const adminPermissions = [
   "governance:read",
   "governance:write",
   "registries:read",
+  "tenants:read",
   "tokens:read",
   "users:read",
   ...ownerOrgKeys,
@@ -49,7 +50,7 @@ export const viewerMe = {
   ...me,
   role: "viewer",
   org_role: null,
-  permissions: ["artifacts:read", "registries:read"],
+  permissions: ["artifacts:read", "registries:read", "tenants:read"],
 };
 
 export const organizations = {
@@ -194,27 +195,26 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
       if (/\/tenants\/[^/]+\/bucket$/.test(p)) {
         return json({ tenant_id: "t1", bucket: "kurra-cache" });
       }
-      // The unified registries list: four mirrors and one hosted registry (the menu counts).
+      // The menu's counts, as the server gives them: only what the caller may list. Four mirrors, one hosted
+      // registry, two credentials, 24 members and 207 tokens.
+      if (/\/tenants\/[^/]+\/counts$/.test(p)) {
+        const held = new Set(
+          (current as { permissions: string[] }).permissions,
+        );
+        return json({
+          ...(held.has("registries:read") ? { mirrors: 4, hosted: 1 } : {}),
+          ...(held.has("credentials:read") ? { credentials: 2 } : {}),
+          ...(held.has("users:read") ? { members: 24 } : {}),
+          ...(held.has("tokens:read") ? { tokens: 207 } : {}),
+        });
+      }
+      // The unified registries list: four mirrors and one hosted registry.
       if (/\/tenants\/[^/]+\/registries$/.test(p)) {
         const hosted = url.searchParams.get("kind") === "hosted";
         return json({
           data: rows(hosted ? 1 : 4),
           meta: { has_more: false },
         });
-      }
-      if (/\/tenants\/[^/]+\/upstream-credentials$/.test(p))
-        return json({ data: rows(2) });
-      if (/\/tenants\/[^/]+\/users$/.test(p)) {
-        return json({ data: rows(24), meta: { has_more: false } });
-      }
-      // Two server pages (200 + 7): the menu never follows next_cursor, so it shows no Tokens count.
-      if (/\/tenants\/[^/]+\/tokens$/.test(p)) {
-        const cursor = url.searchParams.get("cursor");
-        return json(
-          cursor
-            ? { data: rows(7), meta: { has_more: false } }
-            : { data: rows(200), meta: { has_more: true, next_cursor: "c2" } },
-        );
       }
       return json(
         {
