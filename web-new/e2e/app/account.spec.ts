@@ -1047,3 +1047,21 @@ test.describe("times follow the browser zone and describe themselves in UTC", ()
     }
   });
 });
+
+test.describe("ultrawide screens", () => {
+  test("a page's content is capped at the content width and centered in the panel", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 3440, height: 1200 });
+    await mockAccount(page);
+    await page.goto(BASE);
+    const panel = await box(page.locator("[data-slot=shell-panel]"));
+    const body = await box(page.locator("[data-slot=shell-panel] > div"));
+    expect(body.width).toBeLessThanOrEqual(1601);
+    expect(
+      Math.abs(
+        body.x - panel.x - (panel.x + panel.width - body.x - body.width),
+      ),
+    ).toBeLessThanOrEqual(2);
+  });
+});

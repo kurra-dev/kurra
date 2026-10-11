@@ -98,7 +98,10 @@ export const contentInnerClass = "flex min-h-0 w-full flex-1 flex-col";
 // is above the panel, not over its content, so offsets that clear it are zero in here (--x-topbar-h keeps its height).
 export const panelClass =
   "@container/vp [--x-panel-pad:var(--space-4)] [--topbar-h:0px] min-h-0 min-w-0 flex-1 scroll-pt-[var(--x-sticky-stack-h,0px)] overflow-y-auto overscroll-contain rounded-panel border border-border-default bg-bg-surface text-body text-fg-default outline-none @min-[768px]/x-shell:rounded-r-none @min-[768px]/x-shell:border-r-0";
-export const panelBodyClass = "py-4 px-[var(--x-panel-pad)]";
+// The page content is capped at the content width and centered, so on an ultrawide screen tables, banners and forms are
+// not stretched across it. The package browser has a list and a detail of its own and takes the whole panel.
+export const panelBodyClass =
+  "mx-auto w-full max-w-content py-4 px-[var(--x-panel-pad)] has-[[data-slot=package-browser]]:max-w-none";
 
 export const flyoutClass = "w-flyout p-2 text-body text-fg-default";
 export const flyoutHeadingClass =
