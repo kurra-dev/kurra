@@ -438,14 +438,7 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 
 		out := make([]tenantUserResponse, len(page.Records))
 		for i, u := range page.Records {
-			resp := tenantUserResponse{User: u}
-			membership, err := deps.Tenancy.GetMembership(ctx, u.ID, tenantID)
-			if err == nil {
-				resp.Role = string(membership.Role)
-			} else if !errors.Is(err, tenancy.ErrNotFound) {
-				WriteInternalError(c, err, "membership lookup")
-				return
-			}
+			resp := tenantUserResponse{User: u, Role: string(page.Roles[u.ID])}
 			resp.LastActiveAt = laterOf(lastSeen[u.ID], lastUsed[u.ID])
 			out[i] = resp
 		}

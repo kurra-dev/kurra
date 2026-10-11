@@ -254,12 +254,14 @@ func (f *fakeAdminTenancyStore) GetUser(ctx context.Context, id string) (tenancy
 // join.
 func (f *fakeAdminTenancyStore) ListUsers(ctx context.Context, tenantID string, filter tenancy.UserListFilter) (tenancy.UserPage, error) {
 	var out []tenancy.User
+	roles := map[string]tenancy.Role{}
 	for _, u := range f.users {
 		if f.memberships[u.ID+"|"+tenantID] {
 			out = append(out, u)
+			roles[u.ID] = tenancy.RoleAdmin // same role GetMembership reports
 		}
 	}
-	return tenancy.UserPage{Records: out}, nil
+	return tenancy.UserPage{Records: out, Roles: roles}, nil
 }
 func (f *fakeAdminTenancyStore) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
 	return tenancy.Membership{}, nil

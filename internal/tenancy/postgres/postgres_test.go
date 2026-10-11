@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uptrace/bun"
+
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/pagination"
@@ -18,6 +20,12 @@ import (
 )
 
 func connectAndMigrate(t *testing.T) (*orgpg.Store, *tenancypg.Store) {
+	t.Helper()
+	orgStore, tenancyStore, _ := connectAndMigrateDB(t)
+	return orgStore, tenancyStore
+}
+
+func connectAndMigrateDB(t *testing.T) (*orgpg.Store, *tenancypg.Store, *bun.DB) {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -35,8 +43,16 @@ func connectAndMigrate(t *testing.T) (*orgpg.Store, *tenancypg.Store) {
 	}
 
 	rbacStore := rbacpg.New(database)
-	return orgpg.New(database), tenancypg.New(database, rbacStore)
+	return orgpg.New(database), tenancypg.New(database, rbacStore), database
 }
+
+// queryCounter counts the statements a *bun.DB runs.
+type queryCounter struct{ n int }
+
+func (c *queryCounter) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
+	return ctx
+}
+func (c *queryCounter) AfterQuery(context.Context, *bun.QueryEvent) { c.n++ }
 
 // TestTenantCRUD exercises tenancy.Store's Update/Delete lifecycle and
 // the slug-reuse-after-delete this plan's partial unique index exists
@@ -385,6 +401,67 @@ func TestListUsers_Pagination(t *testing.T) {
 
 	if _, err := tenancyStore.ListUsers(ctx, tenant.ID, tenancy.UserListFilter{Cursor: "not-a-valid-cursor"}); !errors.Is(err, pagination.ErrInvalidCursor) {
 		t.Fatalf("ListUsers (garbage cursor): got %v, want pagination.ErrInvalidCursor", err)
+	}
+}
+
+// TestListUsers_RolesInConstantQueries confirms ListUsers returns each
+// user's role with the page, in the same number of statements however
+// many users the page holds.
+func TestListUsers_RolesInConstantQueries(t *testing.T) {
+	orgStore, tenancyStore, database := connectAndMigrateDB(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Acme")
+	if err != nil {
+		t.Fatalf("CreateOrganization: %v", err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team", uniqueSlug("tenant"))
+	if err != nil {
+		t.Fatalf("CreateTenant: %v", err)
+	}
+
+	want := map[string]tenancy.Role{}
+	add := func(i int, role tenancy.Role) {
+		t.Helper()
+		u, err := tenancyStore.CreateUser(ctx, organization.ID, "member"+strconv.Itoa(i)+"@example.com")
+		if err != nil {
+			t.Fatalf("CreateUser %d: %v", i, err)
+		}
+		if _, err := tenancyStore.AddMembership(ctx, u.ID, tenant.ID, role); err != nil {
+			t.Fatalf("AddMembership %d: %v", i, err)
+		}
+		want[u.ID] = role
+	}
+
+	// statements runs one full-tenant ListUsers and reports how many
+	// statements it took, checking every user's role came back with it.
+	statements := func() int {
+		t.Helper()
+		counter := &queryCounter{}
+		database.AddQueryHook(counter)
+		page, err := tenancyStore.ListUsers(ctx, tenant.ID, tenancy.UserListFilter{Limit: pagination.MaxLimit})
+		if err != nil {
+			t.Fatalf("ListUsers: %v", err)
+		}
+		if len(page.Records) != len(want) {
+			t.Fatalf("ListUsers returned %d users, want %d", len(page.Records), len(want))
+		}
+		for _, u := range page.Records {
+			if got := page.Roles[u.ID]; got != want[u.ID] {
+				t.Fatalf("role of %s = %q, want %q", u.ID, got, want[u.ID])
+			}
+		}
+		return counter.n
+	}
+
+	add(0, tenancy.RoleAdmin)
+	add(1, tenancy.RolePublisher)
+	small := statements()
+	for i := 2; i < 12; i++ {
+		add(i, tenancy.RolePublisher)
+	}
+	if large := statements(); large != small {
+		t.Fatalf("ListUsers ran %d statements for 12 users, %d for 2: want a constant count", large, small)
 	}
 }
 

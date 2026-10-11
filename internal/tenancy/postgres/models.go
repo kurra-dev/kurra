@@ -79,6 +79,13 @@ func (u dbUser) toDomain() tenancy.User {
 	return tenancy.User{ID: u.ID, OrganizationID: u.OrganizationID, Email: u.Email, CreatedAt: u.CreatedAt}
 }
 
+// dbUserWithRole is a dbUser row plus the role name of its membership in
+// the tenant being listed.
+type dbUserWithRole struct {
+	dbUser   `bun:",extend"`
+	RoleName string `bun:"role_name"`
+}
+
 // dbMembership carries no Role field: the legacy `role`
 // membership_role-enum column was dropped by the
 // 20260906130000_rbac_role_id_cutover migration. RoleID (the roles table
