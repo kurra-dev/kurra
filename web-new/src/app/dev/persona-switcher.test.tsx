@@ -21,6 +21,7 @@ const me: Me = {
     max_upstreams: 5,
   },
   organization: { id: "o1", name: "Default" },
+  org_role: null,
 };
 
 const persona = (over: Partial<Persona>): Persona => ({

@@ -25,6 +25,7 @@ const CATALOG: PermissionInfo[] = (
   description: key,
   verb_class,
   scope,
+  registry_scoped: scope === "registry",
 }));
 
 const role = (

@@ -1,7 +1,7 @@
 // Reading an organization's tenants (GET /organizations/{o}/tenants). Kept apart from ./org-tenants (the write calls,
 // which import the shell's keys) so the shell's menu count and the Tenants screen share one reader without an import cycle.
 import { request } from "../api";
-import type { Tenant } from "../types-shell";
+import type { OrgTenant } from "../types-shell";
 
 /** Server page size (the most it allows). */
 const PAGE = 200;
@@ -12,12 +12,12 @@ export const orgTenantsPath = (orgId: string) =>
   `/api/v1/organizations/${orgId}/tenants`;
 
 interface Page {
-  data: Tenant[];
+  data: OrgTenant[];
   meta?: { has_more?: boolean; next_cursor?: string; total?: number };
 }
 
 export interface OrgTenantsResult {
-  tenants: Tenant[];
+  tenants: OrgTenant[];
   /**
    * The server's count of tenants it lists (`meta.total`). Present only on a server that also sends the per-tenant counts
    * and derives the slug on create: its presence is how the page tells a newer server from an older one.
@@ -30,7 +30,7 @@ export async function listOrgTenants(
   orgId: string,
   options: { includeDeleted?: boolean } = {},
 ): Promise<OrgTenantsResult> {
-  const tenants: Tenant[] = [];
+  const tenants: OrgTenant[] = [];
   let total: number | undefined;
   let cursor: string | undefined;
   for (let i = 0; i < MAX_PAGES; i++) {
@@ -59,7 +59,7 @@ export async function countOrgTenants(orgId: string): Promise<number> {
   if (typeof first.meta?.total === "number") return first.meta.total;
   if (!first.meta?.has_more || !first.meta.next_cursor)
     return first.data.length;
-  const rest: Tenant[] = [...first.data];
+  const rest: OrgTenant[] = [...first.data];
   let cursor: string | undefined = first.meta.next_cursor;
   for (let i = 1; i < MAX_PAGES && cursor; i++) {
     const page: Page = await request<Page>(

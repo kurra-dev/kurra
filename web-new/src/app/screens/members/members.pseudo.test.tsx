@@ -34,6 +34,7 @@ const me: Me = {
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
   login: "ada",
   name: "Ada",
 };
@@ -47,6 +48,7 @@ const member = (
   id,
   email,
   role,
+  organization_id: "o1",
   created_at: AT,
   status: "active",
   token_count: 1,

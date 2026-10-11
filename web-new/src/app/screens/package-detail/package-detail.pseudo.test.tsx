@@ -15,6 +15,7 @@ const me: Me = {
   permissions: ["governance:write", "sbom:retry", "entitlements:read"],
   tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
   organization: { id: "o1", name: "Org" },
+  org_role: null,
 };
 
 const json = (body: unknown, status = 200) =>

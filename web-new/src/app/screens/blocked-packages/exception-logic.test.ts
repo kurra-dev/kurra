@@ -244,6 +244,8 @@ describe("matchOverride", () => {
     ecosystem: "npm",
     name: "left-pad",
     decision: "allow",
+    scope: "all",
+    accepted_advisory_ids: [],
     set_at: "2026-10-01T00:00:00Z",
     ...over,
   });

@@ -26,6 +26,7 @@ const admin: Me = {
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
   organization: { id: "o1", name: "Acme" },
+  org_role: null,
   login: "ada",
   name: "Ada",
 };
@@ -37,36 +38,42 @@ const CATALOG: PermissionInfo[] = [
     description: "Browse cached artifacts",
     verb_class: "read",
     scope: "tenant",
+    registry_scoped: false,
   },
   {
     key: "registries:read",
     description: "See registries",
     verb_class: "read",
     scope: "tenant",
+    registry_scoped: false,
   },
   {
     key: "registries:admin",
     description: "Create, change and remove registries",
     verb_class: "admin",
     scope: "tenant",
+    registry_scoped: false,
   },
   {
     key: "tokens:read",
     description: "See the tenant's tokens",
     verb_class: "read",
     scope: "tenant",
+    registry_scoped: false,
   },
   {
     key: "tokens:write",
     description: "Create tokens for others",
     verb_class: "write",
     scope: "tenant",
+    registry_scoped: false,
   },
   {
     key: "org_settings:write",
     description: "Organization settings",
     verb_class: "write",
     scope: "org",
+    registry_scoped: false,
   },
 ];
 
