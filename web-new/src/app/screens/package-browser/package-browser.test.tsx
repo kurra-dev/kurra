@@ -113,19 +113,6 @@ function stubApi(world: World = {}) {
   return fn;
 }
 
-// Opens the results-mode Ecosystem filter, toggles one option and closes it (a toolbar filter applies on close).
-async function pickEcosystem(
-  user: ReturnType<typeof renderBrowser>["user"],
-  label: string,
-) {
-  await user.click(
-    screen.getByRole("combobox", { name: "Filter by ecosystem" }),
-  );
-  const options = await screen.findAllByRole("option");
-  await user.click(options.find((o) => o.textContent === label)!);
-  await user.keyboard("{Escape}");
-}
-
 // Holds the committed query like the route's `q` does, so a pill click's rewrite comes back as the prop.
 function Stateful(props: PackageBrowserProps) {
   const [query, setQuery] = useState(props.query);
@@ -251,7 +238,7 @@ describe("results", () => {
   it("shows the searching status only after the 300ms loading delay", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(() => new Promise<Response>(() => { })),
+      vi.fn(() => new Promise<Response>(() => {})),
     );
     renderBrowser({ query: "l" });
     expect(screen.queryByText("Searching packages")).toBeNull();
@@ -265,7 +252,7 @@ describe("results", () => {
     expect(list).toHaveAttribute("data-density", "compact");
   });
 
-  it("collapses the pills into one Ecosystem filter once results are showing", async () => {
+  it("shows neither the pills nor an Ecosystem filter once results are showing", async () => {
     stubApi();
     renderBrowser({ query: "l ecosystem:npm ecosystem:pypi" });
     await screen.findByRole("option", { name: /lodash/ });
@@ -273,13 +260,12 @@ describe("results", () => {
     expect(
       screen.queryByRole("list", { name: "Filter by ecosystem" }),
     ).toBeNull();
-    const filter = document.querySelector(
-      '[data-slot="package-browser-ecosystem-filter"]',
-    ) as HTMLElement;
-    expect(within(filter).getByText("2")).toBeInTheDocument();
     expect(
-      within(filter).getByRole("combobox", { name: "Filter by ecosystem" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("combobox", { name: "Filter by ecosystem" }),
+    ).toBeNull();
+    expect(
+      document.querySelector('[data-slot="package-browser-ecosystem-filter"]'),
+    ).toBeNull();
   });
 
   it("sends a qualifier query as discrete params", async () => {
@@ -310,42 +296,14 @@ describe("results", () => {
     ).toBe(true);
   });
 
-  it("derives the active ecosystems from a typed qualifier and ORs a second one in", async () => {
-    const fn = stubApi();
-    const { user } = renderBrowser({ query: "left pad ecosystem:npm" });
-    await screen.findByRole("option", { name: /lodash/ });
-    await pickEcosystem(user, "PyPI");
-    expect(queryText()).toBe("left pad ecosystem:npm ecosystem:pypi");
-    await waitFor(() =>
-      expect(
-        fn.mock.calls.some(
-          ([u]) =>
-            new URL(u, "http://x").searchParams.get("ecosystem") === "npm,pypi",
-        ),
-      ).toBe(true),
-    );
-  });
-
-  it("unchecking an active ecosystem removes only its qualifier", async () => {
-    stubApi();
-    const onQueryChange = vi.fn();
-    const { user } = renderBrowser({
-      query: "left pad ecosystem:npm size:<6mb -ecosystem:docker",
-      onQueryChange,
-    });
-    await screen.findByRole("option", { name: /lodash/ });
-    await pickEcosystem(user, "npm");
-    expect(onQueryChange).toHaveBeenLastCalledWith(
-      "left pad size:<6mb -ecosystem:docker",
-    );
-  });
-
-  it("removing the last pill of an otherwise empty query clears q and returns to the landing state", async () => {
+  it("removing the last chip of an otherwise empty query clears q and returns to the landing state", async () => {
     stubApi();
     const onQueryChange = vi.fn();
     const { user } = renderBrowser({ query: "ecosystem:npm", onQueryChange });
     await screen.findByRole("option", { name: /lodash/ });
-    await pickEcosystem(user, "npm");
+    await user.click(
+      screen.getByRole("button", { name: "Remove ecosystem:npm" }),
+    );
     expect(onQueryChange).toHaveBeenLastCalledWith(undefined);
     expect(
       await screen.findByText(
@@ -397,9 +355,7 @@ describe("results", () => {
     expect(
       await screen.findByText(/ecosystem:cobol isn't valid for Ecosystem/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/size:abc isn't valid for/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/size:abc isn't valid for/)).toBeInTheDocument();
     expect(screen.getByText(/foo:bar isn't a filter/)).toBeInTheDocument();
   });
 
@@ -525,7 +481,7 @@ describe("selected", () => {
     expect(rows).toHaveLength(20);
     expect(
       rows[rows.length - 1]!.compareDocumentPosition(more) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await user.click(more);
     await waitFor(() =>
