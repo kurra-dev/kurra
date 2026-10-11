@@ -1992,12 +1992,6 @@ msgstr ""
 msgid "activity.export-locked-reason"
 msgstr ""
 
-#. Why the filtered export choice can't be used when a filter has several values.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.export-multi-reason"
-msgstr ""
-
 #. Announced to screen readers when the export starts.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -2074,12 +2068,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.filters-label"
-msgstr ""
-
-#. Notice shown when an older server forces kurra to merge several result sets. The number is how many events are shown.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.merged-notice"
 msgstr ""
 
 #. Label in the event detail: the vulnerability advisories an exception accepts.
@@ -2400,12 +2388,6 @@ msgstr ""
 msgid "api-error.validation"
 msgstr ""
 
-#. Secondary detail of an error on the Activity page. Filters here are tenant, member and action values that narrow the list of events. The page can't combine more than 24 combinations at once.
-#. js-lingui-explicit-id
-#: src/app/lib/queries/activity.ts
-msgid "app-lib-rest.activity-too-many-filters"
-msgstr ""
-
 #. Name of a CVSS metric: how hard the attack is to carry out. Shown with the value Low or High.
 #. js-lingui-explicit-id
 #: src/app/lib/cvss.ts
@@ -2644,12 +2626,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/overrides.messages.ts
 msgid "blocked-packages.bulk-cleared"
-msgstr ""
-
-#. Error after a bulk action that failed for some rows. The reason placeholder is a full sentence that explains why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/overrides.messages.ts
-msgid "blocked-packages.bulk-failed"
 msgstr ""
 
 #. Singular noun for the rows in bulk actions, for example Clear 1 block. A row can cover one version.
@@ -4112,12 +4088,6 @@ msgstr ""
 msgid "credentials.delete-consequence-secret"
 msgstr ""
 
-#. Consequence listed in the delete confirmation when it isn't known which mirrors use it. kurra is the product name.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.delete-consequence-unknown"
-msgstr ""
-
 #. Consequence listed in the delete confirmation when no mirror uses it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4514,12 +4484,6 @@ msgstr ""
 msgid "credentials.results-heading"
 msgstr ""
 
-#. Button that repeats a request that failed.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.retry"
-msgstr ""
-
 #. Button and menu item that opens the dialog to replace the secret of an upstream credential with a new one.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4530,12 +4494,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.rotate-description-none"
-msgstr ""
-
-#. Description in the rotate dialog when it isn't known which mirrors use the upstream credential.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.rotate-description-unknown"
 msgstr ""
 
 #. Description in the rotate dialog. The number is how many mirrors use the upstream credential.
@@ -4694,30 +4652,6 @@ msgstr ""
 msgid "credentials.table-label"
 msgstr ""
 
-#. Warning shown with a button to try again, when the list of mirrors failed to load.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.usage-error"
-msgstr ""
-
-#. Hidden text for an empty Used by cell when loading the mirrors failed.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.usage-failed"
-msgstr ""
-
-#. Hidden text for an empty Used by cell, and status text in the details panel, while the mirrors load.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.usage-loading"
-msgstr ""
-
-#. Hidden text for an empty Used by cell. registries:read is a permission key and must not be translated.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.usage-unknown"
-msgstr ""
-
 #. Filter choice: upstream credentials that no mirror uses.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4734,12 +4668,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.used-by-none"
-msgstr ""
-
-#. Shown in the details panel when the person can't list mirrors. registries:read is a permission key and must not be translated.
-#. js-lingui-explicit-id
-#: src/app/screens/credentials/credentials.messages.ts
-msgid "credentials.used-by-unknown"
 msgstr ""
 
 #. Helper text under the username field. Basic is the name of a type.
@@ -6959,12 +6887,6 @@ msgstr ""
 msgid "members.add.role-label"
 msgstr ""
 
-#. Notification when the member was added but the chosen role wasn't applied. The placeholder is the email address. Reader is a role name.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.add.role-not-set"
-msgstr ""
-
 #. Button that adds a member by email address.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -7041,12 +6963,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.change-role.self-warning"
-msgstr ""
-
-#. Note in the Change role dialog for a server that doesn't apply the role to open sessions.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.change-role.sessions-advice"
 msgstr ""
 
 #. Button that saves the member's new role. Change is a verb.
@@ -7529,12 +7445,6 @@ msgstr ""
 msgid "members.load-more"
 msgstr ""
 
-#. Shown under the table when a search or filter is on and more pages exist.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.load-more-hint"
-msgstr ""
-
 #. Button label while the next page of members loads.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -7649,12 +7559,6 @@ msgstr ""
 msgid "members.remove-action"
 msgstr ""
 
-#. Checkbox in the remove member confirmation. When selected, kurra revokes the member's sessions before removing them.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.remove.also-revoke"
-msgstr ""
-
 #. Button that confirms removing the member.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -7683,12 +7587,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.gone"
-msgstr ""
-
-#. Consequence in the remove member confirmation on a server that doesn't end sessions and tokens itself.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.remove.no-revoke"
 msgstr ""
 
 #. Consequence in the remove member confirmation. kurra is the product name and stays untranslated.
@@ -7817,13 +7715,7 @@ msgstr ""
 msgid "members.search-label"
 msgstr ""
 
-#. Placeholder in the member search box when the search matches email and role.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.search-placeholder"
-msgstr ""
-
-#. Placeholder in the member search box when the search matches email only.
+#. Placeholder in the member search box.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.search-placeholder-server"
@@ -7845,12 +7737,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.self-remove"
-msgstr ""
-
-#. Shown under the table when more pages exist. The number is how many members are loaded.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.showing-of"
 msgstr ""
 
 #. Shown under the table when more pages exist. The first placeholder is how many members are loaded, the second how many members match in total, with the noun.
@@ -7881,12 +7767,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.table-label"
-msgstr ""
-
-#. Warning above the table when the list was cut off. The number is how many members were loaded.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.truncated"
 msgstr ""
 
 #. Badge on the row of the person who is signed in.
@@ -15857,12 +15737,6 @@ msgstr ""
 msgid "policies.patterns-org-note"
 msgstr ""
 
-#. Why the form can't be edited.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.read-only-no-raw"
-msgstr ""
-
 #. Why the form can't be edited. settings:write is a permission key and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -17477,22 +17351,10 @@ msgstr ""
 msgid "roles.member-count"
 msgstr ""
 
-#. Lower bound on how many members have a role, when the count stopped at a page limit.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.member-count-at-least"
-msgstr ""
-
 #. Label of how many members have the role.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.members"
-msgstr ""
-
-#. Shown instead of the member count when the person can't view members. The code element is a permission key and stays unchanged.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/role-detail.tsx
-msgid "roles.members-unknown"
 msgstr ""
 
 #. Accessible name of the icon button that opens the menu with Delete role.
@@ -17912,12 +17774,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.tokens"
-msgstr ""
-
-#. Shown when this server doesn't report how many tokens have a role.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.tokens-note"
 msgstr ""
 
 #. Shown instead of a description for a permission this server doesn't list.
@@ -18800,12 +18656,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.severity-moderate"
-msgstr ""
-
-#. Shown only when the server is older than the console. The placeholder is a list of filter names.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.single-value-notice"
 msgstr ""
 
 #. Accessible name of the main table.
@@ -20098,13 +19948,7 @@ msgstr ""
 msgid "tenants.delete-consequence-access"
 msgstr ""
 
-#. Consequence listed in the delete confirmation. kurra is the product name.
-#. js-lingui-explicit-id
-#: src/app/screens/tenants/tenants.messages.ts
-msgid "tenants.delete-consequence-data"
-msgstr ""
-
-#. Consequence listed in the delete confirmation on a server that can restore tenants.
+#. Consequence listed in the delete confirmation.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.delete-consequence-data-restorable"
@@ -20116,13 +19960,7 @@ msgstr ""
 msgid "tenants.delete-consequence-members"
 msgstr ""
 
-#. Consequence listed in the delete confirmation when the member count is not known.
-#. js-lingui-explicit-id
-#: src/app/screens/tenants/tenants.messages.ts
-msgid "tenants.delete-consequence-members-unknown"
-msgstr ""
-
-#. Consequence listed in the delete confirmation on a server that can restore tenants.
+#. Consequence listed in the delete confirmation.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.delete-consequence-restore"
@@ -20141,12 +19979,6 @@ msgid "tenants.delete-current"
 msgstr ""
 
 #. Effect line of the delete confirmation. The placeholder is the name of the tenant, shown in bold.
-#. js-lingui-explicit-id
-#: src/app/screens/tenants/delete-dialog.tsx
-msgid "tenants.delete-effect"
-msgstr ""
-
-#. Effect line of the delete confirmation on a server that can restore tenants. The placeholder is the name of the tenant, shown in bold.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/delete-dialog.tsx
 msgid "tenants.delete-effect-restorable"
@@ -20368,12 +20200,6 @@ msgstr ""
 msgid "tenants.members-note"
 msgstr ""
 
-#. Hidden text for an empty Members cell when the list of people could not be loaded.
-#. js-lingui-explicit-id
-#: src/app/screens/tenants/tenants.messages.ts
-msgid "tenants.members-unknown"
-msgstr ""
-
 #. Helper text under the name field. kurra is the product name. The slug is the tenant's short unique identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -20456,12 +20282,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.page-title"
-msgstr ""
-
-#. Warning above the table when the list of the organization's people failed to load.
-#. js-lingui-explicit-id
-#: src/app/screens/tenants/tenants.messages.ts
-msgid "tenants.people-unavailable"
 msgstr ""
 
 #. Helper text under the person field. Members is the name of a page.
