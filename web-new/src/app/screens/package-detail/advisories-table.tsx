@@ -12,6 +12,7 @@ import { Table, type TableColumn, type TableSort } from "@/components/table";
 
 import type { AdvisoryDetail } from "../../lib/types-package-detail";
 import { ADVISORIES_PER_PAGE, REVEAL_EVENT } from "./advisory-reveal";
+import { FLUSH_TABLE } from "./flush-table";
 import { isSafeHttpUrl } from "./format";
 import { usePackageDetailMessages } from "./package-detail.messages";
 
@@ -170,6 +171,7 @@ export function AdvisoriesTable({
   return (
     <Table<Row>
       stickyHeader={false}
+      className={FLUSH_TABLE}
       aria-label={t.advisoriesTable}
       columns={columns}
       rows={shown}
