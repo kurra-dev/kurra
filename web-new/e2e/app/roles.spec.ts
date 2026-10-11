@@ -220,12 +220,12 @@ test.describe("create, edit, delete", () => {
   });
 });
 
-test.describe("newer server: counts and error mapping", () => {
+test.describe("counts and error mapping", () => {
   test("shows member and token counts from the server and blocks Delete with the reason", async ({
     page,
   }) => {
     const world = newWorld({
-      serverCounts: {
+      counts: {
         publisher: { members: 2, tokens: 0 },
         "Deploy bot": { members: 0, tokens: 3 },
       },
@@ -245,19 +245,6 @@ test.describe("newer server: counts and error mapping", () => {
     await expect(
       page.getByRole("menuitem", { name: "Delete role" }),
     ).not.toHaveAttribute("aria-disabled", "true");
-  });
-
-  test("an older server (no counts) keeps the client-side member count and the token caveat", async ({
-    page,
-  }) => {
-    await mockRoles(page, newWorld());
-    await page.goto(`${BASE}?role=c-bot`);
-    await expect(
-      page.getByRole("option", { name: /^publisher/ }),
-    ).toContainText("2 members");
-    await expect(
-      detail(page).getByText(/Tokens that use this role are not counted/),
-    ).toBeVisible();
   });
 
   test("a 403 permission_escalation is shown on the picker; a name 409 on the name field", async ({

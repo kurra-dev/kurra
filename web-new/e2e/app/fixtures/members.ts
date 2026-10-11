@@ -1,7 +1,6 @@
 // Fixtures for the Members page: the tenant's users, pending invites, tokens and the write endpoints. Layered on the shell fixture.
-// By default it behaves like an OLDER server (the list ignores filters and has no total, create takes no role, removal
-// revokes nothing). `enhanced: true` makes it a NEWER one: server-side filters, sort and paging with `meta.total`, a role on
-// create, per-session list and revoke, tokens filtered by `created_by`, invites with the inviter's email and `expired`.
+// It answers as the server does: filters, sort and paging on the list with `meta.total`, a role on create, a per-session
+// list and revoke, tokens filtered by `created_by`, and invites with the inviter's email and `expired`.
 import type { Page } from "@playwright/test";
 
 import {
@@ -66,18 +65,8 @@ const row = (
   ...extra,
 });
 
+/** The people as the server reports them: status, sign-in providers, counts. */
 export const initialUsers = (): UserRow[] => [
-  row("u1", "ada@acme.test", "admin", { last_active_at: recent }),
-  row("u2", "bob@acme.test", "publisher", {
-    last_active_at: "2025-01-01T10:00:00Z",
-  }),
-  row("u3", "cy@acme.test", "reader"),
-  row("u4", "dee@acme.test", "security_manager", { last_active_at: recent }),
-  row("u5", "eli@acme.test", "admin", { last_active_at: recent }),
-];
-
-/** The same people as a newer server reports them: status, sign-in providers, counts. */
-export const enhancedUsers = (): UserRow[] => [
   row("u1", "ada@acme.test", "admin", {
     last_active_at: recent,
     last_login_at: recent,
@@ -133,11 +122,9 @@ export interface MembersWorld {
   writes: string[];
   /** Answer the next POST .../invites with this error instead of creating. */
   inviteError?: { status: number; code: string; message: string };
-  /** A newer server (see the file header). */
-  enhanced?: boolean;
-  /** Query strings of the list requests, newest last (a newer server only). */
+  /** Query strings of the list requests the page made (those with a sort), newest last. */
   listQueries: string[];
-  /** The member's sessions (a newer server). */
+  /** The member's sessions. */
   sessions: SessionRow[];
   /** Answer the next role change with this error. */
   roleError?: { status: number; code: string; message: string };
@@ -153,7 +140,7 @@ export interface MembersWorld {
 }
 
 export const newWorld = (init: Partial<MembersWorld> = {}): MembersWorld => ({
-  users: init.enhanced ? enhancedUsers() : initialUsers(),
+  users: initialUsers(),
   invites: [
     {
       id: "i1",
@@ -161,9 +148,8 @@ export const newWorld = (init: Partial<MembersWorld> = {}): MembersWorld => ({
       github_login: "octocat",
       role: "publisher",
       invited_by: "u1",
-      ...(init.enhanced
-        ? { invited_by_email: "ada@acme.test", expired: false }
-        : {}),
+      invited_by_email: "ada@acme.test",
+      expired: false,
       expires_at: new Date(Date.now() + 9 * 86_400_000).toISOString(),
       created_at: at,
     },
@@ -186,7 +172,7 @@ export const newWorld = (init: Partial<MembersWorld> = {}): MembersWorld => ({
 
 const DAY = 86_400_000;
 
-/** The newer server's filtering, sorting and paging of GET .../users. */
+/** The server's filtering, sorting and paging of GET .../users. */
 function serverList(world: MembersWorld, params: URLSearchParams) {
   const q = (params.get("q") ?? "").toLowerCase();
   const roles = params.getAll("role").flatMap((r) => r.split(","));
@@ -283,10 +269,7 @@ export async function mockMembers(
       ];
       return route.fulfill({
         json: {
-          data:
-            world.enhanced && by
-              ? tokens.filter((t) => t.created_by === by)
-              : tokens,
+          data: by ? tokens.filter((t) => t.created_by === by) : tokens,
           meta: { has_more: false },
         },
       });
@@ -307,10 +290,6 @@ export async function mockMembers(
       if (method !== "GET")
         world.writes.push(`${method} ${path} ${body}`.trim());
       if (rest === "" && method === "GET") {
-        if (!world.enhanced)
-          return route.fulfill({
-            json: { data: world.users, meta: { has_more: false } },
-          });
         // The menu's count asks too (without a sort): only the page's own requests are recorded.
         if (reqUrl.searchParams.has("sort"))
           world.listQueries.push(reqUrl.search);
@@ -322,12 +301,10 @@ export async function mockMembers(
           return route.fulfill({ status, json: { error } });
         }
         const b = JSON.parse(body) as { email: string; role?: string };
-        const created = row(
-          "u-new",
-          b.email,
-          world.enhanced ? (b.role ?? "reader") : "reader",
-          world.enhanced ? { status: "pending", token_count: 0 } : {},
-        );
+        const created = row("u-new", b.email, b.role ?? "reader", {
+          status: "pending",
+          token_count: 0,
+        });
         world.users.push(created);
         return route.fulfill({ status: 201, json: created });
       }
@@ -344,11 +321,6 @@ export async function mockMembers(
         return route.fulfill({ json: { user_id: id } });
       }
       if (m?.[2] === "/sessions" && method === "GET") {
-        if (!world.enhanced)
-          return route.fulfill({
-            status: 404,
-            json: { error: { code: "not_found", message: "unmocked" } },
-          });
         return route.fulfill({ json: { data: world.sessions } });
       }
       if (m?.[2] === "/sessions" && m[4] && method === "DELETE") {
@@ -405,7 +377,7 @@ export async function mockMembers(
   );
 }
 
-/** Entitlements with a seat limit, for a newer server. */
+/** Entitlements with a seat limit. */
 export const seatEntitlements = (max: number, used: number) => ({
   ...entitlementsAll,
   max_members: max,
