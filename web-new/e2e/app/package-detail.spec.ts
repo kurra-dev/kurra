@@ -824,4 +824,21 @@ test.describe("ultrawide screens", () => {
     // The list column is not moved.
     expect(boxes.list.right).toBeLessThanOrEqual(boxes.pane.left + 1);
   });
+
+  for (const [width, expected] of [
+    [3440, 720],
+    [1920, 360],
+  ] as const) {
+    test(`the results list is ${expected}px wide at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1200 });
+      await open(page, "ecosystem=npm&name=lodash");
+      const list = await page
+        .locator("[data-slot=package-browser-list]")
+        .boundingBox();
+      // The list's own right border is part of its box.
+      expect(Math.abs(list!.width - expected)).toBeLessThanOrEqual(2);
+    });
+  }
 });
