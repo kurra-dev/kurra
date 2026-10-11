@@ -1,12 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
-import { resetMultiFilterDetection } from "../../lib/queries/activity";
 import { retryPolicy } from "../../lib/query-client";
 import type { Me } from "../../lib/types";
 import type { OrgActivityEvent } from "../../lib/types-activity";
@@ -80,8 +79,6 @@ interface World {
   status?: number;
   audit_export?: boolean;
   exportStatus?: number;
-  /** An older server: ignores repeated params and sends no meta.multi_filter. */
-  legacy?: boolean;
 }
 
 const tenants = [
@@ -175,7 +172,7 @@ function stubApi(world: World = {}) {
           has_more: to < events.length,
           ...(to < events.length ? { next_cursor: `c${to}` } : {}),
           available_actions: ["tenant.member.grant", "upstream.create"],
-          ...(world.legacy ? {} : { multi_filter: true }),
+          multi_filter: true,
         },
       });
     }
@@ -249,7 +246,6 @@ const calls = (fn: ReturnType<typeof stubApi>, suffix: string) =>
     .map(([u]) => new URL(u as string, "http://x"))
     .filter((u) => u.pathname.endsWith(suffix));
 
-beforeEach(resetMultiFilterDetection);
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -612,7 +608,6 @@ describe("filters", () => {
       "upstream.create",
       "tenant.member.grant",
     ]);
-    expect(screen.queryByText(/Showing the newest/)).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Next page" }));
     expect(onChange).toHaveBeenCalledWith({ after: "c25" });
     await waitFor(() =>
@@ -627,32 +622,6 @@ describe("filters", () => {
         name: new RegExp(t.exportScopeFiltered),
       }),
     ).not.toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("an older server (no meta.multi_filter) falls back to one stream per value, merged, with no paging, and export offers only all events", async () => {
-    const fn = stubApi({
-      legacy: true,
-      events: Array.from({ length: 30 }, (_, i) => event(i)),
-    });
-    const { user } = renderActivity({
-      initial: { tenant: "t1,t2", limit: 25 },
-    });
-    expect(
-      await screen.findByText(/Showing the newest 25 events/),
-    ).toBeInTheDocument();
-    expect(
-      calls(fn, "/activity").map((u) => u.searchParams.get("tenant_id")),
-    ).toEqual(expect.arrayContaining(["t1", "t2"]));
-    expect(
-      screen.queryByRole("button", { name: "Next page" }),
-    ).not.toBeInTheDocument();
-    await openExport(user);
-    const dialog = await screen.findByRole("dialog", { name: t.exportTitle });
-    expect(
-      within(dialog).getByRole("radio", {
-        name: new RegExp(t.exportScopeFiltered),
-      }),
-    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("an old single-value link still works", async () => {

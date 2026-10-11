@@ -38,10 +38,7 @@ import {
   useRegistries,
   useUpstreamCredential,
 } from "../../lib/queries/registries";
-import {
-  REGISTRY_STATES,
-  type RegistryState,
-} from "../../lib/types-registries";
+import type { RegistryState } from "../../lib/types-registries";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import type { FilterOption } from "../activity/filter-options";
 import { FilterMulti } from "../activity/filters";
@@ -53,7 +50,7 @@ import {
   EditCredentialDialog,
   RotateSecretDialog,
 } from "./credential-dialogs";
-import { credentialColumns, type UsageReason } from "./columns";
+import { credentialColumns } from "./columns";
 import {
   SCHEMES,
   SCHEME_LABEL,
@@ -63,9 +60,7 @@ import {
   effectiveSort,
   schemeName,
   mirrorUseLabel,
-  serverSendsUsage,
   sortRows,
-  usageByCredential,
   usageFromCredentials,
   type MirrorUse,
 } from "./credentials-model";
@@ -81,7 +76,6 @@ import type { UpstreamCredential } from "../../lib/types-registries";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 
 const PERM_WRITE = "credentials:write";
-const ALL_STATES: readonly RegistryState[] = REGISTRY_STATES;
 const ACTIVE_ONLY: readonly RegistryState[] = ["active"];
 
 export interface CredentialsProps {
@@ -141,13 +135,11 @@ export function Credentials({
     needsAll,
   );
   const loaded = useMemo(() => creds.rows, [creds.rows]);
-  const serverUsage = serverSendsUsage(loaded);
-  // A newer server sends the usage on each credential, so the mirrors list is only for names (the active ones); an older one
-  // leaves the usage to be derived from every mirror in every state.
+  // The usage is on each credential, so the mirrors list is only for names (the active ones).
   const mirrors = useRegistries(
     tenantId,
     "mirror",
-    serverUsage ? ACTIVE_ONLY : ALL_STATES,
+    ACTIVE_ONLY,
     canRead && canSeeMirrors && creds.isSuccess && loaded.length > 0,
   );
   const [deleting, setDeleting] = useState<UpstreamCredential | null>(null);
@@ -179,27 +171,10 @@ export function Credentials({
     [loaded, extra.data],
   );
 
-  // Which mirrors use each credential. From the server when it sends it (everyone with credentials:read, no registries:read
-  // needed); else known only with registries:read and every state loaded.
-  const usageReason: UsageReason = serverUsage
-    ? null
-    : !canSeeMirrors
-      ? "permission"
-      : mirrors.failed.length > 0
-        ? mirrors.forbidden && mirrors.allFailed
-          ? "permission"
-          : "error"
-        : mirrors.isPending
-          ? "pending"
-          : null;
+  // Which mirrors use each credential: from the credentials (everyone with credentials:read, no registries:read needed).
   const usage = useMemo(
-    () =>
-      serverUsage
-        ? usageFromCredentials(known, mirrors.rows)
-        : usageReason === null
-          ? usageByCredential(mirrors.rows)
-          : undefined,
-    [serverUsage, known, usageReason, mirrors.rows],
+    () => usageFromCredentials(known, mirrors.rows),
+    [known, mirrors.rows],
   );
   const mirrorsById = useMemo(
     () =>
@@ -238,7 +213,6 @@ export function Credentials({
     [rows, search, usage, sort.key, sort.direction],
   );
   const applied = appliedFilterCount(search);
-  const showRotation = rows.some((c) => c.secret_rotated_at !== undefined);
 
   const [text, setText] = useQueryText(search.q, (q) =>
     onSearchChange({ q }, { replace: true }),
@@ -339,10 +313,8 @@ export function Credentials({
         messages: t,
         zone: iana,
         canWrite,
-        showRotation,
         canOpenMirrors: canSeeMirrors,
         usage,
-        usageReason,
         mirrorsPath,
         onOpen: (c) => onOpen(c.id),
         onEdit,
@@ -352,16 +324,7 @@ export function Credentials({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [
-      t,
-      iana,
-      canWrite,
-      showRotation,
-      canSeeMirrors,
-      usage,
-      usageReason,
-      mirrorsPath,
-    ],
+    [t, iana, canWrite, canSeeMirrors, usage, mirrorsPath],
   );
 
   const find = (id: string | undefined) =>
@@ -380,12 +343,11 @@ export function Credentials({
     !creds.isFetching &&
     !lookingUp;
 
-  const usedByOf = (c: UpstreamCredential) =>
-    usage ? (usage.get(c.id) ?? []) : undefined;
+  const usedByOf = (c: UpstreamCredential) => usage.get(c.id) ?? [];
 
   // The active mirrors a check can run against: the ones using the credential, else any this person can list.
   const verifyCandidates = (c: UpstreamCredential) => {
-    const using = (usedByOf(c) ?? []).filter((m) => m.state === "active");
+    const using = usedByOf(c).filter((m) => m.state === "active");
     const list: MirrorUse[] =
       using.length > 0
         ? using
@@ -477,25 +439,23 @@ export function Credentials({
               />
             )}
           </ToolbarFilter>
-          {usage ? (
-            <ToolbarFilter
-              id="use"
-              priority={2}
-              label={t.filterUse}
-              value={uses}
-              onValueChange={(v) => change({ use: joinList(asList(v)) })}
-            >
-              {({ value, onValueChange }) => (
-                <FilterMulti
-                  badge={false}
-                  label={t.filterUse}
-                  options={USE_OPTIONS}
-                  value={asList(value)}
-                  onValueChange={onValueChange}
-                />
-              )}
-            </ToolbarFilter>
-          ) : null}
+          <ToolbarFilter
+            id="use"
+            priority={2}
+            label={t.filterUse}
+            value={uses}
+            onValueChange={(v) => change({ use: joinList(asList(v)) })}
+          >
+            {({ value, onValueChange }) => (
+              <FilterMulti
+                badge={false}
+                label={t.filterUse}
+                options={USE_OPTIONS}
+                value={asList(value)}
+                onValueChange={onValueChange}
+              />
+            )}
+          </ToolbarFilter>
           <ToolbarAction
             priority={1}
             action={{
@@ -511,12 +471,6 @@ export function Credentials({
           />
         </Toolbar>
 
-        {usageReason === "error" ? (
-          <InlineAlert tone="warning" insertion="dynamic">
-            <span>{t.usageError}</span>{" "}
-            <Button onClick={mirrors.refetch}>{t.retry}</Button>
-          </InlineAlert>
-        ) : null}
         {missing ? (
           <InlineAlert
             tone="warning"
@@ -643,7 +597,7 @@ export function Credentials({
           credential={rotating}
           tenantId={tenantId}
           tenantName={me.tenant.name}
-          usedBy={usage ? activeUses(usage.get(rotating.id)) : null}
+          usedBy={activeUses(usage.get(rotating.id))}
           onClose={() => onCloseDialog("rotate")}
           onRotated={() => onCloseDialog("rotate")}
         />
@@ -656,7 +610,6 @@ export function Credentials({
           tenantName={me.tenant.name}
           zone={iana}
           usedBy={usedByOf(selected)}
-          usageReason={usageReason}
           mirrorsPath={mirrorsPath}
           canOpenMirrors={canSeeMirrors}
           canListMirrors={canSeeMirrors}

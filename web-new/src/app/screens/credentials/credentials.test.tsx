@@ -245,10 +245,10 @@ describe("Credentials: list", () => {
     expect(
       within(hub).getByRole("link", { name: "Docker Hub" }),
     ).toHaveAttribute("href", "/dashboard/registry/mirrors?mirror=hub");
-    // A removed mirror still counts (the server refuses the delete), and its link shows it.
+    // A removed mirror still counts (the server refuses the delete); it is named by a short id, and its link shows its state.
     const ghcr = rowOf(t, "ghcr-token");
     expect(
-      within(ghcr).getByRole("link", { name: "Old index, removed" }),
+      within(ghcr).getByRole("link", { name: "Mirror old, removed" }),
     ).toHaveAttribute(
       "href",
       "/dashboard/registry/mirrors?mirror=old&state=removed",
@@ -259,24 +259,6 @@ describe("Credentials: list", () => {
     expect(document.title).toBe("Upstream credentials | kurra");
   });
 
-  it("reads the credentials and every state of the mirrors, and no secret field exists in the response handling", async () => {
-    const fn = stubRegistriesApi(world());
-    renderPage();
-    await table();
-    await screen.findByText("Docker Hub");
-    const listed = urls(fn).filter(
-      (u) => u.includes("/registries") || u.includes("upstream-credentials"),
-    );
-    expect(listed.sort()).toEqual(
-      [
-        "/api/v1/tenants/t1/registries?kind=mirror&state=active&limit=200",
-        "/api/v1/tenants/t1/registries?kind=mirror&state=purged&limit=200",
-        "/api/v1/tenants/t1/registries?kind=mirror&state=removed&limit=200",
-        "/api/v1/tenants/t1/upstream-credentials?limit=200",
-      ].sort(),
-    );
-  });
-
   it("has one bounded, self-scrolling ledger", async () => {
     stubRegistriesApi(world());
     renderPage();
@@ -284,20 +266,6 @@ describe("Credentials: list", () => {
     expect(
       document.querySelectorAll('[data-slot="table"][data-scroll=self]'),
     ).toHaveLength(1);
-  });
-
-  it("does not ask for the mirrors without registries:read, says so in the cell and hides the Use filter", async () => {
-    const fn = stubRegistriesApi(world());
-    renderPage(blind);
-    const t = await table();
-    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
-    expect(urls(fn).some((u) => u.includes("/registries"))).toBe(false);
-    expect(
-      within(t).getAllByText("Needs the registries:read permission.").length,
-    ).toBe(3);
-    expect(
-      screen.queryByRole("button", { name: /^Mirror use(:|$)/ }),
-    ).toBeNull();
   });
 
   it("has no axe violations", async () => {
@@ -329,9 +297,12 @@ describe("Credentials: search and filters", () => {
     );
     await waitFor(async () => expect(await rowNames()).toEqual(["hub-login"]));
     await user.clear(box);
-    await user.type(box, "old index");
-    await waitFor(async () => expect(await rowNames()).toEqual(["ghcr-token"]));
-    await user.click(screen.getByRole("button", { name: /Search: old index/ }));
+    await user.type(box, "extra index");
+    const chip = await screen.findByRole("button", {
+      name: /Search: extra index/,
+    });
+    await waitFor(async () => expect(await rowNames()).toEqual(["hub-login"]));
+    await user.click(chip);
     await waitFor(async () => expect((await rowNames()).length).toBe(3));
   });
 
@@ -412,21 +383,6 @@ describe("Credentials: states", () => {
     expect(
       screen.getByRole("button", { name: "Try again" }),
     ).toBeInTheDocument();
-  });
-
-  it("keeps the list and warns when the mirrors cannot be read", async () => {
-    stubRegistriesApi(world({ listStatus: { removed: 500 } }));
-    renderPage();
-    expect(
-      await screen.findByText(
-        /Couldn't load which mirrors use each upstream credential/,
-        undefined,
-        {
-          timeout: 5000,
-        },
-      ),
-    ).toBeInTheDocument();
-    expect(await screen.findByText("hub-login")).toBeInTheDocument();
   });
 
   it("makes Add, Edit, Rotate and Delete unavailable, with the reason, without credentials:write", async () => {
@@ -875,7 +831,7 @@ describe("Credentials: delete", () => {
       "1 mirror still uses this upstream credential",
     );
     expect(
-      within(dialog).getByRole("link", { name: "Old index" }),
+      within(dialog).getByRole("link", { name: "Mirror old" }),
     ).toHaveAttribute(
       "href",
       "/dashboard/registry/mirrors?mirror=old&state=removed",
@@ -893,26 +849,34 @@ describe("Credentials: delete", () => {
     ).toBe(false);
   });
 
-  it("turns the server's 409 into the same list when the usage was not known", async () => {
-    stubRegistriesApi(world());
+  it("turns the server's 409 into the same list when the usage went stale", async () => {
+    const stale = world();
+    stubRegistriesApi(stale);
     const { user } = renderPage(blind);
-    await openMenu(user, "hub-login", "Delete upstream credential");
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    // A mirror starts using the credential after the list was read.
+    stale.registries.push(
+      reg({ id: "late", slug: "late", upstream_credential_id: "cr3" }),
+    );
+    await openMenu(user, "cargo-key", "Delete upstream credential");
     const dialog = await screen.findByRole("alertdialog");
-    await user.type(within(dialog).getByRole("textbox"), "hub-login");
+    await user.type(within(dialog).getByRole("textbox"), "cargo-key");
     await user.click(
       within(dialog).getByRole("button", {
         name: "Delete upstream credential",
       }),
     );
     const blocked = await screen.findByRole("dialog", {
-      name: "Can't delete hub-login",
+      name: "Can't delete cargo-key",
     });
     expect(blocked).toHaveTextContent(
-      "3 mirrors still use this upstream credential",
+      "1 mirror still uses this upstream credential",
     );
-    // This person cannot read the mirrors, so only the ids the server named are shown.
-    expect(blocked).toHaveTextContent("hub");
-    expect(blocked).toHaveTextContent("corp");
+    // This person cannot read the mirrors, so only the id the server named is shown.
+    expect(blocked).toHaveTextContent("late");
   });
 
   it("keeps the confirmation open and shows another failure", async () => {

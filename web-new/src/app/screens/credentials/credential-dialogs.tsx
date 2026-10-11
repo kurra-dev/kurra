@@ -392,8 +392,8 @@ export interface RotateSecretDialogProps {
   credential: UpstreamCredential;
   tenantId: string;
   tenantName: string;
-  /** How many mirrors use it; null when that is not known. */
-  usedBy: number | null;
+  /** How many mirrors use it. */
+  usedBy: number;
   onClose: () => void;
   onRotated: (credential: UpstreamCredential) => void;
 }

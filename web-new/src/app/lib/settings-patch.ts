@@ -29,16 +29,3 @@ export function diffSettings(
   for (const key of Object.keys(before)) if (!(key in after)) patch[key] = null;
   return patch;
 }
-
-/** Applies a patch to a map the way the server does: null removes the key, anything else sets it. */
-export function applyPatch(
-  settings: SettingsMap,
-  patch: SettingsPatch,
-): SettingsMap {
-  const next: SettingsMap = { ...settings };
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === null) delete next[key];
-    else next[key] = value;
-  }
-  return next;
-}

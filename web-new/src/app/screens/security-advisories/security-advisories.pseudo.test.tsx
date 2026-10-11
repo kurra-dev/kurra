@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/render";
 import { untranslatedText } from "@/test/pseudo";
 
-import { resetMultiFilterDetection } from "../../lib/queries/advisories";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
@@ -133,7 +132,6 @@ const allow = [
 ];
 
 afterEach(() => {
-  resetMultiFilterDetection();
   vi.unstubAllGlobals();
 });
 

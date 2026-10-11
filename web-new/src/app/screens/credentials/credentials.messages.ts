@@ -114,11 +114,6 @@ export function useCredentialsMessages() {
           "Couldn't copy the name. Select the name and copy it yourself.",
         comment: "Notification when copying to the clipboard failed.",
       }),
-      retry: t({
-        id: "credentials.retry",
-        message: "Try again",
-        comment: "Button that repeats a request that failed.",
-      }),
 
       // Toolbar and table.
       filtersLabel: t({
@@ -285,24 +280,6 @@ export function useCredentialsMessages() {
         message: "Not used",
         comment: "Cell text when no mirror uses the upstream credential.",
       }),
-      usageUnknown: t({
-        id: "credentials.usage-unknown",
-        message: "Needs the registries:read permission.",
-        comment:
-          "Hidden text for an empty Used by cell. registries:read is a permission key and must not be translated.",
-      }),
-      usageFailed: t({
-        id: "credentials.usage-failed",
-        message: "Couldn't load mirror use",
-        comment:
-          "Hidden text for an empty Used by cell when loading the mirrors failed.",
-      }),
-      usageLoading: t({
-        id: "credentials.usage-loading",
-        message: "Loading mirror use",
-        comment:
-          "Hidden text for an empty Used by cell, and status text in the details panel, while the mirrors load.",
-      }),
       copyUsername: t({
         id: "credentials.copy-username",
         message: "Copy username",
@@ -372,13 +349,6 @@ export function useCredentialsMessages() {
         message: "Couldn't load upstream credentials",
         comment:
           "Bold title of the error above the table. The reason follows it.",
-      }),
-      usageError: t({
-        id: "credentials.usage-error",
-        message:
-          "Couldn't load which mirrors use each upstream credential. Deleting one that a mirror uses is still refused.",
-        comment:
-          "Warning shown with a button to try again, when the list of mirrors failed to load.",
       }),
       notFoundTitle: t({
         id: "credentials.not-found-title",
@@ -605,13 +575,6 @@ export function useCredentialsMessages() {
           "No mirror uses this upstream credential. Choose it on a mirror under Registry, then Mirrors, or delete it.",
         comment:
           "Shown in the details panel when no mirror uses the upstream credential.",
-      }),
-      usedByUnknown: t({
-        id: "credentials.used-by-unknown",
-        message:
-          "Which mirrors use this upstream credential isn't shown without the registries:read permission.",
-        comment:
-          "Shown in the details panel when the person can't list mirrors. registries:read is a permission key and must not be translated.",
       }),
       mirrorRemoved: t({
         id: "credentials.mirror-removed",
@@ -853,33 +816,25 @@ export function useCredentialsMessages() {
           comment:
             "Title of the rotate dialog. The placeholder is the name of the upstream credential.",
         }),
-      rotateDescription: (n: number | null) =>
-        n === null
+      rotateDescription: (n: number) =>
+        n === 0
           ? t({
-            id: "credentials.rotate-description-unknown",
+            id: "credentials.rotate-description-none",
             message:
-              "The new secret replaces the old one for every mirror that uses this upstream credential, starting with each mirror's next fetch from its upstream. The old secret is discarded and can't be recovered.",
+              "No mirror uses this upstream credential yet. The old secret is discarded and can't be recovered.",
             comment:
-              "Description in the rotate dialog when it isn't known which mirrors use the upstream credential.",
+              "Description in the rotate dialog when no mirror uses the upstream credential.",
           })
-          : n === 0
-            ? t({
-              id: "credentials.rotate-description-none",
-              message:
-                "No mirror uses this upstream credential yet. The old secret is discarded and can't be recovered.",
-              comment:
-                "Description in the rotate dialog when no mirror uses the upstream credential.",
-            })
-            : t({
-              id: "credentials.rotate-description-used",
-              message: plural(n, {
-                one: "The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can't be recovered.",
-                other:
-                  "The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can't be recovered.",
-              }),
-              comment:
-                "Description in the rotate dialog. The number is how many mirrors use the upstream credential.",
+          : t({
+            id: "credentials.rotate-description-used",
+            message: plural(n, {
+              one: "The new secret replaces the old one for # mirror, starting with its next fetch from its upstream. The old secret is discarded and can't be recovered.",
+              other:
+                "The new secret replaces the old one for # mirrors, starting with their next fetch from their upstreams. The old secret is discarded and can't be recovered.",
             }),
+            comment:
+              "Description in the rotate dialog. The number is how many mirrors use the upstream credential.",
+          }),
       rotateSecretLabel: t({
         id: "credentials.rotate-secret-label",
         message: "New secret",
@@ -924,13 +879,6 @@ export function useCredentialsMessages() {
           "No mirror uses this upstream credential, so no fetch changes.",
         comment:
           "Consequence listed in the delete confirmation when no mirror uses it.",
-      }),
-      deleteConsequenceUnknown: t({
-        id: "credentials.delete-consequence-unknown",
-        message:
-          "If a mirror still uses this upstream credential, kurra refuses the delete and lists the mirrors, so no fetch is cut off.",
-        comment:
-          "Consequence listed in the delete confirmation when it isn't known which mirrors use it. kurra is the product name.",
       }),
       deleteConsequenceSecret: t({
         id: "credentials.delete-consequence-secret",

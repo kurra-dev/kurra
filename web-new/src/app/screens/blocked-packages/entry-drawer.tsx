@@ -251,9 +251,9 @@ function ExceptionSection({
               ? stamp(exception.expires_at)
               : t.exceptionNeverExpires}
           </DescriptionListItem>
-          {exception.set_by_name || exception.set_by_id || exception.set_by ? (
+          {exception.set_by_name || exception.set_by_id ? (
             <DescriptionListItem term={t.exceptionSetBy}>
-              {exception.set_by_name ?? exception.set_by_id ?? exception.set_by}
+              {exception.set_by_name ?? exception.set_by_id}
             </DescriptionListItem>
           ) : null}
           <DescriptionListItem term={t.exceptionSetAt}>

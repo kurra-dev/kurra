@@ -408,13 +408,6 @@ export function useOverrideMessages() {
           comment:
             "Part of the notification after a bulk Clear that left some rows alone. Follows a sentence such as Cleared 2 blocks.",
         }),
-      bulkFailed: (reason: string) =>
-        t({
-          id: "blocked-packages.bulk-failed",
-          message: `Some blocks weren't changed. ${{ reason }}`,
-          comment:
-            "Error after a bulk action that failed for some rows. The reason placeholder is a full sentence that explains why and what to do.",
-        }),
       bulkBatchFailed: (reason: string) =>
         t({
           id: "blocked-packages.bulk-batch-failed",

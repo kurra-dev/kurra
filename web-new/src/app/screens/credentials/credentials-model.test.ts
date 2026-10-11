@@ -5,7 +5,7 @@ import {
   applyFilters,
   mirrorLink,
   sortRows,
-  usageByCredential,
+  usageFromCredentials,
   validateName,
   validateSecret,
   validateUsername,
@@ -16,6 +16,7 @@ const cred = (
   id: string,
   name: string,
   scheme: "basic" | "bearer" | "raw",
+  registries: { id: string; state: string }[] = [],
 ) => ({
   id,
   tenant_id: "t1",
@@ -24,35 +25,20 @@ const cred = (
   created_at: "2026-03-01T10:00:00Z",
   updated_at: "2026-03-01T10:00:00Z",
   secret_rotated_at: "2026-03-01T10:00:00Z",
-  registries: [],
-  used_by_count: 0,
-});
-
-describe("usageByCredential", () => {
-  it("groups mirrors by credential, active first then by name, ignoring those without one", () => {
-    const usage = usageByCredential([
-      reg({ id: "a", display_name: "Zed", upstream_credential_id: "c1" }),
-      reg({
-        id: "b",
-        display_name: "Old",
-        upstream_credential_id: "c1",
-        state: "removed",
-      }),
-      reg({ id: "c", display_name: "Alpha", upstream_credential_id: "c1" }),
-      reg({ id: "d", display_name: "None" }),
-    ]);
-    expect(usage.get("c1")?.map((m) => m.id)).toEqual(["c", "a", "b"]);
-    expect(usage.size).toBe(1);
-  });
+  registries,
+  used_by_count: registries.length,
 });
 
 describe("filters and sort", () => {
-  const rows = [cred("1", "b-key", "bearer"), cred("2", "a-login", "basic")];
-  const usage = usageByCredential([
-    reg({ id: "m", display_name: "Mirror", upstream_credential_id: "1" }),
+  const rows = [
+    cred("1", "b-key", "bearer", [{ id: "m", state: "active" }]),
+    cred("2", "a-login", "basic"),
+  ];
+  const usage = usageFromCredentials(rows, [
+    reg({ id: "m", display_name: "Mirror" }),
   ]);
 
-  it("filters by scheme, by use only when the usage is known, and by the mirror's name", () => {
+  it("filters by scheme, by use, and by the mirror's name", () => {
     expect(
       applyFilters(rows, { scheme: "basic" }, usage).map((c) => c.id),
     ).toEqual(["2"]);
@@ -62,7 +48,6 @@ describe("filters and sort", () => {
     expect(
       applyFilters(rows, { use: "unused" }, usage).map((c) => c.id),
     ).toEqual(["2"]);
-    expect(applyFilters(rows, { use: "unused" }, undefined)).toHaveLength(2);
     expect(applyFilters(rows, { q: "mirror" }, usage).map((c) => c.id)).toEqual(
       ["1"],
     );

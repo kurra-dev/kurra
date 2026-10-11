@@ -16,17 +16,17 @@ import type { TenantBucket } from "../../lib/types-storage";
 
 export const AT = "2026-03-01T10:00:00Z";
 
-type NewerCredentialFields = Pick<
+type ComputedCredentialFields = Pick<
   UpstreamCredential,
   "secret_rotated_at" | "registries" | "used_by_count"
 >;
 
-/** A credential as the stub stores it: without the fields only a newer server sends, which `credsNew` fills in. */
+/** A credential as the stub stores it: without the fields the server computes, which the stub fills in on every answer. */
 export type StubCredential = Omit<
   UpstreamCredential,
-  keyof NewerCredentialFields
+  keyof ComputedCredentialFields
 > &
-  Partial<NewerCredentialFields>;
+  Partial<ComputedCredentialFields>;
 
 export const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -142,14 +142,9 @@ export interface RegistryWorld {
   /** Answer the list of a state with this status instead of its rows. */
   listStatus?: Partial<Record<"active" | "removed" | "purged", number>>;
   credsStatus?: number;
-  /**
-   * Behave as a newer server: each credential carries `secret_rotated_at`, `registries` (every state) and `used_by_count`, the
-   * list has `meta.total` and honours `q` and `scheme`, and `.../verify` exists. Absent: the older server.
-   */
-  credsNew?: boolean;
-  /** Newer server: serve the credential list in pages of this many (keyset on name), to prove paging. */
+  /** Serve the credential list in pages of this many (keyset on name), to prove paging. */
   credsPageSize?: number;
-  /** Newer server: the answer of a verify call (default: the upstream accepted it). */
+  /** The answer of a verify call (default: the upstream accepted it). */
   verifyAnswer?: (registryId: string) => Response;
   /** Answer the credential create, update or delete with this instead of applying it. */
   credPostError?: () => Response;
@@ -213,9 +208,8 @@ function deliveryRefusal(
 export function stubRegistriesApi(world: RegistryWorld) {
   const find = (id: string | undefined) =>
     world.registries.find((r) => r.id === id);
-  /** A credential as the (newer or older) server returns it. */
+  /** A credential as the server returns it: with its rotation time and the registries referencing it, in every state. */
   const present = (c: StubCredential): StubCredential => {
-    if (!world.credsNew) return c;
     const registries = world.registries
       .filter((r) => r.upstream_credential_id === c.id)
       .map((r) => ({ id: r.id, state: r.state }));
@@ -258,12 +252,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
       }
       if (world.credsStatus)
         return failure(world.credsStatus, "forbidden", "no");
-      if (!world.credsNew)
-        return json({
-          data: world.credentials ?? [],
-          meta: { has_more: false },
-        });
-      // A newer server: filters, name order, keyset pages and the filtered total.
+      // Filters, name order, keyset pages and the filtered total.
       const q = url.searchParams.get("q")?.toLowerCase();
       const schemes = url.searchParams
         .getAll("scheme")
@@ -321,7 +310,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
         const { secret, ...rest } = body();
         Object.assign(c, rest, { updated_at: "2026-04-01T10:00:00Z" });
         // Only a secret moves the rotation time; a rename does not.
-        if (secret !== undefined && world.credsNew)
+        if (secret !== undefined)
           c.secret_rotated_at = "2026-04-01T10:00:00Z";
         return json(present(c));
       }

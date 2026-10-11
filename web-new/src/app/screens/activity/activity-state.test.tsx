@@ -14,7 +14,7 @@ import {
   validateActivitySearch,
 } from "./activity-state";
 
-import { isMultiValue, multiOf, streamsOf } from "../../lib/queries/activity";
+import { multiOf } from "../../lib/queries/activity";
 
 describe("validateActivitySearch", () => {
   it("keeps known params, using the shared table names for the cursor and page size", () => {
@@ -158,25 +158,6 @@ describe("value lists and streams", () => {
     expect(joinList([])).toBeUndefined();
     expect(joinList(["a", "b"])).toBe("a,b");
   });
-
-  it("a scope is the product of its lists, one API request each", () => {
-    const scope = {
-      tenant: ["t1", "t2"],
-      actor: [],
-      action: ["x", "y"],
-      from: "f",
-    };
-    const streams = streamsOf(scope);
-    expect(streams).toHaveLength(4);
-    expect(streams[0]).toEqual({
-      tenant: "t1",
-      actor: undefined,
-      action: "x",
-      from: "f",
-      to: undefined,
-    });
-    expect(streamsOf({ tenant: [], actor: [], action: [] })).toHaveLength(1);
-  });
 });
 
 describe("multi-value request filters", () => {
@@ -190,9 +171,5 @@ describe("multi-value request filters", () => {
       from: "f",
       to: undefined,
     });
-    expect(isMultiValue({ tenant: ["t1"], actor: [], action: [] })).toBe(false);
-    expect(isMultiValue({ tenant: ["t1", "t2"], actor: [], action: [] })).toBe(
-      true,
-    );
   });
 });

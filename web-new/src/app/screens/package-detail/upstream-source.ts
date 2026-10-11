@@ -19,8 +19,8 @@ const path = (name: string) =>
 
 /**
  * The package's page on the public registry it was proxied from, or undefined: unknown ecosystem, a custom upstream
- * (there is no public page), or a name the registry's URL scheme cannot express. A missing `upstream` (an older
- * server) also yields no link, since the source is then not known to be the public one.
+ * (there is no public page), or a name the registry's URL scheme cannot express. A missing `upstream` also yields no
+ * link, since the source is then not known to be the public one.
  */
 export function sourcePackageUrl(
   ecosystem: string,

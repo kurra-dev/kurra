@@ -16,9 +16,9 @@ export const toRow = (o: GovernanceOverride): OverrideRow => ({
   id: rowId(o),
 });
 
-/** Who set it, as the filter knows them: the user id (a newer server's `set_by_id`, else `set_by`). */
+/** Who set it, as the filter knows them: the user id. */
 export const setByKey = (o: GovernanceOverride): string | undefined =>
-  o.set_by_id || o.set_by || undefined;
+  o.set_by_id || undefined;
 /** Who set it, as a person reads it: the display name where the server sends one, else the id. */
 export const setByLabel = (o: GovernanceOverride): string | undefined =>
   o.set_by_name || setByKey(o);
@@ -54,7 +54,7 @@ export function applyOverrideFilters(
             o.version,
             o.reason,
             o.set_by_name,
-            o.set_by_id ?? o.set_by,
+            o.set_by_id,
             o.ecosystem,
           ].some((field) => field?.toLowerCase().includes(q))),
     )

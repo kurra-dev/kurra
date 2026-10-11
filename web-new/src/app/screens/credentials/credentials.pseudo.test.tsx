@@ -107,7 +107,6 @@ const registries = () => [
 const world = (over: Partial<RegistryWorld> = {}): RegistryWorld => ({
   registries: registries(),
   credentials: CREDS.map((c) => ({ ...c })),
-  credsNew: true,
   ...over,
 });
 
