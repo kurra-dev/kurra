@@ -367,6 +367,18 @@ actual wire shape — `apiError` wrapped under an `"error"` key by
 `writeError`, not the bare object — via the shared envelope type:
 `@Failure 422 {object} errorEnvelope "validation_error"`.
 
+The web console's types are generated from the spec (`make openapi-gen`, then `make webnew-api-gen`), so the struct tags
+of a response type are its client contract:
+
+- A field with no `omitempty` is **required** in the spec and in the client, so it must be on the wire every time. A
+  nil slice or map still serializes as `null`: fill it with an empty one.
+- `omitempty` makes it optional. Use it only for a value that is genuinely absent.
+- A pointer without `omitempty` is `null` when unset. Say so with `extensions:"x-nullable"`.
+- A string type that has constants but also takes other values (a role is a system role's name or a custom one) needs
+  `swaggertype:"string"`, or the spec turns the constants into the only allowed values.
+- A request struct is documented with the same rule, so a request field the handler does not require should carry
+  `omitempty`.
+
 ## Compliance checklist (new or changed endpoint)
 
 - [ ] Every JSON key, request and response, is `snake_case`.
@@ -381,3 +393,5 @@ actual wire shape — `apiError` wrapped under an `"error"` key by
       that just set them.
 - [ ] Timestamps are `created_at`/`updated_at`, RFC 3339 UTC.
 - [ ] Swagger annotations match the actual response/error types.
+- [ ] Response struct tags say what is always present, optional and nullable (§10), and the spec and the web
+      console's generated types are regenerated.
