@@ -1304,42 +1304,44 @@ export function usePackageDetailMessages() {
       rsPolicyRequire: t({
         id: "package-detail.trust.rs-policy-require",
         message:
-          "Policy: versions that are not verified against their upstream are blocked.",
+          "Versions that are not verified against their upstream are blocked.",
         comment:
-          "Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.",
+          "Sentence about the policy, after the result in the upstream verification row (a signature or a checksum), when the policy refuses versions that could not be verified.",
       }),
       rsPolicyWarn: t({
         id: "package-detail.trust.rs-policy-warn",
         message:
-          "Policy: versions that are not verified against their upstream are allowed, with a warning in the log.",
+          "Versions that are not verified against their upstream are allowed, with a warning in the log.",
         comment:
-          "Shown under the upstream verification row when the policy only warns about versions that could not be verified.",
+          "Sentence about the policy, after the result in the upstream verification row, when the policy only warns about versions that could not be verified.",
       }),
       rsPolicyOff: t({
         id: "package-detail.trust.rs-policy-off",
-        message: "Policy: upstream verification is checked but not enforced.",
+        message:
+          "Upstream verification is checked but not required by your organization or tenant policy.",
         comment:
-          "Shown under the upstream verification row when the policy is off.",
+          "Sentence about the policy, after the result in the upstream verification row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.",
       }),
       atPolicyRequire: t({
         id: "package-detail.trust.at-policy-require",
         message:
-          "Policy: versions whose build attestation is missing where one is required, does not verify, or names a publisher that is not allowed are blocked.",
+          "Versions whose build attestation is missing where one is required, does not verify, or names a publisher that is not allowed are blocked.",
         comment:
-          "Shown under the build attestation row when the policy refuses versions it cannot accept.",
+          "Sentence about the policy, after the result in the build attestation row, when the policy refuses versions it cannot accept.",
       }),
       atPolicyWarn: t({
         id: "package-detail.trust.at-policy-warn",
         message:
-          "Policy: versions whose build attestation is not accepted are allowed, with a warning in the log.",
+          "Versions whose build attestation is not accepted are allowed, with a warning in the log.",
         comment:
-          "Shown under the build attestation row when the policy only warns about versions it cannot accept.",
+          "Sentence about the policy, after the result in the build attestation row, when the policy only warns about versions it cannot accept.",
       }),
       atPolicyOff: t({
         id: "package-detail.trust.at-policy-off",
-        message: "Policy: build attestations are checked but not enforced.",
+        message:
+          "Build attestations are checked but not required by your organization or tenant policy.",
         comment:
-          "Shown under the build attestation row when the policy is off.",
+          "Sentence about the policy, after the result in the build attestation row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.",
       }),
       lockedAttestations: t({
         id: "package-detail.trust.locked-attestations",
@@ -1401,12 +1403,6 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.cd-badge-mismatch",
         message: "Mismatch",
         comment: "Badge: the file's hash does not match the checksum database.",
-      }),
-      cdKey: t({
-        id: "package-detail.trust.cd-key",
-        message: "Log",
-        comment:
-          "Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.",
       }),
       atName: t({
         id: "package-detail.trust.at-name",

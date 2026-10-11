@@ -498,7 +498,8 @@ function RegistrySignatureRow({
             notApplicable: t.cdNotApplicable,
             notRecorded: t.cdNotRecorded,
             notRecordedPending: t.cdNotRecordedPending,
-            key: t.cdKey,
+            // The log's name is not shown: nobody needs to read it, so this scheme has no key box.
+            key: undefined,
             invalidBadge: t.cdBadgeMismatch,
           }
         : {
@@ -582,13 +583,21 @@ function RegistrySignatureRow({
     <LedgerRow
       id={id}
       name={words.name}
-      description={description}
+      description={
+        policyLine ? (
+          <>
+            {description} {policyLine}
+          </>
+        ) : (
+          description
+        )
+      }
       verdict={verdict}
     >
       {reasonLine ? (
         <p className="m-0 text-small text-fg-muted">{reasonLine}</p>
       ) : null}
-      {rs.state === "verified" && rs.key_id ? (
+      {rs.state === "verified" && rs.key_id && words.key ? (
         <DescriptionList>
           <DescriptionListItem term={words.key} mono>
             {rs.key_id}
@@ -604,9 +613,6 @@ function RegistrySignatureRow({
             Last checked <Time iso={rs.verified_at} />.
           </Trans>
         </p>
-      ) : null}
-      {policyLine ? (
-        <p className="m-0 text-small text-fg-muted">{policyLine}</p>
       ) : null}
       {rs.policy_reason && (rs.blocked || rs.policy === "warn") ? (
         <p className="m-0 text-small text-fg-muted">{rs.policy_reason}</p>

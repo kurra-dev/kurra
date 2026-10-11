@@ -14639,19 +14639,19 @@ msgstr ""
 msgid "package-detail.trust.at-not-recorded-pending"
 msgstr ""
 
-#. Shown under the build attestation row when the policy is off.
+#. Sentence about the policy, after the result in the build attestation row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-off"
 msgstr ""
 
-#. Shown under the build attestation row when the policy refuses versions it cannot accept.
+#. Sentence about the policy, after the result in the build attestation row, when the policy refuses versions it cannot accept.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-require"
 msgstr ""
 
-#. Shown under the build attestation row when the policy only warns about versions it cannot accept.
+#. Sentence about the policy, after the result in the build attestation row, when the policy only warns about versions it cannot accept.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-warn"
@@ -14685,12 +14685,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-invalid"
-msgstr ""
-
-#. Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.cd-key"
 msgstr ""
 
 #. Name of the Trust row about comparing a downloaded file's hash with a public, signed log of every version's hash (the Go checksum database).
@@ -15065,19 +15059,19 @@ msgstr ""
 msgid "package-detail.trust.rs-not-recorded-pending"
 msgstr ""
 
-#. Shown under the upstream verification row when the policy is off.
+#. Sentence about the policy, after the result in the upstream verification row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-off"
 msgstr ""
 
-#. Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.
+#. Sentence about the policy, after the result in the upstream verification row (a signature or a checksum), when the policy refuses versions that could not be verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-require"
 msgstr ""
 
-#. Shown under the upstream verification row when the policy only warns about versions that could not be verified.
+#. Sentence about the policy, after the result in the upstream verification row, when the policy only warns about versions that could not be verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-warn"

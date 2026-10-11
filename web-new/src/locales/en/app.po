@@ -14641,19 +14641,19 @@ msgstr "This file was cached before its attestation was checked."
 msgid "package-detail.trust.at-not-recorded-pending"
 msgstr "This file was cached before its attestation was checked. kurra checks it the next time it is pulled."
 
-#. Shown under the build attestation row when the policy is off.
+#. Sentence about the policy, after the result in the build attestation row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-off"
 msgstr "Policy: build attestations are checked but not enforced."
 
-#. Shown under the build attestation row when the policy refuses versions it cannot accept.
+#. Sentence about the policy, after the result in the build attestation row, when the policy refuses versions it cannot accept.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-require"
 msgstr "Policy: versions whose build attestation is missing where one is required, does not verify, or names a publisher that is not allowed are blocked."
 
-#. Shown under the build attestation row when the policy only warns about versions it cannot accept.
+#. Sentence about the policy, after the result in the build attestation row, when the policy only warns about versions it cannot accept.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-policy-warn"
@@ -14688,12 +14688,6 @@ msgstr "Mismatch"
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-invalid"
 msgstr "This file's hash does not match the checksum database. The bytes differ from what the public log recorded."
-
-#. Label of the public log that vouched for a file's hash, followed by its name such as sum.golang.org.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.trust.cd-key"
-msgstr "Checksum database"
 
 #. Name of the Trust row about comparing a downloaded file's hash with a public, signed log of every version's hash (the Go checksum database).
 #. js-lingui-explicit-id
@@ -15067,19 +15061,19 @@ msgstr "This version was cached before registry signatures were verified."
 msgid "package-detail.trust.rs-not-recorded-pending"
 msgstr "This version was cached before registry signatures were verified. kurra checks it the next time it is pulled."
 
-#. Shown under the upstream verification row when the policy is off.
+#. Sentence about the policy, after the result in the upstream verification row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-off"
 msgstr "Policy: registry signatures are checked but not enforced."
 
-#. Shown under the upstream verification row (a signature or a checksum) when the policy refuses versions that could not be verified.
+#. Sentence about the policy, after the result in the upstream verification row (a signature or a checksum), when the policy refuses versions that could not be verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-require"
 msgstr "Policy: versions without a verified registry signature are blocked."
 
-#. Shown under the upstream verification row when the policy only warns about versions that could not be verified.
+#. Sentence about the policy, after the result in the upstream verification row, when the policy only warns about versions that could not be verified.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-policy-warn"
