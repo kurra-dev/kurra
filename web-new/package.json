@@ -9,6 +9,8 @@
     "build": "vite build",
     "build:app": "vite build --config vite.app.config.ts",
     "gen:routes": "node scripts/gen-routes.mjs",
+    "bundle:report": "node scripts/bundle-report.mjs",
+    "bundle:check": "node scripts/bundle-report.mjs --check",
     "gen:api": "node scripts/gen-api.mjs",
     "gen:api:check": "node scripts/gen-api.mjs --check",
     "typecheck": "npm run gen:routes && tsc",
