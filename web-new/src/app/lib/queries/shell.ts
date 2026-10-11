@@ -3,28 +3,24 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 
 import { APIError, isOutage, request, unwrap } from "../api";
+import type { Schema } from "../api-types";
 import { useAuth } from "../auth";
+import { TENANT_COUNTS_KEY } from "../query-client";
 import { queryString } from "../query-string";
 import { countOrgTenants } from "./org-tenants-api";
-import { registriesApi, registryKeys } from "./registries";
 import type { ShellSectionId } from "@/components/shell";
 import type { Me } from "../types";
 import type {
   Entitlements,
   GovernanceListMeta,
   GovernanceOverride,
-  IdRow,
-  ListMeta,
   Organization,
   ShellCounts,
   Tenant,
   TenantSession,
 } from "../types-shell";
 
-const PAGE_LIMIT = 200; // pagination.MaxLimit
-
-const pageQuery = (cursor?: string) =>
-  queryString({ limit: PAGE_LIMIT, cursor });
+type TenantCounts = Schema<"TenantCounts">;
 
 const tenantPath = (tenantId: string, tail: string) =>
   `/api/v1/tenants/${tenantId}/${tail}`;
@@ -74,28 +70,11 @@ export const shellApi = {
       undefined,
       { signal },
     ).then(withoutOrganizationFields),
-  credentials: (tenantId: string, signal?: AbortSignal) =>
-    request<{ data: IdRow[] }>(
-      "GET",
-      tenantPath(tenantId, "upstream-credentials"),
-      undefined,
-      { signal },
-    ).then(unwrap),
-  // One cursor page (contributing/api.md section 9); the server clamps limit to 200.
-  users: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
-    request<{ data: IdRow[]; meta: ListMeta }>(
-      "GET",
-      tenantPath(tenantId, `users${pageQuery(cursor)}`),
-      undefined,
-      { signal },
-    ),
-  tokens: (tenantId: string, cursor?: string, signal?: AbortSignal) =>
-    request<{ data: IdRow[]; meta: ListMeta }>(
-      "GET",
-      tenantPath(tenantId, `tokens${pageQuery(cursor)}`),
-      undefined,
-      { signal },
-    ),
+  /** How many registries, credentials, members and tokens the tenant has: only the ones the caller may list. */
+  counts: (tenantId: string, signal?: AbortSignal) =>
+    request<TenantCounts>("GET", tenantPath(tenantId, "counts"), undefined, {
+      signal,
+    }),
   /** The tenant's overrides, only those of one decision when given. `meta` is only there on a server with the filtered list. */
   governance: (
     tenantId: string,
@@ -121,9 +100,10 @@ export const shellKeys = {
   entitlements: (orgId: string) => ["entitlements", orgId] as const,
   tenantEntitlements: (orgId: string, tenantId: string) =>
     ["entitlements", orgId, "tenant", tenantId] as const,
-  counts: (tenantId: string, name: string) =>
-    ["shell-count", tenantId, name] as const,
 };
+
+export const tenantCountsKey = (tenantId: string) =>
+  [TENANT_COUNTS_KEY, tenantId] as const;
 
 const MINUTE = 60 * 1000;
 // Counts are decoration: fetched once per load, kept for five minutes (web/'s long-lived queries), never on focus.
@@ -264,21 +244,12 @@ export interface CountVisibility {
 const can = (a: CountAccess, permission: string) =>
   a.permissions.includes(permission);
 
-/** One cursor page as a count: exact only when the first page is the whole list, else unknown (null). */
-export async function firstPageCount(
-  page: () => Promise<{ data: readonly unknown[]; meta: ListMeta }>,
-): Promise<number | null> {
-  const res = await page();
-  return res.meta.has_more ? null : res.data.length;
-}
-
 const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
 
 /**
- * The count queries the menu needs now. Lists that pages already load (mirrors, hosted registries, credentials,
- * organization tenants) reuse the pages' query keys and fetchers, so a page load and a count share one request;
- * Members and Tokens read one page of 200 and stay unknown when there is more, never following cursors.
- * A source is fetched only when its section is visible and the caller may read it (no 403 noise).
+ * The count queries the menu needs now: one request for everything the tenant counts (the server leaves out what the
+ * caller may not list), and the organization's tenant count, which is the organization's to give. Each is asked for only
+ * while a section that shows it is on screen, and only by a caller allowed to read it (no 403 noise).
  */
 export function shellCountQueries(
   scope: { tenantId: string; orgId: string },
@@ -288,39 +259,13 @@ export function shellCountQueries(
   const { tenantId, orgId } = scope;
   const shown = (section: ShellSectionId) => visible.sections.includes(section);
   return {
-    // The active registries of each kind: the same key and fetcher as the Mirrors and Hosted pages, so one request serves both.
-    mirrors: {
+    counts: {
       ...base,
-      queryKey: registryKeys.list(tenantId, "mirror", "active"),
-      queryFn: () => registriesApi.list(tenantId, "mirror", "active"),
-      enabled: shown("registry") && can(access, "registries:read"),
-    },
-    hosted: {
-      ...base,
-      queryKey: registryKeys.list(tenantId, "hosted", "active"),
-      queryFn: () => registriesApi.list(tenantId, "hosted", "active"),
-      enabled: shown("registry") && can(access, "registries:read"),
-    },
-    credentials: {
-      ...base,
-      queryKey: ["credentials", tenantId] as const,
+      queryKey: tenantCountsKey(tenantId),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        shellApi.credentials(tenantId, signal),
-      enabled: shown("registry") && can(access, "credentials:read"),
-    },
-    members: {
-      ...base,
-      queryKey: shellKeys.counts(tenantId, "members"),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        firstPageCount(() => shellApi.users(tenantId, undefined, signal)),
-      enabled: shown("access") && can(access, "users:read"),
-    },
-    tokens: {
-      ...base,
-      queryKey: shellKeys.counts(tenantId, "tokens"),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        firstPageCount(() => shellApi.tokens(tenantId, undefined, signal)),
-      enabled: shown("access") && can(access, "tokens:read"),
+        shellApi.counts(tenantId, signal),
+      enabled:
+        (shown("registry") || shown("access")) && can(access, TENANTS_READ),
     },
     tenants: {
       ...base,
@@ -339,28 +284,27 @@ export function useShellCounts(
   visible: CountVisibility,
 ): ShellCounts {
   const q = shellCountQueries(scope, access, visible);
-  const [mirrors, hosted, credentials, members, tokens, tenants] = useQueries({
-    queries: [
-      q.mirrors,
-      q.hosted,
-      q.credentials,
-      q.members,
-      q.tokens,
-      q.tenants,
-    ],
-  });
-  const known = (n: number | null | undefined) => n ?? undefined;
+  const [counts, tenants] = useQueries({ queries: [q.counts, q.tenants] });
+  return toShellCounts(counts.data, tenants.data, access.entitlements);
+}
+
+/** The menu's counts from what the server sent; a count it left out stays undefined (none is shown). */
+export function toShellCounts(
+  counts: TenantCounts | undefined,
+  tenants: number | undefined,
+  plan: Entitlements | undefined,
+): ShellCounts {
   return {
-    mirrors: mirrors.data?.length,
+    mirrors: counts?.mirrors,
     // A plan without hosted registries and none to show: no count (0 would only be noise).
     hosted:
-      hosted.data &&
-      (hosted.data.length > 0 || access.entitlements?.hosted_registry)
-        ? hosted.data.length
+      counts?.hosted !== undefined &&
+      (counts.hosted > 0 || plan?.hosted_registry)
+        ? counts.hosted
         : undefined,
-    credentials: credentials.data?.length,
-    members: known(members.data),
-    tokens: known(tokens.data),
-    tenants: tenants.data,
+    credentials: counts?.credentials,
+    members: counts?.members,
+    tokens: counts?.tokens,
+    tenants,
   };
 }

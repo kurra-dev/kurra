@@ -35,11 +35,6 @@ export type Entitlements = Schema<"TenantEntitlements"> &
 // Cursor-list envelope meta (contributing/api.md section 9).
 export type ListMeta = Schema<"PaginationMeta">;
 
-// The count endpoints only need the rows to exist: ids are enough.
-export interface IdRow {
-  id: string;
-}
-
 // GET /api/v1/tenants/{tenant}/artifacts/governance -> {"data": GovernanceOverride[]}
 export type GovernanceDecision = "block" | "allow";
 

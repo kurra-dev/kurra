@@ -19,10 +19,13 @@ export function retryPolicy(failureCount: number, error: unknown): boolean {
   return failureCount < 1;
 }
 
+/** Key prefix of the tenant's menu counts. Any successful mutation refreshes them, since most of what is counted is what pages change. */
+export const TENANT_COUNTS_KEY = "tenant-counts";
+
 // A 401 from any screen's query or mutation means the session ended: full navigation to sign-in,
 // returning here afterwards. The identity query is skipped: the route guards own its 401.
 export function createQueryClient(): QueryClient {
-  return new QueryClient({
+  const client: QueryClient = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: DEFAULT_STALE_TIME_MS,
@@ -37,9 +40,13 @@ export function createQueryClient(): QueryClient {
       },
     }),
     mutationCache: new MutationCache({
+      onSuccess: () => {
+        void client.invalidateQueries({ queryKey: [TENANT_COUNTS_KEY] });
+      },
       onError: (error) => {
         if (isUnauthorized(error)) goToSignIn();
       },
     }),
   });
+  return client;
 }
