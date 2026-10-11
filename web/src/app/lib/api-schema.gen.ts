@@ -681,6 +681,11 @@ export interface components {
                 [key: string]: unknown;
             };
             slug: string;
+            /**
+             * @description StrictMode is for hosted registries only. On (the default): only
+             *     names a reservation of the registry covers can be published.
+             */
+            strict_mode: boolean;
             /** @description UpstreamCredentialID names an upstream credential of this tenant. */
             upstream_credential_id: string;
             /** @description UpstreamURL is required for a mirror and not allowed for a hosted registry. */

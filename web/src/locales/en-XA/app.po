@@ -16367,10 +16367,16 @@ msgstr ""
 msgid "registry-common.create.slug-too-long"
 msgstr ""
 
-#. Note in the Create hosted registry dialog. Strict mode is a setting of hosted registries.
+#. Helper text of the strict mode switch in the Create form.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.strict-note"
+msgid "registry-common.create.strict-help"
+msgstr ""
+
+#. Label of the switch for a new hosted registry's strict mode, on by default.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.strict-label"
 msgstr ""
 
 #. Helper text of the upstream URL field in the Add dialog.

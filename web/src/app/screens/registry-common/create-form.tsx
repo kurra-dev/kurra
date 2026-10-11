@@ -17,6 +17,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/select";
+import { Switch } from "@/components/switch";
 import { TextInput } from "@/components/text-input";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
@@ -29,7 +30,7 @@ import type {
 } from "../../lib/types-registries";
 import { CHOICES, choiceById } from "./choices";
 import { copyFor, useCreateMessages } from "./create-copy";
-import { createFieldCount, settingName } from "./form-fields";
+import { CREATE_FIELD_COUNT, settingName } from "./form-fields";
 import { RegistryFormShell } from "./form-shell";
 import { useRegistryCommonMessages } from "./registry-common.messages";
 import {
@@ -75,9 +76,8 @@ const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 
 /**
  * The Add form for both kinds: an ecosystem choice first, then the name, the slug (immutable, never reused: said before
- * submit), either the upstream and credential (a mirror) or the retention (a hosted registry), and the delivery mode. A mirror
- * has six controls, so it is a page (CEF-01); a hosted registry has five, so it is a dialog. The ecosystem's other settings are
- * edited after creation.
+ * submit), either the upstream and credential (a mirror) or the retention and strict mode (a hosted registry), and the delivery
+ * mode. Both have six controls, so the form is a page (CEF-01). The ecosystem's other settings are edited after creation.
  */
 export function CreateRegistryForm({
   kind,
@@ -136,9 +136,10 @@ export function CreateRegistryForm({
     const credentialId = text(values.get("upstream_credential_id"));
     const retention = text(values.get("retention_days")).trim();
     // Inherit sends no key: the registry then follows the tenant's delivery mode.
-    const mode = delivery.type === "select" && delivery.disabled
-      ? INHERIT
-      : text(values.get(settingName(DELIVERY_KEY))) || INHERIT;
+    const mode =
+      delivery.type === "select" && delivery.disabled
+        ? INHERIT
+        : text(values.get(settingName(DELIVERY_KEY))) || INHERIT;
     const settings = {
       ...selected.settings,
       ...(mode !== INHERIT ? { [DELIVERY_KEY]: mode } : {}),
@@ -156,9 +157,13 @@ export function CreateRegistryForm({
               ? { upstream_credential_id: credentialId }
               : {}),
           }
-        : retention
-          ? { retention_days: Number(retention) }
-          : {}),
+        : {
+            ...(retention ? { retention_days: Number(retention) } : {}),
+            // On is the default: only turning it off is sent.
+            ...(values.get("strict_mode") === "on"
+              ? {}
+              : { strict_mode: false }),
+          }),
     };
     try {
       const row = await create.mutateAsync(input);
@@ -186,7 +191,7 @@ export function CreateRegistryForm({
       title={copy.title}
       description={copy.description}
       scope={<Chip>{common.scope(tenantName)}</Chip>}
-      fieldCount={createFieldCount(kind)}
+      fieldCount={CREATE_FIELD_COUNT}
       submitLabel={copy.submit}
       validate={validate}
       onSubmit={onSubmit}
@@ -310,7 +315,11 @@ export function CreateRegistryForm({
         storageHref={storageHref}
       />
       {!mirror ? (
-        <p className="m-0 text-small text-fg-muted">{m.strictNote}</p>
+        <CreateEditField name="strict_mode">
+          <Switch name="strict_mode" defaultChecked description={m.strictHelp}>
+            {m.strictLabel}
+          </Switch>
+        </CreateEditField>
       ) : null}
     </RegistryFormShell>
   );

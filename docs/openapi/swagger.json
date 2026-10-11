@@ -6863,7 +6863,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither and needs a license that\nincludes hosted registries. The slug is immutable and never reused, even after\nthe registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither and needs a license that\nincludes hosted registries. The slug is immutable and never reused, even after\nthe registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.",
                 "consumes": [
                     "application/json"
                 ],
@@ -24593,6 +24593,7 @@
                 "retention_days",
                 "settings",
                 "slug",
+                "strict_mode",
                 "upstream_credential_id",
                 "upstream_url"
             ],
@@ -24619,6 +24620,10 @@
                 },
                 "slug": {
                     "type": "string"
+                },
+                "strict_mode": {
+                    "description": "StrictMode is for hosted registries only. On (the default): only\nnames a reservation of the registry covers can be published.",
+                    "type": "boolean"
                 },
                 "upstream_credential_id": {
                     "description": "UpstreamCredentialID names an upstream credential of this tenant.",

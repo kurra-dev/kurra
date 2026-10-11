@@ -73,6 +73,9 @@ type createRegistryRequest struct {
 	// RetentionDays is how long the registry stays restorable after it is
 	// removed (1 to 3650, default 30).
 	RetentionDays *int `json:"retention_days"`
+	// StrictMode is for hosted registries only. On (the default): only
+	// names a reservation of the registry covers can be published.
+	StrictMode *bool `json:"strict_mode"`
 } //@name CreateRegistryRequest
 
 // updateRegistryRequest changes only the fields present. Slug, ecosystem,
@@ -270,7 +273,8 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Description	`upstream_credential_id`; a hosted registry has neither and needs a license that
 // @Description	includes hosted registries. The slug is immutable and never reused, even after
 // @Description	the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
-// @Description	stays restorable after removal.
+// @Description	stays restorable after removal. `strict_mode` (hosted only, default true) is
+// @Description	whether only names a reservation of the registry covers can be published.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -339,6 +343,10 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			if req.UpstreamCredentialID != "" && !checkCredentialRef(c, deps, tenantID, req.UpstreamCredentialID) {
 				return
 			}
+			if req.StrictMode != nil {
+				validationFailure(c, "strict_mode", "applies to hosted registries only")
+				return
+			}
 			if !checkMirrorQuota(c, deps, tenantID) {
 				return
 			}
@@ -356,6 +364,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			TenantID: tenantID, Ecosystem: req.Ecosystem, Kind: kind, Slug: req.Slug,
 			DisplayName: req.DisplayName, Settings: req.Settings, RetentionDays: retentionDays,
 			UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
+			StrictMode: req.StrictMode,
 		})
 		if err != nil {
 			writeRegistryError(c, err, "create registry")
@@ -363,6 +372,9 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		invalidateRegistry(deps, created)
 		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, "")
+		if req.StrictMode != nil {
+			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, created, " strict_mode="+strconv.FormatBool(*req.StrictMode))
+		}
 		if created.Ecosystem == registries.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, created, " blob_fetch_mode="+registries.DockerBlobFetchMode(created.Settings))
 		}

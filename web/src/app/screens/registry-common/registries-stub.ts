@@ -75,9 +75,21 @@ export function capabilityTable(): DeliveryCapabilityEntry[] {
   const rows: DeliveryCapabilityEntry[] = [];
   for (const kind of ["mirror", "hosted"] as const)
     for (const ecosystem of [
-      "npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk",
+      "npm",
+      "pypi",
+      "maven",
+      "nuget",
+      "go",
+      "cargo",
+      "rubygems",
+      "composer",
+      "terraform",
+      "apt",
+      "rpm",
+      "apk",
       "docker",
-    ]) // prettier-ignore
+    ])
+      // prettier-ignore
       rows.push({
         ecosystem,
         kind,
@@ -315,8 +327,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
         const { secret, ...rest } = body();
         Object.assign(c, rest, { updated_at: "2026-04-01T10:00:00Z" });
         // Only a secret moves the rotation time; a rename does not.
-        if (secret !== undefined)
-          c.secret_rotated_at = "2026-04-01T10:00:00Z";
+        if (secret !== undefined) c.secret_rotated_at = "2026-04-01T10:00:00Z";
         return json(present(c));
       }
       if (method === "DELETE") {
@@ -376,7 +387,9 @@ export function stubRegistriesApi(world: RegistryWorld) {
           ...(b.upstream_credential_id
             ? { upstream_credential_id: b.upstream_credential_id }
             : {}),
-          ...(b.kind === "hosted" ? { strict_mode: true } : {}),
+          ...(b.kind === "hosted"
+            ? { strict_mode: b.strict_mode ?? true }
+            : {}),
         });
         world.registries.push(created);
         return json(created, 201);

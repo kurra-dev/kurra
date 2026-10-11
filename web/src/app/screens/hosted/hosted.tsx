@@ -52,7 +52,7 @@ import { CreateRegistryForm } from "../registry-common/create-form";
 import { useEditMessages } from "../registry-common/edit-copy";
 import { EditRegistryForm } from "../registry-common/edit-form";
 import {
-  createFieldCount,
+  CREATE_FIELD_COUNT,
   editFieldCount,
   usesPage,
 } from "../registry-common/form-fields";
@@ -316,9 +316,9 @@ export function Hosted({
   const editing = search.edit
     ? data.rows.find((r) => r.id === search.edit && r.state === "active")
     : undefined;
-  // Six or more controls make the Edit form a page that replaces the list (CEF-01). Add has five: always a dialog.
+  // Six or more controls make a form a page that replaces the list (CEF-01): Add always has six.
   const createPage =
-    !forbidden && canAdmin && creating && usesPage(createFieldCount("hosted"));
+    !forbidden && canAdmin && creating && usesPage(CREATE_FIELD_COUNT);
   const editPage =
     !forbidden && canAdmin && !!editing && usesPage(editFieldCount(editing));
   const formHeading = createPage
