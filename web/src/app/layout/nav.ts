@@ -192,20 +192,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
-    id: "access.tokens",
-    section: "access",
-    label: msg({
-      id: "navigation.item-tokens",
-      message: "Tokens",
-      comment:
-        "Menu link to the tokens that let a person or a machine call kurra and install packages.",
-    }),
-    path: "/access/tokens",
-    implemented: false,
-    permission: "tokens:read",
-    count: "tokens",
-  },
-  {
     id: "access.service-principals",
     section: "access",
     label: msg({

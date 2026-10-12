@@ -72,7 +72,7 @@ test.describe("signed-in render", () => {
       ).toHaveAttribute("href", href);
     }
     // Pages not built yet are entries that are not links: no href, focusable, disabled, named by the label.
-    for (const label of ["Tokens", "Usage and plan"]) {
+    for (const label of ["Usage and plan"]) {
       const entry = nav.getByRole("link", { name: new RegExp(`^${label}`) });
       await expect(entry).toHaveAttribute("aria-disabled", "true");
       await expect(entry).toHaveAttribute("tabindex", "0");
@@ -100,10 +100,10 @@ test.describe("signed-in render", () => {
     await expect(nav.getByRole("link", { name: /^Members/ })).toContainText(
       "24",
     );
-    // Tokens is a page not built yet: its entry is not a link and shows no count.
+    // There is no tenant Tokens entry in the menu.
     await expect(
       nav.getByRole("link", { name: "Tokens", exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
   });
 
   test("a full page load has no client console errors", async ({ page }) => {
@@ -284,14 +284,14 @@ test.describe("navigation", () => {
     page,
   }) => {
     await open(page);
-    const tokens = menu(page).getByRole("link", { name: /^Tokens/ });
-    await tokens.focus();
-    await expect(tokens).toBeFocused();
-    await tokens.hover();
+    const usage = menu(page).getByRole("link", { name: /^Usage and plan/ });
+    await usage.focus();
+    await expect(usage).toBeFocused();
+    await usage.hover();
     await expect(page.getByRole("tooltip")).toHaveText("Not available yet");
     // Playwright waits for aria-disabled controls to enable; force the click to prove nothing happens.
-    await tokens.click({ force: true });
-    await tokens.press("Enter");
+    await usage.click({ force: true });
+    await usage.press("Enter");
     await expect(page).toHaveURL(/\/dashboard\/packages$/);
   });
 

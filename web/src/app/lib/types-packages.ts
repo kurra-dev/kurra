@@ -64,7 +64,6 @@ export interface PackagesPage {
 // The cold start only needs to know whether these exist, so only the fields it reads are typed.
 export type CredentialRow = Pick<Schema<"UpstreamCredential">, "id">;
 
-export type TokenRow = Pick<Schema<"ApiToken">, "id" | "name">;
 
 // GET /tenants/{id}/bucket: a 404 (not_found) means no bucket is configured.
 export type BucketInfo = Pick<Schema<"Bucket">, "bucket">;

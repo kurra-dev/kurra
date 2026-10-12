@@ -15,18 +15,6 @@ export type TenantUser = Schema<"TenantUser">;
  */
 export type MemberInvite = Schema<"Invite">;
 
-/** The slice of an API token this page reads (`auth.Token`): who it is attributed to, never the secret. */
-export type MemberToken = Pick<
-  Schema<"ApiToken">,
-  | "id"
-  | "name"
-  | "role"
-  | "created_at"
-  | "last_used_at"
-  | "expires_at"
-  | "created_by"
->;
-
 /** One live browser session of a member in this tenant (`memberSessionResponse`). `ip` only for a caller who may revoke sessions or write users. */
 export type MemberSession = Schema<"MemberSession">;
 

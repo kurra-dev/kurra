@@ -249,22 +249,6 @@ func TestCreateOrgMembership_BootstrapTokenAddsOnlyTheFirstOwner(t *testing.T) {
 	}
 }
 
-// The bootstrap token is recognised by its name, so no other token may be
-// minted with it.
-func TestCreateToken_BootstrapNameIsReserved(t *testing.T) {
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens",
-		strings.NewReader(`{"name":"`+auth.BootstrapTokenName+`","role":"admin"}`))
-	c.Request.Header.Set("Content-Type", "application/json")
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, bootstrapPrincipal)
-	createTokenHandler(Deps{})(c)
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, want 422: %s", rec.Code, rec.Body.String())
-	}
-}
-
 // Every org-scoped route refuses a tenant admin with no organization
 // membership and admits an owner.
 func TestOrgRoutes_RequireAnOrgMembership(t *testing.T) {

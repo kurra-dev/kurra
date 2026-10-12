@@ -17,7 +17,6 @@ import type {
   MemberInvite,
   MembersQuery,
   MemberSession,
-  MemberToken,
   PageMeta,
   TenantUser,
 } from "../types-members";
@@ -30,9 +29,6 @@ export const memberKeys = {
   all: (tenantId: string) => ["members", tenantId] as const,
   list: (tenantId: string) => ["members", tenantId, "list"] as const,
   invites: (tenantId: string) => ["members", tenantId, "invites"] as const,
-  tokens: (tenantId: string) => ["members", tenantId, "tokens"] as const,
-  userTokens: (tenantId: string, userId: string) =>
-    ["members", tenantId, "tokens", userId] as const,
   sessions: (tenantId: string, userId: string) =>
     ["members", tenantId, "sessions", userId] as const,
 };
@@ -43,11 +39,6 @@ const PAGE_LIMIT = 100;
 interface Page<T> {
   data: T[];
   meta: PageMeta;
-}
-
-interface TokenPage {
-  data: MemberToken[];
-  meta: { has_more: boolean };
 }
 
 const listQuery = (query: MembersQuery, cursor: string | undefined) =>
@@ -119,14 +110,6 @@ export const membersApi = {
     }),
   revokeInvite: (tenantId: string, inviteId: string) =>
     request<void>("DELETE", `/api/v1/tenants/${tenantId}/invites/${inviteId}`),
-  /** One member's tokens: the server filters on `created_by`. */
-  userTokens: (tenantId: string, userId: string, signal?: AbortSignal) =>
-    request<TokenPage>(
-      "GET",
-      `/api/v1/tenants/${tenantId}/tokens${queryString({ limit: 200, created_by: userId })}`,
-      undefined,
-      { signal },
-    ),
 };
 
 /** One cursor-paginated read of the members list, filtered and sorted by the server. */
@@ -186,24 +169,6 @@ export function usePendingInvites(tenantId: string, enabled: boolean) {
   });
 }
 
-/** One member's tokens (tokens:read), filtered by the server: a single request. */
-export function useUserTokens(
-  tenantId: string,
-  userId: string,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: memberKeys.userTokens(tenantId, userId),
-    queryFn: async ({
-      signal,
-    }): Promise<{ rows: MemberToken[]; truncated: boolean }> => {
-      const res = await membersApi.userTokens(tenantId, userId, signal);
-      return { rows: res.data, truncated: res.meta.has_more };
-    },
-    enabled,
-  });
-}
-
 /** A member's live sessions in this tenant. A 404 means the deployment keeps none to list. */
 export function useMemberSessions(
   tenantId: string,
@@ -243,15 +208,10 @@ export function useAddMemberByEmail(tenantId: string) {
 
 export function useSetMemberRole(tenantId: string) {
   const refresh = useRefreshMembers(tenantId);
-  const client = useQueryClient();
   return useMutation({
     mutationFn: ({ userId, role }: { userId: string; role: string }) =>
       membersApi.setRole(tenantId, userId, role),
-    onSuccess: () => {
-      // A demotion revokes tokens that outrank the new role.
-      void client.invalidateQueries({ queryKey: memberKeys.tokens(tenantId) });
-      return refresh();
-    },
+    onSuccess: () => refresh(),
   });
 }
 
@@ -284,13 +244,9 @@ export function useRevokeMemberSession(tenantId: string, userId: string) {
 
 export function useRemoveMember(tenantId: string) {
   const refresh = useRefreshMembers(tenantId);
-  const client = useQueryClient();
   return useMutation({
     mutationFn: (userId: string) => membersApi.remove(tenantId, userId),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: memberKeys.tokens(tenantId) });
-      return refresh();
-    },
+    onSuccess: () => refresh(),
   });
 }
 

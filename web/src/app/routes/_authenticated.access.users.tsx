@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
-import { NAV_ITEMS, hrefFor, linkForId } from "../layout/nav";
+import { NAV_ITEMS, hrefFor } from "../layout/nav";
 import { APP_BASE } from "../lib/paths";
 import {
   Members,
@@ -39,7 +39,6 @@ function RouteComponent() {
       rolesPath={
         rolesItem ? hrefFor(rolesItem) : `${APP_BASE}/access/rbac/roles`
       }
-      tokensPath={linkForId("access.tokens")}
       onSearchChange={(patch, options) =>
         void navigate({
           search: (prev) => ({ ...prev, ...patch }),

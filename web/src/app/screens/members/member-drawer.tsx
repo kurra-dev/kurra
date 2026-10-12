@@ -19,18 +19,8 @@ import { Link } from "@/components/link";
 import { EMPTY_VALUE } from "@/hooks";
 
 import { Timestamp } from "../../lib/timestamp";
-import type {
-  MemberSession,
-  MemberToken,
-  TenantUser,
-} from "../../lib/types-members";
+import type { MemberSession, TenantUser } from "../../lib/types-members";
 import { useMembersMessages, type MembersMessages } from "./members.messages";
-
-export type TokensState =
-  | { kind: "needs-permission" }
-  | { kind: "loading" }
-  | { kind: "error" }
-  | { kind: "ready"; tokens: readonly MemberToken[]; truncated: boolean };
 
 /** The member's live sessions: unavailable when the deployment keeps none to list. */
 export type SessionsState =
@@ -46,9 +36,6 @@ export interface MemberDrawerProps {
   isSelf: boolean;
   /** The Roles page link for this role, when the roles list could be read. */
   rolePath: string | undefined;
-  tokens: TokensState;
-  /** The Tokens page; absent while that page is not built, which leaves out the link to it. */
-  tokensPath: string | undefined;
   sessions: SessionsState;
   /** The session being ended right now, to disable its button. */
   endingSessionId?: string;
@@ -73,8 +60,6 @@ export function MemberDrawer({
   zone,
   isSelf,
   rolePath,
-  tokens,
-  tokensPath,
   sessions,
   endingSessionId,
   onEndSession,
@@ -199,16 +184,10 @@ export function MemberDrawer({
             </DescriptionListItem>
             <DescriptionListItem term={t.tokensHeading}>
               {typeof member.token_count === "number" ? (
-                <span className="mb-1 block text-small text-fg-muted">
-                  {t.tokenCount(member.token_count)}
-                </span>
-              ) : null}
-              <TokensList
-                t={t}
-                state={tokens}
-                tokensPath={tokensPath}
-                zone={zone}
-              />
+                <span>{t.tokenCount(member.token_count)}</span>
+              ) : (
+                <span className="text-fg-muted">{EMPTY_VALUE}</span>
+              )}
             </DescriptionListItem>
             <DescriptionListItem
               term={t.factId}
@@ -317,61 +296,5 @@ function SessionsList({
         );
       })}
     </ul>
-  );
-}
-
-function TokensList({
-  t,
-  state,
-  tokensPath,
-  zone,
-}: {
-  t: MembersMessages;
-  state: TokensState;
-  tokensPath: string | undefined;
-  zone: string;
-}) {
-  if (state.kind === "needs-permission")
-    return <span className="text-fg-muted">{t.tokensNeedRead}</span>;
-  if (state.kind === "loading")
-    return <span className="text-fg-muted">{t.tokensLoading}</span>;
-  if (state.kind === "error")
-    return <span className="text-fg-muted">{t.tokensError}</span>;
-  return (
-    <span className="grid gap-2">
-      {state.tokens.length === 0 ? (
-        <span className="text-fg-muted">{t.tokensNone}</span>
-      ) : (
-        <ul
-          aria-label={t.tokensHeading}
-          className="m-0 grid list-none gap-1 p-0"
-        >
-          {state.tokens.map((k) => (
-            <li
-              key={k.id}
-              className="flex min-w-0 flex-wrap items-center gap-x-3"
-            >
-              <span className="min-w-0 truncate">
-                {t.tokenItem(k.name, t.roleName(k.role))}
-              </span>
-              {k.last_used_at ? (
-                <Timestamp
-                  iso={k.last_used_at}
-                  timeZone={zone}
-                  format="date-long"
-                  className="text-small text-fg-muted"
-                />
-              ) : (
-                <span className="text-small text-fg-muted">{EMPTY_VALUE}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {state.truncated ? (
-        <span className="text-small text-fg-muted">{t.tokensMore}</span>
-      ) : null}
-      {tokensPath ? <Link href={tokensPath}>{t.manageTokens}</Link> : null}
-    </span>
   );
 }

@@ -33,10 +33,10 @@ differently.
 and CI/CD tooling generally.
 
 Tokens are minted through the API itself: `POST
-/api/v1/tenants/{tenant_id}/tokens` (needs the `tokens:write` permission) for a
-tenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token
-a principal holding the `tokens:self` permission can create for themselves (a
-bearer token also needs `tokens:write`). The very first token
+/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens`
+for a machine token owned by a service principal, or `POST /api/v1/me/tokens`
+for a personal token a principal holding the `tokens:self` permission can
+create for themselves (a bearer token also needs `tokens:write`). The very first token
 comes from the server: a fresh deployment prints a one-time admin token on
 startup. A token carries its tenant and role with it. There is no separate
 tenant selector on the request.

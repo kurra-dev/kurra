@@ -19,8 +19,8 @@
 // their token exactly once" shape internal/api/terraform_oauth.go and
 // enterprise/sso.Handler still use, for non-browser flows that have no
 // browser to hand a cookie to) is a separate, in-app action once signed
-// in — the Tokens screen, calling the existing POST
-// /tenants/{tenantID}/tokens — not something a login itself does anymore.
+// in — a personal token from the Account page (POST /me/tokens) — not
+// something a login itself does anymore.
 // The session's lifetime defaults to Config.SessionMaxLifetime/
 // SessionIdleTimeout but can be overridden per organization via its
 // ordinary settings (see session.ResolveLifetimes).

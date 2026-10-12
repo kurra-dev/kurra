@@ -2,7 +2,10 @@ import { useMemo } from "react";
 
 import { FirstRunEmpty } from "@/components/first-run-empty";
 
-import { useHasCachedArtifacts, useTokens } from "../../lib/queries/packages";
+import {
+  useHasCachedArtifacts,
+  useTokenCount,
+} from "../../lib/queries/packages";
 import { useRegistries } from "../../lib/queries/registries";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import { StorageBanner } from "../registry-common/storage-banner";
@@ -36,9 +39,8 @@ export function UnselectedPane({
     ["active"],
     can("registries:read"),
   );
-  const tokens = useTokens(tenantID, can("tokens:read"));
+  const tokens = useTokenCount(tenantID, can("tokens:read"));
   const bucket = useTenantBucket(tenantID, can("bucket:read"));
-  const tokensHref = coldStartLinks.tokens;
   const endpoint = window.location.origin;
   const clients = useMemo(() => buildClients(endpoint), [endpoint]);
 
@@ -82,16 +84,18 @@ export function UnselectedPane({
         {...status}
         progress={{
           upstreams: mirrors.rows.length,
-          tokens: tokens.data?.length ?? 0,
+          tokens: tokens.data ?? 0,
           cachedRequests: 0,
         }}
         denied={{
           ...(can("registries:admin")
             ? {}
             : { "add-upstream": { requires: "registries:admin" } }),
-          ...(can("tokens:write")
+          ...(can("service_principals:write")
             ? {}
-            : { "create-token": { requires: "tokens:write" } }),
+            : {
+                "create-token": { requires: "service_principals:write" },
+              }),
         }}
         clients={clients}
         scope={tenantName}
@@ -102,17 +106,10 @@ export function UnselectedPane({
             doneHref: coldStartLinks.upstreams,
           },
           createToken: {
-            onSelect: tokensHref ? go(tokensHref) : () => undefined,
-            doneHref: tokensHref ?? "",
+            onSelect: go(coldStartLinks.servicePrincipals),
+            doneHref: coldStartLinks.servicePrincipals,
           },
         }}
-        unavailable={
-          tokensHref
-            ? undefined
-            : {
-                "create-token": { reason: coldStartMessages.tokensUnavailable },
-              }
-        }
       />
     </div>
   );

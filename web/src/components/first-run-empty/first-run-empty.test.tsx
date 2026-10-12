@@ -97,7 +97,11 @@ describe("FirstRunEmpty", () => {
     expect(items).toHaveLength(3);
     expect(
       items.map((li) => within(li).getByRole("heading").textContent),
-    ).toEqual(["Create mirror", "Create token", "Connect your client"]);
+    ).toEqual([
+      "Create mirror",
+      "Create service principal",
+      "Connect your client",
+    ]);
   });
 
   it("FRE-01: every default step description is at most 90 characters", () => {
@@ -127,7 +131,9 @@ describe("FirstRunEmpty", () => {
     expect(
       within(first).getByRole("link", { name: "View registries" }),
     ).toHaveAttribute("href", "#c-first-run-empty");
-    expect(screen.getByRole("link", { name: "View tokens" })).toBeVisible();
+    expect(
+      screen.getByRole("link", { name: "View service principals" }),
+    ).toBeVisible();
     expect(
       screen.getByText(
         "Run one install through kurra. The request shows in Usage.",
@@ -144,7 +150,7 @@ describe("FirstRunEmpty", () => {
     }
     expect(counts).toEqual([1, 1, 0]);
     const view = renderWithProviders(<Demo progress={P(0, 0, 0)} />);
-    const create = screen.getByRole("button", { name: "Create token" });
+    const create = screen.getByRole("button", { name: "Create service principal" });
     expect(create).toHaveAttribute("aria-disabled", "true");
     view.unmount();
   });
@@ -162,7 +168,7 @@ describe("FirstRunEmpty", () => {
     );
     await user.tab();
     await user.tab();
-    const locked = screen.getByRole("button", { name: "Create token" });
+    const locked = screen.getByRole("button", { name: "Create service principal" });
     expect(locked).toHaveFocus();
     expect(locked).toHaveAttribute("aria-disabled", "true");
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
@@ -233,7 +239,7 @@ describe("FirstRunEmpty", () => {
     const { user, unmount } = renderWithProviders(
       <Demo progress={P(1, 0, 0)} actions={actions} unavailable={unavailable} />,
     );
-    const create = screen.getByRole("button", { name: "Create token" });
+    const create = screen.getByRole("button", { name: "Create service principal" });
     expect(create).toHaveAttribute("aria-disabled", "true");
     await user.click(create);
     expect(onSelect).not.toHaveBeenCalled();
@@ -241,7 +247,9 @@ describe("FirstRunEmpty", () => {
     renderWithProviders(
       <Demo progress={P(1, 1, 0)} actions={actions} unavailable={unavailable} />,
     );
-    expect(screen.queryByRole("link", { name: "View tokens" })).toBeNull();
+    expect(
+      screen.queryByRole("link", { name: "View service principals" }),
+    ).toBeNull();
   });
 
   it("V8 FRE-03 [unit]: deriveFirstRunView, the info banner and no Skip or Dismiss", () => {
@@ -396,7 +404,7 @@ describe("FirstRunEmpty", () => {
         }}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Create token" }));
+    await user.click(screen.getByRole("button", { name: "Create service principal" }));
     const heading = screen.getByRole("heading", {
       name: "Connect your client",
     });
@@ -495,7 +503,7 @@ describe("FirstRunEmpty", () => {
     renderWithProviders(<Demo progress={P(0, 0, 0)} />);
     expect(
       screen.getByText(
-        "Create a token first. Run the command for your package manager.",
+        "Create a service principal first. Run the command for your package manager.",
       ),
     ).toBeVisible();
   });

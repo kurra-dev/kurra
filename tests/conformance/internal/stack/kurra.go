@@ -3,8 +3,10 @@ package stack
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +14,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/redact"
@@ -23,6 +26,11 @@ type api struct {
 	base  string
 	token string
 	http  *http.Client
+
+	ceilingOnce sync.Once
+	ceilingName string
+	ceilingKeys []string
+	ceilingErr  error
 }
 
 func newAPI(base string, pool *x509.CertPool) *api {
@@ -189,27 +197,91 @@ func (a *api) createMirror(ctx context.Context, tenant, ecosystem, slug, upstrea
 	return r, err
 }
 
-func (a *api) createToken(ctx context.Context, tenant, name, role string, permissions, registryIDs []string) (id, plaintext string, err error) {
-	body := map[string]any{"name": name, "role": role}
-	if len(permissions) > 0 {
-		body["permissions"] = permissions
+// ceilingRole is the role bounding every service principal the suite creates:
+// a custom role holding all registry permissions where the deployment has
+// custom roles, otherwise publisher. The permissions a token holds are
+// chosen per token and never exceed it.
+func (a *api) ceilingRole(ctx context.Context, tenant string) (role string, keys []string, err error) {
+	a.ceilingOnce.Do(func() {
+		var perms struct {
+			Data []struct {
+				Key            string `json:"key"`
+				VerbClass      string `json:"verb_class"`
+				RegistryScoped bool   `json:"registry_scoped"`
+			} `json:"data"`
+		}
+		if a.ceilingErr = a.do(ctx, http.MethodGet, "/api/v1/permissions", nil, &perms); a.ceilingErr != nil {
+			return
+		}
+		var all, publisher []string
+		for _, p := range perms.Data {
+			if !p.RegistryScoped {
+				continue
+			}
+			all = append(all, p.Key)
+			if p.VerbClass == "pull" || p.VerbClass == "publish" {
+				publisher = append(publisher, p.Key)
+			}
+		}
+		const custom = "conformance-registry-all"
+		err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/roles", map[string]any{
+			"name": custom, "description": "Every registry permission, for the suite's tokens", "permissions": all,
+		}, nil)
+		if err == nil || StatusOf(err) == http.StatusConflict {
+			a.ceilingName, a.ceilingKeys = custom, all
+			return
+		}
+		a.ceilingName, a.ceilingKeys = "publisher", publisher
+	})
+	return a.ceilingName, a.ceilingKeys, a.ceilingErr
+}
+
+// createToken mints a token owned by a new service principal and returns the
+// token's id, the principal's id and the plaintext. With no permissions the
+// token holds every one the ceiling role grants.
+func (a *api) createToken(ctx context.Context, tenant, name string, permissions, registryIDs []string) (id, principalID, plaintext string, err error) {
+	role, keys, err := a.ceilingRole(ctx, tenant)
+	if err != nil {
+		return "", "", "", err
 	}
+	if len(permissions) == 0 {
+		permissions = keys
+	}
+	suffix := make([]byte, 4)
+	if _, err := rand.Read(suffix); err != nil {
+		return "", "", "", err
+	}
+	var sp struct {
+		ID string `json:"id"`
+	}
+	if err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/service-principals",
+		map[string]any{"name": name + "-" + hex.EncodeToString(suffix), "role": role}, &sp); err != nil {
+		return "", "", "", err
+	}
+	body := map[string]any{"name": name, "permissions": permissions, "registry_scope": "all"}
 	if len(registryIDs) > 0 {
+		body["registry_scope"] = "selected"
 		body["registry_ids"] = registryIDs
 	}
 	var out struct {
 		ID        string `json:"id"`
 		Plaintext string `json:"plaintext"`
 	}
-	if err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/tokens", body, &out); err != nil {
-		return "", "", err
+	if err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/service-principals/"+sp.ID+"/tokens", body, &out); err != nil {
+		_ = a.deletePrincipal(ctx, tenant, sp.ID)
+		return "", "", "", err
 	}
 	if out.Plaintext == "" {
-		return "", "", fmt.Errorf("kurra returned no token plaintext")
+		return "", "", "", fmt.Errorf("kurra returned no token plaintext")
 	}
-	return out.ID, out.Plaintext, nil
+	return out.ID, sp.ID, out.Plaintext, nil
 }
 
-func (a *api) revokeToken(ctx context.Context, tenant, id string) error {
-	return a.do(ctx, http.MethodDelete, "/api/v1/tenants/"+tenant+"/tokens/"+id, nil, nil)
+// deletePrincipal deletes a service principal, which revokes its tokens.
+func (a *api) deletePrincipal(ctx context.Context, tenant, id string) error {
+	return a.do(ctx, http.MethodDelete, "/api/v1/tenants/"+tenant+"/service-principals/"+id, nil, nil)
+}
+
+func (a *api) revokeToken(ctx context.Context, tenant, principalID, id string) error {
+	return a.do(ctx, http.MethodDelete, "/api/v1/tenants/"+tenant+"/service-principals/"+principalID+"/tokens/"+id, nil, nil)
 }

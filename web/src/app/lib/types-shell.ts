@@ -73,6 +73,5 @@ export interface ShellCounts {
   hosted?: number;
   credentials?: number;
   members?: number;
-  tokens?: number;
   tenants?: number;
 }

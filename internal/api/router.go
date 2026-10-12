@@ -817,7 +817,7 @@ type Deps struct {
 	PermissionResolver *PermissionResolver
 
 	// RBAC resolves role names against the roles table — used by
-	// createTokenHandler/putTenantUserRoleHandler (and, via the exported
+	// putTenantUserRoleHandler (and, via the exported
 	// ValidateRoleName, enterprise/sso's createConnectionHandler) to
 	// validate a `role`/`default_role` request field the same way
 	// PermissionResolver resolves one for enforcement, while the wire
@@ -961,8 +961,7 @@ func NewRouter(deps Deps) http.Handler {
 	// The three routes below implement `terraform login`/`tofu login` —
 	// see terraform_oauth.go's package doc. No revoke/logout route: the
 	// token this flow issues is an ordinary auth.Token, revoked the same
-	// way any other token is (DELETE
-	// /api/v1/tenants/{tenantID}/tokens/{tokenID}) — a session (which does
+	// way any other personal token is (DELETE /api/v1/me/tokens/{tokenID}) — a session (which does
 	// have its own /oauth/logout below) is only ever what authorized
 	// issuing it, never what this flow itself hands back.
 	//
@@ -1095,9 +1094,6 @@ func NewRouter(deps Deps) http.Handler {
 		tenants.GET("/users/:user_id/sessions", RequireAdminPermission(rbac.PermissionUsersRead), listTenantUserSessionsHandler(deps))
 		tenants.DELETE("/users/:user_id/sessions/:session_id", RequireAdminPermission(rbac.PermissionSessionsRevoke), revokeTenantUserSessionHandler(deps))
 	}
-	tenants.POST("/tokens", RequireAdminPermission(rbac.PermissionTokensWrite), createTokenHandler(deps))
-	tenants.GET("/tokens", RequireAdminPermission(rbac.PermissionTokensRead), listTokensHandler(deps))
-	tenants.DELETE("/tokens/:token_id", RequireAdminPermission(rbac.PermissionTokensWrite), revokeTokenHandler(deps))
 	tenants.GET("/usage", RequireAdminPermission(rbac.PermissionUsageRead), tenantUsageHandler(deps))
 
 	// Service principals and their tokens — see service_principals.go.

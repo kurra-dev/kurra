@@ -107,10 +107,10 @@ mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/shadow-overrides?ecosystem=npm&n
 
 # Tokens: MX_TOKEN (admin, holds npm:delete) and a publisher token that can
 # publish but not unpublish.
-PUB="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-npm-pub-${MX_RUN}\",\"role\":\"publisher\"}" "${T}/tokens")"
+PUB="$(mx_mint_token "kurra-matrix-npm-pub-${MX_RUN}" pull,publish)"
 PUB_TOKEN="$(printf '%s' "$PUB" | jq -r '.plaintext // empty')"
 [ -n "$PUB_TOKEN" ] || fail_setup "could not mint the publish-only token"
-mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$PUB" | jq -r .id)"
+mx_on_exit "mx_drop_principal $(printf '%s' "$PUB" | jq -r .sp)"
 
 write_npmrc() { # FILE TOKEN
   {

@@ -180,7 +180,7 @@ up() {
     -e KURRA_LICENSE_FILE=/dev-license/license \
     -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 -e KURRA_OCI_MAX_BLOB_BYTES=1048576 -e KURRA_HELM_MAX_CHART_BYTES=1048576 -e KURRA_RPM_MAX_UPLOAD_BYTES=1048576 -e KURRA_APT_MAX_UPLOAD_BYTES=1048576 -e KURRA_APK_MAX_UPLOAD_BYTES=1048576 \
     -e KURRA_TENANT_RATE_LIMIT=2000 -e KURRA_TENANT_RATE_BURST=4000 -e KURRA_TENANT_CONCURRENCY_LIMIT=200 \
-    -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token \
+    -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token -e KURRA_BOOTSTRAP_TOKEN_TTL=720h \
     "$IMAGE" >/dev/null
 
   for i in $(seq 1 60); do
@@ -195,24 +195,10 @@ up() {
   docker exec "$APP" cat /tmp/bootstrap-token >"${MX_STATE}/admin-token"
   chmod 600 "${MX_STATE}/admin-token"
 
-  local tenant org owner token
+  local tenant
   tenant="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .tenant.id)"
-  org="$(api "https://localhost:${API_PORT}/api/v1/me" | jq -r .organization.id)"
-  # The bootstrapped organization has no owner, and org routes need one:
-  # with the bootstrap token, add a tenant admin, make them the first
-  # owner, then carry on with a token of theirs.
-  owner="$(api -X POST -d '{"email":"matrix-owner@kurra.test","role":"admin"}' \
-    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/users" | jq -r .id)"
-  api -X POST -o /dev/null -w 'first owner: %{http_code}\n' \
-    -d "{\"user_id\":\"${owner}\",\"role\":\"owner\"}" \
-    "https://localhost:${API_PORT}/api/v1/organizations/${org}/memberships"
-  token="$(api -X POST -d "{\"name\":\"matrix-admin\",\"role\":\"admin\",\"user_id\":\"${owner}\"}" \
-    "https://localhost:${API_PORT}/api/v1/tenants/${tenant}/tokens" | jq -r .plaintext)"
-  if [ -z "$token" ] || [ "$token" = "null" ]; then
-    echo "could not mint the matrix owner's token" >&2
-    exit 1
-  fi
-  printf '%s' "$token" >"${MX_STATE}/admin-token"
+  # The bootstrap token is the stack's admin credential; the stack sets its
+  # lifetime (KURRA_BOOTSTRAP_TOKEN_TTL) to outlast a long matrix session.
   # The throwaway registry and the stack's storage are on private addresses,
   # which kurra reaches here because the stack sets
   # KURRA_ALLOW_PRIVATE_UPSTREAMS (a test-only setting): an API token carries

@@ -98,7 +98,7 @@ describe("nav table", () => {
         "Registry",
         ["Mirrors", "Hosted", "Upstream credentials", "Object storage"],
       ],
-      ["Access", ["Members", "Tokens", "Service principals", "Roles"]],
+      ["Access", ["Members", "Service principals", "Roles"]],
       [
         "Compliance",
         ["Security advisories", "Blocked packages", "Policies"],
@@ -142,10 +142,11 @@ describe("nav table", () => {
   });
 
   it("links only to pages that exist: an item that is not implemented has no link", () => {
-    const tokens = NAV_ITEMS.find((i) => i.id === "access.tokens");
-    expect(tokens?.implemented).toBe(false);
-    expect(tokens && linkFor(tokens)).toBeUndefined();
-    expect(linkForId("access.tokens")).toBeUndefined();
+    const usage = NAV_ITEMS.find((i) => i.id === "organization.usage");
+    expect(usage?.implemented).toBe(false);
+    expect(usage && linkFor(usage)).toBeUndefined();
+    expect(linkForId("organization.usage")).toBeUndefined();
+    expect(NAV_ITEMS.some((i) => i.id === "access.tokens")).toBe(false);
     expect(linkForId("access.members")).toBe("/dashboard/access/users");
     expect(linkForId("no-such-item")).toBeUndefined();
     const members = NAV_ITEMS.find((i) => i.id === "access.members");
@@ -283,7 +284,6 @@ describe("permission gating (SHL-08)", () => {
     ]);
     expect(ids(["credentials:read", "tokens:read"])).toEqual([
       "registry.credentials",
-      "access.tokens",
     ]);
     expect(ids(["users:read", "roles:read"])).toEqual([
       "access.members",
@@ -373,7 +373,6 @@ describe("counts (SHL-06, SHL-20)", () => {
 
   it("puts a known count on its item and omits an unknown one", () => {
     expect(item("access.members")?.count).toBe(24);
-    expect(item("access.tokens")).not.toHaveProperty("count");
   });
 
   it("gives Blocked packages no count", () => {

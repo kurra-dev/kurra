@@ -41,7 +41,7 @@
 // The credential this flow ultimately hands back to the CLI is a
 // completely ordinary auth.Token, minted via the same
 // TokenStore.CreateToken the admin API uses — listable/revocable through
-// `DELETE /api/v1/tenants/{tenantID}/tokens/{tokenID}`, nothing
+// the owner's `/api/v1/me/tokens`, nothing
 // login-specific about it, and scoped to the same tenant/role as
 // the session that authorized it.
 //

@@ -145,14 +145,13 @@ func TestSystemRoles_BucketTestConnectionNeedsBucketTest(t *testing.T) {
 }
 
 // reader and publisher see content, not tenant configuration or usage;
-// security_manager does not see people or tokens.
+// security_manager does not see people.
 func TestSystemRoles_TenantReadBoundaries(t *testing.T) {
 	env := newSystemRoleEnv(t)
 	denied := map[string][]tenancy.Role{
 		"/api/v1/tenants/t1/settings": {tenancy.RoleReader, tenancy.RolePublisher},
 		"/api/v1/tenants/t1/usage":    {tenancy.RoleReader, tenancy.RolePublisher},
 		"/api/v1/tenants/t1/users":    {tenancy.RoleReader, tenancy.RolePublisher, tenancy.RoleSecurityManager},
-		"/api/v1/tenants/t1/tokens":   {tenancy.RoleReader, tenancy.RolePublisher, tenancy.RoleSecurityManager},
 		"/api/v1/tenants/t1/bucket":   {tenancy.RoleReader, tenancy.RolePublisher, tenancy.RoleSecurityManager},
 	}
 	for path, roles := range denied {

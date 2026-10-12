@@ -254,28 +254,6 @@ export async function mockMembers(
       }),
   );
   await page.route(
-    (url) => url.pathname === "/api/v1/tenants/t1/tokens",
-    (route) => {
-      const by = new URL(route.request().url()).searchParams.get("created_by");
-      const tokens = [
-        {
-          id: "k1",
-          name: "ci-deploy",
-          role: "publisher",
-          created_at: at,
-          created_by: "u2",
-          last_used_at: recent,
-        },
-      ];
-      return route.fulfill({
-        json: {
-          data: by ? tokens.filter((t) => t.created_by === by) : tokens,
-          meta: { has_more: false },
-        },
-      });
-    },
-  );
-  await page.route(
     (url) => /^\/api\/v1\/tenants\/t1\/users(\/.*)?$/.test(url.pathname),
     async (route) => {
       const req = route.request();

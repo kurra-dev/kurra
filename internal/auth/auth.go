@@ -161,11 +161,8 @@ type TokenListFilter struct {
 	Cursor string
 	Limit  int
 	// CreatedBy, when set, narrows to tokens attributed to that user —
-	// the web console's self-service "your tokens" list (internal/api's
-	// listMyTokensHandler) uses this rather than tokens:read's tenant-
-	// wide GET, both because several system roles lack tokens:read
-	// entirely and because a personal list has no business returning
-	// anyone else's tokens in the first place.
+	// the self-service "your tokens" list (internal/api's
+	// listMyTokensHandler) is the only caller exposed over the API.
 	CreatedBy string
 	// ServicePrincipalID, when set, narrows to that service principal's
 	// tokens.
@@ -206,9 +203,9 @@ type TokenStore interface {
 	RevokeToken(ctx context.Context, tenantID, id string) error
 
 	// ListTokens lists tenantID's live (non-revoked, non-expired) tokens,
-	// keyset-paginated per filter — backs the web console's Tokens screen
-	// (internal/api's listTokensHandler). Plaintext is always empty; only
-	// the hash is ever stored.
+	// keyset-paginated per filter. Plaintext is always empty; only the
+	// hash is ever stored. Callers expose it only for the caller's own
+	// tokens or a service principal's; no route lists another member's.
 	ListTokens(ctx context.Context, tenantID string, filter TokenListFilter) (TokenPage, error)
 
 	// LastUsedForUsers answers "when did a token attributed to each of

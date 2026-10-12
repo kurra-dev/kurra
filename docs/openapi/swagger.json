@@ -1,7 +1,7 @@
 {
     "swagger": "2.0",
     "info": {
-        "description": "\u003c!--\n  This file IS the API description: swag's @description.markdown in\n  cmd/kurra/main.go loads it (via openapi-gen's --markdownFiles flag) into\n  info.description, so `#` headings here become the leading sidebar\n  sections of /docs and of `make api-docs-build`. Edit, then run\n  `make openapi-gen` — nothing picks it up until the spec is regenerated.\n--\u003e\n\nkurra is a caching gateway for package registries. This reference covers two\ndistinct HTTP surfaces served by the same binary:\n\n- **kurra's own control-plane API** under `/api/v1`: tenants, tokens, users,\n  upstreams, credentials, buckets, organizations, governance and usage. This\n  is the API you write against, and it follows the conventions below\n  everywhere.\n- **the ecosystem pull-through routes**: npm, PyPI, NuGet, Go, Cargo, Maven,\n  APT, Helm and the OCI Distribution Spec. These exist so real `npm`, `pip`,\n  `go`, `cargo`, `mvn`, `apt`, `helm` and `docker` clients work against kurra\n  unmodified, so their paths, payloads and error shapes are dictated by each\n  upstream registry's own protocol, not by the conventions below. You\n  normally point a package manager at them rather than calling them by hand.\n\n# Authentication\n\nEvery route except `GET /healthz`, the OAuth sign-in endpoints and the\nTerraform service-discovery document requires a credential. kurra accepts the\nsame token three different ways, because each ecosystem's real client sends it\ndifferently.\n\n## Bearer token\n\n`Authorization: Bearer \u003ctoken\u003e`: the control-plane API, npm, NuGet, Cargo, Go\nand CI/CD tooling generally.\n\nTokens are minted through the API itself: `POST\n/api/v1/tenants/{tenant_id}/tokens` (needs the `tokens:write` permission) for a\ntenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token\na principal holding the `tokens:self` permission can create for themselves (a\nbearer token also needs `tokens:write`). The very first token\ncomes from the server: a fresh deployment prints a one-time admin token on\nstartup. A token carries its tenant and role with it. There is no separate\ntenant selector on the request.\n\n## HTTP Basic\n\nThe same token goes in the **password** field; the username is ignored. This is\nwhat `pip` (`https://user:\u003ctoken\u003e@host/pypi/simple/`), Maven's `settings.xml`\nand classic Helm repositories (`helm repo add --username x --password \u003ctoken\u003e`)\nsend, none of which has a native bearer flow.\n\n## Session cookie\n\nThe web console authenticates with a `kurra_session` cookie issued by the OAuth\nsign-in flow instead of a token. Because a browser attaches that cookie to\ncross-site requests automatically, every state-changing request (`POST`, `PUT`,\n`PATCH`, `DELETE`) made with a session cookie must also send the\n`X-Kurra-Session` header, or it is rejected with `403 forbidden`. Bearer-token\ncallers never need that header. Sessions are a console mechanism; use a token\nfor anything scripted.\n\n# Base URLs and versioning\n\nThe control-plane API and every ecosystem route are served on kurra's own\nhost under the paths shown in this reference.\n\nThe OCI Distribution Spec routes (`/v2/...`) are the exception: they are\ndispatched by `Host` header onto a per-tenant mirror or virtual-registry\nhostname, never on kurra's own host. `docker pull \u003ctenant-mirror-host\u003e/image`\nreaches them, `https://\u003ckurra-host\u003e/v2/...` does not.\n\n`/api/v1` is the version, and it only moves for a breaking change: removing or\nrenaming a field, changing a field's type or meaning, or tightening validation\nso a previously valid request now fails. Adding an optional field, an endpoint\nor a new enum value is additive and happens under `v1`.\n\n# Requests and responses\n\nThese rules hold for every `/api/v1` endpoint. The ecosystem routes follow\ntheir own upstream protocol instead.\n\n- **Every JSON key is `snake_case`**: request bodies, response bodies and\n  query parameters, in both directions. Path parameters match\n  (`{tenant_id}`, `{token_id}`, `{credential_id}`).\n- **A single resource is returned bare**, with no envelope:\n  `GET`/`POST`/`PUT` on one item responds with that object directly.\n- **A collection is wrapped in `data`**: `{\"data\": [...]}`, never a bare JSON\n  array. The envelope exists so pagination `meta` can be added later without\n  reshaping existing list endpoints.\n- **`204 No Content` means no body at all**: the normal success response for\n  `DELETE`, and for a `PUT` that has nothing to return.\n- **Timestamps are RFC 3339 UTC** in `created_at` / `updated_at`\n  (`\"2026-09-01T12:00:00Z\"`).\n- **IDs are opaque strings.** Don't parse them structurally.\n- **Enums are lowercase `snake_case` strings** on the wire (`security_manager`,\n  `bearer`). Permission keys are the one deliberate\n  exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).\n- **Secrets are write-only.** A credential's secret is accepted on create and\n  update and never appears in any response, including the response to the call\n  that just set it.\n- **Optional fields are omitted, not null.** An explicit `null` is reserved\n  for fields where \"cleared\" is a distinct state from \"not provided\".\n\n# Errors\n\nEvery non-2xx response from a `/api/v1` endpoint uses one envelope:\n\n```json\n{\n  \"error\": {\n    \"code\": \"validation_error\",\n    \"message\": \"role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles\",\n    \"details\": [\n      {\n        \"field\": \"role\",\n        \"message\": \"must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles\"\n      }\n    ]\n  }\n}\n```\n\n`code` is a small, stable vocabulary: the full list is below, and it's safe to\n`switch` on. `message` is a human-readable sentence. `details` appears only on\nvalidation failures where naming the offending field matters, and is omitted\nentirely otherwise.\n\n| Status | `code`                            | Meaning                                                                                                          |\n| ------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |\n| `400`  | `bad_request`                     | The body isn't valid JSON, or is structurally unusable. Reserved for requests the server can't parse.             |\n| `401`  | `unauthorized`                    | Missing, malformed, invalid or revoked credential.                                                               |\n| `403`  | `forbidden`                       | Authenticated but not permitted: wrong tenant or org, insufficient role, IP not allowlisted, missing CSRF header. |\n| `403`  | `quota_exceeded`                  | A plan or license limit was reached (max tenants, max upstreams). Same status, distinct code, so \"not yet, upgrade\" is distinguishable from \"never\". |\n| `404`  | `not_found`                       | No such resource, or none *for this caller*. A resource in another tenant is a `404`, never a `403`, so existence can't be probed across tenants.  |\n| `409`  | `conflict`                        | Valid on its own but colliding with existing state: a hostname already claimed, a slug already taken.           |\n| `422`  | `validation_error`                | Parsed fine, failed business validation: bad enum value, missing required field, contradictory combination.      |\n| `429`  | `rate_limited`                    | A per-tenant rate or concurrency limit was hit. See below.                                                        |\n| `500`  | `internal_error`                  | Unexpected server-side failure. `message` is always the fixed string `internal error`; the cause goes to kurra's logs, never to the client. |\n| `502`  | `bad_gateway`                     | kurra acted as a gateway and the upstream registry failed, timed out, or returned something unparseable.          |\n\nEcosystem routes return their own protocol's error shape instead, for example\nthe OCI Distribution Spec's `{\"errors\":[{\"code\":...}]}` body. Matching the\nforeign spec exactly is the correct behavior there.\n\n# Rate limits\n\nPer-tenant request-rate, burst and concurrency limits produce `429\nrate_limited` with `Retry-After` (whole seconds) plus `X-RateLimit-Limit` and\n`X-RateLimit-Remaining`. Back off for at least `Retry-After` before retrying.\n\n# Pagination\n\nList endpoints today return the full (naturally small) collection in `data`.\nAny endpoint that grows unbounded takes cursor-based pagination\n(`?cursor=\u003copaque\u003e\u0026limit=\u003cn\u003e`) and returns `meta` alongside `data`:\n\n```json\n{ \"data\": [], \"meta\": { \"next_cursor\": \"...\", \"has_more\": true } }\n```\n\n`next_cursor` is absent, not `null`, on the last page. Filtering and sorting\nuse plain query parameters named after the field they act on (`?ecosystem=npm`,\n`?sort=created_at\u0026order=desc`).\n\n# Enterprise endpoints\n\nOperations tagged **enterprise** exist only in kurra's enterprise build and\nrequire a license entitling the relevant feature; on an OSS deployment they\naren't mounted at all. They are documented here alongside everything else\ndeliberately: one reference covers every deployment, so you never have to\nwork out which doc set matches the binary you're running. Most also carry the\n`admin` tag, since they're part of the same `/api/v1` control plane and follow\nall of its conventions.\n",
+        "description": "\u003c!--\n  This file IS the API description: swag's @description.markdown in\n  cmd/kurra/main.go loads it (via openapi-gen's --markdownFiles flag) into\n  info.description, so `#` headings here become the leading sidebar\n  sections of /docs and of `make api-docs-build`. Edit, then run\n  `make openapi-gen` — nothing picks it up until the spec is regenerated.\n--\u003e\n\nkurra is a caching gateway for package registries. This reference covers two\ndistinct HTTP surfaces served by the same binary:\n\n- **kurra's own control-plane API** under `/api/v1`: tenants, tokens, users,\n  upstreams, credentials, buckets, organizations, governance and usage. This\n  is the API you write against, and it follows the conventions below\n  everywhere.\n- **the ecosystem pull-through routes**: npm, PyPI, NuGet, Go, Cargo, Maven,\n  APT, Helm and the OCI Distribution Spec. These exist so real `npm`, `pip`,\n  `go`, `cargo`, `mvn`, `apt`, `helm` and `docker` clients work against kurra\n  unmodified, so their paths, payloads and error shapes are dictated by each\n  upstream registry's own protocol, not by the conventions below. You\n  normally point a package manager at them rather than calling them by hand.\n\n# Authentication\n\nEvery route except `GET /healthz`, the OAuth sign-in endpoints and the\nTerraform service-discovery document requires a credential. kurra accepts the\nsame token three different ways, because each ecosystem's real client sends it\ndifferently.\n\n## Bearer token\n\n`Authorization: Bearer \u003ctoken\u003e`: the control-plane API, npm, NuGet, Cargo, Go\nand CI/CD tooling generally.\n\nTokens are minted through the API itself: `POST\n/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens`\nfor a machine token owned by a service principal, or `POST /api/v1/me/tokens`\nfor a personal token a principal holding the `tokens:self` permission can\ncreate for themselves (a bearer token also needs `tokens:write`). The very first token\ncomes from the server: a fresh deployment prints a one-time admin token on\nstartup. A token carries its tenant and role with it. There is no separate\ntenant selector on the request.\n\n## HTTP Basic\n\nThe same token goes in the **password** field; the username is ignored. This is\nwhat `pip` (`https://user:\u003ctoken\u003e@host/pypi/simple/`), Maven's `settings.xml`\nand classic Helm repositories (`helm repo add --username x --password \u003ctoken\u003e`)\nsend, none of which has a native bearer flow.\n\n## Session cookie\n\nThe web console authenticates with a `kurra_session` cookie issued by the OAuth\nsign-in flow instead of a token. Because a browser attaches that cookie to\ncross-site requests automatically, every state-changing request (`POST`, `PUT`,\n`PATCH`, `DELETE`) made with a session cookie must also send the\n`X-Kurra-Session` header, or it is rejected with `403 forbidden`. Bearer-token\ncallers never need that header. Sessions are a console mechanism; use a token\nfor anything scripted.\n\n# Base URLs and versioning\n\nThe control-plane API and every ecosystem route are served on kurra's own\nhost under the paths shown in this reference.\n\nThe OCI Distribution Spec routes (`/v2/...`) are the exception: they are\ndispatched by `Host` header onto a per-tenant mirror or virtual-registry\nhostname, never on kurra's own host. `docker pull \u003ctenant-mirror-host\u003e/image`\nreaches them, `https://\u003ckurra-host\u003e/v2/...` does not.\n\n`/api/v1` is the version, and it only moves for a breaking change: removing or\nrenaming a field, changing a field's type or meaning, or tightening validation\nso a previously valid request now fails. Adding an optional field, an endpoint\nor a new enum value is additive and happens under `v1`.\n\n# Requests and responses\n\nThese rules hold for every `/api/v1` endpoint. The ecosystem routes follow\ntheir own upstream protocol instead.\n\n- **Every JSON key is `snake_case`**: request bodies, response bodies and\n  query parameters, in both directions. Path parameters match\n  (`{tenant_id}`, `{token_id}`, `{credential_id}`).\n- **A single resource is returned bare**, with no envelope:\n  `GET`/`POST`/`PUT` on one item responds with that object directly.\n- **A collection is wrapped in `data`**: `{\"data\": [...]}`, never a bare JSON\n  array. The envelope exists so pagination `meta` can be added later without\n  reshaping existing list endpoints.\n- **`204 No Content` means no body at all**: the normal success response for\n  `DELETE`, and for a `PUT` that has nothing to return.\n- **Timestamps are RFC 3339 UTC** in `created_at` / `updated_at`\n  (`\"2026-09-01T12:00:00Z\"`).\n- **IDs are opaque strings.** Don't parse them structurally.\n- **Enums are lowercase `snake_case` strings** on the wire (`security_manager`,\n  `bearer`). Permission keys are the one deliberate\n  exception, shaped `resource:action` (`credentials:write`, `oci_images:read`).\n- **Secrets are write-only.** A credential's secret is accepted on create and\n  update and never appears in any response, including the response to the call\n  that just set it.\n- **Optional fields are omitted, not null.** An explicit `null` is reserved\n  for fields where \"cleared\" is a distinct state from \"not provided\".\n\n# Errors\n\nEvery non-2xx response from a `/api/v1` endpoint uses one envelope:\n\n```json\n{\n  \"error\": {\n    \"code\": \"validation_error\",\n    \"message\": \"role must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles\",\n    \"details\": [\n      {\n        \"field\": \"role\",\n        \"message\": \"must be a system role (admin, security_manager, publisher, reader, auditor) or one of this tenant's own custom roles\"\n      }\n    ]\n  }\n}\n```\n\n`code` is a small, stable vocabulary: the full list is below, and it's safe to\n`switch` on. `message` is a human-readable sentence. `details` appears only on\nvalidation failures where naming the offending field matters, and is omitted\nentirely otherwise.\n\n| Status | `code`                            | Meaning                                                                                                          |\n| ------ | --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |\n| `400`  | `bad_request`                     | The body isn't valid JSON, or is structurally unusable. Reserved for requests the server can't parse.             |\n| `401`  | `unauthorized`                    | Missing, malformed, invalid or revoked credential.                                                               |\n| `403`  | `forbidden`                       | Authenticated but not permitted: wrong tenant or org, insufficient role, IP not allowlisted, missing CSRF header. |\n| `403`  | `quota_exceeded`                  | A plan or license limit was reached (max tenants, max upstreams). Same status, distinct code, so \"not yet, upgrade\" is distinguishable from \"never\". |\n| `404`  | `not_found`                       | No such resource, or none *for this caller*. A resource in another tenant is a `404`, never a `403`, so existence can't be probed across tenants.  |\n| `409`  | `conflict`                        | Valid on its own but colliding with existing state: a hostname already claimed, a slug already taken.           |\n| `422`  | `validation_error`                | Parsed fine, failed business validation: bad enum value, missing required field, contradictory combination.      |\n| `429`  | `rate_limited`                    | A per-tenant rate or concurrency limit was hit. See below.                                                        |\n| `500`  | `internal_error`                  | Unexpected server-side failure. `message` is always the fixed string `internal error`; the cause goes to kurra's logs, never to the client. |\n| `502`  | `bad_gateway`                     | kurra acted as a gateway and the upstream registry failed, timed out, or returned something unparseable.          |\n\nEcosystem routes return their own protocol's error shape instead, for example\nthe OCI Distribution Spec's `{\"errors\":[{\"code\":...}]}` body. Matching the\nforeign spec exactly is the correct behavior there.\n\n# Rate limits\n\nPer-tenant request-rate, burst and concurrency limits produce `429\nrate_limited` with `Retry-After` (whole seconds) plus `X-RateLimit-Limit` and\n`X-RateLimit-Remaining`. Back off for at least `Retry-After` before retrying.\n\n# Pagination\n\nList endpoints today return the full (naturally small) collection in `data`.\nAny endpoint that grows unbounded takes cursor-based pagination\n(`?cursor=\u003copaque\u003e\u0026limit=\u003cn\u003e`) and returns `meta` alongside `data`:\n\n```json\n{ \"data\": [], \"meta\": { \"next_cursor\": \"...\", \"has_more\": true } }\n```\n\n`next_cursor` is absent, not `null`, on the last page. Filtering and sorting\nuse plain query parameters named after the field they act on (`?ecosystem=npm`,\n`?sort=created_at\u0026order=desc`).\n\n# Enterprise endpoints\n\nOperations tagged **enterprise** exist only in kurra's enterprise build and\nrequire a license entitling the relevant feature; on an OSS deployment they\naren't mounted at all. They are documented here alongside everything else\ndeliberately: one reference covers every deployment, so you never have to\nwork out which doc set matches the binary you're running. Most also carry the\n`admin` tag, since they're part of the same `/api/v1` control plane and follow\nall of its conventions.\n",
         "title": "kurra API",
         "contact": {},
         "version": "1.0"
@@ -473,7 +473,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Available to any authenticated principal, any role: never any other\nuser's tokens, regardless of what the caller's role would otherwise let\nthem see via GET /api/v1/tenants/{tenant_id}/tokens. Aggregates across\nevery tenant of the caller's own organization where they have an\naccount, not just their current tenant.",
+                "description": "Available to any authenticated principal, any role: never any other\nuser's tokens, whatever the caller's role. Aggregates across\nevery tenant of the caller's own organization where they have an\naccount, not just their current tenant.",
                 "produces": [
                     "application/json"
                 ],
@@ -510,7 +510,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `tokens:self` permission. Always attributed\nto the caller. The token holds only the `permissions` requested, each of\nwhich the caller must hold itself (403 permission_escalation otherwise),\nand its owner's own permissions still bound it at every request. An org-scoped\npermission is held only through the caller's organization role, and the token\nkeeps it only while its owner's organization role grants it. With\n`registry_ids` it reaches only those registries and may hold only\nregistry permissions; without, every registry of the tenant. A token\nauthenticated by a bearer token (not a session) needs tokens:write to\ncreate another. See POST /api/v1/tenants/{tenant_id}/tokens for the\ntenant-wide, admin-only equivalent. Lifetime: omitted, the token lives\n90 days, or the effective token_max_lifetime_days when that is shorter;\nexpires_in_days sets it, up to that maximum when one is set (422 above it);\nnever_expires gives a token that does not expire, only while no maximum is set.",
+                "description": "Requires the `tokens:self` permission. Always attributed\nto the caller. The token holds only the `permissions` requested, each of\nwhich the caller must hold itself (403 permission_escalation otherwise),\nand its owner's own permissions still bound it at every request. An org-scoped\npermission is held only through the caller's organization role, and the token\nkeeps it only while its owner's organization role grants it. With\n`registry_ids` it reaches only those registries and may hold only\nregistry permissions; without, every registry of the tenant. A token\nauthenticated by a bearer token (not a session) needs tokens:write to\ncreate another. For a machine token see POST\n/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens.\nLifetime: omitted, the token lives\n90 days, or the effective token_max_lifetime_days when that is shorter;\nexpires_in_days sets it, up to that maximum when one is set (422 above it);\nnever_expires gives a token that does not expire, only while no maximum is set.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16810,205 +16810,6 @@
                 }
             }
         },
-        "/api/v1/tenants/{tenant_id}/tokens": {
-            "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the\nhash is ever stored, and it isn't returned either.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "tokens"
-                ],
-                "summary": "List API tokens",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Only tokens attributed to this user id",
-                        "name": "created_by",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
-                        "name": "cursor",
-                        "in": "query"
-                    },
-                    {
-                        "type": "integer",
-                        "description": "Page size (default 50, max 200)",
-                        "name": "limit",
-                        "in": "query"
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "type": "object",
-                            "properties": {
-                                "data": {
-                                    "type": "array",
-                                    "items": {
-                                        "$ref": "#/definitions/ApiToken"
-                                    }
-                                },
-                                "meta": {
-                                    "$ref": "#/definitions/PaginationMeta"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: invalid cursor",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: created_by is not a user id",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly\nonce, in this response; it is never retrievable again afterward. Attributed\nto the caller by default, or to `user_id` (see POST .../users) when set.\nThe token holds the permissions of `role`, or only the `permissions` requested\nwhen given, each of which the caller must hold itself (403 permission_escalation\notherwise); its owner's own\npermissions still bound it at every request. A role never carries an org-scoped\npermission; one listed in `permissions` must be held through the caller's\norganization role, and is kept only while the owner's organization role grants it.\n`registry_ids` limits it to\nthose registries (registry permissions only); empty means every registry\nof the tenant. Lifetime works as on POST /api/v1/me/tokens.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "tokens"
-                ],
-                "summary": "Create an API token",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Token name, role, permissions, `user_id`, optional registries and lifetime",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/CreateTokenRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/ApiToken"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "permission_escalation: a permission, role or registry the caller does not hold",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: bad role (or one with no permissions), unknown registry, or invalid lifetime; or `user_id` not found / not in this tenant",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/tenants/{tenant_id}/tokens/{token_id}": {
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `admin` role on `tenant_id`.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "tokens"
-                ],
-                "summary": "Revoke an API token",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Tenant ID",
-                        "name": "tenant_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Token ID",
-                        "name": "token_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "404": {
-                        "description": "not_found: no such token",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/api/v1/tenants/{tenant_id}/upstream-credentials": {
             "get": {
                 "security": [
@@ -17638,7 +17439,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `users:write` permission on `tenant_id`. Grants `role` (default\n`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does\nnot itself create a token or send an invitation: pair with POST .../tokens'\n`user_id` to mint one for them.\nBehaviour change: an email that is already a member of the tenant is now a 409\nconflict (it used to answer 201 and keep the existing role). The role may not\ninclude permissions the caller does not hold (403 `permission_escalation`; holders\nof the system admin role may grant any role). A person who is not yet a member of\nany tenant of the organization takes a seat: 403 `quota_exceeded` once the\norganization's member limit (`max_members`, unlimited when unset) is reached.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Grants `role` (default\n`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does\nnot itself create a token or send an invitation.\nBehaviour change: an email that is already a member of the tenant is now a 409\nconflict (it used to answer 201 and keep the existing role). The role may not\ninclude permissions the caller does not hold (403 `permission_escalation`; holders\nof the system admin role may grant any role). A person who is not yet a member of\nany tenant of the organization takes a seat: 403 `quota_exceeded` once the\norganization's member limit (`max_members`, unlimited when unset) is reached.",
                 "produces": [
                     "application/json"
                 ],
@@ -24824,46 +24625,6 @@
                 },
                 "role": {
                     "description": "Role is the role to grant in the tenant: a system role or one of the\ntenant's own custom roles. Defaults to reader.",
-                    "type": "string"
-                }
-            }
-        },
-        "CreateTokenRequest": {
-            "type": "object",
-            "required": [
-                "name",
-                "role"
-            ],
-            "properties": {
-                "expires_in_days": {
-                    "description": "ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted\nmeans 90 days, or the maximum token lifetime when that is shorter.",
-                    "type": "number"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "never_expires": {
-                    "type": "boolean"
-                },
-                "permissions": {
-                    "description": "Permissions narrows the token to these permission keys, none of which\nthe caller may lack itself. Omitted, the token holds the permissions of\n`role`. Effective access is the token's permissions intersected with\nits owner's live permissions.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "registry_ids": {
-                    "description": "RegistryIDs limits the token to these registries of the tenant, which\nthen may only be given registry permissions. Empty means every\nregistry of the tenant, including ones created later.",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "role": {
-                    "type": "string"
-                },
-                "user_id": {
-                    "description": "UserID optionally attributes the minted token to a specific user\ncreated via POST .../users, instead of the caller (the default\nwhen left empty). Must belong to `tenant_id`. Use this so a\nmulti-admin tenant can issue an accountable token to a named\nperson rather than a shared one.",
                     "type": "string"
                 }
             }

@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -26,7 +25,7 @@ import (
 // against rbacStore, returning the equivalent tenancy.Role and true when
 // it names either a system role or one of tenantID's own custom roles —
 // see rbac.Store.ResolveRoleForTenant's doc.
-// createTokenHandler/putTenantUserRoleHandler (below) and
+// putTenantUserRoleHandler (below) and
 // enterprise/sso's createConnectionHandler all accept a role *name*, not
 // a role_id; it's the Store call underneath, not this signature, that's
 // tenant-aware — a system-role-only lookup could never find a tenant's
@@ -92,30 +91,6 @@ type settingsRequest struct {
 	Settings map[string]any `json:"settings"`
 } //@name SettingsRequest
 
-type createTokenRequest struct {
-	Name string `json:"name"`
-	Role string `json:"role"`
-	// UserID optionally attributes the minted token to a specific user
-	// created via POST .../users, instead of the caller (the default
-	// when left empty). Must belong to `tenant_id`. Use this so a
-	// multi-admin tenant can issue an accountable token to a named
-	// person rather than a shared one.
-	UserID string `json:"user_id,omitempty"`
-	// Permissions narrows the token to these permission keys, none of which
-	// the caller may lack itself. Omitted, the token holds the permissions of
-	// `role`. Effective access is the token's permissions intersected with
-	// its owner's live permissions.
-	Permissions []string `json:"permissions,omitempty"`
-	// RegistryIDs limits the token to these registries of the tenant, which
-	// then may only be given registry permissions. Empty means every
-	// registry of the tenant, including ones created later.
-	RegistryIDs []string `json:"registry_ids,omitempty"`
-	// ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted
-	// means 90 days, or the maximum token lifetime when that is shorter.
-	ExpiresInDays *float64 `json:"expires_in_days,omitempty"`
-	NeverExpires  bool     `json:"never_expires,omitempty"`
-} //@name CreateTokenRequest
-
 type createTenantUserRequest struct {
 	Email string `json:"email"`
 	// Role is the role to grant in the tenant: a system role or one of the
@@ -123,155 +98,17 @@ type createTenantUserRequest struct {
 	Role string `json:"role,omitempty"`
 } //@name CreateTenantUserRequest
 
-// createTokenHandler mints a new API token for a tenant.
-//
-// @Summary		Create an API token
-// @Description	Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly
-// @Description	once, in this response; it is never retrievable again afterward. Attributed
-// @Description	to the caller by default, or to `user_id` (see POST .../users) when set.
-// @Description	The token holds the permissions of `role`, or only the `permissions` requested
-// @Description	when given, each of which the caller must hold itself (403 permission_escalation
-// @Description	otherwise); its owner's own
-// @Description	permissions still bound it at every request. A role never carries an org-scoped
-// @Description	permission; one listed in `permissions` must be held through the caller's
-// @Description	organization role, and is kept only while the owner's organization role grants it.
-// @Description	`registry_ids` limits it to
-// @Description	those registries (registry permissions only); empty means every registry
-// @Description	of the tenant. Lifetime works as on POST /api/v1/me/tokens.
-// @Tags			tokens
-// @Accept			json
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string				true	"Tenant ID"
-// @Param			body		body	createTokenRequest	true	"Token name, role, permissions, `user_id`, optional registries and lifetime"
-// @Success		201	{object}	auth.Token
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission, role or registry the caller does not hold"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role (or one with no permissions), unknown registry, or invalid lifetime; or `user_id` not found / not in this tenant"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/tokens [post]
-func createTokenHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		var req createTokenRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-			return
-		}
-		// The bootstrap token is recognised by its name; nothing else may
-		// carry it.
-		if req.Name == auth.BootstrapTokenName {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is reserved",
-				FieldError{Field: "name", Message: "is reserved"})
-			return
-		}
-		ctx := c.Request.Context()
-		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
-		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, RoleValidationMessage,
-				FieldError{Field: "role", Message: RoleValidationFieldMessage})
-			return
-		}
-
-		roleRec, ok := resolveRoleForWrite(c, deps, tenantID, string(role))
-		if !ok || refuseEscalation(c, deps, roleRec.ID, escalationGrantMessage) {
-			return
-		}
-		// A caller that names only a role gets that role's permissions, as it always has;
-		// naming permissions narrows the token below it.
-		permissions := req.Permissions
-		if len(permissions) == 0 {
-			granted, err := deps.RBAC.PermissionsForRole(ctx, roleRec.ID)
-			if err != nil {
-				WriteInternalError(c, err, "role permissions")
-				return
-			}
-			for key := range granted {
-				permissions = append(permissions, key)
-			}
-		}
-		scope, ok := tokenScopeFromRequest(c, deps, tenantID, permissions, req.RegistryIDs)
-		if !ok {
-			return
-		}
-		life, ok := lifetimeFromRequest(c, req.ExpiresInDays, req.NeverExpires)
-		if !ok {
-			return
-		}
-
-		createdBy := PrincipalFrom(c).UserID
-		if req.UserID != "" {
-			user, err := deps.Tenancy.GetUser(ctx, req.UserID)
-			if errors.Is(err, tenancy.ErrNotFound) {
-				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "user_id not found",
-					FieldError{Field: "user_id", Message: "not found"})
-				return
-			}
-			if err != nil {
-				WriteInternalError(c, err, "user lookup")
-				return
-			}
-			target, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID)
-			if errors.Is(err, tenancy.ErrNotFound) {
-				WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "user_id does not belong to this tenant",
-					FieldError{Field: "user_id", Message: "does not belong to this tenant"})
-				return
-			} else if err != nil {
-				WriteInternalError(c, err, "membership lookup")
-				return
-			}
-			if user.ID != createdBy && refuseEscalation(c, deps, target.RoleID, escalationModifyMessage) {
-				return
-			}
-			createdBy = user.ID
-		}
-
-		token, err := issueUserTokenWithLifetime(ctx, deps, tenantID, req.Name, role, createdBy, life, &scope)
-		if writeLifetimeError(c, err) {
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "create token")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionTokenCreate)
-			event.Detail = fmt.Sprintf("name=%q role=%s target_user=%s permissions=%s registries=%s", req.Name, role, createdBy, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-
-		// token.Plaintext is only ever returned here, once.
-		c.JSON(http.StatusCreated, token)
-	}
-}
-
 // createTenantUserHandler creates a tenancy.User scoped to the caller's
 // organization (or reuses one that already exists there for this email —
 // see tenancy.User's doc) and grants it a baseline RoleReader
-// membership under tenantID — the piece that was missing for
-// admin-minted tokens to ever be attributed to a real person: without
-// this, every token minted via createTokenHandler above (and,
-// transitively, everyone bootstrapped from the original bootstrap-admin
-// token) has always carried an empty UserID, since createTokenHandler's
-// default is to attribute to the calling principal. Every user always
+// membership under tenantID. Every user always
 // has at least one membership the moment they're created this way —
 // PUT .../users/{user_id}/role changes it, it never assigns a first one.
-// Pair with POST .../tokens' user_id field to mint that person an actual
-// token afterward.
 //
 // @Summary		Create a tenant user
 // @Description	Requires the `users:write` permission on `tenant_id`. Grants `role` (default
 // @Description	`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does
-// @Description	not itself create a token or send an invitation: pair with POST .../tokens'
-// @Description	`user_id` to mint one for them.
+// @Description	not itself create a token or send an invitation.
 // @Description	Behaviour change: an email that is already a member of the tenant is now a 409
 // @Description	conflict (it used to answer 201 and keep the existing role). The role may not
 // @Description	include permissions the caller does not hold (403 `permission_escalation`; holders
@@ -684,100 +521,10 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// revokeTokenHandler revokes an existing API token.
-//
-// @Summary		Revoke an API token
-// @Description	Requires the `admin` role on `tenant_id`.
-// @Tags			tokens
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string	true	"Tenant ID"
-// @Param			token_id	path	string	true	"Token ID"
-// @Success		204	"no body"
-// @Failure		404	{object}	ErrorEnvelope	"not_found: no such token"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/tokens/{token_id} [delete]
-func revokeTokenHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		ctx := c.Request.Context()
-		tokenID := c.Param("token_id")
-		if err := deps.Tokens.RevokeToken(ctx, tenantID, tokenID); errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "token not found")
-			return
-		} else if err != nil {
-			WriteInternalError(c, err, "revoke token")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionTokenRevoke)
-			event.Detail = "token_id=" + tokenID
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-		c.AbortWithStatus(http.StatusNoContent)
-	}
-}
-
-// listTokensHandler lists a tenant's live (non-revoked) API tokens.
-// Plaintext is never included — see auth.Token's doc.
-//
-// @Summary		List API tokens
-// @Description	Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the
-// @Description	hash is ever stored, and it isn't returned either.
-// @Tags			tokens
-// @Produce		json
-// @Security		BearerAuth
-// @Param			tenant_id	path	string	true	"Tenant ID"
-// @Param			created_by	query	string	false	"Only tokens attributed to this user id"
-// @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
-// @Param			limit		query	int		false	"Page size (default 50, max 200)"
-// @Success		200	{object}	object{data=[]auth.Token,meta=paginationMeta}
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: created_by is not a user id"
-// @Failure		500	{object}	ErrorEnvelope	"internal_error"
-// @Router			/api/v1/tenants/{tenant_id}/tokens [get]
-func listTokensHandler(deps Deps) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		tenantID := c.Param("tenant_id")
-		if !SameAdminTenant(c, tenantID) {
-			return
-		}
-
-		limit, _ := strconv.Atoi(c.Query("limit"))
-		filter := auth.TokenListFilter{Cursor: c.Query("cursor"), Limit: limit, CreatedBy: c.Query("created_by")}
-		if filter.CreatedBy != "" && !validUUID(filter.CreatedBy) {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "created_by must be a user id",
-				FieldError{Field: "created_by", Message: "must be a user id"})
-			return
-		}
-		page, err := deps.Tokens.ListTokens(c.Request.Context(), tenantID, filter)
-		if errors.Is(err, pagination.ErrInvalidCursor) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "list tokens")
-			return
-		}
-		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
-			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
-		})
-	}
-}
-
 // revokeUserSessionsHandler force-revokes every live browser session
 // belonging to a tenant user — the "log this person out everywhere"
-// action for a role change, offboarding or suspected compromise. Independent of revokeTokenHandler
-// above: sessions and API tokens are separate credential types (see
+// action for a role change, offboarding or suspected compromise.
+// Sessions and API tokens are separate credential types (see
 // internal/session's package doc) — this never touches a user's tokens.
 // Only registered when deps.Sessions is configured — see Deps.Sessions's
 // doc.

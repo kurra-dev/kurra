@@ -686,44 +686,6 @@ export function useMembersMessages() {
           comment:
             "Number of tokens attributed to the member that haven't expired or been revoked.",
         }),
-      tokenItem: (name: string, role: string) =>
-        t({
-          id: "members.drawer.token-item",
-          message: `${{ name }} (${{ role }})`,
-          comment:
-            "A token in the member's list. The first placeholder is the token name, the second the token's role name.",
-        }),
-      tokensNone: t({
-        id: "members.drawer.tokens-none",
-        message: "None",
-        comment: "Shown when no token is attributed to the member.",
-      }),
-      tokensMore: t({
-        id: "members.drawer.tokens-more",
-        message: "This list shows only some of the tokens.",
-        comment: "Shown when the member has more tokens than the list holds.",
-      }),
-      tokensLoading: t({
-        id: "members.drawer.tokens-loading",
-        message: "Loading tokens",
-        comment: "Shown while the member's tokens load.",
-      }),
-      tokensError: t({
-        id: "members.drawer.tokens-error",
-        message: "Couldn't load tokens. Reopen the member to try again.",
-        comment: "Shown when the member's tokens fail to load.",
-      }),
-      tokensNeedRead: t({
-        id: "members.drawer.tokens-need-read",
-        message: "Viewing tokens needs the tokens:read permission.",
-        comment:
-          "Shown instead of the token list. tokens:read is a permission key and stays untranslated.",
-      }),
-      manageTokens: t({
-        id: "members.drawer.manage-tokens",
-        message: "Manage tokens",
-        comment: "Link to the Tokens page.",
-      }),
 
       // Add dialog.
       addTitle: t({

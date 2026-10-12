@@ -616,8 +616,7 @@ func TestCreateOrgTenantHandler_RecordAudit(t *testing.T) {
 }
 
 // fakeAdminTokenStore captures the createdBy argument CreateToken was
-// called with, so tests can assert createTokenHandler resolved
-// attribution correctly.
+// called with.
 type fakeAdminTokenStore struct {
 	lastCreatedBy string
 }
@@ -663,99 +662,6 @@ func TestCreateTenantUserHandler(t *testing.T) {
 	if got.Email != "person@example.com" || got.OrganizationID != "org1" {
 		t.Fatalf("got user %+v, want email=person@example.com organizationID=org1", got)
 	}
-}
-
-func TestCreateTokenHandler_UserIDAttribution(t *testing.T) {
-	t.Run("defaults to the calling principal when user_id is empty", func(t *testing.T) {
-		tokens := &fakeAdminTokenStore{}
-		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "permissions": []string{"oci:pull"}}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
-
-		createTokenHandler(deps)(c)
-
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
-		}
-		if tokens.lastCreatedBy != "calling-admin" {
-			t.Fatalf("createdBy = %q, want %q", tokens.lastCreatedBy, "calling-admin")
-		}
-	})
-
-	t.Run("attributes to user_id when set and valid for the tenant", func(t *testing.T) {
-		tokens := &fakeAdminTokenStore{}
-		tenancyStore := &fakeAdminTenancyStore{
-			users: map[string]tenancy.User{
-				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
-			},
-			memberships: map[string]bool{"u1|t1": true},
-		}
-		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "user_id": "u1", "permissions": []string{"oci:pull"}}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
-
-		createTokenHandler(deps)(c)
-
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
-		}
-		if tokens.lastCreatedBy != "u1" {
-			t.Fatalf("createdBy = %q, want %q", tokens.lastCreatedBy, "u1")
-		}
-	})
-
-	t.Run("rejects a user_id belonging to a different tenant", func(t *testing.T) {
-		tokens := &fakeAdminTokenStore{}
-		// u1 exists (in some other organization) but has no membership in
-		// t1 — GetMembership is what gates this now, not a TenantID field
-		// on the User itself (see tenancy.User's doc: a User is
-		// organization-scoped, membership is what ties it to a tenant).
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", OrganizationID: "other-org", Email: "person@example.com"},
-		}}
-		deps := Deps{Tokens: tokens, Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "user_id": "u1", "permissions": []string{"oci:pull"}}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
-
-		createTokenHandler(deps)(c)
-
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
-		}
-	})
-
-	t.Run("rejects an unknown user_id", func(t *testing.T) {
-		tokens := &fakeAdminTokenStore{}
-		deps := Deps{Tokens: tokens, Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore()}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "n", "role": "publisher", "user_id": "does-not-exist", "permissions": []string{"oci:pull"}}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
-
-		createTokenHandler(deps)(c)
-
-		if rec.Code != http.StatusUnprocessableEntity {
-			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
-		}
-	})
 }
 
 // fakeAdminSessionStore is a minimal session.Store for exercising
@@ -1333,124 +1239,6 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 	})
 }
 
-func TestTokenHandlers_RecordAudit(t *testing.T) {
-	t.Run("create", func(t *testing.T) {
-		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tokens: &fakeAdminTokenStore{}, Tenancy: &fakeAdminTenancyStore{}, RBAC: rbactest.NewStore(), Audit: auditLogger}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/tenants/t1/tokens", adminJSONBody(map[string]any{"name": "ci-pipeline", "role": "publisher", "permissions": []string{"oci:pull"}}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin", Permissions: map[string]struct{}{"oci:pull": {}}})
-
-		createTokenHandler(deps)(c)
-
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
-		}
-		if len(auditStore.events) != 1 {
-			t.Fatalf("got %d audit events, want 1: %+v", len(auditStore.events), auditStore.events)
-		}
-		if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionTokenCreate || got.TenantID != "t1" {
-			t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=t1", got, audit.ActionTokenCreate)
-		}
-	})
-
-	t.Run("revoke", func(t *testing.T) {
-		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tokens: &fakeAdminTokenStore{}, Audit: auditLogger}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/tokens/tok1", nil)
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "token_id", Value: "tok1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
-
-		revokeTokenHandler(deps)(c)
-
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
-		}
-		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTokenRevoke {
-			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTokenRevoke)
-		}
-	})
-}
-
-// revokeNotFoundStore reports every token as unknown.
-type revokeNotFoundStore struct{ fakeAdminTokenStore }
-
-func (*revokeNotFoundStore) RevokeToken(context.Context, string, string) error {
-	return tenancy.ErrNotFound
-}
-
-func TestRevokeTokenHandler_UnknownTokenIs404(t *testing.T) {
-	auditLogger, auditStore := newRecordingAudit()
-	deps := Deps{Tokens: &revokeNotFoundStore{}, Audit: auditLogger}
-
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/tokens/missing", nil)
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "token_id", Value: "missing"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
-
-	revokeTokenHandler(deps)(c)
-
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
-	}
-	if len(auditStore.events) != 0 {
-		t.Fatalf("a revoke that found nothing was audited: %+v", auditStore.events)
-	}
-}
-
-// fakeListTokensStore extends fakeAdminTokenStore's CreateToken/VerifyToken/
-// RevokeToken no-ops with a canned ListTokens result.
-type fakeListTokensStore struct {
-	fakeAdminTokenStore
-	tokens []auth.Token
-}
-
-func (f *fakeListTokensStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{Records: f.tokens}, nil
-}
-
-func TestListTokensHandler(t *testing.T) {
-	tokens := &fakeListTokensStore{tokens: []auth.Token{
-		{ID: "tok1", TenantID: "t1", Name: "ci-pipeline"},
-		{ID: "tok2", TenantID: "t1", Name: "jordan-laptop"},
-	}}
-	deps := Deps{Tokens: tokens}
-
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/tokens", nil)
-	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
-	c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
-
-	listTokensHandler(deps)(c)
-
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		Data []auth.Token `json:"data"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("unmarshal response: %v", err)
-	}
-	if len(body.Data) != 2 {
-		t.Fatalf("got %d tokens, want 2: %+v", len(body.Data), body.Data)
-	}
-	for _, tok := range body.Data {
-		if tok.Plaintext != "" {
-			t.Fatalf("token %q leaked a plaintext value in a list response", tok.ID)
-		}
-	}
-}
-
 func TestGetEntitlementsHandler(t *testing.T) {
 	t.Run("OSS default: zero limits, no features", func(t *testing.T) {
 		deps := Deps{Entitlement: &fakeEntitlementChecker{}}
@@ -1629,10 +1417,6 @@ func TestGetEntitlementsHandler(t *testing.T) {
 }
 
 func (f *fakeAdminTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
-	return nil, nil
-}
-
-func (f *fakeListTokensStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
 	return nil, nil
 }
 

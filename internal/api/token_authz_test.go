@@ -55,54 +55,6 @@ func TestMyTokens_UnattributedPrincipalRefused(t *testing.T) {
 	}
 }
 
-func TestCreateToken_EscalationRule(t *testing.T) {
-	store, _ := rbacWithUserAdmin(t)
-	tokenWriter, err := store.CreateRole(t.Context(), "t1", "token-writer", "", []string{"tokens:write"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	caller := principalWithRole(t, store, tokenWriter.ID, uidAlice)
-
-	t.Run("a tokens:write role cannot mint an admin token", func(t *testing.T) {
-		ft := newFakeMemberTenancy()
-		tokens := &fakeMyTokenStore{}
-		deps := Deps{Tenancy: ft, RBAC: store, Tokens: tokens}
-		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": "admin", "permissions": []string{"tokens:write"}}, caller, nil)
-		createTokenHandler(deps)(c)
-		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
-			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
-		}
-		if len(tokens.tokens) != 0 {
-			t.Fatal("no token may be minted on an escalation")
-		}
-	})
-
-	t.Run("the system admin may mint any role", func(t *testing.T) {
-		ft := newFakeMemberTenancy()
-		deps := Deps{Tenancy: ft, RBAC: store, Tokens: &fakeMyTokenStore{}}
-		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": "admin", "permissions": []string{"tokens:write"}}, principalWithRole(t, store, "admin", uidAlice), nil)
-		createTokenHandler(deps)(c)
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want 201 (%s)", rec.Code, rec.Body)
-		}
-	})
-
-	t.Run("cannot attribute a token to a more powerful member", func(t *testing.T) {
-		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
-		ft.member(uidBob, "t1", "admin")
-		tokens := &fakeMyTokenStore{}
-		deps := Deps{Tenancy: ft, RBAC: store, Tokens: tokens}
-		c, rec := memberRequest(t, http.MethodPost, "/tokens", map[string]any{"name": "n", "role": tokenWriter.Name, "user_id": uidBob, "permissions": []string{"tokens:write"}}, caller, nil)
-		createTokenHandler(deps)(c)
-		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
-			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
-		}
-		if len(tokens.tokens) != 0 {
-			t.Fatal("no token may be minted on an escalation")
-		}
-	})
-}
-
 func TestGrantOrgTenantMember_MemberStoreRules(t *testing.T) {
 	store, _ := rbacWithUserAdmin(t)
 	owner := withOrgRolePermissions(principalWithRole(t, store, "admin", uidAlice), tenancy.OrgRoleOwner)
