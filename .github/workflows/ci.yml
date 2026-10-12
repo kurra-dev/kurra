@@ -63,6 +63,9 @@ jobs:
       - run: make fmt-check
       - run: make vet
 
+      - uses: azure/setup-helm@v4
+      - run: make helm-lint
+
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.0 # matches .golangci.yml's `version: "2"` config format
