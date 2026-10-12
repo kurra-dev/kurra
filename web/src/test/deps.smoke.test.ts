@@ -52,7 +52,7 @@ describe("dependencies resolve", () => {
   });
 
   it("shiki creates the css-variables theme the token map maps onto --syn-*", async () => {
-    const { createCssVariablesTheme } = await import("shiki/core");
+    const { createCssVariablesTheme } = await import("@shikijs/core");
     const theme = createCssVariablesTheme({
       name: "kurra",
       variablePrefix: "--syn-",
