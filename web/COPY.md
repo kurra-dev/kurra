@@ -1,6 +1,6 @@
 # Content standard
 
-The rules for every word kurra shows a person: pages, buttons, forms, errors, empty states, confirmations, notifications,
+The rules for every word Kurra shows a person: pages, buttons, forms, errors, empty states, confirmations, notifications,
 tooltips, screen reader text, and any message returned to a client such as a package manager. It is written for the
 engineers and designers who write that text and for the translators who carry it into other languages.
 
@@ -26,7 +26,7 @@ gap is listed](#gaps-and-decisions-still-needed) instead of filled with opinion.
 4. [Voice and tone](#voice-and-tone)
 5. [Mechanics](#mechanics)
 6. [Patterns](#patterns)
-7. [Applying this to kurra](#applying-this-to-kurra)
+7. [Applying this to Kurra](#applying-this-to-kurra)
 8. [Writing for translation](#writing-for-translation)
 9. [Inclusive language and accessibility](#inclusive-language-and-accessibility)
 10. [Terminology](#terminology)
@@ -81,13 +81,13 @@ re-argued in every review.
 | Em dash                       | [MD] avoid; [AT] sparingly, rewrite where possible; [MS] allowed, no spaces, don't overuse                                                                     | **Don't use.** A comma, colon, period or new sentence is always available                                                                                                            |
 | Period on a one-sentence body | [MD] omit on single sentences in labels, tooltips and dialog bodies; [CS, AT, MS] complete sentences end with a period                                         | **Complete sentences end with a period**, including a one-sentence dialog or helper text. Fragments don't                                                                            |
 | "We" for the product          | [AT] "We couldn't load your page" avoids blaming the reader; [MD] use caution, speaks for a company; [MS] passive avoids blame                                 | **Don't use "we".** Name the thing that acted, or use the passive: "The registry didn't respond", "That page can't be found"                                                         |
-| "Sorry"                       | [AT] avoid in errors; [PR] minimize apologies; [CS] bans please and thank you; [MS] only for serious problems the product caused; [MD] avoid                   | **No apologies,** except once, when kurra lost the reader's data or work                                                                                                             |
+| "Sorry"                       | [AT] avoid in errors; [PR] minimize apologies; [CS] bans please and thank you; [MS] only for serious problems the product caused; [MD] avoid                   | **No apologies,** except once, when Kurra lost the reader's data or work                                                                                                             |
 | "Please"                      | [AT, CS, PR] avoid; [MD, MS] only to ask for something inconvenient                                                                                            | **Never**                                                                                                                                                                            |
 | Disabled buttons              | [AT, CS] don't disable submit; [MD] disable a dialog's confirm action until a choice is made; [PR] a muted button must respond; [MS] avoid the word "disabled" | **Don't disable a submit or confirm button.** Validate on submit and explain. Where a control is genuinely unavailable, [say why in visible text](#unavailable-and-read-only-states) |
 | Articles in short text        | [AT, CS] drop articles in buttons, labels and loading text; [MS] keep articles, "that" and "who", and include the verb, for translation                        | **Drop articles in buttons, labels and loading text** ("Create password", "Loading items"). **Keep them and the verb in sentences** ("Access is denied")                             |
 | Tooltips on disabled controls | [PR] a disabled button should respond with a tooltip; [AT] no tooltips on disabled elements                                                                    | **Don't rely on a tooltip.** Put the reason in text next to the control                                                                                                              |
 | Empty table cells             | [PR] blank by default, never a dash or "x"; [MS] no blank cells, use "None" or "Not applicable"                                                                | **A word when absence matters, blank when it doesn't. Never a symbol**                                                                                                               |
-| Required and optional         | [PR, AT, MD] mark required; [CS] mark only optional; [MD1] mark whichever group is smaller                                                                     | **Mark the smaller group.** In most kurra forms that is optional fields, written "Optional"                                                                                          |
+| Required and optional         | [PR, AT, MD] mark required; [CS] mark only optional; [MD1] mark whichever group is smaller                                                                     | **Mark the smaller group.** In most Kurra forms that is optional fields, written "Optional"                                                                                          |
 | Time format                   | [AT] "3:30 p.m."; [MS] "10:45 AM"; [CS] 24-hour with a UTC offset                                                                                              | **Use the locale formatter** (see [dates and times](#numbers-dates-and-times)). Show the time zone with every absolute time                                                          |
 | Number ranges                 | [MD, MS] en dash; [AT] "to"                                                                                                                                    | **"to"**: "rows 1 to 4". Screen readers and translation both handle words better                                                                                                     |
 | "OK"                          | [MD] acceptable to confirm a task-relevant action; [PR, AT, MD1] too vague                                                                                     | **Never.** Use the verb                                                                                                                                                              |
@@ -98,7 +98,7 @@ re-argued in every review.
 
 ### Voice
 
-kurra's reader is a competent engineer, often mid-task and sometimes mid-incident. The voice is **clear, calm and
+Kurra's reader is a competent engineer, often mid-task and sometimes mid-incident. The voice is **clear, calm and
 helpful**: it gets to the point, tells the truth in proportion to its weight, and always points to a next step.
 
 This is a synthesis of the five voices, not a new one:
@@ -150,6 +150,8 @@ may be installed, a joke in the wrong moment costs trust.
 - **Sentence case** for titles, headings, labels, buttons, menu items, tabs, column headers, navigation and chips: "Create
   work item", not "Create Work Item". [all five]
 - Capitalize **proper nouns and product names**. Common terms are lowercase: a feature is not a proper noun. [PR, MS]
+- **Kurra is a proper noun: a capital K, never all capitals.** Code names stay lowercase: the `kurra` command, `kurra_`
+  resources and tokens, URLs and environment variables. See the [glossary](../contributing/glossary.md).
 - **Don't use ALL CAPS** for emphasis or as a style. [MD, AT, MS]
 - Don't capitalize a spelled-out acronym unless it's a proper noun. [MS]
 - Capitalize the first word after a colon in a heading. [MS]
@@ -398,9 +400,9 @@ There are three, and they say different things. Don't reuse one for another. [PR
 - Avoid dynamic text in titles, which breaks length limits when translated. Put it in the body. [MD]
 - Name the day of the week, not "today" or "tomorrow". Don't interrupt onboarding. [MD]
 
-## Applying this to kurra
+## Applying this to Kurra
 
-kurra is a caching gateway for package registries that decides what may be installed. That makes some of the general rules
+Kurra is a caching gateway for package registries that decides what may be installed. That makes some of the general rules
 matter more. The points below are **applications** of the sources to that context, not rules taken from them, and are
 marked as such.
 
@@ -491,7 +493,7 @@ an escape character, so write curly apostrophes in messages.
 
 ## Terminology
 
-The sources agree on a short list of principles and give no ready-made vocabulary for kurra. [MS, MD1, PR, CS, AT]
+The sources agree on a short list of principles and give no ready-made vocabulary for Kurra. [MS, MD1, PR, CS, AT]
 
 - **One term per concept, and one concept per term.** If you mean the same thing, use the same word. [MS, PR, MD1]
 - **Match the trigger's words.** The text that reports a result reuses the label that started it. The last breadcrumb matches the page
@@ -503,7 +505,7 @@ The sources agree on a short list of principles and give no ready-made vocabular
 - **Use one source of truth.** A term's name, definition, and the words it replaces live in one place that engineering,
   design and translators all read. [MS, AT]
 
-kurra's own vocabulary, its owner, and the order in which terms are settled are in the [glossary](../contributing/glossary.md).
+Kurra's own vocabulary, its owner, and the order in which terms are settled are in the [glossary](../contributing/glossary.md).
 A message that needs a term the glossary doesn't have adds it in the same pull request.
 
 ## Length budgets
@@ -589,7 +591,7 @@ shapes.
 
 **Blocked, returned to a client** (an application, see [above](#applying-this-to-kurra)) [CS, MS, AT]
 
-> `Access is denied: example 4.17.20 is blocked by kurra policy because of advisory GHSA-xxxx-xxxx-xxxx (critical). Use 4.17.21 or later, or ask an administrator to review this decision.`
+> `Access is denied: example 4.17.20 is blocked by Kurra policy because of advisory GHSA-xxxx-xxxx-xxxx (critical). Use 4.17.21 or later, or ask an administrator to review this decision.`
 > The template and its quarantine variants are in the [glossary](../contributing/glossary.md#the-refusal-returned-to-a-package-client).
 
 ## Review checklist
@@ -620,7 +622,7 @@ shapes.
 | **Glossary confirmation and mismatches**   | The glossary is decided but awaits the owner's confirmation, and 14 mismatches between the code and the right copy need engineering decisions before some screens can be final |
 | **Byte and size units**                    | None of the sources say whether to write KB or KiB, or how to round                                                                                                            |
 | **Typed confirmation wording**             | Cloudscape types the resource name or "confirm"; Primer and Microsoft are silent                                                                                               |
-| **Toast versus inline**                    | The sources discourage or constrain transient messages, but none settles which of kurra's confirmations are inline                                                             |
+| **Toast versus inline**                    | The sources discourage or constrain transient messages, but none settles which of Kurra's confirmations are inline                                                             |
 | **Optional versus required marking**       | A per-form call, since the sources split                                                                                                                                       |
 | **Client-facing and API message format**   | The sources cover interface text. A decision is needed on how a message, a stable code and a link are laid out in a terminal or an API response                                |
 | **Email and outbound message voice**       | Only Material gives numeric limits, and only for push and SMS                                                                                                                  |
