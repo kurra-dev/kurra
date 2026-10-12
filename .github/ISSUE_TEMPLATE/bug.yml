@@ -1,0 +1,63 @@
+name: Bug
+description: Something behaves differently from what is documented or expected.
+labels: ["type:bug"]
+body:
+  - type: dropdown
+    id: ecosystem
+    attributes:
+      label: Ecosystem
+      description: Leave empty if the bug is not specific to one ecosystem.
+      options:
+        - all
+        - apk
+        - apt
+        - cargo
+        - composer
+        - docker
+        - files
+        - go
+        - helm
+        - maven
+        - npm
+        - nuget
+        - pypi
+        - rpm
+        - rubygems
+        - terraform
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What is wrong, in a few sentences. For a security issue, use the private security advisory link instead.
+    validations:
+      required: true
+  - type: textarea
+    id: current-state
+    attributes:
+      label: Current state
+      description: Observed behaviour, with evidence (file paths, log lines, request and response).
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-work
+    attributes:
+      label: Proposed work
+      description: A checklist of the changes that fix it.
+      placeholder: "- [ ] "
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: How we will know it is fixed.
+      placeholder: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Depends on / blocks
+      placeholder: None

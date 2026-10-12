@@ -1,0 +1,63 @@
+name: Feature
+description: A new capability or an improvement to an existing one.
+labels: ["type:feature"]
+body:
+  - type: dropdown
+    id: ecosystem
+    attributes:
+      label: Ecosystem
+      description: Leave empty if the feature is not specific to one ecosystem.
+      options:
+        - all
+        - apk
+        - apt
+        - cargo
+        - composer
+        - docker
+        - files
+        - go
+        - helm
+        - maven
+        - npm
+        - nuget
+        - pypi
+        - rpm
+        - rubygems
+        - terraform
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What is wanted and why.
+    validations:
+      required: true
+  - type: textarea
+    id: current-state
+    attributes:
+      label: Current state
+      description: What exists today, with evidence (file paths).
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-work
+    attributes:
+      label: Proposed work
+      placeholder: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Depends on / blocks
+      placeholder: None
