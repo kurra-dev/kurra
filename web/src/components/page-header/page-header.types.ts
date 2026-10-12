@@ -1,6 +1,9 @@
 import type { ComponentProps, ReactNode } from "react";
 
-import type { BreadcrumbItemData } from "@/components/breadcrumbs";
+import type {
+  BreadcrumbItemData,
+  BreadcrumbsRenderLink,
+} from "@/components/breadcrumbs";
 
 import type { PageHeaderMessages } from "./page-header.messages";
 
@@ -34,6 +37,7 @@ export type PageHeaderProps = Omit<ComponentProps<"header">, "title"> &
 
 export type PageHeaderBreadcrumbsProps = {
   items: readonly BreadcrumbItemData[];
+  renderLink?: BreadcrumbsRenderLink;
 } & Omit<ComponentProps<"nav">, "children">;
 export type PageHeaderLeadingProps = ComponentProps<"div">;
 export type PageHeaderTitleProps = ComponentProps<"h1"> & {
