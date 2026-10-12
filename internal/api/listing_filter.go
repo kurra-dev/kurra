@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"path"
-	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -95,12 +94,7 @@ func (m *listingMarks) Times(versions []string) map[string]time.Time {
 // release age policy refuses. reason is the policy's own: how old the version
 // is, the age it requires, and when it clears.
 func ageBlockedMessage(art registry.Artifact, reason string) string {
-	subject := art.Name
-	if v := artifactVersion(art); v != "" {
-		subject += " " + v
-	}
-	return oneLine("Access is denied: " + subject + " is blocked by kurra's minimum release age policy: " +
-		strings.TrimRight(reason, ".") + ". Ask an administrator to review this decision.")
+	return policyRefusalMessage(art, "minimum release age policy", reason)
 }
 
 // refusedMarker returns, for a listing that carries a per-version or per-file

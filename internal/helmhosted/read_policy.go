@@ -3,7 +3,6 @@ package helmhosted
 import (
 	"errors"
 	"log/slog"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 
@@ -24,7 +23,7 @@ func (h *Handler) classicReadAllowed(c *gin.Context, reg registries.Registry, na
 	principal := api.PrincipalFrom(c)
 	if gw.Settings != nil {
 		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, reg.Ecosystem) {
-			c.String(http.StatusForbidden, "kurra: %s is disabled for this tenant\n", reg.Ecosystem)
+			api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: reg.Ecosystem})
 			return false
 		}
 	}
@@ -32,7 +31,7 @@ func (h *Handler) classicReadAllowed(c *gin.Context, reg registries.Registry, na
 	art := registry.Artifact{Ecosystem: reg.Ecosystem, Name: name, Version: version}
 	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
 		slog.WarnContext(ctx, "hosted chart blocked by policy", "name", name, "version", version, "decision", blocked.Verdict.Decision)
-		c.String(http.StatusUnavailableForLegalReasons, blocked.Error())
+		api.WriteBlockedRefusal(c, art, blocked.Verdict)
 		return false
 	}
 	return true

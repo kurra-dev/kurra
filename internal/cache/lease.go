@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
@@ -96,9 +98,44 @@ func outcomeOf(err error) Outcome {
 	case errors.Is(err, ErrIntegrity):
 		return Outcome{Status: OutcomeRefused, Kind: RefusalIntegrity, Reason: err.Error()}
 	case isPolicyRefusal(err):
-		return Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: err.Error()}
+		return Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: refusalReason(err)}
 	}
 	return Outcome{Status: OutcomeFailed}
+}
+
+// refusalReason is why a policy check refused, without the artifact key or the
+// check's own error text: a replica that waited on the fetch tells its client
+// this reason.
+func refusalReason(err error) string {
+	var (
+		blocked    *ErrArtifactBlocked
+		age        *ErrAgeBlocked
+		sig        *ErrSignatureBlocked
+		att        *ErrAttestationBlocked
+		reputation *ErrReputationBlocked
+		peer       *ErrRefusedByPeer
+	)
+	joined := func(reasons []string, v policy.Verdict) string {
+		if len(reasons) > 0 {
+			return strings.Join(reasons, "; ")
+		}
+		return v.Decision.String()
+	}
+	switch {
+	case errors.As(err, &blocked):
+		return joined(blocked.Verdict.Reasons, blocked.Verdict)
+	case errors.As(err, &age):
+		return age.Verdict.Reason
+	case errors.As(err, &sig):
+		return sig.Verdict.Reason
+	case errors.As(err, &att):
+		return att.Verdict.Reason
+	case errors.As(err, &reputation):
+		return joined(reputation.Verdict.Reasons, reputation.Verdict)
+	case errors.As(err, &peer):
+		return peer.Reason
+	}
+	return err.Error()
 }
 
 // outcomeOfPeer is the outcome to pass on when a request was settled by

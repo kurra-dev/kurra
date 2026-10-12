@@ -239,7 +239,7 @@ func checkMavenMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal,
 			return false
 		}
 		if den.Denied {
-			c.String(den.Status, "this group or artifact is reserved by a hosted registry and is not served by mirror registries")
+			writeRefusal(c, registry.Artifact{Ecosystem: registries.Maven}, den.Status, reservedMessage("this group or artifact"))
 			return false
 		}
 	}

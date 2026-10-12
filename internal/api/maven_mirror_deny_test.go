@@ -37,8 +37,9 @@ func mavenDenyEnv(t *testing.T, denied ...string) (*mavenMirrorEnv, *fakeMirrorD
 	return env, den
 }
 
-// A denied artifact is a 403 with a plain-text reason on the artifact and
-// metadata routes, without any request to the upstream.
+// A denied artifact is a 403 with the reason as a problem document (the shape
+// Maven prints) on the artifact and metadata routes, without any request to the
+// upstream.
 func TestMavenMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 	env, den := mavenDenyEnv(t, "org.acme:lib")
 
@@ -47,8 +48,8 @@ func TestMavenMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("GET %s: status = %d, want 403 (body: %s)", path, rec.Code, rec.Body.String())
 		}
-		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
-			t.Fatalf("GET %s: Content-Type = %q, want plain text", path, ct)
+		if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
+			t.Fatalf("GET %s: Content-Type = %q, want application/problem+json", path, ct)
 		}
 		body := rec.Body.String()
 		if !strings.Contains(body, "reserved by a hosted registry") {

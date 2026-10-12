@@ -125,8 +125,7 @@ func checkEcosystemEnabled(c *gin.Context, deps Deps, principal auth.Principal, 
 		return true
 	}
 	if cache.IsEcosystemDisabled(settings, art.Ecosystem) {
-		c.String(http.StatusForbidden, "kurra: %s is disabled for this tenant\n", art.Ecosystem)
-		c.Abort()
+		writeRefusal(c, art, http.StatusForbidden, ecosystemDisabledMessage(art.Ecosystem))
 		return false
 	}
 	return true
@@ -167,17 +166,17 @@ func checkReputationGate(c *gin.Context, deps Deps, principal auth.Principal, ar
 // writeReputationBlocked writes the 403 a Malicious reputation verdict
 // gets — see the typosquatting design's "Malicious -> 403, not the existing
 // 451" section for why this doesn't reuse handleFetchError's
-// ErrArtifactBlocked/451 handling. Plain text, not the shared APIError
-// envelope: this is an ecosystem adapter route (npm.go, pypi.go, ...),
-// and contributing/api.md's scope section explicitly excludes those
-// from the JSON envelope.
+// ErrArtifactBlocked/451 handling. The body is the same message every refusal
+// gets, in the shape the ecosystem's client prints, not the shared APIError
+// envelope: this is an ecosystem adapter route (npm.go, pypi.go, ...), and
+// contributing/api.md's scope section explicitly excludes those from the JSON
+// envelope.
 func writeReputationBlocked(c *gin.Context, art registry.Artifact, reasons []string) {
 	reason := strings.Join(reasons, "; ")
 	if reason == "" {
 		reason = "policy violation"
 	}
-	c.String(http.StatusForbidden, "kurra: request for %q blocked — %s\n", art.Name, reason)
-	c.Abort()
+	writeRefusal(c, art, http.StatusForbidden, policyRefusalMessage(art, "name reputation check", reason))
 }
 
 // healthKey scopes a passive health observation to one tenant+upstream —
@@ -244,7 +243,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	}
 	var disabled *cache.ErrEcosystemDisabled
 	if errors.As(err, &disabled) {
-		c.String(http.StatusForbidden, "kurra: %s is disabled for this tenant\n", disabled.Ecosystem)
+		writeRefusal(c, art, http.StatusForbidden, ecosystemDisabledMessage(disabled.Ecosystem))
 		return false
 	}
 	var blocked *cache.ErrArtifactBlocked
@@ -264,14 +263,14 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	if errors.As(err, &sigBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by registry signature policy", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", sigBlocked.Verdict.Reason)
 		auditSignatureBlocked(c, deps, PrincipalFrom(c), art, sigBlocked.Verdict)
-		writeRefused(c, art, sigBlocked.Verdict.Reason)
+		writeRefused(c, art, policyRefusalMessage(art, "registry signature policy", sigBlocked.Verdict.Reason))
 		return false
 	}
 	var attBlocked *cache.ErrAttestationBlocked
 	if errors.As(err, &attBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by build attestation policy", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", attBlocked.Verdict.Reason)
 		auditAttestationBlocked(c, deps, PrincipalFrom(c), art, attBlocked.Verdict)
-		writeRefused(c, art, attBlocked.Verdict.Reason)
+		writeRefused(c, art, policyRefusalMessage(art, "build attestation policy", attBlocked.Verdict.Reason))
 		return false
 	}
 	// Defense-in-depth: checkReputationGate already runs this same check
@@ -295,7 +294,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		slog.ErrorContext(c.Request.Context(), "artifact refused: bytes do not match the protocol checksum",
 			"ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID, "err", err)
 		recordHealthFailure(c, deps, PrincipalFrom(c), art)
-		c.String(http.StatusBadGateway, "upstream bytes failed integrity check")
+		writeRefusal(c, art, http.StatusBadGateway, integrityMessage(art))
 		return false
 	}
 	if errors.Is(err, cache.ErrCredentialUnavailable) {
@@ -328,7 +327,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	var peerRefused *cache.ErrRefusedByPeer
 	if errors.As(err, &peerRefused) && peerRefused.Kind == cache.RefusalPolicy {
 		slog.WarnContext(c.Request.Context(), "artifact refused by another replica's fetch", "ecosystem", art.Ecosystem, "name", art.Name, "reason", peerRefused.Reason)
-		writeRefused(c, art, peerRefused.Reason)
+		writeRefused(c, art, policyRefusalMessage(art, "", peerRefused.Reason))
 		return false
 	}
 	var unavailable *cache.ErrBlocklistUnavailable
@@ -336,7 +335,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		slog.ErrorContext(c.Request.Context(), "governance check unavailable, refusing as the tenant asked",
 			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID)
 		c.Header("Retry-After", "30")
-		c.String(http.StatusServiceUnavailable, "kurra: the governance check is unavailable, retry shortly\n")
+		writeRefusal(c, art, http.StatusServiceUnavailable, governanceUnavailableMessage(art))
 		return false
 	}
 	var busyErr *cache.ErrUpstreamBusy

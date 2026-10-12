@@ -140,7 +140,7 @@ func helmMirrorDenied(c *gin.Context, deps Deps, reg registries.Registry, name s
 		return true
 	}
 	if den.Denied {
-		c.String(den.Status, "chart %q is reserved by a hosted registry and is not served by mirror registries", name)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.Helm}, den.Status, reservedNameMessage("chart", name))
 		return true
 	}
 	return false

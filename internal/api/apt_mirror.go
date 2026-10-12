@@ -22,9 +22,9 @@ import (
 	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
 )
 
-// aptDeniedMessage is the plain-text reason a denied package is refused with.
-// It does not say which registry or tenant reserved the name.
-const aptDeniedMessage = "this package is, or provides, a name reserved by a hosted registry and is not served by mirror registries"
+// aptDeniedMessage is the reason a denied package is refused with. It does not
+// say which registry or tenant reserved the name.
+var aptDeniedMessage = reservedMessage("this package, or a name it provides,")
 
 // aptMirrorArtifact is the artifact a mirror fetches through: scoped to the
 // registry for the cache key, stored under the registry's prefix and carrying
@@ -206,7 +206,7 @@ func checkAptFilenameDenied(c *gin.Context, deps Deps, principal auth.Principal,
 		return false
 	}
 	if den.Denied {
-		c.String(den.Status, aptDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.Apt}, den.Status, aptDeniedMessage)
 		return false
 	}
 	return true
@@ -341,7 +341,7 @@ func aptControlAllowed(c *gin.Context, control []byte, denied func(string) bool,
 	}
 	for _, n := range names {
 		if denied(n) {
-			c.String(http.StatusForbidden, aptDeniedMessage)
+			writeRefusal(c, registry.Artifact{Ecosystem: registries.Apt}, http.StatusForbidden, aptDeniedMessage)
 			return false
 		}
 	}

@@ -113,7 +113,7 @@ func checkComposerMirrorDenied(c *gin.Context, deps Deps, principal auth.Princip
 		return false
 	}
 	if den.Denied {
-		c.String(den.Status, "package %q is reserved by a hosted registry and is not served by mirror registries", name)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.Composer}, den.Status, reservedMessage(fmt.Sprintf("package %q", name)))
 		return false
 	}
 	return true

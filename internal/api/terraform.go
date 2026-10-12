@@ -193,7 +193,7 @@ func checkTerraformMirrorDenied(c *gin.Context, deps Deps, principal auth.Princi
 		return false
 	}
 	if den.Denied {
-		terraformError(c, den.Status, fmt.Sprintf("%s is reserved by a hosted registry and is not served by mirror registries", name))
+		terraformError(c, den.Status, reservedMessage(name))
 		return false
 	}
 	return true

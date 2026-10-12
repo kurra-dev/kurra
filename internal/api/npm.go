@@ -310,7 +310,7 @@ func checkNpmMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 		return false
 	}
 	if den.Denied {
-		npmError(c, den.Status, fmt.Sprintf("package %q is reserved by a hosted registry and is not served by mirror registries", name))
+		npmError(c, den.Status, reservedMessage(fmt.Sprintf("package %q", name)))
 		return false
 	}
 	return true

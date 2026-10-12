@@ -66,7 +66,7 @@ func checkGoMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, re
 		return false
 	}
 	if den.Denied {
-		c.String(den.Status, "module %q is reserved by a hosted registry and is not served by mirror registries", modulePath)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.Go}, den.Status, reservedNameMessage("module", modulePath))
 		return false
 	}
 	return true

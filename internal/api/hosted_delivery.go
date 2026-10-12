@@ -135,8 +135,7 @@ func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Princip
 	eco := f.Registry.Ecosystem
 	if gw.Settings != nil {
 		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, eco) {
-			c.String(http.StatusForbidden, "kurra: %s is disabled for this tenant\n", eco)
-			c.Abort()
+			WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: eco})
 			return false
 		}
 	}

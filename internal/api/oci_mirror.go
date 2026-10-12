@@ -62,7 +62,7 @@ func ociMirrorDenied(c *gin.Context, deps Deps, m ociMirror, repo string) bool {
 		return true
 	}
 	if den.Denied {
-		ociError(c, den.Status, "DENIED", fmt.Sprintf("%s %q is reserved by a hosted registry and is not served by mirror registries", noun, name))
+		ociError(c, den.Status, "DENIED", reservedMessage(fmt.Sprintf("%s %q", noun, name)))
 		return true
 	}
 	return false

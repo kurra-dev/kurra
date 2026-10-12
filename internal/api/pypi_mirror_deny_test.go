@@ -36,8 +36,8 @@ func TestPypiMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("GET %s: status = %d, want 403 (body: %s)", path, rec.Code, rec.Body.String())
 		}
-		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
-			t.Fatalf("GET %s: Content-Type = %q, want plain text", path, ct)
+		if ct := rec.Header().Get("Content-Type"); ct != "application/problem+json" {
+			t.Fatalf("GET %s: Content-Type = %q, want application/problem+json (the shape pip and uv read)", path, ct)
 		}
 		body := rec.Body.String()
 		if !strings.Contains(body, "reserved by a hosted registry") {

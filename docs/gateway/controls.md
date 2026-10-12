@@ -357,8 +357,28 @@ steerable at its own network.
 | `502` | Upstream error, integrity failure, unresolvable credential, a failed denial check or digest lookup. An upstream `404` is a `502` unless the ecosystem's handler relays it (npm tarballs, for one, do not) | Gateway, handler |
 | `503` | The upstream throttled with `503`, relayed with `Retry-After`; or kurra's own rate limit toward the upstream stayed saturated past its bound | Gateway |
 
-Ecosystem routes mimic each foreign registry's own wire protocol, so the *body* of an error follows that protocol (npm's
-`{"error": "..."}`, plain text elsewhere) rather than kurra's admin error envelope. See [the API guide](../../contributing/api.md).
+Ecosystem routes mimic each foreign registry's own wire protocol, so the *body* of an error follows that protocol rather
+than kurra's admin error envelope. See [the API guide](../../contributing/api.md).
+
+### The message in a refusal
+
+Every check that refuses a download says why in one sentence that starts "Access is denied:", names the package and
+version, the check, and what to do. Only the status and the body shape differ. The shape is the one the ecosystem's
+client prints ([`writeRefusal`](../../internal/api/blockmessage.go)): npm's `{"error": …}`, the registry error envelope
+for OCI, a `warning` for Composer, an RFC 9457 problem for Maven and PyPI, plain text elsewhere. Whether a client then
+shows the body depends on the client; the ecosystem pages say which do.
+
+| Check | Status | Message says |
+| --- | --- | --- |
+| Governance override, advisory, licence, scan | `451` | blocked by kurra policy, with the advisories (id and severity) and the fixed version when known, or the reasons |
+| Minimum release age | `451` | blocked by the minimum release age policy: how old, the age required, when it clears |
+| Registry signature, build attestation | `451` | blocked by that policy, with the verification failure |
+| A refusal made by another replica | `451` | blocked by kurra policy, with that refusal's reason |
+| Name reputation (typosquat) | `403` | blocked by the name reputation check, with the evidence |
+| Ecosystem disabled | `403` | the ecosystem is disabled for this tenant by kurra policy |
+| Name denial | `403` | reserved by a hosted registry; not served by mirror registries |
+| Integrity | `502` | failed the integrity check; nothing was cached |
+| Governance check unavailable (fail-closed) | `503` | policy could not be checked; retry (with `Retry-After`) |
 
 ## Known gaps and by-design differences
 
