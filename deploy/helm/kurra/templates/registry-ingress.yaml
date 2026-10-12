@@ -1,0 +1,31 @@
+{{- if and .Values.registryListener.enabled .Values.registryListener.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "kurra.fullname" . }}-registry
+  labels:
+    {{- include "kurra.labels" . | nindent 4 }}
+  {{- with .Values.registryListener.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- if .Values.ingress.className }}
+  ingressClassName: {{ .Values.ingress.className }}
+  {{- end }}
+  {{- with .Values.registryListener.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ printf "*.%s" (required "registryListener.baseDomain is required when registryListener.enabled" .Values.registryListener.baseDomain) | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "kurra.fullname" . }}
+                port:
+                  number: {{ .Values.registryListener.port }}
+{{- end }}

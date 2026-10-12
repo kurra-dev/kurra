@@ -111,6 +111,29 @@ When using `secrets.existingSecret`, the Secret needs only
 `KURRA_CREDENTIAL_ENCRYPTION_KEY`, `KURRA_URL_SIGNING_KEY` and
 `KURRA_DATABASE_URL`.
 
+## Hostname-addressed registries
+
+Docker, Helm OCI and Terraform registries are served at
+`<slug>.<registryListener.baseDomain>` by a second listener, disabled by
+default:
+
+```sh
+helm install kurra deploy/helm/kurra \
+  --set registryListener.enabled=true \
+  --set registryListener.baseDomain=registry.example.com \
+  --set registryListener.ingress.enabled=true \
+  --set registryListener.ingress.tls[0].secretName=kurra-registry-tls \
+  --set 'registryListener.ingress.tls[0].hosts[0]=*.registry.example.com'
+```
+
+This adds a second container port and Service port (`registryListener.targetPort`
+and `registryListener.port`) and, with `registryListener.ingress.enabled`, a
+wildcard-host Ingress (`*.<baseDomain>`). You supply wildcard DNS for the
+base domain and a certificate that covers `*.<baseDomain>`: either in the
+Ingress `tls` list, or set `registryListener.tls.secretName` so the listener
+terminates TLS itself (the Ingress then needs a backend-protocol annotation
+for your controller).
+
 ## TLS / Ingress
 
 The `Service` (`ClusterIP` by default) always exists regardless of
