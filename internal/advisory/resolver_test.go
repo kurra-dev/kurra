@@ -510,3 +510,139 @@ func TestResolver_EmptyRequestNeverFetches(t *testing.T) {
 		t.Fatalf("expected 0 results, got %d", len(results))
 	}
 }
+
+// gatedStore signals every Get so a test can tell when each concurrent
+// Resolve has looked the pair up.
+type gatedStore struct {
+	*fakeStore
+	gets chan struct{}
+}
+
+func (s *gatedStore) Get(ctx context.Context, ecosystem, name, version string) (advisory.Entry, bool, error) {
+	e, ok, err := s.fakeStore.Get(ctx, ecosystem, name, version)
+	s.gets <- struct{}{}
+	return e, ok, err
+}
+
+func TestResolver_ConcurrentResolvesOfOnePairFetchOnce(t *testing.T) {
+	const callers = 8
+	store := &gatedStore{fakeStore: newFakeStore(), gets: make(chan struct{}, callers)}
+	release := make(chan struct{})
+	nv := advisory.NameVersion{Name: "lodash", Version: "4.17.4"}
+
+	fetch := newCountingFetch(func(ctx context.Context, _ []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		select {
+		case <-release:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		return map[advisory.NameVersion]json.RawMessage{nv: advisoryArray(1)}, nil
+	})
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+
+	var wg sync.WaitGroup
+	got := make([]json.RawMessage, callers)
+	errs := make([]error, callers)
+	for i := range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := r.Resolve(context.Background(), advisory.EcosystemNPM, []advisory.NameVersion{nv}, nil)
+			errs[i], got[i] = err, res[nv]
+		}()
+	}
+	for range callers {
+		<-store.gets
+	}
+	// Every caller has missed the cache; give the last ones time to reach the
+	// in-flight check before the leader's fetch is allowed to finish.
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	wg.Wait()
+
+	for i := range callers {
+		if errs[i] != nil {
+			t.Fatalf("caller %d: %v", i, errs[i])
+		}
+		if string(got[i]) != string(advisoryArray(1)) {
+			t.Fatalf("caller %d got %s", i, got[i])
+		}
+	}
+	if n := fetch.callCount(); n != 1 {
+		t.Fatalf("%d concurrent resolves of one pair made %d upstream calls, want 1", callers, n)
+	}
+}
+
+func TestResolver_ConcurrentResolvesOfDifferentPairsAreNotCoalesced(t *testing.T) {
+	fetch := newCountingFetch(func(context.Context, []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		return map[advisory.NameVersion]json.RawMessage{}, nil
+	})
+	r := advisory.NewResolver(newFakeStore(), time.Hour, fetch.Fetch)
+
+	var wg sync.WaitGroup
+	for _, v := range []string{"1.0.0", "1.0.1", "1.0.2"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := r.Resolve(context.Background(), advisory.EcosystemNPM, []advisory.NameVersion{{Name: "a", Version: v}}, nil); err != nil {
+				t.Errorf("Resolve %s: %v", v, err)
+			}
+		}()
+	}
+	wg.Wait()
+	if n := fetch.callCount(); n != 3 {
+		t.Fatalf("3 different pairs made %d upstream calls, want 3", n)
+	}
+}
+
+func TestResolver_WaiterFetchesItselfWhenTheLeaderFails(t *testing.T) {
+	store := &gatedStore{fakeStore: newFakeStore(), gets: make(chan struct{}, 2)}
+	release := make(chan struct{})
+	nv := advisory.NameVersion{Name: "lodash", Version: "4.17.4"}
+
+	var first sync.Once
+	fetch := newCountingFetch(func(context.Context, []advisory.NameVersion) (map[advisory.NameVersion]json.RawMessage, error) {
+		failing := false
+		first.Do(func() { failing = true })
+		if failing {
+			<-release
+			return nil, fmt.Errorf("upstream down")
+		}
+		return map[advisory.NameVersion]json.RawMessage{nv: advisoryArray(1)}, nil
+	})
+	r := advisory.NewResolver(store, time.Hour, fetch.Fetch)
+
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	got := make([]json.RawMessage, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res, err := r.Resolve(context.Background(), advisory.EcosystemNPM, []advisory.NameVersion{nv}, nil)
+			errs[i], got[i] = err, res[nv]
+		}()
+	}
+	<-store.gets
+	<-store.gets
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	wg.Wait()
+
+	failures := 0
+	for i := range 2 {
+		if errs[i] != nil {
+			failures++
+			continue
+		}
+		if string(got[i]) != string(advisoryArray(1)) {
+			t.Fatalf("caller %d got %s", i, got[i])
+		}
+	}
+	if failures != 1 {
+		t.Fatalf("%d callers failed, want only the leader's (errs=%v)", failures, errs)
+	}
+	if n := fetch.callCount(); n != 2 {
+		t.Fatalf("%d upstream calls, want 2 (the failed leader's and the waiter's own)", n)
+	}
+}
