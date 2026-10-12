@@ -138,6 +138,39 @@ tls:
   mountPath: /etc/kurra/tls
 
 # -----------------------------------------------------------------------
+# Registry listener — Docker, Terraform and OCI Helm registries are
+# addressed by hostname (<slug>.<baseDomain>), served by a second
+# listener next to the API one. Disabled by default; without it those
+# registries are unreachable. Needs wildcard DNS for *.<baseDomain> and
+# a certificate covering the wildcard (see deploy/README.md).
+# -----------------------------------------------------------------------
+registryListener:
+  enabled: false
+  # KURRA_REGISTRY_BASE_DOMAIN — required when enabled.
+  baseDomain: ""
+  # Container port the listener binds (KURRA_REGISTRY_LISTEN_ADDR is
+  # set to ":<targetPort>") and the Service port in front of it.
+  targetPort: 8443
+  port: 443
+  # Terminate TLS in-process (KURRA_REGISTRY_TLS_CERT_FILE/KEY_FILE)
+  # from an existing kubernetes.io/tls Secret whose certificate covers
+  # *.<baseDomain>. Leave secretName empty to serve plain HTTP and
+  # terminate TLS at the Ingress or load balancer instead.
+  tls:
+    secretName: ""
+    mountPath: /etc/kurra/registry-tls
+  # Wildcard-host Ingress routing *.<baseDomain> to the listener port.
+  # Uses ingress.className; the annotations and tls list are separate
+  # because the wildcard certificate usually differs from the API one.
+  ingress:
+    enabled: false
+    annotations: {}
+    tls: []
+    # - secretName: kurra-registry-tls
+    #   hosts:
+    #     - "*.registry.example.com"
+
+# -----------------------------------------------------------------------
 # Secrets — same class of problem deploy/.env.example solves with a
 # gitignored .env plus a loud warning about two of these keys.
 # Kubernetes-native equivalent: either point at a Secret you (or Vault /

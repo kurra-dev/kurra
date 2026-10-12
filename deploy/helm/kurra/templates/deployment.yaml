@@ -38,6 +38,11 @@ spec:
             - name: http
               containerPort: {{ .Values.service.targetPort }}
               protocol: TCP
+            {{- if .Values.registryListener.enabled }}
+            - name: registry
+              containerPort: {{ .Values.registryListener.targetPort }}
+              protocol: TCP
+            {{- end }}
           env:
             # -- Named, well-known KURRA_* vars from values.yaml's `env`
             # block. See that file for what each one does.
@@ -67,6 +72,20 @@ spec:
             - name: KURRA_TLS_KEY_FILE
               value: {{ printf "%s/tls.key" .Values.tls.mountPath | quote }}
             {{- end }}
+            {{- if .Values.registryListener.enabled }}
+            # -- Hostname-addressed registry listener (see values.yaml's
+            # `registryListener` block).
+            - name: KURRA_REGISTRY_BASE_DOMAIN
+              value: {{ required "registryListener.baseDomain is required when registryListener.enabled" .Values.registryListener.baseDomain | quote }}
+            - name: KURRA_REGISTRY_LISTEN_ADDR
+              value: {{ printf ":%d" (.Values.registryListener.targetPort | int) | quote }}
+            {{- if .Values.registryListener.tls.secretName }}
+            - name: KURRA_REGISTRY_TLS_CERT_FILE
+              value: {{ printf "%s/tls.crt" .Values.registryListener.tls.mountPath | quote }}
+            - name: KURRA_REGISTRY_TLS_KEY_FILE
+              value: {{ printf "%s/tls.key" .Values.registryListener.tls.mountPath | quote }}
+            {{- end }}
+            {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -94,23 +113,34 @@ spec:
             failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          {{- if or .Values.tls.enabled .Values.extraVolumeMounts }}
+          {{- $registryTLS := and .Values.registryListener.enabled .Values.registryListener.tls.secretName }}
+          {{- if or .Values.tls.enabled $registryTLS .Values.extraVolumeMounts }}
           volumeMounts:
             {{- if .Values.tls.enabled }}
             - name: tls
               mountPath: {{ .Values.tls.mountPath }}
               readOnly: true
             {{- end }}
+            {{- if $registryTLS }}
+            - name: registry-tls
+              mountPath: {{ .Values.registryListener.tls.mountPath }}
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
           {{- end }}
-      {{- if or .Values.tls.enabled .Values.extraVolumes }}
+      {{- if or .Values.tls.enabled $registryTLS .Values.extraVolumes }}
       volumes:
         {{- if .Values.tls.enabled }}
         - name: tls
           secret:
             secretName: {{ required "tls.secretName is required when tls.enabled is true" .Values.tls.secretName }}
+        {{- end }}
+        {{- if $registryTLS }}
+        - name: registry-tls
+          secret:
+            secretName: {{ .Values.registryListener.tls.secretName }}
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

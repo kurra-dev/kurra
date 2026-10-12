@@ -132,6 +132,22 @@ sign-in to work at all: the session cookie is always Secure, so
 cookie-based sign-in silently doesn't work over plain HTTP, whether that
 HTTPS terminates at your own ingress or at kurra itself.
 
+## Hostname-addressed registries
+
+Docker, Helm OCI and Terraform registries are served at
+`<slug>.<base domain>` by a second listener, off by default. To enable it:
+
+- Set `KURRA_REGISTRY_BASE_DOMAIN` in `.env` and start with the override:
+  `docker compose -f docker-compose.yml -f docker-compose.registries.yml up -d`
+  (publishes `:8443`).
+- Point wildcard DNS (`*.<base domain>`) at the host or load balancer.
+- Provide a certificate covering `*.<base domain>`, either in kurra
+  (`KURRA_REGISTRY_TLS_CERT_FILE`/`KURRA_REGISTRY_TLS_KEY_FILE`, under the
+  `./certs` mount) or at the proxy in front. Docker clients require TLS
+  for any host that is not `localhost`.
+
+The Helm chart exposes the same listener through `registryListener.*`.
+
 ## Image tags
 
 `docker-compose.yml` references the published, signed, SBOM-attested

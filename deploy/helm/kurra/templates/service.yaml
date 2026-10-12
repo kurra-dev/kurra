@@ -11,5 +11,11 @@ spec:
       targetPort: {{ .Values.service.targetPort }}
       protocol: TCP
       name: http
+    {{- if .Values.registryListener.enabled }}
+    - port: {{ .Values.registryListener.port }}
+      targetPort: registry
+      protocol: TCP
+      name: registry
+    {{- end }}
   selector:
     {{- include "kurra.selectorLabels" . | nindent 4 }}
