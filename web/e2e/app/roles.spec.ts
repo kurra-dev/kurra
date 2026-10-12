@@ -138,7 +138,6 @@ test.describe("create, edit, delete", () => {
           "artifacts:read",
           "oci_images:read",
           "registries:read",
-          "tokens:read",
           "tokens:write",
         ],
       },

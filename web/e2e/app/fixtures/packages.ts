@@ -9,7 +9,7 @@ export const me = {
     "artifacts:read",
     "credentials:read",
     "credentials:write",
-    "tokens:read",
+    "service_principals:read",
     "tokens:write",
     "registries:read",
     "registries:admin",

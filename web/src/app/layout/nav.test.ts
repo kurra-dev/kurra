@@ -53,7 +53,6 @@ const TENANT_READ_KEYS = [
   "credentials:read",
   "bucket:read",
   "users:read",
-  "tokens:read",
   "service_principals:read",
   "roles:read",
 ];
@@ -282,7 +281,7 @@ describe("permission gating (SHL-08)", () => {
       "registry.mirrors",
       "registry.hosted",
     ]);
-    expect(ids(["credentials:read", "tokens:read"])).toEqual([
+    expect(ids(["credentials:read"])).toEqual([
       "registry.credentials",
     ]);
     expect(ids(["users:read", "roles:read"])).toEqual([

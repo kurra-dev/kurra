@@ -45,7 +45,6 @@ const me: Me = {
   role: "admin",
   permissions: [
     "artifacts:read",
-    "tokens:read",
     "tokens:self",
     "users:read",
     "terraform:pull",

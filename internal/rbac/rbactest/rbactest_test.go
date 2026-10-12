@@ -135,7 +135,7 @@ func TestCatalog_SystemRoleBundlesAreExact(t *testing.T) {
 			[]string{"tokens:self"}),
 		"auditor": slices.Concat(contentRead, []string{
 			"settings:read", "usage:read", "governance:read", "license_policy:read", "audit:read",
-			"users:read", "service_principals:read", "tokens:read", "roles:read", "credentials:read", "bucket:read",
+			"users:read", "service_principals:read", "roles:read", "credentials:read", "bucket:read",
 		}),
 		"security_manager": slices.Concat(contentRead, []string{
 			"settings:read", "usage:read", "governance:read", "governance:write", "sbom:retry",

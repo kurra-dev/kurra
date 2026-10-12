@@ -161,21 +161,21 @@ describe("diffPermissions", () => {
 
 describe("writesWithoutRead", () => {
   it("flags x:write without x:read only where the catalog has x:read", () => {
-    const withTokens = [
+    const withPairs = [
       ...catalog,
-      p("tokens:read"),
-      p("tokens:write"),
+      p("widgets:read"),
+      p("widgets:write"),
       p("tokens:self"),
       p("bucket:write"),
     ];
     expect(
       writesWithoutRead(
-        new Set(["tokens:write", "tokens:self", "bucket:write"]),
-        withTokens,
+        new Set(["widgets:write", "tokens:self", "bucket:write"]),
+        withPairs,
       ),
-    ).toEqual(["tokens:write"]);
+    ).toEqual(["widgets:write"]);
     expect(
-      writesWithoutRead(new Set(["tokens:write", "tokens:read"]), withTokens),
+      writesWithoutRead(new Set(["widgets:write", "widgets:read"]), withPairs),
     ).toEqual([]);
   });
 });

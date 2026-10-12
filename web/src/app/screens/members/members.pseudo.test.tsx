@@ -29,7 +29,6 @@ const me: Me = {
     "users:read",
     "users:write",
     "sessions:revoke",
-    "tokens:read",
     "roles:read",
   ],
   tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
@@ -254,7 +253,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
     stub();
     const { container } = renderPage(
       {},
-      { ...me, permissions: ["tokens:read"] },
+      { ...me, permissions: ["usage:read"] },
     );
     await waitFor(
       () =>

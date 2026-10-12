@@ -41,7 +41,6 @@ const admin: Me = {
     "users:read",
     "users:write",
     "sessions:revoke",
-    "tokens:read",
     "roles:read",
     "entitlements:read",
   ],

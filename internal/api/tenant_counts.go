@@ -36,7 +36,7 @@ type tenantCountsResponse struct {
 // @Summary		Count a tenant's registries, credentials, members and tokens
 // @Description	Requires the `tenants:read` permission on `tenant_id`, held by every system role. Each count is
 // @Description	returned only to a caller who holds the permission to list it (`registries:read`,
-// @Description	`credentials:read`, `users:read`, `tokens:read`), so the endpoint reveals nothing the lists would
+// @Description	`credentials:read`, `users:read`, `service_principals:read` for the token count), so the endpoint reveals nothing the lists would
 // @Description	not. A count that cannot be read is left out rather than failing the request. The counts are exact
 // @Description	and cost one query each, which is why the console asks here instead of listing.
 // @Tags			tenants
@@ -76,7 +76,7 @@ func getTenantCountsHandler(deps Deps) gin.HandlerFunc {
 				return counter.CountMembers(ctx, tenantID)
 			})
 		}
-		if counter, ok := deps.Tokens.(auth.TokenCounter); ok && can(rbac.PermissionTokensRead) {
+		if counter, ok := deps.Tokens.(auth.TokenCounter); ok && can(rbac.PermissionServicePrincipalsRead) {
 			resp.Tokens = countOf(ctx, "tokens", func() (int, error) {
 				return counter.CountTokens(ctx, tenantID)
 			})

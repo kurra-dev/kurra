@@ -17,7 +17,6 @@ const (
 	PermissionUsersRead      Permission = "users:read"
 	PermissionUsersWrite     Permission = "users:write"
 	PermissionSessionsRevoke Permission = "sessions:revoke"
-	PermissionTokensRead     Permission = "tokens:read"
 	PermissionTokensWrite    Permission = "tokens:write"
 	// PermissionTokensSelf gates minting one's own personal tokens.
 	PermissionTokensSelf       Permission = "tokens:self"

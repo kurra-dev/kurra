@@ -9764,7 +9764,7 @@ paths:
       description: |-
         Requires the `tenants:read` permission on `tenant_id`, held by every system role. Each count is
         returned only to a caller who holds the permission to list it (`registries:read`,
-        `credentials:read`, `users:read`, `tokens:read`), so the endpoint reveals nothing the lists would
+        `credentials:read`, `users:read`, `service_principals:read` for the token count), so the endpoint reveals nothing the lists would
         not. A count that cannot be read is left out rather than failing the request. The counts are exact
         and cost one query each, which is why the console asks here instead of listing.
       parameters:

@@ -33,7 +33,7 @@ const me: Me = {
   role: "admin",
   permissions: [
     "registries:read",
-    "tokens:read",
+    "service_principals:read",
     "bucket:read",
     "registries:admin",
     "service_principals:write",
