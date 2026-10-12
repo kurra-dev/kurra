@@ -160,19 +160,6 @@ function stub(opts: { invites?: boolean } = {}) {
                 },
               ],
         );
-      if (p === "/api/v1/tenants/t1/tokens")
-        return json({
-          data: [
-            {
-              id: "k1",
-              name: "ci-deploy",
-              role: "publisher",
-              created_at: AT,
-              created_by: "u2",
-            },
-          ],
-          meta: { has_more: false },
-        });
       return json({ error: { code: "not_found", message: "no" } }, 404);
     }),
   );
@@ -188,7 +175,6 @@ function renderPage(start: MembersSearch = {}, who: Me = me, locale = "en-XA") {
         <Members
           search={start}
           rolesPath="/dashboard/access/rbac/roles"
-          tokensPath="/dashboard/access/tokens"
           onSearchChange={() => undefined}
         />
       </AuthProvider>
@@ -314,7 +300,6 @@ describe(SUITE, { timeout: 20_000 }, () => {
       slow,
     );
     await within(drawer).findByText("Chrome on macOS");
-    await within(drawer).findByText(/^ci-deploy \(/);
     expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
   });
 

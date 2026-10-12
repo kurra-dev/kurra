@@ -1645,7 +1645,7 @@ msgstr "Needs the {permission} permission."
 msgid "first-run-empty.step-description.add-upstream"
 msgstr "Create a mirror that caches packages from an upstream such as npmjs or PyPI."
 
-#. Description of the second setup step. Keep it under 90 characters. CI means continuous integration.
+#. Description of the second setup step. Keep it under 90 characters. A service principal is a machine identity. CI means continuous integration.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.step-description.create-token"
@@ -1663,7 +1663,7 @@ msgstr "Run the command for your package manager."
 msgid "first-run-empty.step-title.add-upstream"
 msgstr "Create mirror"
 
-#. Title of the second setup step and the label of its button. A token lets a client or CI job authenticate to kurra.
+#. Title of the second setup step and the label of its button. A service principal is a machine identity that owns tokens for clients and CI jobs.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.step-title.create-token"
@@ -1681,7 +1681,7 @@ msgstr "Connect your client"
 msgid "first-run-empty.verify-hint"
 msgstr "Run one install through kurra. The request shows in Usage."
 
-#. Link shown on the completed second step. It opens the tokens list.
+#. Link shown on the completed second step. It opens the service principals list.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.view-tokens"

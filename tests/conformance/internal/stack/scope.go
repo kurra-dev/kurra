@@ -266,32 +266,33 @@ func (s *Stack) CreateMirror(ctx context.Context, ecosystem, slug, upstream stri
 
 // Token is a minted API token.
 type Token struct {
-	ID        string
-	Plaintext string
+	ID string
+	// PrincipalID is the service principal that owns the token.
+	PrincipalID string
+	Plaintext   string
 }
 
 // TokenSpec says what a token may do. With RegistryIDs set, Permissions must
 // be registry permissions such as "npm:pull".
 type TokenSpec struct {
-	Role        string
+	// Permissions defaults to every registry permission the suite's
+	// service principals may hold.
 	Permissions []string
 	RegistryIDs []string
 }
 
-// CreateToken mints a token, revoked when the scope ends. The plaintext is
+// CreateToken mints a token owned by a new service principal, which is
+// deleted (revoking the token) when the scope ends. The plaintext is
 // registered for redaction.
 func (s *Stack) CreateToken(ctx context.Context, name string, spec TokenSpec) (Token, error) {
-	if spec.Role == "" {
-		spec.Role = "admin"
-	}
-	id, pt, err := s.api.createToken(ctx, s.TenantID, name, spec.Role, spec.Permissions, spec.RegistryIDs)
+	id, principalID, pt, err := s.api.createToken(ctx, s.TenantID, name, spec.Permissions, spec.RegistryIDs)
 	if err != nil {
 		return Token{}, err
 	}
 	redact.Register(pt)
-	t := Token{ID: id, Plaintext: pt}
+	t := Token{ID: id, PrincipalID: principalID, Plaintext: pt}
 	s.OnScopeEnd(func(ctx context.Context) error {
-		err := s.api.revokeToken(ctx, s.TenantID, id)
+		err := s.api.deletePrincipal(ctx, s.TenantID, principalID)
 		if StatusOf(err) == http.StatusNotFound {
 			return nil
 		}
@@ -302,5 +303,5 @@ func (s *Stack) CreateToken(ctx context.Context, name string, spec TokenSpec) (T
 
 // RevokeToken revokes a token.
 func (s *Stack) RevokeToken(ctx context.Context, t Token) error {
-	return s.api.revokeToken(ctx, s.TenantID, t.ID)
+	return s.api.revokeToken(ctx, s.TenantID, t.PrincipalID, t.ID)
 }

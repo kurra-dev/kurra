@@ -133,10 +133,10 @@ reserve() { # REGISTRY PATTERN -> HTTP status
   || fail_setup "turn strict mode off on ${SB}"
 
 # A publisher token: it may deploy but not remove.
-MEM="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-maven-publisher-${MX_RUN}\",\"role\":\"publisher\"}" "${T}/tokens")"
+MEM="$(mx_mint_token "kurra-matrix-maven-publisher-${MX_RUN}" pull,publish)"
 MEM_TOKEN="$(printf '%s' "$MEM" | jq -r '.plaintext // empty')"
 [ -n "$MEM_TOKEN" ] || fail_setup "could not mint the publisher token"
-mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/$(printf '%s' "$MEM" | jq -r .id)"
+mx_on_exit "mx_drop_principal $(printf '%s' "$MEM" | jq -r .sp)"
 
 # ----------------------------------------------------------------- helpers
 sha256() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | awk '{print $1}'; }

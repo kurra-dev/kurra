@@ -36,7 +36,7 @@ const me: Me = {
     "tokens:read",
     "bucket:read",
     "registries:admin",
-    "tokens:write",
+    "service_principals:write",
   ],
   tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
   organization: { id: "o1", name: "Org" },
@@ -102,7 +102,8 @@ function stubApi(world: World = {}) {
     }
     if (url.pathname.endsWith("/registries"))
       return json({ data: mirrors, meta: { has_more: false } });
-    if (url.pathname.endsWith("/tokens")) return json({ data: tokens });
+    if (url.pathname.endsWith("/counts"))
+      return json({ tokens: tokens.length });
     if (url.pathname.endsWith("/bucket")) {
       return world.bucket404
         ? json({ error: { code: "not_found", message: "none" } }, 404)

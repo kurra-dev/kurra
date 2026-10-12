@@ -8,12 +8,12 @@ import {
 
 import { request, unwrap } from "../api";
 import { queryString } from "../query-string";
+import { shellApi, tenantCountsKey } from "./shell";
 import type {
   BucketInfo,
   CredentialRow,
   PackageSearchParams,
   PackagesPage,
-  TokenRow,
 } from "../types-packages";
 
 export type PackagesFilter = PackageSearchParams;
@@ -34,13 +34,6 @@ export const searchApi = {
     request<{ data: CredentialRow[] }>(
       "GET",
       `/api/v1/tenants/${tenantID}/upstream-credentials`,
-      undefined,
-      { signal },
-    ).then(unwrap),
-  tokens: (tenantID: string, signal?: AbortSignal) =>
-    request<{ data: TokenRow[] }>(
-      "GET",
-      `/api/v1/tenants/${tenantID}/tokens?limit=1`,
       undefined,
       { signal },
     ).then(unwrap),
@@ -106,14 +99,13 @@ export function useCredentials(tenantID: string, enabled = true) {
   return useQuery({ ...credentialsOptions(tenantID), enabled });
 }
 
-// A distinct key: this is the first page only (existence check), not the full list web/ caches under "tokens".
-export const tokensKey = (tenantID: string) =>
-  ["tokens-first", tenantID] as const;
-
-export function useTokens(tenantID: string, enabled = true) {
+// How many live tokens the tenant has: the menu's count, shared with it (same key), never the tokens themselves.
+export function useTokenCount(tenantID: string, enabled = true) {
   return useQuery({
-    queryKey: tokensKey(tenantID),
-    queryFn: ({ signal }) => searchApi.tokens(tenantID, signal),
+    queryKey: tenantCountsKey(tenantID),
+    queryFn: ({ signal }) => shellApi.counts(tenantID, signal),
+    select: (counts) => counts.tokens ?? 0,
+    staleTime: 5 * 60 * 1000,
     enabled,
   });
 }

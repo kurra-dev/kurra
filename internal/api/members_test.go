@@ -745,43 +745,6 @@ func TestMemberSessionRoutes_AreGatedAndOnlyRegisteredWithSessions(t *testing.T)
 	}
 }
 
-type filterRecordingTokens struct {
-	fakeAdminTokenStore
-	filter auth.TokenListFilter
-}
-
-func (f *filterRecordingTokens) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
-	f.filter = filter
-	return auth.TokenPage{}, nil
-}
-
-func TestListTokens_CreatedByFilter(t *testing.T) {
-	store := rbactest.NewStore()
-	admin := principalWithRole(t, store, "admin", uidAlice)
-
-	tokens := &filterRecordingTokens{}
-	deps := Deps{Tokens: tokens, Tenancy: newFakeMemberTenancy(), RBAC: store}
-	c, rec := memberRequest(t, http.MethodGet, "/tokens?created_by="+uidBob, nil, admin, nil)
-	listTokensHandler(deps)(c)
-	if rec.Code != http.StatusOK || tokens.filter.CreatedBy != uidBob {
-		t.Fatalf("status = %d filter = %+v, want created_by passed through", rec.Code, tokens.filter)
-	}
-
-	c, rec = memberRequest(t, http.MethodGet, "/tokens?created_by=nope", nil, admin, nil)
-	listTokensHandler(deps)(c)
-	if rec.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status = %d, want 422 for a non-uuid created_by", rec.Code)
-	}
-
-	tokens = &filterRecordingTokens{}
-	deps.Tokens = tokens
-	c, _ = memberRequest(t, http.MethodGet, "/tokens", nil, admin, nil)
-	listTokensHandler(deps)(c)
-	if tokens.filter.CreatedBy != "" {
-		t.Fatalf("filter = %+v, want none by default", tokens.filter)
-	}
-}
-
 func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 	store := rbactest.NewStore()
 	admin := principalWithRole(t, store, "admin", uidAlice)

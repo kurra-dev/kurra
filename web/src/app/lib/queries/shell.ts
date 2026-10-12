@@ -304,7 +304,6 @@ export function toShellCounts(
         : undefined,
     credentials: counts?.credentials,
     members: counts?.members,
-    tokens: counts?.tokens,
     tenants,
   };
 }

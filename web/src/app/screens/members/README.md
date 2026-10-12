@@ -59,7 +59,6 @@ created_at, last_seen_at, user_agent, user_agent_summary, ip?, is_current}` (`ip
 - `GET /tenants/{t}/invites` (`users:read`): a bare array of unconsumed invites `{id, tenant_id, github_login, role, invited_by?,
 invited_by_email?, expired, expires_at, created_at}` (expired invites still listed); not paginated. `DELETE
 .../invites/{id}` (`users:write`, audited `tenant.invite.revoke`): `404` when gone.
-- `GET /tenants/{t}/tokens` (`tokens:read`): filtered with `?created_by=<user id>` to show which tokens are attributed to a member: one request.
 - `GET /organizations/{o}/entitlements`: `max_members` (the effective seat limit, `0` unlimited) and `member_count` (seats in
   use: distinct members across the organization's tenants plus live invites). The page shows "N of M members" when `max_members > 0`.
   Reading it needs `entitlements:read`, an organization key. A tenant admin without an organization role reads the tenant's view instead

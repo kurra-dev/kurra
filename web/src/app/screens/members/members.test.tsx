@@ -11,7 +11,6 @@ import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type {
   MemberInvite,
-  MemberToken,
   TenantUser,
 } from "../../lib/types-members";
 import type { RoleRecord } from "../../lib/types-roles";
@@ -94,7 +93,6 @@ const ROLES = [
 interface World {
   users: TenantUser[];
   invites: MemberInvite[];
-  tokens: MemberToken[];
   roles: RoleRecord[];
   customRoles: boolean;
   /** Page size; set to exercise paging. */
@@ -117,23 +115,6 @@ const world = (over: Partial<World> = {}): World => ({
       expired: false,
       expires_at: new Date(Date.now() + 10 * 86_400_000).toISOString(),
       created_at: AT,
-    },
-  ],
-  tokens: [
-    {
-      id: "k1",
-      name: "ci-deploy",
-      role: "publisher",
-      created_at: AT,
-      created_by: "u2",
-      last_used_at: RECENT,
-    },
-    {
-      id: "k2",
-      name: "other",
-      role: "admin",
-      created_at: AT,
-      created_by: "u1",
     },
   ],
   roles: ROLES,
@@ -264,13 +245,6 @@ function stub(w: World) {
       w.invites = w.invites.filter((i) => i.id !== invMatch[1]);
       return new Response(null, { status: 204 });
     }
-    if (p === "/api/v1/tenants/t1/tokens") {
-      const by = url.searchParams.get("created_by");
-      return json({
-        data: by ? w.tokens.filter((t) => t.created_by === by) : w.tokens,
-        meta: { has_more: false },
-      });
-    }
     return failure(404, "not_found", `unmocked ${method} ${p}`);
   });
   vi.stubGlobal("fetch", fn);
@@ -309,7 +283,6 @@ function Harness({
       <Members
         search={search}
         rolesPath="/dashboard/access/rbac/roles"
-        tokensPath="/dashboard/access/tokens"
         onSearchChange={(patch) =>
           setSearch((prev) => {
             const next = { ...prev, ...patch };
@@ -1051,8 +1024,8 @@ describe("Members: sign out and remove", () => {
 });
 
 describe("Members: drawer", () => {
-  it("opens from the URL with the role link, tokens attributed to them and the actions", async () => {
-    stub(world());
+  it("opens from the URL with the role link and the actions, and never asks for the member's tokens", async () => {
+    const fn = stub(world());
     renderPage(admin, { member: "u2" });
     const drawer = await screen.findByRole("dialog", {
       name: /bob@acme.test/,
@@ -1062,13 +1035,13 @@ describe("Members: drawer", () => {
         name: "View role details",
       }),
     ).toHaveAttribute("href", "/dashboard/access/rbac/roles?role=r-publisher");
+    expect(within(drawer).queryByText("ci-deploy (Publisher)")).toBeNull();
     expect(
-      await within(drawer).findByText("ci-deploy (Publisher)"),
-    ).toBeInTheDocument();
-    expect(within(drawer).queryByText("other (Admin)")).toBeNull();
+      within(drawer).queryByRole("link", { name: "Manage tokens" }),
+    ).toBeNull();
     expect(
-      within(drawer).getByRole("link", { name: "Manage tokens" }),
-    ).toHaveAttribute("href", "/dashboard/access/tokens");
+      fn.mock.calls.some(([input]) => String(input).includes("/tokens")),
+    ).toBe(false);
     for (const name of ["Remove member", "Revoke sessions", "Change role"])
       expect(within(drawer).getByRole("button", { name })).toBeInTheDocument();
     expect(
@@ -1090,20 +1063,6 @@ describe("Members: drawer", () => {
     );
     expect(
       await screen.findByRole("dialog", { name: /bob@acme.test/ }),
-    ).toBeInTheDocument();
-  });
-
-  it("names the permission when tokens cannot be read", async () => {
-    stub(world());
-    renderPage(
-      { ...admin, permissions: ["users:read", "users:write"] },
-      { member: "u2" },
-    );
-    const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
-    expect(
-      within(drawer).getByText(
-        "Viewing tokens needs the tokens:read permission.",
-      ),
     ).toBeInTheDocument();
   });
 

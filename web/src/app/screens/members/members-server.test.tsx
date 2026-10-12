@@ -14,7 +14,6 @@ import type { Me } from "../../lib/types";
 import type {
   MemberInvite,
   MemberSession,
-  MemberToken,
   TenantUser,
 } from "../../lib/types-members";
 import { Members } from "./members";
@@ -94,7 +93,6 @@ interface World {
   users: TenantUser[];
   total?: number;
   invites: MemberInvite[];
-  tokens: MemberToken[];
   sessions: MemberSession[];
   sessionsStatus?: number;
   entitlements: Record<string, unknown>;
@@ -127,16 +125,6 @@ const world = (over: Partial<World> = {}): World => ({
       expires_at: "2026-01-01T00:00:00Z",
       expired: true,
       created_at: AT,
-    },
-  ],
-  tokens: [
-    {
-      id: "k1",
-      name: "ci-deploy",
-      role: "publisher",
-      created_at: AT,
-      created_by: "u2",
-      last_used_at: RECENT,
     },
   ],
   sessions: [
@@ -219,13 +207,6 @@ function stub(w: World) {
     }
     if (p === "/api/v1/tenants/t1/invites")
       return method === "GET" ? json(w.invites) : json({}, 201);
-    if (p === "/api/v1/tenants/t1/tokens") {
-      const by = url.searchParams.get("created_by");
-      return json({
-        data: by ? w.tokens.filter((t) => t.created_by === by) : w.tokens,
-        meta: { has_more: false },
-      });
-    }
     return failure(404, "not_found", `unmocked ${method} ${p}`);
   });
   vi.stubGlobal("fetch", fn);
@@ -265,7 +246,6 @@ function Harness({ start, me }: { start: MembersSearch; me: Me }) {
       <Members
         search={search}
         rolesPath="/dashboard/access/rbac/roles"
-        tokensPath="/dashboard/access/tokens"
         onSearchChange={(patch) => setSearch((prev) => ({ ...prev, ...patch }))}
       />
     </AuthProvider>
@@ -459,17 +439,14 @@ describe("Members (server rules): drawer", () => {
     ).toBeInTheDocument();
   });
 
-  it("reads the member's tokens with one filtered request and shows the count", async () => {
+  it("shows the member's token count without reading their tokens", async () => {
     const fn = stub(world());
     renderPage({ member: "u2" });
     const drawer = await screen.findByRole("dialog", { name: /bob@acme.test/ });
     expect(
-      await within(drawer).findByText("ci-deploy (Publisher)"),
+      await within(drawer).findByText("3 active tokens"),
     ).toBeInTheDocument();
-    expect(within(drawer).getByText("3 active tokens")).toBeInTheDocument();
-    const tokenCalls = urlsOf(fn, "GET", "/api/v1/tenants/t1/tokens");
-    expect(tokenCalls).toHaveLength(1);
-    expect(tokenCalls[0]!.searchParams.get("created_by")).toBe("u2");
+    expect(urlsOf(fn, "GET", "/api/v1/tenants/t1/tokens")).toHaveLength(0);
   });
 
   it("shows when they last signed in", async () => {

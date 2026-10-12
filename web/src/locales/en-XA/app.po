@@ -7175,12 +7175,6 @@ msgstr ""
 msgid "members.drawer.fact-status"
 msgstr ""
 
-#. Link to the Tokens page.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.manage-tokens"
-msgstr ""
-
 #. Shown when the member has never signed in.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -7247,46 +7241,10 @@ msgstr ""
 msgid "members.drawer.token-count"
 msgstr ""
 
-#. A token in the member's list. The first placeholder is the token name, the second the token's role name.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.token-item"
-msgstr ""
-
-#. Shown when the member's tokens fail to load.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-error"
-msgstr ""
-
 #. Label of the tokens created for or by the member, in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.tokens-heading"
-msgstr ""
-
-#. Shown while the member's tokens load.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-loading"
-msgstr ""
-
-#. Shown when the member has more tokens than the list holds.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-more"
-msgstr ""
-
-#. Shown instead of the token list. tokens:read is a permission key and stays untranslated.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-need-read"
-msgstr ""
-
-#. Shown when no token is attributed to the member.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-none"
 msgstr ""
 
 #. Link from a member's role to the Roles page, where the role's permissions are listed.
@@ -8523,12 +8481,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-tenants"
-msgstr ""
-
-#. Menu link to the tokens that let a person or a machine call kurra and install packages.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-tokens"
 msgstr ""
 
 #. Menu link to the page that shows what the tenant used and the limits of the plan.
@@ -13113,12 +13065,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.load-error"
-msgstr ""
-
-#. Tooltip on the checklist's Create token button while the page for creating tokens does not exist yet. The button cannot be used.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.tokens-unavailable"
 msgstr ""
 
 #. Announced to screen readers after a search finishes with results.

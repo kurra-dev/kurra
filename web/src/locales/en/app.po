@@ -7175,12 +7175,6 @@ msgstr "Role"
 msgid "members.drawer.fact-status"
 msgstr "Status"
 
-#. Link to the Tokens page.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.manage-tokens"
-msgstr "Manage tokens"
-
 #. Shown when the member has never signed in.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
@@ -7247,47 +7241,11 @@ msgstr "This kurra deployment doesn't keep browser sessions, so none are listed.
 msgid "members.drawer.token-count"
 msgstr "{n, plural, one {# active token} other {# active tokens}}"
 
-#. A token in the member's list. The first placeholder is the token name, the second the token's role name.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.token-item"
-msgstr "{name} ({role})"
-
-#. Shown when the member's tokens fail to load.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-error"
-msgstr "Couldn't load tokens. Reopen the member to try again."
-
 #. Label of the tokens created for or by the member, in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.tokens-heading"
 msgstr "Attributed tokens"
-
-#. Shown while the member's tokens load.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-loading"
-msgstr "Loading tokens"
-
-#. Shown when the member has more tokens than the list holds.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-more"
-msgstr "This list shows only some of the tokens."
-
-#. Shown instead of the token list. tokens:read is a permission key and stays untranslated.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-need-read"
-msgstr "Viewing tokens needs the tokens:read permission."
-
-#. Shown when no token is attributed to the member.
-#. js-lingui-explicit-id
-#: src/app/screens/members/members.messages.ts
-msgid "members.drawer.tokens-none"
-msgstr "None"
 
 #. Link from a member's role to the Roles page, where the role's permissions are listed.
 #. js-lingui-explicit-id
@@ -8524,12 +8482,6 @@ msgstr "Object storage"
 #: src/app/layout/nav.ts
 msgid "navigation.item-tenants"
 msgstr "Tenants"
-
-#. Menu link to the tokens that let a person or a machine call kurra and install packages.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.item-tokens"
-msgstr "Tokens"
 
 #. Menu link to the page that shows what the tenant used and the limits of the plan.
 #. js-lingui-explicit-id
@@ -13116,12 +13068,6 @@ msgstr "Clear search and filters"
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.cold-start.load-error"
 msgstr "Couldn't check this tenant's setup. Try again."
-
-#. Tooltip on the checklist's Create token button while the page for creating tokens does not exist yet. The button cannot be used.
-#. js-lingui-explicit-id
-#: src/app/screens/package-browser/package-browser.messages.ts
-msgid "package-browser.cold-start.tokens-unavailable"
-msgstr "Not available yet"
 
 #. Announced to screen readers after a search finishes with results.
 #. js-lingui-explicit-id

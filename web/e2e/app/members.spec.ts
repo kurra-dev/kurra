@@ -150,7 +150,7 @@ test.describe("page", () => {
 });
 
 test.describe("inspector", () => {
-  test("opens from a row, shows the role link and attributed tokens, and closes with the X", async ({
+  test("opens from a row, shows the role link, and closes with the X", async ({
     page,
   }) => {
     await mockMembers(page, newWorld());
@@ -164,7 +164,7 @@ test.describe("inspector", () => {
     await expect(
       drawer.getByRole("link", { name: "See what this role can do" }),
     ).toHaveAttribute("href", "/dashboard/access/rbac/roles?role=r-publisher");
-    await expect(drawer.getByText("ci-deploy (publisher)")).toBeVisible();
+    await expect(drawer.getByText("ci-deploy (publisher)")).toHaveCount(0);
     await expect(drawer.getByRole("button", { name: "Close" })).toHaveCount(1);
     await drawer.getByRole("button", { name: "Close" }).click();
     await expect(drawer).toHaveCount(0);

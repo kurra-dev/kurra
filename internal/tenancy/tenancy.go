@@ -342,11 +342,7 @@ type Store interface {
 	// that only have a tenantID in hand (e.g. a bare invite/default-tenant
 	// provisioning path) must resolve its Tenant.OrganizationID first.
 	CreateUser(ctx context.Context, organizationID, email string) (User, error)
-	// GetUser looks up a previously-created User by ID — used to validate
-	// that a user_id an admin supplies when minting a token on someone
-	// else's behalf actually belongs to the tenant they're calling as
-	// (see internal/api's createTokenHandler), not just to attribute the
-	// token correctly.
+	// GetUser looks up a previously-created User by ID.
 	GetUser(ctx context.Context, id string) (User, error)
 	// GetUserByEmail is CreateUser's (organization_id, email) uniqueness
 	// constraint read in reverse — used by createTenantSessionHandler to

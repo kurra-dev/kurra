@@ -157,11 +157,11 @@ P2="${H2}:${HOSTREG_PORT}"
 PM="${MIRROR_HOST}:${HOSTREG_PORT}"
 echo "setup: hosted ${PA}, ${PB}, ${PC}; mirrors ${P1}, ${P2}, ${PM}"
 
-RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"reader\"}" "${T}/tokens")"
+RO="$(mx_mint_token "kurra-matrix-ro-${MX_RUN}" pull)"
 RO_TOKEN="$(printf '%s' "$RO" | jq -r '.plaintext // empty')"
-RO_ID="$(printf '%s' "$RO" | jq -r '.id // empty')"
+RO_ID="$(printf '%s' "$RO" | jq -r '.sp // empty')"
 [ -n "$RO_TOKEN" ] || fail_setup "could not mint a reader token"
-mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${RO_ID}"
+mx_on_exit "mx_drop_principal ${RO_ID}"
 
 # ---------------------------------------------------------------- fixtures
 mkdir -p "$WORK/layer" "$WORK/layer2" "$WORK/bigl"

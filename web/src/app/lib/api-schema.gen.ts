@@ -771,37 +771,6 @@ export interface components {
              */
             role?: string;
         };
-        CreateTokenRequest: {
-            /**
-             * @description ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted
-             *     means 90 days, or the maximum token lifetime when that is shorter.
-             */
-            expires_in_days?: number;
-            name: string;
-            never_expires?: boolean;
-            /**
-             * @description Permissions narrows the token to these permission keys, none of which
-             *     the caller may lack itself. Omitted, the token holds the permissions of
-             *     `role`. Effective access is the token's permissions intersected with
-             *     its owner's live permissions.
-             */
-            permissions?: string[];
-            /**
-             * @description RegistryIDs limits the token to these registries of the tenant, which
-             *     then may only be given registry permissions. Empty means every
-             *     registry of the tenant, including ones created later.
-             */
-            registry_ids?: string[];
-            role: string;
-            /**
-             * @description UserID optionally attributes the minted token to a specific user
-             *     created via POST .../users, instead of the caller (the default
-             *     when left empty). Must belong to `tenant_id`. Use this so a
-             *     multi-admin tenant can issue an accountable token to a named
-             *     person rather than a shared one.
-             */
-            user_id?: string;
-        };
         CreateUpstreamCredentialRequest: {
             description: string;
             name: string;

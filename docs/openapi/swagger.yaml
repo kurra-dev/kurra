@@ -1372,48 +1372,6 @@ definitions:
     required:
     - email
     type: object
-  CreateTokenRequest:
-    properties:
-      expires_in_days:
-        description: |-
-          ExpiresInDays and NeverExpires work as on POST /me/tokens: omitted
-          means 90 days, or the maximum token lifetime when that is shorter.
-        type: number
-      name:
-        type: string
-      never_expires:
-        type: boolean
-      permissions:
-        description: |-
-          Permissions narrows the token to these permission keys, none of which
-          the caller may lack itself. Omitted, the token holds the permissions of
-          `role`. Effective access is the token's permissions intersected with
-          its owner's live permissions.
-        items:
-          type: string
-        type: array
-      registry_ids:
-        description: |-
-          RegistryIDs limits the token to these registries of the tenant, which
-          then may only be given registry permissions. Empty means every
-          registry of the tenant, including ones created later.
-        items:
-          type: string
-        type: array
-      role:
-        type: string
-      user_id:
-        description: |-
-          UserID optionally attributes the minted token to a specific user
-          created via POST .../users, instead of the caller (the default
-          when left empty). Must belong to `tenant_id`. Use this so a
-          multi-admin tenant can issue an accountable token to a named
-          person rather than a shared one.
-        type: string
-    required:
-    - name
-    - role
-    type: object
   CreateUpstreamCredentialRequest:
     properties:
       description:
@@ -5477,10 +5435,10 @@ info:
     and CI/CD tooling generally.
 
     Tokens are minted through the API itself: `POST
-    /api/v1/tenants/{tenant_id}/tokens` (needs the `tokens:write` permission) for a
-    tenant-scoped machine token, or `POST /api/v1/me/tokens` for a personal token
-    a principal holding the `tokens:self` permission can create for themselves (a
-    bearer token also needs `tokens:write`). The very first token
+    /api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens`
+    for a machine token owned by a service principal, or `POST /api/v1/me/tokens`
+    for a personal token a principal holding the `tokens:self` permission can
+    create for themselves (a bearer token also needs `tokens:write`). The very first token
     comes from the server: a fresh deployment prints a one-time admin token on
     startup. A token carries its tenant and role with it. There is no separate
     tenant selector on the request.
@@ -5949,8 +5907,7 @@ paths:
     get:
       description: |-
         Available to any authenticated principal, any role: never any other
-        user's tokens, regardless of what the caller's role would otherwise let
-        them see via GET /api/v1/tenants/{tenant_id}/tokens. Aggregates across
+        user's tokens, whatever the caller's role. Aggregates across
         every tenant of the caller's own organization where they have an
         account, not just their current tenant.
       produces:
@@ -5987,8 +5944,9 @@ paths:
         `registry_ids` it reaches only those registries and may hold only
         registry permissions; without, every registry of the tenant. A token
         authenticated by a bearer token (not a session) needs tokens:write to
-        create another. See POST /api/v1/tenants/{tenant_id}/tokens for the
-        tenant-wide, admin-only equivalent. Lifetime: omitted, the token lives
+        create another. For a machine token see POST
+        /api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens.
+        Lifetime: omitted, the token lives
         90 days, or the effective token_max_lifetime_days when that is shorter;
         expires_in_days sets it, up to that maximum when one is set (422 above it);
         never_expires gives a token that does not expire, only while no maximum is set.
@@ -17911,151 +17869,6 @@ paths:
       summary: Override the public-name guardrail for a name
       tags:
       - registries
-  /api/v1/tenants/{tenant_id}/tokens:
-    get:
-      description: |-
-        Requires the `tokens:read` permission on `tenant_id`. Plaintext is never included; only the
-        hash is ever stored, and it isn't returned either.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Only tokens attributed to this user id
-        in: query
-        name: created_by
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200)
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/ApiToken'
-                type: array
-              meta:
-                $ref: '#/definitions/PaginationMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: created_by is not a user id'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List API tokens
-      tags:
-      - tokens
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Requires the `admin` role on `tenant_id`. The plaintext token is returned exactly
-        once, in this response; it is never retrievable again afterward. Attributed
-        to the caller by default, or to `user_id` (see POST .../users) when set.
-        The token holds the permissions of `role`, or only the `permissions` requested
-        when given, each of which the caller must hold itself (403 permission_escalation
-        otherwise); its owner's own
-        permissions still bound it at every request. A role never carries an org-scoped
-        permission; one listed in `permissions` must be held through the caller's
-        organization role, and is kept only while the owner's organization role grants it.
-        `registry_ids` limits it to
-        those registries (registry permissions only); empty means every registry
-        of the tenant. Lifetime works as on POST /api/v1/me/tokens.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Token name, role, permissions, `user_id`, optional registries
-          and lifetime
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateTokenRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/ApiToken'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'permission_escalation: a permission, role or registry the
-            caller does not hold'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: bad role (or one with no permissions), unknown
-            registry, or invalid lifetime; or `user_id` not found / not in this tenant'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Create an API token
-      tags:
-      - tokens
-  /api/v1/tenants/{tenant_id}/tokens/{token_id}:
-    delete:
-      description: Requires the `admin` role on `tenant_id`.
-      parameters:
-      - description: Tenant ID
-        in: path
-        name: tenant_id
-        required: true
-        type: string
-      - description: Token ID
-        in: path
-        name: token_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "404":
-          description: 'not_found: no such token'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Revoke an API token
-      tags:
-      - tokens
   /api/v1/tenants/{tenant_id}/upstream-credentials:
     get:
       description: |-
@@ -18508,8 +18321,7 @@ paths:
       description: |-
         Requires the `users:write` permission on `tenant_id`. Grants `role` (default
         `reader`) under `tenant_id` immediately; PUT .../role changes it later. Does
-        not itself create a token or send an invitation: pair with POST .../tokens'
-        `user_id` to mint one for them.
+        not itself create a token or send an invitation.
         Behaviour change: an email that is already a member of the tenant is now a 409
         conflict (it used to answer 201 and keep the existing role). The role may not
         include permissions the caller does not hold (403 `permission_escalation`; holders

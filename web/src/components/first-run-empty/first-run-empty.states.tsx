@@ -234,7 +234,7 @@ export const states = defineStates([
       <Demo
         progress={P(1, 0, 0)}
         doneSummary={{ "add-upstream": "npmjs added" }}
-        denied={{ "create-token": { requires: "tokens:write" } }}
+        denied={{ "create-token": { requires: "service_principals:write" } }}
       />
     ),
   },

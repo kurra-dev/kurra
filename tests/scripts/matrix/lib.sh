@@ -51,7 +51,7 @@ MX_PASS=0
 MX_FAIL=0
 MX_ARGS=()
 MX_CLEANUP=()
-MX_TOKEN_ID=""
+MX_PRINCIPAL_ID=""
 
 KURRA_ADMIN_TOKEN="$(cat "$MX_TOKEN_FILE" 2>/dev/null || true)"
 if [ -z "$KURRA_ADMIN_TOKEN" ]; then
@@ -98,13 +98,48 @@ mx_cleanup() {
   for c in $(docker ps -aq --filter "label=kurra-matrix=${MX_RUN}"); do
     docker rm -f "$c" >/dev/null 2>&1 || true
   done
-  if [ -n "$MX_TOKEN_ID" ]; then
-    mx_api -o /dev/null -X DELETE \
-      "/api/v1/tenants/${MX_TENANT_ID}/tokens/${MX_TOKEN_ID}" || true
+  if [ -n "$MX_PRINCIPAL_ID" ]; then
+    mx_drop_principal "$MX_PRINCIPAL_ID" || true
   fi
 }
 
-# mx_init checks the stack, mints a throwaway admin token on the dev
+# mx_mint_token NAME CLASSES [PERMS_JSON]: mint a client token owned by a new
+# service principal and print {id, plaintext, sp} (plaintext is empty when it
+# could not be minted). CLASSES is "all" or a comma list of verb classes
+# (pull, publish, delete); the token holds the registry permissions of those
+# classes, or exactly PERMS_JSON (a JSON array) when given. The principal's
+# role is a custom role holding every registry permission, or publisher where
+# the deployment has no custom roles (then only pull and publish are held).
+# mx_drop_principal SP deletes the principal and with it the token.
+mx_mint_token() {
+  local name="$1" classes="$2" perms="${3:-}" all role sp
+  all="$(mx_api /api/v1/permissions | jq -c '[.data[] | select(.registry_scoped)]')"
+  case "$(mx_api -o /dev/null -w '%{http_code}' -X POST \
+    -d "$(jq -cn --argjson p "$all" '{name: "kurra-matrix-registry-all", description: "Every registry permission, for the matrix tokens", permissions: [$p[].key]}')" \
+    "/api/v1/tenants/${MX_TENANT_ID}/roles")" in
+    201 | 409) role="kurra-matrix-registry-all" ;;
+    *) role="publisher" ;;
+  esac
+  if [ -z "$perms" ]; then
+    perms="$(printf '%s' "$all" | jq -c --arg c "$classes" --arg role "$role" '
+      [.[] | . as $p
+        | select(($c == "all") or ($c | split(",") | index($p.verb_class)))
+        | select($role != "publisher" or $p.verb_class == "pull" or $p.verb_class == "publish")
+        | $p.key]')"
+  fi
+  sp="$(mx_api -X POST -d "$(jq -cn --arg n "$name" --arg r "$role" '{name: $n, role: $r}')" \
+    "/api/v1/tenants/${MX_TENANT_ID}/service-principals" | jq -r '.id // empty')"
+  [ -n "$sp" ] || { echo '{}'; return 0; }
+  mx_api -X POST -d "$(jq -cn --arg n "$name" --argjson p "$perms" '{name: $n, permissions: $p, registry_scope: "all"}')" \
+    "/api/v1/tenants/${MX_TENANT_ID}/service-principals/${sp}/tokens" |
+    jq -c --arg sp "$sp" '{id: (.id // empty), plaintext: (.plaintext // empty), sp: $sp}'
+}
+
+mx_drop_principal() {
+  mx_api -o /dev/null -X DELETE "/api/v1/tenants/${MX_TENANT_ID}/service-principals/$1"
+}
+
+# mx_init checks the stack, mints a throwaway service-principal token on the
 # tenant (MX_TOKEN, MX_BASIC) and starts the namespace holder.
 mx_init() {
   trap mx_cleanup EXIT
@@ -116,10 +151,9 @@ mx_init() {
     exit 2
   fi
   local tok
-  tok="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-${MX_RUN}\",\"role\":\"admin\"}" \
-    "/api/v1/tenants/${MX_TENANT_ID}/tokens")"
+  tok="$(mx_mint_token "kurra-matrix-${MX_RUN}" all)"
   MX_TOKEN="$(printf '%s' "$tok" | jq -r '.plaintext // empty')"
-  MX_TOKEN_ID="$(printf '%s' "$tok" | jq -r '.id // empty')"
+  MX_PRINCIPAL_ID="$(printf '%s' "$tok" | jq -r '.sp // empty')"
   if [ -z "$MX_TOKEN" ]; then
     echo "could not mint a throwaway token" >&2
     exit 2

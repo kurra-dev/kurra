@@ -565,8 +565,6 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 			{http.MethodDelete, "/api/v1/me/sessions/" + uuid.NewString()},
 			{http.MethodGet, "/api/v1/me/invites"},
 			{http.MethodPost, "/api/v1/me/organizations/onboarding-token"},
-			{http.MethodPost, "/api/v1/tenants/" + walkTenant + "/tokens"},
-			{http.MethodGet, "/api/v1/tenants/" + walkTenant + "/tokens"},
 			{http.MethodGet, "/api/v1/tenants/" + walkTenant + "/users"},
 			{http.MethodGet, "/api/v1/tenants/" + walkTenant + "/registries"},
 			{http.MethodGet, "/api/v1/tenants/" + walkTenant + "/settings"},

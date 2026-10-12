@@ -74,8 +74,8 @@ func listOrgMembershipsHandler(deps Deps) gin.HandlerFunc {
 // make a user the organization's first owner while the organization has no
 // owner at all. That is how a fresh deployment gets its first human owner:
 // with the bootstrap token, create a user in the tenant (POST
-// /tenants/{tenant_id}/users), make them owner here, then mint them a token
-// (POST /tenants/{tenant_id}/tokens with user_id). Once any owner exists the
+// /tenants/{tenant_id}/users) and make them owner here; they then sign in
+// and create their own tokens (POST /me/tokens). Once any owner exists the
 // bootstrap token is refused like every other unattributed principal, and
 // workload identity tokens never act here.
 //

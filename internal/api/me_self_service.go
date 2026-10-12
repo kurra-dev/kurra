@@ -51,13 +51,9 @@ type createMyTokenRequest struct {
 // createMyTokenHandler mints a personal API token for the calling
 // principal — always attributed to them (never req.UserID, which
 // doesn't exist on this request type at all) and always at their own
-// current role, never an admin-chosen one. That's not just the
-// wireframe's own copy ("skips the role picker entirely — inherits the
-// current session's role") but a real security requirement: unlike
-// createTokenHandler (which only admin can reach, and only ever sets a
-// role admin explicitly chose), a self-service route must never let the
-// caller mint themselves a MORE privileged
-// token than they already hold.
+// current role, never an admin-chosen one. A self-service route must
+// never let the caller mint themselves a MORE privileged token than they
+// already hold.
 //
 // @Summary		Create a personal API token
 // @Description	Requires the `tokens:self` permission. Always attributed
@@ -69,8 +65,9 @@ type createMyTokenRequest struct {
 // @Description	`registry_ids` it reaches only those registries and may hold only
 // @Description	registry permissions; without, every registry of the tenant. A token
 // @Description	authenticated by a bearer token (not a session) needs tokens:write to
-// @Description	create another. See POST /api/v1/tenants/{tenant_id}/tokens for the
-// @Description	tenant-wide, admin-only equivalent. Lifetime: omitted, the token lives
+// @Description	create another. For a machine token see POST
+// @Description	/api/v1/tenants/{tenant_id}/service-principals/{service_principal_id}/tokens.
+// @Description	Lifetime: omitted, the token lives
 // @Description	90 days, or the effective token_max_lifetime_days when that is shorter;
 // @Description	expires_in_days sets it, up to that maximum when one is set (422 above it);
 // @Description	never_expires gives a token that does not expire, only while no maximum is set.
@@ -197,20 +194,14 @@ type myTokenResponse struct {
 // listMyTokensHandler lists the caller's own personal tokens across
 // every tenant of their organization where their identity has an
 // account — not just whichever tenant their current session/token
-// happens to be scoped to. A separate surface from listTokensHandler
-// (GET /tenants/{id}/tokens) rather than that route filtered
-// client-side, for two real reasons: tokens:read isn't held by every
-// role (reader and publisher do not), and a
-// personal-token list has no business returning anyone else's tokens as
-// raw response data just because a caller happened to also hold
-// tokens:read. See reachableTenantsForIdentity's doc for the
-// cross-tenant aggregation and why the organization is still a hard
-// boundary.
+// happens to be scoped to. No route lists another member's tokens, so
+// this never returns anyone else's. See reachableTenantsForIdentity's
+// doc for the cross-tenant aggregation and why the organization is
+// still a hard boundary.
 //
 // @Summary		List my personal API tokens
 // @Description	Available to any authenticated principal, any role: never any other
-// @Description	user's tokens, regardless of what the caller's role would otherwise let
-// @Description	them see via GET /api/v1/tenants/{tenant_id}/tokens. Aggregates across
+// @Description	user's tokens, whatever the caller's role. Aggregates across
 // @Description	every tenant of the caller's own organization where they have an
 // @Description	account, not just their current tenant.
 // @Tags			me

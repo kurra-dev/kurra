@@ -104,7 +104,6 @@ describe("toShellCounts", () => {
       hosted: undefined,
       credentials: 3,
       members: 7,
-      tokens: 4,
       tenants: 5,
     });
     expect(toShellCounts(undefined, undefined, undefined)).toEqual({
@@ -112,7 +111,6 @@ describe("toShellCounts", () => {
       hosted: undefined,
       credentials: undefined,
       members: undefined,
-      tokens: undefined,
       tenants: undefined,
     });
   });

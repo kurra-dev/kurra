@@ -35,7 +35,6 @@ import {
   useMembersLedger,
   usePendingInvites,
   useRevokeMemberSession,
-  useUserTokens,
 } from "../../lib/queries/members";
 import { useTenantRoles } from "../../lib/queries/roles";
 import { planAllows, useEntitlements } from "../../lib/queries/shell";
@@ -61,7 +60,6 @@ import {
 import {
   MemberDrawer,
   type SessionsState,
-  type TokensState,
 } from "./member-drawer";
 import {
   ACTIVITY_BUCKETS,
@@ -92,21 +90,14 @@ export interface MembersProps {
   ) => void;
   /** The Roles page's path (the nav entry), for the link from a member's role. */
   rolesPath: string;
-  /** The Tokens page's path; absent while that page is not built. */
-  tokensPath: string | undefined;
 }
 
 /**
  * Access > Members: the tenant's people as one ledger with a role each. A row opens an inspector drawer (role, last
- * activity, attributed tokens, sessions, remove); Add, Change role and Remove are dialogs. The server searches, filters,
+ * activity, token count, sessions, remove); Add, Change role and Remove are dialogs. The server searches, filters,
  * sorts and pages the list. Plain props, not the router. See ./README.md.
  */
-export function Members({
-  search,
-  onSearchChange,
-  rolesPath,
-  tokensPath,
-}: MembersProps) {
+export function Members({ search, onSearchChange, rolesPath }: MembersProps) {
   const t = useMembersMessages();
   const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
@@ -130,7 +121,6 @@ export function Members({
   const canRead = has("users:read");
   const canWrite = has("users:write");
   const canRevoke = has("sessions:revoke");
-  const canReadTokens = has("tokens:read");
   const canReadRoles = has("roles:read");
   const tenantId = me.tenant.id;
   const [zone] = useTimeZonePreference();
@@ -327,23 +317,6 @@ export function Members({
     ledger.isSuccess &&
     !ledger.isFetching &&
     !ledger.hasMore;
-
-  const tokensQuery = useUserTokens(
-    tenantId,
-    selected?.id ?? "",
-    canReadTokens && selected !== undefined,
-  );
-  const tokensState: TokensState = !canReadTokens
-    ? { kind: "needs-permission" }
-    : tokensQuery.isError
-      ? { kind: "error" }
-      : tokensQuery.data && selected
-        ? {
-            kind: "ready",
-            tokens: tokensQuery.data.rows,
-            truncated: tokensQuery.data.truncated,
-          }
-        : { kind: "loading" };
 
   const sessionsQuery = useMemberSessions(
     tenantId,
@@ -644,8 +617,6 @@ export function Members({
           zone={iana}
           isSelf={selected.id === me.user_id}
           rolePath={rolePathFor(selected.role)}
-          tokens={tokensState}
-          tokensPath={tokensPath}
           sessions={sessionsState}
           endingSessionId={endingSession}
           onEndSession={onEndSession}

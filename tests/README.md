@@ -56,7 +56,7 @@ the suite names are the first column of the table below.
   `MX_STACK=dev make test-clients-run` runs against the already-running dev
   stack instead (its image may predate the commits under test).
 - [`scripts/matrix/lib.sh`](scripts/matrix/lib.sh) is the harness: it mints
-  a throwaway admin token on the stack's tenant (revoked at exit), starts a
+  a throwaway service-principal token on the stack's tenant (deleted at exit), starts a
   `kurra-matrix-ns-*` socat container forwarding `localhost:8080` to the
   stack and `localhost:443` to the storage proxy via `host.docker.internal`,
   and runs each client in that network namespace so `https://localhost:8080`

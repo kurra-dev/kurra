@@ -109,11 +109,11 @@ CLASSIC="https://localhost:8080/helm" # as the clients in the holder's namespace
 CH="${MX_HOST_BASE}/helm"             # as this machine sees it
 echo "setup: hosted ${PA}, ${PB}; classic only ${SC}"
 
-RO="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-ro-${MX_RUN}\",\"role\":\"reader\"}" "${T}/tokens")"
+RO="$(mx_mint_token "kurra-matrix-ro-${MX_RUN}" pull)"
 RO_TOKEN="$(printf '%s' "$RO" | jq -r '.plaintext // empty')"
-RO_ID="$(printf '%s' "$RO" | jq -r '.id // empty')"
+RO_ID="$(printf '%s' "$RO" | jq -r '.sp // empty')"
 [ -n "$RO_TOKEN" ] || fail_setup "could not mint a reader token"
-mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${RO_ID}"
+mx_on_exit "mx_drop_principal ${RO_ID}"
 
 # ----------------------------------------------------------------- clients
 # The clients trust the API host's certificate and the registry listener's.
@@ -449,13 +449,13 @@ mx_check_fails "a reader token cannot push (DENIED)" 'DENIED|403|insufficient pe
 mx_check "a reader token cannot upload to the classic repository (403)" expect_status 403 chartmuseum_post "$RO_TOKEN" "$SA" "pkg/${APPC}-2.0.0.tgz"
 ro_push3() { helm 3 ro registry login "$PA" -u matrix -p "$RO_TOKEN" >/dev/null && helm 3 ro push "/work/pkg/${RES}-1.0.0.tgz" "oci://${PA}/ro"; }
 mx_check_fails "Helm 3: a reader token cannot push either, and the client prints the reason" 'DENIED|403|insufficient permission|helm:publish' ro_push3
-# A token with no Helm permission at all (the security manager role): what
-# each client prints for a 403 on the repository and on the registry.
-NP="$(mx_api -X POST -d "{\"name\":\"kurra-matrix-nohelm-${MX_RUN}\",\"role\":\"security_manager\"}" "${T}/tokens")"
+# A token with no Helm permission at all (it holds only npm:pull): what each
+# client prints for a 403 on the repository and on the registry.
+NP="$(mx_mint_token "kurra-matrix-nohelm-${MX_RUN}" pull '["npm:pull"]')"
 NP_TOKEN="$(printf '%s' "$NP" | jq -r '.plaintext // empty')"
-NP_ID="$(printf '%s' "$NP" | jq -r '.id // empty')"
+NP_ID="$(printf '%s' "$NP" | jq -r '.sp // empty')"
 [ -n "$NP_TOKEN" ] || fail_setup "could not mint a token without Helm permissions"
-mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/tokens/${NP_ID}"
+mx_on_exit "mx_drop_principal ${NP_ID}"
 mx_check "a token without helm:pull is refused (403) on the index and on a chart" expect_status 403 sh -c "curl -sk -o /dev/null -w '%{http_code}' -u 'x:${NP_TOKEN}' '${CH}/${SA}/index.yaml'"
 for V in 4 3; do
   np_repo() { helm "$V" np repo add "mx${RUNID}np" "${CLASSIC}/${SA}" --username x --password "$NP_TOKEN"; }
