@@ -66,6 +66,10 @@ type Resolver struct {
 	// advisoriesEqual's doc for exactly what "structurally equal" means
 	// here.
 	OnChange func(ctx context.Context, ecosystem string, nv NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage)
+
+	// inflight coalesces concurrent Resolve calls fetching the same
+	// cacheable pair into one upstream call.
+	inflight inflight
 }
 
 // NewResolver builds a Resolver with the default BatchSize — see
@@ -158,41 +162,115 @@ func (r *Resolver) Resolve(ctx context.Context, ecosystem string, pairs, passthr
 
 	for start := 0; start < len(misses); start += batchSize {
 		end := min(start+batchSize, len(misses))
-		chunk := misses[start:end]
 
-		fetchPairs := make([]NameVersion, len(chunk))
-		for i, m := range chunk {
-			fetchPairs[i] = m.NameVersion
-		}
-
-		fetched, err := r.FetchBatch(ctx, fetchPairs)
+		waits, err := r.fetchChunk(ctx, ecosystem, misses[start:end], results, true)
 		if err != nil {
-			return nil, fmt.Errorf("advisory: batch fetch: %w", err)
+			return nil, err
 		}
 
-		checkedAt := time.Now()
-		for _, m := range chunk {
-			data, ok := fetched[m.NameVersion]
-			if !ok {
-				// Absent from the fetch result means "confirmed no
-				// advisories" — see BatchFetchFunc's doc — not a
-				// missing answer.
-				data = json.RawMessage(`[]`)
+		// A pair another Resolve call was already fetching: take its
+		// answer. If that call failed (its own request may have been
+		// cancelled), fetch the pair here without coalescing.
+		var retry []missPair
+		for _, w := range waits {
+			select {
+			case <-w.flight.done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
 			}
-			results[m.NameVersion] = data
-
-			if m.cacheable {
-				if err := r.Store.Set(ctx, ecosystem, m.Name, m.Version, data, checkedAt); err != nil {
-					return nil, fmt.Errorf("advisory: cache write %s@%s: %w", m.Name, m.Version, err)
-				}
-				if r.OnChange != nil && (!m.hadOld || !advisoriesEqual(m.oldAdvisories, data)) {
-					r.OnChange(ctx, ecosystem, m.NameVersion, m.hadOld, m.oldAdvisories, data)
-				}
+			if w.flight.err != nil {
+				retry = append(retry, w.missPair)
+				continue
+			}
+			results[w.NameVersion] = w.flight.data
+		}
+		if len(retry) > 0 {
+			if _, err := r.fetchChunk(ctx, ecosystem, retry, results, false); err != nil {
+				return nil, err
 			}
 		}
 	}
 
 	return results, nil
+}
+
+// waitedPair is a cacheable pair another Resolve call is already fetching.
+type waitedPair struct {
+	missPair
+	flight *flight
+}
+
+// fetchChunk fetches chunk with one FetchBatch call, writes the cacheable
+// results to Store and records every result in results. With coalesce set, a
+// cacheable pair already in flight elsewhere is left out of the fetch and
+// returned to wait on instead; the pairs this call does fetch are published
+// to anyone waiting on them.
+func (r *Resolver) fetchChunk(ctx context.Context, ecosystem string, chunk []missPair, results map[NameVersion]json.RawMessage, coalesce bool) (waits []waitedPair, err error) {
+	var (
+		fetch   = make([]missPair, 0, len(chunk))
+		claimed = make(map[NameVersion]*flight)
+	)
+	for _, m := range chunk {
+		if coalesce && m.cacheable {
+			f, leader := r.inflight.claim(flightKey{ecosystem, m.NameVersion})
+			if !leader {
+				waits = append(waits, waitedPair{missPair: m, flight: f})
+				continue
+			}
+			claimed[m.NameVersion] = f
+		}
+		fetch = append(fetch, m)
+	}
+	// Whatever is still claimed when this returns failed or panicked: let
+	// the waiters fetch it themselves.
+	defer func() {
+		for nv, f := range claimed {
+			cause := err
+			if cause == nil {
+				cause = fmt.Errorf("advisory: fetch of %s@%s did not complete", nv.Name, nv.Version)
+			}
+			r.inflight.release(flightKey{ecosystem, nv}, f, nil, cause)
+		}
+	}()
+	if len(fetch) == 0 {
+		return waits, nil
+	}
+
+	fetchPairs := make([]NameVersion, len(fetch))
+	for i, m := range fetch {
+		fetchPairs[i] = m.NameVersion
+	}
+
+	fetched, err := r.FetchBatch(ctx, fetchPairs)
+	if err != nil {
+		return nil, fmt.Errorf("advisory: batch fetch: %w", err)
+	}
+
+	checkedAt := time.Now()
+	for _, m := range fetch {
+		data, ok := fetched[m.NameVersion]
+		if !ok {
+			// Absent from the fetch result means "confirmed no
+			// advisories" — see BatchFetchFunc's doc — not a
+			// missing answer.
+			data = json.RawMessage(`[]`)
+		}
+		results[m.NameVersion] = data
+
+		if m.cacheable {
+			if err := r.Store.Set(ctx, ecosystem, m.Name, m.Version, data, checkedAt); err != nil {
+				return nil, fmt.Errorf("advisory: cache write %s@%s: %w", m.Name, m.Version, err)
+			}
+			if r.OnChange != nil && (!m.hadOld || !advisoriesEqual(m.oldAdvisories, data)) {
+				r.OnChange(ctx, ecosystem, m.NameVersion, m.hadOld, m.oldAdvisories, data)
+			}
+			if f, ok := claimed[m.NameVersion]; ok {
+				r.inflight.release(flightKey{ecosystem, m.NameVersion}, f, data, nil)
+				delete(claimed, m.NameVersion)
+			}
+		}
+	}
+	return waits, nil
 }
 
 // advisoriesEqual reports whether a and b — two raw advisories JSON
