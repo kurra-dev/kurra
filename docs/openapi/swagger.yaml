@@ -5116,9 +5116,7 @@ definitions:
           policy; the entry resolves then.
         type: string
       block_count:
-        description: |-
-          BlockCount counts refused downloads; HiddenCount counts package
-          listings that left the version out.
+        description: BlockCount counts refused downloads.
         type: integer
       ecosystem:
         type: string
@@ -5137,8 +5135,6 @@ definitions:
         - attestation
         - scan
         type: string
-      hidden_count:
-        type: integer
       id:
         type: string
       last_blocked_at:
@@ -5179,7 +5175,6 @@ definitions:
     - ecosystem
     - first_blocked_at
     - gate
-    - hidden_count
     - id
     - last_blocked_at
     - name
@@ -16993,8 +16988,7 @@ paths:
         Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory
         checks, license policy, typosquat reputation, minimum release age), including ones never cached because
         the block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated
-        or repeated list; an unknown status or gate is a 422. block_count counts refused downloads and
-        hidden_count package listings that left the version out.
+        or repeated list; an unknown status or gate is a 422. block_count counts refused downloads.
       parameters:
       - description: Tenant ID
         in: path

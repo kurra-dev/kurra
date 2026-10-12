@@ -14,7 +14,6 @@ const entry = {
   first_blocked_at: "2026-10-01T00:00:00Z",
   last_blocked_at: "2026-10-01T00:00:00Z",
   block_count: 1,
-  hidden_count: 0,
 };
 const BLOCKED = "internal_api.blockedArtifactResponse";
 
@@ -28,9 +27,9 @@ describe("specErrors", () => {
 
   it("names a required field that is missing", () => {
     const without: Partial<typeof entry> = { ...entry };
-    delete without.hidden_count;
+    delete without.block_count;
     expect(specErrors(BLOCKED, without)).toEqual([
-      `${BLOCKED}.hidden_count: required by the spec, missing`,
+      `${BLOCKED}.block_count: required by the spec, missing`,
     ]);
   });
 

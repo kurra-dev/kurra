@@ -320,12 +320,6 @@ function EntryDetail({
             <span className="text-small text-fg-muted">{t.pullsNote}</span>
           </span>
         </DescriptionListItem>
-        <DescriptionListItem term={t.factHiddenCount}>
-          <span className="grid gap-1">
-            <span>{formatNumber(entry.hidden_count)}</span>
-            <span className="text-small text-fg-muted">{t.hiddenNote}</span>
-          </span>
-        </DescriptionListItem>
         {entry.available_at && entry.status === "active" ? (
           <DescriptionListItem term={t.factAvailableAt}>
             <span className="grid gap-1">

@@ -233,24 +233,20 @@ sequenceDiagram
         G-->>H: the upstream's status, never a stale copy
     end
     H->>H: rewrite artifact URLs to point back at kurra
-    H->>H: hide versions that are refused or too new
+    H->>H: mark versions that will be refused (npm, PyPI)
     H-->>C: 200 document
 ```
 
 - The artifact URLs inside the document are rewritten to kurra's configured base URL, never the request's `Host`
   header. Without this a client would fetch the artifact straight from the upstream and bypass the cache and every
   control in it.
-- **Steering instead of refusing.** [`newListingFilter`](../../internal/api/listing_filter.go) removes refused versions
-  (from the blocked-artifact index) and versions inside the minimum-age window from the document, so a resolver falls
-  back to an older version rather than failing. The download gate still refuses the hidden versions if asked directly.
-  A failed lookup hides nothing; the gate is the backstop. Ten ecosystems steer: npm, PyPI, Maven, NuGet, Cargo,
-  RubyGems, Composer, Go, Terraform and Helm. Terraform hides refused versions in its provider and module version
-  lists. Helm hides them in the repository index, using one tenant-wide lookup rather than one per chart; the
-  minimum-age window does not apply to Helm at all (see [minimum release age](controls.md#minimum-release-age)). The other four cannot:
-  apt, RPM and Alpine serve signed indexes that a client verifies, so rewriting one would break the client, and a
-  Docker tag list names tags, not the digests refusals are recorded against. For those a refused version stays in
-  the listing and is refused when downloaded. `listingFilterCoverage` in `internal/api` records the decision for each
-  ecosystem, and a test fails when an ecosystem is added without one.
+- **Refused versions stay listed.** A version a gate has refused, or that is inside the minimum release age, is never
+  removed from a listing: a client that asks for it, or whose range selects it, reaches the download and reads the
+  reason in the 451, rather than meeting "no matching version". Where a listing can carry a note per version,
+  [`newListingMarks`](../../internal/api/listing_filter.go) adds the reason: an npm packument marks the version
+  `deprecated` and a PyPI index marks the file `yanked`, which npm, pnpm, pip and uv prefer to avoid when a range allows
+  another version, so ranges still resolve to an allowed release while an exact pin fails with the reason. Every other
+  ecosystem lists the version as the upstream does, and a range that selects it fails at download.
 - Ecosystems that opt in use `FetchMetadataLiveThrottled`, which also consults the upstream backoff window and known
   quota before the request and serves the last good copy while the upstream is asking to be left alone.
 - The cached copy is bounded in count and total bytes ([data-model.md](data-model.md#in-process-caches)). A stale copy

@@ -20,9 +20,10 @@ func (f *fakeBlockedByEcosystem) ActiveVersionsByEcosystem(context.Context, stri
 	return f.refused, nil
 }
 
-// A chart version the tenant has been refused is left out of the index, so
-// Helm resolves the next one instead of failing at download.
-func TestHelmMirror_IndexLeavesOutRefusedVersions(t *testing.T) {
+// A chart version the tenant has been refused stays in the index: Helm picks
+// it and the download refuses it with the reason, rather than the chart
+// seeming not to exist.
+func TestHelmMirror_IndexKeepsRefusedVersions(t *testing.T) {
 	deps := newHelmMirrorDeps(t)
 	deps.BlockedArtifacts = &fakeBlockedByEcosystem{refused: []blockindex.RefusedVersion{{Name: "nginx", Version: "1.1.0"}}}
 	e := newHelmMirrorEnv(t, deps, nil)
@@ -39,7 +40,7 @@ func TestHelmMirror_IndexLeavesOutRefusedVersions(t *testing.T) {
 		t.Fatalf("index = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	if strings.Contains(body, "nginx-1.1.0") || !strings.Contains(body, "nginx-1.2.0") || !strings.Contains(body, "redis-7.0.0") {
-		t.Fatalf("index should list nginx 1.2.0 and redis, not nginx 1.1.0:\n%s", body)
+	if !strings.Contains(body, "nginx-1.1.0") || !strings.Contains(body, "nginx-1.2.0") || !strings.Contains(body, "redis-7.0.0") {
+		t.Fatalf("index should list every version, refused or not:\n%s", body)
 	}
 }

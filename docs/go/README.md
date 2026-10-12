@@ -516,9 +516,9 @@ still works against a hosted module; nothing populates it automatically.
 ## Minimum release age
 
 An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
-For Go, the publish time is the `Time` of the module's `.info`, and kurra filters the `@v/list` document. A `@latest` that would
-answer a too-new version answers 404 instead, so `go` falls back to the filtered `@v/list`. A direct request for a too-new version
-is refused with `451` and a message saying when it becomes available.
+For Go, the publish time is the `Time` of the module's `.info`. `@v/list` and `@latest` answer as the upstream does, so a request
+for a too-new version is refused with `451` and a message that names the policy and the age it requires; the `go` command prints
+that message after its "server response:" line.
 For Go, kurra can only use the time the module proxy reports, which is the tagged commit's timestamp. A publisher who backdates a
 commit can make a new version look old, so the minimum age is a safeguard against fresh publishes by ordinary maintainers, not
 against a deliberately backdated one.

@@ -205,10 +205,10 @@ one run in a few; it does at HEAD too).
 
 Behaviours the scenarios deliberately record rather than judge:
 
-- Blocking the newest version of a package does not hide it from listings
-  until it has been refused once (the index entry is written on first
-  refusal), so the first client to resolve it fails
-  (`governance-block-then-listing-steers-clients-away`).
+- A blocked version stays in the package's listing and is refused when
+  downloaded, so a client whose range selects it fails with the reason
+  (`governance-block-keeps-the-version-listed`). The exception is npm, which
+  marks the version deprecated so ranges resolve to an allowed release.
 - An upstream `401` is relayed to the client as `401`
   (`upstream-credential`).
 - A `disabled_ecosystems` setting refuses artifact downloads but not package

@@ -17,8 +17,8 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Mirror name denial](#name-denial-dependency-confusion) | ● | ● | ● | ● |
 | [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ● |
 | [Reputation](#reputation) | ● | ● | ● | ● |
-| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ hides refused versions in ten ecosystems; apt, RPM, Alpine and Docker listings cannot be rewritten |
-| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ hides too-new versions, in the eight ecosystems the policy covers |
+| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ refused versions stay listed and are refused at download; the npm packument marks them deprecated with the reason |
+| [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ too-new versions stay listed and are refused at download; npm and PyPI listings mark them with the reason, in the eight ecosystems the policy covers |
 | [Registry signature policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Attestation policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Expected digest](#integrity) | — verified when stored | ● before serving | ○ at end of stream | — |
@@ -59,7 +59,7 @@ Every control decides what happens when it cannot decide. The choices differ on 
 | Scan and policy | An error from the scanner or the policy fails the fetch (`502`) and discards the staged file; nothing is served and nothing is stored under the real name |
 | Ecosystem disabled | A settings lookup error must not start blocking an ecosystem nobody disabled |
 | Fetch mode | An unreadable setting resolves to `cache_first`, the safer mode |
-| Hidden-version lookup for listings | Hides nothing; the download gate is the backstop |
+| Refused-version lookup for listings | Marks nothing; the download gate is the backstop |
 | Catalog, usage, health, audit recording | Best effort. A bookkeeping failure never turns a served response into an error |
 
 The asymmetry is the policy: controls whose job is to *refuse* (reputation, age, signature, attestation) refuse when
@@ -194,8 +194,9 @@ omits. A name-only check cannot judge them; the file can.
   credential as any upstream read. See [minimum release age](../minimum-release-age/README.md) for the policy itself.
 - **When.** Hit, cold fetch and direct fetch. Raising the threshold after caching therefore stops a cached file being
   served.
-- **Listings.** The same decision filters package documents ([`AgeRule`](../../internal/cache/agegate.go)), so a resolver
-  falls back to an older version instead of failing.
+- **Listings.** The same decision ([`AgeRule`](../../internal/cache/agegate.go)) gives the reason an npm packument or a PyPI
+  index carries for a too-new version (`deprecated`, `yanked`), so a resolver that supports it prefers another version. No
+  listing removes the version.
 - **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure).
 - **Client sees** `451` with the reason. The refusal records when the version clears the policy, so the entry resolves
   then.
@@ -267,7 +268,7 @@ There are two layers, and they are independent.
   gate.
 - **Not run** on a hit or in `direct` mode. **Client sees** `451` for a `Block`, with the object deleted.
 - **Indexed** under the `scan` gate with the verdict's reasons. When the same file later passes the scan, the entry is
-  resolved. A scan entry has no automatic recheck and does not hide the version from listings.
+  resolved. A scan entry has no automatic recheck and is not marked in listings.
 - **On error** (the scanner or the policy fails) the fetch fails with `502` and the staged file is discarded. The next
   request is a miss and scans again.
 
@@ -336,7 +337,6 @@ steerable at its own network.
 | What | Where | Notes |
 | --- | --- | --- |
 | Refusal index | [`recordRefusal`](../../internal/cache/refusals.go) → `blocked_artifacts` | One row per tenant, artifact and gate, with a block count, reasons and references. A refused pull never reaches the catalog, so this is the only record of it. Written for every gate: reputation, blocklist, minimum-age, signature, attestation and scan. Designed not to block the request |
-| Listing impact | `RecordListing` | Counts a listing that hid refused versions, so a resolver steered away still shows as a refused request |
 | Catalog | `catalog.Recorder` → `cached_artifacts` | Name, version, checksums, size, access count, source package. Best effort |
 | Audit | `audit` events | Minimum-age, signature and attestation refusals are audited as they happen. An advisory verdict *transition* is audited as `advisory.block` / `advisory.allow`, with the actor `system:advisory-first-pull` or `system:advisory-sweep`. Reputation and blocklist refusals are logged and indexed, not audited as events |
 | Usage | [`streamFetched`](../../internal/api/gateway.go) | Requests and bytes per tenant and ecosystem; redirected bytes counted separately |

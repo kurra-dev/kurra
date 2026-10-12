@@ -33,10 +33,6 @@ func (f *fakeBlockedStore) ActiveVersions(context.Context, string, string, strin
 
 func (f *fakeBlockedStore) ResolveAged(context.Context, time.Time) (int64, error) { return 0, nil }
 
-func (f *fakeBlockedStore) TouchListed(context.Context, string, string, string, int64, time.Time) error {
-	return nil
-}
-
 func (f *fakeBlockedStore) Upsert(context.Context, blockindex.Event, int64, time.Time) error {
 	return nil
 }

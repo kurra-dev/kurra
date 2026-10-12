@@ -76,7 +76,8 @@ func TestAgeBlock_IsAnsweredAndAudited(t *testing.T) {
 	}
 
 	rec := ageBlockRequest(t, deps, principal, art, verdict)
-	if rec.Code != http.StatusUnavailableForLegalReasons || rec.Body.String() != verdict.Reason+"\n" {
+	wantBody := `{"error":"Access is denied: left-pad 1.3.0 is blocked by kurra's minimum release age policy: ` + verdict.Reason + `. Ask an administrator to review this decision."}`
+	if rec.Code != http.StatusUnavailableForLegalReasons || rec.Body.String() != wantBody {
 		t.Fatalf("response %d %q", rec.Code, rec.Body.String())
 	}
 	if len(store.events) != 1 {

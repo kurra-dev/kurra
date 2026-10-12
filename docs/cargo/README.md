@@ -479,10 +479,10 @@ automatically yet.
 ## Minimum release age
 
 An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
-For Cargo, the publish time is the `pubtime` of the sparse-index line. kurra removes the lines of hidden versions from the
-sparse-index files, so `cargo` resolves to the newest version that is old enough. A direct request for a too-new crate is refused
-with `451` and a message saying when it becomes available. A lockfile that pins a hidden version fails at download, for example
-`cargo build --locked`, which is the intended result.
+For Cargo, the publish time is the `pubtime` of the sparse-index line. The sparse-index files list every version as the upstream
+does, so a request for a too-new crate, including one a range selects or a lockfile pins (`cargo build --locked`), is refused with
+`451` and a message that names the policy and the age it requires. Cargo prints that message after its "failed to get successful
+HTTP response" line.
 See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
 
 ## Missing features / known gaps

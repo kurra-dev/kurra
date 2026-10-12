@@ -9,20 +9,23 @@ import (
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/storage/memstore"
-	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
-// ageTestRule is a cache.AgeRule for handler tests: it hides any version
-// published after cutoff, or with no known time, and answers lookups from
-// times.
+// ageTestRule is a cache.AgeRule for handler tests: it refuses any version
+// published after cutoff, or with no known time, as a 7-day policy would, and
+// answers lookups from times.
 type ageTestRule struct {
 	cutoff time.Time
 	times  map[string]time.Time
 }
 
-func (r ageTestRule) Hides(_ context.Context, _ string, releasedAt time.Time) bool {
-	return releasedAt.IsZero() || releasedAt.After(r.cutoff)
+const ageTestReason = "released 1 day ago; policy requires 7 days (available 2026-10-12)"
+
+func (r ageTestRule) Refusal(_ context.Context, _ string, releasedAt time.Time) string {
+	if releasedAt.IsZero() || releasedAt.After(r.cutoff) {
+		return ageTestReason
+	}
+	return ""
 }
 
 func (r ageTestRule) ReleaseTimes(_ context.Context, versions []string) map[string]time.Time {
@@ -47,71 +50,77 @@ func (c ageTestChecker) AgeRule(context.Context, auth.Principal, registry.Artifa
 	return c.rule, nil
 }
 
-func TestListingFilter_NilIsPassThrough(t *testing.T) {
-	var f *listingFilter
-	if f.Active() || f.Hides("1.0.0", time.Time{}) || f.Times([]string{"1.0.0"}) != nil {
-		t.Fatal("a nil filter must change nothing")
+func TestListingMarks_NilMarksNothing(t *testing.T) {
+	var m *listingMarks
+	if m.Active() || m.Mark("1.0.0", time.Time{}) != "" || m.Times([]string{"1.0.0"}) != nil {
+		t.Fatal("a nil marker must change nothing")
 	}
 }
 
-// Refused versions and files are hidden even with no age rule, and Times is
-// not needed for them.
-func TestListingFilter_HidesRefusedVersions(t *testing.T) {
-	store := &fakeBlockedStore{active: []blockindex.RefusedFile{{Version: "2.0.0", Path: "pkg-2.0.0.tgz"}, {Path: "dir/requests-2.31.0.tar.gz"}}}
-	deps := Deps{BlockedArtifacts: store}
-	f := newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "pkg"}, nil)
-	if !f.Active() {
-		t.Fatal("refused versions make the filter active")
-	}
-	if !f.Hides("2.0.0", time.Time{}) || !f.Hides("requests-2.31.0.tar.gz", time.Time{}) || f.Hides("1.0.0", time.Time{}) {
-		t.Fatal("Hides must hide exactly the refused versions and files")
-	}
-	if f.Times([]string{"1.0.0"}) != nil {
-		t.Fatal("without an age rule there are no times to resolve")
-	}
-
-	store.active = nil
-	if newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "pkg"}, nil).Active() {
-		t.Fatal("nothing refused and no rule: no filter")
+// With neither a refused version nor an age rule there is nothing to mark.
+func TestNewListingMarks_NothingToMark(t *testing.T) {
+	deps := Deps{BlockedArtifacts: &fakeBlockedStore{}}
+	if newListingMarks(context.Background(), deps, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "pkg"}, nil).Active() {
+		t.Fatal("no refused versions and no rule: no marker")
 	}
 }
 
-type spyListingRecorder struct{ listed []string }
-
-func (s *spyListingRecorder) Record(context.Context, blockindex.Event) {}
-
-func (s *spyListingRecorder) RecordListing(_ context.Context, tenantID, ecosystem, name string) {
-	s.listed = append(s.listed, tenantID+"/"+ecosystem+"/"+name)
-}
-
-// A listing that hides refused versions is counted against them; one that
-// hides nothing is not.
-func TestListingFilter_RecordsListingThatHides(t *testing.T) {
-	spy := &spyListingRecorder{}
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
-	gw.Refusals = spy
-	store := &fakeBlockedStore{active: []blockindex.RefusedFile{{Version: "2.2.0"}}}
-	deps := Deps{Gateway: gw, BlockedArtifacts: store}
-	art := registry.Artifact{Ecosystem: "npm", Name: "multer"}
-
-	newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, art, nil)
-	store.active = nil
-	newListingFilter(context.Background(), deps, auth.Principal{TenantID: "t1"}, art, nil)
-	if len(spy.listed) != 1 || spy.listed[0] != "t1/npm/multer" {
-		t.Fatalf("listed = %v, want one listing counted", spy.listed)
-	}
-}
-
-func TestListingFilter_AppliesTheRule(t *testing.T) {
+// A refused version is marked with the gate's reason; the age rule marks the
+// rest; an allowed version is not marked.
+func TestListingMarks_Mark(t *testing.T) {
+	store := &fakeBlockedStore{active: []blockindex.RefusedFile{{Version: "2.0.0", Path: "pkg-2.0.0.tgz", Reasons: []string{"flagged"}}}}
 	cutoff := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	f := &listingFilter{ctx: context.Background(), rule: ageTestRule{cutoff: cutoff, times: map[string]time.Time{"1.0.0": cutoff.Add(-time.Hour)}}}
-	if !f.Active() {
-		t.Fatal("a filter with a rule is active")
+	art := registry.Artifact{Ecosystem: "npm", Name: "pkg"}
+	m := &listingMarks{
+		ctx: context.Background(), art: art,
+		rule:    ageTestRule{cutoff: cutoff},
+		refused: refusedMarker(context.Background(), Deps{BlockedArtifacts: store}, auth.Principal{TenantID: "t1"}, art),
 	}
-	if f.Hides("1.0.0", cutoff.Add(-time.Hour)) || !f.Hides("2.0.0", cutoff.Add(time.Hour)) || !f.Hides("3.0.0", time.Time{}) {
-		t.Fatal("Hides must follow the rule")
+
+	if got, want := m.Mark("2.0.0", cutoff.Add(-time.Hour)), "Access is denied: pkg 2.0.0 is blocked by kurra policy: flagged. Ask an administrator to review this decision."; got != want {
+		t.Fatalf("refused version: %q, want %q", got, want)
 	}
-	if got := f.Times([]string{"1.0.0", "9.9.9"}); len(got) != 1 {
-		t.Fatalf("Times = %v", got)
+	want := "Access is denied: pkg 3.0.0 is blocked by kurra's minimum release age policy: " + ageTestReason + ". Ask an administrator to review this decision."
+	if got := m.Mark("3.0.0", cutoff.Add(time.Hour)); got != want {
+		t.Fatalf("too-new version: %q, want %q", got, want)
+	}
+	if got := m.Mark("1.0.0", cutoff.Add(-time.Hour)); got != "" {
+		t.Fatalf("an old, unrefused version is not marked, got %q", got)
+	}
+}
+
+// A PyPI listing is keyed by file name, and the message names the version.
+func TestListingMarks_PyPIFileName(t *testing.T) {
+	cutoff := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
+	m := &listingMarks{ctx: context.Background(), art: registry.Artifact{Ecosystem: "pypi", Name: "foo"}, rule: ageTestRule{cutoff: cutoff}}
+	got := m.Mark("foo-2.0.tar.gz", cutoff.Add(time.Hour))
+	want := "Access is denied: foo 2.0 is blocked by kurra's minimum release age policy: " + ageTestReason + ". Ask an administrator to review this decision."
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestRefusedMarker(t *testing.T) {
+	art := registry.Artifact{Ecosystem: "npm", Name: "pkg"}
+	principal := auth.Principal{TenantID: "t1"}
+	store := &fakeBlockedStore{active: []blockindex.RefusedFile{
+		{Version: "2.0.0", Path: "pkg-2.0.0.tgz", Reasons: []string{"flagged"}},
+		{Path: "pkg-3.0.0.tgz"},
+	}}
+	mark := refusedMarker(context.Background(), Deps{BlockedArtifacts: store}, principal, art)
+	if mark == nil {
+		t.Fatal("refused versions give a marker")
+	}
+	want := "Access is denied: pkg 2.0.0 is blocked by kurra policy: flagged. Ask an administrator to review this decision."
+	if got := mark("2.0.0"); got != want {
+		t.Fatalf("mark(2.0.0) = %q, want %q", got, want)
+	}
+	if mark("1.0.0") != "" || mark("") != "" {
+		t.Fatal("only refused versions are marked")
+	}
+
+	store.active = nil
+	if refusedMarker(context.Background(), Deps{BlockedArtifacts: store}, principal, art) != nil {
+		t.Fatal("nothing refused: no marker")
 	}
 }

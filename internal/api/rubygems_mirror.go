@@ -142,6 +142,29 @@ func checkRubyGemsMirrorDenied(c *gin.Context, deps Deps, principal auth.Princip
 	return true
 }
 
+// checkRubyGemsMirrorBlocked runs the governance and advisory blocklist over
+// the (name, version) pairs a "{name}-{version}[-{platform}]" file can be. The
+// artifact itself has no name (the file name alone does not give one), so the
+// cache's own blocklist check sees nothing to match. Like the deny list, every
+// candidate name is checked, so a block on the real gem cannot be sidestepped.
+// It reports false, having written the refusal, when one is blocked.
+func checkRubyGemsMirrorBlocked(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, names []string, base string) bool {
+	if deps.Gateway == nil {
+		return true
+	}
+	for _, name := range names {
+		rest, _ := strings.CutPrefix(base, name+"-")
+		version, _, _ := strings.Cut(rest, "-")
+		art := rubygemsMirrorArtifact(reg, name, base+".gem")
+		art.Version = version
+		if err := deps.Gateway.CheckBlocklist(c.Request.Context(), principal, art); err != nil {
+			handleFetchError(c, deps, art, err)
+			return false
+		}
+	}
+	return true
+}
+
 // rubygemsNameCandidates lists the gem names a "{name}-{version}[-{platform}]"
 // string can start with: every prefix that ends before a hyphen followed by a
 // digit, since a name can itself contain such a hyphen. At most
@@ -375,15 +398,6 @@ func rubygemsMirrorIndex(c *gin.Context, deps Deps, kind, name string) {
 		if body, ok = rubygemsFilterIndex(c, deps, principal, reg, body); !ok {
 			return
 		}
-	} else if af := newListingFilter(c.Request.Context(), deps, principal, art, adapter); af.Active() {
-		// Hiding too-new versions changes the document, so serveRubyGemsIndex
-		// answers ETag, Repr-Digest, length and Range for the filtered body.
-		// Bundler checks its assembled file against those, not against the
-		// checksum `versions` lists for the whole info file; a mismatch there
-		// only makes it fetch the document again.
-		if out, changed := rubygemsreg.FilterInfo(body, af.Hides); changed {
-			body = out
-		}
 	}
 	serveRubyGemsIndex(c, res, body)
 }
@@ -452,7 +466,7 @@ func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
-	if !checkEcosystemEnabled(c, deps, principal, art) {
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkRubyGemsMirrorBlocked(c, deps, principal, reg, names, base) {
 		return
 	}
 

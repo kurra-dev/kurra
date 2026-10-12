@@ -443,11 +443,11 @@ it.
 ## Minimum release age
 
 An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
-For Composer, kurra filters the `p2` documents, and the publish time is the later of `time` and `published-time`. A filtered `p2`
-document is served without the `minified` marker. A repository without `published-time` (Packagist provides it) reports the VCS
-time, which has the same backdating weakness as Go: a publisher who backdates a commit can make a new version look old. The
-minimum age guards against fresh publishes by ordinary maintainers, not against a deliberately backdated one. A direct request
-for a too-new version is refused with `451` and a message saying when it becomes available.
+For Composer, the publish time is the later of `time` and `published-time`. The `p2` documents list every version as the upstream
+does. A repository without `published-time` (Packagist provides it) reports the VCS time, which has the same backdating weakness as
+Go: a publisher who backdates a commit can make a new version look old. The minimum age guards against fresh publishes by ordinary
+maintainers, not against a deliberately backdated one. A request for a too-new version is refused with `451` and a JSON `warning`
+that names the policy and the age it requires; Composer prints it as "Warning from <host>: ...".
 See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
 
 ## Delivery mode

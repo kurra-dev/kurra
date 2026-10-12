@@ -275,19 +275,6 @@ export function useBlockedMessages() {
         comment:
           "Note under the number of blocked pulls in the drawer: refused downloads of the version.",
       }),
-      factHiddenCount: t({
-        id: "blocked-packages.fact-hidden-count",
-        message: "Hidden from listings",
-        comment:
-          "Drawer label: how many times a package listing left the refused version out.",
-      }),
-      hiddenNote: t({
-        id: "blocked-packages.hidden-note",
-        message:
-          "Times a package listing left this version out, so clients picked another version.",
-        comment:
-          "Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.",
-      }),
       rowLabel: (name: string, gate: string) =>
         t({
           id: "blocked-packages.row-label",

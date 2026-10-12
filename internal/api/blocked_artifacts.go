@@ -42,12 +42,10 @@ type blockedArtifactResponse struct {
 	References     []blockedReferenceResponse `json:"references,omitempty"`
 	FirstBlockedAt time.Time                  `json:"first_blocked_at"`
 	LastBlockedAt  time.Time                  `json:"last_blocked_at"`
-	// BlockCount counts refused downloads; HiddenCount counts package
-	// listings that left the version out.
-	BlockCount  int64      `json:"block_count"`
-	HiddenCount int64      `json:"hidden_count"`
-	Status      string     `json:"status" enums:"active,resolved,excepted"`
-	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	// BlockCount counts refused downloads.
+	BlockCount int64      `json:"block_count"`
+	Status     string     `json:"status" enums:"active,resolved,excepted"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty"`
 	// AvailableAt is when a version refused for its release age clears the
 	// policy; the entry resolves then.
 	AvailableAt *time.Time `json:"available_at,omitempty"`
@@ -115,7 +113,7 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 		ID: e.ID, TenantID: e.TenantID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
 		Gate: e.Gate, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
-		BlockCount: e.BlockCount, HiddenCount: e.HiddenCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
+		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
 	}
 	if r.Reasons == nil {
 		r.Reasons = []string{}
@@ -132,8 +130,7 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 // @Description	Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory
 // @Description	checks, license policy, typosquat reputation, minimum release age), including ones never cached because
 // @Description	the block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated
-// @Description	or repeated list; an unknown status or gate is a 422. block_count counts refused downloads and
-// @Description	hidden_count package listings that left the version out.
+// @Description	or repeated list; an unknown status or gate is a 422. block_count counts refused downloads.
 // @Tags			security
 // @Produce		json
 // @Security		BearerAuth

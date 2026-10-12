@@ -31,8 +31,7 @@ or remove an exception, block a package), `override-dialogs.tsx` (clear a manual
 
 - **Blocked** (`status=active`): the ledger of versions refused now. Columns: Package (ecosystem tile and `name@version`,
   or `name (file)` when there is no version), Gate, Status, Last blocked, Blocked pulls (the exact `block_count`) and an
-  Actions menu. The drawer also shows "Hidden from listings" (`hidden_count`: times a package listing left the version
-  out, so clients picked another).
+  Actions menu.
 - **Exceptions**: governance overrides with decision `allow`. Columns: Package, Version ("All versions" when absent),
   Checks covered (scope), Accepted advisories, Expires, Reason, Set by, Date set. Row menu: View package, Remove exception
   (confirmation with an optional reason).
@@ -127,8 +126,8 @@ it, and the re-check answers with the entry unchanged.
 
 The drawer's "View package" link opens the package browser (`/packages?ecosystem&name&version`) for the entry's package;
 the browser handles a package that was never cached. The entry JSON carries `tenant_id` (always) and `available_at`.
-Versions refused by the governance, advisory and license gates are also hidden from package listings (such as an npm
-packument), so a blocked version does not show up in a client's version list.
+Versions refused by the governance, advisory and license gates stay in package listings and are refused when
+downloaded, with the reason in the response (an npm packument marks them deprecated with it).
 
 ## Gates
 

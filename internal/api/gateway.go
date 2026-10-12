@@ -250,28 +250,28 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	var blocked *cache.ErrArtifactBlocked
 	if errors.As(err, &blocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by policy", "ecosystem", art.Ecosystem, "name", art.Name, "decision", blocked.Verdict.Decision, "reasons", blocked.Verdict.Reasons)
-		c.String(http.StatusUnavailableForLegalReasons, blocked.Error())
+		writeRefused(c, art, blockedMessage(c.Request.Context(), &deps, art, blocked.Verdict))
 		return false
 	}
 	var ageBlocked *cache.ErrAgeBlocked
 	if errors.As(err, &ageBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by minimum release age", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", ageBlocked.Verdict.Reason)
 		auditAgeBlocked(c, deps, PrincipalFrom(c), art, ageBlocked.Verdict)
-		c.String(http.StatusUnavailableForLegalReasons, ageBlocked.Verdict.Reason+"\n")
+		writeRefused(c, art, ageBlockedMessage(art, ageBlocked.Verdict.Reason))
 		return false
 	}
 	var sigBlocked *cache.ErrSignatureBlocked
 	if errors.As(err, &sigBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by registry signature policy", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", sigBlocked.Verdict.Reason)
 		auditSignatureBlocked(c, deps, PrincipalFrom(c), art, sigBlocked.Verdict)
-		c.String(http.StatusUnavailableForLegalReasons, sigBlocked.Verdict.Reason+"\n")
+		writeRefused(c, art, sigBlocked.Verdict.Reason)
 		return false
 	}
 	var attBlocked *cache.ErrAttestationBlocked
 	if errors.As(err, &attBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked by build attestation policy", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "reason", attBlocked.Verdict.Reason)
 		auditAttestationBlocked(c, deps, PrincipalFrom(c), art, attBlocked.Verdict)
-		c.String(http.StatusUnavailableForLegalReasons, attBlocked.Verdict.Reason+"\n")
+		writeRefused(c, art, attBlocked.Verdict.Reason)
 		return false
 	}
 	// Defense-in-depth: checkReputationGate already runs this same check
@@ -328,7 +328,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	var peerRefused *cache.ErrRefusedByPeer
 	if errors.As(err, &peerRefused) && peerRefused.Kind == cache.RefusalPolicy {
 		slog.WarnContext(c.Request.Context(), "artifact refused by another replica's fetch", "ecosystem", art.Ecosystem, "name", art.Name, "reason", peerRefused.Reason)
-		c.String(http.StatusUnavailableForLegalReasons, peerRefused.Reason)
+		writeRefused(c, art, peerRefused.Reason)
 		return false
 	}
 	var unavailable *cache.ErrBlocklistUnavailable

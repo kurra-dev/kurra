@@ -61,46 +61,60 @@ func pypiAgeEnv(t *testing.T, rule ageTestRule, withRule bool) (*pypiMirrorEnv, 
 	return env, "/pypi/mirror-age/simple/foo/"
 }
 
-func TestPypiAge_ListingHidesFreshFiles(t *testing.T) {
+// A file inside the minimum release age stays listed, yanked with the
+// policy's reason and threshold.
+func TestPypiAge_ListingYanksFreshFiles(t *testing.T) {
 	rule := ageTestRule{cutoff: pypiAgeCutoff}
-	for _, accept := range []string{pypiAgeJSON, pypiAgeHTML} {
-		t.Run(accept, func(t *testing.T) {
-			env, path := pypiAgeEnv(t, rule, true)
-			rec := env.do(http.MethodGet, path, accept)
-			if rec.Code != http.StatusOK {
-				t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-			}
-			body := rec.Body.String()
-			if strings.Contains(body, "foo-2.0") {
-				t.Fatalf("fresh file listed: %s", body)
-			}
-			if accept == pypiAgeJSON {
-				if !strings.Contains(body, "foo-1.0.tar.gz") {
-					t.Fatalf("old file missing: %s", body)
+	t.Run("json", func(t *testing.T) {
+		env, path := pypiAgeEnv(t, rule, true)
+		rec := env.do(http.MethodGet, path, pypiAgeJSON)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var doc struct {
+			Versions []string `json:"versions"`
+			Files    []struct {
+				Filename string `json:"filename"`
+				Yanked   any    `json:"yanked"`
+			} `json:"files"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Files) != 2 || len(doc.Versions) != 2 {
+			t.Fatalf("every file stays listed: %s", rec.Body)
+		}
+		for _, f := range doc.Files {
+			switch f.Filename {
+			case "foo-1.0.tar.gz":
+				if f.Yanked != nil {
+					t.Fatalf("old file yanked = %v", f.Yanked)
 				}
-				var doc struct{ Versions []string }
-				if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-					t.Fatal(err)
-				}
-				if len(doc.Versions) != 1 || doc.Versions[0] != "1.0" {
-					t.Fatalf("versions = %v, want [1.0]", doc.Versions)
+			case "foo-2.0.tar.gz":
+				msg, _ := f.Yanked.(string)
+				for _, want := range []string{"foo 2.0", "minimum release age policy", "policy requires 7 days"} {
+					if !strings.Contains(msg, want) {
+						t.Fatalf("yanked = %q, want it to say %q", msg, want)
+					}
 				}
 			}
-			if rec.Header().Get("ETag") != "" {
-				t.Fatalf("a filtered page must not carry an upstream ETag: %q", rec.Header().Get("ETag"))
-			}
-		})
-	}
-}
-
-// Over HTML the upstream gives no upload-time, so every file is unknown and
-// the rule (which hides unknown) removes them all; the page stays valid.
-func TestPypiAge_HTMLUpstreamUnknownTimes(t *testing.T) {
-	env, path := pypiAgeEnv(t, ageTestRule{cutoff: pypiAgeCutoff}, true)
-	rec := env.do(http.MethodGet, path, pypiAgeHTML)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<html") {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
-	}
+		}
+		if rec.Header().Get("ETag") != "" {
+			t.Fatalf("a marked page must not carry an upstream ETag: %q", rec.Header().Get("ETag"))
+		}
+	})
+	t.Run("html", func(t *testing.T) {
+		env, path := pypiAgeEnv(t, rule, true)
+		rec := env.do(http.MethodGet, path, pypiAgeHTML)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, "<html") ||
+			!strings.Contains(body, "foo-1.0.tar.gz") || !strings.Contains(body, "foo-2.0.tar.gz") {
+			t.Fatalf("status = %d, body = %s", rec.Code, body)
+		}
+		if got := strings.Count(body, "data-yanked="); got != 1 || !strings.Contains(body, `data-yanked="Access is denied: foo 2.0 is blocked by kurra&#39;s minimum release age policy`) {
+			t.Fatalf("only the fresh file is yanked, with the policy text, got %d: %s", got, body)
+		}
+	})
 }
 
 func TestPypiAge_NoRuleLeavesListingUntouched(t *testing.T) {
@@ -112,8 +126,8 @@ func TestPypiAge_NoRuleLeavesListingUntouched(t *testing.T) {
 				t.Fatalf("status = %d", rec.Code)
 			}
 			body := rec.Body.String()
-			if !strings.Contains(body, "foo-1.0.tar.gz") || !strings.Contains(body, "foo-2.0.tar.gz") {
-				t.Fatalf("files missing: %s", body)
+			if !strings.Contains(body, "foo-1.0.tar.gz") || !strings.Contains(body, "foo-2.0.tar.gz") || strings.Contains(body, "yanked") {
+				t.Fatalf("listing changed: %s", body)
 			}
 		})
 	}

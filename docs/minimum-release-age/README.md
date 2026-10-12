@@ -1,8 +1,9 @@
 # Minimum release age
 
 An organization or tenant can require that a package version has been published for a number of days before kurra will serve it. A
-version that is too new is kept out of what package managers list, so they pick an older one, and a direct request for it is
-refused until it clears. This blunts the window in which a freshly published malicious or broken release can reach a build.
+version that is too new stays in what package managers list, and a request for it is refused until it clears, with a message that
+names the policy and the age it requires. This blunts the window in which a freshly published malicious or broken release can reach
+a build.
 
 It is an **Enterprise** feature (the `minimum_age` entitlement). In a build or organization without it the settings below have no
 effect.
@@ -40,12 +41,14 @@ The package detail screen shows a waived version as allowed, with the reason.
 
 ## What it does
 
-- **Listings.** Package listings kurra relays hide versions that are too new, and fix what depends on them (`latest` tags, version
-  counts), so `npm install`, `pip`, `go get`, `cargo`, `bundle`, `composer`, `dotnet restore` and Maven resolve to the newest version
-  that is old enough.
+- **Listings.** A too-new version is never removed from a listing, so a client that asks for it, or whose range selects it, reaches
+  the refusal and reads why. Where the listing format can carry a note on a version, kurra adds one: npm's packument marks it
+  `deprecated` and moves `latest` off it, and a PyPI index marks the file `yanked`. Both carry the refusal message, and npm, pnpm,
+  pip and uv prefer an unmarked version when a range allows one. Every other ecosystem lists the version as the upstream does.
 - **Downloads.** A request for a too-new version, including one pinned in a lockfile or cached before the policy was set, is refused
-  with `451` and a message saying when it becomes available. The check runs on every download, cache hits included, so raising the
-  minimum takes effect at once.
+  with `451` and a message like "Access is denied: lodash 4.17.22 is blocked by kurra's minimum release age policy: released 2 days
+  ago; policy requires 7 days (available 2026-10-14)". The check runs on every download, cache hits included, so raising the
+  minimum takes effect at once. How much of the message a client prints depends on the client; see the ecosystem pages.
 - **Package detail.** The package detail screen shows when the version was published (for every organization, licensed or not) and,
   in the trust section, how the policy treats it.
 - **Audit trail.** A refused pull is recorded as `artifact.age_blocked`, with the reason and, when known, the publish time and when
@@ -55,16 +58,16 @@ The package detail screen shows a waived version as allowed, with the reason.
 
 ## Where the publish time comes from
 
-| Ecosystem | Source                                                    | Set by                        | Listing filtered                                           |
+| Ecosystem | Source                                                    | Set by                        | Marked in the listing                                      |
 | --------- | --------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------- |
-| npm       | `time` in the package document                            | the registry                  | package document (`versions`, `time`, `dist-tags`)         |
-| PyPI      | `upload-time` of each file (PEP 700)                      | the registry                  | project index, JSON and HTML                               |
-| Go        | `Time` of the module's `.info`                            | **the publisher** (commit time) | `@v/list`; a hidden `@latest` answers 404                  |
-| NuGet     | `published` of the registration entry                     | the registry                  | registration index and pages, and the flat-container list  |
-| Composer  | the later of `time` and `published-time`                  | the registry, where it states one | `p2` documents                                          |
-| Cargo     | `pubtime` of the sparse-index line                        | the registry                  | sparse-index files                                         |
-| RubyGems  | `created_at` of the compact-index line                    | the registry                  | `info/<gem>` files                                         |
-| Maven     | `Last-Modified` of the version's `.pom`                   | the repository                | artifact-level `maven-metadata.xml`                        |
+| npm       | `time` in the package document                            | the registry                  | `deprecated` on the version; `latest` moves off it         |
+| PyPI      | `upload-time` of each file (PEP 700)                      | the registry                  | `yanked` on the file, in the JSON and HTML index           |
+| Go        | `Time` of the module's `.info`                            | **the publisher** (commit time) | not marked; refused at download                          |
+| NuGet     | `published` of the registration entry                     | the registry                  | not marked; refused at download                            |
+| Composer  | the later of `time` and `published-time`                  | the registry, where it states one | not marked; refused at download                        |
+| Cargo     | `pubtime` of the sparse-index line                        | the registry                  | not marked; refused at download                            |
+| RubyGems  | `created_at` of the compact-index line                    | the registry                  | not marked; refused at download                            |
+| Maven     | `Last-Modified` of the version's `.pom`                   | the repository                | not marked; refused at download                            |
 
 Not covered, because their registries give no publish time that can be trusted: **Docker and other OCI images, Helm, apt, rpm, apk
 and Terraform**. The package detail screen of a mirror in one of those ecosystems says the check does not apply. Hosted registries
@@ -83,14 +86,12 @@ are stored, so an outage affects only versions kurra has not seen.
   `published-time` (Packagist does) reports the VCS time, with the same weakness. The minimum age guards against fresh publishes by
   ordinary maintainers, not against a deliberately backdated one.
 - **Maven times come from the repository.** On Maven Central `Last-Modified` is the deploy time. Another repository manager may
-  stamp something else. SNAPSHOT versions are mutable, have no stable publish time, and are not covered. `maven-metadata.xml` lists
-  are resolved for the newest 200 versions; older ones stay visible and the download check still applies.
-- **A client's cache.** Bundler trusts a cached `info` file while the upstream's index still describes it, so a version a client
-  already saw stays visible to it until the upstream changes that gem's entry. The download check still refuses it. Gems and
-  packages already installed locally stay usable.
-- **NuGet search** is not filtered, so `dotnet add package` can pick a version that then fails at download.
+  stamp something else. SNAPSHOT versions are mutable, have no stable publish time, and are not covered.
+- **Ranges can select a too-new version.** Outside npm and PyPI a listing does not mark a too-new version, so a range or an
+  unpinned install can pick it and then fail at download with the policy message. Pin the version, or wait until it clears.
 - **Lockfiles.** A lockfile that pins a version which is still too new fails at download (`npm ci`, `cargo build --locked`, and so
   on). That is the intended result.
-- **Listings change with the clock.** A version appears as it ages in, even though the upstream did not change.
+- **Markers change with the clock.** A version loses its `deprecated` or `yanked` note as it ages in, even though the upstream did
+  not change.
 - **PyPI indexes without upload times** (a private index that does not implement PEP 700, or one that serves HTML only) give every
-  file an unknown time. With the default unknown action the project then looks empty to an organization with a policy.
+  file an unknown time. With the default unknown action every file is then marked yanked and refused at download.
