@@ -153,7 +153,6 @@ func (g *Gateway) populateShared(ctx context.Context, store storage.Store, key s
 			if done, err := g.peerOutcome(ctx, prev, art); done {
 				return err
 			}
-			watching = ""
 		}
 
 		lease, ok, holder, err := g.Leaser.Acquire(ctx, key, ttl)

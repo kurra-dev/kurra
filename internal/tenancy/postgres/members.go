@@ -133,7 +133,7 @@ func memberFilterSQL(f tenancy.MemberListFilter) (conds []string, args []any) {
 	}
 	if len(f.Roles) > 0 {
 		conds = append(conds, "role IN (?)")
-		args = append(args, bun.In(f.Roles))
+		args = append(args, bun.List(f.Roles))
 	}
 	if len(f.Activity) > 0 {
 		var ors []string

@@ -34,7 +34,7 @@ func (s *Store) CreateServicePrincipal(ctx context.Context, tenantID, name, desc
 
 // liveTokenCountColumn counts the live (unrevoked, unexpired) tokens of the
 // principal row aliased sp, as token_count.
-const liveTokenCountColumn = `(SELECT count(*) FROM api_tokens AS live
+const liveTokenCountColumn = /* #nosec G101 */ `(SELECT count(*) FROM api_tokens AS live
   WHERE live.service_principal_id = sp.id AND live.tenant_id = sp.tenant_id
     AND live.revoked_at IS NULL AND (live.expires_at IS NULL OR live.expires_at > now())) AS token_count`
 

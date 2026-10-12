@@ -38,7 +38,8 @@ func New[V any](n int) *Map[V] {
 	for size < n {
 		size <<= 1
 	}
-	m := &Map[V]{shards: make([]*shard[V], size), mask: uint64(size - 1), seed: maphash.MakeSeed()}
+	mask := uint64(size - 1) //nolint:gosec // size is a positive power of two
+	m := &Map[V]{shards: make([]*shard[V], size), mask: mask, seed: maphash.MakeSeed()}
 	for i := range m.shards {
 		m.shards[i] = &shard[V]{m: make(map[string]V)}
 	}

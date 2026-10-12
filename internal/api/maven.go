@@ -1,8 +1,8 @@
 package api
 
 import (
-	"crypto/md5"
-	"crypto/sha1"
+	"crypto/md5"  //nolint:gosec // Maven publishes .md5 and .sha1 checksums; not a security boundary
+	"crypto/sha1" //nolint:gosec // see the md5 import
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -465,10 +465,10 @@ func mavenChecksum(suffix string, body []byte) (string, bool) {
 	var sum []byte
 	switch suffix {
 	case "sha1":
-		s := sha1.Sum(body)
+		s := sha1.Sum(body) //nolint:gosec // see the sha1 import
 		sum = s[:]
 	case "md5":
-		s := md5.Sum(body)
+		s := md5.Sum(body) //nolint:gosec // see the md5 import
 		sum = s[:]
 	case "sha256":
 		s := sha256.Sum256(body)

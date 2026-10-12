@@ -16,6 +16,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
+// issueUserToken mints a user token with the default lifetime.
+func issueUserToken(ctx context.Context, deps Deps, tenantID, name string, role tenancy.Role, createdBy string, scope *auth.TokenScope) (auth.Token, error) {
+	return issueUserTokenWithLifetime(ctx, deps, tenantID, name, role, createdBy, tokenLifetime{}, scope)
+}
+
 type lifetimeTenants struct {
 	tenancy.Store
 	settings map[string]any

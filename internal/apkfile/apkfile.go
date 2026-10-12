@@ -245,7 +245,7 @@ func (s *segReader) next(l limits) (*segment, error) {
 		}
 		return nil, invalid("gzip: %v", err)
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	zr.Multistream(false)
 
 	body := &capReader{r: zr, n: l.tar}
