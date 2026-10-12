@@ -595,11 +595,11 @@ hosted module or provider; nothing populates it automatically.
   certificate verification; a local registry needs a certificate the client
   trusts. On Linux `SSL_CERT_FILE` is enough; macOS builds validate against the
   keychain.
-- **In-memory, single-instance state for two things**: the terraform-login
-  authorization-code replay guard (`terraformOAuthConsumed`), and the signing
-  keys' random-per-process default if `KURRA_URL_SIGNING_KEY` is unset. Every
-  replica of a highly-available deployment needs the same value, or a request
-  that lands on another instance than the one that issued a token or code fails.
+- **Signing keys default to random-per-process** if `KURRA_URL_SIGNING_KEY` is
+  unset. Every replica of a highly-available deployment needs the same value, or
+  a request that lands on another instance than the one that issued a token or
+  code fails. The terraform-login authorization-code replay guard is stored in
+  the database, so a code redeems once across all replicas.
 
 ## Real-client tests
 
