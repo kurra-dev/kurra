@@ -21,7 +21,7 @@ const (
 	ControlRefusalIndex     Control = "refusal_index"
 	ControlCatalog          Control = "catalog"
 	ControlSettings         Control = "settings"
-	ControlCredentials      Control = "upstream_credentials"
+	ControlCredentials      Control = "upstream_credentials" //nolint:gosec // a control name, not a credential
 	ControlFetchLease       Control = "fetch_lease"
 	ControlUpstreamQuota    Control = "upstream_quota"
 	ControlHealth           Control = "upstream_health"

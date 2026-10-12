@@ -108,7 +108,7 @@ func (s *Store) attachUsage(ctx context.Context, tenantID string, creds []*upstr
 	}
 	if err := s.db.NewSelect().Table("registries").
 		Column("upstream_credential_id", "id", "state").
-		Where("tenant_id = ? AND upstream_credential_id IN (?)", tenantID, bun.In(ids)).
+		Where("tenant_id = ? AND upstream_credential_id IN (?)", tenantID, bun.List(ids)).
 		OrderExpr("created_at, id").Scan(ctx, &rows); err != nil {
 		return err
 	}
@@ -177,7 +177,7 @@ func filtered(q *bun.SelectQuery, tenantID string, filter upstreamcred.ListFilte
 		q = q.Where("(name ILIKE ? ESCAPE '!' OR description ILIKE ? ESCAPE '!')", pattern, pattern)
 	}
 	if len(filter.Schemes) > 0 {
-		q = q.Where("scheme IN (?)", bun.In(filter.Schemes))
+		q = q.Where("scheme IN (?)", bun.List(filter.Schemes))
 	}
 	return q
 }

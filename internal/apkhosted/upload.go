@@ -141,7 +141,7 @@ func repoRefs(reg registries.Registry, branch string, repos, archs []string, pkg
 			archs = accepted
 		}
 	} else {
-		if len(archs) > 0 && !(len(archs) == 1 && archs[0] == pkgArch) {
+		if len(archs) > 0 && (len(archs) != 1 || archs[0] != pkgArch) {
 			return nil, "architectures must name the package's architecture " + pkgArch
 		}
 		archs = []string{pkgArch}

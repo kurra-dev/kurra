@@ -74,7 +74,7 @@ func gzipTar(entries []entry, closeTar bool) []byte {
 		h := &tar.Header{Typeflag: tar.TypeReg, Name: e.name, Mode: 0o644, Size: int64(len(e.body)), ModTime: time.Unix(0, 0)}
 		if !strings.HasPrefix(e.name, ".") {
 			// apk refuses to extract a file without its embedded checksum.
-			sum := sha1.Sum([]byte(e.body))
+			sum := sha1.Sum([]byte(e.body)) //nolint:gosec // see the sha1 import
 			h.PAXRecords = map[string]string{"APK-TOOLS.checksum.SHA1": hex.EncodeToString(sum[:])}
 		}
 		if err := tw.WriteHeader(h); err != nil {

@@ -88,14 +88,7 @@ func resolveTokenLifetime(ctx context.Context, deps Deps, tenantID string, life 
 	return time.Duration(defaultDays * float64(24*time.Hour)), nil
 }
 
-// issueUserToken mints a user API token that lives for the default lifetime:
-// 90 days, or the tenant's effective token_max_lifetime_days (organization
-// ceiling, tenant may go lower) when that is shorter.
-func issueUserToken(ctx context.Context, deps Deps, tenantID, name string, role tenancy.Role, createdBy string, scope *auth.TokenScope) (auth.Token, error) {
-	return issueUserTokenWithLifetime(ctx, deps, tenantID, name, role, createdBy, tokenLifetime{}, scope)
-}
-
-// issueUserTokenWithLifetime is issueUserToken with a requested lifetime. A
+// issueUserTokenWithLifetime mints a user API token with a requested lifetime. A
 // request may shorten the default and may lengthen it up to the effective
 // ceiling (errTokenLifetimeAboveCeiling beyond it). With no ceiling set any
 // number of days is allowed, and so is a token that never expires; with one,
