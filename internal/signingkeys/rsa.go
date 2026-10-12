@@ -126,7 +126,7 @@ func VerifyRSA(keys []Key, signed, sig []byte, hash crypto.Hash) (Verified, erro
 		sum := sha256.Sum256(signed)
 		digest = sum[:]
 	case crypto.SHA1:
-		sum := sha1.Sum(signed) //nolint:gosec // see above
+		sum := sha1.Sum(signed) //nolint:gosec // see above // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 		digest = sum[:]
 	default:
 		return Verified{}, fmt.Errorf("%w: RSA signatures must use SHA-1 or SHA-256", ErrWeakHash)

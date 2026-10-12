@@ -149,7 +149,7 @@ func (z *spooledZip) spool(r io.Reader) error {
 	}
 	z.file = tmp
 
-	h256, h1 := sha256.New(), sha1.New() //nolint:gosec // see the sha1 import
+	h256, h1 := sha256.New(), sha1.New() //nolint:gosec // see the sha1 import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	sinks := []io.Writer{tmp}
 	for _, h := range []hash.Hash{h256, h1} {
 		sinks = append(sinks, h)

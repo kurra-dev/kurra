@@ -137,7 +137,8 @@ func realNpmMetadata(t *testing.T, env *npmEnv) {
 	defer mu.Unlock()
 	seen := false
 	for _, p := range paths {
-		seen = seen || p == "GET /npm/"+hostedSlug+"/-/package/@acme/prov/visibility"
+		// Newer npm sends a doubled slash after the registry's trailing one.
+		seen = seen || strings.ReplaceAll(p, "//", "/") == "GET /npm/"+hostedSlug+"/-/package/@acme/prov/visibility"
 	}
 	if !seen {
 		t.Fatalf("the client never asked for the package's visibility; requests: %v", paths)

@@ -590,6 +590,7 @@ func TestStore_ConcurrentRemovalAndDeploy(t *testing.T) {
 					bad.Store(err)
 				}
 			case errors.Is(err, mavenpackage.ErrVersionRemoved):
+			case errors.Is(err, mavenpackage.ErrFileExists): // claimed before the removal: a released version takes no new path
 			default:
 				bad.Store(err)
 			}

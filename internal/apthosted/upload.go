@@ -149,7 +149,7 @@ func (s *spooledDeb) spool(filename string, r io.Reader) error {
 		return fmt.Errorf("create temp file: %w", err)
 	}
 	s.file, s.name = tmp, filename
-	h256, h512, hmd5 := sha256.New(), sha512.New(), md5.New() //nolint:gosec // see the import
+	h256, h512, hmd5 := sha256.New(), sha512.New(), md5.New() //nolint:gosec // see the import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 	n, err := io.Copy(io.MultiWriter(tmp, h256, h512, hmd5), r)
 	if err != nil {
 		return err

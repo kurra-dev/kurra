@@ -66,7 +66,7 @@ func (a HashAlgo) Hash() crypto.Hash {
 func (a HashAlgo) Sum(b []byte) []byte {
 	switch a {
 	case AlgoSHA1:
-		s := sha1.Sum(b) //nolint:gosec // signature algorithm defined by the format
+		s := sha1.Sum(b) //nolint:gosec // signature algorithm defined by the format // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 		return s[:]
 	case AlgoSHA256:
 		s := sha256.Sum256(b)
@@ -358,7 +358,7 @@ func Parse(r io.Reader) (*Package, error) {
 		Info:          *info,
 		Signature:     sig,
 		ControlRaw:    seg.raw,
-		ControlSHA1:   sha1.Sum(seg.raw), //nolint:gosec // C: field is SHA-1 by definition
+		ControlSHA1:   sha1.Sum(seg.raw), //nolint:gosec // C: field is SHA-1 by definition // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 		ControlSHA256: sha256.Sum256(seg.raw),
 		ControlEnd:    sr.n,
 	}, nil

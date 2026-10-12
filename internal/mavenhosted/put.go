@@ -54,7 +54,7 @@ func (s *spooled) fill(r io.Reader) error {
 	}
 	s.file = tmp
 
-	h1, hm, h256, h512 := sha1.New(), md5.New(), sha256.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment
+	h1, hm, h256, h512 := sha1.New(), md5.New(), sha256.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1, go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 	sinks := []io.Writer{tmp}
 	for _, h := range []hash.Hash{h1, hm, h256, h512} {
 		sinks = append(sinks, h)

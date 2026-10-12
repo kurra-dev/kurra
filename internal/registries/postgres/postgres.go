@@ -399,7 +399,7 @@ func (s *Store) MarkContentDeleted(ctx context.Context, tenantID, id string) (re
 			now := time.Now()
 			row.ContentDeletedAt, row.UpdatedAt = &now, now
 			if _, err := tx.NewUpdate().Model(row).
-				Column("content_deleted_at", "updated_at").WherePK().Exec(ctx); err != nil {
+				Column("content_deleted_at", "updated_at").WherePK().Returning("*").Exec(ctx); err != nil {
 				return err
 			}
 		}
