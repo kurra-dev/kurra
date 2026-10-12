@@ -384,9 +384,7 @@ export function Activity({
               action={{
                 id: "export",
                 label: t.exportAction,
-                leading: (
-                  <Icon name="upload" size={16} className="rotate-180" />
-                ),
+                leading: <Icon name="download" size={16} />,
                 loading: entitlements.isPending,
                 unavailable: exportLocked
                   ? { reason: t.exportLockedReason }

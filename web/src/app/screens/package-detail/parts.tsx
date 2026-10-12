@@ -253,7 +253,7 @@ export function RowDownloadButton({
       loading={loading}
       onClick={onClick}
     >
-      <Icon name="upload" size={16} className="rotate-180" />
+      <Icon name="download" size={16} />
     </IconButton>
   );
 }

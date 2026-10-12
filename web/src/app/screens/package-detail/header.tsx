@@ -123,7 +123,7 @@ function ActionsMenu({
         onCloseAutoFocus={() => suppressTooltipFocus()}
       >
         <DropdownMenuItem
-          icon={<Icon name="upload" size={16} className="rotate-180" />}
+          icon={<Icon name="download" size={16} />}
           disabled={downloadDisabled || downloading}
           unavailable={
             downloadDisabled && downloadTitle
