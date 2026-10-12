@@ -153,6 +153,23 @@ kurra can terminate TLS in-process: set `tls.enabled: true` and
 cookie-based sign-in to work — the session cookie is always `Secure` —
 whether it terminates at your ingress or at kurra itself.
 
+### Client addresses behind an ingress
+
+Audit events, session records and per-IP limits record the client's
+address. By default kurra trusts no proxy, so behind an ingress or load
+balancer every client appears as the ingress's own address and a forwarded
+header cannot make one up. Set `env.trustedProxies` (rendered as
+`KURRA_TRUSTED_PROXIES`) to the IPs or CIDRs of the proxies in front of
+kurra and their `X-Forwarded-For` is believed instead:
+
+```yaml
+env:
+  trustedProxies:
+    - 10.42.0.0/16
+```
+
+Only list proxies you operate; a trusted address can set any client IP.
+
 ## Image tags
 
 `ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**
