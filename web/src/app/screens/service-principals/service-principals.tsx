@@ -1,6 +1,7 @@
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
+import type { BreadcrumbsRenderLink } from "@/components/breadcrumbs";
 import { Button } from "@/components/button";
 import type { NavigationBlocker } from "@/components/create-edit-form";
 import { resolveZone } from "@/components/datetime-picker";
@@ -78,21 +79,22 @@ export interface ServicePrincipalsProps {
 const plainClick = (e: MouseEvent) =>
   e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
 
-/** A click handler for the breadcrumbs: a plain click on one of this page's links navigates in place. */
+/** A breadcrumb link renderer: a plain click on one of this page's links navigates in place. */
 const inPlace =
-  (listHref: string, go: (href: string) => void) => (event: MouseEvent) => {
-    const anchor =
-      event.target instanceof Element
-        ? event.target.closest<HTMLAnchorElement>(
-            '[data-slot="page-header-breadcrumbs"] a[href]',
-          )
-        : null;
-    const href = anchor?.getAttribute("href");
-    if (!href || !plainClick(event)) return;
-    if (href !== listHref && !href.startsWith("?")) return;
-    event.preventDefault();
-    go(href);
-  };
+  (listHref: string, go: (href: string) => void): BreadcrumbsRenderLink =>
+  ({ href, onClick, ...rest }) => (
+    <a
+      {...rest}
+      href={href}
+      onClick={(event) => {
+        onClick?.(event);
+        if (event.defaultPrevented || !plainClick(event)) return;
+        if (href !== listHref && !href.startsWith("?")) return;
+        event.preventDefault();
+        go(href);
+      }}
+    />
+  );
 
 type Pending =
   | { kind: "toggle"; principal: ServicePrincipal }
@@ -284,16 +286,15 @@ export function ServicePrincipals({
     const toDetail = () =>
       onSearchChange({ form: undefined }, { replace: true });
     header = (
-      <PageHeader
-        variant="object"
-        routeKey={SERVICE_PRINCIPALS_ROUTE_KEY}
-        // The breadcrumbs are plain links: a plain click on one navigates in place, as a push, so leaving the create
-        // token page with changes still asks first. A modified click follows the href.
-        onClickCapture={inPlace(listHref, (href) =>
-          href === listHref ? toList() : onSearchChange({ form: undefined }),
-        )}
-      >
-        <PageHeaderBreadcrumbs items={trail} />
+      <PageHeader variant="object" routeKey={SERVICE_PRINCIPALS_ROUTE_KEY}>
+        {/* A plain click on a crumb navigates in place, as a push, so leaving the create token page with changes
+            still asks first. A modified click follows the href. */}
+        <PageHeaderBreadcrumbs
+          items={trail}
+          renderLink={inPlace(listHref, (href) =>
+            href === listHref ? toList() : onSearchChange({ form: undefined }),
+          )}
+        />
         {/* Arrays, not fragments or wrapper components: the header files its parts by their direct children. */}
         {principal && search.form ? (
           [
