@@ -89,7 +89,7 @@ func versionsBody(all []rubygemspackage.NamedVersion) []byte {
 				tokens[i] = "-" + tokens[i]
 			}
 		}
-		sum := md5.Sum(infoBody(vs)) //nolint:gosec // see the crypto/md5 import comment
+		sum := md5.Sum(infoBody(vs)) //nolint:gosec // see the crypto/md5 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 		fmt.Fprintf(&buf, "%s %s %s\n", name, strings.Join(tokens, ","), hex.EncodeToString(sum[:]))
 	}
 	return buf.Bytes()

@@ -31,7 +31,6 @@ var mintCalls = map[string]bool{
 	"UpdateServicePrincipal":      true,
 	"CreateServicePrincipalToken": true,
 	// Token issuing helpers that wrap the store calls above.
-	"issueUserToken":             true,
 	"issueUserTokenWithLifetime": true,
 	"MintServicePrincipalToken":  true,
 	// tenancy.Store and tenancy.MemberStore.
@@ -64,7 +63,6 @@ var mintAllowlist = map[string]string{
 	"internal/api/admin.go:createTokenHandler":                  "RequireAdminPermission(tokens:write), refuseEscalation on the role, tokenScopeFromRequest (grantablePermissions), refuseEscalation on a target user",
 	"internal/api/me_self_service.go:createMyTokenHandler":      "RequireAdminPermission(tokens:self), refuseUnattributedTokens, refuseTokenMinting (tokens:self; tokens:write for a bearer caller), tokenScopeFromRequest (grantablePermissions)",
 	"internal/api/terraform_oauth.go:terraformTokenHandler":     "approval (terraformAuthorize) refuses unattributed principals and applies refuseTokenMinting (tokens:self; tokens:write for a bearer caller) and grantablePermissions; the exchange refuses an unattributed code, caps the lifetime to the tenant ceiling and audits the mint",
-	"internal/api/token_lifetime.go:issueUserToken":             "wrapper: callers apply the guards; lifetime ceiling in resolveTokenLifetime",
 	"internal/api/token_lifetime.go:issueUserTokenWithLifetime": "mint primitive: callers apply the guards; lifetime ceiling in resolveTokenLifetime",
 
 	// Admin API: service principals.

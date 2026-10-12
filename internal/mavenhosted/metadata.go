@@ -105,8 +105,8 @@ func newGenerated(doc metadataDoc) (generated, error) {
 	}
 	body := append([]byte(xml.Header), out...)
 	body = append(body, '\n')
-	s1 := sha1.Sum(body) //nolint:gosec // see the crypto/sha1 import comment
-	m5 := md5.Sum(body)  //nolint:gosec // ditto
+	s1 := sha1.Sum(body) //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
+	m5 := md5.Sum(body)  //nolint:gosec // ditto // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 	s256 := sha256.Sum256(body)
 	s512 := sha512.Sum512(body)
 	return generated{

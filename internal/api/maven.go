@@ -465,10 +465,10 @@ func mavenChecksum(suffix string, body []byte) (string, bool) {
 	var sum []byte
 	switch suffix {
 	case "sha1":
-		s := sha1.Sum(body) //nolint:gosec // see the sha1 import
+		s := sha1.Sum(body) //nolint:gosec // see the sha1 import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 		sum = s[:]
 	case "md5":
-		s := md5.Sum(body) //nolint:gosec // see the md5 import
+		s := md5.Sum(body) //nolint:gosec // see the md5 import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 		sum = s[:]
 	case "sha256":
 		s := sha256.Sum256(body)

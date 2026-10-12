@@ -414,6 +414,11 @@ func TestPing_Whoami_Visibility_DistTags(t *testing.T) {
 				t.Errorf("%s: %d public = %v", name, rec.Code, got)
 			}
 		}
+		// npm sends a doubled slash when the registry URL ends in one.
+		rec := getWith(router, "/npm/main//-/package/"+url.PathEscape("@acme/new")+"/visibility", "kurra_test", nil)
+		if got := decodeObject(t, rec)["public"]; rec.Code != http.StatusOK || got != true {
+			t.Errorf("doubled slash: %d public = %v", rec.Code, got)
+		}
 		if rec := getWith(router, "/npm/main/-/package/x/visibility", "bad", nil); rec.Code != http.StatusUnauthorized {
 			t.Errorf("visibility without a valid token: %d", rec.Code)
 		}

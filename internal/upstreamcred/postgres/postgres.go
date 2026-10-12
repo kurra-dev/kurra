@@ -276,7 +276,7 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 			row.SecretRotatedAt = now
 			cols = append(cols, "secret_ciphertext", "secret_rotated_at")
 		}
-		if _, err := tx.NewUpdate().Model(row).Column(cols...).WherePK().Exec(ctx); err != nil {
+		if _, err := tx.NewUpdate().Model(row).Column(cols...).WherePK().Returning(strings.Join(metaColumns, ", ")).Exec(ctx); err != nil {
 			if isPgError(err, "23505") {
 				return upstreamcred.ErrNameTaken
 			}

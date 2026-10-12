@@ -123,7 +123,9 @@ func npmWriteHandler(deps Deps, write func(NpmHosted, *gin.Context)) gin.Handler
 // @Router			/npm/{slug}/{pkg} [get]
 func npmHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		pkgPath := strings.TrimPrefix(c.Param("pkg"), "/")
+		// Trim every leading slash: npm joins a trailing-slash registry URL
+		// to "/-/package/..." and sends "//-/package/...".
+		pkgPath := strings.TrimLeft(c.Param("pkg"), "/")
 		principal := PrincipalFrom(c)
 		reg := RegistryFrom(c)
 		hosted := reg.Kind == registries.KindHosted

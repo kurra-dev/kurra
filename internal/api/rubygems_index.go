@@ -22,7 +22,7 @@ import (
 // belongs to the exact bytes served.
 // https://guides.rubygems.org/rubygems-org-compact-index-api/
 func ServeCompactIndex(c *gin.Context, contentType string, body []byte) {
-	md5sum := md5.Sum(body) //nolint:gosec // see the import
+	md5sum := md5.Sum(body) //nolint:gosec // see the import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 	sha := sha256.Sum256(body)
 	h := c.Writer.Header()
 	h.Set("ETag", `"`+hex.EncodeToString(md5sum[:])+`"`)

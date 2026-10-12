@@ -75,7 +75,7 @@ func (u *upload) spool(r io.Reader, limit int64) error {
 	}
 	u.file = f
 
-	h256, hmd5, hsha1, h512 := sha256.New(), md5.New(), sha1.New(), sha512.New() //nolint:gosec // see the imports
+	h256, hmd5, hsha1, h512 := sha256.New(), md5.New(), sha1.New(), sha512.New() //nolint:gosec // see the imports // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1, go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 	h2b, err := blake2b.New256(nil)
 	if err != nil {
 		return err
@@ -377,7 +377,7 @@ func (e *Handler) refuseUpload(c *gin.Context, reg registries.Registry, name str
 // blobInfo checksums an in-memory blob (a wheel's METADATA) for its catalog
 // record; sha256Hex is its already computed sha256.
 func blobInfo(data []byte, sha256Hex string) cache.BlobInfo {
-	sum1 := sha1.Sum(data) //nolint:gosec // see the imports
+	sum1 := sha1.Sum(data) //nolint:gosec // see the imports // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
 	sum512 := sha512.Sum512(data)
 	return cache.BlobInfo{
 		Size:   int64(len(data)),
