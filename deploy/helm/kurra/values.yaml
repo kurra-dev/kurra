@@ -277,6 +277,14 @@ env:
   # Service/Ingress above if you do set it.
   metricsAddr: ""
 
+  # KURRA_TRUSTED_PROXIES — IPs or CIDRs of the reverse proxies and load
+  # balancers in front of kurra whose X-Forwarded-For is believed when
+  # working out a client's address (recorded in audit events, sessions and
+  # per-IP limits). Empty trusts none, so behind an ingress every client
+  # shows up as the ingress's address. Set it to the ingress controller's
+  # pod or node CIDR, e.g. ["10.42.0.0/16"].
+  trustedProxies: []
+
 # extraEnv / extraEnvFrom — escape hatch for any KURRA_* variable not
 # promoted to a named field above (see internal/config/config.go for the
 # full surface: session timeouts, advisory-sweep intervals, GitHub OAuth,

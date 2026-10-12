@@ -64,6 +64,10 @@ spec:
               value: {{ .Values.env.otelExporterEndpoint | quote }}
             - name: KURRA_METRICS_ADDR
               value: {{ .Values.env.metricsAddr | quote }}
+            {{- with .Values.env.trustedProxies }}
+            - name: KURRA_TRUSTED_PROXIES
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if .Values.tls.enabled }}
             # -- In-process TLS (see values.yaml's `tls` block) — paths
             # into the Secret volume mounted below.
