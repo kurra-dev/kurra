@@ -46,7 +46,7 @@ Ranges are the floors; the lockfile pins what was resolved on 2026-09-29.
 | cmdk                                                             | ^1.1.1         | 1.1.1        | combobox, multi-select, command-palette              |
 | react-day-picker                                                 | ^10.0.1        | 10.0.1       | datetime-picker                                      |
 | @tanstack/react-virtual                                          | ^3.14.0        | 3.14.13      | list, tree-view, table, log-viewer                   |
-| shiki, @shikijs/core, @shikijs/engine-javascript, @shikijs/langs | ^4.4.0         | 4.4.3        | code-block (see note 3)                              |
+| @shikijs/core, @shikijs/engine-javascript, @shikijs/langs | ^4.4.0         | 4.4.3        | code-block (see note 3)                              |
 | d3-scale, d3-shape                                               | ^4.0.2, ^3.2.0 | 4.0.2, 3.2.0 | chart-container                                      |
 
 ### Development and test
@@ -98,10 +98,9 @@ None at install. `npm ls --all` reports no invalid, missing or unmet peers. What
 2. **Contract `kbd` section 5.1 lists `not-hover:hidden`.** In Tailwind 4.3.3 that compiles to
    `.not-hover\:hidden:not(:hover)` plus `@media not (hover: hover)`, so the chip would be hidden until the
    pointer is over it. `kbd.variants.ts` uses `[@media(hover:none)]:hidden` with `pointer-coarse:hidden`.
-3. **Shiki.** The map names `@shikijs/{core, engine-javascript, langs}`; `createCssVariablesTheme` is
-   imported from `shiki/core`, so the `shiki` meta package is installed too (it depends on the same 4.4.3
-   packages, so nothing is duplicated). `code-block` should import from `shiki/core`, `@shikijs/engine-javascript`
-   and `@shikijs/langs/<lang>` only, never the full bundle.
+3. **Shiki.** Only `@shikijs/{core, engine-javascript, langs}` are direct dependencies; the `shiki` meta
+   package is not. `code-block` imports `createCssVariablesTheme` from `@shikijs/core`, the engine from
+   `@shikijs/engine-javascript` and `@shikijs/langs/<lang>` only, never the full bundle.
 4. **`@testing-library/jest-dom` is 6.9.1, not the map's 7.0.1** (kept at the 6.x major). No contract needs 7.
 5. **ESLint stays on 9** (map lists 10.11.0) to match `eslint-plugin-react-hooks` 5.
 6. **`vitest-axe` was not used** (map: unmaintained since January 2025); `jest-axe` 11 works with Vitest 2 through
