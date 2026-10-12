@@ -21,9 +21,72 @@ import (
 // maxNamedAdvisories caps how many advisories a refusal message lists.
 const maxNamedAdvisories = 3
 
-// writeRefused answers a 451 with msg, in the body shape the ecosystem's
-// clients print. A client shows a refusal's reason only from the one place it
-// reads, so each gets its own:
+// askAdmin ends a refusal message that an administrator can change.
+const askAdmin = "Ask an administrator to review this decision."
+
+// refusalSubject names what was refused: the package and, when known, its
+// version.
+func refusalSubject(art registry.Artifact) string {
+	subject := art.Name
+	if v := artifactVersion(art); v != "" {
+		subject += " " + v
+	}
+	return subject
+}
+
+// policyRefusalMessage is the message for a download refused by a named check:
+// the subject, the check (empty: kurra's policy in general) and why. Every
+// refusal that has no message of its own is worded this way, so a user reads
+// the same sentence whichever check stopped the download.
+func policyRefusalMessage(art registry.Artifact, check, reason string) string {
+	by := "kurra policy"
+	if check != "" {
+		by = "kurra's " + check
+	}
+	return oneLine("Access is denied: " + refusalSubject(art) + " is blocked by " + by + ": " +
+		strings.TrimRight(strings.TrimSpace(reason), ".") + ". " + askAdmin)
+}
+
+// ecosystemDisabledMessage is the message for a request to an ecosystem the
+// tenant has switched off.
+func ecosystemDisabledMessage(ecosystem string) string {
+	return "Access is denied: the " + ecosystem + " ecosystem is disabled for this tenant by kurra policy. Ask an administrator to enable it."
+}
+
+// reservedMessage is the message for a mirror request for a name a hosted
+// registry reserves, which a mirror never serves (dependency-confusion
+// protection). what names it, such as `package "x"`.
+func reservedMessage(what string) string {
+	return "Access is denied: " + what + " is reserved by a hosted registry and is not served by mirror registries. Use the hosted registry for this name."
+}
+
+// reservedNameMessage is reservedMessage for one named thing: noun is
+// "gem", "chart" and so on.
+func reservedNameMessage(noun, name string) string {
+	return reservedMessage(fmt.Sprintf("%s %q", noun, name))
+}
+
+// integrityMessage is the message for bytes whose digest is not the one the
+// upstream's metadata states. Nothing was cached.
+func integrityMessage(art registry.Artifact) string {
+	return "Access is denied: " + refusalSubject(art) + " failed kurra's integrity check: the bytes the upstream sent do not match the digest it published, so nothing was cached."
+}
+
+// governanceUnavailableMessage is the message for a request refused because
+// the check that decides whether it is allowed could not run, and the tenant
+// asked to refuse in that case.
+func governanceUnavailableMessage(art registry.Artifact) string {
+	return "kurra could not check policy for " + refusalSubject(art) + " just now, and this tenant refuses when it cannot check. Retry shortly."
+}
+
+// writeRefused answers a 451 with msg: see writeRefusal.
+func writeRefused(c *gin.Context, art registry.Artifact, msg string) {
+	writeRefusal(c, art, http.StatusUnavailableForLegalReasons, msg)
+}
+
+// writeRefusal answers a request kurra refuses with status and msg, in the
+// body shape the ecosystem's clients print. A client shows a refusal's reason
+// only from the one place it reads, so each gets its own:
 //   - npm prints the "error" field of a JSON body after the URL;
 //   - OCI clients (docker, skopeo, crane, helm) print the message of the
 //     registry error envelope;
@@ -34,9 +97,9 @@ const maxNamedAdvisories = 3
 //   - every other client prints no body, so it gets plain text.
 //
 // A HEAD has no body, which Maven would otherwise report as an empty problem.
-func writeRefused(c *gin.Context, art registry.Artifact, msg string) {
+func writeRefusal(c *gin.Context, art registry.Artifact, status int, msg string) {
+	defer c.Abort()
 	msg = oneLine(msg)
-	status := http.StatusUnavailableForLegalReasons
 	head := c.Request != nil && c.Request.Method == http.MethodHead
 	switch art.Ecosystem {
 	case advisory.EcosystemNPM:
@@ -89,12 +152,8 @@ type blockedAdvisory struct {
 // Lookups are best effort and skipped when deps is nil, so a message with
 // less detail is returned rather than an error.
 func blockedMessage(ctx context.Context, deps *Deps, art registry.Artifact, verdict policy.Verdict) string {
-	subject := art.Name
 	version := artifactVersion(art)
-	if version != "" {
-		subject += " " + version
-	}
-	msg := "Access is denied: " + subject + " is blocked by kurra policy"
+	msg := "Access is denied: " + refusalSubject(art) + " is blocked by kurra policy"
 
 	var advisories []blockedAdvisory
 	if deps != nil {

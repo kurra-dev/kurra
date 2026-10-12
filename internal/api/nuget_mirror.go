@@ -172,7 +172,7 @@ func (m *nugetMirror) denied(c *gin.Context, principal auth.Principal, reg regis
 		return true
 	}
 	if den.Denied {
-		c.String(den.Status, "package %q is reserved by a hosted registry and is not served by mirror registries", id)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.NuGet}, den.Status, reservedMessage(fmt.Sprintf("package %q", id)))
 		return true
 	}
 	return false

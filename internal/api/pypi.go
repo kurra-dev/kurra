@@ -274,7 +274,7 @@ func checkPypiMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, 
 			return false
 		}
 		if den.Denied {
-			c.String(den.Status, "project %q is reserved by a hosted registry and is not served by mirror registries", name)
+			writeRefusal(c, registry.Artifact{Ecosystem: registries.PyPI}, den.Status, reservedNameMessage("project", name))
 			return false
 		}
 	}

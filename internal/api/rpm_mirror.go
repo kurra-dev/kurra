@@ -197,10 +197,9 @@ func rpmFilenameNames(path string) []string {
 	return names
 }
 
-// rpmDeniedMessage is the plain-text reason a denied package is refused with:
-// dnf prints it when it aborts the transaction. It does not say which
-// registry or tenant reserved the name.
-const rpmDeniedMessage = "this package is, provides or replaces a name reserved by a hosted registry and is not served by mirror registries"
+// rpmDeniedMessage is the reason a denied package is refused with. It does not
+// say which registry or tenant reserved the name.
+var rpmDeniedMessage = reservedMessage("this package, or a name it provides or replaces,")
 
 // checkRPMMirrorDenied refuses a package the organisation's hosted registries
 // reserve or the tenant has ever hosted, and reports whether the request may
@@ -226,7 +225,7 @@ func checkRPMMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 			return false
 		}
 		if den.Denied {
-			c.String(den.Status, rpmDeniedMessage)
+			writeRefusal(c, registry.Artifact{Ecosystem: registries.RPM}, den.Status, rpmDeniedMessage)
 			return false
 		}
 	}
@@ -240,7 +239,7 @@ func checkRPMMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 		return false
 	}
 	if _, denied := locations[path]; denied {
-		c.String(reservations.DeniedStatus(registries.RPM), rpmDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.RPM}, reservations.DeniedStatus(registries.RPM), rpmDeniedMessage)
 		return false
 	}
 	return true

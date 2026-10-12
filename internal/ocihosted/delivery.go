@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -33,7 +34,7 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 	ctx := c.Request.Context()
 	if gw.Settings != nil {
 		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, reg.Ecosystem) {
-			c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"errors": []gin.H{{"code": ociregistry.CodeDenied, "message": reg.Ecosystem + " is disabled for this tenant"}}})
+			api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: reg.Ecosystem})
 			return false
 		}
 	}
@@ -41,7 +42,7 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 	var blocked *cache.ErrArtifactBlocked
 	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
 		slog.WarnContext(ctx, "hosted artifact blocked by policy", "ecosystem", reg.Ecosystem, "name", art.Name, "decision", blocked.Verdict.Decision)
-		c.AbortWithStatusJSON(http.StatusUnavailableForLegalReasons, gin.H{"errors": []gin.H{{"code": ociregistry.CodeDenied, "message": blocked.Error()}}})
+		api.WriteBlockedRefusal(c, art, blocked.Verdict)
 		return false
 	}
 	return true

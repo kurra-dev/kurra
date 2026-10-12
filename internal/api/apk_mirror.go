@@ -17,9 +17,9 @@ import (
 	apkregistry "github.com/kurra-dev/kurra/internal/registry/apk"
 )
 
-// apkDeniedMessage is the plain-text reason a denied package is refused with.
-// It does not say which registry or tenant reserved the name.
-const apkDeniedMessage = "this package is a name reserved by a hosted registry and is not served by mirror registries"
+// apkDeniedMessage is the reason a denied package is refused with. It does not
+// say which registry or tenant reserved the name.
+var apkDeniedMessage = reservedMessage("this package name")
 
 // apkAllowed reports whether value passes an allowlist; an empty list allows
 // anything.
@@ -87,7 +87,7 @@ func checkApkNameDenied(c *gin.Context, deps Deps, reg registries.Registry, name
 		return false
 	}
 	if den.Denied {
-		c.String(den.Status, apkDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: registries.Apk}, den.Status, apkDeniedMessage)
 		return false
 	}
 	return true
