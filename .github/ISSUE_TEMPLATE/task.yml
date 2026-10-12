@@ -1,0 +1,75 @@
+name: Task
+description: Chores, tech debt, docs and other work that is not a bug or a feature.
+labels: ["type:chore"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      description: A maintainer sets the matching type label during triage.
+      options:
+        - chore
+        - tech-debt
+        - docs
+        - decision
+        - idea
+    validations:
+      required: true
+  - type: dropdown
+    id: ecosystem
+    attributes:
+      label: Ecosystem
+      description: Leave empty if the task is not specific to one ecosystem.
+      options:
+        - all
+        - apk
+        - apt
+        - cargo
+        - composer
+        - docker
+        - files
+        - go
+        - helm
+        - maven
+        - npm
+        - nuget
+        - pypi
+        - rpm
+        - rubygems
+        - terraform
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+    validations:
+      required: true
+  - type: textarea
+    id: current-state
+    attributes:
+      label: Current state
+      description: With evidence (file paths).
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-work
+    attributes:
+      label: Proposed work
+      placeholder: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      placeholder: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Depends on / blocks
+      placeholder: None
