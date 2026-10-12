@@ -184,7 +184,7 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
       roles: [
         { name: "admin", permissions: ["tokens:write", "users:write"] },
         { name: "reader", permissions: ["tokens:self"] },
-        { name: "auditor", permissions: ["tokens:read"] },
+        { name: "auditor", permissions: ["usage:read"] },
       ],
     });
     stubTenantsApi(world);

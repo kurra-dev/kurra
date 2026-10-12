@@ -55,15 +55,15 @@ const CATALOG: PermissionInfo[] = [
     registry_scoped: false,
   },
   {
-    key: "tokens:read",
-    description: "See the tenant's tokens",
+    key: "users:read",
+    description: "See the tenant's members",
     verb_class: "read",
     scope: "tenant",
     registry_scoped: false,
   },
   {
-    key: "tokens:write",
-    description: "Create tokens for others",
+    key: "users:write",
+    description: "Add and remove members",
     verb_class: "write",
     scope: "tenant",
     registry_scoped: false,
@@ -96,7 +96,7 @@ const ROLES: RoleRecord[] = [
       "artifacts:read",
       "registries:read",
       "registries:admin",
-      "tokens:write",
+      "users:write",
     ],
   }),
   mk({
@@ -326,7 +326,7 @@ describe("Roles: list and detail", () => {
     expect(
       within(detail).getByRole("heading", { name: /^Registries/ }),
     ).toBeInTheDocument();
-    expect(within(detail).getByText("tokens:write")).toBeInTheDocument();
+    expect(within(detail).getByText("users:write")).toBeInTheDocument();
     expect(
       within(detail).getByText(/A system role can't be edited/),
     ).toBeInTheDocument();
@@ -369,12 +369,12 @@ describe("Roles: list and detail", () => {
     await user.type(search, "spare{Enter}");
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
     await user.clear(search);
-    await user.type(search, "tokens:write{Enter}");
+    await user.type(search, "users:write{Enter}");
     await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(1));
     const detail = document.querySelector(
       '[data-slot="role-detail"]',
     ) as HTMLElement;
-    expect(within(detail).getByText("tokens:write")).toBeInTheDocument();
+    expect(within(detail).getByText("users:write")).toBeInTheDocument();
     expect(within(detail).queryByText("artifacts:read")).toBeNull();
     await user.clear(search);
     await user.type(search, "zzz{Enter}");
@@ -525,13 +525,13 @@ describe("Roles: create, duplicate, edit", () => {
     const dialog = await formPage(/Create custom role/);
     expect(within(dialog).queryByText("org_settings:write")).toBeNull();
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /tokens:write/ }),
+      within(dialog).getByRole("checkbox", { name: /users:write/ }),
     );
     const warning = within(dialog).getByText(
       /kurra refuses to save a role that grants it/,
     );
     expect(
-      within(warning.parentElement as HTMLElement).getByText("tokens:write")
+      within(warning.parentElement as HTMLElement).getByText("users:write")
         .tagName,
     ).toBe("CODE");
   });
@@ -543,7 +543,7 @@ describe("Roles: create, duplicate, edit", () => {
     await user.click(screen.getByRole("button", { name: "Create role" }));
     const dialog = await formPage(/Create custom role/);
     await user.click(
-      within(dialog).getByRole("checkbox", { name: /tokens:write/ }),
+      within(dialog).getByRole("checkbox", { name: /users:write/ }),
     );
     expect(
       within(dialog).getByText(
@@ -793,7 +793,7 @@ describe("Roles: server errors on save", () => {
     const form = await formPage(/Create custom role/);
     await user.type(within(form).getByLabelText(/^Name/), name);
     await user.click(
-      within(form).getByRole("checkbox", { name: /tokens:write/ }),
+      within(form).getByRole("checkbox", { name: /users:write/ }),
     );
     await user.click(within(form).getByRole("button", { name: "Create role" }));
     return form;
@@ -805,7 +805,7 @@ describe("Roles: server errors on save", () => {
         status: 403,
         code: "permission_escalation",
         message: "you cannot grant permissions you do not hold yourself",
-        details: [{ field: "permissions", message: "tokens:write" }],
+        details: [{ field: "permissions", message: "users:write" }],
       },
     });
     const { user } = renderRoles();
@@ -816,12 +816,12 @@ describe("Roles: server errors on save", () => {
     expect(alert).toBeInTheDocument();
     // The refused key is listed in code font, from the error's details.
     const refused = (alert.parentElement as HTMLElement).querySelector("code");
-    expect(refused).toHaveTextContent("tokens:write");
+    expect(refused).toHaveTextContent("users:write");
     expect(
       form.querySelector('[data-slot="permission-picker"]'),
     ).not.toBeNull();
     await user.click(
-      within(form).getByRole("checkbox", { name: /tokens:write/ }),
+      within(form).getByRole("checkbox", { name: /users:write/ }),
     );
     expect(
       within(form).queryByText("You can't grant permissions you don't have"),

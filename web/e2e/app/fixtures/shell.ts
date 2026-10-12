@@ -24,7 +24,6 @@ export const adminPermissions = [
   "governance:write",
   "registries:read",
   "tenants:read",
-  "tokens:read",
   "users:read",
   ...ownerOrgKeys,
 ];
@@ -205,7 +204,7 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
           ...(held.has("registries:read") ? { mirrors: 4, hosted: 1 } : {}),
           ...(held.has("credentials:read") ? { credentials: 2 } : {}),
           ...(held.has("users:read") ? { members: 24 } : {}),
-          ...(held.has("tokens:read") ? { tokens: 207 } : {}),
+          ...(held.has("service_principals:read") ? { tokens: 207 } : {}),
         });
       }
       // The unified registries list: four mirrors and one hosted registry.

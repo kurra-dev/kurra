@@ -91,8 +91,7 @@ invited_by_email?, expired, expires_at, created_at}` (expired invites still list
    three more columns: Status (Active, or "Not signed in yet"), Sign-in method (provider tags: GitHub, Single sign-on) and, hidden by default,
    Sessions and Tokens counts.
 2. **Inspector** (`?member=<id>`): email with copy, role tag with a link to the Roles page for it (`/access/rbac/roles?role=<id>`, only when the
-   roles list could be read; otherwise the drawer says it needs `roles:read` and the Enterprise plan), last active, added, the tokens attributed
-   to them (name, role, last used; "Manage tokens" link) when `tokens:read`,
+   roles list could be read; otherwise the drawer says it needs `roles:read` and the Enterprise plan), last active, added,
    and the member id with copy. Also name and login, status with provider tags, last sign-in, the live token count, and **Active
    sessions** (browser summary, last seen, IP when allowed, a per-session Revoke session button gated by `sessions:revoke`; a 404 says the
    deployment keeps no sessions to list). Footer: Remove member, Revoke sessions, Change role (wrapping, no Close button).
@@ -114,7 +113,7 @@ invited_by_email?, expired, expires_at, created_at}` (expired invites still list
 8. **Seat limit**: a chip in the header, "N of M members" (pending invites count toward the limit), when `max_members > 0`; at the limit the
    Add action is unavailable with the reason, and a `403 quota_exceeded` is still handled in the dialog.
 9. Gates: no `users:read` is a no-permission state (also an API `403`; there is no Request access button); Add, Change role and Remove need `users:write`, Revoke sessions needs
-   `sessions:revoke`, tokens in the inspector need `tokens:read`: each is unavailable with the permission named (G-48, G-49), never hidden.
+   `sessions:revoke`: each is unavailable with the permission named (G-48, G-49), never hidden.
 10. States: loading, error with Retry, first-run empty (an Add action, EMP-02), no match (Clear filters), forbidden, a member link for someone who is
     not in the tenant ("That member isn't in this tenant"), invites error with Retry.
 

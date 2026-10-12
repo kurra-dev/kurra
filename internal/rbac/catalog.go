@@ -61,7 +61,6 @@ var catalog = []CatalogEntry{
 	{PermissionUsersRead, ClassRead, ScopeTenant},
 	{PermissionUsersWrite, ClassWrite, ScopeTenant},
 	{PermissionSessionsRevoke, ClassAction, ScopeTenant},
-	{PermissionTokensRead, ClassRead, ScopeTenant},
 	{PermissionTokensWrite, ClassWrite, ScopeTenant},
 	{PermissionUsageRead, ClassRead, ScopeTenant},
 	{PermissionSettingsRead, ClassRead, ScopeTenant},

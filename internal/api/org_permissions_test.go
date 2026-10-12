@@ -172,7 +172,7 @@ func TestResolvePrincipalPermissions_OrgKeysNeedAUserAndAWideToken(t *testing.T)
 	}{
 		{"session of an owner", owner, base, sortedPermissionKeys(orgaccess.Permissions(tenancy.OrgRoleOwner))},
 		{"bootstrap token", owner, auth.Principal{TenantID: "t1", OrganizationID: orgPermOrg, RoleID: "admin", BootstrapToken: true}, nil},
-		{"owner's token minted without org keys", owner, withScope(auth.RegistryScopeAll, rbac.PermissionUsersRead, rbac.PermissionTokensRead), nil},
+		{"owner's token minted without org keys", owner, withScope(auth.RegistryScopeAll, rbac.PermissionUsersRead, rbac.PermissionSettingsRead), nil},
 		{"owner's token minted with one org key", owner, withScope(auth.RegistryScopeAll, rbac.PermissionOrgSettingsRead, rbac.PermissionUsersRead), []string{"org_settings:read"}},
 		{"viewer's token minted with an auditor key", orgaccesstest.Role(orgPermOrg, orgPermUser, tenancy.OrgRoleViewer), withScope(auth.RegistryScopeAll, rbac.PermissionOrgAuditRead, rbac.PermissionOrgSettingsRead), []string{"org_settings:read"}},
 		{"registry-limited token minted with an org key", owner, withScope(auth.RegistryScopeSelected, rbac.PermissionOrgSettingsRead, rbac.PermissionNPMPull), nil},

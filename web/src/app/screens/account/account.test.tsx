@@ -588,7 +588,7 @@ describe("Account: personal tokens", () => {
     const auditor: Me = {
       ...me,
       role: "auditor",
-      permissions: ["artifacts:read", "audit:read", "tokens:read"],
+      permissions: ["artifacts:read", "audit:read", "usage:read"],
     };
 
     it("says why Create token isn't available, in visible text and on the button", async () => {

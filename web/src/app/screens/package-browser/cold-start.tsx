@@ -39,7 +39,7 @@ export function UnselectedPane({
     ["active"],
     can("registries:read"),
   );
-  const tokens = useTokenCount(tenantID, can("tokens:read"));
+  const tokens = useTokenCount(tenantID, can("service_principals:read"));
   const bucket = useTenantBucket(tenantID, can("bucket:read"));
   const endpoint = window.location.origin;
   const clients = useMemo(() => buildClients(endpoint), [endpoint]);
@@ -47,7 +47,7 @@ export function UnselectedPane({
   const loading =
     cached.isLoading ||
     mirrors.isPending ||
-    (can("tokens:read") && tokens.isLoading) ||
+    (can("service_principals:read") && tokens.isLoading) ||
     (can("bucket:read") && bucket.isLoading);
   const failed =
     cached.isError ||

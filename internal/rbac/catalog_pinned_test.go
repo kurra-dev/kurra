@@ -36,7 +36,7 @@ var (
 		"org_jobs:read", "org_jobs:write", "org_security:read",
 	}
 	pinnedAll = append([]string{
-		"users:read", "users:write", "sessions:revoke", "tokens:read", "tokens:write",
+		"users:read", "users:write", "sessions:revoke", "tokens:write",
 		"usage:read", "settings:read", "settings:write",
 		"credentials:read", "credentials:write", "artifacts:read", "oci_images:read",
 		"bucket:read", "bucket:write", "bucket:test", "tokens:self", "org_tenants:read", "org_tenants:write",

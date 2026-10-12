@@ -37,7 +37,6 @@ const ALL = [
   "users:read",
   "users:write",
   "sessions:revoke",
-  "tokens:read",
   "roles:read",
   "entitlements:read",
 ];
@@ -52,7 +51,7 @@ const admin: Me = {
   name: "Ada",
 };
 const viewer: Me = { ...admin, permissions: ["users:read"] };
-const nobody: Me = { ...admin, permissions: ["tokens:read"] };
+const nobody: Me = { ...admin, permissions: ["usage:read"] };
 
 const user = (
   id: string,

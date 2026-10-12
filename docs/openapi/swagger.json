@@ -5884,7 +5884,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role. Each count is\nreturned only to a caller who holds the permission to list it (`registries:read`,\n`credentials:read`, `users:read`, `tokens:read`), so the endpoint reveals nothing the lists would\nnot. A count that cannot be read is left out rather than failing the request. The counts are exact\nand cost one query each, which is why the console asks here instead of listing.",
+                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role. Each count is\nreturned only to a caller who holds the permission to list it (`registries:read`,\n`credentials:read`, `users:read`, `service_principals:read` for the token count), so the endpoint reveals nothing the lists would\nnot. A count that cannot be read is left out rather than failing the request. The counts are exact\nand cost one query each, which is why the console asks here instead of listing.",
                 "produces": [
                     "application/json"
                 ],

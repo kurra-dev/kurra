@@ -35,7 +35,6 @@ export const catalog = [
   entry("oci_images:read", "Browse cached container images", "read"),
   entry("registries:read", "See registries", "read"),
   entry("registries:admin", "Add, change and remove registries", "admin"),
-  entry("tokens:read", "See API tokens", "read"),
   entry("tokens:write", "Create and revoke API tokens for others", "write"),
   entry("governance:read", "See isolated and denylisted artifacts", "read"),
   entry("governance:write", "Isolate, release and denylist artifacts", "write"),
@@ -87,7 +86,6 @@ export const initialRoles = (): RoleRow[] => [
   role("r-reader", "reader", [
     "artifacts:read",
     "registries:read",
-    "tokens:read",
   ]),
   role("r-aud", "auditor", ["artifacts:read", "governance:read"]),
   role("c-bot", "Deploy bot", ["artifacts:read", "oci_images:read"], {
