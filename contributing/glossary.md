@@ -163,7 +163,7 @@ not contradict](#facts-the-copy-must-not-contradict) alongside it.
 | **Severity**                         | How serious an advisory is: **Info**, **Low**, **Moderate**, **High**, **Critical**. Never "Medium". "Info" can't be set as a threshold                                           | medium, "CVSS" alone                                                    | `severity`                                  | Decided           |
 | **Severity threshold**               | The lowest severity at which Kurra quarantines, or blocks. Written "Quarantine from Moderate" or "Block from Critical". An organization sets a minimum its tenants can't go below | "weaken" (the action is "lower the threshold")                          | `*_quarantine_severity`, `*_block_severity` | Decided           |
 | **License policy**                   | An allow or deny list of SPDX license expressions for packages. Say "package license" to separate it from Kurra's own license                                                     |                                                                         | `license_policies`, `kurra_license_policy`  | Settled           |
-| **Reputation check**                 | Looks for packages that look like a typosquat of a popular name. Outcomes are **Suspicious** and **Malicious**, not a score                                                       | "AI risk score"                                                         | `typosquat`                                 | Decided           |
+| **Reputation check**                 | Looks for npm and PyPI packages that look like a typosquat of a popular name. Outcomes are **Suspicious** and **Malicious**, not a score                                                       | "AI risk score"                                                         | `typosquat`                                 | Decided           |
 | **Network allowlist**                | The organization's approved private network ranges that mirrors may reach. Without entries, private networks stay blocked                                                         | exception, whitelist                                                    | `private_network_allowlist`                 | Settled           |
 
 ## Access
@@ -213,8 +213,9 @@ Each is a statement about what the product does today. A screen, error or toolti
 2. **Invites are by GitHub username only,** and expire after 14 days.
 3. **There is no scanner.** Kurra checks packages against advisories, licenses and a reputation check. Never say a package
    was "scanned".
-4. **Advisory checks cover npm, Go, Cargo, Maven and NuGet, and PyPI on first pull only.** Docker, Helm, apt and
-   Terraform have none. Don't imply an advisory check there.
+4. **Advisory checks cover npm, PyPI, RubyGems, Composer, Cargo, Go, Maven, NuGet, apt, apk and RPM.** They run on the
+   first pull, and cached versions are checked again later. Docker, Helm and Terraform have none. Don't imply an
+   advisory check there.
 5. **License checks cover npm, PyPI, Cargo, Go, Maven and NuGet,** and a license that can't be read is allowed, not
    blocked.
 6. **A failed check doesn't mean blocked.** If a manual or advisory check errors, the package is allowed, unless the
