@@ -25,7 +25,6 @@ const entry = (
   gate: "governance",
   status: "active",
   block_count: 1,
-  hidden_count: 0,
   first_blocked_at: "2026-10-01T00:00:00Z",
   last_blocked_at: "2026-10-02T00:00:00Z",
   reasons: [],

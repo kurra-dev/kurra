@@ -496,16 +496,20 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 		return
 	}
 
-	// Too-new versions are left out of the packument so the client resolves an
-	// older one; the download gate still enforces the policy. Only the body is
-	// relayed, so no upstream validator or length can go stale.
+	// A version the download gates will refuse (blocked by a gate, or inside
+	// the minimum release age) stays listed, marked deprecated with the
+	// reason: npm and pnpm prefer a version that is not deprecated for a
+	// range, and a client that asked for exactly it reaches the download and
+	// reads the refusal. Only the body is relayed, so no upstream validator or
+	// length can go stale.
 	if version == "" {
-		if af := newListingFilter(c.Request.Context(), deps, principal, art, adapter); af.Active() {
-			filtered, changed, ferr := npm.FilterPackument(rewritten, af.Times, af.Hides)
-			if ferr != nil {
-				slog.WarnContext(c.Request.Context(), "npm age filter failed; serving unfiltered", "name", name, "err", ferr)
+		ctx := c.Request.Context()
+		if marks := newListingMarks(ctx, deps, principal, art, adapter); marks.Active() {
+			marked, changed, merr := npm.MarkPackument(rewritten, marks.Times, marks.Mark)
+			if merr != nil {
+				slog.WarnContext(ctx, "npm packument marking failed; serving unmarked", "name", name, "err", merr)
 			} else if changed {
-				rewritten = filtered
+				rewritten = marked
 			}
 		}
 	}

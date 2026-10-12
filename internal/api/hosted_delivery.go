@@ -147,7 +147,7 @@ func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Princip
 	var blocked *cache.ErrArtifactBlocked
 	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
 		slog.WarnContext(ctx, "hosted artifact blocked by policy", "ecosystem", eco, "name", f.Name, "version", f.Version, "decision", blocked.Verdict.Decision)
-		c.String(http.StatusUnavailableForLegalReasons, blocked.Error())
+		writeRefused(c, art, blockedMessage(ctx, nil, art, blocked.Verdict))
 		c.Abort()
 		return false
 	}

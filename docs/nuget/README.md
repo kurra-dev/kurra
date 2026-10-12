@@ -543,10 +543,9 @@ populates it automatically yet.
 ## Minimum release age
 
 An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
-For NuGet, the publish time is the `published` field of the registration entry. kurra filters the registration index and its
-pages and the flat-container version list, so `dotnet restore` resolves to the newest version that is old enough. Search is not
-filtered, so `dotnet add package` can pick a version that then fails at download. A direct request for a too-new package is
-refused with `451` and a message saying when it becomes available.
+For NuGet, the publish time is the `published` field of the registration entry. The registration index and pages and the
+flat-container version list show every version as the upstream does, so a restore that selects a too-new package is refused with
+`451` and a message that names the policy and the age it requires. `dotnet` prints only the status, not the message.
 See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
 
 ## Missing features / known gaps

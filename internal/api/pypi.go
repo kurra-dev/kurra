@@ -323,12 +323,20 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 
 	// The page is always rebuilt and sent without the upstream's ETag or
 	// Content-Length, so no validator of the unfiltered page reaches a client.
-	age := newListingFilter(c.Request.Context(), deps, principal, art, adapter)
+	// A file the download gates will refuse (blocked by a gate, or inside the
+	// minimum release age) stays listed, marked yanked with the reason: pip
+	// and uv skip a yanked file for a range, and print its reason for an exact
+	// pin.
+	marks := newListingMarks(c.Request.Context(), deps, principal, art, adapter)
 	rewritten, ok := rewriteOrFail(c, "pypi", res.Body, func(b []byte) ([]byte, error) {
-		out, err := renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, age.Hides)
-		if err != nil && age.Active() {
-			// Serve the page unfiltered rather than fail the listing.
-			slog.WarnContext(c.Request.Context(), "pypi age filter failed", "name", name, "err", err)
+		var yank func(string, time.Time) string
+		if marks.Active() {
+			yank = marks.Mark
+		}
+		out, err := renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, yank)
+		if err != nil && yank != nil {
+			// Serve the page unmarked rather than fail the listing.
+			slog.WarnContext(c.Request.Context(), "pypi listing marking failed", "name", name, "err", err)
 			return renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, nil)
 		}
 		return out, err
@@ -342,9 +350,10 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 
 // renderPypiMirrorIndex converts an upstream page (body, fetched from
 // pageURL) to format with every file url pointing at the registry's files
-// route. A file on a host that is not http(s) is dropped, and so is one hides
-// (nil: none) reports true for, given its file name and upload-time.
-func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format, hides func(string, time.Time) bool) ([]byte, error) {
+// route. A file on a host that is not http(s) is dropped. A file yank (nil:
+// none) returns a message for, given its file name and upload-time, is marked
+// yanked with it.
+func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format, yank func(string, time.Time) string) ([]byte, error) {
 	page, err := url.Parse(pageURL)
 	if err != nil {
 		return nil, err
@@ -353,8 +362,8 @@ func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name 
 	if err != nil {
 		return nil, err
 	}
-	if hides != nil {
-		pypireg.FilterIndex(doc, hides)
+	if yank != nil {
+		pypireg.MarkYanked(doc, yank)
 	}
 	pypiindex.RewriteFiles(doc, page, func(abs *url.URL) (string, bool) {
 		return pypiMirrorFileURL(registryURL, name, abs)

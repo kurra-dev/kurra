@@ -34,7 +34,6 @@ type dbBlockedArtifact struct {
 	FirstBlockedAt time.Time       `bun:"first_blocked_at,notnull"`
 	LastBlockedAt  time.Time       `bun:"last_blocked_at,notnull"`
 	BlockCount     int64           `bun:"block_count,notnull"`
-	HiddenCount    int64           `bun:"hidden_count,notnull"`
 	Status         string          `bun:"status,notnull"`
 	ResolvedAt     *time.Time      `bun:"resolved_at"`
 	AvailableAt    *time.Time      `bun:"available_at"`
@@ -44,7 +43,7 @@ func (r dbBlockedArtifact) toDomain() blockindex.Entry {
 	e := blockindex.Entry{
 		ID: r.ID, TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Path: r.Path,
 		Gate: r.Gate, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
-		BlockCount: r.BlockCount, HiddenCount: r.HiddenCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
+		BlockCount: r.BlockCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
 	}
 	_ = json.Unmarshal(r.Reasons, &e.Reasons)
 	_ = json.Unmarshal(r.ReferenceIDs, &e.References)
@@ -178,9 +177,14 @@ RETURNING b.*`, status, status, tenantID, id).Scan(ctx, &row)
 }
 
 func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]blockindex.RefusedFile, error) {
-	var rows []blockindex.RefusedFile
+	var rows []struct {
+		Version      string          `bun:"version"`
+		Path         string          `bun:"path"`
+		Reasons      json.RawMessage `bun:"reasons"`
+		ReferenceIDs json.RawMessage `bun:"reference_ids"`
+	}
 	err := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).
-		ColumnExpr("DISTINCT b.version, b.path").
+		ColumnExpr("DISTINCT b.version, b.path, b.reasons, b.reference_ids").
 		Where("b.tenant_id = ? AND b.ecosystem = ? AND b.name = ?", tenantID, ecosystem, name).
 		Where("b.status = ?", blockindex.StatusActive).
 		Where("b.gate IN (?)", bun.List(blockindex.ListedGates)).
@@ -188,7 +192,25 @@ func (s *Store) ActiveVersions(ctx context.Context, tenantID, ecosystem, name st
 	if err != nil {
 		return nil, fmt.Errorf("blockindex: active versions: %w", err)
 	}
-	return rows, nil
+	// One file can be refused by several gates; it is returned once, with
+	// what every gate said.
+	var out []blockindex.RefusedFile
+	index := map[[2]string]int{}
+	for _, r := range rows {
+		key := [2]string{r.Version, r.Path}
+		i, ok := index[key]
+		if !ok {
+			i = len(out)
+			index[key] = i
+			out = append(out, blockindex.RefusedFile{Version: r.Version, Path: r.Path})
+		}
+		var reasons, refs []string
+		_ = json.Unmarshal(r.Reasons, &reasons)
+		_ = json.Unmarshal(r.ReferenceIDs, &refs)
+		out[i].Reasons = append(out[i].Reasons, reasons...)
+		out[i].References = append(out[i].References, refs...)
+	}
+	return out, nil
 }
 
 // ActiveVersionsByEcosystem implements blockindex.EcosystemLister.
@@ -204,20 +226,6 @@ func (s *Store) ActiveVersionsByEcosystem(ctx context.Context, tenantID, ecosyst
 		return nil, fmt.Errorf("blockindex: active versions by ecosystem: %w", err)
 	}
 	return rows, nil
-}
-
-func (s *Store) TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error {
-	_, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
-		Set("last_blocked_at = GREATEST(last_blocked_at, ?)", at).
-		Set("hidden_count = hidden_count + ?", max(count, 1)).
-		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
-		Where("status = ?", blockindex.StatusActive).
-		Where("gate IN (?)", bun.List(blockindex.ListedGates)).
-		Exec(ctx)
-	if err != nil {
-		return fmt.Errorf("blockindex: touch listed: %w", err)
-	}
-	return nil
 }
 
 func (s *Store) ResolveAged(ctx context.Context, now time.Time) (int64, error) {

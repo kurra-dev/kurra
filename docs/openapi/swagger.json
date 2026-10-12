@@ -15562,7 +15562,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory\nchecks, license policy, typosquat reputation, minimum release age), including ones never cached because\nthe block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated\nor repeated list; an unknown status or gate is a 422. block_count counts refused downloads and\nhidden_count package listings that left the version out.",
+                "description": "Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory\nchecks, license policy, typosquat reputation, minimum release age), including ones never cached because\nthe block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated\nor repeated list; an unknown status or gate is a 422. block_count counts refused downloads.",
                 "produces": [
                     "application/json"
                 ],
@@ -29474,7 +29474,6 @@
                 "ecosystem",
                 "first_blocked_at",
                 "gate",
-                "hidden_count",
                 "id",
                 "last_blocked_at",
                 "name",
@@ -29489,7 +29488,7 @@
                     "type": "string"
                 },
                 "block_count": {
-                    "description": "BlockCount counts refused downloads; HiddenCount counts package\nlistings that left the version out.",
+                    "description": "BlockCount counts refused downloads.",
                     "type": "integer"
                 },
                 "ecosystem": {
@@ -29512,9 +29511,6 @@
                         "attestation",
                         "scan"
                     ]
-                },
-                "hidden_count": {
-                    "type": "integer"
                 },
                 "id": {
                     "type": "string"

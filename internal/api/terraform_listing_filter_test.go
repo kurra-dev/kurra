@@ -8,9 +8,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/blockindex"
 )
 
-// A version the tenant has been refused is left out of the lists Terraform
-// resolves from, so it picks an older one instead of failing at download.
-func TestTerraformMirror_VersionListsLeaveOutRefusedVersions(t *testing.T) {
+// A version the tenant has been refused stays in the lists Terraform resolves
+// from, so a request for it is refused with the reason at download.
+func TestTerraformMirror_VersionListsKeepRefusedVersions(t *testing.T) {
 	env := newTFMirrorEnv(t)
 	for _, path := range []string{
 		"/terraform/providers/v1/acme/widget/versions",
@@ -31,8 +31,8 @@ func TestTerraformMirror_VersionListsLeaveOutRefusedVersions(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("GET %s: status = %d", path, rec.Code)
 		}
-		if strings.Contains(rec.Body.String(), `"1.0.0"`) {
-			t.Fatalf("GET %s: the refused version is still listed: %s", path, rec.Body.String())
+		if !strings.Contains(rec.Body.String(), `"1.0.0"`) {
+			t.Fatalf("GET %s: the refused version must stay listed: %s", path, rec.Body.String())
 		}
 	}
 }

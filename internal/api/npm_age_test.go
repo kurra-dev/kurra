@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,7 +49,9 @@ func npmAgeEnv(t *testing.T, rule ageTestRule, withRule bool) *npmMirrorEnv {
 	return env
 }
 
-func TestNpmAge_PackumentHidesFreshVersions(t *testing.T) {
+// A version inside the minimum release age stays listed, deprecated with the
+// policy's reason and threshold, and is not what "latest" points at.
+func TestNpmAge_PackumentMarksFreshVersions(t *testing.T) {
 	cutoff := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	env := npmAgeEnv(t, ageTestRule{cutoff: cutoff}, true)
 
@@ -57,21 +60,26 @@ func TestNpmAge_PackumentHidesFreshVersions(t *testing.T) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 	var doc struct {
-		DistTags map[string]string          `json:"dist-tags"`
-		Versions map[string]json.RawMessage `json:"versions"`
-		Time     map[string]string          `json:"time"`
+		DistTags map[string]string `json:"dist-tags"`
+		Versions map[string]struct {
+			Deprecated string `json:"deprecated"`
+		} `json:"versions"`
+		Time map[string]string `json:"time"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := doc.Versions["1.0.0"]; !ok {
-		t.Fatal("old version must stay")
+	if len(doc.Versions) != 2 || doc.Time["2.0.0"] == "" {
+		t.Fatalf("every version stays listed: %s", rec.Body)
 	}
-	if _, ok := doc.Versions["2.0.0"]; ok {
-		t.Fatal("fresh version must be hidden")
+	if doc.Versions["1.0.0"].Deprecated != "" {
+		t.Fatal("an old version must not be marked")
 	}
-	if _, ok := doc.Time["2.0.0"]; ok {
-		t.Fatal("fresh version time must be removed")
+	msg := doc.Versions["2.0.0"].Deprecated
+	for _, want := range []string{"pkg 2.0.0", "minimum release age policy", "policy requires 7 days"} {
+		if !strings.Contains(msg, want) {
+			t.Fatalf("deprecated = %q, want it to say %q", msg, want)
+		}
 	}
 	if doc.DistTags["latest"] != "1.0.0" {
 		t.Fatalf("latest = %q", doc.DistTags["latest"])
@@ -89,14 +97,7 @@ func TestNpmAge_NoRuleLeavesPackumentUntouched(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
-	var doc struct {
-		DistTags map[string]string          `json:"dist-tags"`
-		Versions map[string]json.RawMessage `json:"versions"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
-		t.Fatal(err)
-	}
-	if len(doc.Versions) != 2 || doc.DistTags["latest"] != "2.0.0" {
+	if strings.Contains(rec.Body.String(), "deprecated") || !strings.Contains(rec.Body.String(), `"latest":"2.0.0"`) {
 		t.Fatalf("body changed: %s", rec.Body)
 	}
 }

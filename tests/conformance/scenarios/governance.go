@@ -19,7 +19,7 @@ func governanceScenarios() []*engine.Scenario {
 				res := artifactResource(ref)
 				setGovernance(c, governanceEntry{Name: ref.Name, Version: "1.0.0", Decision: "block", Reason: "conformance block"})
 
-				run := require451(c, res, "blocked by policy")
+				run := require451(c, res, "blocked by kurra policy")
 				engine.RequireNoUpstreamRequest(c.T, run, upstreamArtifact(res))
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Absent)
@@ -27,29 +27,29 @@ func governanceScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:     "governance-block-then-listing-steers-clients-away",
+			Name:     "governance-block-keeps-the-version-listed",
 			Category: "governance",
 			Profile:  "enterprise",
-			Description: "Blocking a package's newest version: the first client to resolve it is refused, " +
-				"after which the package's listing omits the version and clients resolve to an allowed one.",
+			Description: "Blocking a package's newest version: the client to resolve it is refused, " +
+				"and the package's listing still names the version, so the refusal and its reason are what a client sees.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureMultiVersion)
-				older, newer := ref.At(ref.Releases[0]), ref.At(ref.Releases[1])
+				newer := ref.At(ref.Releases[1])
 				setGovernance(c, governanceEntry{Name: ref.Name, Version: "2.0.0", Decision: "block"})
 
 				first := c.RunRef(engine.OpInstall, ref)
 				engine.RequireFailure(c.T, first)
 				engine.RequireProxyRequest(c.T, first, artifact(c, newer.Resources[0]).Status(451))
 
-				c.FreshClient()
-				second := c.RunRef(engine.OpInstall, ref)
-				engine.RequireSuccess(c.T, second)
-				engine.RequirePresence(c.T, c, older, engine.Intact)
-
 				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, listing, 200)
-				engine.RequireBodyNotContains(c.T, listing, `"2.0.0"`)
+				engine.RequireBodyContains(c.T, listing, `"2.0.0"`)
 				engine.RequireBodyContains(c.T, listing, `"1.0.0"`)
+				if c.Spec.Ecosystem == "npm" {
+					// npm marks the version deprecated with the refusal, which keeps ranges
+					// on an allowed release while an exact pin reaches the download.
+					engine.RequireBodyContains(c.T, listing, `"deprecated":"Access is denied`)
+				}
 			},
 		},
 		{

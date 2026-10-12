@@ -301,22 +301,7 @@ func (m *nugetMirror) serveVersions(c *gin.Context, reg registries.Registry, id 
 	if !ok {
 		return
 	}
-	body := res.Body
-	if f := m.listingFilter(c, principal, reg, id, adapter); f.Active() {
-		if out, changed, err := nugetreg.FilterVersionsByAge(body, f.Times, f.Hides); err != nil {
-			slog.WarnContext(c.Request.Context(), "nuget version list not age-filtered", "id", id, "err", err)
-		} else if changed {
-			body = out
-		}
-	}
-	m.serveDoc(c, res, body)
-}
-
-// listingFilter returns the filter hiding too-new and refused versions from
-// id's listings, or nil when nothing is hidden.
-func (m *nugetMirror) listingFilter(c *gin.Context, principal auth.Principal, reg registries.Registry, id string, adapter *nugetreg.Adapter) *listingFilter {
-	art := nugetMirrorArtifact(reg, strings.ToLower(id), "", "")
-	return newListingFilter(c.Request.Context(), m.deps, principal, art, adapter)
+	m.serveDoc(c, res, res.Body)
 }
 
 // servePackage serves the .nupkg or .nuspec of one version, cache-through.
@@ -414,16 +399,6 @@ func (m *nugetMirror) serveRegistration(c *gin.Context, reg registries.Registry,
 	})
 	if !ok {
 		return
-	}
-	// Leaf documents are not listings; the download gate covers them.
-	if lr := strings.ToLower(rest); lr == "index.json" || strings.HasPrefix(lr, "page/") {
-		if f := m.listingFilter(c, principal, reg, id, adapter); f.Active() {
-			if out, changed, err := nugetreg.FilterRegistrationByAge(body, f.Hides); err != nil {
-				slog.WarnContext(c.Request.Context(), "nuget registration not age-filtered", "id", id, "err", err)
-			} else if changed {
-				body = out
-			}
-		}
 	}
 	m.serveDoc(c, res, body)
 }

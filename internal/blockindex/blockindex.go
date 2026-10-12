@@ -46,7 +46,7 @@ type Event struct {
 	Backlog bool
 }
 
-// ListedGates are the gates whose refusals hide a version from package
+// ListedGates are the gates whose refusals mark a version in package
 // listings. Release age has its own listing rule, reputation refuses a whole
 // name, and an unavailable advisory check is transient.
 var ListedGates = []string{policy.GateGovernance, policy.GateAdvisory, policy.GateLicense}
@@ -64,10 +64,8 @@ type Entry struct {
 	References     []string
 	FirstBlockedAt time.Time
 	LastBlockedAt  time.Time
-	// BlockCount counts refused downloads; HiddenCount counts package
-	// listings that left the version out.
+	// BlockCount counts refused downloads.
 	BlockCount  int64
-	HiddenCount int64
 	Status      string
 	ResolvedAt  *time.Time
 	AvailableAt *time.Time
@@ -117,14 +115,11 @@ type Store interface {
 	// PruneResolved deletes entries resolved before cutoff.
 	PruneResolved(ctx context.Context, cutoff time.Time) (int64, error)
 	// ActiveVersions lists the versions and files of one package a
-	// ListedGates gate currently refuses for the tenant, for hiding them from
-	// listings.
+	// ListedGates gate currently refuses for the tenant, with what the gates
+	// said, for marking them in listings.
 	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]RefusedFile, error)
 	// ResolveAged resolves every active entry whose AvailableAt has passed.
 	ResolveAged(ctx context.Context, now time.Time) (int64, error)
-	// TouchListed counts count more listings, at at, that left out the
-	// package's active entries listings hide (ListedGates).
-	TouchListed(ctx context.Context, tenantID, ecosystem, name string, count int64, at time.Time) error
 }
 
 // Recheckers dispatches each entry to the first Rechecker evaluating its gate.
@@ -151,6 +146,9 @@ func (rs Recheckers) Recheck(ctx context.Context, orgID string, e Entry) (string
 type RefusedFile struct {
 	Version string
 	Path    string
+	// Reasons and References are what the refusing gates said, as in Entry.
+	Reasons    []string
+	References []string
 }
 
 // RefusedVersion is one actively refused version of a named package.
@@ -214,8 +212,7 @@ type pendingEntry struct {
 	lastWrite time.Time
 	count     int64
 	// event is the latest refusal, written with the held-back count.
-	event   Event
-	listing bool
+	event Event
 }
 
 // FlushInterval is how often Run writes held-back counts.
@@ -240,7 +237,7 @@ func (r *Recorder) Record(ctx context.Context, e Event) {
 		}
 		return
 	}
-	r.add(ctx, key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}, e, false)
+	r.add(ctx, key{e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate}, e)
 }
 
 // Resolve closes the tenant's open entries for the package version under
@@ -256,26 +253,12 @@ func (r *Recorder) Resolve(ctx context.Context, tenantID, ecosystem, name, versi
 	}
 }
 
-// listingGate keys a package's listing requests apart from its per-file
-// refusals in the Recorder's coalescing map.
-const listingGate = "listing"
-
-// RecordListing counts a package listing served with the package's refused
-// versions left out against those versions' entries (Store.TouchListed).
-// Writes are coalesced like Record's.
-func (r *Recorder) RecordListing(ctx context.Context, tenantID, ecosystem, name string) {
-	if tenantID == "" {
-		return
-	}
-	r.add(ctx, key{tenantID, ecosystem, name, "", "", listingGate}, Event{TenantID: tenantID, Ecosystem: ecosystem, Name: name}, true)
-}
-
-func (r *Recorder) add(ctx context.Context, k key, e Event, listing bool) {
+func (r *Recorder) add(ctx context.Context, k key, e Event) {
 	now := r.now()
 	r.mu.Lock()
 	p, ok := r.pending[k]
 	if !ok {
-		p = &pendingEntry{listing: listing}
+		p = &pendingEntry{}
 		r.pending[k] = p
 	}
 	p.count++
@@ -290,36 +273,29 @@ func (r *Recorder) add(ctx context.Context, k key, e Event, listing bool) {
 	r.evictLocked(now)
 	r.mu.Unlock()
 
-	r.write(ctx, e, listing, count, now)
+	r.write(ctx, e, count, now)
 }
 
-func (r *Recorder) write(ctx context.Context, e Event, listing bool, count int64, at time.Time) {
+func (r *Recorder) write(ctx context.Context, e Event, count int64, at time.Time) {
 	ctx = context.WithoutCancel(ctx)
-	var err error
-	if listing {
-		err = r.Store.TouchListed(ctx, e.TenantID, e.Ecosystem, e.Name, count, at)
-	} else {
-		err = r.Store.Upsert(ctx, e, count, at)
-	}
-	if err != nil && r.Logger != nil {
+	if err := r.Store.Upsert(ctx, e, count, at); err != nil && r.Logger != nil {
 		r.Logger.WarnContext(ctx, "blockindex: record refusal", "tenant_id", e.TenantID, "ecosystem", e.Ecosystem,
-			"name", e.Name, "gate", e.Gate, "listing", listing, "err", err)
+			"name", e.Name, "gate", e.Gate, "err", err)
 	}
 }
 
 // Flush writes every count held back since its entry's last write.
 func (r *Recorder) Flush(ctx context.Context) {
 	type held struct {
-		event   Event
-		listing bool
-		count   int64
+		event Event
+		count int64
 	}
 	now := r.now()
 	var items []held
 	r.mu.Lock()
 	for _, p := range r.pending {
 		if p.count > 0 {
-			items = append(items, held{p.event, p.listing, p.count})
+			items = append(items, held{p.event, p.count})
 			p.count = 0
 			p.lastWrite = now
 		}
@@ -327,7 +303,7 @@ func (r *Recorder) Flush(ctx context.Context) {
 	r.mu.Unlock()
 	for _, it := range items {
 		it.event.Backlog = true
-		r.write(ctx, it.event, it.listing, it.count, now)
+		r.write(ctx, it.event, it.count, now)
 	}
 }
 

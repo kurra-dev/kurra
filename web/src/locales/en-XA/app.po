@@ -3342,12 +3342,6 @@ msgstr ""
 msgid "blocked-packages.fact-gate"
 msgstr ""
 
-#. Drawer label: how many times a package listing left the refused version out.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.fact-hidden-count"
-msgstr ""
-
 #. Drawer label: when a pull was last refused.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3508,12 +3502,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.gate-signature-explain"
-msgstr ""
-
-#. Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.hidden-note"
 msgstr ""
 
 #. Link that opens an email to the sales team.

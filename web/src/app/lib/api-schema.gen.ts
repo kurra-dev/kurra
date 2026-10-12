@@ -1067,10 +1067,7 @@ export interface components {
              *     policy; the entry resolves then.
              */
             available_at?: string;
-            /**
-             * @description BlockCount counts refused downloads; HiddenCount counts package
-             *     listings that left the version out.
-             */
+            /** @description BlockCount counts refused downloads. */
             block_count: number;
             ecosystem: string;
             first_blocked_at: string;
@@ -1079,7 +1076,6 @@ export interface components {
              * @enum {string}
              */
             gate: "governance" | "advisory" | "advisory_unavailable" | "license" | "reputation" | "min_age" | "signature" | "attestation" | "scan";
-            hidden_count: number;
             id: string;
             last_blocked_at: string;
             name: string;

@@ -4,109 +4,143 @@ import (
 	"context"
 	"log/slog"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// listingFilter hides versions from one package's metadata listing that a
-// download would refuse: too-new versions (minimum release age) and versions
-// a gate has refused for the tenant (the blocked-artifact index). A resolver
-// then falls back to an allowed version instead of failing at download. The
-// download gates enforce the policy; this is the listing-side convenience,
-// so every method is safe on a nil *listingFilter (nothing applies: serve the
-// document as it came).
-type listingFilter struct {
-	ctx  context.Context
-	rule cache.AgeRule
-	// blocked holds the refused versions and file names, the two keys a
-	// listing passes to Hides.
-	blocked map[string]bool
+// listingMarks says, for a listing that carries a per-version or per-file
+// marker (npm's "deprecated", PyPI's "yanked"), why a download will be
+// refused: the version is refused by a gate (the blocked-artifact index) or is
+// inside the minimum release age. Nothing is hidden from any listing: a refused
+// version stays listed, so a client that asks for it, or whose range selects
+// it, reaches the download and reads the reason there. The download gates
+// enforce the policy; the marker only tells a client early. Every method is
+// safe on a nil *listingMarks (nothing is marked).
+type listingMarks struct {
+	ctx     context.Context
+	art     registry.Artifact
+	rule    ageRule
+	refused func(key string) string
 }
 
-// newListingFilter returns the filter for art's package for the caller's
-// tenant, or nil when nothing is hidden.
-func newListingFilter(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) *listingFilter {
-	var rule cache.AgeRule
+// ageRule is the part of cache.AgeRule a listing uses.
+type ageRule interface {
+	Refusal(ctx context.Context, version string, releasedAt time.Time) string
+	ReleaseTimes(ctx context.Context, versions []string) map[string]time.Time
+}
+
+// newListingMarks returns the marker for art's package for the caller's
+// tenant, or nil when nothing is marked.
+func newListingMarks(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) *listingMarks {
+	var rule ageRule
 	if deps.Gateway != nil {
-		rule = deps.Gateway.MetadataAgeRule(ctx, principal, art, adapter)
+		if r := deps.Gateway.MetadataAgeRule(ctx, principal, art, adapter); r != nil {
+			rule = r
+		}
 	}
-	blocked := blockedListingKeys(ctx, deps, principal, art)
-	if len(blocked) > 0 {
-		recordListing(ctx, deps, principal, art)
-	}
-	if rule == nil && len(blocked) == 0 {
+	refused := refusedMarker(ctx, deps, principal, art)
+	if rule == nil && refused == nil {
 		return nil
 	}
-	return &listingFilter{ctx: ctx, rule: rule, blocked: blocked}
+	return &listingMarks{ctx: ctx, art: art, rule: rule, refused: refused}
 }
 
-// listingRecorder counts a listing that hid refused versions;
-// *blockindex.Recorder satisfies it.
-type listingRecorder interface {
-	RecordListing(ctx context.Context, tenantID, ecosystem, name string)
-}
+// Active reports whether anything may be marked.
+func (m *listingMarks) Active() bool { return m != nil }
 
-// recordListing counts this listing against the package's hidden versions,
-// so a resolver steered away from them still shows as a refused request.
-func recordListing(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact) {
-	if deps.Gateway == nil {
-		return
+// Mark returns the message to mark key (a version, or a file name for
+// listings keyed by file), published at releasedAt (zero when the document
+// gives no time), with; "" when its download will not be refused.
+func (m *listingMarks) Mark(key string, releasedAt time.Time) string {
+	if m == nil || key == "" {
+		return ""
 	}
-	if r, ok := deps.Gateway.Refusals.(listingRecorder); ok {
-		r.RecordListing(ctx, principal.TenantID, art.Ecosystem, art.Name)
+	if m.refused != nil {
+		if msg := m.refused(key); msg != "" {
+			return msg
+		}
 	}
+	if m.rule == nil {
+		return ""
+	}
+	reason := m.rule.Refusal(m.ctx, key, releasedAt)
+	if reason == "" {
+		return ""
+	}
+	a := m.art
+	a.Version = ""
+	if a.Ecosystem == registries.PyPI {
+		a.Path = key
+	} else {
+		a.Version = key
+	}
+	return ageBlockedMessage(a, reason)
 }
 
-// blockedListingKeys reads the tenant's actively refused versions of art's
-// package. A lookup error hides nothing: the download gate still refuses.
-func blockedListingKeys(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact) map[string]bool {
+// Times resolves publish times for versions a document lists without any.
+func (m *listingMarks) Times(versions []string) map[string]time.Time {
+	if m == nil || m.rule == nil {
+		return nil
+	}
+	return m.rule.ReleaseTimes(m.ctx, versions)
+}
+
+// ageBlockedMessage is what a client is told about a version the minimum
+// release age policy refuses. reason is the policy's own: how old the version
+// is, the age it requires, and when it clears.
+func ageBlockedMessage(art registry.Artifact, reason string) string {
+	subject := art.Name
+	if v := artifactVersion(art); v != "" {
+		subject += " " + v
+	}
+	return oneLine("Access is denied: " + subject + " is blocked by kurra's minimum release age policy: " +
+		strings.TrimRight(reason, ".") + ". Ask an administrator to review this decision.")
+}
+
+// refusedMarker returns, for a listing that carries a per-version or per-file
+// marker, the message to mark a version refused by a gate with: why the
+// download will be refused. The key is a version, or a file name for listings
+// keyed by file. nil when the tenant has no refused versions of art's package
+// or the lookup is unavailable; the download gate still refuses.
+func refusedMarker(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact) func(key string) string {
 	if deps.BlockedArtifacts == nil || principal.TenantID == "" {
 		return nil
 	}
 	refused, err := deps.BlockedArtifacts.ActiveVersions(ctx, principal.TenantID, art.Ecosystem, art.Name)
 	if err != nil {
-		slog.WarnContext(ctx, "blocked versions lookup failed; listing them", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+		slog.WarnContext(ctx, "blocked versions lookup failed; not marking them", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
 		return nil
 	}
 	if len(refused) == 0 {
 		return nil
 	}
-	keys := make(map[string]bool, 2*len(refused))
-	for _, r := range refused {
-		if r.Version != "" {
-			keys[r.Version] = true
+	return func(key string) string {
+		if key == "" {
+			return ""
 		}
-		if r.Path != "" {
-			keys[path.Base(r.Path)] = true
+		var verdict policy.Verdict
+		var match *blockindex.RefusedFile
+		for i, r := range refused {
+			if r.Version != key && (r.Path == "" || path.Base(r.Path) != key) {
+				continue
+			}
+			if match == nil {
+				match = &refused[i]
+			}
+			verdict.Reasons = append(verdict.Reasons, r.Reasons...)
+			verdict.References = append(verdict.References, r.References...)
 		}
+		if match == nil {
+			return ""
+		}
+		a := art
+		a.Version, a.Path = match.Version, match.Path
+		return oneLine(blockedMessage(ctx, &deps, a, verdict))
 	}
-	return keys
-}
-
-// Active reports whether anything is hidden.
-func (f *listingFilter) Active() bool { return f != nil }
-
-// Hides reports whether version (a version, or a file name for listings
-// keyed by file), published at releasedAt (zero when the document gives no
-// time), is kept out of the listing.
-func (f *listingFilter) Hides(version string, releasedAt time.Time) bool {
-	if f == nil {
-		return false
-	}
-	if f.blocked[version] {
-		return true
-	}
-	return f.rule != nil && f.rule.Hides(f.ctx, version, releasedAt)
-}
-
-// Times resolves publish times for versions a document lists without any.
-// Only the age rule needs them.
-func (f *listingFilter) Times(versions []string) map[string]time.Time {
-	if f == nil || f.rule == nil {
-		return nil
-	}
-	return f.rule.ReleaseTimes(f.ctx, versions)
 }

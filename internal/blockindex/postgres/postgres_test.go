@@ -258,8 +258,8 @@ func TestStore_ActiveVersions(t *testing.T) {
 	ctx := context.Background()
 	tenantID := newTenant()
 	for _, ev := range []blockindex.Event{
-		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Block},
-		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateLicense, Decision: policy.Block},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Block, Reasons: []string{"Prototype pollution"}, References: []string{"GHSA-aaaa-bbbb-cccc"}},
+		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "1.0.0", Path: "pkg-1.0.0.tgz", Gate: policy.GateLicense, Decision: policy.Block, Reasons: []string{"GPL-3.0 is not allowed"}},
 		{TenantID: tenantID, Ecosystem: "npm", Name: "pkg", Version: "2.0.0", Path: "pkg-2.0.0.tgz", Gate: policy.GateAdvisory, Decision: policy.Block},
 		{TenantID: tenantID, Ecosystem: "npm", Name: "other", Version: "1.0.0", Gate: policy.GateAdvisory, Decision: policy.Block},
 	} {
@@ -278,23 +278,8 @@ func TestStore_ActiveVersions(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Version != "1.0.0" || got[0].Path != "pkg-1.0.0.tgz" {
 		t.Fatalf("ActiveVersions = %+v, %v; want only 1.0.0 once", got, err)
 	}
-
-	// A listing that hid them counts against the hidden entries only, apart
-	// from their refused downloads.
-	later := time.Now().Add(time.Hour)
-	if err := store.TouchListed(ctx, tenantID, "npm", "pkg", 3, later); err != nil {
-		t.Fatal(err)
-	}
-	page, err := store.List(ctx, tenantID, blockindex.Filter{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range page.Entries {
-		touched := e.LastBlockedAt.Equal(later.Truncate(time.Microsecond))
-		listed := e.Name == "pkg" && e.Status == blockindex.StatusActive && e.Gate != policy.GateMinAge
-		if touched != listed || (listed && (e.HiddenCount != 3 || e.BlockCount != 1)) {
-			t.Errorf("%s@%s %s %s: blocked %d, hidden %d, last %v", e.Name, e.Version, e.Gate, e.Status, e.BlockCount, e.HiddenCount, e.LastBlockedAt)
-		}
+	if len(got[0].Reasons) != 2 || len(got[0].References) != 1 || got[0].References[0] != "GHSA-aaaa-bbbb-cccc" {
+		t.Fatalf("1.0.0 reasons/references = %v / %v; want both gates' reasons and the advisory id", got[0].Reasons, got[0].References)
 	}
 }
 

@@ -17,7 +17,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -259,42 +258,12 @@ func serveHelmMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry) {
 			return
 		}
 	}
-	out := ix.RenderFiltered(func(name string) bool { return denied[name] }, helmRefusedVersions(c, deps, principal, ix), extras)
+	out := ix.Render(func(name string) bool { return denied[name] }, extras)
 
 	setStaleHeaders(c, res)
 	sum := sha256.Sum256(out)
 	c.Header("Cache-Control", "no-cache")
 	serveBuffered(c, "text/yaml; charset=utf-8", responseValidators{ETag: `"` + hex.EncodeToString(sum[:16]) + `"`}, out)
-}
-
-// helmRefusedVersions reports the chart versions a download would refuse for
-// the tenant, so the index leaves them out and Helm resolves another one. nil
-// when nothing is refused or the lookup is unavailable: the download gate
-// still refuses them.
-func helmRefusedVersions(c *gin.Context, deps Deps, principal auth.Principal, ix *helmrepo.Index) func(name, version string) bool {
-	lister, ok := deps.BlockedArtifacts.(blockindex.EcosystemLister)
-	if !ok || principal.TenantID == "" {
-		return nil
-	}
-	ctx := c.Request.Context()
-	refused, err := lister.ActiveVersionsByEcosystem(ctx, principal.TenantID, registries.Helm)
-	if err != nil {
-		slog.WarnContext(ctx, "blocked chart versions lookup failed; listing them", "err", err)
-		return nil
-	}
-	if len(refused) == 0 {
-		return nil
-	}
-	set := make(map[[2]string]bool, len(refused))
-	counted := map[string]bool{}
-	for _, r := range refused {
-		set[[2]string{r.Name, r.Version}] = true
-		if _, listed := ix.Lookup(r.Name, r.Version); listed && !counted[r.Name] {
-			counted[r.Name] = true
-			recordListing(ctx, deps, principal, registry.Artifact{Ecosystem: registries.Helm, Name: r.Name})
-		}
-	}
-	return func(name, version string) bool { return set[[2]string{name, version}] }
 }
 
 // helmSidecars remembers the sidecars already read. A sidecar never changes

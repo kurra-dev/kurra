@@ -3342,12 +3342,6 @@ msgstr "First blocked"
 msgid "blocked-packages.fact-gate"
 msgstr "Gate"
 
-#. Drawer label: how many times a package listing left the refused version out.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.fact-hidden-count"
-msgstr "Hidden from listings"
-
 #. Drawer label: when a pull was last refused.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3509,12 +3503,6 @@ msgstr "Registry signature"
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.gate-signature-explain"
 msgstr "The signature the registry published for this version is missing or does not verify."
-
-#. Note under the hidden-from-listings number in the drawer: a client asked for the package's versions and this one was left out.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.hidden-note"
-msgstr "Times a package listing left this version out, so clients picked another version."
 
 #. Link that opens an email to the sales team.
 #. js-lingui-explicit-id

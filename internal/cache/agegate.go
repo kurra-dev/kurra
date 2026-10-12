@@ -46,15 +46,16 @@ type ReleaseTimer interface {
 	ReleaseTimesFor(ctx context.Context, version string) (map[string]time.Time, error)
 }
 
-// AgeRule decides which versions a metadata document should hide. It is
-// the listing-side half of the policy: AgeChecker refuses a download, the
-// rule keeps a too-new version out of what a resolver sees, so it falls
-// back to an older one instead of failing.
+// AgeRule decides which versions a metadata document should mark as refused.
+// It is the listing-side half of the policy: AgeChecker refuses a download,
+// the rule says in a listing which versions that will be, with the reason, so
+// a client that reaches the refusal has already been told why.
 type AgeRule interface {
-	// Hides reports whether a version published at releasedAt (zero when
-	// unknown) is hidden. It applies the same decision as the download
-	// gate, exemptions and advisory fixes included.
-	Hides(ctx context.Context, version string, releasedAt time.Time) bool
+	// Refusal returns why a version published at releasedAt (zero when
+	// unknown) will be refused, or "" when it will not. It applies the same
+	// decision as the download gate, exemptions and advisory fixes included,
+	// and the reason names the policy's threshold.
+	Refusal(ctx context.Context, version string, releasedAt time.Time) string
 	// ReleaseTimes resolves publish times for versions a document lists
 	// without them, from the store or upstream. A version it cannot resolve
 	// is absent from the result.

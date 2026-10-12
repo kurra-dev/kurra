@@ -315,7 +315,6 @@ function stubBackend(permissions = baseMe.permissions) {
           first_blocked_at: "2026-10-01T00:00:00Z",
           last_blocked_at: "2026-10-01T00:00:00Z",
           block_count: 1,
-          hidden_count: 0,
         });
       }
       if (p.endsWith("/security/blocked-artifacts")) {

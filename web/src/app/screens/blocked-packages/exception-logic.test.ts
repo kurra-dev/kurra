@@ -28,7 +28,6 @@ const entry = (over: Partial<BlockedEntry> = {}): BlockedEntry => ({
   first_blocked_at: "2026-10-01T00:00:00Z",
   last_blocked_at: "2026-10-02T00:00:00Z",
   block_count: 1,
-  hidden_count: 0,
   status: "active",
   tenant_id: "t1",
   ...over,
