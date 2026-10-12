@@ -18,6 +18,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
   Ellipsis,
   ExternalLink,
   Eye,
@@ -71,6 +72,7 @@ export type UiIconName =
   | "copy"
   | "cube"
   | "delete"
+  | "download"
   | "edit"
   | "error"
   | "external-link"
@@ -146,6 +148,7 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   copy: { component: Copy, meaning: "copy to the clipboard" },
   cube: { component: Box, meaning: "an empty collection (empty-state glyph)" },
   delete: { component: Trash2, meaning: "delete" },
+  download: { component: Download, meaning: "download a file" },
   edit: { component: Pencil, meaning: "edit" },
   error: { component: OctagonAlert, meaning: "error marker beside text" },
   "external-link": { component: ExternalLink, meaning: "opens elsewhere" },
