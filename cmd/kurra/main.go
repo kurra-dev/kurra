@@ -194,6 +194,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/nugethosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
+	oauthcodepg "github.com/kurra-dev/kurra/internal/oauthcode/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
@@ -1424,6 +1425,7 @@ func main() {
 		HostedNameFinders:     hostedNameFinders,
 		DenyInvalidator:       mirrorDenier,
 		MirrorDenier:          mirrorDenier,
+		OAuthCodes:            oauthcodepg.New(database),
 		SigningKeys:           signingkeyspg.New(database),
 		OCILineage:            signaturepg.NewLineage(database),
 		Tombstones:            tombstonespg.New(database),

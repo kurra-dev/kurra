@@ -81,6 +81,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -472,7 +473,12 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
 			return
 		}
-		if terraformOAuthCodeConsumed(code.Nonce, code.ExpiresAt) {
+		used, err := terraformOAuthCodeConsumed(c.Request.Context(), deps, code.Nonce, code.ExpiresAt)
+		if err != nil {
+			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "could not verify the code is unused")
+			return
+		}
+		if used {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "code has already been used")
 			return
 		}
@@ -740,34 +746,18 @@ func signTerraformOAuth(payload string) []byte {
 	return mac.Sum(nil)
 }
 
-// terraformOAuthConsumed tracks which authorization codes' nonces have
-// already been exchanged, so a code can't be redeemed for more than one
-// token. In-memory only, hand-rolled — same dependency-light posture and
-// the same category of HA gap as cache.Gateway's inflight/rateLimiter (see
-// the architecture doc): a second instance behind a load balancer doesn't
-// see another instance's consumed set, so a code could in principle be
-// replayed once per instance within its short TTL. Low severity even
-// then — replay only mints another token scoped to the same
-// already-verified principal, never a privilege escalation.
-var (
-	terraformOAuthConsumedMu sync.Mutex
-	terraformOAuthConsumed   = map[string]time.Time{}
-)
+// terraformOAuthFallbackCodes backs the single-use check when Deps carries
+// no OAuthCodes store (tests, single-instance use).
+var terraformOAuthFallbackCodes = oauthcode.NewMemory()
 
-func terraformOAuthCodeConsumed(nonce string, expiresAt time.Time) bool {
-	terraformOAuthConsumedMu.Lock()
-	defer terraformOAuthConsumedMu.Unlock()
-
-	now := time.Now()
-	for n, exp := range terraformOAuthConsumed {
-		if now.After(exp) {
-			delete(terraformOAuthConsumed, n)
-		}
+// terraformOAuthCodeConsumed records the code's nonce and reports whether it
+// was already redeemed. A store error is returned so the caller can refuse
+// the exchange rather than risk a replay.
+func terraformOAuthCodeConsumed(ctx context.Context, deps Deps, nonce string, expiresAt time.Time) (bool, error) {
+	var store oauthcode.Store = terraformOAuthFallbackCodes
+	if deps.OAuthCodes != nil {
+		store = deps.OAuthCodes
 	}
-
-	if _, seen := terraformOAuthConsumed[nonce]; seen {
-		return true
-	}
-	terraformOAuthConsumed[nonce] = expiresAt
-	return false
+	first, err := store.Consume(ctx, nonce, expiresAt)
+	return !first, err
 }

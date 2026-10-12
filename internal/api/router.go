@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/orgaccess"
@@ -444,6 +445,9 @@ type Deps struct {
 	// MavenMaxMetadataBytes is the same cap for a Maven mirror's
 	// maven-metadata.xml and its checksums.
 	MavenMaxMetadataBytes int64
+	// OAuthCodes records redeemed Terraform login authorization codes,
+	// shared across replicas. Nil falls back to a per-process set.
+	OAuthCodes oauthcode.Store
 	// SigningKeys backs the public signing keys registered on hosted
 	// registries (internal/signingkeys).
 	SigningKeys signingkeys.Store

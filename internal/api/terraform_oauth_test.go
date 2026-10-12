@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -366,6 +368,55 @@ func TestTerraformTokenHandler_RejectsReplayedCode(t *testing.T) {
 	}
 	if got := exchange(); got != http.StatusBadRequest {
 		t.Fatalf("replayed exchange status = %d, want 400", got)
+	}
+}
+
+type failingCodeStore struct{}
+
+func (failingCodeStore) Consume(context.Context, string, time.Time) (bool, error) {
+	return false, errors.New("store down")
+}
+
+func terraformExchangeStatus(deps Deps, code, redirectURI, verifier string) int {
+	form := url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"redirect_uri":  {redirectURI},
+		"client_id":     {terraformOAuthClientID},
+		"code_verifier": {verifier},
+	}
+	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	terraformTokenHandler(deps)(newTestContext(rec, req))
+	return rec.Code
+}
+
+func TestTerraformTokenHandler_CodeRedeemsOnceAcrossReplicas(t *testing.T) {
+	shared := oauthcode.NewMemory()
+	replicaA := Deps{Tokens: newFakeTokenStore(), OAuthCodes: shared}
+	replicaB := Deps{Tokens: newFakeTokenStore(), OAuthCodes: shared}
+
+	verifier, challenge := terraformOAuthPKCE()
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, UserID: "u1"}
+	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
+
+	if got := terraformExchangeStatus(replicaA, code, redirectURI, verifier); got != http.StatusOK {
+		t.Fatalf("first replica status = %d, want 200", got)
+	}
+	if got := terraformExchangeStatus(replicaB, code, redirectURI, verifier); got != http.StatusBadRequest {
+		t.Fatalf("second replica status = %d, want 400", got)
+	}
+}
+
+func TestTerraformTokenHandler_FailsClosedWhenCodeStoreErrors(t *testing.T) {
+	verifier, challenge := terraformOAuthPKCE()
+	principal := auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, UserID: "u1"}
+	code, redirectURI := terraformAuthorizeMintCode(t, principal, challenge)
+
+	deps := Deps{Tokens: newFakeTokenStore(), OAuthCodes: failingCodeStore{}}
+	if got := terraformExchangeStatus(deps, code, redirectURI, verifier); got != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500", got)
 	}
 }
 
