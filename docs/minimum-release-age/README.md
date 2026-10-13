@@ -72,6 +72,9 @@ The package detail screen shows a waived version as allowed, with the reason.
 | Maven     | `Last-Modified` of the version's `.pom`                   | the repository                | not marked; refused at download                            |
 | Terraform | `published_at` of the provider or module version document | the registry (the public Terraform Registry) | not marked; refused at download        |
 | Helm      | `created` of the chart's entry in the repository index    | the repository's index tool   | not marked; refused at download                            |
+| apt       | `Last-Modified` of the `.deb` in the pool                 | the repository                | not marked; refused at download                            |
+| apk       | `t:` (build time) of the package in `APKINDEX`            | the package's builder         | not marked; refused at download                            |
+| rpm       | `file` time of the package in `primary.xml` (its `build` time when there is no file time) | the repository | not marked; refused at download |
 
 Not covered:
 
@@ -79,10 +82,26 @@ Not covered:
   field of an image config is written by whoever built the image, so it says nothing about when the registry received it, and a tag
   can be pushed again later. A registry's own API may state a push time (Docker Hub does), but that is not part of the protocol and
   differs from one registry to the next.
-- **apt, rpm and apk** are not covered yet.
 
 The package detail screen of a mirror in one of those ecosystems says the check does not apply. Hosted registries are not covered
 either, since they hold your own code, and their package pages show nothing about it.
+
+## Distribution repositories (apt, apk, rpm)
+
+The minimum age applies to the package files of apt, apk and rpm mirrors like any other ecosystem, with three things to know before
+setting one.
+
+- **Security updates are new versions.** A distribution publishes its security fixes as new package versions, so a minimum age
+  holds them back for as long as any other release. The base minimum applies to every covered ecosystem at once and an override
+  can only lengthen it, so a minimum set for the language ecosystems holds distribution updates back the same time. The
+  security-fix bypass does not cover them (see above). A package can be let through with a manual decision (allow, scoped to the
+  minimum age).
+- **The index still lists the newest version.** These repositories' signed indexes cannot be filtered, and the clients have no way
+  to skip a version. `apt`, `apk` and `dnf` choose the newest candidate, ask for its file, and fail with the policy message when it
+  is refused; they do not fall back to an older version. Pin the version you want, or wait until the newest clears.
+- **The times differ in kind.** apt and rpm use the repository's own file times, so a mirror that copies files without their times
+  makes everything look new, not old. apk uses the build time its builder wrote. Alpine's index lists only the current version of
+  each package, so an older `.apk` has no time and falls to `min_age_unknown_action`.
 
 ## Unknown publish times
 

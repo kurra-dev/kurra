@@ -101,6 +101,10 @@ type PrimaryPackage struct {
 	Location  string
 	Provides  []string
 	Obsoletes []string
+	// FileTime is the modification time of the package file in the repository
+	// (Unix seconds), BuildTime the time the package was built. Zero when the
+	// primary file gives none.
+	FileTime, BuildTime int64
 }
 
 // Names returns the package's own name, then what it provides, then what it
@@ -121,6 +125,10 @@ type primaryXML struct {
 	Location struct {
 		Href string `xml:"href,attr"`
 	} `xml:"location"`
+	Time struct {
+		File  int64 `xml:"file,attr"`
+		Build int64 `xml:"build,attr"`
+	} `xml:"time"`
 	Format struct {
 		Provides struct {
 			Entry []primaryEntry `xml:"entry"`
@@ -152,7 +160,7 @@ func ParsePrimary(r io.Reader, visit func(PrimaryPackage)) error {
 		if err := dec.DecodeElement(&p, &start); err != nil {
 			return fmt.Errorf("rpm: parse primary.xml: %w", err)
 		}
-		pkg := PrimaryPackage{Name: p.Name, Location: p.Location.Href}
+		pkg := PrimaryPackage{Name: p.Name, Location: p.Location.Href, FileTime: p.Time.File, BuildTime: p.Time.Build}
 		for _, e := range p.Format.Provides.Entry {
 			pkg.Provides = append(pkg.Provides, e.Name)
 		}

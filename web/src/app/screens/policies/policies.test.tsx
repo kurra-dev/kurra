@@ -497,14 +497,24 @@ describe("Policies (minimum release age)", () => {
       within(days).getByText(/Your organization requires at least 7 days/),
     ).toBeTruthy();
     // The ecosystems the sentence names are the ones the server's coverage table does not cover.
-    const help = within(days).getByText(/aren't covered/).textContent ?? "";
-    const uncovered = /no minimum\. (.*) aren't covered/.exec(help)?.[1] ?? "";
+    const help = within(days).getByText(/Not covered: /).textContent ?? "";
+    const uncovered =
+      /Not covered: (.*)\. Their registries/.exec(help)?.[1] ?? "";
     expect(uncovered).not.toBe("");
-    for (const name of ["Docker", "apt", "RPM", "Alpine"]) {
-      expect(uncovered).toContain(name);
-    }
-    // Terraform is covered, and Helm in part (classic repositories).
-    for (const name of ["npm", "PyPI", "Maven", "Cargo", "Terraform", "Helm"]) {
+    expect(uncovered).toContain("Docker");
+    // Terraform and the distributions are covered, and Helm in part (classic
+    // repositories).
+    for (const name of [
+      "npm",
+      "PyPI",
+      "Maven",
+      "Cargo",
+      "Terraform",
+      "Helm",
+      "apt",
+      "RPM",
+      "Alpine",
+    ]) {
       expect(uncovered).not.toContain(name);
     }
     expect(

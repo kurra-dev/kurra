@@ -112,6 +112,27 @@ var fileCases = []fileCase{
 			func() *httptest.ResponseRecorder { return env.get("up", helmChartPath("nginx", "1.2.0")) },
 		}
 	}},
+	{"apt", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
+		env := newAptMirrorEnv(t)
+		g.install(env.deps.Gateway)
+		return []func() *httptest.ResponseRecorder{
+			func() *httptest.ResponseRecorder { return env.get("/apt/mirror-a/" + aptBashDeb) },
+		}
+	}},
+	{"apk", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
+		env := newApkMirrorEnv(t, nil)
+		g.install(env.deps.Gateway)
+		return []func() *httptest.ResponseRecorder{
+			func() *httptest.ResponseRecorder { return env.get("/apk/alpine/" + apkBashPath) },
+		}
+	}},
+	{"rpm", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
+		env := newRPMMirrorEnv(t)
+		g.install(env.deps.Gateway)
+		return []func() *httptest.ResponseRecorder{
+			func() *httptest.ResponseRecorder { return env.get("/rpm/mirror-a/" + rpmBashPath) },
+		}
+	}},
 	{"composer", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
 		env := newComposerMirrorEnv(t)
 		g.install(env.deps.Gateway)
