@@ -403,7 +403,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Name reputation | ● Covered |  |
-| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Minimum release age | ○ Partial | Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time. |
 | Advisory blocking | — Not covered | Chart contents are not matched against advisories. |
 | License policy | — Not covered | A chart has no per-artifact license source. |
 | Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |

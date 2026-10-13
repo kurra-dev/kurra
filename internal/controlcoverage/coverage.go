@@ -179,7 +179,7 @@ var table = map[string]map[Control]Entry{
 	},
 	registries.Helm: {
 		Reputation:        covered(""),
-		MinimumAge:        notCovered(noTrustedTime),
+		MinimumAge:        partial("Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."),
 		Advisory:          notCovered("Chart contents are not matched against advisories."),
 		License:           notCovered("A chart has no per-artifact license source."),
 		RegistrySignature: notCovered(cosignIsAttested),
@@ -187,7 +187,7 @@ var table = map[string]map[Control]Entry{
 	},
 	registries.Terraform: {
 		Reputation:        covered(""),
-		MinimumAge:        notCovered(noTrustedTime),
+		MinimumAge:        covered("The public Terraform Registry's publish time. A registry that states none gives an unknown age."),
 		Advisory:          notCovered("No advisory data is keyed by provider or module."),
 		License:           notCovered("A provider or module has no per-artifact license source."),
 		RegistrySignature: notCovered("The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS."),

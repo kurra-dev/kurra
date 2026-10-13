@@ -88,6 +88,30 @@ var fileCases = []fileCase{
 			func() *httptest.ResponseRecorder { return env.get("/cargo/mirror-a/api/v1/crates/foo/1.0.0/download") },
 		}
 	}},
+	{"terraform", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
+		env := newTFMirrorEnv(t)
+		// The download locations come before the gates: a blocklist refuses the
+		// module's download answer as well as its archive.
+		zip, _, _ := env.providerLocations(t, tfHostA)
+		module := env.moduleLocation(t, tfHostA)
+		g.install(env.deps.Gateway)
+		return []func() *httptest.ResponseRecorder{
+			func() *httptest.ResponseRecorder { return env.archive(tfHostA, zip) },
+			func() *httptest.ResponseRecorder { return env.archive(tfHostA, module) },
+		}
+	}},
+	{"helm", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
+		env := newHelmMirrorEnv(t, newHelmMirrorDeps(t), nil)
+		g.install(env.deps.Gateway)
+		chart := []byte("chart")
+		env.repo.set(func() {
+			env.repo.index = helmIndexOf(helmIndexEntry("nginx", "1.2.0", "charts/nginx-1.2.0.tgz", helmDigest(chart)))
+			env.repo.files["/stable/charts/nginx-1.2.0.tgz"] = chart
+		})
+		return []func() *httptest.ResponseRecorder{
+			func() *httptest.ResponseRecorder { return env.get("up", helmChartPath("nginx", "1.2.0")) },
+		}
+	}},
 	{"composer", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
 		env := newComposerMirrorEnv(t)
 		g.install(env.deps.Gateway)
