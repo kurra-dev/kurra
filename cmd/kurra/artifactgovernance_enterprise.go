@@ -11,13 +11,11 @@ import (
 
 	"github.com/kurra-dev/kurra/enterprise/artifactgovernance"
 	artifactgovernancepg "github.com/kurra-dev/kurra/enterprise/artifactgovernance/postgres"
-	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -95,19 +93,12 @@ type compositeBlocklistChecker struct {
 }
 
 func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
-	// npm never sets art.Version on the wire (registry.Artifact.Version's
-	// own doc) — recovering it from Path here is required before
-	// GetOverride's exact-version match has anything real to compare
-	// against; without this, a version-scoped override (as opposed to a
+	// npm, PyPI and RubyGems never set art.Version on the wire
+	// (registry.Artifact.Version's own doc), so it is read from the file name
+	// here: without it a version-scoped override (as opposed to a
 	// whole-package one) could never match a real fetch and would be
-	// silently inert. Mirrors what
-	// enterprise/advisoryblock.Checker.Check already does for the
-	// automated side of this same composition.
-	if art.Ecosystem == advisory.EcosystemNPM {
-		if v, ok := fileversion.NPM(art.Name, art.Path); ok {
-			art.Version = v
-		}
-	}
+	// silently inert.
+	art = artifactgovernance.WithVersion(art)
 
 	override, found, err := c.manualStore.GetOverride(ctx, principal.TenantID, art)
 	if err != nil {
@@ -217,7 +208,7 @@ func (c *compositeBlocklistChecker) Gates() []string {
 // excepted when an allow override covers the refusal, otherwise active.
 func (c *compositeBlocklistChecker) Recheck(ctx context.Context, orgID string, e blockindex.Entry) (string, error) {
 	principal := auth.Principal{TenantID: e.TenantID, OrganizationID: orgID}
-	art := registry.Artifact{Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path}
+	art := artifactgovernance.WithVersion(registry.Artifact{Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path})
 
 	override, found, err := c.manualStore.GetOverride(ctx, e.TenantID, art)
 	if err != nil {

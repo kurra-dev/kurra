@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	rubygemsreg "github.com/kurra-dev/kurra/internal/registry/rubygems"
@@ -153,10 +154,8 @@ func checkRubyGemsMirrorBlocked(c *gin.Context, deps Deps, principal auth.Princi
 		return true
 	}
 	for _, name := range names {
-		rest, _ := strings.CutPrefix(base, name+"-")
-		version, _, _ := strings.Cut(rest, "-")
 		art := rubygemsMirrorArtifact(reg, name, base+".gem")
-		art.Version = version
+		art.Version, _ = fileversion.RubyGems(name, art.Path)
 		if err := deps.Gateway.CheckBlocklist(c.Request.Context(), principal, art); err != nil {
 			handleFetchError(c, deps, art, err)
 			return false
