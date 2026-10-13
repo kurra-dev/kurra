@@ -38,6 +38,7 @@ import {
 import { useEntitlements } from "../../lib/queries/shell";
 import type { SettingsMap } from "../../lib/types-policies";
 import { useDocumentTitle } from "../../lib/use-document-title";
+import { ControlCoverageTable } from "./control-coverage-table";
 import { usePoliciesMessages } from "./policies.messages";
 import type { PoliciesSearch } from "./policies-state";
 import { organizationGroups, tenantGroups } from "./policy-groups";
@@ -335,6 +336,7 @@ export function Policies({
             {...(navigationBlocker ? { navigationBlocker } : {})}
             {...(unavailable ? { unavailable } : {})}
           />
+          <ControlCoverageTable t={t} />
         </StickyScope>
       )}
 

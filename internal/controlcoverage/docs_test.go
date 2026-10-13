@@ -1,6 +1,7 @@
 package controlcoverage_test
 
 import (
+	"encoding/json"
 	"flag"
 	"os"
 	"path/filepath"
@@ -11,9 +12,15 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-var update = flag.Bool("update", false, "rewrite the generated coverage text in the docs")
+var update = flag.Bool("update", false, "rewrite the generated coverage text in the docs and the console's snapshot")
 
-const docsDir = "../../docs"
+const (
+	docsDir = "../../docs"
+	// consoleSnapshot is the table as the API sends it, which the console
+	// imports; it is embedded in the same binary, so it cannot be older than
+	// the server.
+	consoleSnapshot = "../../web/src/app/lib/control-coverage.gen.json"
+)
 
 // block is the text between the markers, markers included.
 func block(text string) string {
@@ -66,5 +73,25 @@ func TestDocsMatchTable(t *testing.T) {
 	check(t, filepath.Join(docsDir, "gateway", "controls.md"), controlcoverage.Matrix(), false)
 	for _, eco := range registries.Ecosystems {
 		check(t, filepath.Join(docsDir, eco, "README.md"), controlcoverage.ForEcosystem(eco), true)
+	}
+}
+
+// The console reads the table from a file written from it.
+func TestConsoleSnapshotMatchesTable(t *testing.T) {
+	want, err := json.MarshalIndent(controlcoverage.Snapshot(), "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = append(want, '\n')
+
+	got, err := os.ReadFile(consoleSnapshot)
+	if err == nil && string(got) == string(want) {
+		return
+	}
+	if !*update {
+		t.Fatalf("%s is out of step with internal/controlcoverage; run go test ./internal/controlcoverage -run TestConsoleSnapshotMatchesTable -update", consoleSnapshot)
+	}
+	if err := os.WriteFile(consoleSnapshot, want, 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

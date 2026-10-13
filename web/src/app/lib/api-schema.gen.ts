@@ -589,6 +589,22 @@ export interface components {
             reference: string;
             version: string;
         };
+        ControlCoverage: {
+            data: components["schemas"]["ControlCoverageEcosystem"][];
+        };
+        ControlCoverageEcosystem: {
+            controls: components["schemas"]["ControlCoverageEntry"][];
+            ecosystem: string;
+        };
+        ControlCoverageEntry: {
+            /** @enum {string} */
+            control: "reputation" | "minimum_age" | "advisory" | "license" | "registry_signature" | "build_attestation";
+            /** @description Detail says how the control covers the ecosystem, or why it does not. */
+            detail?: string;
+            /** @enum {string} */
+            level: "covered" | "partial" | "not_covered";
+            name: string;
+        };
         CreatedTenant: {
             created_at: string;
             creator_role?: string;

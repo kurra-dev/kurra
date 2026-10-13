@@ -7,6 +7,7 @@ import type {
   SettingValue,
 } from "@/components/settings-inheritance";
 
+import { coveredBy } from "../../lib/control-coverage";
 import type { SettingsMap, TenantWithSettings } from "../../lib/types-policies";
 import {
   VERIFICATION_OWNED_KEYS,
@@ -94,17 +95,8 @@ export const MIN_AGE_IDS = {
   bypass: "minage.bypass",
 } as const;
 
-/** Ecosystems that state a publish time, so the only ones an age policy can cover. */
-export const MIN_AGE_ECOSYSTEMS = [
-  "npm",
-  "pypi",
-  "maven",
-  "nuget",
-  "go",
-  "cargo",
-  "rubygems",
-  "composer",
-] as const;
+/** Ecosystems that state a publish time, so the only ones an age policy can cover (the server's control coverage table). */
+export const MIN_AGE_ECOSYSTEMS: readonly string[] = coveredBy("minimum_age");
 
 export const UNKNOWN_ACTIONS = ["block", "allow"] as const;
 export const BYPASS_MODES = ["off", "auto"] as const;

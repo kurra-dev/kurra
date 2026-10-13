@@ -15221,7 +15221,7 @@ msgstr ""
 msgid "policies.attestation-mode-label"
 msgstr ""
 
-#. Help text under the per-ecosystem build attestation list. The names are product names and stay as written.
+#. Help text under the per-ecosystem build attestation list. The placeholder is a list of ecosystem names; the names are product names and stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.attestation-overrides-help"
@@ -15309,6 +15309,96 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.comparison-caption"
+msgstr ""
+
+#. Column heading: the check that refuses versions a known vulnerability advisory names.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-advisory"
+msgstr ""
+
+#. Column heading: the check of a file against the signed statement of how it was built.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-build-attestation"
+msgstr ""
+
+#. Column heading: the check that refuses packages by license.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-license"
+msgstr ""
+
+#. Column heading: the check that holds back versions published too recently.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-minimum-age"
+msgstr ""
+
+#. Column heading: the check of a file against the signature or checksum its registry publishes.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-registry-signature"
+msgstr ""
+
+#. Column heading: the check that refuses a package whose name resembles a well-known one.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-reputation"
+msgstr ""
+
+#. Text under the heading of the control coverage table.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-description"
+msgstr ""
+
+#. Heading of the first column of the control coverage table.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-ecosystem"
+msgstr ""
+
+#. Heading of the table that shows, for every ecosystem, which security controls apply to it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-heading"
+msgstr ""
+
+#. Short label beside the tick in a cell of the control coverage table: the control runs for some of this ecosystem's files, not all.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-in-part"
+msgstr ""
+
+#. Cell of the control coverage table: the control runs for this ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-level-covered"
+msgstr ""
+
+#. Cell of the control coverage table: the control does not run for this ecosystem.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-level-not-covered"
+msgstr ""
+
+#. Cell of the control coverage table: the control runs for some of this ecosystem's files.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-level-partial"
+msgstr ""
+
+#. Line under the control coverage table that says what part of an ecosystem a control covers. The placeholders are an ecosystem name, a control name and the server's own explanation.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-partial-note"
+msgstr ""
+
+#. Accessible name of the control coverage table.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-table-name"
 msgstr ""
 
 #. Page description under the heading. Ecosystem names are product names and stay as written.
@@ -15557,7 +15647,7 @@ msgstr ""
 msgid "policies.min-age-bypass-off"
 msgstr ""
 
-#. Added to the help text of the minimum age. The names are product names and stay as written.
+#. Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform; the names are product names and stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-coverage"
@@ -16013,7 +16103,7 @@ msgstr ""
 msgid "policies.verification-override-remove-blocked"
 msgstr ""
 
-#. Help text under the per-ecosystem upstream verification list. The names are product names and stay as written.
+#. Help text under the per-ecosystem upstream verification list. The placeholder is a list of ecosystem names where the policy has no effect; the names are product names and stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.verification-overrides-help"

@@ -496,9 +496,25 @@ describe("Policies (minimum release age)", () => {
     expect(
       within(days).getByText(/Your organization requires at least 7 days/),
     ).toBeTruthy();
-    expect(within(days).getByText(/aren't covered/)).toBeTruthy();
+    // The ecosystems the sentence names are the ones the server's coverage table does not cover.
+    const help = within(days).getByText(/aren't covered/).textContent ?? "";
+    const uncovered = /no minimum\. (.*) aren't covered/.exec(help)?.[1] ?? "";
+    expect(uncovered).not.toBe("");
+    for (const name of [
+      "Docker",
+      "Helm",
+      "Terraform",
+      "apt",
+      "RPM",
+      "Alpine",
+    ]) {
+      expect(uncovered).toContain(name);
+    }
+    for (const name of ["npm", "PyPI", "Maven", "Cargo"]) {
+      expect(uncovered).not.toContain(name);
+    }
     expect(
-      within(days).getByText(/package listings, so tools pick an older one/),
+      within(days).getByText(/npm and PyPI listings mark them/),
     ).toBeTruthy();
     expect(
       row("Longer wait per ecosystem").querySelector(
@@ -934,6 +950,73 @@ describe("Policies (upstream verification and build attestation)", () => {
   });
 });
 
+describe("Policies (control coverage)", () => {
+  const cellsOf = (tableRow: HTMLElement) =>
+    within(tableRow)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
+
+  const coverageTable = async () => {
+    stubApi();
+    renderPolicies();
+    await screen.findByRole("heading", {
+      name: "Which ecosystems each control covers",
+    });
+    return screen.getByRole("table", { name: "Control coverage by ecosystem" });
+  };
+
+  it("lists every ecosystem against every control, from the server's table", async () => {
+    const table = await coverageTable();
+    const header = within(table)
+      .getAllByRole("columnheader")
+      .map((h) => h.textContent);
+    expect(header).toEqual(
+      expect.arrayContaining([
+        "Ecosystem",
+        "Name reputation",
+        "Minimum release age",
+        "Advisory blocking",
+        "License policy",
+        "Registry signature",
+        "Build attestation",
+      ]),
+    );
+    // One row per ecosystem, besides the header.
+    expect(within(table).getAllByRole("row")).toHaveLength(15);
+  });
+
+  it("says which controls cover an ecosystem, and which do not", async () => {
+    const table = await coverageTable();
+    const rowOf = (name: string) =>
+      within(table)
+        .getAllByRole("row")
+        .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
+
+    // npm has every control. Terraform has none.
+    expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Not covered");
+    const terraform = cellsOf(rowOf("Terraform")).join(" ");
+    expect(terraform.match(/Not covered/g)).toHaveLength(6);
+    expect(terraform).not.toMatch(/Covered(?! in part)(?!\w)/);
+  });
+
+  it("explains an ecosystem that is covered only in part", async () => {
+    await coverageTable();
+    expect(screen.getByText(/OCI charts only/)).toBeTruthy();
+    expect(screen.getAllByText("Covered in part").length).toBeGreaterThan(0);
+  });
+
+  it("says in the settings help where a policy does nothing", async () => {
+    stubApi();
+    renderPolicies();
+    await screen.findByRole("heading", {
+      name: "Which ecosystems each control covers",
+    });
+    // The signature policy does nothing for PyPI, which publishes attestations only.
+    const sig = row("Stricter for an ecosystem");
+    expect(sig.textContent).toMatch(/does nothing for .*PyPI/);
+  });
+});
+
 describe("Policies (pseudo-locale)", () => {
   // Fixture names, plus text that the settings-inheritance component draws with its own messages.
   const allow = [
@@ -946,8 +1029,9 @@ describe("Policies (pseudo-locale)", () => {
     /^Applies to \d+ tenants?, \d+ overrides?$/,
     // Product names in the menu that adds an ecosystem to the minimum age list.
     /^(PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer)$/,
-    // Product names in the menus that add an ecosystem to the verification and attestation lists.
-    /^(Alpine \(apk\)|Docker|Helm)$/,
+    // Product names in the menus that add an ecosystem to the verification and attestation lists, and in the
+    // coverage table.
+    /^(Alpine \(apk\)|Docker|Helm|Terraform)$/,
   ];
   const settled = (container: HTMLElement) =>
     waitFor(
