@@ -327,8 +327,8 @@
         {
           "control": "registry_signature",
           "name": "Registry signature",
-          "level": "not_covered",
-          "detail": "The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS."
+          "level": "covered",
+          "detail": "Provider archives, against their signed SHA256SUMS. Modules publish nothing to check."
         },
         {
           "control": "build_attestation",
@@ -527,8 +527,8 @@
         {
           "control": "registry_signature",
           "name": "Registry signature",
-          "level": "not_covered",
-          "detail": "Cosign signatures are checked under the build attestation policy."
+          "level": "partial",
+          "detail": "Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: cosign signatures are checked under the build attestation policy."
         },
         {
           "control": "build_attestation",

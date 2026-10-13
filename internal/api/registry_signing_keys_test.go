@@ -378,7 +378,7 @@ func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeysWithoutAHostedLicen
 	e.ent.licensed = false
 	key := armoredPublic(t, testEntity(t, edConfig))
 
-	for _, eco := range []string{"apt", "rpm", "maven"} {
+	for _, eco := range []string{"apt", "rpm", "maven", "helm"} {
 		t.Run(eco, func(t *testing.T) {
 			body := mirrorBody("m-" + eco)
 			body["ecosystem"] = eco
@@ -394,7 +394,7 @@ func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeysWithoutAHostedLicen
 	}
 
 	// An upstream that publishes its own keys, or signs nothing, takes none.
-	for _, eco := range []string{"npm", "nuget", "go", "pypi", "cargo"} {
+	for _, eco := range []string{"npm", "nuget", "go", "pypi", "cargo", "composer", "terraform"} {
 		body := mirrorBody("x-" + eco)
 		body["ecosystem"] = eco
 		mirror := e.mustCreate(t, body)

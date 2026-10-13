@@ -406,6 +406,6 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Minimum release age | ○ Partial | Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time. |
 | Advisory blocking | — Not covered | Chart contents are not matched against advisories. |
 | License policy | — Not covered | A chart has no per-artifact license source. |
-| Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
+| Registry signature | ○ Partial | Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: cosign signatures are checked under the build attestation policy. |
 | Build attestation | ○ Partial | OCI charts only (cosign signature). Classic chart repositories publish no attestation. |
 <!-- controlcoverage:end -->

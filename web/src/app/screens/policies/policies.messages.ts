@@ -412,7 +412,7 @@ export function usePoliciesMessages() {
       }),
       verificationOverridesHelp: t({
         id: "policies.verification-overrides-help",
-        message: `An ecosystem uses the stricter of its own policy and the policy above. A mirror of apt, RPM or Alpine (apk) also needs its signing keys registered, or its packages can't be verified. This policy does nothing for ${{ names: namesNotCovered("registry_signature") }}.`,
+        message: `An ecosystem uses the stricter of its own policy and the policy above. A mirror of apt, RPM, Alpine (apk), Maven or a Helm repository also needs its signing keys registered, or its files can't be verified. This policy does nothing for ${{ names: namesNotCovered("registry_signature") }}.`,
         comment:
           "Help text under the per-ecosystem upstream verification list. The placeholder is a list of ecosystem names where the policy has no effect; the names are product names and stay as written.",
       }),

@@ -99,7 +99,10 @@ func TestControlCoverageEndpoint(t *testing.T) {
 		"maven/registry_signature":     "covered",
 		"pypi/registry_signature":      "not_covered",
 		"pypi/build_attestation":       "covered",
-		"terraform/registry_signature": "not_covered",
+		"terraform/registry_signature": "covered",
+		"helm/registry_signature":      "partial",
+		"cargo/registry_signature":     "not_covered",
+		"composer/registry_signature":  "not_covered",
 	} {
 		if byKey[key] != want {
 			t.Errorf("%s = %q, want %q", key, byKey[key], want)

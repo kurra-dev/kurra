@@ -15783,7 +15783,7 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys
         verify what is uploaded to it, and a license that includes hosted registries is required; on
-        an apt, rpm, apk or maven mirror they verify what its upstream publishes, and no license is
+        an apt, rpm, apk, maven or helm mirror they verify what its upstream publishes, and no license is
         required. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
         form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
         signatures against these keys and never holds private keys: a keyring containing private key
