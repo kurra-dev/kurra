@@ -156,11 +156,12 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 
 	// A package's own file can say what its name does not (an RPM's or
 	// Alpine package's source package, a .deb's epoch), and advisories are
-	// filed against that. The check made before the fetch had only the name,
-	// so it is made again with what the file states, before the first client
-	// is served; a refused package is not kept.
+	// filed against that; the license it states is the only place a
+	// distribution package's license is written. The check made before the
+	// fetch had only the name, so it is made again with what the file states,
+	// before the first client is served; a refused package is not kept.
 	facts := described(ctx, adapter, art, spool)
-	if facts.CatalogSource != "" || facts.CatalogVersion != "" || facts.FactsUnreadable {
+	if facts.CatalogSource != "" || facts.CatalogVersion != "" || facts.CatalogLicense != "" || facts.FactsUnreadable {
 		if err := g.checkBlocklist(ctx, principal, facts); err != nil {
 			return err
 		}

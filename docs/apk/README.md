@@ -408,7 +408,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Name reputation | — Not covered | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
 | Minimum release age | ● Covered | The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version. |
 | Advisory blocking | ● Covered |  |
-| License policy | — Not covered | The license is not read for this ecosystem yet. |
+| License policy | ● Covered | The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant. |
 | Registry signature | ● Covered | The signature on each package, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
 <!-- controlcoverage:end -->

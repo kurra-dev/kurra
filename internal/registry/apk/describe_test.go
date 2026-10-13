@@ -22,8 +22,8 @@ func TestAdapter_DescribeContent_ReadsTheOrigin(t *testing.T) {
 		t.Fatal("a .apk should be described")
 	}
 	got, ok := a.DescribeContent(t.Context(), art, registry.ContentFile{Path: path})
-	if !ok || got.SourceName != "curl" || got.Version != "8.5.0-r0" {
-		t.Fatalf("DescribeContent = %+v, %v; want origin curl at 8.5.0-r0", got, ok)
+	if !ok || got.SourceName != "curl" || got.Version != "8.5.0-r0" || got.License != "MIT" {
+		t.Fatalf("DescribeContent = %+v, %v; want origin curl at 8.5.0-r0 under MIT (the license in .PKGINFO)", got, ok)
 	}
 
 	if a.DescribesContent(registry.Artifact{Path: "v3.20/main/x86_64/APKINDEX.tar.gz"}) {

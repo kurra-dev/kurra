@@ -15,8 +15,8 @@ func TestAdapter_DescribeContent_ReadsTheHeader(t *testing.T) {
 	}
 	fixture := filepath.Join("..", "..", "rpmheader", "testdata", "rpms", "distro.langpacks-core-de-4.3-1.fc44.noarch.rpm")
 	got, ok := a.DescribeContent(t.Context(), art, registry.ContentFile{Path: fixture})
-	if !ok || got.Version != "4.3-1.fc44" || got.SourceName != "langpacks" {
-		t.Fatalf("DescribeContent = %+v, %v; want 4.3-1.fc44 built from langpacks", got, ok)
+	if !ok || got.Version != "4.3-1.fc44" || got.SourceName != "langpacks" || got.License == "" {
+		t.Fatalf("DescribeContent = %+v, %v; want 4.3-1.fc44 built from langpacks, with the license its header states", got, ok)
 	}
 
 	for _, p := range []string{"repodata/repomd.xml", "repodata/abc-primary.xml.gz", "Packages/x/readme.txt"} {

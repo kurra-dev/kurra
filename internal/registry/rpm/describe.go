@@ -38,7 +38,7 @@ func (a *Adapter) DescribeContent(_ context.Context, _ registry.Artifact, conten
 	if pkg.Epoch > 0 {
 		version = fmt.Sprintf("%d:%s", pkg.Epoch, version)
 	}
-	return registry.PackageFacts{Version: version, SourceName: sourceName(pkg.SourceRPM, pkg.Name)}, true
+	return registry.PackageFacts{Version: version, SourceName: sourceName(pkg.SourceRPM, pkg.Name), License: pkg.License}, true
 }
 
 // sourceName is the package name in a source RPM's file name

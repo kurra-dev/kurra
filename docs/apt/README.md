@@ -577,7 +577,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Name reputation | — Not covered | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
 | Minimum release age | ● Covered | The Last-Modified of the package file in the repository. A new security update is refused like any other new version. |
 | Advisory blocking | ● Covered |  |
-| License policy | — Not covered | A license is not a field of a Debian control file. |
+| License policy | — Not covered | A Debian control file has no license field; the license is free text in the package's copyright file. |
 | Registry signature | ● Covered | The signed Release file and the package indexes it lists, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
 <!-- controlcoverage:end -->

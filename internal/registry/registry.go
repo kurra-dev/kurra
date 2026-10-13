@@ -42,6 +42,9 @@ type Artifact struct {
 	// (see PackageFacts): recorded on the catalog row without touching the
 	// cache key. Not part of CacheKey.
 	CatalogVersion, CatalogSource string
+	// CatalogLicense is the license the package's own file states (see
+	// PackageFacts.License). Not part of CacheKey.
+	CatalogLicense string
 	// FactsUnreadable is set when the adapter reads facts from the package's
 	// own file (see ContentDescriber) and this file's could not be read. A
 	// check that needs them cannot be answered from the file name alone.

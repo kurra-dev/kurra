@@ -97,6 +97,8 @@ func TestControlCoverageEndpoint(t *testing.T) {
 		"docker/advisory":              "not_covered",
 		"rubygems/license":             "covered",
 		"composer/license":             "covered",
+		"apk/license":                  "covered",
+		"rpm/license":                  "covered",
 		"apt/license":                  "not_covered",
 		"docker/license":               "not_covered",
 		"maven/registry_signature":     "covered",

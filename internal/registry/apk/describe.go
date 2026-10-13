@@ -32,5 +32,5 @@ func (a *Adapter) DescribeContent(_ context.Context, _ registry.Artifact, conten
 	if origin == "" {
 		origin = pkg.Info.Name
 	}
-	return registry.PackageFacts{Version: pkg.Info.Version, SourceName: origin}, true
+	return registry.PackageFacts{Version: pkg.Info.Version, SourceName: origin, License: pkg.Info.License}, true
 }

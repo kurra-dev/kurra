@@ -10,6 +10,10 @@ type PackageFacts struct {
 	Version string
 	// SourceName is the source package the file was built from.
 	SourceName string
+	// License is the license the package states, as written (an SPDX
+	// expression in Alpine's .PKGINFO; free text in older RPMs). Empty when the
+	// file states none.
+	License string
 }
 
 // ContentDescriber is implemented by an adapter that can read PackageFacts out
