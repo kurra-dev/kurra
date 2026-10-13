@@ -284,7 +284,7 @@ jobs:
           docker tag "kurra:ci-${{ github.sha }}" kurra:dev
 
       - uses: azure/setup-helm@v5
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_wrapper: false
       - uses: dtolnay/rust-toolchain@stable
