@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -59,6 +61,25 @@ type fakeNuGetUpstream struct {
 	// when set (string), as the repository signatures document.
 	nupkg atomic.Value
 	sigs  atomic.Value
+	// catalog serves each version's catalog entry, on a host of its own as
+	// nuget.org's is not the registration's; its package hash is that of the
+	// bytes served unless catalogHash (a base64 SHA-512) says otherwise, and
+	// noCatalog makes it answer 404 as a feed without a catalog does.
+	catalog     *httptest.Server
+	catalogHash atomic.Value
+	noCatalog   atomic.Bool
+}
+
+// packageBytes is what the flat container serves for a package.
+func (u *fakeNuGetUpstream) packageBytes(id, version string) []byte {
+	if b, ok := u.nupkg.Load().([]byte); ok {
+		return b
+	}
+	return []byte(nugetPackageBytes(u.name, id, version))
+}
+
+func (u *fakeNuGetUpstream) catalogEntryURL(id, version string) string {
+	return u.catalog.URL + "/" + id + "." + version + ".json"
 }
 
 var nugetFakePackages = map[string]string{"newtonsoft.json": "13.0.3", "acme.secret": "1.0.0", "other.pkg": "2.0.0"}
@@ -82,11 +103,7 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 		case len(parts) == 2 && parts[1] == "index.json":
 			_, _ = w.Write([]byte(`{"versions":["` + version + `"]}`))
 		case len(parts) == 3 && parts[1] == version && parts[2] == parts[0]+"."+version+".nupkg":
-			if b, ok := u.nupkg.Load().([]byte); ok {
-				_, _ = w.Write(b)
-				return
-			}
-			_, _ = w.Write([]byte(nugetPackageBytes(u.name, parts[0], version)))
+			_, _ = w.Write(u.packageBytes(parts[0], version))
 		case len(parts) == 3 && parts[1] == version && parts[2] == parts[0]+".nuspec":
 			_, _ = w.Write([]byte("<package><id>" + parts[0] + "</id></package>"))
 		default:
@@ -99,6 +116,21 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 		u.altAuths = append(u.altAuths, r.Header.Get("Authorization"))
 		u.mu.Unlock()
 		flat(w, r)
+	}))
+	u.catalog = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for id, version := range nugetFakePackages {
+			if u.noCatalog.Load() || r.URL.Path != "/"+id+"."+version+".json" {
+				continue
+			}
+			hash, _ := u.catalogHash.Load().(string)
+			if hash == "" {
+				sum := sha512.Sum512(u.packageBytes(id, version))
+				hash = base64.StdEncoding.EncodeToString(sum[:])
+			}
+			_, _ = w.Write([]byte(`{"id":"` + id + `","version":"` + version + `","packageHash":"` + hash + `","packageHashAlgorithm":"SHA512"}`))
+			return
+		}
+		http.NotFound(w, r)
 	}))
 	u.search = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u.searchHits.Add(1)
@@ -156,6 +188,7 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 	t.Cleanup(u.feed.Close)
 	t.Cleanup(u.search.Close)
 	t.Cleanup(u.alt.Close)
+	t.Cleanup(u.catalog.Close)
 	return u
 }
 
@@ -208,7 +241,7 @@ func (u *fakeNuGetUpstream) registration(w http.ResponseWriter, r *http.Request)
 		flat = u.alt.URL
 	}
 	index := hive + id + "/index.json"
-	leaf := `{"@id":"` + hive + id + `/` + version + `.json","catalogEntry":{"@id":"https://catalog.example/` + id + `.` + version + `.json",` +
+	leaf := `{"@id":"` + hive + id + `/` + version + `.json","catalogEntry":{"@id":"` + u.catalogEntryURL(id, version) + `",` +
 		`"id":"` + id + `","version":"` + version + `","listed":false,"published":"1900-01-01T00:00:00+00:00",` +
 		`"dependencyGroups":[{"@id":"https://catalog.example/dg","targetFramework":".NETStandard2.0","dependencies":[{"@id":"https://catalog.example/dep","id":"dep","range":"[1.0.0, )","registration":"` + hive + `dep/index.json"}]}]},` +
 		`"packageContent":"` + flat + `/flat/` + id + `/` + version + `/` + id + `.` + version + `.nupkg","registration":"` + index + `"}`
@@ -219,7 +252,7 @@ func (u *fakeNuGetUpstream) registration(w http.ResponseWriter, r *http.Request)
 	case len(parts) == 4 && parts[1] == "page":
 		doc = `{"@id":"` + hive + id + `/page/` + version + `/` + version + `.json","count":1,"lower":"` + version + `","upper":"` + version + `","parent":"` + index + `","items":[` + leaf + `]}`
 	case len(parts) == 2 && parts[1] == version+".json":
-		doc = `{"@id":"` + hive + id + `/` + version + `.json","catalogEntry":"https://catalog.example/` + id + `.` + version + `.json","listed":true,"packageContent":"` +
+		doc = `{"@id":"` + hive + id + `/` + version + `.json","catalogEntry":"` + u.catalogEntryURL(id, version) + `","listed":true,"packageContent":"` +
 			flat + `/flat/` + id + `/` + version + `/` + id + `.` + version + `.nupkg","published":"2020-01-01T00:00:00+00:00","registration":"` + index + `"}`
 	default:
 		http.NotFound(w, r)
@@ -494,8 +527,8 @@ func TestNuGetMirror_PackagesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 			t.Fatalf("download %d: status = %d", i, rec.Code)
 		}
 	}
-	if n := env.a.altHits.Load() + env.a.feedHits.Load(); n != 2 {
-		t.Fatalf("upstream hit %d times, want the index and the package once each", n)
+	if n := env.a.altHits.Load() + env.a.feedHits.Load(); n != 3 {
+		t.Fatalf("upstream hit %d times, want the index, the registration (for the package's hash) and the package once each", n)
 	}
 	page, err := env.storage.ListPrefix(context.Background(), registries.StoragePrefix(env.regA.ID), "", 0)
 	if err != nil {
@@ -518,6 +551,61 @@ func TestNuGetMirror_PackagesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 
 // The version list and package routes answer HEAD, and ids and versions are
 // compared lowercase.
+// A package whose bytes are not the hash the catalog states is refused, and
+// nothing is stored for a later client to be served.
+func TestNuGetMirror_RefusesAPackageThatIsNotTheCatalogHash(t *testing.T) {
+	env := newNuGetMirrorEnv(t)
+	other := sha512.Sum512([]byte("what the catalog was written for"))
+	env.a.catalogHash.Store(base64.StdEncoding.EncodeToString(other[:]))
+
+	path := nugetA + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg"
+	for i := 0; i < 2; i++ {
+		if rec := env.get(path); rec.Code != http.StatusBadGateway {
+			t.Fatalf("download %d: status = %d, want 502; body = %q", i, rec.Code, rec.Body.String())
+		}
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects after a refused package, want none", n)
+	}
+}
+
+// A package that is the catalog's hash is served and stored as before.
+func TestNuGetMirror_ServesAPackageThatIsTheCatalogHash(t *testing.T) {
+	env := newNuGetMirrorEnv(t)
+	path := nugetA + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg"
+	rec := env.get(path)
+	if rec.Code != http.StatusOK || rec.Body.String() != nugetPackageBytes("a", "newtonsoft.json", "13.0.3") {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+	if n := env.storage.Len(); n != 1 {
+		t.Fatalf("store holds %d objects, want the package", n)
+	}
+}
+
+// A feed with no catalog states no hash: the package is served as before.
+func TestNuGetMirror_ServesAPackageWhenTheFeedHasNoCatalog(t *testing.T) {
+	env := newNuGetMirrorEnv(t)
+	env.a.noCatalog.Store(true)
+	rec := env.get(nugetA + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg")
+	if rec.Code != http.StatusOK || rec.Body.String() != nugetPackageBytes("a", "newtonsoft.json", "13.0.3") {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+}
+
+// A catalog that is failing when the package is asked for is not "no hash":
+// the package is not fetched unchecked.
+func TestNuGetMirror_RefusesAPackageWhenTheCatalogCannotBeRead(t *testing.T) {
+	env := newNuGetMirrorEnv(t)
+	env.a.catalog.Close()
+	rec := env.get(nugetA + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg")
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects, want none", n)
+	}
+}
+
 func TestNuGetMirror_HeadAndCase(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
 	for _, path := range []string{
@@ -761,7 +849,7 @@ func TestNuGetMirror_RegistrationIsRewrittenToTheRegistry(t *testing.T) {
 				t.Fatalf("packageContent = %v, want %v", leaf["packageContent"], want)
 			}
 			entry := leaf["catalogEntry"].(map[string]any)
-			if entry["@id"] != "https://catalog.example/newtonsoft.json.13.0.3.json" || entry["listed"] != false || entry["published"] != "1900-01-01T00:00:00+00:00" {
+			if entry["@id"] != env.a.catalogEntryURL("newtonsoft.json", "13.0.3") || entry["listed"] != false || entry["published"] != "1900-01-01T00:00:00+00:00" {
 				t.Fatalf("catalogEntry = %v", entry)
 			}
 			dep := entry["dependencyGroups"].([]any)[0].(map[string]any)["dependencies"].([]any)[0].(map[string]any)
@@ -782,7 +870,7 @@ func TestNuGetMirror_RegistrationIsRewrittenToTheRegistry(t *testing.T) {
 				t.Fatalf("leaf: status = %d, body = %s", one.Code, one.Body.String())
 			}
 			leafDoc := decodeNuGetJSON(t, one)
-			if leafDoc["listed"] != true || leafDoc["published"] != "2020-01-01T00:00:00+00:00" || leafDoc["catalogEntry"] != "https://catalog.example/newtonsoft.json.13.0.3.json" {
+			if leafDoc["listed"] != true || leafDoc["published"] != "2020-01-01T00:00:00+00:00" || leafDoc["catalogEntry"] != env.a.catalogEntryURL("newtonsoft.json", "13.0.3") {
 				t.Fatalf("leaf document = %v", leafDoc)
 			}
 			if leafDoc["@id"] != own+"newtonsoft.json/13.0.3.json" || leafDoc["packageContent"] == nil {

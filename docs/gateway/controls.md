@@ -373,7 +373,10 @@ match its signed checksums is never cached. For classic Helm the policy decides 
   client's own metadata request left in memory when there is one; otherwise it is a live metadata read. A protocol that
   supplies its own digest (cargo checksums, OCI digests) sets it on the artifact directly. If the metadata read errors,
   the fetch fails (a throttled read is relayed as the upstream's `429`/`503`). If the adapter publishes no digest for
-  the file, or the metadata names none, the fetch proceeds without one. [Which ecosystems](#digest-by-ecosystem) hold
+  the file, or the metadata names none, the fetch proceeds without one. NuGet's hash is two documents away from the
+  request (the package's registration pages, then the catalog entry they link to), so its adapter looks it up itself
+  (`registry.DigestLookupAdapter`) through the same credential, rate limit and backoff as the fetch; a feed with no
+  catalog is served without a digest, and a catalog that cannot be read fails the fetch. [Which ecosystems](#digest-by-ecosystem) hold
   their bytes to a digest, and what the others publish, is below.
 - **Hashing.** On a cold fetch the stream goes through a tee into `store.Put`, SHA-256, SHA-1 and SHA-512 at once. The
   hashes are checked after the write, against the staged file, and the file is discarded on mismatch. SHA-1 is kept only
@@ -407,7 +410,7 @@ failure is recorded, and refused only where the tenant's policy requires it.
 | apt | `by-hash` paths carry the hash. `.deb` files are listed with a SHA-256 in the signed `Packages` index | ● by-hash, ○ `.deb` checked after the fetch |
 | RPM | checksum-named repodata files carry the hash. `.rpm` files carry a package signature | ● repodata, ○ `.rpm` checked after the fetch |
 | Go | none per file; the checksum database signs a hash of the whole module | ○ checked after the fetch |
-| NuGet | SHA-512 `packageHash` in the catalog entry that a registration leaf links to | ○ the repository signature is checked after the fetch |
+| NuGet | SHA-512 `packageHash` in the catalog entry that a registration leaf links to | ● when the feed has a catalog entry, and the repository signature is checked after the fetch |
 | apk | a SHA-1 of the package's control segment in `APKINDEX` | ○ the package signature is checked after the fetch |
 | Maven | `.sha1` and `.md5` beside each file; Central has no `.sha256` or `.sha512` | — SHA-1 is not used for a decision |
 | Composer | `dist.shasum`, empty for Packagist's GitHub archives | — nothing to hold it to |

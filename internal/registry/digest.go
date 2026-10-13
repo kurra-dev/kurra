@@ -1,5 +1,7 @@
 package registry
 
+import "context"
+
 // DigestAdapter is implemented by adapters whose registry publishes the
 // digest of each artifact in its metadata (npm's dist.integrity). The cache
 // gateway uses it to hold bytes fetched from the upstream to that digest
@@ -17,4 +19,24 @@ type DigestAdapter interface {
 	// states none usable (a digest in an algorithm the cache does not
 	// verify, or no entry for art's version).
 	ExpectedDigests(art Artifact, body []byte) (sha256Hex, sha512Hex string)
+}
+
+// DigestLookupAdapter is implemented by adapters whose registry publishes a
+// package's digest where the request alone cannot name the document: NuGet's
+// hash is in a catalog entry that a registration page links to, a second hop
+// that has to be read to be found. It does the lookup itself, with the
+// credential and rate limit of the request (the cache gateway calls it through
+// CallUpstream), and is otherwise used like DigestAdapter: the bytes fetched
+// next are held to the digest before they are stored.
+type DigestLookupAdapter interface {
+	Adapter
+	// LooksUpDigest says whether art is a package file that has a digest to
+	// look up, without I/O.
+	LooksUpDigest(art Artifact) bool
+	// LookupDigests reads art's digests from the registry. Either may be empty,
+	// both when the registry states none (a feed without the document, a hash
+	// in an algorithm the cache does not verify, or no entry for the version):
+	// the file is then fetched without one. An error is a lookup that could
+	// not be made, and fails the fetch, as for a DigestAdapter.
+	LookupDigests(ctx context.Context, art Artifact, cred *Credential) (sha256Hex, sha512Hex string, err error)
 }
