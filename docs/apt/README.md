@@ -377,7 +377,7 @@ kurra could not change if it wanted to.
 |---|---|
 | `Release`, `InRelease`, `Release.gpg`, `Packages*`, `Sources*`, `Contents-*`, `Translation-*` and every other file of `dists/` that is not by-hash | Live-proxied, byte for byte, with the registry's credential. Never cached for good. Served stale when the upstream fails or throttles, and answered with the upstream's own `Retry-After` while it throttles. An upstream 404 or 410 is a 404; a 401 or 403 is a 502 (kurra's credential was refused, not the client's token). |
 | `dists/.../by-hash/SHA256/{hash}` and `.../SHA512/{hash}` | Cached under the registry's own prefix, and only after the bytes hash to the name in the path: a mirror that is mid-sync, or a proxy that truncates a body, cannot leave a file in the cache that every client would then reject. `SHA1` and `MD5Sum` directories are a 404: apt asks for the strongest digest the `Release` file lists, and they cannot be verified here. |
-| `pool/.../*.deb`, `.udeb`, `.ddeb`, and source files (`.dsc`, `*.tar.*`, `*.diff.gz`, `.buildinfo`, `.changes`) | Cached under the registry's own prefix, after the deny check below. |
+| `pool/.../*.deb`, `.udeb`, `.ddeb`, and source files (`.dsc`, `*.tar.*`, `*.diff.gz`, `.buildinfo`, `.changes`) | Cached under the registry's own prefix, after the deny check below. A binary package is also held to the SHA-256 the suite's `Packages` index lists for it (see below): bytes that differ are a 502 and nothing is stored. |
 | Flat repositories | A line `deb https://kurra/apt/{slug}/ ./` makes apt ask for `./InRelease` and `./Packages` literally; kurra cleans the path, so the upstream sees `InRelease` and `Packages`. The index files at any depth, and the packages beside them, are served like their `dists/` and `pool/` counterparts. |
 | Anything else (`pool/.../README`, an arbitrary file name, a bare `dists/`) | 404, with no request to the upstream. A path with `..`, a backslash, a space, `?`, `#` or `%` is a 400. |
 
@@ -519,12 +519,22 @@ changed in the bucket is refused. Redirected bytes are metered as
 - **An upload is not checked against the packages an apt mirror lists.** A
   mirror refuses to serve a name the tenant hosts (above), but publishing a
   name that a mirror's upstream already offers is not warned about.
-- **Pool files are not checked against the index.** A by-hash file is verified
-  against its name; a package is not compared with the size and checksum its
-  `Packages` entry gives, because a mirror does not know which suites a client
-  uses. apt verifies every download against the signed index itself, so a
-  client never installs wrong bytes, but a wrong file cached from a faulty
-  upstream stays cached until it goes unused for `KURRA_APT_CACHE_IDLE`.
+- **A pool file is checked against the index only for a suite the mirror has
+  served.** A by-hash file is verified against its name. A `.deb` is held to
+  the SHA-256 its `Packages` entry gives, found through the `Release` of each
+  suite this mirror has served since the process started (a package path does
+  not say which suite lists it): the `Release` names the index's own SHA-256
+  and the index is used only if it hashes to that. The `Release`'s signature is
+  not judged for this (it is the package's verification, which needs the
+  mirror's keys), so a corrupted or substituted pool file is refused whether or
+  not keys are registered. A package asked for before any `Release` was served,
+  one the served suites do not list, one listed with two different hashes, or
+  one whose index does not match its `Release` (a repository caught mid-sync)
+  is cached as before; apt verifies every download against the signed index
+  itself, so a client never installs wrong bytes, but such a file cached from a
+  faulty upstream stays cached until it goes unused for `KURRA_APT_CACHE_IDLE`.
+  A `Release` or index that cannot be read when the package is asked for is a
+  502: the package is not stored unchecked.
 - **The deny check does not read `Packages` stanzas.** It trusts the package's
   own control data, which is what dpkg installs; an upstream that lists a
   different `Package` or `Provides` in its signed index than the `.deb`

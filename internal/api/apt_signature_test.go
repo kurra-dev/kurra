@@ -120,10 +120,27 @@ func TestAptMirror_NoKeysRegisteredRecordsThatItCouldNotCheck(t *testing.T) {
 	}
 }
 
-// What the upstream sends for the package is not what its signed index lists.
-func TestAptMirror_ASwappedPackageIsRecordedInvalid(t *testing.T) {
+// What the upstream sends for the package is not what its signed index lists:
+// it is refused before it is stored, so there is no stored copy to judge.
+func TestAptMirror_ASwappedPackageIsRefused(t *testing.T) {
 	env, _ := signedAptEnv(t, true)
 	env.a.set(aptBashDeb, []byte("!<arch> a different package"))
+	_ = env.get("/apt/mirror-a/" + aptInRelease)
+	if rec := env.get("/apt/mirror-a/" + aptBashDeb); rec.Code != http.StatusBadGateway {
+		t.Fatalf("package: status %d, want 502", rec.Code)
+	}
+	if _, ok := aptStoredRecord(t, env); ok || env.storage.Len() != 0 {
+		t.Fatalf("a refused package left %d objects in the store", env.storage.Len())
+	}
+}
+
+// The index chain holds a package to what the Release lists whatever the
+// Release's signature says; a Release that was altered after it was signed is
+// the signature's to catch, and is recorded against the stored package.
+func TestAptMirror_APackageOfAnAlteredReleaseIsRecordedInvalid(t *testing.T) {
+	env, _ := signedAptEnv(t, true)
+	altered := bytes.Replace([]byte(env.a.body(aptInRelease)), []byte("Suite: stable"), []byte("Suite: stablf"), 1)
+	env.a.set(aptInRelease, altered)
 	_ = env.get("/apt/mirror-a/" + aptInRelease)
 	if rec := env.get("/apt/mirror-a/" + aptBashDeb); rec.Code != http.StatusOK {
 		t.Fatalf("package: status %d", rec.Code)

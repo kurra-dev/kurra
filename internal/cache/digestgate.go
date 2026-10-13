@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -54,12 +55,26 @@ func (g *Gateway) withLookedUpDigest(ctx context.Context, principal auth.Princip
 		return art, nil
 	}
 	type digests struct{ sha256, sha512 string }
-	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
-	got, err := CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (digests, error) {
-		s256, s512, err := dl.LookupDigests(ctx, art, cred)
-		return digests{s256, s512}, err
-	})
+	var (
+		got digests
+		err error
+	)
+	if _, self := dl.(registry.SelfThrottledLookup); self {
+		got.sha256, got.sha512, err = dl.LookupDigests(ctx, art, nil)
+	} else {
+		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+		got, err = CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (digests, error) {
+			s256, s512, err := dl.LookupDigests(ctx, art, cred)
+			return digests{s256, s512}, err
+		})
+	}
 	if err != nil {
+		// A repository document that is missing is not the package being
+		// missing, which a handler would answer with a 404 for the file.
+		var status *registry.ErrUpstreamStatus
+		if errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusGone) {
+			err = fmt.Errorf("the repository's index answered %d", status.StatusCode)
+		}
 		return art, fmt.Errorf("cache: look up expected digest: %w", err)
 	}
 	art.ExpectedSHA256, art.ExpectedSHA512 = got.sha256, got.sha512

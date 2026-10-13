@@ -3,6 +3,7 @@ package rpm
 import (
 	"compress/bzip2"
 	"compress/gzip"
+	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -25,26 +26,37 @@ var ErrNoPrimary = errors.New("rpm: repomd.xml names no primary metadata")
 // PrimaryLocation returns the repository-relative path of the primary file
 // repomd.xml names.
 func PrimaryLocation(repomd []byte) (string, error) {
+	loc, _, err := primaryFile(repomd)
+	return loc, err
+}
+
+// primaryFile returns the path of the primary file repomd.xml names and the
+// checksum it lists for that file as stored (compressed).
+func primaryFile(repomd []byte) (location string, sum checksum, err error) {
 	var doc struct {
 		Data []struct {
 			Type     string `xml:"type,attr"`
+			Checksum struct {
+				Type  string `xml:"type,attr"`
+				Value string `xml:",chardata"`
+			} `xml:"checksum"`
 			Location struct {
 				Href string `xml:"href,attr"`
 			} `xml:"location"`
 		} `xml:"data"`
 	}
 	if err := xml.Unmarshal(repomd, &doc); err != nil {
-		return "", fmt.Errorf("rpm: parse repomd.xml: %w", err)
+		return "", checksum{}, fmt.Errorf("rpm: parse repomd.xml: %w", err)
 	}
 	for _, d := range doc.Data {
 		if d.Type == "primary" && d.Location.Href != "" {
 			if !ValidPath(d.Location.Href) {
-				return "", fmt.Errorf("rpm: repomd.xml names an unusable primary path %q", d.Location.Href)
+				return "", checksum{}, fmt.Errorf("rpm: repomd.xml names an unusable primary path %q", d.Location.Href)
 			}
-			return d.Location.Href, nil
+			return d.Location.Href, newChecksum(d.Checksum.Type, d.Checksum.Value), nil
 		}
 	}
-	return "", ErrNoPrimary
+	return "", checksum{}, ErrNoPrimary
 }
 
 // OpenMetadata wraps r, the bytes of the repodata file called name, with the
@@ -105,6 +117,68 @@ type PrimaryPackage struct {
 	// (Unix seconds), BuildTime the time the package was built. Zero when the
 	// primary file gives none.
 	FileTime, BuildTime int64
+	// Checksum is the checksum the primary file lists for the package file;
+	// the zero value when it lists none.
+	Checksum checksum
+}
+
+// checksum is a checksum a repository lists: sha256 and sha512 are the ones the
+// cache holds a file to. The sum is kept as the raw bytes, a third the size of
+// its hex, because a repository's primary metadata lists tens of thousands.
+type checksum struct {
+	alg uint8 // sumSHA256, sumSHA512, or 0 for none
+	sum string
+}
+
+const (
+	sumSHA256 uint8 = 1
+	sumSHA512 uint8 = 2
+)
+
+// newChecksum reads a <checksum type="..."> value. A type the cache does not
+// hold a file to (sha, sha1, md5), or a value that is not a hash of its length,
+// is the zero checksum.
+func newChecksum(typ, value string) checksum {
+	raw, err := hex.DecodeString(strings.TrimSpace(value))
+	if err != nil {
+		return checksum{}
+	}
+	switch strings.ToLower(strings.TrimSpace(typ)) {
+	case "sha256":
+		if len(raw) == 32 {
+			return checksum{sumSHA256, string(raw)}
+		}
+	case "sha512":
+		if len(raw) == 64 {
+			return checksum{sumSHA512, string(raw)}
+		}
+	}
+	return checksum{}
+}
+
+// hexes returns the checksum as hex, in the return value of its algorithm; the
+// other is empty.
+func (c checksum) hexes() (sha256Hex, sha512Hex string) {
+	switch c.alg {
+	case sumSHA256:
+		return hex.EncodeToString([]byte(c.sum)), ""
+	case sumSHA512:
+		return "", hex.EncodeToString([]byte(c.sum))
+	}
+	return "", ""
+}
+
+// matches reports whether the file whose raw SHA-256 and SHA-512 are given is
+// the one c lists. A zero checksum lists nothing to hold the file to, so it
+// matches.
+func (c checksum) matches(sha256Sum, sha512Sum []byte) bool {
+	switch c.alg {
+	case sumSHA256:
+		return string(sha256Sum) == c.sum
+	case sumSHA512:
+		return string(sha512Sum) == c.sum
+	}
+	return true
 }
 
 // Names returns the package's own name, then what it provides, then what it
@@ -129,6 +203,10 @@ type primaryXML struct {
 		File  int64 `xml:"file,attr"`
 		Build int64 `xml:"build,attr"`
 	} `xml:"time"`
+	Checksum struct {
+		Type  string `xml:"type,attr"`
+		Value string `xml:",chardata"`
+	} `xml:"checksum"`
 	Format struct {
 		Provides struct {
 			Entry []primaryEntry `xml:"entry"`
@@ -160,7 +238,7 @@ func ParsePrimary(r io.Reader, visit func(PrimaryPackage)) error {
 		if err := dec.DecodeElement(&p, &start); err != nil {
 			return fmt.Errorf("rpm: parse primary.xml: %w", err)
 		}
-		pkg := PrimaryPackage{Name: p.Name, Location: p.Location.Href, FileTime: p.Time.File, BuildTime: p.Time.Build}
+		pkg := PrimaryPackage{Name: p.Name, Location: p.Location.Href, FileTime: p.Time.File, BuildTime: p.Time.Build, Checksum: newChecksum(p.Checksum.Type, p.Checksum.Value)}
 		for _, e := range p.Format.Provides.Entry {
 			pkg.Provides = append(pkg.Provides, e.Name)
 		}

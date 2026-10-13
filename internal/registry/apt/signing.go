@@ -343,9 +343,21 @@ func debArch(p string) string {
 // pkgPath. In a suite layout Filename is relative to the repository root; in a
 // flat repository, to the directory of the Release file.
 func packageSHA256(index []byte, dir, pkgPath string) ([]string, error) {
+	var out []string
+	err := scanIndexSHA256(index, dir, func(filename, sum string) {
+		if filename == pkgPath {
+			out = append(out, sum)
+		}
+	})
+	return out, err
+}
+
+// scanIndexSHA256 calls visit with the repository-rooted file name and SHA-256
+// of every package a Packages index lists.
+func scanIndexSHA256(index []byte, dir string, visit func(filename, sum string)) error {
 	r, err := OpenIndex(bytes.NewReader(index))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	rooted := func(fn string) string {
 		fn = path.Clean(fn)
@@ -355,13 +367,12 @@ func packageSHA256(index []byte, dir, pkgPath string) ([]string, error) {
 		return path.Join(dir, fn)
 	}
 
-	var out []string
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	var filename, sum string
 	flush := func() {
-		if filename != "" && sum != "" && rooted(filename) == pkgPath {
-			out = append(out, sum)
+		if filename != "" && sum != "" {
+			visit(rooted(filename), sum)
 		}
 		filename, sum = "", ""
 	}
@@ -378,9 +389,9 @@ func packageSHA256(index []byte, dir, pkgPath string) ([]string, error) {
 	}
 	flush()
 	if err := sc.Err(); err != nil && !errors.Is(err, io.EOF) {
-		return nil, err
+		return err
 	}
-	return out, nil
+	return nil
 }
 
 func join(dir, name string) string {

@@ -267,7 +267,9 @@ tenant creates the ones it wants (for example EPEL,
   registry's own prefix, so removing the registry removes its cache and two
   mirrors never share a copy. Any other path, a path with `..`, a backslash,
   a space or a percent sign, and `repodata/` subdirectories are refused
-  without a request to the upstream.
+  without a request to the upstream. A package is held to the SHA-256 or
+  SHA-512 the repository's `primary` metadata lists for it (see below): bytes
+  that differ are a 502 and nothing is stored.
 - **Stale metadata.** When the upstream is down, times out or throttles,
   the last good copy of a live-proxied file is served with a `Warning: 110`,
   `Age` and `X-Kurra-Stale: true`, so a short upstream outage does not fail
@@ -527,8 +529,17 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
   version of a name at once.
 - A package's own RPM header is not compared with the repository's package
   listing when it is cached: a mirrored file is refused by the file name and
-  the listing, not by the name inside its bytes. A mirrored package is not
-  checked against the checksum the listing records for it.
+  the listing, not by the name inside its bytes.
+- **A mirrored package is held to the listing's checksum only when it can be
+  trusted to mean something.** The `primary` file's checksum in `repomd.xml`
+  is checked as the file is read, and the package is held to the checksum
+  `primary` lists for it. SHA-256 and SHA-512 are held; a package listed with
+  SHA-1 or MD5, a package the listing does not name, and a `primary` file that
+  is not the one `repomd.xml` lists (a repository caught mid-sync) are cached
+  as before. `repomd.xml`'s own signature is not judged for this (it is the
+  package's verification, which needs the mirror's keys). Metadata that cannot
+  be read when the package is asked for is a 502. The metadata is read once for
+  a burst of packages and kept for ten minutes.
 - **Repodata is regenerated whole** from the ready packages on each
   upload: the cost grows with the registry. Per-package fragments and a
   debounced job are the follow-up for very large registries.

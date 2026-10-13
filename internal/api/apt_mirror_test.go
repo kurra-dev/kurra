@@ -162,6 +162,10 @@ type aptMirrorEnv struct {
 
 func newAptMirrorEnv(t *testing.T) *aptMirrorEnv {
 	t.Helper()
+	// The suites a mirror has served are remembered per registry id, and every
+	// env's registries have the same ids: start each from none, so a package is
+	// not looked up in a Release an earlier test served.
+	aptSuiteSightings = &aptSightings{seen: map[string]map[string]time.Time{}}
 	env := &aptMirrorEnv{
 		store:   newFakeRegistryStore(),
 		storage: memstore.New(),
@@ -308,6 +312,89 @@ func TestAptMirror_FilesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 	env.b.srv.Close()
 	if rec := env.get("/apt/mirror-b/" + aptBashDeb); rec.Code != http.StatusBadGateway {
 		t.Fatalf("mirror-b: status = %d, want 502 (not mirror-a's copy)", rec.Code)
+	}
+}
+
+// aptListBash makes the upstream's Release name a Packages index that lists
+// bash's package file with the SHA-256 listed.
+func aptListBash(u *fakeAptUpstream, listed string) {
+	packages := []byte("Package: bash\nVersion: 5.2\nFilename: " + aptBashDeb + "\nSHA256: " + listed + "\n\n")
+	sum := sha256.Sum256(packages)
+	u.set(aptPackagesPath, packages)
+	u.set(aptReleasePath, []byte("Origin: "+u.name+"\nSuite: stable\nComponents: main\nSHA256:\n "+hex.EncodeToString(sum[:])+" "+strconv.Itoa(len(packages))+" main/binary-amd64/Packages\n"))
+	u.set(aptInRelease, nil)
+	u.mu.Lock()
+	delete(u.files, aptInRelease)
+	u.mu.Unlock()
+}
+
+func aptBashDebSHA256(u *fakeAptUpstream) string {
+	sum := sha256.Sum256([]byte(u.body(aptBashDeb)))
+	return hex.EncodeToString(sum[:])
+}
+
+// A package is held to the SHA-256 the repository's index lists for it: one
+// that is not those bytes is refused and nothing is stored, with or without
+// signing keys registered on the mirror.
+func TestAptMirror_RefusesAPackageThatIsNotTheIndexHash(t *testing.T) {
+	env := newAptMirrorEnv(t)
+	aptListBash(env.a, strings.Repeat("0", 64))
+	if rec := env.get("/apt/mirror-a/" + aptReleasePath); rec.Code != http.StatusOK {
+		t.Fatalf("Release: status = %d", rec.Code)
+	}
+	for i := 0; i < 2; i++ {
+		if rec := env.get("/apt/mirror-a/" + aptBashDeb); rec.Code != http.StatusBadGateway {
+			t.Fatalf("download %d: status = %d, want 502; body = %q", i, rec.Code, rec.Body.String())
+		}
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects after a refused package, want none", n)
+	}
+}
+
+// A package that is what the index lists is served and stored as before.
+func TestAptMirror_ServesAPackageThatIsTheIndexHash(t *testing.T) {
+	env := newAptMirrorEnv(t)
+	aptListBash(env.a, aptBashDebSHA256(env.a))
+	if rec := env.get("/apt/mirror-a/" + aptReleasePath); rec.Code != http.StatusOK {
+		t.Fatalf("Release: status = %d", rec.Code)
+	}
+	rec := env.get("/apt/mirror-a/" + aptBashDeb)
+	if rec.Code != http.StatusOK || rec.Body.String() != env.a.body(aptBashDeb) {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if n := env.storage.Len(); n != 1 {
+		t.Fatalf("store holds %d objects, want the package", n)
+	}
+}
+
+// A package the index does not list is served as before.
+func TestAptMirror_ServesAPackageTheIndexDoesNotList(t *testing.T) {
+	env := newAptMirrorEnv(t)
+	aptListBash(env.a, strings.Repeat("0", 64)) // lists bash, with a hash that is wrong for it
+	if rec := env.get("/apt/mirror-a/" + aptReleasePath); rec.Code != http.StatusOK {
+		t.Fatalf("Release: status = %d", rec.Code)
+	}
+	if rec := env.get("/apt/mirror-a/" + aptEvilDeb); rec.Code != http.StatusOK {
+		t.Fatalf("a package no index lists: status = %d, want 200", rec.Code)
+	}
+}
+
+// A repository that cannot be read while the package is asked for does not let
+// the package through unchecked.
+func TestAptMirror_RefusesAPackageWhenTheIndexCannotBeRead(t *testing.T) {
+	env := newAptMirrorEnv(t)
+	aptListBash(env.a, aptBashDebSHA256(env.a))
+	if rec := env.get("/apt/mirror-a/" + aptReleasePath); rec.Code != http.StatusOK {
+		t.Fatalf("Release: status = %d", rec.Code)
+	}
+	env.a.status.Store(http.StatusInternalServerError)
+	rec := env.get("/apt/mirror-a/" + aptBashDeb)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects, want none", n)
 	}
 }
 
