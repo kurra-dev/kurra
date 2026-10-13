@@ -45,6 +45,8 @@ The package detail screen shows a waived version as allowed, with the reason.
   the refusal and reads why. Where the listing format can carry a note on a version, kurra adds one: npm's packument marks it
   `deprecated` and moves `latest` off it, and a PyPI index marks the file `yanked`. Both carry the refusal message, and npm, pnpm,
   pip and uv prefer an unmarked version when a range allows one. Every other ecosystem lists the version as the upstream does.
+  NuGet, RubyGems, Composer, Go and Maven have no marker their resolvers read. Cargo has `yanked`, but it carries no message and
+  would turn away a client that pins the version exactly without telling it why, so kurra does not use it.
 - **Downloads.** A request for a too-new version, including one pinned in a lockfile or cached before the policy was set, is refused
   with `451` and a message like "Access is denied: lodash 4.17.22 is blocked by kurra's minimum release age policy: released 2 days
   ago; policy requires 7 days (available 2026-10-14)". The check runs on every download, cache hits included, so raising the
