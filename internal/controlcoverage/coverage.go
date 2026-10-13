@@ -1,0 +1,223 @@
+// Package controlcoverage says which security controls cover which
+// ecosystems. A control that covers only some of them, without saying so,
+// gives a false sense of coverage, so the console, the API and the docs all
+// read this one table, and tests tie it to the code: the adapters that
+// implement a control's interface, and the enterprise wiring behind it.
+package controlcoverage
+
+import (
+	"slices"
+
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+// Control is a check that runs on the mirror pull path and can cover some
+// ecosystems and not others.
+type Control string
+
+const (
+	Reputation        Control = "reputation"
+	MinimumAge        Control = "minimum_age"
+	Advisory          Control = "advisory"
+	License           Control = "license"
+	RegistrySignature Control = "registry_signature"
+	BuildAttestation  Control = "build_attestation"
+)
+
+// Controls lists every control, in the order tables show them.
+var Controls = []Control{Reputation, MinimumAge, Advisory, License, RegistrySignature, BuildAttestation}
+
+// Name is what a screen or a document calls c.
+func (c Control) Name() string {
+	switch c {
+	case Reputation:
+		return "Name reputation"
+	case MinimumAge:
+		return "Minimum release age"
+	case Advisory:
+		return "Advisory blocking"
+	case License:
+		return "License policy"
+	case RegistrySignature:
+		return "Registry signature"
+	case BuildAttestation:
+		return "Build attestation"
+	}
+	return string(c)
+}
+
+// Level is how far a control covers an ecosystem.
+type Level string
+
+const (
+	// Covered means the control runs for the ecosystem.
+	Covered Level = "covered"
+	// Partial means it runs for part of the ecosystem; Detail says which part.
+	Partial Level = "partial"
+	// NotCovered means it does not run, and a setting for it does nothing.
+	NotCovered Level = "not_covered"
+)
+
+// Entry is one control's coverage of one ecosystem. Detail says how it is
+// covered, or why it is not.
+type Entry struct {
+	Level  Level
+	Detail string
+}
+
+func covered(detail string) Entry    { return Entry{Covered, detail} }
+func partial(detail string) Entry    { return Entry{Partial, detail} }
+func notCovered(reason string) Entry { return Entry{NotCovered, reason} }
+
+const (
+	noPopularityList = "There is no list of popular names for this ecosystem to compare against."
+	noTrustedTime    = "The registry gives no publish time that can be trusted."
+	noLicenseYet     = "The license is not read for this ecosystem yet."
+	noAttestations   = "The registry publishes no build attestations."
+	cosignIsAttested = "Cosign signatures are checked under the build attestation policy."
+	byMirrorKeys     = ", against keys registered on the mirror."
+	publicRegistry   = ", for packages from the public registry."
+)
+
+// table is the coverage of every ecosystem in registries.Ecosystems.
+var table = map[string]map[Control]Entry{
+	registries.NPM: {
+		Reputation:        covered(""),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           covered(""),
+		RegistrySignature: covered("The registry's signature over the package metadata."),
+		BuildAttestation:  covered("Sigstore build provenance" + publicRegistry),
+	},
+	registries.PyPI: {
+		Reputation:        covered(""),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           covered(""),
+		RegistrySignature: notCovered("PyPI publishes build attestations, not signatures."),
+		BuildAttestation:  covered("PEP 740 attestation" + publicRegistry),
+	},
+	registries.RubyGems: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           notCovered(noLicenseYet),
+		RegistrySignature: notCovered("RubyGems publishes build attestations, not signatures."),
+		BuildAttestation:  covered("Sigstore attestation" + publicRegistry),
+	},
+	registries.Cargo: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           covered(""),
+		RegistrySignature: notCovered("Cargo registries publish nothing to verify a crate against."),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.Composer: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           notCovered(noLicenseYet),
+		RegistrySignature: notCovered("Packagist publishes nothing to verify a package against."),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.Go: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           covered(""),
+		RegistrySignature: covered("The Go checksum database."),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.Maven: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           covered(""),
+		RegistrySignature: covered("The OpenPGP signature beside each file" + byMirrorKeys),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.NuGet: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        covered(""),
+		Advisory:          covered(""),
+		License:           covered(""),
+		RegistrySignature: covered("The repository signature on each package."),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.Apt: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        notCovered(noTrustedTime),
+		Advisory:          covered(""),
+		License:           notCovered("A license is not a field of a Debian control file."),
+		RegistrySignature: covered("The signed Release file and the package indexes it lists" + byMirrorKeys),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.Apk: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        notCovered(noTrustedTime),
+		Advisory:          covered(""),
+		License:           notCovered(noLicenseYet),
+		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.RPM: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        notCovered(noTrustedTime),
+		Advisory:          covered(""),
+		License:           notCovered(noLicenseYet),
+		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+	registries.Docker: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        notCovered(noTrustedTime),
+		Advisory:          notCovered("Image contents are not matched against advisories."),
+		License:           notCovered("An image has no per-artifact license source."),
+		RegistrySignature: notCovered(cosignIsAttested),
+		BuildAttestation:  covered("Cosign signature."),
+	},
+	registries.Helm: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        notCovered(noTrustedTime),
+		Advisory:          notCovered("Chart contents are not matched against advisories."),
+		License:           notCovered("A chart has no per-artifact license source."),
+		RegistrySignature: notCovered(cosignIsAttested),
+		BuildAttestation:  partial("OCI charts only (cosign signature). Classic chart repositories publish no attestation."),
+	},
+	registries.Terraform: {
+		Reputation:        notCovered(noPopularityList),
+		MinimumAge:        notCovered(noTrustedTime),
+		Advisory:          notCovered("No advisory data is keyed by provider or module."),
+		License:           notCovered("A provider or module has no per-artifact license source."),
+		RegistrySignature: notCovered("The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS."),
+		BuildAttestation:  notCovered(noAttestations),
+	},
+}
+
+// For returns c's coverage of ecosystem. An ecosystem the table does not
+// list is not covered.
+func For(ecosystem string, c Control) Entry {
+	if e, ok := table[ecosystem][c]; ok {
+		return e
+	}
+	return notCovered("This ecosystem is not known.")
+}
+
+// Applies reports whether c does anything for ecosystem, wholly or in part.
+func Applies(ecosystem string, c Control) bool { return For(ecosystem, c).Level != NotCovered }
+
+// CoveredBy lists the ecosystems c covers wholly or in part, in the order of
+// registries.Ecosystems.
+func CoveredBy(c Control) []string {
+	var out []string
+	for _, name := range registries.Ecosystems {
+		if Applies(name, c) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// Known reports whether ecosystem is one the table lists.
+func Known(ecosystem string) bool { return slices.Contains(registries.Ecosystems, ecosystem) }

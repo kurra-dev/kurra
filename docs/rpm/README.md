@@ -544,3 +544,18 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
   that changes often.
 - No repository index or directory listing beyond `repodata/` and package
   paths.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Advisory blocking | ● Covered |  |
+| License policy | — Not covered | The license is not read for this ecosystem yet. |
+| Registry signature | ● Covered | The signature on each package, against keys registered on the mirror. |
+| Build attestation | — Not covered | The registry publishes no build attestations. |
+<!-- controlcoverage:end -->

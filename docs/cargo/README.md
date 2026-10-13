@@ -500,3 +500,18 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
   another registry is not checked.
 - A removal does not reach builds whose cargo cache already holds the crate.
 - `cargo owner --add`/`--remove` is refused (501) on hosted registries.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | ● Covered |  |
+| Advisory blocking | ● Covered |  |
+| License policy | ● Covered |  |
+| Registry signature | — Not covered | Cargo registries publish nothing to verify a crate against. |
+| Build attestation | — Not covered | The registry publishes no build attestations. |
+<!-- controlcoverage:end -->

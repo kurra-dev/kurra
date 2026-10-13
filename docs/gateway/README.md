@@ -127,7 +127,10 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
 - Which settings exist: [`internal/settings`](../../internal/settings/settings.go) names, types and describes every
   tenant and organization setting the gateway reads (`governance_fail_closed`, `fetch_mode`, `disabled_ecosystems`,
   and so on). A write that misspells a key or gives it the wrong type is refused with a `422`; a key nowhere near a
-  known one is stored and listed in the `X-Kurra-Unknown-Settings` response header.
+  known one is stored and listed in the `X-Kurra-Unknown-Settings` response header. A per-ecosystem override for an
+  ecosystem its control does not cover (a minimum age for Terraform, say) is stored too and listed in the
+  `X-Kurra-Uncovered-Settings` header as `<setting>.<ecosystem>`: it does nothing, and a refusal would block every
+  later save of a map that already holds one. See [which ecosystems each control covers](controls.md#which-ecosystems-each-control-covers).
 - A request: [`registerNpmRoutes`](../../internal/api/npm.go) shows the middleware chain; every ecosystem repeats it.
 - A download: [`serveArtifactWithMode`](../../internal/api/deliver.go), then [`Gateway.deliver`](../../internal/cache/cache.go).
 - A cold fetch: [`Gateway.populate`](../../internal/cache/populate.go). Read it top to bottom; the order of the calls is the order of the controls.

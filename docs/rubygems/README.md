@@ -459,3 +459,18 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 - The hosted `versions` and `info` documents are built from the rows on every
   read, which for a very large registry costs a query each; they are not
   materialised.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | ● Covered |  |
+| Advisory blocking | ● Covered |  |
+| License policy | — Not covered | The license is not read for this ecosystem yet. |
+| Registry signature | — Not covered | RubyGems publishes build attestations, not signatures. |
+| Build attestation | ● Covered | Sigstore attestation, for packages from the public registry. |
+<!-- controlcoverage:end -->

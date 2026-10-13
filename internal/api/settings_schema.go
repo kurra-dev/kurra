@@ -22,6 +22,8 @@ const unknownSettingsHeader = "X-Kurra-Unknown-Settings"
 //
 // It runs after the validators for individual settings, which keep their own
 // messages and rules (floors, bounds, entitlements); this covers what is left.
+// It also reports, without refusing, an override for an ecosystem its control
+// does not cover (see warnUncoveredSettings).
 func validateSettingsSchema(c *gin.Context, set map[string]any) bool {
 	problems, unknown := settings.Check(set)
 	if len(problems) > 0 {
@@ -36,5 +38,6 @@ func validateSettingsSchema(c *gin.Context, set map[string]any) bool {
 		slog.WarnContext(c.Request.Context(), "settings write stored keys kurra does not define", "keys", unknown)
 		c.Header(unknownSettingsHeader, strings.Join(unknown, ","))
 	}
+	warnUncoveredSettings(c, set)
 	return true
 }

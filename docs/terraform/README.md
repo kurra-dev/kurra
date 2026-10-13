@@ -628,3 +628,18 @@ provider, the same name in two hosted registries, a mirror's credential reaching
 only the upstream's index host, a reserved namespace that is `403` on every mirror
 (a cached archive included) while a name that was only hosted is still served, and
 oversize uploads that are `413`. See `tests/terraform/README.md`.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Advisory blocking | — Not covered | No advisory data is keyed by provider or module. |
+| License policy | — Not covered | A provider or module has no per-artifact license source. |
+| Registry signature | — Not covered | The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS. |
+| Build attestation | — Not covered | The registry publishes no build attestations. |
+<!-- controlcoverage:end -->

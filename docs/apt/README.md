@@ -566,3 +566,18 @@ changed in the bucket is refused. Redirected bytes are metered as
   the public-name refusal, the override and the 403 that follows.
   **Still unverified:** apt on Ubuntu releases, and `apt-get source` against a
   mirror whose upstream offers `Sources`.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Advisory blocking | ● Covered |  |
+| License policy | — Not covered | A license is not a field of a Debian control file. |
+| Registry signature | ● Covered | The signed Release file and the package indexes it lists, against keys registered on the mirror. |
+| Build attestation | — Not covered | The registry publishes no build attestations. |
+<!-- controlcoverage:end -->

@@ -1031,6 +1031,9 @@ func NewRouter(deps Deps) http.Handler {
 	// The delivery capability table — non-sensitive, the same for every
 	// tenant, and needed by the console to render the delivery setting.
 	admin.GET("/delivery-capabilities", deliveryCapabilitiesHandler())
+	// Which ecosystems each control covers — the same for every tenant, and
+	// needed by the console beside the settings that name an ecosystem.
+	admin.GET("/control-coverage", controlCoverageHandler())
 	// The full permission catalog — see listPermissionsHandler's doc.
 	// Same "no RequireAdminPermission" posture as /me: available to any
 	// authenticated principal, any role, any license tier — it's

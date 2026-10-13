@@ -399,3 +399,18 @@ kurra. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
 - No per-repository RBAC: pulls and pushes are gated by the registry-wide
   permissions, not by repository.
 - STS `AssumeRole` against a real cross-account AWS setup isn't verified.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Advisory blocking | — Not covered | Image contents are not matched against advisories. |
+| License policy | — Not covered | An image has no per-artifact license source. |
+| Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
+| Build attestation | ● Covered | Cosign signature. |
+<!-- controlcoverage:end -->

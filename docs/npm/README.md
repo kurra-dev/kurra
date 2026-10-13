@@ -629,3 +629,18 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 - `dist-tag add/rm` carries no `_rev` and is not compare-and-swap; two
   concurrent tag changes are serialized by the package row lock and both
   apply, bumping the revision once each.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | ● Covered |  |
+| Minimum release age | ● Covered |  |
+| Advisory blocking | ● Covered |  |
+| License policy | ● Covered |  |
+| Registry signature | ● Covered | The registry's signature over the package metadata. |
+| Build attestation | ● Covered | Sigstore build provenance, for packages from the public registry. |
+<!-- controlcoverage:end -->

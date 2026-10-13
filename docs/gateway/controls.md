@@ -35,6 +35,35 @@ earlier fetch already established about the bytes. The name-keyed and policy col
 cold fetch and a request that waited on one. `TestNameGates_RefuseOnEveryPath` switches each name-keyed control on in
 turn and asserts that every one of those paths refuses.
 
+## Which ecosystems each control covers
+
+A control that covers some ecosystems and not others does nothing in the rest, and a setting for it does nothing there
+either. The console shows the same table next to the settings; `GET /api/v1/control-coverage` returns it with a note on
+each cell. Each ecosystem's own page repeats its row.
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Ecosystem | Name reputation | Minimum release age | Advisory blocking | License policy | Registry signature | Build attestation |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| npm | ● | ● | ● | ● | ● | ● |
+| pypi | ● | ● | ● | ● | — | ● |
+| maven | — | ● | ● | ● | ● | — |
+| nuget | — | ● | ● | ● | ● | — |
+| go | — | ● | ● | ● | ● | — |
+| cargo | — | ● | ● | ● | — | — |
+| rubygems | — | ● | ● | — | — | ● |
+| composer | — | ● | ● | — | — | — |
+| terraform | — | — | — | — | — | — |
+| apt | — | — | ● | — | ● | — |
+| rpm | — | — | ● | — | ● | — |
+| apk | — | — | ● | — | ● | — |
+| docker | — | — | — | — | — | ● |
+| helm | — | — | — | — | — | ○ |
+
+● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.
+<!-- controlcoverage:end -->
+
 ## Failure posture
 
 Every control decides what happens when it cannot decide. The choices differ on purpose.

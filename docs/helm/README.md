@@ -394,3 +394,18 @@ manifests are still served by kurra. Redirected bytes are metered as
   Everything else it checks (removal, restore, strict mode, immutability and
   provenance) runs with Helm 4; `helm install --verify` is not run, because
   verifying needs a signed chart and a keyring, which is the client's side.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Advisory blocking | — Not covered | Chart contents are not matched against advisories. |
+| License policy | — Not covered | A chart has no per-artifact license source. |
+| Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
+| Build attestation | ○ Partial | OCI charts only (cosign signature). Classic chart repositories publish no attestation. |
+<!-- controlcoverage:end -->
