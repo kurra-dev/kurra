@@ -160,19 +160,3 @@ func TestVerifiesContent(t *testing.T) {
 		}
 	}
 }
-
-func TestVersionFromFilename(t *testing.T) {
-	for name, want := range map[string]string{
-		"pip-25.2-py3-none-any.whl":               "25.2",
-		"numpy-2.0.0-1-cp312-cp312-win_amd64.whl": "2.0.0",
-		"requests-2.32.3.tar.gz":                  "2.32.3",
-		"zope-interface-6.4.zip":                  "6.4",
-		"nonsense.tar.gz":                         "",
-		"a-b.whl":                                 "",
-	} {
-		got, ok := versionFromFilename(name)
-		if got != want || ok != (want != "") {
-			t.Errorf("versionFromFilename(%q) = %q, %v; want %q", name, got, ok, want)
-		}
-	}
-}

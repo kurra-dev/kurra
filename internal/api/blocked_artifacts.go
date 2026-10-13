@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"path"
 	"slices"
 	"strconv"
 	"time"
@@ -15,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -80,7 +80,7 @@ func referenceDetails(ctx context.Context, deps Deps, e blockindex.Entry) []bloc
 	if e.Ecosystem == advisory.EcosystemNPM && deps.Advisory != nil && deps.Advisory.Store != nil {
 		version := e.Version
 		if version == "" {
-			version, _ = advisory.VersionFromNPMTarballPath(e.Name, path.Base(e.Path))
+			version, _ = fileversion.NPM(e.Name, e.Path)
 		}
 		if entry, ok, err := deps.Advisory.Store.Get(ctx, advisory.EcosystemNPM, e.Name, version); err == nil && ok {
 			for _, a := range advisory.ParseRawAdvisories(entry.Advisories) {

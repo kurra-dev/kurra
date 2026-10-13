@@ -5,10 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"path"
-	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -16,29 +15,7 @@ import (
 // tarball file name in a.Path (<unscoped-name>-<version>.tgz) with the name
 // prefix and extension stripped, so prereleases and build metadata survive.
 func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {
-	return TarballVersion(art.Name, art.Path)
-}
-
-// TarballVersion recovers the version from an npm tarball path
-// (<unscoped-name>-<version>.tgz; a scoped name drops its "@scope/"). ok is
-// false for anything else, such as a metadata request's empty path.
-func TarballVersion(name, tarballPath string) (string, bool) {
-	file := path.Base(tarballPath)
-	if !strings.HasSuffix(file, ".tgz") {
-		return "", false
-	}
-	unscoped := name
-	if i := strings.LastIndex(unscoped, "/"); i >= 0 {
-		unscoped = unscoped[i+1:]
-	}
-	if unscoped == "" {
-		return "", false
-	}
-	version := strings.TrimSuffix(strings.TrimPrefix(file, unscoped+"-"), ".tgz")
-	if version == "" || version == strings.TrimSuffix(file, ".tgz") {
-		return "", false
-	}
-	return version, true
+	return fileversion.NPM(art.Name, art.Path)
 }
 
 // ReleaseTimes implements registry.ReleaseTimeAdapter from the packument's

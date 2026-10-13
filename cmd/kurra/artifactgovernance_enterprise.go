@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -103,7 +104,7 @@ func (c *compositeBlocklistChecker) Check(ctx context.Context, principal auth.Pr
 	// enterprise/advisoryblock.Checker.Check already does for the
 	// automated side of this same composition.
 	if art.Ecosystem == advisory.EcosystemNPM {
-		if v, ok := advisory.VersionFromNPMTarballPath(art.Name, art.Path); ok {
+		if v, ok := fileversion.NPM(art.Name, art.Path); ok {
 			art.Version = v
 		}
 	}
