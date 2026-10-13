@@ -214,6 +214,8 @@ Settings (tenant or organization): `advisory_block_enabled`, `advisory_block_sev
 - Distro packages (apt, apk, rpm) are matched by **source package** and **release**, not the binary name. A verdict is
   keyed by the version without its epoch so a pull (which sees only the file name) and the sweep (which reads the
   package) land on one record. A package whose release is unknown is neither refused nor recorded as clean.
+- **Not covered: Docker, Helm and Terraform** (see [known gaps](#known-gaps-and-by-design-differences)). They report
+  "not available", not "none known".
 
 ### License checking in detail
 
@@ -558,3 +560,15 @@ control.
    read, so the first-ever pull of such a package costs an upstream fetch before it is refused. Later pulls stop before
    any fetch.
 5. **A `HEAD` of an uncached artifact runs a full cold fetch**, because reading the stream is what fills the cache.
+6. **Docker, Helm and Terraform are not checked against advisories.** Advisory blocking covers npm, PyPI, RubyGems,
+   Composer, Cargo, Go, Maven, NuGet, apt, apk and RPM, where a package name and version can be matched against an
+   advisory. An image is a set of operating-system and language packages inside layers, a chart's risk is the images it
+   deploys, and OSV has no Terraform ecosystem, so none of them has that match. They are reported as *not covered*
+   (the coverage table, the package detail, `not_available`), never as having no known advisories. kurra already
+   generates a CycloneDX SBOM of each cached Docker image and OCI chart (`enterprise/sbom`), but nothing matches it
+   against advisory data. The match is planned as a **background evaluation**, not a check on the fetch path: the SBOM
+   exists only after the image is cached, and producing a verdict needs the same background processing the advisory
+   index already does. When it exists, an image will carry an explicit evaluation state (not evaluated, pending,
+   evaluated at a time against a version of the advisory data), the first pull of an image will never be refused by it,
+   and "not evaluated" will not read as clean. Until then a tenant who needs this for images should scan them outside
+   kurra.

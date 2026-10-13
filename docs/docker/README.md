@@ -409,7 +409,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | --- | --- | --- |
 | Name reputation | ● Covered |  |
 | Minimum release age | — Not covered | The registry protocol states no push time, and an image's created time is written by whoever built it. |
-| Advisory blocking | — Not covered | Image contents are not matched against advisories. |
+| Advisory blocking | — Not covered | Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached. |
 | License policy | — Not covered | An image has no per-artifact license source. |
 | Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
 | Build attestation | ● Covered | Cosign signature. |
