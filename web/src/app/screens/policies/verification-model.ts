@@ -7,6 +7,7 @@ import type {
   SettingValue,
 } from "@/components/settings-inheritance";
 
+import { coveredBy } from "../../lib/control-coverage";
 import type { SettingsMap, TenantWithSettings } from "../../lib/types-policies";
 
 type States = Record<string, SettingState>;
@@ -23,24 +24,12 @@ export const modeOf = (v: unknown): Mode | undefined =>
   modeRank(v) >= 0 ? (v as Mode) : undefined;
 
 /** The ecosystems whose files carry an upstream verification record (a signature or a checksum). */
-export const SIGNATURE_ECOSYSTEMS = [
-  "npm",
-  "go",
-  "nuget",
-  "maven",
-  "apt",
-  "rpm",
-  "apk",
-] as const;
+export const SIGNATURE_ECOSYSTEMS: readonly string[] =
+  coveredBy("registry_signature");
 
 /** The ecosystems whose files can carry a build attestation. */
-export const ATTESTATION_ECOSYSTEMS = [
-  "npm",
-  "pypi",
-  "rubygems",
-  "docker",
-  "helm",
-] as const;
+export const ATTESTATION_ECOSYSTEMS: readonly string[] =
+  coveredBy("build_attestation");
 
 /** Server limits on a pattern list (internal/tenancy/attestation.go). */
 export const MAX_PATTERNS = 200;

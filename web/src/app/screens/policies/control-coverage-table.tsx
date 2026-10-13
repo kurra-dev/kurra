@@ -1,0 +1,123 @@
+import { VerdictIcon } from "@/components/icon";
+import {
+  SectionHeader,
+  SectionHeaderDescription,
+  SectionHeaderTitle,
+} from "@/components/section-header";
+import { Table, type TableColumn } from "@/components/table";
+import { EMPTY_VALUE } from "@/hooks";
+
+import {
+  COVERAGE_CONTROLS,
+  COVERAGE_ECOSYSTEMS,
+  coverageOf,
+  detailOf,
+  type ControlId,
+  type CoverageLevel,
+} from "../../lib/control-coverage";
+import type { PoliciesMessages } from "./policies.messages";
+
+interface Row {
+  id: string;
+}
+
+/**
+ * A covered cell is the tick the advisories page uses for an allowed decision (the verdict glyph, not the pill: a row
+ * holds one pill, and this one holds six cells). Covered in part adds "In part" beside it; not covered is the empty value.
+ * The words for assistive technology are always there.
+ */
+function Cell({ level, t }: { level: CoverageLevel; t: PoliciesMessages }) {
+  const words = <span className="sr-only">{t.coverageLevel(level)}</span>;
+  if (level === "not_covered") {
+    return (
+      <span className="text-fg-muted">
+        <span aria-hidden="true">{EMPTY_VALUE}</span>
+        {words}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1">
+      <VerdictIcon verdict="allowed" size={16} className="text-verdict-allow" />
+      {level === "partial" ? (
+        <span aria-hidden="true" className="text-small text-fg-muted">
+          {t.coverageInPart}
+        </span>
+      ) : null}
+      {words}
+    </span>
+  );
+}
+
+const rows: readonly Row[] = COVERAGE_ECOSYSTEMS.map((id) => ({ id }));
+
+function columns(t: PoliciesMessages): readonly TableColumn<Row>[] {
+  return [
+    {
+      id: "ecosystem",
+      header: t.coverageEcosystem,
+      identity: true,
+      priority: 1,
+      cell: (r) => t.ecosystemName(r.id),
+    },
+    ...COVERAGE_CONTROLS.map((control): TableColumn<Row> => ({
+      id: control,
+      header: t.coverageControl(control),
+      priority: 1,
+      cell: (r) => <Cell level={coverageOf(r.id, control)} t={t} />,
+    })),
+  ];
+}
+
+/** The cells that cover only part of an ecosystem, with the server's explanation of which part. */
+function partialNotes(t: PoliciesMessages) {
+  const notes: { key: string; text: string }[] = [];
+  for (const eco of COVERAGE_ECOSYSTEMS) {
+    for (const control of COVERAGE_CONTROLS) {
+      if (coverageOf(eco, control) !== "partial") continue;
+      notes.push({
+        key: `${eco}.${control}`,
+        text: t.coveragePartialNote(
+          t.ecosystemName(eco),
+          t.coverageControl(control as ControlId),
+          detailOf(eco, control),
+        ),
+      });
+    }
+  }
+  return notes;
+}
+
+/**
+ * Which ecosystems each control covers, for every ecosystem: the table behind the rows above, so a setting that does
+ * nothing for an ecosystem is explained. Read-only, from the server's coverage table.
+ */
+export function ControlCoverageTable({ t }: { t: PoliciesMessages }) {
+  const notes = partialNotes(t);
+  return (
+    <section aria-labelledby="policies-coverage-heading" className="grid gap-3">
+      <SectionHeader>
+        <SectionHeaderTitle id="policies-coverage-heading">
+          {t.coverageHeading}
+        </SectionHeaderTitle>
+        <SectionHeaderDescription>
+          {t.coverageDescription}
+        </SectionHeaderDescription>
+      </SectionHeader>
+      <Table<Row>
+        stickyHeader={false}
+        caption={t.coverageTableName}
+        columns={columns(t)}
+        rows={rows}
+        getRowLabel={(r) => t.ecosystemName(r.id)}
+      />
+      {notes.length > 0 ? (
+        <ul className="text-small text-fg-muted grid gap-1">
+          {notes.map((n) => (
+            <li key={n.key}>{n.text}</li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}

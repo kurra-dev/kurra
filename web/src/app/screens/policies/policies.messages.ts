@@ -6,10 +6,29 @@ import {
   ECOSYSTEM_NAMES,
   type Ecosystem,
 } from "@/components/ecosystem-tile/ecosystem-tile.registry";
+import { listFormat } from "@/lib/i18n";
 
+import {
+  coveredBy,
+  notCoveredBy,
+  type ControlId,
+  type CoverageLevel,
+} from "../../lib/control-coverage";
 import { NO_FLOOR } from "./policy-model";
 
 export type PoliciesMessages = ReturnType<typeof usePoliciesMessages>;
+
+const and = listFormat({ style: "long", type: "conjunction" });
+
+// The server calls Docker's ecosystem "docker"; the registry of names calls it "oci".
+const ecosystemName = (eco: string) =>
+  ECOSYSTEM_NAMES[(eco === "docker" ? "oci" : eco) as Ecosystem] ?? eco;
+
+/** "npm, PyPI and Cargo": the ecosystems a control covers, or does not, from the server's coverage table. */
+const namesCovered = (control: ControlId) =>
+  and.format(coveredBy(control).map(ecosystemName));
+const namesNotCovered = (control: ControlId) =>
+  and.format(notCoveredBy(control).map(ecosystemName));
 
 /** All copy for the Policies page, in the active locale. */
 export function usePoliciesMessages() {
@@ -108,22 +127,21 @@ export function usePoliciesMessages() {
       minAgeDaysHelp: t({
         id: "policies.min-age-days-help",
         message:
-          "Hides versions published more recently than this from package listings, so tools pick an older one, and refuses to download them. Leave it empty for no minimum.",
+          "Refuses to download versions published more recently than this. npm and PyPI listings mark them, so tools pick an older one; other listings still show them. Leave it empty for no minimum.",
         comment: "Help text under the minimum age in days, at tenant level.",
       }),
       minAgeDaysOrgHelp: t({
         id: "policies.min-age-days-org-help",
         message:
-          "Hides versions published more recently than this from package listings, so tools pick an older one, and refuses to download them. A tenant can wait longer but not less. Leave it empty for no minimum.",
+          "Refuses to download versions published more recently than this. npm and PyPI listings mark them, so tools pick an older one; other listings still show them. A tenant can wait longer but not less. Leave it empty for no minimum.",
         comment:
           "Help text under the minimum age in days, at organization level.",
       }),
       minAgeCoverage: t({
         id: "policies.min-age-coverage",
-        message:
-          "Docker, Helm, apt, RPM, Alpine (apk) and Terraform aren't covered, because their registries don't give a publish time kurra can trust.",
+        message: `${{ names: namesNotCovered("minimum_age") }} aren't covered, because their registries don't give a publish time kurra can trust.`,
         comment:
-          "Added to the help text of the minimum age. The names are product names and stay as written.",
+          "Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform; the names are product names and stay as written.",
       }),
       minAgeFloorNote: (days: number) =>
         t({
@@ -394,10 +412,9 @@ export function usePoliciesMessages() {
       }),
       verificationOverridesHelp: t({
         id: "policies.verification-overrides-help",
-        message:
-          "An ecosystem uses the stricter of its own policy and the policy above. A mirror of apt, RPM or Alpine (apk) also needs its signing keys registered, or its packages can't be verified.",
+        message: `An ecosystem uses the stricter of its own policy and the policy above. A mirror of apt, RPM or Alpine (apk) also needs its signing keys registered, or its packages can't be verified. This policy does nothing for ${{ names: namesNotCovered("registry_signature") }}.`,
         comment:
-          "Help text under the per-ecosystem upstream verification list. The names are product names and stay as written.",
+          "Help text under the per-ecosystem upstream verification list. The placeholder is a list of ecosystem names where the policy has no effect; the names are product names and stay as written.",
       }),
       attestationModeLabel: t({
         id: "policies.attestation-mode-label",
@@ -419,10 +436,9 @@ export function usePoliciesMessages() {
       }),
       attestationOverridesHelp: t({
         id: "policies.attestation-overrides-help",
-        message:
-          "An ecosystem uses the stricter of its own policy and the policy above. Only npm, PyPI, RubyGems, Docker and Helm publish build attestations, and only on their public registries.",
+        message: `An ecosystem uses the stricter of its own policy and the policy above. Only ${{ names: namesCovered("build_attestation") }} publish build attestations, and only on their public registries.`,
         comment:
-          "Help text under the per-ecosystem build attestation list. The names are product names and stay as written.",
+          "Help text under the per-ecosystem build attestation list. The placeholder is a list of ecosystem names; the names are product names and stay as written.",
       }),
       verificationOverrideEntry: (eco: string, mode: string) =>
         t({
@@ -661,9 +677,7 @@ export function usePoliciesMessages() {
           "If the first-pull check errors or times out, kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on.",
         comment: "Help text under the fail closed switch.",
       }),
-      // The server calls Docker's ecosystem "docker"; the registry of names calls it "oci".
-      ecosystemName: (eco: string) =>
-        ECOSYSTEM_NAMES[(eco === "docker" ? "oci" : eco) as Ecosystem] ?? eco,
+      ecosystemName,
       ecosystemLabel: (eco: string) =>
         t({
           id: "policies.ecosystem-label",
@@ -927,6 +941,113 @@ export function usePoliciesMessages() {
           message: `Organization ${{ name }}`,
           comment:
             "Chip in the confirmation that says which organization is affected. The placeholder is an organization name.",
+        }),
+
+      coverageHeading: t({
+        id: "policies.coverage-heading",
+        message: "Which ecosystems each control covers",
+        comment:
+          "Heading of the table that shows, for every ecosystem, which security controls apply to it.",
+      }),
+      coverageDescription: t({
+        id: "policies.coverage-description",
+        message:
+          "A setting for a control does nothing in an ecosystem it does not cover.",
+        comment: "Text under the heading of the control coverage table.",
+      }),
+      coverageEcosystem: t({
+        id: "policies.coverage-ecosystem",
+        message: "Ecosystem",
+        comment: "Heading of the first column of the control coverage table.",
+      }),
+      coverageControl: (control: ControlId) => {
+        switch (control) {
+          case "reputation":
+            return t({
+              id: "policies.coverage-control-reputation",
+              message: "Name reputation",
+              comment:
+                "Column heading: the check that refuses a package whose name resembles a well-known one.",
+            });
+          case "minimum_age":
+            return t({
+              id: "policies.coverage-control-minimum-age",
+              message: "Minimum release age",
+              comment:
+                "Column heading: the check that holds back versions published too recently.",
+            });
+          case "advisory":
+            return t({
+              id: "policies.coverage-control-advisory",
+              message: "Advisory blocking",
+              comment:
+                "Column heading: the check that refuses versions a known vulnerability advisory names.",
+            });
+          case "license":
+            return t({
+              id: "policies.coverage-control-license",
+              message: "License policy",
+              comment:
+                "Column heading: the check that refuses packages by license.",
+            });
+          case "registry_signature":
+            return t({
+              id: "policies.coverage-control-registry-signature",
+              message: "Registry signature",
+              comment:
+                "Column heading: the check of a file against the signature or checksum its registry publishes.",
+            });
+          case "build_attestation":
+            return t({
+              id: "policies.coverage-control-build-attestation",
+              message: "Build attestation",
+              comment:
+                "Column heading: the check of a file against the signed statement of how it was built.",
+            });
+        }
+      },
+      coverageLevel: (level: CoverageLevel) => {
+        switch (level) {
+          case "covered":
+            return t({
+              id: "policies.coverage-level-covered",
+              message: "Covered",
+              comment:
+                "Cell of the control coverage table: the control runs for this ecosystem.",
+            });
+          case "partial":
+            return t({
+              id: "policies.coverage-level-partial",
+              message: "Covered in part",
+              comment:
+                "Cell of the control coverage table: the control runs for some of this ecosystem's files.",
+            });
+          case "not_covered":
+            return t({
+              id: "policies.coverage-level-not-covered",
+              message: "Not covered",
+              comment:
+                "Cell of the control coverage table: the control does not run for this ecosystem.",
+            });
+        }
+      },
+      coverageInPart: t({
+        id: "policies.coverage-in-part",
+        message: "In part",
+        comment:
+          "Short label beside the tick in a cell of the control coverage table: the control runs for some of this ecosystem's files, not all.",
+      }),
+      coverageTableName: t({
+        id: "policies.coverage-table-name",
+        message: "Control coverage by ecosystem",
+        comment: "Accessible name of the control coverage table.",
+      }),
+      coveragePartialNote: (eco: string, control: string, detail: string) =>
+        t({
+          id: "policies.coverage-partial-note",
+          message: `${{ eco }}, ${{ control }}: ${{ detail }}`,
+          comment:
+            "Line under the control coverage table that says what part of an ecosystem a control covers. The placeholders are an ecosystem name, a control name and the server's own explanation.",
         }),
     };
   }, [t]);

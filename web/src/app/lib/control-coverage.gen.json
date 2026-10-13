@@ -1,0 +1,551 @@
+{
+  "data": [
+    {
+      "ecosystem": "npm",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "covered"
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered"
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The registry's signature over the package metadata."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "covered",
+          "detail": "Sigstore build provenance, for packages from the public registry."
+        }
+      ]
+    },
+    {
+      "ecosystem": "pypi",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "covered"
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered"
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "PyPI publishes build attestations, not signatures."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "covered",
+          "detail": "PEP 740 attestation, for packages from the public registry."
+        }
+      ]
+    },
+    {
+      "ecosystem": "maven",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered"
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The OpenPGP signature beside each file, against keys registered on the mirror."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "nuget",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered"
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The repository signature on each package."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "go",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered"
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The Go checksum database."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "cargo",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered"
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "Cargo registries publish nothing to verify a crate against."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "rubygems",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "The license is not read for this ecosystem yet."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "RubyGems publishes build attestations, not signatures."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "covered",
+          "detail": "Sigstore attestation, for packages from the public registry."
+        }
+      ]
+    },
+    {
+      "ecosystem": "composer",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "covered"
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "The license is not read for this ecosystem yet."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "Packagist publishes nothing to verify a package against."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "terraform",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "detail": "The registry gives no publish time that can be trusted."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "not_covered",
+          "detail": "No advisory data is keyed by provider or module."
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "A provider or module has no per-artifact license source."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "apt",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "detail": "The registry gives no publish time that can be trusted."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "A license is not a field of a Debian control file."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The signed Release file and the package indexes it lists, against keys registered on the mirror."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "rpm",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "detail": "The registry gives no publish time that can be trusted."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "The license is not read for this ecosystem yet."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The signature on each package, against keys registered on the mirror."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "apk",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "detail": "The registry gives no publish time that can be trusted."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered"
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "The license is not read for this ecosystem yet."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "covered",
+          "detail": "The signature on each package, against keys registered on the mirror."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "detail": "The registry publishes no build attestations."
+        }
+      ]
+    },
+    {
+      "ecosystem": "docker",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "detail": "The registry gives no publish time that can be trusted."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "not_covered",
+          "detail": "Image contents are not matched against advisories."
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "An image has no per-artifact license source."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "Cosign signatures are checked under the build attestation policy."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "covered",
+          "detail": "Cosign signature."
+        }
+      ]
+    },
+    {
+      "ecosystem": "helm",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "detail": "There is no list of popular names for this ecosystem to compare against."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "detail": "The registry gives no publish time that can be trusted."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "not_covered",
+          "detail": "Chart contents are not matched against advisories."
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "detail": "A chart has no per-artifact license source."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "detail": "Cosign signatures are checked under the build attestation policy."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "partial",
+          "detail": "OCI charts only (cosign signature). Classic chart repositories publish no attestation."
+        }
+      ]
+    }
+  ]
+}

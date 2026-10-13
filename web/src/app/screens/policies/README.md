@@ -88,6 +88,11 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
 - States: loading spinner, error alert with retry (one retry for 5xx, none for 4xx), no `settings:read` (no-permission empty state),
   no write permission (the whole form read-only with a reason), no entitlement (locked empty states replace the vulnerability groups
   and, for `minimum_age`, the release age group; ecosystem access stays), org values hidden from the role (info alert).
+- **Coverage**: below the form, a read-only table of which ecosystems each control covers (`control-coverage-table.tsx`), with the
+  server's note for a control that covers an ecosystem only in part. The lists the rows offer (`MIN_AGE_ECOSYSTEMS`,
+  `SIGNATURE_ECOSYSTEMS`, `ATTESTATION_ECOSYSTEMS`) and the ecosystems the help text names come from the same table, read from
+  `lib/control-coverage.gen.json`, which a Go test writes from the server's `internal/controlcoverage` (the console is embedded
+  in the server, so it is never older). Nothing on the page lists an ecosystem by hand.
 - Dropped from the old page: the placeholder "Roadmap" banner (replaced by real content). Dropped from the old tenant settings: the
   live severity preview strip and the raw JSON editor.
 
