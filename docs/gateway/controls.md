@@ -48,11 +48,11 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | --- | :-: | :-: | :-: | :-: | :-: | :-: |
 | npm | ● | ● | ● | ● | ● | ● |
 | pypi | ● | ● | ● | ● | — | ● |
-| maven | — | ● | ● | ● | ● | — |
+| maven | ● | ● | ● | ● | ● | — |
 | nuget | ● | ● | ● | ● | ● | — |
-| go | — | ● | ● | ● | ● | — |
+| go | ● | ● | ● | ● | ● | — |
 | cargo | ● | ● | ● | ● | — | — |
-| rubygems | — | ● | ● | — | — | ● |
+| rubygems | ● | ● | ● | — | — | ● |
 | composer | ● | ● | ● | — | — | — |
 | terraform | ● | — | — | — | — | — |
 | apt | — | — | ● | — | ● | — |
@@ -157,8 +157,11 @@ an internal one.
   for, every name passes, which is not a judgement of the name. That is reported rather than shown as clean: the check's
   span carries `reputation.data_available=false`, the counter `cache.reputation_unchecked` counts the names let through (by
   ecosystem), and the artifact detail reports the reputation status `no_data`, which the console shows as "Not checked".
-- **Matching.** The lists are snapshots of each registry's most popular names, generated from the registry's own ranking
-  and reviewed in the repository (`make popular-names`). A name on the list is never a lookalike of another. Only the
+- **Matching.** The lists are snapshots of each ecosystem's most popular names, generated from the registry's own ranking
+  where it has one and from a public dataset where it does not (npm, PyPI, RubyGems, Maven, Go), and reviewed in the
+  repository (`make popular-names`). A ranking by downloads favors packages installed as dependencies, so a hand-kept
+  `<ecosystem>_pinned.txt` puts the best-known names (npm's `vue` and `jquery`, PyPI's `tensorflow`) at the head. A name
+  on the list is never a lookalike of another. Only the
   500 most popular names are what a lookalike is matched against: squatters aim at the packages everyone installs, and
   against thousands of names an ordinary package is a few edits from one at random. Names are compared as the registry
   knows them (PyPI's PEP 503 form, Cargo's `-` and `_` as one, a Go module without its `/vN`, a Docker image without

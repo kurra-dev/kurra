@@ -70,7 +70,6 @@ func partial(detail string) Entry    { return Entry{Partial, detail} }
 func notCovered(reason string) Entry { return Entry{NotCovered, reason} }
 
 const (
-	noPopularityList = "There is no list of popular names for this ecosystem to compare against."
 	distroNames      = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
 	noTrustedTime    = "The registry gives no publish time that can be trusted."
 	noLicenseYet     = "The license is not read for this ecosystem yet."
@@ -99,7 +98,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("PEP 740 attestation" + publicRegistry),
 	},
 	registries.RubyGems: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           notCovered(noLicenseYet),
@@ -123,7 +122,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Go: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           covered(""),
@@ -131,7 +130,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Maven: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           covered(""),
