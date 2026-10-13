@@ -18,7 +18,7 @@ type dbOrganization struct {
 
 	ID         string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
 	Name       string         `bun:"name,notnull"`
-	MaxTenants int            `bun:"max_tenants,notnull"`
+	MaxTenants int            `bun:"max_tenants,notnull,nullzero,default:1"`
 	MaxMembers int            `bun:"max_members,notnull"`
 	Settings   map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt  time.Time      `bun:"created_at,notnull,default:now()"`
