@@ -41,6 +41,9 @@ webnew-bundle-check: webnew-install ## Fail if web's entry chunk or stylesheet o
 webnew-test: webnew-install ## Run web's Vitest suite (unit, ARIA, keyboard, axe)
 	cd web && npm run test
 
+.PHONY: webnew-ci
+webnew-ci: webnew-lint webnew-test webnew-i18n-check webnew-bundle-check ## Run every web/ gate CI runs: lint (ESLint, generated API types, tsc), Vitest, i18n catalogs, bundle budget
+
 .PHONY: webnew-i18n-extract
 webnew-i18n-extract: webnew-install ## Extract web's translatable messages into src/locales (commit the result)
 	cd web && npm run i18n:extract

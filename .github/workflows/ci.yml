@@ -9,7 +9,8 @@ name: CI
 # in under a minute instead of after a Docker build and a round of
 # external-registry traffic:
 #
-#   fast-checks ─┬─► unit-tests ────────────────┐
+#   fast-checks ─┬─► web ───────────────────────┤
+#                ├─► unit-tests ────────────────┤
 #                ├─► security ──────────────────┼─► publish (push to main only)
 #                └─► build-image ─► functional ─┘
 #
@@ -69,6 +70,37 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.12.0 # matches .golangci.yml's `version: "2"` config format
+
+  # The web console's gates, the same ones `make webnew-ci` runs locally:
+  # ESLint + generated API types + tsc, the Vitest suite, the i18n
+  # catalogs and the bundle budget. The job always runs (so it stays a
+  # usable required check and `publish` can depend on it) but its steps
+  # only run when frontend inputs changed, and on the nightly schedule.
+  web:
+    needs: fast-checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dorny/paths-filter@v3
+        id: changed
+        with:
+          filters: |
+            web:
+              - 'web/**'
+              - 'docs/openapi/**'
+              - 'make/Makefile.webnew.mk'
+              - '.github/workflows/ci.yml'
+
+      - if: steps.changed.outputs.web == 'true' || github.event_name == 'schedule'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - if: steps.changed.outputs.web == 'true' || github.event_name == 'schedule'
+        run: make webnew-ci
 
   unit-tests:
     needs: fast-checks
@@ -269,7 +301,7 @@ jobs:
         run: make dev-down
 
   publish:
-    needs: [unit-tests, security, functional]
+    needs: [web, unit-tests, security, functional]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
