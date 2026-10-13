@@ -350,8 +350,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "not_covered",
-          "detail": "The registry gives no publish time that can be trusted."
+          "level": "covered",
+          "detail": "The Last-Modified of the package file in the repository. A new security update is refused like any other new version."
         },
         {
           "control": "advisory",
@@ -390,8 +390,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "not_covered",
-          "detail": "The registry gives no publish time that can be trusted."
+          "level": "covered",
+          "detail": "The file time in the repository's primary metadata. A new security update is refused like any other new version."
         },
         {
           "control": "advisory",
@@ -430,8 +430,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "not_covered",
-          "detail": "The registry gives no publish time that can be trusted."
+          "level": "covered",
+          "detail": "The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."
         },
         {
           "control": "advisory",
@@ -470,7 +470,7 @@
           "control": "minimum_age",
           "name": "Minimum release age",
           "level": "not_covered",
-          "detail": "The registry gives no publish time that can be trusted."
+          "detail": "The registry protocol states no push time, and an image's created time is written by whoever built it."
         },
         {
           "control": "advisory",

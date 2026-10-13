@@ -553,7 +553,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Name reputation | — Not covered | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
-| Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
+| Minimum release age | ● Covered | The file time in the repository's primary metadata. A new security update is refused like any other new version. |
 | Advisory blocking | ● Covered |  |
 | License policy | — Not covered | The license is not read for this ecosystem yet. |
 | Registry signature | ● Covered | The signature on each package, against keys registered on the mirror. |

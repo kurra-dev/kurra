@@ -139,9 +139,9 @@ export function usePoliciesMessages() {
       }),
       minAgeCoverage: t({
         id: "policies.min-age-coverage",
-        message: `${{ names: namesNotCovered("minimum_age") }} aren't covered, because their registries don't give a publish time kurra can trust.`,
+        message: `Not covered: ${{ names: namesNotCovered("minimum_age") }}. Their registries don't give a publish time kurra can trust.`,
         comment:
-          "Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform; the names are product names and stay as written.",
+          "Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform, or a single name; the names are product names and stay as written.",
       }),
       minAgeFloorNote: (days: number) =>
         t({

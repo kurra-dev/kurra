@@ -15653,7 +15653,7 @@ msgstr ""
 msgid "policies.min-age-bypass-off"
 msgstr ""
 
-#. Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform; the names are product names and stay as written.
+#. Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform, or a single name; the names are product names and stay as written.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-coverage"

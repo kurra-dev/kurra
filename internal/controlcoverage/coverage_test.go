@@ -159,7 +159,7 @@ func TestTableIsComplete(t *testing.T) {
 
 func TestCoveredBy(t *testing.T) {
 	got := controlcoverage.CoveredBy(controlcoverage.MinimumAge)
-	want := []string{"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "helm"}
+	want := []string{"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk", "helm"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("minimum age covers %v, want %v", got, want)
 	}

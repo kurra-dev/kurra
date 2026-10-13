@@ -55,9 +55,9 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | rubygems | ● | ● | ● | — | — | ● |
 | composer | ● | ● | ● | — | — | — |
 | terraform | ● | ● | — | — | — | — |
-| apt | — | — | ● | — | ● | — |
-| rpm | — | — | ● | — | ● | — |
-| apk | — | — | ● | — | ● | — |
+| apt | — | ● | ● | — | ● | — |
+| rpm | — | ● | ● | — | ● | — |
+| apk | — | ● | ● | — | ● | — |
 | docker | ● | — | — | — | — | ● |
 | helm | ● | ○ | — | — | — | ○ |
 

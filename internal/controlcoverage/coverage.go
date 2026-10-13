@@ -71,7 +71,7 @@ func notCovered(reason string) Entry { return Entry{NotCovered, reason} }
 
 const (
 	distroNames      = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
-	noTrustedTime    = "The registry gives no publish time that can be trusted."
+	noPushTime       = "The registry protocol states no push time, and an image's created time is written by whoever built it."
 	noLicenseYet     = "The license is not read for this ecosystem yet."
 	noAttestations   = "The registry publishes no build attestations."
 	cosignIsAttested = "Cosign signatures are checked under the build attestation policy."
@@ -147,7 +147,7 @@ var table = map[string]map[Control]Entry{
 	},
 	registries.Apt: {
 		Reputation:        notCovered(distroNames),
-		MinimumAge:        notCovered(noTrustedTime),
+		MinimumAge:        covered("The Last-Modified of the package file in the repository. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
 		License:           notCovered("A license is not a field of a Debian control file."),
 		RegistrySignature: covered("The signed Release file and the package indexes it lists" + byMirrorKeys),
@@ -155,7 +155,7 @@ var table = map[string]map[Control]Entry{
 	},
 	registries.Apk: {
 		Reputation:        notCovered(distroNames),
-		MinimumAge:        notCovered(noTrustedTime),
+		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
 		License:           notCovered(noLicenseYet),
 		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
@@ -163,7 +163,7 @@ var table = map[string]map[Control]Entry{
 	},
 	registries.RPM: {
 		Reputation:        notCovered(distroNames),
-		MinimumAge:        notCovered(noTrustedTime),
+		MinimumAge:        covered("The file time in the repository's primary metadata. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
 		License:           notCovered(noLicenseYet),
 		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
@@ -171,7 +171,7 @@ var table = map[string]map[Control]Entry{
 	},
 	registries.Docker: {
 		Reputation:        covered(""),
-		MinimumAge:        notCovered(noTrustedTime),
+		MinimumAge:        notCovered(noPushTime),
 		Advisory:          notCovered("Image contents are not matched against advisories."),
 		License:           notCovered("An image has no per-artifact license source."),
 		RegistrySignature: notCovered(cosignIsAttested),

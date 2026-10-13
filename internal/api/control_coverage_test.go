@@ -18,12 +18,12 @@ func TestSettingsWrite_UncoveredOverridesAreAcceptedAndReported(t *testing.T) {
 		body string
 		want string
 	}{
-		{"minimum age for apt", `{"settings":{"min_age_overrides":{"apt":7,"npm":7}}}`, "min_age_overrides.apt"},
+		{"minimum age for docker", `{"settings":{"min_age_overrides":{"docker":7,"npm":7}}}`, "min_age_overrides.docker"},
 		{"signature policy for pypi", `{"settings":{"signature_policy_overrides":{"pypi":"require","npm":"warn"}}}`, "signature_policy_overrides.pypi"},
 		{"attestation policy for cargo", `{"settings":{"attestation_policy_overrides":{"cargo":"warn","npm":"require"}}}`, "attestation_policy_overrides.cargo"},
 		{"several, in order", `{"settings":{"min_age_overrides":{"docker":3},"signature_policy_overrides":{"rubygems":"warn"}}}`, "min_age_overrides.docker,signature_policy_overrides.rubygems"},
-		{"zero days and mode off do nothing anywhere", `{"settings":{"min_age_overrides":{"apt":0},"signature_policy_overrides":{"pypi":"off"}}}`, ""},
-		{"covered ecosystems only", `{"settings":{"min_age_overrides":{"npm":7,"cargo":2,"terraform":7,"helm":7},"signature_policy_overrides":{"go":"require"},"attestation_policy_overrides":{"helm":"warn"}}}`, ""},
+		{"zero days and mode off do nothing anywhere", `{"settings":{"min_age_overrides":{"docker":0},"signature_policy_overrides":{"pypi":"off"}}}`, ""},
+		{"covered ecosystems only", `{"settings":{"min_age_overrides":{"npm":7,"cargo":2,"terraform":7,"helm":7,"apt":7,"apk":7,"rpm":7},"signature_policy_overrides":{"go":"require"},"attestation_policy_overrides":{"helm":"warn"}}}`, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := putTenantSettingsRaw(t, tc.body)
@@ -87,6 +87,9 @@ func TestControlCoverageEndpoint(t *testing.T) {
 		"go/reputation":                "covered",
 		"apt/reputation":               "not_covered",
 		"docker/minimum_age":           "not_covered",
+		"apt/minimum_age":              "covered",
+		"apk/minimum_age":              "covered",
+		"rpm/minimum_age":              "covered",
 		"terraform/minimum_age":        "covered",
 		"helm/minimum_age":             "partial",
 		"cargo/minimum_age":            "covered",
