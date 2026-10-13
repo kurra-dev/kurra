@@ -2,7 +2,10 @@ package rpm
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -35,66 +38,91 @@ func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {
 // far as the repository's tooling keeps it, and a mirror that copies files
 // without their times makes everything look new, not old.
 func (a *Adapter) ReleaseTimes(ctx context.Context, art registry.Artifact, cred *registry.Credential) (map[string]time.Time, error) {
-	all, err := a.primaryTimes(ctx, cred, art.Path)
+	recs, err := a.primaryRecords(ctx, cred, art.Path)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]time.Time{}
-	if at, ok := all[art.Path]; ok {
-		out[art.Path] = at
+	if r, ok := recs.packages[art.Path]; ok && r.at > 0 {
+		out[art.Path] = time.Unix(r.at, 0).UTC()
 	}
 	return out, nil
 }
 
-// releaseMemo remembers the times a repository's primary metadata gave, by
-// upstream and credential: the same read serves every package of the
-// repository, so packages first seen in a burst share one.
+// primaryRecord is what the adapter keeps of one package in the primary
+// metadata: when the repository put the file there (Unix seconds, 0 if it does
+// not say) and the checksum it lists for it.
+type primaryRecord struct {
+	at  int64
+	sum checksum
+}
+
+// primaryIndex is a repository's primary metadata: its packages by path, and
+// whether the file hashed to the checksum repomd.xml lists for it (true also
+// when repomd.xml lists none the cache holds a file to).
+type primaryIndex struct {
+	packages    map[string]primaryRecord
+	matchesList bool
+}
+
+// primaryMemo remembers a repository's primary metadata, by upstream and
+// credential: the same read serves every package of the repository, so
+// packages first seen in a burst share one. The age check and the digest lookup
+// both read it.
 //
 // The primary metadata of a distribution is tens of megabytes, so the memo is
 // kept longer than for the other ecosystems; a package it lacks is looked for
 // again (see registry.IndexMemo.Get), so a package published meanwhile is found.
-var releaseMemo = registry.NewIndexMemo[map[string]time.Time](10*time.Minute, 30*time.Second, 16)
+var primaryMemo = registry.NewIndexMemo[primaryIndex](10*time.Minute, 30*time.Second, 16)
 
-// primaryTimes is the time of every package file of the repository, by path. A
-// remembered answer that lacks path is read again.
-func (a *Adapter) primaryTimes(ctx context.Context, cred *registry.Credential, path string) (map[string]time.Time, error) {
-	has := func(m map[string]time.Time) bool { _, ok := m[path]; return ok }
-	return releaseMemo.Get(registry.MemoKey(a.Upstream, "repodata/repomd.xml", cred), has, func() (map[string]time.Time, error) {
+// primaryRecords is the record of every package file of the repository, by
+// path. A remembered answer that lacks path is read again.
+func (a *Adapter) primaryRecords(ctx context.Context, cred *registry.Credential, path string) (primaryIndex, error) {
+	has := func(m primaryIndex) bool { _, ok := m.packages[path]; return ok }
+	return primaryMemo.Get(registry.MemoKey(a.Upstream, "repodata/repomd.xml", cred), has, func() (primaryIndex, error) {
 		repomd, err := a.FetchMetadata(ctx, registry.Artifact{Ecosystem: "rpm", Path: "repodata/repomd.xml"}, cred, "")
 		if err != nil {
-			return nil, err
+			return primaryIndex{}, err
 		}
 		if repomd.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("rpm: repomd.xml: upstream status %d", repomd.StatusCode)
+			return primaryIndex{}, fmt.Errorf("rpm: repomd.xml: upstream status %d", repomd.StatusCode)
 		}
-		primaryPath, err := PrimaryLocation(repomd.Body)
+		primaryPath, listed, err := primaryFile(repomd.Body)
 		if err != nil {
-			return nil, err
+			return primaryIndex{}, err
 		}
 		raw, err := a.fetch(ctx, registry.Artifact{Ecosystem: "rpm", Path: primaryPath}, cred)
 		if err != nil {
-			return nil, err
+			return primaryIndex{}, err
 		}
 		defer func() { _ = raw.Close() }()
-		plain, err := OpenMetadata(raw, primaryPath)
+
+		// The file is hashed as stored, as repomd.xml lists it, while it is read.
+		h256, h512 := sha256.New(), sha512.New()
+		stored := io.TeeReader(raw, io.MultiWriter(h256, h512))
+		plain, err := OpenMetadata(stored, primaryPath)
 		if err != nil {
-			return nil, err
+			return primaryIndex{}, err
 		}
 		defer func() { _ = plain.Close() }()
 
-		times := map[string]time.Time{}
+		idx := primaryIndex{packages: map[string]primaryRecord{}}
 		err = ParsePrimary(plain, func(p PrimaryPackage) {
 			at := p.FileTime
 			if at <= 0 {
 				at = p.BuildTime
 			}
-			if at > 0 && p.Location != "" {
-				times[p.Location] = time.Unix(at, 0).UTC()
+			if p.Location != "" && (at > 0 || p.Checksum.alg != 0) {
+				idx.packages[p.Location] = primaryRecord{at: max(at, 0), sum: p.Checksum}
 			}
 		})
 		if err != nil {
-			return nil, err
+			return primaryIndex{}, err
 		}
-		return times, nil
+		if _, err := io.Copy(io.Discard, stored); err != nil { // whatever follows the document
+			return primaryIndex{}, err
+		}
+		idx.matchesList = listed.matches(h256.Sum(nil), h512.Sum(nil))
+		return idx, nil
 	})
 }

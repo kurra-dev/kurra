@@ -40,3 +40,13 @@ type DigestLookupAdapter interface {
 	// not be made, and fails the fetch, as for a DigestAdapter.
 	LookupDigests(ctx context.Context, art Artifact, cred *Credential) (sha256Hex, sha512Hex string, err error)
 }
+
+// SelfThrottledLookup marks a DigestLookupAdapter whose lookup reads through
+// the cache gateway itself (apt's repository files are fetched by a source the
+// mirror binds to the adapter), so every read is already credentialed, rate
+// limited and backed off. The cache then calls LookupDigests as it is, with no
+// credential, instead of wrapping it in another upstream call.
+type SelfThrottledLookup interface {
+	DigestLookupAdapter
+	LookupThrottlesItself()
+}

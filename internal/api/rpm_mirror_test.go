@@ -281,6 +281,78 @@ func TestRPMMirror_RepomdIsRelayedUnchanged(t *testing.T) {
 
 // Cached files are stored under the registry's own prefix, so removing the
 // registry removes its cache, and a second request is a cache hit.
+// rpmListBash makes the upstream's primary metadata list bash's package file
+// with the SHA-256 listed, and its repomd.xml list the checksum of that
+// primary file as stored.
+func rpmListBash(t *testing.T, u *fakeRPMUpstream, listed string) {
+	t.Helper()
+	xml := strings.Replace(rpmPrimaryXML, "<name>bash</name>", `<name>bash</name><checksum type="sha256" pkgid="YES">`+listed+`</checksum>`, 1)
+	primary := gzipBytes(t, xml)
+	sum := sha256.Sum256(primary)
+	name := "repodata/" + hex.EncodeToString(sum[:]) + "-primary.xml.gz"
+	u.mu.Lock()
+	delete(u.files, u.primary)
+	u.primary = name
+	u.files[name] = primary
+	u.files["repodata/repomd.xml"] = []byte(`<?xml version="1.0"?><repomd xmlns="http://linux.duke.edu/metadata/repo"><revision>` + u.name + `</revision>` +
+		`<data type="primary"><checksum type="sha256">` + hex.EncodeToString(sum[:]) + `</checksum><location href="` + name + `"/></data></repomd>`)
+	u.mu.Unlock()
+}
+
+func rpmBashSHA256(u *fakeRPMUpstream) string {
+	sum := sha256.Sum256([]byte(u.body(rpmBashPath)))
+	return hex.EncodeToString(sum[:])
+}
+
+// A package is held to the checksum the repository's primary metadata lists
+// for it: one that is not those bytes is refused and nothing is stored, with or
+// without signing keys registered on the mirror.
+func TestRPMMirror_RefusesAPackageThatIsNotTheListedChecksum(t *testing.T) {
+	env := newRPMMirrorEnv(t)
+	rpmListBash(t, env.a, strings.Repeat("0", 64))
+	for i := 0; i < 2; i++ {
+		if rec := env.get("/rpm/mirror-a/" + rpmBashPath); rec.Code != http.StatusBadGateway {
+			t.Fatalf("download %d: status = %d, want 502; body = %q", i, rec.Code, rec.Body.String())
+		}
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects after a refused package, want none", n)
+	}
+}
+
+// A package that is what the repository lists is served and stored as before,
+// and one the repository lists no checksum for is served too.
+func TestRPMMirror_ServesAPackageThatIsTheListedChecksum(t *testing.T) {
+	env := newRPMMirrorEnv(t)
+	rpmListBash(t, env.a, rpmBashSHA256(env.a))
+	rec := env.get("/rpm/mirror-a/" + rpmBashPath)
+	if rec.Code != http.StatusOK || rec.Body.String() != env.a.body(rpmBashPath) {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if rec := env.get("/rpm/mirror-a/" + rpmEvilPath); rec.Code != http.StatusOK {
+		t.Fatalf("a package listed with no checksum: status = %d, want 200", rec.Code)
+	}
+	if n := env.storage.Len(); n != 2 {
+		t.Fatalf("store holds %d objects, want the two packages", n)
+	}
+}
+
+// A repository whose primary metadata cannot be read while the package is asked
+// for does not let the package through unchecked.
+func TestRPMMirror_RefusesAPackageWhenThePrimaryMetadataCannotBeRead(t *testing.T) {
+	env := newRPMMirrorEnv(t)
+	rpmListBash(t, env.a, rpmBashSHA256(env.a))
+	env.a.mu.Lock()
+	delete(env.a.files, env.a.primary)
+	env.a.mu.Unlock()
+	if rec := env.get("/rpm/mirror-a/" + rpmBashPath); rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects, want none", n)
+	}
+}
+
 func TestRPMMirror_FilesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 	env := newRPMMirrorEnv(t)
 	for i := 0; i < 2; i++ {
@@ -290,8 +362,10 @@ func TestRPMMirror_FilesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 			}
 		}
 	}
-	if n := env.a.hits.Load(); n != 2 {
-		t.Fatalf("upstream hits = %d, want 2 (the second round is cache hits)", n)
+	// The two files, and repomd.xml and the primary file read for the package's
+	// checksum; the second round is cache hits.
+	if n := env.a.hits.Load(); n != 4 {
+		t.Fatalf("upstream hits = %d, want 4", n)
 	}
 	page, err := env.storage.ListPrefix(context.Background(), registries.StoragePrefix(env.regA.ID), "", 0)
 	if err != nil {
@@ -671,17 +745,23 @@ func (b rpmBulkDenier) MirrorDenyFilter(_ context.Context, _, _ string, _ regist
 	return func(name string) bool { return denied[name] }, nil
 }
 
-// With nothing denied the repository's listing is not read at all.
+// With nothing denied the repository's listing is not read for the denial: the
+// only reads of it are the one the package's checksum comes from, repomd.xml
+// and the primary metadata once each.
 func TestRPMMirrorDeny_NothingDeniedReadsNoListing(t *testing.T) {
 	env, den := rpmDenyEnv(t)
 	env.deps.MirrorDenier = rpmBulkDenier{den}
 	if rec := env.get("/rpm/mirror-a/" + rpmEvilPath); rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
+	reads := map[string]int{}
 	for _, p := range env.a.sawPaths() {
 		if strings.HasPrefix(p, "/repodata/") {
-			t.Fatalf("read %s although nothing is denied", p)
+			reads[p]++
 		}
+	}
+	if len(reads) != 2 || reads["/repodata/repomd.xml"] != 1 || reads["/"+env.a.primary] != 1 {
+		t.Fatalf("reads of the repository's listing = %v, want repomd.xml and the primary file once each", reads)
 	}
 }
 
