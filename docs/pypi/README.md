@@ -593,3 +593,18 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 - There's no wire-protocol delete to mimic (real PyPI/Warehouse only allows
   removal through its web UI), so a release can only be removed via the
   admin API.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | ● Covered |  |
+| Minimum release age | ● Covered |  |
+| Advisory blocking | ● Covered |  |
+| License policy | ● Covered |  |
+| Registry signature | — Not covered | PyPI publishes build attestations, not signatures. |
+| Build attestation | ● Covered | PEP 740 attestation, for packages from the public registry. |
+<!-- controlcoverage:end -->

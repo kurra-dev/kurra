@@ -578,3 +578,18 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
   registry's listed versions for the query, which is not sized for very large
   registries.
 - Package ids are ASCII only.
+
+## Control coverage
+
+<!-- controlcoverage:begin -->
+Generated from `internal/controlcoverage`. Change that table, not this text.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Minimum release age | ● Covered |  |
+| Advisory blocking | ● Covered |  |
+| License policy | ● Covered |  |
+| Registry signature | ● Covered | The repository signature on each package. |
+| Build attestation | — Not covered | The registry publishes no build attestations. |
+<!-- controlcoverage:end -->

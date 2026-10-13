@@ -25,6 +25,31 @@
                 }
             }
         },
+        "/api/v1/control-coverage": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Any authenticated principal. For every ecosystem, whether each of name reputation, minimum release age,\nadvisory blocking, license policy, registry signature and build attestation covers it, wholly, in part or\nnot at all, with a note on how or why not. A setting for a control does nothing in an ecosystem it does not\ncover.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "controls"
+                ],
+                "summary": "List control coverage",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ControlCoverage"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/delivery-capabilities": {
             "get": {
                 "security": [
@@ -24318,6 +24343,74 @@
                     "type": "string"
                 },
                 "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "ControlCoverage": {
+            "type": "object",
+            "required": [
+                "data"
+            ],
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ControlCoverageEcosystem"
+                    }
+                }
+            }
+        },
+        "ControlCoverageEcosystem": {
+            "type": "object",
+            "required": [
+                "controls",
+                "ecosystem"
+            ],
+            "properties": {
+                "controls": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ControlCoverageEntry"
+                    }
+                },
+                "ecosystem": {
+                    "type": "string"
+                }
+            }
+        },
+        "ControlCoverageEntry": {
+            "type": "object",
+            "required": [
+                "control",
+                "level",
+                "name"
+            ],
+            "properties": {
+                "control": {
+                    "type": "string",
+                    "enum": [
+                        "reputation",
+                        "minimum_age",
+                        "advisory",
+                        "license",
+                        "registry_signature",
+                        "build_attestation"
+                    ]
+                },
+                "detail": {
+                    "description": "Detail says how the control covers the ecosystem, or why it does not.",
+                    "type": "string"
+                },
+                "level": {
+                    "type": "string",
+                    "enum": [
+                        "covered",
+                        "partial",
+                        "not_covered"
+                    ]
+                },
+                "name": {
                     "type": "string"
                 }
             }

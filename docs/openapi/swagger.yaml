@@ -1091,6 +1091,55 @@ definitions:
     - reference
     - version
     type: object
+  ControlCoverage:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/ControlCoverageEcosystem'
+        type: array
+    required:
+    - data
+    type: object
+  ControlCoverageEcosystem:
+    properties:
+      controls:
+        items:
+          $ref: '#/definitions/ControlCoverageEntry'
+        type: array
+      ecosystem:
+        type: string
+    required:
+    - controls
+    - ecosystem
+    type: object
+  ControlCoverageEntry:
+    properties:
+      control:
+        enum:
+        - reputation
+        - minimum_age
+        - advisory
+        - license
+        - registry_signature
+        - build_attestation
+        type: string
+      detail:
+        description: Detail says how the control covers the ecosystem, or why it does
+          not.
+        type: string
+      level:
+        enum:
+        - covered
+        - partial
+        - not_covered
+        type: string
+      name:
+        type: string
+    required:
+    - control
+    - level
+    - name
+    type: object
   CreateInviteRequest:
     properties:
       github_login:
@@ -5585,6 +5634,25 @@ paths:
       summary: Terraform service discovery (registry hostname)
       tags:
       - terraform
+  /api/v1/control-coverage:
+    get:
+      description: |-
+        Any authenticated principal. For every ecosystem, whether each of name reputation, minimum release age,
+        advisory blocking, license policy, registry signature and build attestation covers it, wholly, in part or
+        not at all, with a note on how or why not. A setting for a control does nothing in an ecosystem it does not
+        cover.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/ControlCoverage'
+      security:
+      - BearerAuth: []
+      summary: List control coverage
+      tags:
+      - controls
   /api/v1/delivery-capabilities:
     get:
       description: |-
