@@ -8,7 +8,7 @@ name: ${KURRA_TEST_STACK_NAME:-kurra-test}
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     environment:
       POSTGRES_USER: kurra
       POSTGRES_PASSWORD: kurra

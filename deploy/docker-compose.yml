@@ -32,7 +32,7 @@
 
 services:
   postgres:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_USER: ${KURRA_POSTGRES_USER}
       POSTGRES_PASSWORD: ${KURRA_POSTGRES_PASSWORD}
