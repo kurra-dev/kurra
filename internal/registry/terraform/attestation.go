@@ -193,6 +193,14 @@ func ParseProviderName(name string) (namespace, typ string, ok bool) {
 	return parts[1], parts[2], true
 }
 
+// Why a provider archive could not be verified, for VerifyContent to tell a file
+// the registry's signature does not vouch for from a check that could not run.
+var (
+	errBadSignature  = errors.New("the SHA256SUMS signature does not verify")
+	errNoSigningKeys = errors.New("no usable signing keys")
+	errNotListed     = errors.New("the archive is not listed in the verified SHA256SUMS")
+)
+
 // verifyProviderArchive fetches (or reuses a cached) verified SHASUMS for
 // namespace/typ/version, and returns the expected filename and sha256 for
 // the requested platform plus the identity of the key that verified the
@@ -226,7 +234,7 @@ func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, ver
 
 	sha256Hex, ok := entry.sums[meta.Filename]
 	if !ok {
-		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: %s not listed in verified SHASUMS for %s/%s %s", meta.Filename, namespace, typ, version)
+		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: %s for %s/%s %s: %w", meta.Filename, namespace, typ, version, errNotListed)
 	}
 	return meta.Filename, sha256Hex, entry.key, nil
 }
@@ -269,7 +277,7 @@ func (a *Adapter) fetchAndVerifyShasums(ctx context.Context, namespace string, m
 
 	signer, err := checkDetachedSignature(keyring, sums, sig)
 	if err != nil {
-		return out, fmt.Errorf("terraform: signature verification failed for %s: %w", meta.ShasumsURL, err)
+		return out, fmt.Errorf("terraform: signature verification failed for %s: %w (%w)", meta.ShasumsURL, errBadSignature, err)
 	}
 
 	out.sums = parseShasums(sums)
@@ -326,7 +334,7 @@ func (a *Adapter) trustedKeyring(namespace string, meta providerDownloadMeta) (o
 		keyring = append(keyring, entities...)
 	}
 	if len(keyring) == 0 {
-		return nil, fmt.Errorf("terraform: no usable signing keys for namespace %q", namespace)
+		return nil, fmt.Errorf("terraform: %w for namespace %q", errNoSigningKeys, namespace)
 	}
 	return keyring, nil
 }

@@ -109,6 +109,7 @@ func helmMirrorAdapter(deps Deps, reg registries.Registry) (*helmrepo.Adapter, b
 	}
 	a := helmrepo.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
 	a.ChartHosts = registries.HelmChartHosts(reg.Settings)
+	a.Keys = mirrorKeyProvider(deps, reg)
 	return a, true
 }
 

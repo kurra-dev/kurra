@@ -19,7 +19,7 @@ const maxSigningKeyLabelLen = 200
 // publishes against keys the tenant registers, because the upstream has no
 // published list of its own (npm, NuGet and Go publish theirs).
 var mirrorKeyEcosystems = map[string]bool{
-	registries.Apt: true, registries.RPM: true, registries.Apk: true, registries.Maven: true,
+	registries.Apt: true, registries.RPM: true, registries.Apk: true, registries.Maven: true, registries.Helm: true,
 }
 
 // signingKeysApply reports whether reg can hold signing keys: a hosted
@@ -29,7 +29,7 @@ func signingKeysApply(reg registries.Registry) bool {
 	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[reg.Ecosystem]
 }
 
-const signingKeysScopeMessage = "signing keys apply to hosted registries and to apt, rpm, apk and maven mirrors; this registry's upstream publishes its own keys or signs nothing"
+const signingKeysScopeMessage = "signing keys apply to hosted registries and to apt, rpm, apk, maven and helm mirrors; this registry's upstream publishes its own keys or signs nothing"
 
 type addSigningKeyRequest struct {
 	// Label is a free-form name for the key(s), for example "release".
@@ -84,12 +84,12 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 	recordRegistryAudit(c, deps, action, reg, " signing_key_id="+k.ID+" fingerprint="+k.Fingerprint)
 }
 
-// addSigningKeyHandler registers public keys on a hosted registry, or on a mirror of apt, rpm, apk or maven.
+// addSigningKeyHandler registers public keys on a hosted registry, or on a mirror of apt, rpm, apk, maven or helm.
 //
 // @Summary		Register signing keys on a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys
 // @Description	verify what is uploaded to it, and a license that includes hosted registries is required; on
-// @Description	an apt, rpm, apk or maven mirror they verify what its upstream publishes, and no license is
+// @Description	an apt, rpm, apk, maven or helm mirror they verify what its upstream publishes, and no license is
 // @Description	required. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
 // @Description	form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
 // @Description	signatures against these keys and never holds private keys: a keyring containing private key

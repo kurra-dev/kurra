@@ -75,8 +75,10 @@ const (
 	noLicenseYet     = "The license is not read for this ecosystem yet."
 	noAttestations   = "The registry publishes no build attestations."
 	cosignIsAttested = "Cosign signatures are checked under the build attestation policy."
-	byMirrorKeys     = ", against keys registered on the mirror."
-	publicRegistry   = ", for packages from the public registry."
+	// cosignIsAttestedLower continues a sentence.
+	cosignIsAttestedLower = "cosign signatures are checked under the build attestation policy."
+	byMirrorKeys          = ", against keys registered on the mirror."
+	publicRegistry        = ", for packages from the public registry."
 )
 
 // table is the coverage of every ecosystem in registries.Ecosystems.
@@ -182,7 +184,7 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        partial("Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."),
 		Advisory:          notCovered("Chart contents are not matched against advisories."),
 		License:           notCovered("A chart has no per-artifact license source."),
-		RegistrySignature: notCovered(cosignIsAttested),
+		RegistrySignature: partial("Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: " + cosignIsAttestedLower),
 		BuildAttestation:  partial("OCI charts only (cosign signature). Classic chart repositories publish no attestation."),
 	},
 	registries.Terraform: {
@@ -190,7 +192,7 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        covered("The public Terraform Registry's publish time. A registry that states none gives an unknown age."),
 		Advisory:          notCovered("No advisory data is keyed by provider or module."),
 		License:           notCovered("A provider or module has no per-artifact license source."),
-		RegistrySignature: notCovered("The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS."),
+		RegistrySignature: covered("Provider archives, against their signed SHA256SUMS. Modules publish nothing to check."),
 		BuildAttestation:  notCovered(noAttestations),
 	},
 }

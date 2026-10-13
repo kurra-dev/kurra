@@ -27,6 +27,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // DefaultMaxIndexBytes caps a buffered index.yaml. A repository's full history
@@ -64,6 +65,10 @@ type Adapter struct {
 	// Resolve finds the URL Fetch downloads for an artifact: the index's
 	// (absolute) URL of the chart, with ".prov" added for a provenance file.
 	Resolve func(ctx context.Context, art registry.Artifact) (string, error)
+	// Keys returns the OpenPGP keys registered on the mirror, which a chart's
+	// provenance file is verified against. Nil means the adapter is not bound to
+	// a registry and verifies nothing.
+	Keys signingkeys.Provider
 }
 
 // NewForUpstream returns an Adapter for one mirror registry's upstream, using

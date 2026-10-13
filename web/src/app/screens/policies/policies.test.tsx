@@ -996,14 +996,14 @@ describe("Policies (control coverage)", () => {
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
-    // npm has every control. Terraform has name reputation and the minimum age, and
-    // none of the four others.
+    // npm has every control. Terraform has name reputation, the minimum age and the
+    // registry signature, and none of the other three.
     expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Not covered");
     const terraformCells = cellsOf(rowOf("Terraform"));
-    expect(terraformCells.join(" ").match(/Not covered/g)).toHaveLength(4);
+    expect(terraformCells.join(" ").match(/Not covered/g)).toHaveLength(3);
     expect(
       terraformCells.join(" ").match(/Covered(?! in part)(?!\w)/g),
-    ).toHaveLength(2);
+    ).toHaveLength(3);
   });
 
   it("explains an ecosystem that is covered only in part", async () => {

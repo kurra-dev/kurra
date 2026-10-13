@@ -640,6 +640,6 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Minimum release age | ● Covered | The public Terraform Registry's publish time. A registry that states none gives an unknown age. |
 | Advisory blocking | — Not covered | No advisory data is keyed by provider or module. |
 | License policy | — Not covered | A provider or module has no per-artifact license source. |
-| Registry signature | — Not covered | The signature policy does not apply. Provider archives are always checked against their signed SHA256SUMS. |
+| Registry signature | ● Covered | Provider archives, against their signed SHA256SUMS. Modules publish nothing to check. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
 <!-- controlcoverage:end -->

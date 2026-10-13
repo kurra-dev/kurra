@@ -54,12 +54,12 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | cargo | ● | ● | ● | ● | — | — |
 | rubygems | ● | ● | ● | — | — | ● |
 | composer | ● | ● | ● | — | — | — |
-| terraform | ● | ● | — | — | — | — |
+| terraform | ● | ● | — | — | ● | — |
 | apt | — | ● | ● | — | ● | — |
 | rpm | — | ● | ● | — | ● | — |
 | apk | — | ● | ● | — | ● | — |
 | docker | ● | — | — | — | — | ● |
-| helm | ● | ○ | — | — | — | ○ |
+| helm | ● | ○ | — | — | ○ | ○ |
 
 ● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.
 <!-- controlcoverage:end -->
@@ -245,11 +245,11 @@ omits. A name-only check cannot judge them; the file can.
 - **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure).
 - **Client sees** `451` with the reason. The refusal records when the version clears the policy, so the entry resolves
   then.
-- **Covered ecosystems:** the eight whose adapters implement `ReleaseTimeAdapter`: npm, PyPI, Maven, NuGet, Cargo,
-  RubyGems, Composer and Go.
-- **Not covered:** Terraform, Helm, Docker, apt, RPM and Alpine, whose adapters state no publish time the policy can
-  use (a Helm index does carry a `created` field, but nothing reads it yet), and any file that is not a versioned
-  release. The policy neither refuses nor hides anything there.
+- **Covered ecosystems:** those whose adapters implement `ReleaseTimeAdapter`: npm, PyPI, Maven, NuGet, Cargo,
+  RubyGems, Composer, Go, Terraform, classic Helm repositories, apt, Alpine and RPM. Where each publish time comes from,
+  and how far to trust it, is in [minimum release age](../minimum-release-age/README.md#where-the-publish-time-comes-from).
+- **Not covered:** Docker and other OCI images (and charts kept in an OCI registry), whose protocol states no push time,
+  and any file that is not a versioned release. The policy neither refuses nor hides anything there.
 
 ### Listing markers by ecosystem
 
@@ -268,6 +268,7 @@ means the real client was run against a listing with the marker.
 | Composer | none: a version entry has no marker, and `abandoned` is a warning for the package | picks the version, then the download is refused |
 | Go | none: `@v/list` names versions only, and a retraction is a directive in the module's own `go.mod` | picks the version, then the download is refused |
 | Maven | none: `maven-metadata.xml` names versions only | picks the version, then the download is refused |
+| Terraform, Helm, apt, Alpine, RPM | none is used: the listings are the upstream's signed or protocol documents, or a marker would carry no reason | not checked with the real clients; the download is refused with the reason |
 
 Where nothing is marked the failure happens at download, and the client prints what
 [the message in a refusal](#the-message-in-a-refusal) describes for its ecosystem. Dropping a version from a listing
@@ -301,6 +302,32 @@ There are two layers, and they are independent.
 - **On error** refuses (fails secure). A `Warn` verdict serves the file and logs the reason.
 - **Client sees** `451`; the refused file never takes its real name on a cold fetch.
 - **Evidence.** Audited, and indexed under gates `signature` and `attestation`.
+
+### Verification by ecosystem
+
+What a file is compared with. An ecosystem whose registry publishes nothing to compare a file with is not governed by
+the signature policy, and a file the adapter does judge but has nothing to check (a Terraform module) is recorded as
+`not_applicable`; both pass the policy untouched.
+
+| Ecosystem | What is checked |
+| --- | --- |
+| npm | the registry's signature over the version's metadata; Sigstore build provenance |
+| PyPI, RubyGems | the attestation published beside the file |
+| Go | the Go checksum database |
+| NuGet | the repository's signature on the package |
+| Maven | the `.asc` beside each file, against keys registered on the mirror |
+| apt | the signed `Release` file, the indexes it lists, and the package's SHA-256 in them, against keys registered on the mirror |
+| apk, RPM | the signature on each package, against keys registered on the mirror |
+| Terraform | a provider archive's SHA-256 against the version's `SHA256SUMS`, whose detached signature is checked against HashiCorp's pinned key for the `hashicorp` namespace and the key the registry's download metadata names for any other. A module archive: nothing to check |
+| Helm (classic) | the chart's `.prov` provenance file, a clear-signed statement of the chart's SHA-256, against keys registered on the mirror. A repository with no `.prov` leaves the chart `unsigned` |
+| Docker, Helm (OCI) | the cosign signature, under the build attestation policy |
+| Cargo | nothing: crates.io signs nothing. The `cksum` in the sparse index holds the file to a digest (see [integrity](#integrity)) |
+| Composer | nothing: Packagist publishes no signature or attestation, and `dist.shasum` is empty for its GitHub archives |
+
+Terraform's check is also made before a provider archive is stored, whatever the policy says: a provider that does not
+match its signed checksums is never cached. For classic Helm the policy decides what a missing provenance file means:
+`require` refuses an `unsigned` chart, which is every chart of a repository that publishes no `.prov` (most do not);
+`warn` serves it and logs the reason.
 
 ## Integrity
 
