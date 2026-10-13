@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 )
 
@@ -165,5 +166,37 @@ func TestSafeDialContext_ViaRealRedirectServer(t *testing.T) {
 	if err == nil {
 		resp.Body.Close()
 		t.Fatal("want the redirect to a loopback target to be rejected, got a followed response")
+	}
+}
+
+// The client keeps net/http's proxy-from-environment, so behind HTTP_PROXY or
+// HTTPS_PROXY the dial guard validates the proxy's address and never sees the
+// upstream's. docs/gateway/controls.md states this limitation.
+func TestNewUpstreamHTTPClient_BehindAProxyTheDialGuardSeesTheProxy(t *testing.T) {
+	if upstreamTransport(t, NewUpstreamHTTPClient()).Proxy == nil {
+		t.Fatal("Proxy is nil: the client no longer honours the environment proxy, update the documented limitation")
+	}
+
+	proxyURL, err := url.Parse("http://1.2.3.4:3128")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var dialed []string
+	record := func(_ context.Context, _, addr string) (net.Conn, error) {
+		dialed = append(dialed, addr)
+		return nil, errors.New("not dialing")
+	}
+	transport := upstreamTransport(t, NewUpstreamHTTPClient()).Clone()
+	transport.Proxy = http.ProxyURL(proxyURL)
+	transport.DialContext = safeDialContext(record)
+	client := &http.Client{Transport: transport}
+
+	resp, err := client.Get("http://internal.upstream.test/pkg")
+	if err == nil {
+		resp.Body.Close()
+		t.Fatal("want the recording dialer's error")
+	}
+	if len(dialed) != 1 || dialed[0] != "1.2.3.4:3128" {
+		t.Fatalf("dialed %q, want only the proxy %q: the upstream's address is never checked", dialed, "1.2.3.4:3128")
 	}
 }
