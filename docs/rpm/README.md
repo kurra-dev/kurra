@@ -552,7 +552,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 
 | Control | Coverage | Detail |
 | --- | --- | --- |
-| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Name reputation | — Not covered | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
 | Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
 | Advisory blocking | ● Covered |  |
 | License policy | — Not covered | The license is not read for this ecosystem yet. |

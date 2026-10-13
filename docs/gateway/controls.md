@@ -49,17 +49,17 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | npm | ● | ● | ● | ● | ● | ● |
 | pypi | ● | ● | ● | ● | — | ● |
 | maven | — | ● | ● | ● | ● | — |
-| nuget | — | ● | ● | ● | ● | — |
+| nuget | ● | ● | ● | ● | ● | — |
 | go | — | ● | ● | ● | ● | — |
-| cargo | — | ● | ● | ● | — | — |
+| cargo | ● | ● | ● | ● | — | — |
 | rubygems | — | ● | ● | — | — | ● |
-| composer | — | ● | ● | — | — | — |
-| terraform | — | — | — | — | — | — |
+| composer | ● | ● | ● | — | — | — |
+| terraform | ● | — | — | — | — | — |
 | apt | — | — | ● | — | ● | — |
 | rpm | — | — | ● | — | ● | — |
 | apk | — | — | ● | — | ● | — |
-| docker | — | — | — | — | — | ● |
-| helm | — | — | — | — | — | ○ |
+| docker | ● | — | — | — | — | ● |
+| helm | ● | — | — | — | — | ○ |
 
 ● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.
 <!-- controlcoverage:end -->

@@ -71,6 +71,7 @@ func notCovered(reason string) Entry { return Entry{NotCovered, reason} }
 
 const (
 	noPopularityList = "There is no list of popular names for this ecosystem to compare against."
+	distroNames      = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
 	noTrustedTime    = "The registry gives no publish time that can be trusted."
 	noLicenseYet     = "The license is not read for this ecosystem yet."
 	noAttestations   = "The registry publishes no build attestations."
@@ -106,7 +107,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("Sigstore attestation" + publicRegistry),
 	},
 	registries.Cargo: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           covered(""),
@@ -114,7 +115,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Composer: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           notCovered(noLicenseYet),
@@ -138,7 +139,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.NuGet: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           covered(""),
@@ -146,7 +147,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Apt: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        notCovered(distroNames),
 		MinimumAge:        notCovered(noTrustedTime),
 		Advisory:          covered(""),
 		License:           notCovered("A license is not a field of a Debian control file."),
@@ -154,7 +155,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Apk: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        notCovered(distroNames),
 		MinimumAge:        notCovered(noTrustedTime),
 		Advisory:          covered(""),
 		License:           notCovered(noLicenseYet),
@@ -162,7 +163,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.RPM: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        notCovered(distroNames),
 		MinimumAge:        notCovered(noTrustedTime),
 		Advisory:          covered(""),
 		License:           notCovered(noLicenseYet),
@@ -170,7 +171,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Docker: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        notCovered(noTrustedTime),
 		Advisory:          notCovered("Image contents are not matched against advisories."),
 		License:           notCovered("An image has no per-artifact license source."),
@@ -178,7 +179,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("Cosign signature."),
 	},
 	registries.Helm: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        notCovered(noTrustedTime),
 		Advisory:          notCovered("Chart contents are not matched against advisories."),
 		License:           notCovered("A chart has no per-artifact license source."),
@@ -186,7 +187,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  partial("OCI charts only (cosign signature). Classic chart repositories publish no attestation."),
 	},
 	registries.Terraform: {
-		Reputation:        notCovered(noPopularityList),
+		Reputation:        covered(""),
 		MinimumAge:        notCovered(noTrustedTime),
 		Advisory:          notCovered("No advisory data is keyed by provider or module."),
 		License:           notCovered("A provider or module has no per-artifact license source."),
