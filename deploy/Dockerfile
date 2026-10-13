@@ -2,7 +2,7 @@
 # real console, always served at /dashboard/ (web/embed.go's
 # //go:embed), instead of dist-app's checked-in placeholder.
 # Needs web's `build:app` npm script (writes web/dist-app).
-FROM node:20 AS webbuild
+FROM node:26 AS webbuild
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci
