@@ -141,7 +141,8 @@ func TestCredentialAbsent_FetchesAnonymously(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "jar-bytes") {
 		t.Fatalf("status = %d, body = %q, want 200 jar-bytes", rec.Code, rec.Body.String())
 	}
-	if calls.Load() != 1 || sawAuth.Load() {
-		t.Fatalf("upstream calls = %d, Authorization sent = %v; want 1 anonymous call", calls.Load(), sawAuth.Load())
+	// The jar, and the checksum looked up beside it.
+	if calls.Load() != 2 || sawAuth.Load() {
+		t.Fatalf("upstream calls = %d, Authorization sent = %v; want 2 anonymous calls", calls.Load(), sawAuth.Load())
 	}
 }

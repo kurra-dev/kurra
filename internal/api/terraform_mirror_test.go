@@ -419,6 +419,28 @@ func TestTerraformMirror_FilesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 	}
 }
 
+// A provider archive is held to the SHA-256 the signed SHA256SUMS lists for
+// it: bytes that are not those are refused and nothing is stored.
+func TestTerraformMirror_RefusesAProviderArchiveThatIsNotTheSignedChecksum(t *testing.T) {
+	env := newTFMirrorEnv(t)
+	env.a.setHooks(nil, func(w http.ResponseWriter, r *http.Request) bool {
+		if r.URL.Path != "/zip" {
+			return false
+		}
+		_, _ = w.Write([]byte("an archive that is not the one that was signed"))
+		return true
+	})
+	zip, _, _ := env.providerLocations(t, tfHostA)
+	for i := 0; i < 2; i++ {
+		if rec := env.archive(tfHostA, zip); rec.Code != http.StatusBadGateway {
+			t.Fatalf("download %d: status = %d, want 502; body = %q", i, rec.Code, rec.Body.String())
+		}
+	}
+	if n := env.storage.Len(); n != 0 {
+		t.Fatalf("store holds %d objects after a refused archive, want none", n)
+	}
+}
+
 func TestTerraformMirror_RemovedMirrorIs404(t *testing.T) {
 	env := newTFMirrorEnv(t)
 	zip, _, _ := env.providerLocations(t, tfHostA)

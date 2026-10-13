@@ -212,7 +212,7 @@ func TestMavenMirrorDeny_ReservationsAndEverHostedOnRawPaths(t *testing.T) {
 	for _, path := range served {
 		before := env.b.hits.Load()
 		rec := env.get("/maven/mirror-b/" + path)
-		if rec.Code == http.StatusForbidden || env.b.hits.Load() != before+1 {
+		if rec.Code == http.StatusForbidden || env.b.hits.Load() == before {
 			t.Errorf("GET %s: status = %d, upstream hits +%d, want it asked", path, rec.Code, env.b.hits.Load()-before)
 		}
 	}

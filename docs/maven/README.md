@@ -125,7 +125,14 @@ capped in size). The last good copy is served, marked stale, when the upstream i
 down or throttling. Everything else, a specific version's `.jar`, `.pom` or
 checksum, is cache-through and stored under the registry's own prefix of the
 tenant bucket: two mirrors never share a copy, and removing a mirror removes its
-cache. `.meta/prefixes.txt`, the file Maven 4 reads to learn which groups a
+cache. A released file (not a checksum, a signature, `maven-metadata.xml` or a
+snapshot) is held to the `<file>.sha256` the repository publishes beside it: bytes
+that differ are a 502 and nothing is stored. Maven Central publishes a `.sha256`
+for recent releases only, and Nexus and Artifactory for what they host; a file
+with none is cached as before, and the SHA-1 and MD5 that every repository
+publishes are not used. Each cold file costs one more request to the repository
+for its checksum, and a checksum that cannot be read is a 502.
+`.meta/prefixes.txt`, the file Maven 4 reads to learn which groups a
 repository has, is passed through as the upstream sends it (a 404 when it has
 none); kurra never writes one, and a prefix that is denied (below) stays listed in
 it.
