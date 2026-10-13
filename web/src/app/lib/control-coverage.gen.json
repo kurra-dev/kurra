@@ -80,8 +80,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -155,8 +154,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -230,8 +228,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
