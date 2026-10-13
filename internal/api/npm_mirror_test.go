@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha512"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -60,6 +62,9 @@ type fakeNpmUpstream struct {
 	// tarballHost, when set, is the host dist.tarball advertises instead of
 	// the upstream's own.
 	tarballHost string
+	// integrity, when set (a string), is the dist.integrity the packument
+	// states for every version.
+	integrity atomic.Value
 }
 
 func newFakeNpmUpstream(t *testing.T, name string) *fakeNpmUpstream {
@@ -79,11 +84,13 @@ func newFakeNpmUpstream(t *testing.T, name string) *fakeNpmUpstream {
 		case "/lodash", "/@acme/widget":
 			pkg := strings.TrimPrefix(r.URL.Path, "/")
 			base := strings.TrimPrefix(pkg, "@acme/")
+			dist := map[string]any{"tarball": host + "/" + pkg + "/-/" + base + "-1.0.0.tgz"}
+			if integrity, ok := u.integrity.Load().(string); ok {
+				dist["integrity"] = integrity
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"name": pkg,
-				"versions": map[string]any{"1.0.0": map[string]any{
-					"dist": map[string]any{"tarball": host + "/" + pkg + "/-/" + base + "-1.0.0.tgz"},
-				}},
+				"name":     pkg,
+				"versions": map[string]any{"1.0.0": map[string]any{"dist": dist}},
 			})
 		case "/lodash/1.0.0", "/@acme/widget/1.0.0":
 			pkg := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/"), "/1.0.0")
@@ -119,6 +126,7 @@ func (u *fakeNpmUpstream) sawPaths() []string {
 // first.
 type npmMirrorEnv struct {
 	deps     Deps
+	storage  *memstore.Store
 	store    *fakeRegistryStore
 	resolver *registries.Resolver
 	creds    *fakeUpstreamCreds
@@ -130,10 +138,11 @@ type npmMirrorEnv struct {
 func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 	t.Helper()
 	env := &npmMirrorEnv{
-		store: newFakeRegistryStore(),
-		creds: &fakeUpstreamCreds{},
-		a:     newFakeNpmUpstream(t, "a"),
-		b:     newFakeNpmUpstream(t, "b"),
+		store:   newFakeRegistryStore(),
+		storage: memstore.New(),
+		creds:   &fakeUpstreamCreds{},
+		a:       newFakeNpmUpstream(t, "a"),
+		b:       newFakeNpmUpstream(t, "b"),
 	}
 	env.creds.put("t1", "cred-a", "bearer", "secret-a")
 	env.creds.put("t1", "cred-b", "bearer", "secret-b")
@@ -150,7 +159,7 @@ func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 
 	reg := registry.NewManager()
 	reg.Register(npm.New())
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(reg, storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
 		Registry:           reg,
@@ -233,6 +242,41 @@ func TestNpmMirrors_AreIndependent(t *testing.T) {
 	if env.a.hits.Load() != beforeA || env.b.hits.Load() != beforeB {
 		t.Fatal("a cached tarball went back to its upstream")
 	}
+}
+
+// A tarball is held to the dist.integrity its packument states: bytes that are
+// not those are refused and nothing is stored; bytes that are, are served.
+func TestNpmMirror_TarballIsHeldToThePackumentIntegrity(t *testing.T) {
+	sri := func(content string) string {
+		sum := sha512.Sum512([]byte(content))
+		return "sha512-" + base64.StdEncoding.EncodeToString(sum[:])
+	}
+	const path = "/npm/mirror-a/lodash/-/lodash-1.0.0.tgz"
+
+	t.Run("a tarball that is not the stated bytes", func(t *testing.T) {
+		env := newNpmMirrorEnv(t)
+		env.a.integrity.Store(sri("what the publisher uploaded"))
+		for i := 0; i < 2; i++ {
+			if rec := env.get(path); rec.Code != http.StatusBadGateway {
+				t.Fatalf("download %d: status = %d, want 502; body = %q", i, rec.Code, rec.Body.String())
+			}
+		}
+		if n := env.storage.Len(); n != 0 {
+			t.Fatalf("store holds %d objects after a refused tarball, want none", n)
+		}
+	})
+
+	t.Run("a tarball that is", func(t *testing.T) {
+		env := newNpmMirrorEnv(t)
+		env.a.integrity.Store(sri("bytes-from-a"))
+		rec := env.get(path)
+		if rec.Code != http.StatusOK || rec.Body.String() != "bytes-from-a" {
+			t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+		}
+		if n := env.storage.Len(); n != 1 {
+			t.Fatalf("store holds %d objects, want the tarball", n)
+		}
+	})
 }
 
 // A mirror's own upstream is the only one asked for a package, whatever

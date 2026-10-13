@@ -177,8 +177,10 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	if lastBody != "jar-bytes" {
 		t.Fatalf("unexpected body: %q", lastBody)
 	}
-	if upstreamCalls != 1 {
-		t.Fatalf("expected the second request to be a cache hit (1 upstream call), got %d", upstreamCalls)
+	// The jar, and the checksum looked up beside it; the second request is a
+	// cache hit.
+	if upstreamCalls != 2 {
+		t.Fatalf("expected the second request to be a cache hit (2 upstream calls), got %d", upstreamCalls)
 	}
 }
 
@@ -294,7 +296,8 @@ func TestMavenHandler_AllowsDotsInsideSegments(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
-	if len(*paths) != 1 || (*paths)[0] != "/org/foo/bar/1.0..2/bar-1.0..2.jar" {
+	// The file, and the checksum looked up beside it.
+	if len(*paths) != 2 || (*paths)[0] != "/org/foo/bar/1.0..2/bar-1.0..2.jar.sha256" || (*paths)[1] != "/org/foo/bar/1.0..2/bar-1.0..2.jar" {
 		t.Fatalf("upstream paths = %v", *paths)
 	}
 }

@@ -375,8 +375,9 @@ match its signed checksums is never cached. For classic Helm the policy decides 
   the fetch fails (a throttled read is relayed as the upstream's `429`/`503`). If the adapter publishes no digest for
   the file, or the metadata names none, the fetch proceeds without one. A hash that is further from the request than
   one document is looked up by the adapter itself (`registry.DigestLookupAdapter`): NuGet's is in a catalog entry that
-  the package's registration pages link to, an RPM's is in `primary.xml` (whose own checksum `repomd.xml` lists), and an
-  apt package's is in the `Packages` index that the `Release` of a suite the mirror has served lists. The lookup runs
+  the package's registration pages link to, an RPM's is in `primary.xml` (whose own checksum `repomd.xml` lists), an
+  apt package's is in the `Packages` index that the `Release` of a suite the mirror has served lists, and a Maven
+  file's is in a `.sha256` file beside it (one more request per cold file). The lookup runs
   with the same credential, rate limit and backoff as the fetch. What it cannot find is no digest (a NuGet feed with no
   catalog, a package no index lists, a hash in an algorithm that is not held, an index that does not match what its
   `Release` or `repomd.xml` lists); a document it cannot read fails the fetch, and an upstream 404 for one is a 502 and
@@ -416,7 +417,7 @@ failure is recorded, and refused only where the tenant's policy requires it.
 | Go | none per file; the checksum database signs a hash of the whole module | ○ checked after the fetch |
 | NuGet | SHA-512 `packageHash` in the catalog entry that a registration leaf links to | ● when the feed has a catalog entry, and the repository signature is checked after the fetch |
 | apk | a SHA-1 of the package's control segment in `APKINDEX` | ○ the package signature is checked after the fetch |
-| Maven | `.sha1` and `.md5` beside each file; Central has no `.sha256` or `.sha512` | — SHA-1 is not used for a decision |
+| Maven | `.sha1` and `.md5` beside each file, and `.sha256` and `.sha512` on Central for recent releases only (older ones have none) and on Nexus and Artifactory | ● released files with a `.sha256`; — SHA-1 is not used for a decision, so a file with no `.sha256` is not held, and `.sha512` alone is not asked for |
 | Composer | `dist.shasum`, empty for Packagist's GitHub archives | — nothing to hold it to |
 
 Where no digest holds a file, the [changed-file report](#integrity) above is the only signal.

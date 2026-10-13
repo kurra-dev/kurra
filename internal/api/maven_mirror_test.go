@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -47,6 +49,11 @@ type fakeMavenUpstream struct {
 	// (with a Retry-After of retryAfter seconds when that is set).
 	status     atomic.Int32
 	retryAfter atomic.Int32
+	// checksum, when set (a string), is published as <file>.sha256 for every
+	// jar; "own" publishes the SHA-256 of the bytes the jar is served as.
+	checksum atomic.Value
+	// sidecarStatus, when non-zero, answers requests for a .sha256 with it.
+	sidecarStatus atomic.Int32
 }
 
 func newFakeMavenUpstream(t *testing.T, name, prefix string) *fakeMavenUpstream {
@@ -66,6 +73,20 @@ func newFakeMavenUpstream(t *testing.T, name, prefix string) *fakeMavenUpstream 
 			return
 		}
 		path := strings.TrimPrefix(r.URL.Path, prefix+"/")
+		if s := int(u.sidecarStatus.Load()); s != 0 && strings.HasSuffix(path, ".sha256") {
+			w.WriteHeader(s)
+			return
+		}
+		if jar, ok := strings.CutSuffix(path, ".sha256"); ok && (jar == mavenLibJar || jar == mavenOtherJar) {
+			if sum, published := u.checksum.Load().(string); published {
+				if sum == "own" {
+					h := sha256.Sum256([]byte("jar-from-" + name + ":" + jar))
+					sum = hex.EncodeToString(h[:])
+				}
+				_, _ = w.Write([]byte(sum + "  " + jar[strings.LastIndex(jar, "/")+1:] + "\n"))
+				return
+			}
+		}
 		switch path {
 		case mavenLibMeta, mavenOtherMeta:
 			w.Header().Set("Content-Type", "application/xml")
@@ -202,8 +223,14 @@ func TestMavenMirrors_AreIndependent(t *testing.T) {
 			}
 		}
 	}
-	if paths := env.a.sawPaths(); len(paths) == 0 || paths[0] != "/maven2/"+mavenLibJar {
-		t.Fatalf("upstream a paths = %v, want its base path kept", paths)
+	paths := env.a.sawPaths()
+	if len(paths) == 0 {
+		t.Fatal("upstream a was not asked for anything")
+	}
+	for _, p := range paths {
+		if !strings.HasPrefix(p, "/maven2/") {
+			t.Fatalf("upstream a paths = %v, want its base path kept", paths)
+		}
 	}
 }
 
@@ -235,8 +262,8 @@ func TestMavenMirror_ArtifactsAreStoredUnderTheRegistryPrefix(t *testing.T) {
 			t.Fatalf("download %d: status = %d", i, rec.Code)
 		}
 	}
-	if n := env.a.hits.Load(); n != 1 {
-		t.Fatalf("upstream hit %d times, want 1 (the second is a cache hit)", n)
+	if n := env.a.hits.Load(); n != 2 {
+		t.Fatalf("upstream hit %d times, want 2 (the jar and its checksum; the second download is a cache hit)", n)
 	}
 	page, err := env.storage.ListPrefix(context.Background(), registries.StoragePrefix(env.regA.ID), "", 0)
 	if err != nil {
@@ -251,6 +278,57 @@ func TestMavenMirror_ArtifactsAreStoredUnderTheRegistryPrefix(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "jar-from-b:"+mavenLibJar {
 		t.Fatalf("mirror-b: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
+}
+
+// A released file is held to the SHA-256 the repository publishes beside it:
+// bytes that are not those are refused and nothing is stored; bytes that are
+// are served; and a repository that publishes none is served as before.
+func TestMavenMirror_FileIsHeldToThePublishedChecksum(t *testing.T) {
+	const path = "/maven/mirror-a/" + mavenLibJar
+
+	t.Run("a file that is not the published bytes", func(t *testing.T) {
+		env := newMavenMirrorEnv(t)
+		env.a.checksum.Store(strings.Repeat("0", 64))
+		for i := 0; i < 2; i++ {
+			if rec := env.get(path); rec.Code != http.StatusBadGateway {
+				t.Fatalf("download %d: status = %d, want 502; body = %q", i, rec.Code, rec.Body.String())
+			}
+		}
+		if n := env.storage.Len(); n != 0 {
+			t.Fatalf("store holds %d objects after a refused file, want none", n)
+		}
+	})
+
+	t.Run("a file that is", func(t *testing.T) {
+		env := newMavenMirrorEnv(t)
+		env.a.checksum.Store("own")
+		rec := env.get(path)
+		if rec.Code != http.StatusOK || rec.Body.String() != "jar-from-a:"+mavenLibJar {
+			t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+		}
+		if n := env.storage.Len(); n != 1 {
+			t.Fatalf("store holds %d objects, want the jar", n)
+		}
+	})
+
+	t.Run("a repository that publishes none", func(t *testing.T) {
+		env := newMavenMirrorEnv(t)
+		if rec := env.get(path); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+	})
+
+	t.Run("a checksum that cannot be read", func(t *testing.T) {
+		env := newMavenMirrorEnv(t)
+		env.a.checksum.Store("own")
+		env.a.sidecarStatus.Store(http.StatusInternalServerError)
+		if rec := env.get(path); rec.Code != http.StatusBadGateway {
+			t.Fatalf("status = %d, want 502", rec.Code)
+		}
+		if n := env.storage.Len(); n != 0 {
+			t.Fatalf("store holds %d objects, want none", n)
+		}
+	})
 }
 
 func TestMavenMirror_RemovedMirrorIs404(t *testing.T) {
