@@ -64,7 +64,7 @@ jobs:
       - run: make fmt-check
       - run: make vet
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - run: make helm-lint
 
       - uses: golangci/golangci-lint-action@v9
@@ -283,7 +283,7 @@ jobs:
           docker load -i /tmp/artifact/kurra-image.tar
           docker tag "kurra:ci-${{ github.sha }}" kurra:dev
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
