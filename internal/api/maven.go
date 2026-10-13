@@ -95,6 +95,34 @@ func mavenParsePath(path string) (name, version string, ok bool) {
 	return groupID + ":" + artifactID, version, true
 }
 
+// mavenMetadataName is the groupId:artifactId a maven-metadata.xml path (or one
+// of its checksum files) describes, "" for any other path. The file sits in the
+// artifact's directory, or for a snapshot in its version directory below. A
+// plugin group's metadata, which sits in the group's own directory, reads as
+// the group's last segment being an artifact: its name is a guess, used only to
+// judge the name's reputation.
+func mavenMetadataName(path string) string {
+	dir, file, _ := cutLastSlash(path)
+	if !strings.HasPrefix(file, "maven-metadata.xml") {
+		return ""
+	}
+	segs := strings.Split(dir, "/")
+	if n := len(segs); n >= 3 && strings.HasSuffix(segs[n-1], "-SNAPSHOT") {
+		segs = segs[:n-1]
+	}
+	if len(segs) < 2 {
+		return ""
+	}
+	return strings.Join(segs[:len(segs)-1], ".") + ":" + segs[len(segs)-1]
+}
+
+func cutLastSlash(s string) (before, after string, found bool) {
+	if i := strings.LastIndex(s, "/"); i >= 0 {
+		return s[:i], s[i+1:], true
+	}
+	return "", s, false
+}
+
 // registerMavenRoutes mounts the Maven 2 repository layout under
 // /maven/<slug>/: every request is authenticated (HTTP Basic, the token as the
 // password, with a challenge on 401 because Maven and Gradle send credentials
@@ -404,7 +432,11 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 	if !checkEcosystemEnabled(c, deps, principal, art) {
 		return
 	}
-	if !checkReputationGate(c, deps, principal, art) {
+	// The reputation check judges the artifact's name. It is given on a copy:
+	// the metadata cache is keyed by the artifact.
+	named := art
+	named.Name = mavenMetadataName(path)
+	if !checkReputationGate(c, deps, principal, named) {
 		return
 	}
 

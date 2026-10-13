@@ -218,11 +218,17 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter *composerregistry.Adapte
 		return
 	}
 	principal := PrincipalFrom(c)
-	if !checkComposerMirrorDenied(c, deps, principal, reg, strings.ToLower(m[1]+"/"+m[2])) {
+	name := strings.ToLower(m[1] + "/" + m[2])
+	if !checkComposerMirrorDenied(c, deps, principal, reg, name) {
 		return
 	}
 	art := composerMirrorArtifact(reg, path)
-	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
+	// The reputation check judges the package's name. It is given on a copy:
+	// the metadata cache is keyed by the artifact, and the dist handler reads
+	// this same document through an artifact without a name.
+	named := art
+	named.Name = name
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, named) {
 		return
 	}
 	res, ok := composerMirrorMetadata(c, deps, principal, art, adapter)
@@ -257,6 +263,7 @@ func composerServeDistByReference(c *gin.Context, deps Deps, adapter *composerre
 
 	art := composerMirrorArtifact(reg, "dists/"+name+"/"+ref+"."+typ)
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
+	art.Name = name // after the storage key, which is fixed without it
 	adapter.Resolve = func(ctx context.Context, _ registry.Artifact) (string, error) {
 		for _, suffix := range []string{"", "~dev"} {
 			doc := composerMirrorArtifact(reg, "p2/"+name+suffix+".json")
@@ -316,6 +323,7 @@ func composerServeDistByToken(c *gin.Context, deps Deps, adapter *composerregist
 	adapter.RateHost = u.Host
 	art := composerMirrorArtifact(reg, upstreamURL)
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
+	art.Name = name // after the storage key, which is fixed without it
 	composerSetDistVersion(c, deps, principal, reg, adapter, &art, name, func(dist map[string]any) bool {
 		u, _ := dist["url"].(string)
 		return u == upstreamURL
