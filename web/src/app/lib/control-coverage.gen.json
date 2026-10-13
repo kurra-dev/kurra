@@ -118,8 +118,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -194,8 +193,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -271,8 +269,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -310,8 +307,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -352,7 +348,7 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "detail": "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
         },
         {
           "control": "minimum_age",
@@ -392,7 +388,7 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "detail": "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
         },
         {
           "control": "minimum_age",
@@ -432,7 +428,7 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "detail": "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
         },
         {
           "control": "minimum_age",
@@ -471,8 +467,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",
@@ -512,8 +507,7 @@
         {
           "control": "reputation",
           "name": "Name reputation",
-          "level": "not_covered",
-          "detail": "There is no list of popular names for this ecosystem to compare against."
+          "level": "covered"
         },
         {
           "control": "minimum_age",

@@ -546,7 +546,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 
 | Control | Coverage | Detail |
 | --- | --- | --- |
-| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Name reputation | ● Covered |  |
 | Minimum release age | ● Covered |  |
 | Advisory blocking | ● Covered |  |
 | License policy | — Not covered | The license is not read for this ecosystem yet. |

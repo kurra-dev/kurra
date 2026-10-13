@@ -407,7 +407,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 
 | Control | Coverage | Detail |
 | --- | --- | --- |
-| Name reputation | — Not covered | There is no list of popular names for this ecosystem to compare against. |
+| Name reputation | ● Covered |  |
 | Minimum release age | — Not covered | The registry gives no publish time that can be trusted. |
 | Advisory blocking | — Not covered | Image contents are not matched against advisories. |
 | License policy | — Not covered | An image has no per-artifact license source. |
