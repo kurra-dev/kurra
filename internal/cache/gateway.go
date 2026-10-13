@@ -73,6 +73,9 @@ type Gateway struct {
 	// default log line.
 	OnDigestChange func(context.Context, DigestChange)
 	digestChanges  metric.Int64Counter
+	// reputationUnchecked counts names the reputation check let through
+	// because it had nothing to compare them with (ReputationCoverage).
+	reputationUnchecked metric.Int64Counter
 
 	Leaser       FetchLeaser
 	leaseTTL     time.Duration

@@ -153,6 +153,10 @@ an internal one.
   gateway directly, cannot slip a since-blocked name through.
 - **Verdicts.** `Block` refuses. `Warn` serves the request and adds an `X-Kurra-Security-Warning` header.
 - **On error** refuses (fails secure), with the reason `reputation check failed`.
+- **No data.** A name is compared with a list of popular names for its ecosystem. For an ecosystem the checker has no list
+  for, every name passes, which is not a judgement of the name. That is reported rather than shown as clean: the check's
+  span carries `reputation.data_available=false`, the counter `cache.reputation_unchecked` counts the names let through (by
+  ecosystem), and the artifact detail reports the reputation status `no_data`, which the console shows as "Not checked".
 - **Client sees** `403` in plain text (not `451`: this is a name-abuse refusal, not a legal-style block).
 - **Evidence.** Indexed in `blocked_artifacts` under gate `reputation`.
 

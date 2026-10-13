@@ -1890,8 +1890,13 @@ export interface components {
             reasons?: string[];
             /** @description "automated_detector"; set when Status == "evaluated" */
             source?: string;
-            /** @description "evaluated" | "not_available" | "error" */
-            status: string;
+            /**
+             * @description Status is "evaluated", "no_data" (the ecosystem has no popular package
+             *     names to compare the name with, so it was not judged), "not_available"
+             *     (no checker, or not licensed) or "error".
+             * @enum {string}
+             */
+            status: "evaluated" | "no_data" | "not_available" | "error";
         };
         Reservation: {
             created_at: string;

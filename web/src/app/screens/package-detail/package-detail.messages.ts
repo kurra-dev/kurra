@@ -1482,6 +1482,13 @@ export function usePackageDetailMessages() {
           "The reputation check couldn't run, so kurra doesn't know whether this name resembles a well-known package.",
         comment: "Shown when the reputation check failed to run.",
       }),
+      repNoData: t({
+        id: "package-detail.trust.rep-no-data",
+        message:
+          "Not checked. kurra has no list of popular packages for this ecosystem to compare the name with.",
+        comment:
+          "Shown when the reputation check has no list of popular package names for the package's ecosystem, so the name was not compared with anything.",
+      }),
       repNotAvailable: t({
         id: "package-detail.trust.rep-not-available",
         message: "No reputation check ran for this package.",

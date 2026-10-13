@@ -3417,7 +3417,15 @@ definitions:
         description: '"automated_detector"; set when Status == "evaluated"'
         type: string
       status:
-        description: '"evaluated" | "not_available" | "error"'
+        description: |-
+          Status is "evaluated", "no_data" (the ecosystem has no popular package
+          names to compare the name with, so it was not judged), "not_available"
+          (no checker, or not licensed) or "error".
+        enum:
+        - evaluated
+        - no_data
+        - not_available
+        - error
         type: string
     required:
     - status

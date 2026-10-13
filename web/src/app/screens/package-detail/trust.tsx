@@ -196,7 +196,9 @@ function ReputationRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
               : t.repSuspicious
           : rep.status === "error"
             ? t.repError
-            : t.repNotAvailable
+            : rep.status === "no_data"
+              ? t.repNoData
+              : t.repNotAvailable
       }
       verdict={
         evaluated ? (
