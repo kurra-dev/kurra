@@ -157,6 +157,15 @@ an internal one.
   for, every name passes, which is not a judgement of the name. That is reported rather than shown as clean: the check's
   span carries `reputation.data_available=false`, the counter `cache.reputation_unchecked` counts the names let through (by
   ecosystem), and the artifact detail reports the reputation status `no_data`, which the console shows as "Not checked".
+- **Matching.** The lists are snapshots of each registry's most popular names, generated from the registry's own ranking
+  and reviewed in the repository (`make popular-names`). A name on the list is never a lookalike of another. Only the
+  500 most popular names are what a lookalike is matched against: squatters aim at the packages everyone installs, and
+  against thousands of names an ordinary package is a few edits from one at random. Names are compared as the registry
+  knows them (PyPI's PEP 503 form, Cargo's `-` and `_` as one, a Go module without its `/vN`, a Docker image without
+  Docker Hub's host and `library/`), and these are not taken for imitations: other packages in a namespace one
+  publisher owns (an npm scope, a Docker or Terraform namespace, a Maven group, a Go module's owner), versions of one
+  family that differ only in numbers (`polyfill-php72` and `polyfill-php73`), and names under five characters.
+  `make popular-names MEASURE=1` reports how many of the packages ranked just below a list the check would flag.
 - **Client sees** `403` in plain text (not `451`: this is a name-abuse refusal, not a legal-style block).
 - **Evidence.** Indexed in `blocked_artifacts` under gate `reputation`.
 
