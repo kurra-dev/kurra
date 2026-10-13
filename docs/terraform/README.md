@@ -638,7 +638,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | --- | --- | --- |
 | Name reputation | ● Covered |  |
 | Minimum release age | ● Covered | The public Terraform Registry's publish time. A registry that states none gives an unknown age. |
-| Advisory blocking | — Not covered | No advisory data is keyed by provider or module. |
+| Advisory blocking | — Not covered | OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built. |
 | License policy | — Not covered | A provider or module has no per-artifact license source. |
 | Registry signature | ● Covered | Provider archives, against their signed SHA256SUMS. Modules publish nothing to check. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |

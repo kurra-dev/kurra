@@ -316,7 +316,7 @@
           "control": "advisory",
           "name": "Advisory blocking",
           "level": "not_covered",
-          "detail": "No advisory data is keyed by provider or module."
+          "detail": "OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built."
         },
         {
           "control": "license",
@@ -476,7 +476,7 @@
           "control": "advisory",
           "name": "Advisory blocking",
           "level": "not_covered",
-          "detail": "Image contents are not matched against advisories."
+          "detail": "Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
         },
         {
           "control": "license",
@@ -516,7 +516,7 @@
           "control": "advisory",
           "name": "Advisory blocking",
           "level": "not_covered",
-          "detail": "Chart contents are not matched against advisories."
+          "detail": "Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."
         },
         {
           "control": "license",

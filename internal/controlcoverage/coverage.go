@@ -70,10 +70,13 @@ func partial(detail string) Entry    { return Entry{Partial, detail} }
 func notCovered(reason string) Entry { return Entry{NotCovered, reason} }
 
 const (
-	distroNames      = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
-	noPushTime       = "The registry protocol states no push time, and an image's created time is written by whoever built it."
-	noAttestations   = "The registry publishes no build attestations."
-	cosignIsAttested = "Cosign signatures are checked under the build attestation policy."
+	distroNames    = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
+	noPushTime     = "The registry protocol states no push time, and an image's created time is written by whoever built it."
+	noAttestations = "The registry publishes no build attestations."
+	// noImageAdvisories is the known gap behind the Docker and Helm advisory
+	// entries. The SBOM is generated; matching it is not yet done.
+	noImageAdvisories = "Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
+	cosignIsAttested  = "Cosign signatures are checked under the build attestation policy."
 	// cosignIsAttestedLower continues a sentence.
 	cosignIsAttestedLower = "cosign signatures are checked under the build attestation policy."
 	byMirrorKeys          = ", against keys registered on the mirror."
@@ -173,7 +176,7 @@ var table = map[string]map[Control]Entry{
 	registries.Docker: {
 		Reputation:        covered(""),
 		MinimumAge:        notCovered(noPushTime),
-		Advisory:          notCovered("Image contents are not matched against advisories."),
+		Advisory:          notCovered(noImageAdvisories),
 		License:           notCovered("An image has no per-artifact license source."),
 		RegistrySignature: notCovered(cosignIsAttested),
 		BuildAttestation:  covered("Cosign signature."),
@@ -181,7 +184,7 @@ var table = map[string]map[Control]Entry{
 	registries.Helm: {
 		Reputation:        covered(""),
 		MinimumAge:        partial("Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."),
-		Advisory:          notCovered("Chart contents are not matched against advisories."),
+		Advisory:          notCovered("Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."),
 		License:           notCovered("A chart has no per-artifact license source."),
 		RegistrySignature: partial("Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: " + cosignIsAttestedLower),
 		BuildAttestation:  partial("OCI charts only (cosign signature). Classic chart repositories publish no attestation."),
@@ -189,7 +192,7 @@ var table = map[string]map[Control]Entry{
 	registries.Terraform: {
 		Reputation:        covered(""),
 		MinimumAge:        covered("The public Terraform Registry's publish time. A registry that states none gives an unknown age."),
-		Advisory:          notCovered("No advisory data is keyed by provider or module."),
+		Advisory:          notCovered("OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built."),
 		License:           notCovered("A provider or module has no per-artifact license source."),
 		RegistrySignature: covered("Provider archives, against their signed SHA256SUMS. Modules publish nothing to check."),
 		BuildAttestation:  notCovered(noAttestations),
