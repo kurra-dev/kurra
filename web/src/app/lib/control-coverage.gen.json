@@ -243,8 +243,8 @@
         {
           "control": "license",
           "name": "License policy",
-          "level": "not_covered",
-          "detail": "The license is not read for this ecosystem yet."
+          "level": "covered",
+          "detail": "From the public registry's licenses, normalized to SPDX by deps.dev."
         },
         {
           "control": "registry_signature",
@@ -281,8 +281,8 @@
         {
           "control": "license",
           "name": "License policy",
-          "level": "not_covered",
-          "detail": "The license is not read for this ecosystem yet."
+          "level": "covered",
+          "detail": "From Packagist's package document, where the license is an SPDX identifier."
         },
         {
           "control": "registry_signature",

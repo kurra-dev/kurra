@@ -549,7 +549,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Name reputation | ● Covered |  |
 | Minimum release age | ● Covered |  |
 | Advisory blocking | ● Covered |  |
-| License policy | — Not covered | The license is not read for this ecosystem yet. |
+| License policy | ● Covered | From Packagist's package document, where the license is an SPDX identifier. |
 | Registry signature | — Not covered | Packagist publishes nothing to verify a package against. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
 <!-- controlcoverage:end -->
