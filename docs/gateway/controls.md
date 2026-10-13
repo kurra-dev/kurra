@@ -54,12 +54,12 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | cargo | ● | ● | ● | ● | — | — |
 | rubygems | ● | ● | ● | — | — | ● |
 | composer | ● | ● | ● | — | — | — |
-| terraform | ● | — | — | — | — | — |
+| terraform | ● | ● | — | — | — | — |
 | apt | — | — | ● | — | ● | — |
 | rpm | — | — | ● | — | ● | — |
 | apk | — | — | ● | — | ● | — |
 | docker | ● | — | — | — | — | ● |
-| helm | ● | — | — | — | — | ○ |
+| helm | ● | ○ | — | — | — | ○ |
 
 ● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.
 <!-- controlcoverage:end -->

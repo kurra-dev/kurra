@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -59,6 +60,10 @@ type Source struct {
 type Entry struct {
 	Name, Version string
 	Source        Source
+	// Created is the entry's created field: when the repository's index tool
+	// recorded the chart version. Zero when the entry has none or it is not a
+	// time.
+	Created time.Time
 	// frag is the entry as YAML with its URL already rewritten to Route.
 	frag []byte
 }
@@ -208,7 +213,7 @@ func parseEntry(key string, item *yaml.Node, base *url.URL) (*Entry, error) {
 	if item.Kind != yaml.MappingNode {
 		return nil, nil
 	}
-	var name, version, digest string
+	var name, version, digest, created string
 	urlsAt := -1
 	for i := 0; i+1 < len(item.Content); i += 2 {
 		k, v := item.Content[i].Value, item.Content[i+1]
@@ -219,6 +224,8 @@ func parseEntry(key string, item *yaml.Node, base *url.URL) (*Entry, error) {
 			version = v.Value
 		case "digest":
 			digest = v.Value
+		case "created":
+			created = v.Value
 		case "urls":
 			urlsAt = i + 1
 		}
@@ -251,7 +258,8 @@ func parseEntry(key string, item *yaml.Node, base *url.URL) (*Entry, error) {
 	if !digestPattern.MatchString(digest) {
 		digest = ""
 	}
-	return &Entry{Name: key, Version: version, Source: Source{URL: abs.String(), Digest: digest}, frag: frag}, nil
+	at, _ := time.Parse(time.RFC3339, strings.TrimSpace(created))
+	return &Entry{Name: key, Version: version, Source: Source{URL: abs.String(), Digest: digest}, Created: at, frag: frag}, nil
 }
 
 // Names is the sorted list of chart names the index holds.

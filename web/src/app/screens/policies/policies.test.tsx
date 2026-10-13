@@ -500,17 +500,11 @@ describe("Policies (minimum release age)", () => {
     const help = within(days).getByText(/aren't covered/).textContent ?? "";
     const uncovered = /no minimum\. (.*) aren't covered/.exec(help)?.[1] ?? "";
     expect(uncovered).not.toBe("");
-    for (const name of [
-      "Docker",
-      "Helm",
-      "Terraform",
-      "apt",
-      "RPM",
-      "Alpine",
-    ]) {
+    for (const name of ["Docker", "apt", "RPM", "Alpine"]) {
       expect(uncovered).toContain(name);
     }
-    for (const name of ["npm", "PyPI", "Maven", "Cargo"]) {
+    // Terraform is covered, and Helm in part (classic repositories).
+    for (const name of ["npm", "PyPI", "Maven", "Cargo", "Terraform", "Helm"]) {
       expect(uncovered).not.toContain(name);
     }
     expect(
@@ -992,11 +986,14 @@ describe("Policies (control coverage)", () => {
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
-    // npm has every control. Terraform has none.
+    // npm has every control. Terraform has name reputation and the minimum age, and
+    // none of the four others.
     expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Not covered");
-    const terraform = cellsOf(rowOf("Terraform")).join(" ");
-    expect(terraform.match(/Not covered/g)).toHaveLength(6);
-    expect(terraform).not.toMatch(/Covered(?! in part)(?!\w)/);
+    const terraformCells = cellsOf(rowOf("Terraform"));
+    expect(terraformCells.join(" ").match(/Not covered/g)).toHaveLength(4);
+    expect(
+      terraformCells.join(" ").match(/Covered(?! in part)(?!\w)/g),
+    ).toHaveLength(2);
   });
 
   it("explains an ecosystem that is covered only in part", async () => {

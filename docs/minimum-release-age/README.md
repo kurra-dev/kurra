@@ -70,10 +70,19 @@ The package detail screen shows a waived version as allowed, with the reason.
 | Cargo     | `pubtime` of the sparse-index line                        | the registry                  | not marked; refused at download                            |
 | RubyGems  | `created_at` of the compact-index line                    | the registry                  | not marked; refused at download                            |
 | Maven     | `Last-Modified` of the version's `.pom`                   | the repository                | not marked; refused at download                            |
+| Terraform | `published_at` of the provider or module version document | the registry (the public Terraform Registry) | not marked; refused at download        |
+| Helm      | `created` of the chart's entry in the repository index    | the repository's index tool   | not marked; refused at download                            |
 
-Not covered, because their registries give no publish time that can be trusted: **Docker and other OCI images, Helm, apt, rpm, apk
-and Terraform**. The package detail screen of a mirror in one of those ecosystems says the check does not apply. Hosted registries
-are not covered either, since they hold your own code, and their package pages show nothing about it.
+Not covered:
+
+- **Docker and other OCI images, and Helm charts kept in an OCI registry.** The distribution API states no push time. The `created`
+  field of an image config is written by whoever built the image, so it says nothing about when the registry received it, and a tag
+  can be pushed again later. A registry's own API may state a push time (Docker Hub does), but that is not part of the protocol and
+  differs from one registry to the next.
+- **apt, rpm and apk** are not covered yet.
+
+The package detail screen of a mirror in one of those ecosystems says the check does not apply. Hosted registries are not covered
+either, since they hold your own code, and their package pages show nothing about it.
 
 ## Unknown publish times
 
@@ -87,6 +96,12 @@ are stored, so an outage affects only versions kurra has not seen.
   commit's timestamp. A publisher who backdates a commit can make a new version look old. A Composer repository that does not provide
   `published-time` (Packagist does) reports the VCS time, with the same weakness. The minimum age guards against fresh publishes by
   ordinary maintainers, not against a deliberately backdated one.
+- **Helm times come from the repository's index tool.** `created` is written when a chart version is added and kept when the index
+  is merged, so it states when the repository recorded the version. A repository that rebuilds its index from scratch gives every
+  version the time of the rebuild, which makes old versions look new (and refused until they age), not the reverse. Whoever runs the
+  repository controls the field.
+- **Terraform times need the public registry's version document.** Only the public Terraform Registry states `published_at`; a
+  registry that does not (OpenTofu's, a private one) gives an unknown age, which `min_age_unknown_action` then decides.
 - **Maven times come from the repository.** On Maven Central `Last-Modified` is the deploy time. Another repository manager may
   stamp something else. SNAPSHOT versions are mutable, have no stable publish time, and are not covered.
 - **Ranges can select a too-new version.** Outside npm and PyPI a listing does not mark a too-new version, so a range or an

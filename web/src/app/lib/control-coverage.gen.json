@@ -309,8 +309,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "not_covered",
-          "detail": "The registry gives no publish time that can be trusted."
+          "level": "covered",
+          "detail": "The public Terraform Registry's publish time. A registry that states none gives an unknown age."
         },
         {
           "control": "advisory",
@@ -509,8 +509,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "not_covered",
-          "detail": "The registry gives no publish time that can be trusted."
+          "level": "partial",
+          "detail": "Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."
         },
         {
           "control": "advisory",
