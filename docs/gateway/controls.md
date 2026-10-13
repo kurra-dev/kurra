@@ -17,7 +17,7 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Mirror name denial](#name-denial-dependency-confusion) | ● | ● | ● | ● |
 | [Ecosystem disabled](#ecosystem-disabled) | ● | ● | ● | ● |
 | [Reputation](#reputation) | ● | ● | ● | ● |
-| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ refused versions stay listed and are refused at download; the npm packument marks them deprecated with the reason |
+| [Blocklist](#blocklist-governance-advisory-license) | ● | ● | ● | ○ refused versions stay listed and are refused at download; npm and PyPI listings mark them with the reason |
 | [Minimum release age](#minimum-release-age) | ● | ● | ● | ○ too-new versions stay listed and are refused at download; npm and PyPI listings mark them with the reason, in the eight ecosystems the policy covers |
 | [Registry signature policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Attestation policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
@@ -194,9 +194,9 @@ omits. A name-only check cannot judge them; the file can.
   credential as any upstream read. See [minimum release age](../minimum-release-age/README.md) for the policy itself.
 - **When.** Hit, cold fetch and direct fetch. Raising the threshold after caching therefore stops a cached file being
   served.
-- **Listings.** The same decision ([`AgeRule`](../../internal/cache/agegate.go)) gives the reason an npm packument or a PyPI
-  index carries for a too-new version (`deprecated`, `yanked`), so a resolver that supports it prefers another version. No
-  listing removes the version.
+- **Listings.** The same decision ([`AgeRule`](../../internal/cache/agegate.go)) marks a too-new version in the
+  listing of npm and PyPI with the reason, so a resolver that supports it prefers another version. No listing removes
+  the version. [Which ecosystems](#listing-markers-by-ecosystem) can be marked is below.
 - **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure).
 - **Client sees** `451` with the reason. The refusal records when the version clears the policy, so the entry resolves
   then.
@@ -205,6 +205,29 @@ omits. A name-only check cannot judge them; the file can.
 - **Not covered:** Terraform, Helm, Docker, apt, RPM and Alpine, whose adapters state no publish time the policy can
   use (a Helm index does carry a `created` field, but nothing reads it yet), and any file that is not a versioned
   release. The policy neither refuses nor hides anything there.
+
+### Listing markers by ecosystem
+
+A version a gate refuses (a blocked artifact, or a version inside the minimum release age) is marked in a listing only
+where the format has a marker that carries the reason and that the ecosystem's resolver reads. A marker without the
+reason is not used: a client that asks for exactly that version would be turned away without being told why. "Checked"
+means the real client was run against a listing with the marker.
+
+| Ecosystem | Marker | What the resolver does |
+| --- | --- | --- |
+| npm | `deprecated`, with the reason | prefers another version for a range |
+| PyPI | `yanked`, with the reason | skips the file for a range; prints the reason for an exact pin |
+| Cargo | `yanked: true` exists but has no reason, so it is not used | checked (cargo 1.99): a yanked version is skipped for a requirement that allows another, but a `=` pin on it stops at resolution with "version is yanked" and never reaches the download, so the reason is lost. Unmarked, the client picks the version, then the download is refused with the reason |
+| NuGet | none: `listed` is in the registration, which restore never reads | checked (dotnet 8.0): picks the version, then the download is refused |
+| RubyGems | none: only dropping the version from `info/<gem>` changes resolution; a yank marker in `versions` is ignored | checked (Bundler 2.5): picks the version, then the download is refused |
+| Composer | none: a version entry has no marker, and `abandoned` is a warning for the package | picks the version, then the download is refused |
+| Go | none: `@v/list` names versions only, and a retraction is a directive in the module's own `go.mod` | picks the version, then the download is refused |
+| Maven | none: `maven-metadata.xml` names versions only | picks the version, then the download is refused |
+
+Where nothing is marked the failure happens at download, and the client prints what
+[the message in a refusal](#the-message-in-a-refusal) describes for its ecosystem. Dropping a version from a listing
+would steer these resolvers too, but is not done: a client that asks for exactly that version would see "not found"
+instead of the reason.
 
 ## Upstream verification (signature and attestation)
 
