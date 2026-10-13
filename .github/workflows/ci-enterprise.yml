@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Load kurra-enterprise deploy key
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
 
@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Load kurra-enterprise deploy key
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
 
@@ -141,7 +141,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Load kurra-enterprise deploy key
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
 
@@ -175,7 +175,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Load kurra-enterprise deploy key
-        uses: webfactory/ssh-agent@v0.9.0
+        uses: webfactory/ssh-agent@v0.10.0
         with:
           ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
 
