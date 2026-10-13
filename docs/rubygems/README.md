@@ -79,6 +79,13 @@ of the mirror's current `versions` document, kept for two minutes in memory and
 refreshed whenever `versions` is served; when the upstream cannot be asked the
 cached gem is served.
 
+The cache's own checks (the minimum release age, name reputation, the signature
+and attestation policies, a scoped exception) judge a file by its package, so the
+download is given its gem name before they run. A file name that only one gem
+name can start gives it. When more than one can (`a-1-2.0.gem`), the compact
+index says which gem lists the file; a file that no gem lists is a 404, not
+judged under a guess.
+
 ### Reserved names
 
 Before any cache or upstream access, a mirror asks whether the tenant's hosted

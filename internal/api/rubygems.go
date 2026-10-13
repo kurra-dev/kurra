@@ -282,11 +282,12 @@ func rubygemsInfoHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// rubygemsChecksumFor returns the compact-index `checksum:` (sha256 hex) of
-// the line in info whose NAME-VERSION[-PLATFORM].gem equals filename, or ""
-// when there is none. The line is matched on its own VERSION[-PLATFORM]
-// token, never by splitting filename (CVE-2022-29176 class).
-func rubygemsChecksumFor(info []byte, name, filename string) string {
+// rubygemsInfoLine finds the line in info whose NAME-VERSION[-PLATFORM].gem
+// equals filename. listed is whether there is one; checksum is its compact-index
+// `checksum:` (sha256 hex), "" when the line states none. The line is matched on
+// its own VERSION[-PLATFORM] token, never by splitting filename (CVE-2022-29176
+// class).
+func rubygemsInfoLine(info []byte, name, filename string) (checksum string, listed bool) {
 	for _, line := range strings.Split(string(info), "\n") {
 		token, rest, _ := strings.Cut(line, " ")
 		if token == "" || token == "---" || name+"-"+token+".gem" != filename {
@@ -295,11 +296,19 @@ func rubygemsChecksumFor(info []byte, name, filename string) string {
 		_, reqs, _ := strings.Cut(rest, "|")
 		for _, kv := range strings.Split(reqs, ",") {
 			if v, ok := strings.CutPrefix(kv, "checksum:"); ok {
-				return v
+				return v, true
 			}
 		}
+		return "", true
 	}
-	return ""
+	return "", false
+}
+
+// rubygemsChecksumFor is rubygemsInfoLine's checksum: "" when the file has no
+// line or its line states none.
+func rubygemsChecksumFor(info []byte, name, filename string) string {
+	sum, _ := rubygemsInfoLine(info, name, filename)
+	return sum
 }
 
 // rubygemsGemFileHandler serves a .gem file of the resolved registry. A hosted

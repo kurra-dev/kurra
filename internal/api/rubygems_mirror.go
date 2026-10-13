@@ -401,12 +401,12 @@ func rubygemsMirrorIndex(c *gin.Context, deps Deps, kind, name string) {
 	serveRubyGemsIndex(c, res, body)
 }
 
-// rubygemsMirrorChecksum finds the compact-index checksum a not-yet-cached
-// .gem must hash to, or "" when there is nothing to verify against. The
+// rubygemsMirrorChecksum finds the gem a .gem file is of and the compact-index
+// checksum it must hash to ("" when there is nothing to verify against). The
 // gem's name is not derivable from filename (hyphens), so each candidate name
-// is tried against its live info document until a line matches. ok is false
-// when an index fetch fails outright: unverifiable bytes are refused, not
-// cached; the response has been written.
+// is tried against its live info document until a line lists the file; name
+// is "" when none does. ok is false when an index fetch fails outright:
+// unverifiable bytes are refused, not cached; the response has been written.
 func rubygemsMirrorChecksum(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *rubygemsreg.Adapter, names []string, filename string) (name, checksum string, ok bool) {
 	ctx := c.Request.Context()
 	for _, name := range names {
@@ -427,7 +427,7 @@ func rubygemsMirrorChecksum(c *gin.Context, deps Deps, principal auth.Principal,
 			return "", "", false
 		}
 		if res.StatusCode == http.StatusOK {
-			if sum := rubygemsChecksumFor(res.Body, name, filename); sum != "" {
+			if sum, listed := rubygemsInfoLine(res.Body, name, filename); listed {
 				return name, sum, true
 			}
 		}
@@ -441,6 +441,12 @@ func rubygemsMirrorChecksum(c *gin.Context, deps Deps, principal auth.Principal,
 // upstream. The file name is checked against the deny list under every gem
 // name it can belong to, so a reserved name cannot be fetched through another
 // name's path.
+//
+// The artifact is given the gem's name before the cache runs its checks, since
+// the minimum age, reputation and the other name-keyed checks judge a file by
+// its package. A file name that only one gem name can start a file name with
+// gives it; otherwise the compact index says which gem lists the file, and a
+// file no gem lists is refused rather than judged under a guess.
 func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 	reg := RegistryFrom(c)
 	principal := PrincipalFrom(c)
@@ -481,13 +487,29 @@ func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 			c.String(http.StatusNotFound, "not found")
 			return
 		}
+		if len(names) > 1 {
+			name, _, ok := rubygemsMirrorChecksum(c, deps, principal, reg, adapter, names, filename)
+			if !ok {
+				return
+			}
+			art.Name = name
+		}
 	default:
 		name, checksum, ok := rubygemsMirrorChecksum(c, deps, principal, reg, adapter, names, filename)
 		if !ok {
 			return
 		}
 		art.ExpectedSHA256 = checksum
-		art.CatalogName = name
+		art.Name = name
+	}
+	if art.Name == "" {
+		switch {
+		case len(names) == 1:
+			art.Name = names[0]
+		case err == nil:
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
 	}
 	serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteArtifact, http.StatusNotFound, http.StatusGone)
 }
