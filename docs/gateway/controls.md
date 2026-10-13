@@ -406,6 +406,11 @@ steerable at its own network.
   address after configuration, or resolved differently between a check and a connect, is refused.
 - **On every redirect.** A redirect target is revalidated and capped at 10 hops, because following redirects blindly to
   any host is a classic SSRF route.
+- **Limitation: an egress proxy.** The client honours the standard `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`
+  variables. When one applies to a request, the dial-time guard validates the proxy's address, not the upstream's, so it
+  no longer protects against a name that resolves to an internal address; the proxy resolves and connects. The
+  configuration-time check and the redirect check still see hostnames. Behind a proxy, enforce the network boundary at
+  the proxy itself. kurra does not set these variables, so a deployment that does not set them is unaffected.
 - **Identification.** Requests carry `User-Agent: kurra/<version>` (plain `kurra` in a build with no version) unless an
   adapter sets one; Go's default is rejected outright by some CDNs.
 
