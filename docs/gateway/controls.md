@@ -56,8 +56,8 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | composer | ● | ● | ● | ● | — | — |
 | terraform | ● | ● | — | — | ● | — |
 | apt | — | ● | ● | — | ● | — |
-| rpm | — | ● | ● | — | ● | — |
-| apk | — | ● | ● | — | ● | — |
+| rpm | — | ● | ● | ● | ● | — |
+| apk | — | ● | ● | ● | ● | — |
 | docker | ● | — | — | — | — | ● |
 | helm | ● | ○ | — | — | ○ | ○ |
 
@@ -229,22 +229,34 @@ the expression joining them with `OR`.
 | PyPI, Cargo, Maven, NuGet, Go | [deps.dev](https://docs.deps.dev/api/v3/), which resolves the license to SPDX |
 | RubyGems | deps.dev: a gemspec's licenses are free text ("Apache 2.0"), which deps.dev normalizes |
 | Composer | Packagist's own package document (`p2/<vendor>/<package>.json`), where Composer requires SPDX identifiers; a version's entry inherits the license of the one before it when the document is minified |
-| apt, apk, RPM, Docker, Helm, Terraform | not read (see below) |
+| apk | the `license` in the package's own `.PKGINFO`, an SPDX expression |
+| RPM | the License tag of the package's header. Fedora states SPDX; older RPMs state free text such as `GPLv2+`, which is not an SPDX expression and so is not evaluated |
+| apt, Docker, Helm, Terraform | not read (see below) |
 
-Every source is the public registry, read anonymously: the answer is cached and shared by every tenant, so a package that
-exists only on a private upstream has no license to read and is not evaluated. A Debian control file has no license field
-(the license is in `/usr/share/doc/<package>/copyright`, free text); a container image or a Terraform provider or module has
-no license of its own to read.
+For every ecosystem but apk and RPM the source is the public registry, read anonymously: the answer is cached and shared
+by every tenant, so a package that exists only on a private upstream has no license to read and is not evaluated. A Debian
+control file has no license field (the license is in `/usr/share/doc/<package>/copyright`, free text); a container image
+or a Terraform provider or module has no license of its own to read.
+
+**apk and RPM** are judged from the file itself, so they are judged when the file is first read, by the
+[package-facts re-check](#package-facts-re-check): a refused package is not served or kept. The pull before that can only
+name the package and is allowed. What the file stated is remembered **for the tenant** (`license_observations`), so a
+pull that can only name the package, such as a cached file, is judged by it, and a license policy tightened after the
+file was cached still reaches it. It is per tenant on purpose: what a file states is only as trustworthy as the mirror it
+came from, and one tenant's mirror must not set the license another tenant's check sees for the same name and version.
+A package whose file was cached before this existed has no remembered license and is judged the next time its file is
+read (after it is evicted, or the mirror's cache is rebuilt).
 
 ## Package-facts re-check
 
 **What it protects.** Advisories for distro packages are filed against a source package, at a version the file name
-omits. A name-only check cannot judge them; the file can.
+omits. A name-only check cannot judge them; the file can. The same goes for the license of an apk or an RPM, which is
+written only in the file ([license checking](#license-checking-in-detail)).
 
 - **Where.** [`Gateway.populate`](../../internal/cache/populate.go), after the file is stored. Adapters that can read their
   own file implement `registry.ContentDescriber` (apt reads the `.deb` control file, apk the `.PKGINFO`, rpm the RPM
   header); [`described`](../../internal/cache/contentverify.go) calls it on the spooled copy.
-- **What happens.** The blocklist is asked again with the source package and exact version the file states. The result
+- **What happens.** The blocklist is asked again with the source package, exact version and license the file states. The result
   replaces any verdict the name-only check stored. A refusal discards the staged file and writes no catalog row.
 - **If the file cannot be read** the check is made anyway, marked `FactsUnreadable`. The checker allows unless the tenant
   enabled first-pull checking *and* `advisory_fail_closed`, in which case it refuses. Nothing is recorded either way.

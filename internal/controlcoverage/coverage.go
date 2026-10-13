@@ -72,7 +72,6 @@ func notCovered(reason string) Entry { return Entry{NotCovered, reason} }
 const (
 	distroNames      = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
 	noPushTime       = "The registry protocol states no push time, and an image's created time is written by whoever built it."
-	noLicenseYet     = "The license is not read for this ecosystem yet."
 	noAttestations   = "The registry publishes no build attestations."
 	cosignIsAttested = "Cosign signatures are checked under the build attestation policy."
 	// cosignIsAttestedLower continues a sentence.
@@ -151,7 +150,7 @@ var table = map[string]map[Control]Entry{
 		Reputation:        notCovered(distroNames),
 		MinimumAge:        covered("The Last-Modified of the package file in the repository. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
-		License:           notCovered("A license is not a field of a Debian control file."),
+		License:           notCovered("A Debian control file has no license field; the license is free text in the package's copyright file."),
 		RegistrySignature: covered("The signed Release file and the package indexes it lists" + byMirrorKeys),
 		BuildAttestation:  notCovered(noAttestations),
 	},
@@ -159,7 +158,7 @@ var table = map[string]map[Control]Entry{
 		Reputation:        notCovered(distroNames),
 		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
-		License:           notCovered(noLicenseYet),
+		License:           covered("The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant."),
 		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
 		BuildAttestation:  notCovered(noAttestations),
 	},
@@ -167,7 +166,7 @@ var table = map[string]map[Control]Entry{
 		Reputation:        notCovered(distroNames),
 		MinimumAge:        covered("The file time in the repository's primary metadata. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
-		License:           notCovered(noLicenseYet),
+		License:           covered("The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is not evaluated."),
 		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
 		BuildAttestation:  notCovered(noAttestations),
 	},

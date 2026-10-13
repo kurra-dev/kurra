@@ -232,13 +232,16 @@ func (c *CachedBlocklistChecker) InvalidateAll() {
 // Version's doc) — tenantID+Ecosystem+Name+Version alone would collapse
 // every npm version of the same package onto one cache entry.
 //
-// What a package's own file states (CatalogVersion, CatalogSource) is part of
-// the key: the check made once the file has been read is a better-informed one
+// What a package's own file states (CatalogVersion, CatalogSource,
+// CatalogLicense) is part of the key: the check made once the file has been read is a better-informed one
 // than the check made from the request, and must not be answered by it.
 func blocklistCacheKey(tenantID string, art registry.Artifact) string {
 	key := tenantID + ":" + art.CacheKey()
 	if art.CatalogVersion != "" || art.CatalogSource != "" {
 		key += "|" + art.CatalogSource + "|" + art.CatalogVersion
+	}
+	if art.CatalogLicense != "" {
+		key += "|license=" + art.CatalogLicense
 	}
 	if art.FactsUnreadable {
 		key += "|unreadable"

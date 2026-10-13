@@ -73,6 +73,9 @@ func newLicenseComplianceExtension(
 			"composer": newPackagistLicenseFetcher(0),
 		},
 		CacheTTL: cacheTTL,
+		// An Alpine or RPM package states its license only in the file; what the
+		// mirror read is kept, so a cached file is still judged by it.
+		Observed: store,
 	}
 
 	extendRoutes := func(engine *gin.Engine, admin *gin.RouterGroup, deps api.Deps) {

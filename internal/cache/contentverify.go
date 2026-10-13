@@ -301,6 +301,6 @@ func described(ctx context.Context, adapter registry.Adapter, art registry.Artif
 		art.FactsUnreadable = true
 		return art
 	}
-	art.CatalogVersion, art.CatalogSource = facts.Version, facts.SourceName
+	art.CatalogVersion, art.CatalogSource, art.CatalogLicense = facts.Version, facts.SourceName, facts.License
 	return art
 }

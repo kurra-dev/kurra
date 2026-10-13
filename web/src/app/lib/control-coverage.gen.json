@@ -362,7 +362,7 @@
           "control": "license",
           "name": "License policy",
           "level": "not_covered",
-          "detail": "A license is not a field of a Debian control file."
+          "detail": "A Debian control file has no license field; the license is free text in the package's copyright file."
         },
         {
           "control": "registry_signature",
@@ -401,8 +401,8 @@
         {
           "control": "license",
           "name": "License policy",
-          "level": "not_covered",
-          "detail": "The license is not read for this ecosystem yet."
+          "level": "covered",
+          "detail": "The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is not evaluated."
         },
         {
           "control": "registry_signature",
@@ -441,8 +441,8 @@
         {
           "control": "license",
           "name": "License policy",
-          "level": "not_covered",
-          "detail": "The license is not read for this ecosystem yet."
+          "level": "covered",
+          "detail": "The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant."
         },
         {
           "control": "registry_signature",
