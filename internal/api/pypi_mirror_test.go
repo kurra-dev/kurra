@@ -34,7 +34,9 @@ const pypiPublicBase = "https://kurra.example.com"
 type fakePyPIUpstream struct {
 	name         string
 	index, files *httptest.Server
-	html         bool // answer indexes in PEP 503 HTML only
+	html         bool        // answer indexes in PEP 503 HTML only
+	corrupt      atomic.Bool // serve files with other bytes than the index's hashes state
+	noHashes     bool        // list files without a hash
 
 	mu         sync.Mutex
 	indexAuths []string
@@ -53,14 +55,14 @@ func newFakePyPIUpstream(t *testing.T, name string) *fakePyPIUpstream {
 		u.fileAuths = append(u.fileAuths, r.Header.Get("Authorization"))
 		u.filePaths = append(u.filePaths, r.URL.Path)
 		u.mu.Unlock()
-		switch {
-		case strings.HasSuffix(r.URL.Path, ".metadata"):
-			_, _ = w.Write([]byte("metadata-from-" + u.name))
-		case strings.HasPrefix(r.URL.Path, "/packages/"):
-			_, _ = w.Write([]byte("file-from-" + u.name + ":" + r.URL.Path))
-		default:
-			http.NotFound(w, r)
+		if body, ok := u.fileBody(r.URL.Path); ok {
+			if u.corrupt.Load() {
+				body += " (altered in transit)"
+			}
+			_, _ = w.Write([]byte(body))
+			return
 		}
+		http.NotFound(w, r)
 	}))
 	u.index = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/local/") {
@@ -80,7 +82,8 @@ func newFakePyPIUpstream(t *testing.T, name string) *fakePyPIUpstream {
 			project := strings.Trim(strings.TrimPrefix(r.URL.Path, "/simple/"), "/")
 			u.serveIndex(w, project)
 		case "/local/foo-0.8.tar.gz":
-			_, _ = w.Write([]byte("local-file-from-" + u.name))
+			body, _ := u.fileBody(r.URL.Path)
+			_, _ = w.Write([]byte(body))
 		default:
 			http.NotFound(w, r)
 		}
@@ -90,21 +93,52 @@ func newFakePyPIUpstream(t *testing.T, name string) *fakePyPIUpstream {
 	return u
 }
 
+// fileBody is what the upstream serves at path: a package file under
+// /packages/, a PEP 658 metadata file beside one, or the one file its index
+// host serves under /local/.
+func (u *fakePyPIUpstream) fileBody(path string) (string, bool) {
+	switch {
+	case strings.HasSuffix(path, ".metadata"):
+		return "metadata-from-" + u.name, true
+	case strings.HasPrefix(path, "/packages/"):
+		return "file-from-" + u.name + ":" + path, true
+	case path == "/local/foo-0.8.tar.gz":
+		return "local-file-from-" + u.name, true
+	}
+	return "", false
+}
+
+// sum is the SHA-256 the index states for the file served at path.
+func (u *fakePyPIUpstream) sum(path string) string {
+	body, _ := u.fileBody(path)
+	return sha256Hex(body)
+}
+
+// metadataSum is the SHA-256 the index states for the metadata file of the
+// package file at path.
+func (u *fakePyPIUpstream) metadataSum(path string) string { return u.sum(path + ".metadata") }
+
 func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 	type file struct {
-		name, url, sha, requires, yanked string
-		metadata                         bool
+		name, url, sha, metadataSha, requires, yanked string
+		metadata                                      bool
 	}
 	var files []file
 	switch project {
 	case "foo":
 		files = []file{
-			{name: "foo-1.0-py3-none-any.whl", url: u.files.URL + "/packages/aa/foo-1.0-py3-none-any.whl", sha: "aa11", requires: ">=3.8", metadata: true},
-			{name: "foo-0.9.tar.gz", url: u.files.URL + "/packages/aa/foo-0.9.tar.gz", sha: "bb22", yanked: "broken"},
-			{name: "foo-0.8.tar.gz", url: u.index.URL + "/local/foo-0.8.tar.gz", sha: "cc33"},
+			{name: "foo-1.0-py3-none-any.whl", url: u.files.URL + "/packages/aa/foo-1.0-py3-none-any.whl", requires: ">=3.8", metadata: true},
+			{name: "foo-0.9.tar.gz", url: u.files.URL + "/packages/aa/foo-0.9.tar.gz", yanked: "broken"},
+			{name: "foo-0.8.tar.gz", url: u.index.URL + "/local/foo-0.8.tar.gz"},
 		}
 	case "bar":
-		files = []file{{name: "bar-1.0.tar.gz", url: u.files.URL + "/packages/aa/bar-1.0.tar.gz", sha: "dd44"}}
+		files = []file{{name: "bar-1.0.tar.gz", url: u.files.URL + "/packages/aa/bar-1.0.tar.gz"}}
+	}
+	for i := range files {
+		parsed, _ := url.Parse(files[i].url)
+		if !u.noHashes {
+			files[i].sha, files[i].metadataSha = u.sum(parsed.Path), u.metadataSum(parsed.Path)
+		}
 	}
 	if u.html {
 		w.Header().Set("Content-Type", "text/html")
@@ -116,7 +150,7 @@ func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 				b.WriteString(` data-requires-python="&gt;=3.8"`)
 			}
 			if f.metadata {
-				b.WriteString(` data-dist-info-metadata="sha256=ee55"`)
+				b.WriteString(` data-dist-info-metadata="sha256=` + f.metadataSha + `"`)
 			}
 			if f.yanked != "" {
 				b.WriteString(` data-yanked="` + f.yanked + `"`)
@@ -134,7 +168,7 @@ func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 			e["requires-python"] = f.requires
 		}
 		if f.metadata {
-			e["core-metadata"] = map[string]any{"sha256": "ee55"}
+			e["core-metadata"] = map[string]any{"sha256": f.metadataSha}
 		}
 		if f.yanked != "" {
 			e["yanked"] = f.yanked
@@ -334,6 +368,59 @@ func TestPypiMirror_FilesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 	}
 }
 
+// Bytes that miss the hash the project's index states for them are refused
+// and not stored, for a package file and its metadata file, whether the
+// upstream's index is JSON or HTML. The same upstream, once it serves what
+// the index says, is cached.
+func TestPypiMirror_BytesThatMissTheIndexHashAreRefused(t *testing.T) {
+	const wheel = "foo-1.0-py3-none-any.whl"
+	for _, html := range []bool{false, true} {
+		for _, suffix := range []string{"", ".metadata"} {
+			name := "json index"
+			if html {
+				name = "html index"
+			}
+			t.Run(name+" "+wheel+suffix, func(t *testing.T) {
+				env := newPyPIMirrorEnv(t)
+				env.a.html = html
+				store := memstore.New()
+				env.deps.Gateway = cache.New(env.deps.Registry, storagetest.Shared{Store: store})
+				env.deps.Gateway.UpstreamCredentials = env.creds
+
+				route := fileRoutes(t, env.get("/pypi/mirror-a/simple/foo/").Body.Bytes())[wheel] + suffix
+				env.a.corrupt.Store(true)
+				rec := env.get(route)
+				if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "altered") {
+					t.Fatalf("altered file: status = %d, body = %q, want 502 and none of its bytes", rec.Code, rec.Body.String())
+				}
+				if store.Len() != 0 {
+					t.Fatalf("a file that failed its hash left %d object(s) in the store", store.Len())
+				}
+
+				env.a.corrupt.Store(false)
+				if rec := env.get(route); rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "altered") {
+					t.Fatalf("genuine file: status = %d, body = %q", rec.Code, rec.Body.String())
+				}
+				if store.Len() != 1 {
+					t.Fatalf("store holds %d objects after the genuine fetch, want 1", store.Len())
+				}
+			})
+		}
+	}
+}
+
+// A file the index lists without a hash has nothing to be held to and is
+// fetched as before.
+func TestPypiMirror_FileWithoutAHashInTheIndexIsServed(t *testing.T) {
+	env := newPyPIMirrorEnv(t)
+	env.a.noHashes = true
+	route := fileRoutes(t, env.get("/pypi/mirror-a/simple/foo/").Body.Bytes())["foo-0.9.tar.gz"]
+	env.a.corrupt.Store(true)
+	if rec := env.get(route); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+}
+
 func TestPypiMirror_RemovedMirrorIs404(t *testing.T) {
 	env := newPyPIMirrorEnv(t)
 	rec := env.get("/pypi/mirror-a/simple/foo/")
@@ -478,6 +565,8 @@ func TestPypiMirror_IndexNegotiation(t *testing.T) {
 
 				filesHost := strings.TrimPrefix(env.a.files.URL, "http://")
 				wheel := pypiPublicBase + "/pypi/mirror-a/files/foo/http/" + filesHost + "/packages/aa/foo-1.0-py3-none-any.whl"
+				wheelSum := env.a.sum("/packages/aa/foo-1.0-py3-none-any.whl")
+				metadataSum := env.a.metadataSum("/packages/aa/foo-1.0-py3-none-any.whl")
 				body := rec.Body.String()
 				if strings.HasPrefix(tc.want, "application/vnd.pypi.simple.v1+json") {
 					var doc struct {
@@ -490,10 +579,10 @@ func TestPypiMirror_IndexNegotiation(t *testing.T) {
 						t.Fatalf("files = %v", doc.Files)
 					}
 					whl := doc.Files[0]
-					if whl["url"] != wheel || whl["requires-python"] != ">=3.8" || whl["hashes"].(map[string]any)["sha256"] != "aa11" {
+					if whl["url"] != wheel || whl["requires-python"] != ">=3.8" || whl["hashes"].(map[string]any)["sha256"] != wheelSum {
 						t.Fatalf("wheel = %v", whl)
 					}
-					if cm, ok := whl["core-metadata"].(map[string]any); !ok || cm["sha256"] != "ee55" {
+					if cm, ok := whl["core-metadata"].(map[string]any); !ok || cm["sha256"] != metadataSum {
 						t.Fatalf("core-metadata = %v", whl["core-metadata"])
 					}
 					if doc.Files[1]["yanked"] != "broken" {
@@ -502,9 +591,9 @@ func TestPypiMirror_IndexNegotiation(t *testing.T) {
 					return
 				}
 				for _, want := range []string{
-					`href="` + wheel + `#sha256=aa11"`,
+					`href="` + wheel + `#sha256=` + wheelSum + `"`,
 					`data-requires-python="&gt;=3.8"`,
-					`data-core-metadata="sha256=ee55"`,
+					`data-core-metadata="sha256=` + metadataSum + `"`,
 					`data-yanked="broken"`,
 				} {
 					if !strings.Contains(body, want) {

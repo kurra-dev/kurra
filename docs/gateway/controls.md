@@ -243,7 +243,8 @@ There are two layers, and they are independent.
   client's own metadata request left in memory when there is one; otherwise it is a live metadata read. A protocol that
   supplies its own digest (cargo checksums, OCI digests) sets it on the artifact directly. If the metadata read errors,
   the fetch fails (a throttled read is relayed as the upstream's `429`/`503`). If the adapter publishes no digest for
-  the file, or the metadata names none, the fetch proceeds without one.
+  the file, or the metadata names none, the fetch proceeds without one. [Which ecosystems](#digest-by-ecosystem) hold
+  their bytes to a digest, and what the others publish, is below.
 - **Hashing.** On a cold fetch the stream goes through a tee into `store.Put`, SHA-256, SHA-1 and SHA-512 at once. The
   hashes are checked after the write, against the staged file, and the file is discarded on mismatch. SHA-1 is kept only
   for display next to the others, never for a decision.
@@ -257,6 +258,31 @@ There are two layers, and they are independent.
   aborts, so nothing is cached. The client may already have received bytes.
 - **Client sees** `502`. Logged as an integrity failure; counted against the upstream's health for OCI mirrors, the
   only ecosystem health is tracked for.
+
+### Digest by ecosystem
+
+"Held" means a mismatch is refused before the file is stored, whatever the tenant's policies. A file that is "checked
+after the fetch" is judged by an [upstream verification](#upstream-verification-signature-and-attestation) instead; its
+failure is recorded, and refused only where the tenant's policy requires it.
+
+| Ecosystem | What the upstream publishes | Held to it |
+| --- | --- | :-: |
+| npm | `dist.integrity` (SHA-512, SHA-256) in the packument | ● |
+| PyPI | SHA-256 per file in the project's simple index, and for each `.metadata` file | ● |
+| RubyGems | SHA-256 per file in the compact index | ● |
+| Cargo | `cksum` (SHA-256) in the sparse index | ● |
+| Docker | the digest in a digest-addressed manifest or blob reference; a tag has none | ● by digest, — by tag |
+| Helm (classic) | `digest` in `index.yaml`; a chart without one is cached and flagged | ● when present |
+| Terraform | providers: the `SHA256SUMS` file whose signature is verified. Modules: nothing | ● providers, — modules |
+| apt | `by-hash` paths carry the hash. `.deb` files are listed with a SHA-256 in the signed `Packages` index | ● by-hash, ○ `.deb` checked after the fetch |
+| RPM | checksum-named repodata files carry the hash. `.rpm` files carry a package signature | ● repodata, ○ `.rpm` checked after the fetch |
+| Go | none per file; the checksum database signs a hash of the whole module | ○ checked after the fetch |
+| NuGet | SHA-512 `packageHash` in the catalog entry that a registration leaf links to | ○ the repository signature is checked after the fetch |
+| apk | a SHA-1 of the package's control segment in `APKINDEX` | ○ the package signature is checked after the fetch |
+| Maven | `.sha1` and `.md5` beside each file; Central has no `.sha256` or `.sha512` | — SHA-1 is not used for a decision |
+| Composer | `dist.shasum`, empty for Packagist's GitHub archives | — nothing to hold it to |
+
+Where no digest holds a file, the [changed-file report](#integrity) above is the only signal.
 
 ## Scan and policy
 
