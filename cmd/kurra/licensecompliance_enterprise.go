@@ -66,6 +66,11 @@ func newLicenseComplianceExtension(
 			"maven": newDepsDevLicenseFetcher(depsDevSystemMaven, 0),
 			"nuget": newDepsDevLicenseFetcher(depsDevSystemNuGet, 0),
 			"go":    newDepsDevLicenseFetcher(depsDevSystemGo, 0),
+			// A gemspec's licenses are free text ("Apache 2.0", "BSD"), which
+			// deps.dev normalizes to SPDX; Packagist requires SPDX identifiers
+			// itself, so Composer is read from the registry.
+			"rubygems": newDepsDevLicenseFetcher(depsDevSystemRubyGems, 0),
+			"composer": newPackagistLicenseFetcher(0),
 		},
 		CacheTTL: cacheTTL,
 	}
@@ -214,6 +219,8 @@ const (
 	depsDevSystemMaven depsDevSystem = "MAVEN"
 	depsDevSystemNuGet depsDevSystem = "NUGET"
 	depsDevSystemGo    depsDevSystem = "GO"
+
+	depsDevSystemRubyGems depsDevSystem = "RUBYGEMS"
 )
 
 // defaultDepsDevTimeout bounds a single deps.dev request/response — a

@@ -477,7 +477,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Name reputation | ● Covered |  |
 | Minimum release age | ● Covered |  |
 | Advisory blocking | ● Covered |  |
-| License policy | — Not covered | The license is not read for this ecosystem yet. |
+| License policy | ● Covered | From the public registry's licenses, normalized to SPDX by deps.dev. |
 | Registry signature | — Not covered | RubyGems publishes build attestations, not signatures. |
 | Build attestation | ● Covered | Sigstore attestation, for packages from the public registry. |
 <!-- controlcoverage:end -->

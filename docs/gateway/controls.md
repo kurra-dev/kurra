@@ -52,8 +52,8 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | nuget | ● | ● | ● | ● | ● | — |
 | go | ● | ● | ● | ● | ● | — |
 | cargo | ● | ● | ● | ● | — | — |
-| rubygems | ● | ● | ● | — | — | ● |
-| composer | ● | ● | ● | — | — | — |
+| rubygems | ● | ● | ● | ● | — | ● |
+| composer | ● | ● | ● | ● | — | — |
 | terraform | ● | ● | — | — | ● | — |
 | apt | — | ● | ● | — | ● | — |
 | rpm | — | ● | ● | — | ● | — |
@@ -214,6 +214,27 @@ Settings (tenant or organization): `advisory_block_enabled`, `advisory_block_sev
 - Distro packages (apt, apk, rpm) are matched by **source package** and **release**, not the binary name. A verdict is
   keyed by the version without its epoch so a pull (which sees only the file name) and the sweep (which reads the
   package) land on one record. A package whose release is unknown is neither refused nor recorded as clean.
+
+### License checking in detail
+
+A tenant sets an SPDX allow-list or deny-list; the check (`enterprise/licensecompliance`) resolves the license of the
+exact version being pulled and refuses it under the `license` gate when the list says so. A version whose license cannot
+be read, or is not a valid SPDX expression, is **allowed** with the reason "license unknown or unparseable", never refused.
+A package that states several licenses to choose between (a Composer `license` list, a dual-licensed crate) is judged as
+the expression joining them with `OR`.
+
+| Ecosystem | Where the license is read from |
+| --- | --- |
+| npm | the registry's version manifest |
+| PyPI, Cargo, Maven, NuGet, Go | [deps.dev](https://docs.deps.dev/api/v3/), which resolves the license to SPDX |
+| RubyGems | deps.dev: a gemspec's licenses are free text ("Apache 2.0"), which deps.dev normalizes |
+| Composer | Packagist's own package document (`p2/<vendor>/<package>.json`), where Composer requires SPDX identifiers; a version's entry inherits the license of the one before it when the document is minified |
+| apt, apk, RPM, Docker, Helm, Terraform | not read (see below) |
+
+Every source is the public registry, read anonymously: the answer is cached and shared by every tenant, so a package that
+exists only on a private upstream has no license to read and is not evaluated. A Debian control file has no license field
+(the license is in `/usr/share/doc/<package>/copyright`, free text); a container image or a Terraform provider or module has
+no license of its own to read.
 
 ## Package-facts re-check
 
