@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/sigstoreverify"
 )
@@ -101,8 +102,8 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	}
 
 	filename := art.Path[strings.LastIndex(art.Path, "/")+1:]
-	version, ok := versionFromFilename(filename)
-	if !ok || art.Name == "" {
+	version, ok := fileversion.PyPI(art.Name, filename)
+	if !ok {
 		return fail(registry.VerificationUnverifiable, "the file's project and version could not be read from its name")
 	}
 
@@ -174,26 +175,4 @@ func (a *Adapter) fetchProvenance(ctx context.Context, project, version, filenam
 		return provenance{}, false, err
 	}
 	return prov, true, nil
-}
-
-// versionFromFilename reads the version out of a distribution's file name:
-// the second field of a wheel's, the text after the last hyphen of an sdist's.
-func versionFromFilename(filename string) (string, bool) {
-	lower := strings.ToLower(filename)
-	if strings.HasSuffix(lower, ".whl") {
-		parts := strings.Split(filename, "-")
-		if len(parts) < 5 || parts[1] == "" {
-			return "", false
-		}
-		return parts[1], true
-	}
-	for _, ext := range []string{".tar.gz", ".zip"} {
-		if strings.HasSuffix(lower, ext) {
-			base := filename[:len(filename)-len(ext)]
-			if i := strings.LastIndex(base, "-"); i > 0 && i < len(base)-1 {
-				return base[i+1:], true
-			}
-		}
-	}
-	return "", false
 }

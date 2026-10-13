@@ -160,7 +160,7 @@ func (s *Store) tenantQuery(tenantID string, filter advisory.TenantAdvisoryFilte
 		// c.version = a.version matches npm rows the catalog recorded with
 		// their version filled in from the tarball path. c.path LIKE
 		// '%-<version>.tgz' still matches a row recorded without one (see
-		// advisory.VersionFromNPMTarballPath's doc) — safe combined with
+		// fileversion.NPM's doc) — safe combined with
 		// the exact name match just above (a same-named package's *other*
 		// version can share a version-string suffix, e.g. "1.0" inside
 		// "21.0", but not the "-1.0.tgz" tail with the hyphen included).

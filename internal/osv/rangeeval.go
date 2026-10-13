@@ -25,9 +25,9 @@ type VersionComparator interface {
 // is still never set on the wire for pypi (see that field's own doc),
 // but enterprise/advisoryblock's Checker.Check resolves it
 // out-of-band from the package file's own filename
-// (advisory.VersionFromPyPIFilename) before ever reaching here — the
+// (fileversion.PyPI) before ever reaching here — the
 // same posture npm's own tarball-path recovery
-// (advisory.VersionFromNPMTarballPath) already has, just feeding this
+// (fileversion.NPM) already has, just feeding this
 // OSV-backed path instead of npm's own advisory system. docker/helm/
 // terraform have no OSV ecosystem of their own at all.
 var comparators = map[string]VersionComparator{

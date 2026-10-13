@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -21,7 +22,7 @@ func (a *Adapter) SignatureMetadata(art registry.Artifact) (registry.Artifact, b
 // SignedVersion implements registry.SignatureAdapter. The registry signs
 // "<name>@<version>:<dist.integrity>".
 func (a *Adapter) SignedVersion(art registry.Artifact, body []byte) (registry.SignedVersion, error) {
-	version, ok := TarballVersion(art.Name, art.Path)
+	version, ok := fileversion.NPM(art.Name, art.Path)
 	if !ok {
 		return registry.SignedVersion{}, fmt.Errorf("npm: %q is not a tarball", art.Path)
 	}

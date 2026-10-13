@@ -11,18 +11,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"strings"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/npm"
-	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
@@ -264,24 +261,8 @@ func catalogArtifact(art registry.Artifact) registry.Artifact {
 	if art.Version != "" {
 		return art
 	}
-	switch art.Ecosystem {
-	case "npm":
-		if v, ok := npm.TarballVersion(art.Name, art.Path); ok {
-			art.Version = v
-		}
-	case "pypi":
-		// A .metadata or .asc sibling belongs to the same version as the
-		// file it describes.
-		p := strings.TrimSuffix(strings.TrimSuffix(art.Path, ".metadata"), ".asc")
-		if v, ok := advisory.VersionFromPyPIFilename(art.Name, p); ok {
-			art.Version = v
-		}
-	case "rubygems":
-		if v, ok := (&rubygems.Adapter{}).ReleaseVersion(art); ok {
-			// A platform gem's file name appends the platform after a hyphen,
-			// which a gem version never contains.
-			art.Version, _, _ = strings.Cut(v, "-")
-		}
+	if v, ok := fileversion.Of(art.Ecosystem, art.Name, art.Path); ok {
+		art.Version = v
 	}
 	return art
 }

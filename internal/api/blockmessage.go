@@ -5,13 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"path"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -179,15 +179,8 @@ func artifactVersion(art registry.Artifact) string {
 	if art.Version != "" {
 		return art.Version
 	}
-	switch art.Ecosystem {
-	case advisory.EcosystemNPM:
-		v, _ := advisory.VersionFromNPMTarballPath(art.Name, path.Base(art.Path))
-		return v
-	case registries.PyPI:
-		v, _ := advisory.VersionFromPyPIFilename(art.Name, path.Base(art.Path))
-		return v
-	}
-	return ""
+	v, _ := fileversion.Of(art.Ecosystem, art.Name, art.Path)
+	return v
 }
 
 func bareAdvisories(ids []string) []blockedAdvisory {

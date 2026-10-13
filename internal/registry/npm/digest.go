@@ -6,13 +6,14 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // DigestMetadata implements registry.DigestAdapter: a tarball's digest is in
 // its package's packument.
 func (a *Adapter) DigestMetadata(art registry.Artifact) (registry.Artifact, bool) {
-	if _, ok := TarballVersion(art.Name, art.Path); !ok {
+	if _, ok := fileversion.NPM(art.Name, art.Path); !ok {
 		return registry.Artifact{}, false
 	}
 	meta := art
@@ -27,7 +28,7 @@ func (a *Adapter) DigestMetadata(art registry.Artifact) (registry.Artifact, bool
 // and sha512 are returned; the legacy sha1 shasum is not strong enough to
 // hold bytes to.
 func (a *Adapter) ExpectedDigests(art registry.Artifact, body []byte) (sha256Hex, sha512Hex string) {
-	version, ok := TarballVersion(art.Name, art.Path)
+	version, ok := fileversion.NPM(art.Name, art.Path)
 	if !ok {
 		return "", ""
 	}

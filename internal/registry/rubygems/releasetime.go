@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -15,18 +16,10 @@ var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 // is keyed by its version with any platform suffix, as it appears in the file
 // name ("nokogiri-1.16.0-x86_64-linux.gem" is "1.16.0-x86_64-linux").
 func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {
-	if art.Name == "" || !ValidFilename(art.Path) {
+	if !ValidFilename(art.Path) {
 		return "", false
 	}
-	rest, ok := strings.CutPrefix(art.Path, art.Name+"-")
-	if !ok {
-		return "", false
-	}
-	v, ok := strings.CutSuffix(rest, ".gem")
-	if !ok || v == "" {
-		return "", false
-	}
-	return v, true
+	return fileversion.RubyGemsRelease(art.Name, art.Path)
 }
 
 // ReleaseTimes implements registry.ReleaseTimeAdapter from the gem's compact

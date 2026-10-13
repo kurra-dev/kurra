@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/sigstoreverify"
 )
@@ -34,7 +35,7 @@ func (a *Adapter) HasAttestations(art registry.Artifact) bool {
 	if !IsPublicUpstream(a.Upstream) {
 		return false
 	}
-	_, ok := TarballVersion(art.Name, art.Path)
+	_, ok := fileversion.NPM(art.Name, art.Path)
 	return ok
 }
 
@@ -48,7 +49,7 @@ func (a *Adapter) VerifyAttestation(ctx context.Context, art registry.Artifact, 
 	if !IsPublicUpstream(a.Upstream) {
 		return fail(registry.VerificationNotApplicable, "")
 	}
-	version, ok := TarballVersion(art.Name, art.Path)
+	version, ok := fileversion.NPM(art.Name, art.Path)
 	if !ok {
 		return fail(registry.VerificationUnverifiable, "the package's version could not be read from its file name")
 	}
