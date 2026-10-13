@@ -375,6 +375,25 @@ describe("reputation check row", () => {
     trust(rep("warn"));
     expect(await screen.findByText(/^Suspicious\./)).toBeInTheDocument();
   });
+
+  it("no popular names for the ecosystem: says it was not checked, not that it is clear", async () => {
+    trust(
+      detail({
+        reputation: {
+          status: "no_data",
+          reason:
+            "no popular package names for this ecosystem to compare against",
+        },
+      }),
+    );
+    expect(
+      await screen.findByText(/^Not checked\. kurra has no list of popular/),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/doesn't show strong signs/)).toBeNull();
+    expect(
+      screen.queryByText("No reputation check ran for this package."),
+    ).toBeNull();
+  });
 });
 
 describe("published date", () => {

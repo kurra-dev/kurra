@@ -49,9 +49,19 @@ type exceptedReputation struct {
 }
 
 var (
-	_ cache.ReputationChecker = (*exceptedReputation)(nil)
-	_ blockindex.Rechecker    = (*exceptedReputation)(nil)
+	_ cache.ReputationChecker  = (*exceptedReputation)(nil)
+	_ cache.ReputationCoverage = (*exceptedReputation)(nil)
+	_ blockindex.Rechecker     = (*exceptedReputation)(nil)
 )
+
+// HasReputationData reports whether the wrapped checker has popular names for
+// ecosystem. A checker that does not say is taken to have them.
+func (e *exceptedReputation) HasReputationData(ecosystem string) bool {
+	if c, ok := e.inner.(cache.ReputationCoverage); ok {
+		return c.HasReputationData(ecosystem)
+	}
+	return true
+}
 
 func (e *exceptedReputation) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
 	v, err := e.inner.Check(ctx, principal, art)

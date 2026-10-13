@@ -27295,8 +27295,14 @@
                     "type": "string"
                 },
                 "status": {
-                    "description": "\"evaluated\" | \"not_available\" | \"error\"",
-                    "type": "string"
+                    "description": "Status is \"evaluated\", \"no_data\" (the ecosystem has no popular package\nnames to compare the name with, so it was not judged), \"not_available\"\n(no checker, or not licensed) or \"error\".",
+                    "type": "string",
+                    "enum": [
+                        "evaluated",
+                        "no_data",
+                        "not_available",
+                        "error"
+                    ]
                 }
             }
         },

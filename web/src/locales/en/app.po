@@ -15049,6 +15049,12 @@ msgstr "Malicious. The name closely matches a well-known package."
 msgid "package-detail.trust.rep-name"
 msgstr "Reputation check"
 
+#. Shown when the reputation check has no list of popular package names for the package's ecosystem, so the name was not compared with anything.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.rep-no-data"
+msgstr "Not checked. kurra has no list of popular packages for this ecosystem to compare the name with."
+
 #. Shown when no reputation check is available for the package.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

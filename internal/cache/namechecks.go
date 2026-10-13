@@ -5,6 +5,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -35,7 +36,38 @@ func (g *Gateway) CheckReputation(ctx context.Context, principal auth.Principal,
 		return verdict, err
 	}
 	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
+	g.noteReputationData(ctx, span, art.Ecosystem)
 	return verdict, nil
+}
+
+// ReputationHasData reports whether Gateway.Reputation has names to compare
+// ecosystem's packages with. known is false when there is no checker, or when
+// the checker does not say (ReputationCoverage), which is taken to mean it
+// covers every ecosystem: an Allow from a checker with nothing to compare with is
+// otherwise indistinguishable from an Allow after a real comparison.
+func (g *Gateway) ReputationHasData(ecosystem string) (hasData, known bool) {
+	if g.Reputation == nil {
+		return false, false
+	}
+	r, ok := g.Reputation.(ReputationCoverage)
+	if !ok {
+		return false, false
+	}
+	return r.HasReputationData(ecosystem), true
+}
+
+// noteReputationData records, on the check's span and in a counter, that a name
+// was let through because there was nothing to compare it with, so an ecosystem
+// without data shows up as unchecked and not as clean.
+func (g *Gateway) noteReputationData(ctx context.Context, span trace.Span, ecosystem string) {
+	hasData, known := g.ReputationHasData(ecosystem)
+	if !known {
+		return
+	}
+	span.SetAttributes(attribute.Bool("reputation.data_available", hasData))
+	if !hasData {
+		g.reputationUnchecked.Add(ctx, 1, metric.WithAttributes(attribute.String("ecosystem", ecosystem)))
+	}
 }
 
 // checkReputation runs art through Gateway.Reputation, if configured,
@@ -70,6 +102,7 @@ func (g *Gateway) checkReputation(ctx context.Context, principal auth.Principal,
 		return &ErrReputationBlocked{Artifact: art, Verdict: verdict}
 	}
 	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
+	g.noteReputationData(ctx, span, art.Ecosystem)
 	if verdict.Decision == policy.Block {
 		span.SetStatus(codes.Error, "blocked")
 		g.recordRefusal(ctx, principal, art, verdict, policy.GateReputation)

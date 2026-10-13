@@ -26,6 +26,15 @@ type ReputationChecker interface {
 	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
 }
 
+// ReputationCoverage is implemented by a ReputationChecker that knows which
+// ecosystems it has names to compare against. For one it has none for, Check
+// can only answer Allow, which says nothing about the name; the gateway, the
+// API and the console use this to say so instead of reporting a clean result.
+// A checker that does not implement it is taken to cover every ecosystem.
+type ReputationCoverage interface {
+	HasReputationData(ecosystem string) bool
+}
+
 // BlocklistChecker resolves a manual admin override for an artifact — the
 // enterprise-only "denylist"/"isolate" governance capability (see
 // the architecture doc's "Extending kurra" section). Distinct from the

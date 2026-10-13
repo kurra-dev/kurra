@@ -53,6 +53,11 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 		); err == nil {
 			g.digestChanges = c
 		}
+		if c, err := meter.Int64Counter("cache.reputation_unchecked",
+			metric.WithDescription("Names the reputation check let through because it had no popular names to compare them with, by ecosystem"),
+		); err == nil {
+			g.reputationUnchecked = c
+		}
 	}
 }
 
@@ -69,6 +74,7 @@ func defaultObservability(g *Gateway) {
 	g.promoteDuration, _ = meter.Float64Histogram("cache.promote.duration")
 	g.backoffEvents, _ = meter.Int64Counter("cache.upstream_backoff")
 	g.digestChanges, _ = meter.Int64Counter("cache.digest_changes")
+	g.reputationUnchecked, _ = meter.Int64Counter("cache.reputation_unchecked")
 }
 
 // recordCacheResult increments Gateway.cacheRequests (label: ecosystem,

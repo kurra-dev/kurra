@@ -23,7 +23,10 @@ import (
 // does — that would render a spurious empty "reason":"" on the evaluated
 // case, since notAvailable's tags have no omitempty.
 type reputationStatus struct {
-	Status   string   `json:"status"`             // "evaluated" | "not_available" | "error"
+	// Status is "evaluated", "no_data" (the ecosystem has no popular package
+	// names to compare the name with, so it was not judged), "not_available"
+	// (no checker, or not licensed) or "error".
+	Status   string   `json:"status" enums:"evaluated,no_data,not_available,error"`
 	Reason   string   `json:"reason,omitempty"`   // set when Status != "evaluated"
 	Decision string   `json:"decision,omitempty"` // set when Status == "evaluated": "allow" | "block"
 	Reasons  []string `json:"reasons,omitempty"`  // set when Status == "evaluated" and Decision != "allow"; redacted, see redactReputationReasons
@@ -58,6 +61,12 @@ func reputationForDetail(ctx context.Context, deps Deps, principal auth.Principa
 		if !licensed {
 			return &reputationStatus{Status: "not_available", Reason: "typosquat detection not licensed for this organization"}
 		}
+	}
+
+	// A checker with nothing to compare this ecosystem's names with can only
+	// answer Allow: report that it did not judge the name, not that it is clean.
+	if hasData, known := deps.Gateway.ReputationHasData(ecosystem); known && !hasData {
+		return &reputationStatus{Status: "no_data", Reason: "no popular package names for this ecosystem to compare against"}
 	}
 
 	art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path}

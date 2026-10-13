@@ -78,6 +78,39 @@ func TestReputationForDetail_EntitlementCheckErrors_DegradesField_NotWholeRespon
 	}
 }
 
+// popularNamesFor is a reputation checker that has popular names for the
+// ecosystems it lists, and answers with verdict for any name it is asked about.
+type popularNamesFor struct {
+	fakeReputationChecker
+	ecosystems map[string]bool
+}
+
+func (p popularNamesFor) HasReputationData(ecosystem string) bool { return p.ecosystems[ecosystem] }
+
+// An ecosystem the checker has no popular names for is reported as not judged,
+// and the checker is not asked, since its Allow would say nothing about the name;
+// an ecosystem it has names for is evaluated as before.
+func TestReputationForDetail_NoPopularNamesForTheEcosystem(t *testing.T) {
+	reg := registry.NewManager()
+	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw.Reputation = popularNamesFor{
+		fakeReputationChecker: fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"should never be reached"}}},
+		ecosystems:            map[string]bool{"pypi": true},
+	}
+	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
+	principal := auth.Principal{OrganizationID: "org1"}
+
+	got := reputationForDetail(context.Background(), deps, principal, "cargo", "serde", "1.0.0", "serde-1.0.0.crate")
+	if got.Status != "no_data" || got.Decision != "" || got.Reason == "" {
+		t.Fatalf("cargo: %+v, want status no_data with a reason and no decision", got)
+	}
+
+	got = reputationForDetail(context.Background(), deps, principal, "pypi", "left-pad", "1.0.0", "left-pad-1.0.0.tar.gz")
+	if got.Status != "evaluated" || got.Decision != policy.Block.String() {
+		t.Fatalf("pypi: %+v, want it evaluated as before", got)
+	}
+}
+
 func TestReputationForDetail_CheckReputationErrors_DegradesGracefully(t *testing.T) {
 	reg := registry.NewManager()
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
