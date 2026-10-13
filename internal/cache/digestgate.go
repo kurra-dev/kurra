@@ -21,8 +21,14 @@ import (
 // the normal case. When the digest cannot be looked up the fetch fails: with
 // no digest to check, storing the bytes would leave them unverified.
 func (g *Gateway) withExpectedDigest(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (registry.Artifact, error) {
+	if art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "" {
+		return art, nil
+	}
+	if dl, ok := adapter.(registry.DigestLookupAdapter); ok {
+		return g.withLookedUpDigest(ctx, principal, art, adapter, dl)
+	}
 	da, ok := adapter.(registry.DigestAdapter)
-	if !ok || art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "" {
+	if !ok {
 		return art, nil
 	}
 	metaArt, ok := da.DigestMetadata(art)
@@ -36,6 +42,27 @@ func (g *Gateway) withExpectedDigest(ctx context.Context, principal auth.Princip
 	}
 
 	art.ExpectedSHA256, art.ExpectedSHA512 = da.ExpectedDigests(art, body)
+	return art, nil
+}
+
+// withLookedUpDigest is withExpectedDigest for an adapter that finds the digest
+// itself (registry.DigestLookupAdapter), with the request's credential, rate
+// limit and backoff. A lookup that cannot be made fails the fetch; one the
+// registry answers with no digest lets the file through without one.
+func (g *Gateway) withLookedUpDigest(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, dl registry.DigestLookupAdapter) (registry.Artifact, error) {
+	if !dl.LooksUpDigest(art) {
+		return art, nil
+	}
+	type digests struct{ sha256, sha512 string }
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	got, err := CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (digests, error) {
+		s256, s512, err := dl.LookupDigests(ctx, art, cred)
+		return digests{s256, s512}, err
+	})
+	if err != nil {
+		return art, fmt.Errorf("cache: look up expected digest: %w", err)
+	}
+	art.ExpectedSHA256, art.ExpectedSHA512 = got.sha256, got.sha512
 	return art, nil
 }
 

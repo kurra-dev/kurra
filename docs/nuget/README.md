@@ -490,7 +490,8 @@ Redirected bytes are metered as `bytes_redirected`, streamed bytes as
   proxied from the registry's own upstream with every URL under the registry's
   prefix, cache-through package-content fetch under the registry's storage prefix,
   stale serving, the registry's own upstream credential, and a 404 for reserved
-  and ever-published ids.
+  and ever-published ids. A package is held to the SHA-512 in its catalog entry
+  before it is stored; a feed with no catalog is served without that check.
 - Inbound auth (`withNugetAuth`): Bearer, or HTTP Basic (password = token) after
   a `WWW-Authenticate: Basic` challenge, plus `X-NuGet-ApiKey` on writes.
 - Hosted: `dotnet nuget push`, unlist and relist, deprecation, the flat
