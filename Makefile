@@ -13,6 +13,7 @@
 #   V=11 S=cache-hit CAT=cache    which client versions / scenarios / categories
 #                                 test-conformance runs (E= picks ecosystems);
 #                                 KEEP=1, VERBOSE=1, FORMAT=junit OUT=file switch a mode
+#   MEASURE=1                     popular-names reports the false-positive rate instead of writing
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
