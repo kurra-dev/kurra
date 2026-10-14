@@ -21,7 +21,7 @@ import (
 const sweepPageSize = 300
 
 // SweepArgs is River's job payload for the periodic npm advisory sweep —
-// see cmd/kurra/advisory_sweep.go for how it's scheduled
+// see internal/app/advisory_sweep.go for how it's scheduled
 // (river.NewPeriodicJob on KURRA_ADVISORY_SWEEP_INTERVAL). Empty: the
 // sweep always walks the whole npm catalog, there's no per-job
 // parameterization.
@@ -92,7 +92,7 @@ func Sweep(ctx context.Context, reader catalog.Reader, resolver *Resolver) error
 }
 
 // SweepWorker is the river.Worker[SweepArgs] adapter that runs Sweep as
-// a real periodic job — see cmd/kurra/advisory_sweep.go for how it's
+// a real periodic job — see internal/app/advisory_sweep.go for how it's
 // registered and scheduled.
 type SweepWorker struct {
 	river.WorkerDefaults[SweepArgs]

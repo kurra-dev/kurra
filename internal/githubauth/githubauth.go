@@ -27,7 +27,7 @@
 //
 // Unlike enterprise/sso's per-organization, multi-provider Connection,
 // kurra has exactly one GitHub OAuth App per deployment (Config,
-// sourced from KURRA_GITHUB_* env vars — see cmd/kurra/github_auth.go)
+// sourced from KURRA_GITHUB_* env vars — see internal/app/github_auth.go)
 // — everyone who successfully authenticates is provisioned into the
 // same fixed tenant/role. An operator who needs different GitHub
 // accounts mapped to different tenants, or a non-GitHub IdP, needs
@@ -204,7 +204,7 @@ func (cfg Config) callbackURL() string {
 }
 
 // Enabled reports whether cfg has enough set to actually run the flow —
-// see cmd/kurra/github_auth.go, which only wires a Handler up at all
+// see internal/app/github_auth.go, which only wires a Handler up at all
 // when this is true. A brand-new account needs somewhere to land, so
 // either a fixed DefaultTenantID or AllowSignup (self-signup) must be
 // set — see provision.
@@ -222,13 +222,13 @@ type Handler struct {
 	// tenancy.EffectiveSettings lookup (an organization can override
 	// Config.SessionMaxLifetime/
 	// SessionIdleTimeout via its ordinary settings, same as any other
-	// settings key). Required, like Tenancy — cmd/kurra/github_auth.go
+	// settings key). Required, like Tenancy — internal/app/github_auth.go
 	// always wires a real org.Store, organizations aren't an
 	// enterprise-only concept.
 	Org org.Store
 
 	// Sessions creates the browser session a successful login signs
-	// into — see this package's doc comment. Required: cmd/kurra/github_auth.go
+	// into — see this package's doc comment. Required: internal/app/github_auth.go
 	// only wires this Handler up at all once a session.Store exists,
 	// since a login can no longer complete without one.
 	Sessions session.Store
@@ -245,7 +245,7 @@ type Handler struct {
 	// round trips are external calls with real latency and failure modes
 	// that were previously invisible in any trace. nil is treated as a
 	// genuine no-op tracer (see tracer()), same posture as enterprise/
-	// sso.Handler.Tracer. Wired from cmd/kurra/github_auth.go as
+	// sso.Handler.Tracer. Wired from internal/app/github_auth.go as
 	// internal/observability.Providers.TracerProvider.Tracer(...).
 	Tracer trace.Tracer
 

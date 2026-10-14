@@ -222,7 +222,7 @@ var allowlistResolver atomic.Pointer[PrivateNetworkAllowlistResolver]
 
 // SetPrivateNetworkAllowlistResolver registers the enterprise resolver
 // consulted by IsSafeHostForOrg/IsSafeHostContext. Call once at startup
-// (cmd/kurra's registerEnterpriseFeatures-equivalent wiring); nil clears
+// (the edition's wiring); nil clears
 // it back to "no bypass possible," the OSS-equivalent default.
 func SetPrivateNetworkAllowlistResolver(r PrivateNetworkAllowlistResolver) {
 	if r == nil {

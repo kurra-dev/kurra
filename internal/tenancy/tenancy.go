@@ -280,12 +280,12 @@ type Store interface {
 	CreateTenant(ctx context.Context, organizationID, name, slug string) (Tenant, error)
 	GetTenant(ctx context.Context, id string) (Tenant, error)
 	// GetTenantBySlug looks up a Tenant by its (globally unique) slug
-	// rather than its generated id — used by cmd/kurra/github_auth.go to
+	// rather than its generated id — used by internal/app/github_auth.go to
 	// find the tenant bootstrap() seeds (always slug "default") when no
 	// KURRA_GITHUB_DEFAULT_TENANT_ID is configured.
 	GetTenantBySlug(ctx context.Context, slug string) (Tenant, error)
 	// CountTenants is a deployment-wide count — used for bootstrap
-	// idempotency, and by cmd/kurra/github_auth.go to confirm "exactly
+	// idempotency, and by internal/app/github_auth.go to confirm "exactly
 	// one tenant exists" before defaulting GitHub login to it.
 	CountTenants(ctx context.Context) (int, error)
 	// CountTenantsForOrg counts tenants belonging to organizationID,

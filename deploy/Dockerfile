@@ -34,9 +34,12 @@ COPY --from=webbuild /src/web/dist-app ./web/dist-app
 # only there and nowhere else.
 ARG GO_BUILD_TAGS=""
 ARG GO_LDFLAGS=""
+# The main package to build; the enterprise entrypoints are under
+# ./enterprise/cmd.
+ARG MAIN_PKG="./cmd/kurra"
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra ./cmd/kurra
+    CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra "${MAIN_PKG}"
 
 # FROM gcr.io/distroless/static-debian12
 FROM alpine

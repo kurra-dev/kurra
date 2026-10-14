@@ -29,7 +29,7 @@ DEV_UP_PERSONAS ?= 1
 
 .PHONY: run
 run: $(EDITION_DEPS) $(RUN_DEPS_$(EDITION)) ## Run the API server locally (writes a one-time admin token to KURRA_BOOTSTRAP_TOKEN_FILE on first run, default ./bootstrap-admin-token). Reads .env if present — see .env.example. EDITION=enterprise|saas runs that build (saas also starts its dev dependencies); DEVLOGIN=1 enables the dev-only login endpoint (see internal/devlogin) for Playwright e2e — never anything but a throwaway local environment, needs `make devlogin-seed` first
-	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; $(RUN_ENV_$(EDITION)) go run $(GO_TAGS_FLAG) ./cmd/kurra
+	@if [ -f .env ]; then set -a; . ./.env; set +a; fi; $(RUN_ENV_$(EDITION)) go run $(GO_TAGS_FLAG) $(MAIN_PKG)
 
 .PHONY: bootstrap-reset
 bootstrap-reset: ## Mint a fresh bootstrap-admin token if the original was lost, expired, or revoked (refuses if a real admin already exists — pass force=1 to override)

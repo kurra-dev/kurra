@@ -243,6 +243,7 @@ services:
         # convention but structurally true.
         # devlogin is the persona switcher — see the "kurra" service.
         GO_BUILD_TAGS: "enterprise devlicense devlogin"
+        MAIN_PKG: "./enterprise/cmd/kurra"
         GO_LDFLAGS: "-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=${KURRA_DEV_LICENSE_PUBLIC_KEY}"
     image: kurra:dev-ee
     ports:

@@ -9,7 +9,7 @@
 // equally valid. kurra doesn't proxy an arbitrary, client-chosen
 // upstream, though: each Adapter has one fixed Upstream, configured by an
 // operator as a named mirror (config.OCIMirror) with its own dedicated
-// listening port — see internal/api/oci.go and cmd/kurra/main.go. The
+// listening port — see internal/api/oci.go and internal/app/run.go. The
 // configured set of mirrors is the allowlist of hosts kurra will ever
 // fetch from; earlier versions took the registry host from the request
 // path itself, which let any holder of a valid token make the server fetch

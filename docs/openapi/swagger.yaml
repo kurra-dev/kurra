@@ -5467,7 +5467,7 @@ info:
   description: |
     <!--
       This file IS the API description: swag's @description.markdown in
-      cmd/kurra/main.go loads it (via openapi-gen's --markdownFiles flag) into
+      internal/app/run.go loads it (via openapi-gen's --markdownFiles flag) into
       info.description, so `#` headings here become the leading sidebar
       sections of /docs and of `make api-docs-build`. Edit, then run
       `make openapi-gen` — nothing picks it up until the spec is regenerated.

@@ -50,11 +50,9 @@ type blocklistCacheEntry struct {
 // TTL — CachedBlocklistChecker.Invalidate satisfies this structurally.
 // Defined here rather than alongside the actual admin write path
 // (enterprise/artifactgovernance) because enterprise/ is a private git
-// submodule, absent entirely on a plain OSS clone — the OSS-tagged twin
-// of whatever wires the invalidator up (cmd/kurra/artifactgovernance_oss.go)
+// submodule, absent entirely on a plain OSS clone — the open-source core
 // must be able to reference this type without importing anything
-// enterprise-only, and internal/cache is always buildable regardless of
-// the enterprise tag.
+// enterprise-only.
 type BlocklistInvalidator interface {
 	Invalidate(tenantID, ecosystem, name string)
 }

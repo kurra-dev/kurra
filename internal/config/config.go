@@ -32,13 +32,13 @@ type Config struct {
 	TLSCertFile string
 	TLSKeyFile  string
 
-	// BootstrapTokenFile is where cmd/kurra's bootstrap step writes the
+	// BootstrapTokenFile is where the server's bootstrap step writes the
 	// plaintext of the one-time admin token it mints on a fresh, empty
 	// database — never logged, only written here (mode 0600), mirroring
 	// cmd/devseed's own tokenFilePath convention. BootstrapTokenTTL bounds
 	// how long that token stays valid before VerifyToken starts treating
 	// it as invalid, same as any other TokenExpirer-minted token — see
-	// cmd/kurra/main.go's bootstrap doc for the full lifecycle (this TTL
+	// internal/app's bootstrap doc for the full lifecycle (this TTL
 	// is a backstop; the common case is superseded sooner, the moment a
 	// real attributed admin token is created).
 	BootstrapTokenFile string
@@ -166,7 +166,7 @@ type Config struct {
 
 	// AdvisorySweepInterval is how often the npm.advisory_sweep periodic
 	// job (internal/advisory.SweepArgs, wired in
-	// cmd/kurra/advisory_sweep.go) walks every npm (package, version)
+	// internal/app/advisory_sweep.go) walks every npm (package, version)
 	// kurra has ever cached and re-resolves its advisories — the "shorter
 	// interval" referenced in AdvisoryCacheTTL's doc above. 1h is a
 	// starting default, unmeasured; each sweep tick is cheap regardless
@@ -287,9 +287,9 @@ type Config struct {
 
 	// OSVBlockSweepInterval is how often the osv.block_sweep
 	// periodic job (enterprise/advisoryblock.SweepArgs, wired in
-	// cmd/kurra/osv_block_sweep_enterprise.go) walks every cached
+	// enterprise/wiring/osv_block_sweep.go) walks every cached
 	// cargo/go/maven/nuget (name, version) and re-evaluates it against
-	// kurra's own OSV.dev sync — the proactive twin of
+	// kurra's own OSV.dev sync — the proactive counterpart of
 	// AdvisorySyncCheckTimeout's compute-on-miss path, catching an
 	// artifact cached before its OSV advisory existed (see Sweep's own
 	// doc for why this can't instead be a reactive hook off
@@ -308,8 +308,8 @@ type Config struct {
 	// OAuth App, an enterprise SSO connection's IdP), unlike
 	// internal/api.SelfBaseURL's per-request reconstruction used
 	// elsewhere. Shared by internal/githubauth (see
-	// cmd/kurra/github_auth.go) and enterprise/sso (see
-	// cmd/kurra/sso_enterprise.go) rather than each reading their own
+	// internal/app/github_auth.go) and enterprise/sso (see
+	// enterprise/wiring/sso.go) rather than each reading their own
 	// KURRA_BASE_URL, now that both need it.
 	BaseURL string
 
@@ -355,10 +355,10 @@ type Config struct {
 	// GitHubDefaultRole configure "Sign in with GitHub" —
 	// internal/githubauth, kurra's OSS-baseline human login. Left with
 	// GitHubClientID unset (the default) leaves the feature off entirely
-	// — see githubauth.Config.Enabled and cmd/kurra/github_auth.go.
+	// — see githubauth.Config.Enabled and internal/app/github_auth.go.
 	// GitHubDefaultTenantID is left unset in the common case too: a
 	// single-tenant (OSS) deployment auto-defaults to its one seeded
-	// tenant (see cmd/kurra/github_auth.go's resolveDefaultTenant) — only
+	// tenant (see internal/app/github_auth.go's resolveDefaultTenant) — only
 	// a deployment with more than one tenant, an enterprise-only
 	// capability, needs to set this explicitly. GitHubDefaultRole
 	// defaults to "reader" (the same role a manually-created tenant user
@@ -393,7 +393,7 @@ type Config struct {
 	// same report/response cycle. Unlike every other bool in this
 	// struct, this one defaults to true (KURRA_TELEMETRY=disabled to opt
 	// out) — see the telemetry design's "Decisions" section for
-	// why. Read here (not a bare os.Getenv in cmd/kurra) because, unlike
+	// why. Read here (not a bare os.Getenv in internal/app) because, unlike
 	// the enterprise-only license env vars it replaces, this applies to
 	// OSS builds too.
 	TelemetryEnabled bool

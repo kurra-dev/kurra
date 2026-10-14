@@ -646,7 +646,7 @@ type Deps struct {
 	// KURRA_GITHUB_CLIENT_ID/KURRA_GITHUB_CLIENT_SECRET are set (and a
 	// default tenant is resolved — explicitly configured or, in a
 	// single-tenant deployment, auto-resolved; see
-	// cmd/kurra/github_auth.go's resolveDefaultTenant). nil (the default,
+	// internal/app/github_auth.go's resolveDefaultTenant). nil (the default,
 	// e.g. an unconfigured deployment) means the /oauth/github/* routes
 	// below aren't registered at all. Unlike HelmHosted/NpmPublish
 	// above, this isn't an enterprise-only capability — it's core OSS
@@ -683,7 +683,7 @@ type Deps struct {
 	// AuditStore is the durable read side — internal/api/audit_events.go's
 	// listAuditEventsHandler. Audit above is the write/log side; both
 	// are backed by the same postgres.Store when configured, see
-	// cmd/kurra/main.go.
+	// app.Run.
 	AuditStore audit.Store
 
 	// DevLoginRoutes optionally mounts the dev-only login and persona
@@ -695,7 +695,7 @@ type Deps struct {
 	// internal/devlogin, or the static credential it hardcodes would be
 	// linked into every build that imports this one — i.e. every build,
 	// period — instead of only a binary built with `-tags devlogin` (see
-	// cmd/kurra/devlogin_enabled.go/devlogin_disabled.go).
+	// internal/app/devlogin_enabled.go/devlogin_disabled.go).
 	DevLoginRoutes func(gin.IRoutes)
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
@@ -739,7 +739,7 @@ type Deps struct {
 
 	// RateLimitTokens/RateLimitConcurrency back TenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
-	// main.go like every other store here. Per-tenant policy (rps/burst/
+	// app.Run like every other store here. Per-tenant policy (rps/burst/
 	// concurrency) comes from Gateway.Settings (tenancy.EffectiveSettings);
 	// RateLimitDefault* are only the fallback for a tenant with no
 	// override configured — see the architecture doc.
@@ -778,7 +778,7 @@ type Deps struct {
 	UpstreamAccess UpstreamAccessChecker
 
 	// Entitlement resolves what a deployment is actually licensed for —
-	// see internal/entitlement. Never nil: main.go always wires at least
+	// see internal/entitlement. Never nil: app.Run always wires at least
 	// entitlement.Static{} (the OSS default, which never overrides
 	// anything). A real, license-key-checked Checker is an enterprise-only
 	// capability.
@@ -1253,7 +1253,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Organization/tenant hierarchy — see internal/org and
 	// the architecture doc. Organization creation itself stays
 	// bootstrap-only, same as tenant creation was before organizations
-	// existed — see cmd/kurra/main.go's bootstrap.
+	// existed — see internal/app's bootstrap.
 	orgs := admin.Group("/organizations/:org_id")
 	// Every tenant in the organization — see listOrgTenantsHandler's doc
 	// for how this differs from tenants/mine below.
