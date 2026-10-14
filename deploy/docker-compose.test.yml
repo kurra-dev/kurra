@@ -16,7 +16,7 @@ services:
     ports:
       - "127.0.0.1:${KURRA_TEST_PG_PORT:-25432}:5432"
     tmpfs:
-      - /var/lib/postgresql/data
+      - /var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U kurra"]
       interval: 2s
