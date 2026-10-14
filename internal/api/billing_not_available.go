@@ -11,9 +11,7 @@ import (
 // RegisterBillingNotAvailable registers OSS/unlicensed-build fallbacks
 // for GET .../billing/plans and GET .../billing/subscription — routes
 // that otherwise wouldn't exist at all outside a -tags saas build (see
-// enterprise/saas/billing.go's own RegisterAdminRoutes, and
-// the SaaS startup hook/saas_hook_oss.go, exactly one of which
-// ever runs). Without this, the web console's own billing.tsx correctly
+// enterprise/saas/billing.go's own RegisterAdminRoutes). Without this, the web console's own billing.tsx correctly
 // renders a "not available" notice either way, but only by treating a
 // raw 404 as that signal — a real error status the browser's own
 // console/network tab flags red, for a state that isn't actually an

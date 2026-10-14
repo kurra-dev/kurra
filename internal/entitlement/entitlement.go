@@ -64,8 +64,8 @@ const (
 	// detection on package requests (enterprise/typosquat). Unlike
 	// FeatureAdvancedRBAC's (used by enterprise/upstreamaccess.Checker)
 	// "always wired in, gate lives inside the Checker" posture, this one
-	// also decides whether cmd/kurra wires cache.Gateway.Reputation in at
-	// all (see cmd/kurra/typosquat_enterprise.go) — but the same
+	// also decides whether the edition wires cache.Gateway.Reputation in at
+	// all (see enterprise/wiring/typosquat.go) — but the same
 	// per-organization HasFeature check still runs inside
 	// enterprise/typosquat.Checker.Check on every request, since a single
 	// process serves many organizations and only some may be licensed for

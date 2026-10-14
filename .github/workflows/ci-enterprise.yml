@@ -199,3 +199,4 @@ jobs:
           cache-dependency-path: web/package-lock.json
 
       - run: make build EDITION=enterprise
+      - run: make build EDITION=saas

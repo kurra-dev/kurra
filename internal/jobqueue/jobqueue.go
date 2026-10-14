@@ -131,7 +131,7 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // nothing to dequeue without a matching Worker registered — but load-
 // bearing the moment a real Worker is: river.Client.Start refuses to
 // start if a client has Workers registered but no matching Queues, which
-// enterprise/sbom's Start call (cmd/kurra/sbom_enterprise.go) actually
+// enterprise/sbom's Start call (enterprise/wiring/sbom.go) actually
 // exercises, unlike this package's own client-with-Workers test, which
 // only Inserts.
 //

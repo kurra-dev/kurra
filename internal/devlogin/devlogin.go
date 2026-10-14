@@ -13,9 +13,9 @@
 // (see PersonaEmailSuffix) can be switched to.
 //
 // This package is only ever compiled into a kurra binary built with
-// `-tags devlogin` (see cmd/kurra/devlogin_enabled.go — its
-// devlogin_disabled.go twin, compiled into every other build, does not
-// import this package at all). A normal build (make build, make run,
+// `-tags devlogin` (see internal/app/devlogin_enabled.go; every other
+// build uses devlogin_disabled.go, which does not import this package).
+// A normal build (make build, make run,
 // every production/SaaS artifact) never links this code in, so the
 // static credential below is physically absent from it, not merely
 // unreachable within it. Never import this package from anywhere that
@@ -48,7 +48,7 @@ const (
 	Password = "kurra-dev-local-only-never-use-in-prod" //nolint:gosec // dev-only fixture, not a real credential — see package doc
 )
 
-// Config is resolved once at startup (see cmd/kurra/devlogin_enabled.go),
+// Config is resolved once at startup (see internal/app/devlogin_enabled.go),
 // not per request: UserID/TenantID name the single pre-seeded dev user
 // this endpoint ever signs in as.
 type Config struct {
@@ -60,7 +60,7 @@ type Config struct {
 
 // Handler serves LoginHandler. Every field is required; there's no
 // nil-means-disabled convenience here the way githubauth.Handler has —
-// cmd/kurra/devlogin_enabled.go either constructs a fully-wired Handler
+// internal/app/devlogin_enabled.go either constructs a fully-wired Handler
 // or returns a nil gin.HandlerFunc, never a half-built Handler.
 type Handler struct {
 	Sessions session.Store

@@ -2,7 +2,7 @@
 
 .PHONY: build
 build: webnew-app-build $(EDITION_DEPS) ## Build the web console (web/dist-app, served at /dashboard/), then the kurra binary into bin/ — EDITION=enterprise|saas compiles in the private enterprise/ code (bin/kurra-<edition>)
-	go build $(GO_TAGS_FLAG) -ldflags "$(VERSION_LDFLAGS)" -o $(BIN_DIR)/$(BIN_NAME) ./cmd/kurra
+	go build $(GO_TAGS_FLAG) -ldflags "$(VERSION_LDFLAGS)" -o $(BIN_DIR)/$(BIN_NAME) $(MAIN_PKG)
 
 .PHONY: clean
 clean: ## Remove build artifacts

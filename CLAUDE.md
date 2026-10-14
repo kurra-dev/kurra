@@ -51,8 +51,11 @@ conflicts with the code or a current document, the legacy document loses.
   than inventing a new shape.
 - **`enterprise/` is a private git submodule**, uninitialized (empty) on a
   plain clone. `make build`/`make test`/`make ci` never touch it — that's
-  intentional, not a bug. See `local/ARCHITECTURE.md`'s "Extending kurra"
-  section for the build-tag mechanism, and `make submodule-init` /
+  intentional, not a bug. The edition is decided by which `main` is built
+  (`cmd/kurra` is open source; the enterprise entrypoints live in
+  `enterprise/cmd/`), and the OSS tree must not import `enterprise/`
+  (`make check-no-enterprise`). See `local/ARCHITECTURE.md`'s "Extending
+  kurra" section, and `make submodule-init` /
   `make build EDITION=enterprise` if you have access.
 
 ## Commands

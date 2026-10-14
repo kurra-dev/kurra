@@ -25,7 +25,7 @@ import (
 // WriteKey gates POST /v1/report against generic bot/script traffic —
 // not a secret, not cryptographic, and unrelated to license authenticity
 // (see License.Signature/Sign below for that). Shared verbatim by the
-// client (sends it) and the saas-tagged collector (checks it) so there's
+// client (sends it) and the SaaS collector (checks it) so there's
 // one literal definition, not two copies that can drift. Sent as an
 // HTTP Basic Auth username with an empty password — the same wire
 // convention Segment's tracking API and Stripe's API keys both use for
@@ -116,7 +116,7 @@ type Response struct {
 // licenseID) means a captured signature can't be replayed onto a
 // different report or a different deployment's claim.
 //
-// Exported because the saas-tagged collector in enterprise/telemetryingest
+// Exported because the SaaS collector in enterprise/telemetryingest
 // imports this same function to recompute and compare — client and
 // server must produce byte-identical output from identical inputs, so
 // there can only be one implementation, not two that could drift.
@@ -171,8 +171,8 @@ type CountsSource interface {
 
 // LicenseSource resolves the current license's correlation fields and
 // its TelemetrySecret, if any. Satisfied by enterprise/license.Checker
-// via a small adapter in cmd/kurra's enterprise-tagged wiring; nil (or
-// ok=false) in every OSS build. TelemetrySecret never appears on the
+// via a small adapter in enterprise/wiring; nil (or
+// ok=false) in the open-source edition. TelemetrySecret never appears on the
 // wire directly — Sign consumes it locally to produce License.Signature,
 // which does.
 type LicenseSource interface {

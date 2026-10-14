@@ -98,7 +98,7 @@ var mintAllowlist = map[string]string{
 	"internal/rbac/instrumented.go:instrumentedStore.UpdateRole":                 "decorator: forwards to the wrapped store",
 
 	// Operator tooling, run with database access.
-	"cmd/kurra/main.go:bootstrap":     "bootstrap: first start only (no tenants yet), admin token expires after the bootstrap TTL; the organization starts with no owner",
+	"internal/app/run.go:bootstrap":   "bootstrap: first start only (no tenants yet), admin token expires after the bootstrap TTL; the organization starts with no owner",
 	"cmd/bootstrapreset/main.go:main": "bootstrap: operator CLI with database access; refuses when a real admin exists unless --force, revokes the old bootstrap token",
 	"cmd/devseed/main.go:main":        "bootstrap: local development seeding, never part of the server; the dev login user owns the seeded organization",
 

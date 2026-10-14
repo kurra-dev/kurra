@@ -40,6 +40,13 @@ GO_TAGS_oss        :=
 GO_TAGS_enterprise := enterprise
 GO_TAGS_saas       := enterprise,saas
 
+# The main package each edition builds: the enterprise entrypoints live in the
+# private enterprise/ submodule.
+MAIN_PKG_oss        := ./cmd/kurra
+MAIN_PKG_enterprise := ./enterprise/cmd/kurra
+MAIN_PKG_saas       := ./enterprise/cmd/kurra-saas
+MAIN_PKG             = $(MAIN_PKG_$(EDITION))
+
 # DEVLOGIN adds the dev-only login endpoint (internal/devlogin) to any edition.
 GO_TAGS      = $(GO_TAGS_$(EDITION))$(if $(DEVLOGIN),$(if $(GO_TAGS_$(EDITION)),$(comma))devlogin)
 GO_TAGS_FLAG = $(if $(GO_TAGS),-tags $(GO_TAGS))

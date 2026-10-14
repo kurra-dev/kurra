@@ -3,7 +3,7 @@
 # Rendering and linting kurra's OpenAPI surface with Redocly CLI. The spec
 # itself is generated elsewhere — `make openapi-gen` (swag, needs the
 # enterprise submodule) writes docs/openapi/swagger.{json,yaml} from
-# cmd/kurra/main.go's annotations and docs/openapi/api.md; everything here
+# internal/app/run.go's annotations and docs/openapi/api.md; everything here
 # only consumes it, and the sidebar ordering comes with it. Lint rules and
 # rendering options live in redocly.yaml.
 #

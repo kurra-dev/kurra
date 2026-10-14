@@ -82,4 +82,4 @@ tenant credential, and stores the result in the tenant's blob store
 type is tenant-scoped from the schema up (`internal/tenancy`,
 `internal/org`). Enterprise-only capabilities — SSO, custom RBAC roles,
 security scanning, compliance policy enforcement — build on this same
-core via Go build tags, in the `enterprise/` submodule.
+core, in the `enterprise/` submodule, which has its own entrypoints.

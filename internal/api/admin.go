@@ -37,7 +37,7 @@ import (
 // A nil rbacStore denies every role name rather than falling back to a
 // hardcoded list or panicking — fail closed, consistent with
 // HasPermission's own no-resolver posture. A real one is mandatory
-// infrastructure in production (cmd/kurra/main.go
+// infrastructure in production (app.Run
 // always wires one), but any test exercising this must still wire a
 // real (fake/in-memory) rbac.Store — see internal/rbac/rbactest.
 //
@@ -680,7 +680,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 
 // createOrgTenantHandler creates a tenant within an existing organization —
 // self-serve, unlike creating an organization itself, which stays
-// bootstrap-only (see cmd/kurra/main.go's bootstrap), same reasoning
+// bootstrap-only (see internal/app's bootstrap), same reasoning
 // as tenant creation not being self-serve before organizations existed.
 //
 // @Summary		Create a tenant
