@@ -29,6 +29,8 @@ export interface TenantsSearch {
   grant?: string;
   /** The removed tenant open in the Restore dialog. */
   restore?: string;
+  /** The removed tenant open in the Purge dialog. */
+  purge?: string;
   /** "show": removed tenants are listed too. A word, not a flag: the router would parse `1` as a number. */
   removed?: "show";
 }
@@ -50,6 +52,7 @@ export function validateTenantsSearch(
     rename: text(search.rename),
     grant: text(search.grant),
     restore: text(search.restore),
+    purge: text(search.purge),
     removed: search.removed === "show" ? "show" : undefined,
   };
 }

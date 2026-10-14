@@ -1569,6 +1569,11 @@ export interface components {
             member_count: number;
             name: string;
             organization_id: string;
+            /**
+             * @description PurgeStartedAt is set once a purge of the removed tenant has begun. The
+             *     tenant can no longer be restored; repeating the purge finishes it.
+             */
+            purge_started_at?: string;
             /** @description RegistryCount is the number of registries that are not removed. */
             registry_count: number;
             settings?: {
@@ -1677,6 +1682,10 @@ export interface components {
             /** @description Workflow is the path of the build definition in the repository. */
             workflow?: string;
             workflow_url?: string;
+        };
+        PurgeTenantResponse: {
+            /** @description PurgeStartedAt is when the purge was first requested. */
+            purge_started_at: string;
         };
         PyPIAdminResult: {
             /**

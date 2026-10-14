@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -23,6 +24,9 @@ type fakeOrgTenantTenancy struct {
 	*fakeMemberTenancy
 	created      []tenancy.Tenant
 	deleted      []string
+	discarded    []string // tenants deleted outright
+	purging      []string // tenants whose purge began
+	purged       []string // tenants whose purge finished
 	slugTaken    bool
 	removed      map[string]tenancy.Tenant // soft-deleted tenants
 	restoreErr   error
@@ -60,6 +64,46 @@ func (f *fakeOrgTenantTenancy) GetDeletedTenant(_ context.Context, organizationI
 		return tenancy.Tenant{}, tenancy.ErrNotFound
 	}
 	return t, nil
+}
+
+func (f *fakeOrgTenantTenancy) GetDeletedTenantBySlug(_ context.Context, organizationID, slug string) (tenancy.Tenant, error) {
+	for _, t := range f.removed {
+		if t.Slug == slug && t.OrganizationID == organizationID {
+			return t, nil
+		}
+	}
+	return tenancy.Tenant{}, tenancy.ErrNotFound
+}
+
+var fakePurgeStart = time.Date(2026, 10, 14, 9, 0, 0, 0, time.UTC)
+
+func (f *fakeOrgTenantTenancy) BeginTenantPurge(ctx context.Context, organizationID, id string) (time.Time, error) {
+	if _, err := f.GetDeletedTenant(ctx, organizationID, id); err != nil {
+		return time.Time{}, err
+	}
+	f.purging = append(f.purging, id)
+	return fakePurgeStart, nil
+}
+
+func (f *fakeOrgTenantTenancy) ListPurgingTenants(context.Context, int) ([]tenancy.Tenant, error) {
+	var out []tenancy.Tenant
+	for _, id := range f.purging {
+		if t, ok := f.removed[id]; ok {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeOrgTenantTenancy) FinishTenantPurge(_ context.Context, _, id string) error {
+	delete(f.removed, id)
+	f.purged = append(f.purged, id)
+	return nil
+}
+
+func (f *fakeOrgTenantTenancy) DiscardTenant(_ context.Context, _, id string) error {
+	f.discarded = append(f.discarded, id)
+	return nil
 }
 
 func (f *fakeOrgTenantTenancy) RestoreTenant(_ context.Context, _, id string) (tenancy.Tenant, error) {
@@ -292,6 +336,29 @@ func TestCreateOrgTenant_NameAndSlug(t *testing.T) {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
 		}
 	})
+
+	t.Run("a slug held by a deleted tenant names it", func(t *testing.T) {
+		ft := newFakeOrgTenantTenancy()
+		ft.slugTaken = true
+		ft.removed["held-id"] = tenancy.Tenant{ID: "held-id", OrganizationID: "org1", Name: "Held", Slug: "held"}
+		rec := create(ft, map[string]any{"name": "n", "slug": "held"})
+		if rec.Code != http.StatusConflict || !errDetail(t, rec, "slug") {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
+		}
+		if body := rec.Body.String(); !strings.Contains(body, "held-id") || !strings.Contains(body, "deleted tenant") {
+			t.Fatalf("the 409 must name the deleted tenant holding the slug: %s", body)
+		}
+	})
+
+	t.Run("a deleted tenant of another organization is not named", func(t *testing.T) {
+		ft := newFakeOrgTenantTenancy()
+		ft.slugTaken = true
+		ft.removed["foreign-id"] = tenancy.Tenant{ID: "foreign-id", OrganizationID: "other", Name: "Foreign", Slug: "held"}
+		rec := create(ft, map[string]any{"name": "n", "slug": "held"})
+		if rec.Code != http.StatusConflict || strings.Contains(rec.Body.String(), "foreign-id") {
+			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
+		}
+	})
 }
 
 func TestRenameOrgTenant_Validation(t *testing.T) {
@@ -393,8 +460,9 @@ func TestCreateOrgTenant_GrantCreator(t *testing.T) {
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeQuotaExceeded {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
 		}
-		if len(ft.deleted) != 1 || ft.deleted[0] != "new-tenant" {
-			t.Fatalf("deleted = %v, want the new tenant removed", ft.deleted)
+		// Deleted outright: a removed tenant would keep holding the slug.
+		if len(ft.discarded) != 1 || ft.discarded[0] != "new-tenant" || len(ft.deleted) != 0 {
+			t.Fatalf("discarded = %v deleted = %v, want the new tenant discarded", ft.discarded, ft.deleted)
 		}
 	})
 }
@@ -446,11 +514,11 @@ func TestRestoreOrgTenant(t *testing.T) {
 		}
 	})
 
-	t.Run("409 on slug when another tenant has taken it", func(t *testing.T) {
+	t.Run("409 once the purge of the tenant has started", func(t *testing.T) {
 		ft := setup()
-		ft.restoreErr = tenancy.ErrSlugTaken
+		ft.restoreErr = tenancy.ErrPurging
 		rec, audits := restore(ft, nil, owner, params)
-		if rec.Code != http.StatusConflict || !errDetail(t, rec, "slug") || len(audits.events) != 0 {
+		if rec.Code != http.StatusConflict || decodeErr(t, rec).Error.Code != CodeConflict || len(audits.events) != 0 {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
 		}
 	})

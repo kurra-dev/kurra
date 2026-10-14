@@ -148,8 +148,14 @@ export function AddTenantDialog({
             ),
           },
         };
-      if (error instanceof APIError && error.status === 409)
-        return { ok: false, error: { message: failed(t.addSlugTaken) } };
+      if (error instanceof APIError && error.status === 409) {
+        // The server's slug message names the deleted tenant that holds it, when there is one.
+        const held = error.details?.find((d) => d.field === "slug")?.message;
+        return {
+          ok: false,
+          error: { message: failed(held || t.addSlugTaken) },
+        };
+      }
       if (error instanceof APIError && error.status === 422) {
         const field = error.details?.[0]?.field;
         return {
@@ -235,7 +241,7 @@ export function RestoreTenantDialog({
         error instanceof APIError && error.status === 404
           ? t.restoreGone
           : error instanceof APIError && error.status === 409
-            ? t.restoreSlugTaken
+            ? t.restorePurging
             : error instanceof APIError && error.code === "quota_exceeded"
               ? t.restoreAtLimit
               : errorCopy(error).reason;

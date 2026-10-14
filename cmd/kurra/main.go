@@ -742,6 +742,11 @@ func main() {
 	}
 	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)
 
+	// Finishes tenant purges: an admin's request only marks the tenant, this
+	// deletes its stored objects and the tenant. No entitlement check.
+	tenantPurgeStart := newTenantPurgeExtension(jobRegistry, tenancyStore, registryStore, gateway.TenantStorage,
+		registryResolver.InvalidateTenant, auditLogger)
+
 	// Removes files a crashed fetch left staged. They are invisible to
 	// clients; this only keeps them from accumulating in the bucket.
 	newStagingSweepExtension(jobRegistry, registryStore, registryStore, gateway, providers.MeterProvider)
@@ -1431,6 +1436,7 @@ func main() {
 		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,
 		RegistryPurgeHooks:    registryPurgeHooks,
+		TenantPurgeStart:      tenantPurgeStart,
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,

@@ -18,6 +18,7 @@ import { InlineAlert } from "@/components/inline-alert";
 
 import { Timestamp } from "../../lib/timestamp";
 import type { RowGates } from "./columns";
+import { TenantStatus } from "./tenant-status";
 import type { QuotaState, TenantRow } from "./tenants-model";
 import { useTenantsMessages } from "./tenants.messages";
 
@@ -37,6 +38,7 @@ export interface TenantDrawerProps {
   onGrant: () => void;
   onDelete: () => void;
   onRestore: () => void;
+  onPurge: () => void;
 }
 
 const reason = (why: string | undefined) =>
@@ -61,6 +63,7 @@ export function TenantDrawer({
   onGrant,
   onDelete,
   onRestore,
+  onPurge,
 }: TenantDrawerProps) {
   const t = useTenantsMessages();
   return (
@@ -79,7 +82,7 @@ export function TenantDrawer({
         <DrawerBody>
           {tenant.removed ? (
             <InlineAlert tone="warning" insertion="static">
-              {t.removedBanner}
+              {tenant.purging ? t.purgingBanner : t.removedBanner}
             </InlineAlert>
           ) : null}
           {noAccount && !isCurrent && !tenant.removed ? (
@@ -122,6 +125,11 @@ export function TenantDrawer({
                 </span>
               </span>
             </DescriptionListItem>
+            {tenant.removed ? (
+              <DescriptionListItem term={t.factStatus}>
+                <TenantStatus row={tenant} messages={t} />
+              </DescriptionListItem>
+            ) : null}
             {tenant.removed && tenant.deleted_at ? (
               <DescriptionListItem term={t.factRemoved}>
                 <Timestamp iso={tenant.deleted_at} timeZone={zone} />
@@ -150,13 +158,25 @@ export function TenantDrawer({
         </DrawerBody>
         <DrawerFooter>
           {tenant.removed ? (
-            <Button
-              aria-haspopup="dialog"
-              onClick={onRestore}
-              {...reason(gates.restore)}
-            >
-              {t.restoreAction}
-            </Button>
+            <>
+              <Button
+                variant="danger"
+                aria-haspopup="dialog"
+                onClick={onPurge}
+                {...reason(gates.purge)}
+              >
+                {t.purgeAction}
+              </Button>
+              {tenant.purging ? null : (
+                <Button
+                  aria-haspopup="dialog"
+                  onClick={onRestore}
+                  {...reason(gates.restore)}
+                >
+                  {t.restoreAction}
+                </Button>
+              )}
+            </>
           ) : (
             <>
               <Button

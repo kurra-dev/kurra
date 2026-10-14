@@ -165,9 +165,10 @@ these rules:
   characters (`422`, field `name`), on create and on rename. On create `slug`
   is optional: omitted, the server derives it from the name plus a random
   suffix; given, it must be lowercase letters, digits and inner hyphens, at
-  most 63 characters (`422`, field `slug`). A slug that a live tenant already
-  uses is `409 conflict` (field `slug`). Slugs are unique among live tenants
-  only.
+  most 63 characters (`422`, field `slug`). A slug that another tenant already
+  uses is `409 conflict` (field `slug`). A deleted tenant keeps its slug until
+  it is purged, so that holds for deleted tenants too; when the deleted tenant
+  is in the caller's organization the details entry names it by id.
 - **Own tenant.** `DELETE` of the tenant the caller is currently working in
   (a session signed in to it, or a token minted in it) is `409 conflict`
   (field `tenant_id`); a principal with no tenant binding may delete any
@@ -181,11 +182,25 @@ these rules:
   above; the response echoes `creator_role`. It is all or nothing: on failure
   no tenant is created (or the restored tenant stays deleted).
 - **Restore.** `POST .../tenants/:tenant_id/restore` brings a soft-deleted
-  tenant back (`404` if unknown or not deleted, `409` if its slug has since
-  been reused, `403 quota_exceeded` past the tenant limit). Deleted rows are
+  tenant back (`404` if unknown or not deleted, `409` if its purge has
+  started, `403 quota_exceeded` past the tenant limit). Deleted rows are
   kept, so the tenant, registries and artifacts return; access does not: tokens
   and sessions are revoked and memberships and pending invites removed, so it
-  must be granted again.
+  must be granted again. A deleted tenant is kept until it is purged, however
+  long that is, and its mirrors and hosted registries answer `404`.
+- **Purge.** `POST .../tenants/:tenant_id/purge` (`org_tenants:write`) starts
+  the permanent deletion of a soft-deleted tenant: the objects its registries
+  hold in storage, then the tenant and every row that belongs to it. Audit
+  events stay. It frees the slug. A live tenant is `409`, an unknown one `404`,
+  storage that cannot delete by prefix `501` (before anything changes). It is
+  asynchronous, because a large tenant outlasts any connection: the request
+  marks the tenant and answers `202` with `purge_started_at`, and a background
+  job does the deleting. From the mark the tenant cannot be restored. Clients
+  poll the tenant list with `include_deleted=true`: `purge_started_at` is set
+  while the purge runs and the tenant is gone when it has finished. A scheduled
+  run of the job resumes a purge that failed or was interrupted, and asking
+  again is harmless. The tenant's own bucket is not touched, only the objects
+  kurra put there.
 
 A `409` for "still referenced" (deleting an upstream credential that
 registries use) carries one `details` entry per referencing registry

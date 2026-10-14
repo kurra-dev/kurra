@@ -16,6 +16,8 @@ const (
 	ActionTenantUpdate               = "tenant.update"
 	ActionTenantDelete               = "tenant.delete"
 	ActionTenantRestore              = "tenant.restore"
+	ActionTenantPurge                = "tenant.purge"
+	ActionTenantPurgeComplete        = "tenant.purge_complete"
 	ActionTenantMemberGrant          = "tenant.member.grant"
 	ActionTenantUserCreate           = "tenant.user.create"
 	ActionTenantUserRemove           = "tenant.user.remove"

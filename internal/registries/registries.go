@@ -157,6 +157,9 @@ type Registry struct {
 	// ContentDeletedAt is when the content delete of a purge finished. A
 	// purged registry without it is still to be cleaned up.
 	ContentDeletedAt *time.Time `json:"content_deleted_at,omitempty"`
+	// TenantRemoved is true when the registry's tenant is removed. Set by the
+	// lookups the Resolver uses; the registry itself keeps its State.
+	TenantRemoved bool `json:"-"`
 	// CredentialRecommended is true for a Docker Hub mirror that has no
 	// upstream credential: it still works, on the anonymous pull limit shared
 	// by every anonymous caller of the same egress address. Computed on every

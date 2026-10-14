@@ -10,8 +10,11 @@ export type Tenant = Schema<"Tenant">;
 // GET /api/v1/organizations/{org}/tenants -> {"data": OrgTenant[]}: the tenant plus what lives in it.
 // `member_count` counts people with an account in the tenant, `registry_count` the registries that are not removed and
 // `token_count` the tokens that are neither revoked nor expired. `deleted_at` is set on a removed tenant, listed with
-// `include_deleted=true`.
+// `include_deleted=true`; `purge_started_at` once a purge of that tenant has begun.
 export type OrgTenant = Schema<"OrgTenant">;
+
+// POST /api/v1/organizations/{org}/tenants/{tenant}/purge
+export type PurgeTenantResponse = Schema<"PurgeTenantResponse">;
 
 /** `oss`, `enterprise` (self-hosted with the enterprise code) or `saas` (the hosted service). */
 export type Edition = Schema<"Entitlements">["edition"];

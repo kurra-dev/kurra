@@ -1,19 +1,24 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/tenantpurge"
 )
 
 // getTenantHandler returns tenant_id's own record — distinct from
@@ -361,9 +366,36 @@ func validateTenantName(c *gin.Context, name string) (string, bool) {
 	return name, true
 }
 
-func writeSlugTaken(c *gin.Context) {
+// writeSlugTaken answers a create whose slug is in use. A removed tenant of
+// the organization that holds the slug is named, with its id, so the caller
+// knows it can be restored or purged.
+func writeSlugTaken(c *gin.Context, deps Deps, orgID, slug string) {
+	message := "is already used by another tenant"
+	if store := orgTenantStoreOf(deps); store != nil {
+		if held, err := store.GetDeletedTenantBySlug(c.Request.Context(), orgID, slug); err == nil {
+			message = fmt.Sprintf("is held by the deleted tenant %s (%s); restore that tenant, or purge it to free the slug", held.ID, held.Name)
+		}
+	}
 	WriteError(c, http.StatusConflict, CodeConflict, "slug is already in use",
-		FieldError{Field: "slug", Message: "is already used by another tenant"})
+		FieldError{Field: "slug", Message: message})
+}
+
+// discardNewTenant deletes a tenant created a moment ago outright, so it does
+// not stay behind removed and holding its slug. A store without the
+// extension can only remove it.
+func discardNewTenant(ctx context.Context, deps Deps, orgID, tenantID string) error {
+	if store := orgTenantStoreOf(deps); store != nil {
+		return store.DiscardTenant(ctx, orgID, tenantID)
+	}
+	return deps.Tenancy.DeleteTenant(ctx, tenantID)
+}
+
+// invalidateTenantRegistries drops the registry resolver's cached lookups of
+// the tenant, so a removal, restore or purge applies at once.
+func invalidateTenantRegistries(deps Deps, tenantID string) {
+	if deps.RegistryResolver != nil {
+		deps.RegistryResolver.InvalidateTenant(tenantID)
+	}
 }
 
 func orgTenantStoreOf(deps Deps) tenancy.OrgTenantStore {
@@ -432,7 +464,8 @@ func grantCreatorAccess(c *gin.Context, deps Deps, orgID, tenantID string, role 
 //
 // @Summary		Delete a tenant
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
-// @Description	A soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`. Tokens and sessions of the tenant stop authenticating at once.
+// @Description	A soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`, however long ago it was deleted. Tokens and sessions of the tenant stop authenticating at once, and its mirrors and hosted registries answer 404.
+// @Description	The tenant keeps its slug while it is deleted: creating a tenant with that slug is a 409. `POST .../tenants/{tenant_id}/purge` removes a deleted tenant for good and frees the slug.
 // @Description	A caller cannot delete the tenant it is currently working in: a session signed in to it, or a token minted in it, gets 409 conflict (details name `tenant_id`) and must switch to another tenant first. A principal without a tenant binding is not restricted.
 // @Tags			tenants
 // @Produce		json
@@ -483,6 +516,7 @@ func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "delete tenant")
 			return
 		}
+		invalidateTenantRegistries(deps, tenantID)
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantDelete)
@@ -512,9 +546,9 @@ type restoreTenantRequest struct {
 //
 // @Summary		Restore a deleted tenant
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
-// @Description	Brings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept indefinitely: there is no retention limit yet, so any removed tenant can be restored.
+// @Description	Brings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept until they are purged, however long that is, and a deleted tenant keeps its slug, so a restore never fails on it.
 // @Description	Access is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).
-// @Description	Restoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict (details on `slug`) when another live tenant has since taken the slug.
+// @Description	Restoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict when a purge of the tenant has started: it can no longer be restored, repeat the purge to finish it.
 // @Tags			tenants
 // @Accept			json
 // @Produce		json
@@ -525,7 +559,7 @@ type restoreTenantRequest struct {
 // @Success		200	{object}	createdTenantResponse
 // @Failure		403	{object}	ErrorEnvelope	"forbidden, quota_exceeded, or permission_escalation"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: slug now used by another tenant"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: a purge of the tenant has started"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/restore [post]
@@ -568,8 +602,8 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		case errors.Is(err, tenancy.ErrNotFound):
 			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
 			return
-		case errors.Is(err, tenancy.ErrSlugTaken):
-			writeSlugTaken(c)
+		case errors.Is(err, tenancy.ErrPurging):
+			WriteError(c, http.StatusConflict, CodeConflict, "tenant is being purged and can no longer be restored; purge it again to finish")
 			return
 		case err != nil:
 			WriteInternalError(c, err, "restore tenant")
@@ -582,6 +616,7 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			}
 			return
 		}
+		invalidateTenantRegistries(deps, tenantID)
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantRestore)
@@ -593,5 +628,102 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 		c.JSON(http.StatusOK, createdTenantResponse{Tenant: tenant, CreatorRole: string(creatorRole)})
+	}
+}
+
+type purgeTenantResponse struct {
+	// PurgeStartedAt is when the purge was first requested.
+	PurgeStartedAt time.Time `json:"purge_started_at"`
+} //@name PurgeTenantResponse
+
+// purgeOrgTenantHandler starts the permanent deletion of a soft-deleted
+// tenant, which is the only way to free its slug. A soft delete is the
+// safeguard against deleting by mistake and has no time limit, so a purge is
+// always the second, deliberate step and never happens on its own. The
+// request only marks the tenant; a background job deletes the stored objects
+// and the tenant, because a large tenant takes longer than a connection stays
+// open.
+//
+// @Summary		Purge a deleted tenant
+// @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	Irreversible. Starts the permanent deletion of a soft-deleted tenant: every object its registries hold in storage, then the tenant and everything that belongs to it (registries, artifacts, credentials, tokens, members, settings). Frees the tenant's slug. Audit events are kept. The tenant's own storage bucket is not touched, only the objects kurra put there.
+// @Description	The work happens in the background and answers 202 at once with `purge_started_at`. From that moment the tenant cannot be restored. Poll `GET .../tenants?include_deleted=true`: the tenant carries `purge_started_at` while the purge runs and is gone from the list when it has finished. A background job resumes a purge that failed or was interrupted; asking again is harmless and returns the first `purge_started_at`.
+// @Description	The tenant must be deleted first: a live tenant is a 409. Fails with 501 when the tenant's storage backend cannot delete by prefix, before anything changes.
+// @Tags			tenants
+// @Produce		json
+// @Security		BearerAuth
+// @Param			org_id		path	string	true	"Organization ID"
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		202	{object}	purgeTenantResponse
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the tenant is not deleted"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		501	{object}	ErrorEnvelope	"not_implemented: storage cannot delete by prefix"
+// @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/purge [post]
+func purgeOrgTenantHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsWrite) {
+			return
+		}
+
+		ctx := c.Request.Context()
+		tenantID := c.Param("tenant_id")
+		store := orgTenantStoreOf(deps)
+		if store == nil {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+
+		tenant, err := store.GetDeletedTenant(ctx, orgID, tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			if live, liveErr := deps.Tenancy.GetTenant(ctx, tenantID); liveErr == nil && live.OrganizationID == orgID {
+				WriteError(c, http.StatusConflict, CodeConflict, "tenant is not deleted; delete it before purging it")
+				return
+			}
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "deleted tenant lookup")
+			return
+		}
+
+		purger := tenantpurge.Purger{
+			Store:      store,
+			Content:    tenantpurge.ContentFrom(deps.RegistryContent, cache.ErrBucketNotConfigured),
+			Invalidate: func(id string) { invalidateTenantRegistries(deps, id) },
+		}
+		started, err := purger.Begin(ctx, tenant)
+		switch {
+		case errors.Is(err, registries.ErrContentUnsupported):
+			WriteError(c, http.StatusNotImplemented, CodeNotImplemented, "this deployment's storage cannot delete a tenant's content by prefix")
+			return
+		case errors.Is(err, tenancy.ErrNotFound):
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		case err != nil:
+			WriteInternalError(c, err, "purge tenant")
+			return
+		}
+
+		if deps.Audit != nil {
+			event := newAuditEvent(c, audit.ActionTenantPurge)
+			event.Detail = fmt.Sprintf("tenant_id=%s slug=%s", tenantID, tenant.Slug)
+			event.TenantID = tenantID
+			event.OrganizationID = orgID
+			if err := deps.Audit.Record(ctx, event); err != nil {
+				slog.WarnContext(ctx, "audit record failed", "err", err)
+			}
+		}
+		// Start the job now rather than at its next scheduled run. If this
+		// fails the scheduled run still finishes the purge.
+		if deps.TenantPurgeStart != nil {
+			if err := deps.TenantPurgeStart(ctx); err != nil {
+				slog.WarnContext(ctx, "tenant purge job not started; the scheduled run will pick it up", "tenant_id", tenantID, "err", err)
+			}
+		}
+		c.JSON(http.StatusAccepted, purgeTenantResponse{PurgeStartedAt: started})
 	}
 }

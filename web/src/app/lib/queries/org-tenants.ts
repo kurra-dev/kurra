@@ -9,7 +9,7 @@ import {
 
 import { request } from "../api";
 import { meQueryKey } from "../auth";
-import type { Tenant } from "../types-shell";
+import type { PurgeTenantResponse, Tenant } from "../types-shell";
 import { listOrgTenants, orgTenantsPath } from "./org-tenants-api";
 import { shellKeys } from "./shell";
 
@@ -20,6 +20,9 @@ export const orgTenantKeys = {
 };
 
 const base = orgTenantsPath;
+
+/** How often the removed list is read while a purge is running. */
+export const PURGE_POLL_MS = 5000;
 
 /** A created or restored tenant. `creator_role` is echoed when `grant_creator` was honoured. */
 export type SavedTenant = Tenant & { creator_role?: string };
@@ -45,6 +48,12 @@ export const orgTenantsApi = {
       "POST",
       `${base(orgId)}/${encodeURIComponent(tenantId)}/restore`,
       grantCreator ? { grant_creator: grantCreator } : undefined,
+    ),
+  /** Starts the irreversible purge of a removed tenant (202): it finishes in the background and then frees the slug. */
+  purge: (orgId: string, tenantId: string) =>
+    request<PurgeTenantResponse>(
+      "POST",
+      `${base(orgId)}/${encodeURIComponent(tenantId)}/purge`,
     ),
   /** Gives an organization member a role in the tenant (an upsert). */
   grant: (
@@ -78,6 +87,14 @@ export function useOrgTenantsLedger(
   return useQuery({
     ...orgTenantsLedgerOptions(orgId, includeDeleted),
     enabled,
+    // A purge finishes in the background: read the removed list again until no tenant is still purging.
+    // The default of not refetching in a hidden tab pauses it.
+    refetchInterval: includeDeleted
+      ? (query) =>
+          query.state.data?.tenants.some((t) => t.purge_started_at)
+            ? PURGE_POLL_MS
+            : false
+      : false,
   });
 }
 
@@ -133,6 +150,14 @@ export function useRestoreOrgTenant(orgId: string) {
       tenantId: string;
       grantCreator?: string;
     }) => orgTenantsApi.restore(orgId, tenantId, grantCreator),
+    onSuccess: () => refresh(),
+  });
+}
+
+export function usePurgeOrgTenant(orgId: string) {
+  const refresh = useRefresh(orgId);
+  return useMutation({
+    mutationFn: (tenantId: string) => orgTenantsApi.purge(orgId, tenantId),
     onSuccess: () => refresh(),
   });
 }

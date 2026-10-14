@@ -45,6 +45,7 @@ import { FilterMulti } from "../activity/filters";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { tenantColumns, type RowGates } from "./columns";
 import { DeleteTenantDialog } from "./delete-dialog";
+import { PurgeTenantDialog } from "./purge-dialog";
 import { TenantDrawer } from "./tenant-drawer";
 import {
   AddTenantDialog,
@@ -192,6 +193,7 @@ export function Tenants({
       rename: undefined,
       grant: undefined,
       restore: undefined,
+      purge: undefined,
     });
   const onAdd = () =>
     onSearchChange({
@@ -201,6 +203,7 @@ export function Tenants({
       rename: undefined,
       grant: undefined,
       restore: undefined,
+      purge: undefined,
     });
   const onCloseOverlay = () =>
     onSearchChange(
@@ -210,10 +213,11 @@ export function Tenants({
         rename: undefined,
         grant: undefined,
         restore: undefined,
+        purge: undefined,
       },
       { replace: true },
     );
-  const onCloseDialog = (key: "rename" | "grant" | "restore") =>
+  const onCloseDialog = (key: "rename" | "grant" | "restore" | "purge") =>
     onSearchChange({ [key]: undefined }, { replace: true });
 
   const onSwitch = async (row: TenantRow) => {
@@ -266,6 +270,7 @@ export function Tenants({
         : quota?.full
           ? t.atLimit(quota.max)
           : undefined,
+      purge: canWrite ? undefined : t.needsWrite,
     };
   };
 
@@ -293,6 +298,28 @@ export function Tenants({
       : []),
   ];
 
+  // A purge finishes in the background: when a tenant that was purging drops out of the polled removed list, say so.
+  const purgingSeen = useRef(new Map<string, string>());
+  const removedData = withRemoved.data;
+  useEffect(() => {
+    if (!showRemoved || !removedData) {
+      purgingSeen.current.clear();
+      return;
+    }
+    const now = new Map<string, string>();
+    for (const x of removedData.tenants)
+      if (x.purge_started_at) now.set(x.id, x.name);
+    const present = new Set(removedData.tenants.map((x) => x.id));
+    for (const [id, name] of purgingSeen.current) {
+      if (present.has(id)) continue;
+      toast.success(t.purged(name));
+      if (search.tenant === id) onCloseOverlay();
+    }
+    purgingSeen.current = now;
+    // Only a new read of the removed list matters here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [removedData, showRemoved]);
+
   // Announce the count once per distinct result (never on the first load: the table says it itself).
   const lastCount = useRef<string | null>(null);
   useEffect(() => {
@@ -319,6 +346,7 @@ export function Tenants({
         onGrant: (row) => onSearchChange({ grant: row.id }),
         onDelete: setDeleting,
         onRestore: (row) => onSearchChange({ restore: row.id }),
+        onPurge: (row) => onSearchChange({ purge: row.id }),
         onCopySlug: (row) => void copySlug(row),
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
@@ -342,9 +370,14 @@ export function Tenants({
   const renaming = find(search.rename);
   const granting = find(search.grant);
   const restoring = find(search.restore);
+  const purging = find(search.purge);
   const creating = search.new !== undefined;
   const wanted =
-    search.tenant ?? search.rename ?? search.grant ?? search.restore;
+    search.tenant ??
+    search.rename ??
+    search.grant ??
+    search.restore ??
+    search.purge;
   const missing =
     wanted !== undefined &&
     listing.isSuccess &&
@@ -573,7 +606,19 @@ export function Tenants({
         />
       ) : null}
 
-      {!forbidden && canWrite && restoring?.removed ? (
+      {!forbidden && canWrite && purging?.removed ? (
+        <PurgeTenantDialog
+          key={purging.id}
+          tenant={purging}
+          orgId={orgId}
+          orgName={orgName}
+          onClose={() => onCloseDialog("purge")}
+          // The tenant stays listed as purging until the server finishes.
+          onDone={() => onCloseDialog("purge")}
+        />
+      ) : null}
+
+      {!forbidden && canWrite && restoring?.removed && !restoring.purging ? (
         <RestoreTenantDialog
           key={restoring.id}
           tenant={restoring}
@@ -615,6 +660,7 @@ export function Tenants({
           onGrant={() => onSearchChange({ grant: selected.id })}
           onDelete={() => setDeleting(selected)}
           onRestore={() => onSearchChange({ restore: selected.id })}
+          onPurge={() => onSearchChange({ purge: selected.id })}
         />
       ) : null}
 

@@ -10,7 +10,7 @@ import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import { Tenants } from "./tenants";
 import type { TenantsSearch } from "./tenants-state";
-import { newWorld, stubTenantsApi } from "./tenants-stub";
+import { newWorld, stubTenantsApi, tenant } from "./tenants-stub";
 
 const owner: Me = {
   user_id: "u1",
@@ -24,9 +24,9 @@ const owner: Me = {
 // Fixture data: tenant names, slugs, emails and the organization are shown as they are.
 const ALLOW = [
   /@acme\.test$/,
-  /^(platform-team|data-eng|security)(-0a1b2c3d)?$/,
+  /^(platform-team|data-eng|security|legacy)(-0a1b2c3d)?$/,
   /^(Organization )?Acme$/,
-  /^(platform-team|data-eng|security), (platform-team|data-eng|security)-0a1b2c3d$/,
+  /^(platform-team|data-eng|security|legacy), (platform-team|data-eng|security|legacy)-0a1b2c3d$/,
 ];
 
 function renderPage(start: TenantsSearch = {}, who: Me = owner) {
@@ -106,6 +106,20 @@ describe(SUITE, { timeout: 20_000 }, () => {
     renderPage({ grant: "t2" });
     await screen.findByRole("dialog", undefined, slow);
     await screen.findByText("cy@acme.test", undefined, slow);
+    expect(untranslatedText(document.body, { allow: ALLOW })).toEqual([]);
+  });
+
+  it("has no untranslated text for a purging tenant or in the purge dialog", async () => {
+    const removed = tenant("t9", "legacy");
+    stubTenantsApi(newWorld({ removed: [removed], purging: ["t9"] }));
+    const drawer = renderPage({ tenant: "t9", removed: "show" });
+    await screen.findByRole("dialog", undefined, slow);
+    await screen.findAllByText(/legacy-0a1b2c3d/, undefined, slow);
+    expect(untranslatedText(document.body, { allow: ALLOW })).toEqual([]);
+    drawer.unmount();
+
+    renderPage({ purge: "t9", removed: "show" });
+    await screen.findByRole("alertdialog", undefined, slow);
     expect(untranslatedText(document.body, { allow: ALLOW })).toEqual([]);
   });
 

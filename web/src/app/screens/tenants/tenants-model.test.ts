@@ -10,6 +10,7 @@ import {
   quotaState,
   sortRows,
   tenantRows,
+  tenantStatus,
   validateName,
 } from "./tenants-model";
 import { validateTenantsSearch } from "./tenants-state";
@@ -147,6 +148,22 @@ describe("removed tenants", () => {
     expect(rows.map((r) => r.removed)).toEqual([true, false]);
     expect(rows[0]?.member_count).toBe(7);
     expect(rows[0]?.registry_count).toBe(3);
+  });
+
+  it("reads the status: active, removed, or purging once a purge has started", () => {
+    const gone = "2026-06-01T00:00:00Z";
+    const rows = tenantRows([
+      orgTenant("t1", "a"),
+      orgTenant("t2", "b", { deleted_at: gone }),
+      orgTenant("t3", "c", { deleted_at: gone, purge_started_at: gone }),
+    ]);
+    expect(rows.map(tenantStatus)).toEqual(["active", "removed", "purging"]);
+    expect(rows.map((r) => r.purging)).toEqual([false, false, true]);
+  });
+
+  it("keeps the purge dialog in the URL state", () => {
+    expect(validateTenantsSearch({ purge: "t9" }).purge).toBe("t9");
+    expect(validateTenantsSearch({}).purge).toBeUndefined();
   });
 
   it("counts the removed filter among the applied filters", () => {

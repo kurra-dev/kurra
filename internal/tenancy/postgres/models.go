@@ -23,6 +23,7 @@ type dbTenant struct {
 	Settings       map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt      time.Time      `bun:"created_at,notnull,default:now()"`
 	DeletedAt      *time.Time     `bun:"deleted_at"`
+	PurgeStartedAt *time.Time     `bun:"purge_started_at"`
 }
 
 func (t dbTenant) toDomain() tenancy.Tenant {

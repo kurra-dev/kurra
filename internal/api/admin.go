@@ -686,7 +686,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Create a tenant
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
 // @Description	Creating an organization itself isn't self-serve.
-// @Description	`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that a live tenant already uses is a 409 conflict with a details entry on `slug`.
+// @Description	`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that another tenant already uses is a 409 conflict with a details entry on `slug`. A deleted tenant keeps its slug, so this includes the slug of a deleted tenant of the organization: the details entry then names it by id, and it can be restored, or purged to free the slug.
 // @Description	`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
 // @Tags			tenants
 // @Produce		json
@@ -737,7 +737,7 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, name, slug)
 		if errors.Is(err, tenancy.ErrSlugTaken) {
-			writeSlugTaken(c)
+			writeSlugTaken(c, deps, orgID, slug)
 			return
 		}
 		if err != nil {
@@ -746,8 +746,9 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if creatorRole != "" && !grantCreatorAccess(c, deps, orgID, tenant.ID, creatorRole) {
-			// All or nothing: the tenant does not stay behind without its creator.
-			if err := deps.Tenancy.DeleteTenant(ctx, tenant.ID); err != nil {
+			// All or nothing: the tenant does not stay behind without its
+			// creator, not even removed, which would hold its slug.
+			if err := discardNewTenant(ctx, deps, orgID, tenant.ID); err != nil {
 				slog.ErrorContext(ctx, "remove tenant after failed creator grant", "tenant_id", tenant.ID, "error", err)
 			}
 			return
