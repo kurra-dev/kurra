@@ -4,67 +4,14 @@ package mavenhosted_test
 
 import (
 	"context"
-	"sync"
 	"testing"
 
-	"github.com/kurra-dev/kurra/enterprise/provenance"
+	"github.com/kurra-dev/kurra/enterprise/provenancetest"
 )
 
-// memProvenanceStore is a minimal in-memory provenance.Store; the
-// Postgres-backed one has its own suite.
-type memProvenanceStore struct {
-	mu    sync.Mutex
-	byKey map[string]provenance.Statement
-}
-
-func (s *memProvenanceStore) Record(ctx context.Context, tenantID string, stmt provenance.Statement, rawEvidence []byte) (provenance.Statement, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.byKey == nil {
-		s.byKey = map[string]provenance.Statement{}
-	}
-	stmt.TenantID = tenantID
-	s.byKey[tenantID+"|"+stmt.Subject.Ecosystem+"|"+stmt.Subject.Name+"|"+stmt.Subject.Digest] = stmt
-	return stmt, nil
-}
-
-func (s *memProvenanceStore) Get(ctx context.Context, tenantID string, subj provenance.Subject) (provenance.Statement, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	stmt, ok := s.byKey[tenantID+"|"+subj.Ecosystem+"|"+subj.Name+"|"+subj.Digest]
-	return stmt, ok, nil
-}
-
-func (s *memProvenanceStore) List(ctx context.Context, tenantID string, filter provenance.ListFilter) (provenance.ListPage, error) {
-	return provenance.ListPage{}, nil
-}
-
-func (s *memProvenanceStore) GetEvidence(ctx context.Context, tenantID, statementID string) ([]byte, error) {
-	return nil, provenance.ErrNotFound
-}
-
-type emptySettings struct{}
-
-func (emptySettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
-	return map[string]any{}, nil
-}
-
-// realIngester adapts the Sigstore ingester to mavenhosted.ProvenanceIngester
-// the way cmd/kurra's enterprise build does.
-type realIngester struct{ ing *provenance.Ingester }
-
-func (r realIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
-	_, err := r.ing.Ingest(ctx, tenantID, provenance.Subject{Ecosystem: ecosystem, Name: name, Digest: digest}, evidence)
-	return err
-}
-
-func newRealIngester() (realIngester, *memProvenanceStore) {
-	store := &memProvenanceStore{}
-	return realIngester{ing: &provenance.Ingester{
-		Store:    store,
-		Verifier: provenance.SigstoreVerifier{},
-		Settings: emptySettings{},
-	}}, store
+func newRealIngester() (provenancetest.MavenIngester, *provenancetest.Store) {
+	store := &provenancetest.Store{}
+	return provenancetest.NewMavenIngester(store), store
 }
 
 // realJarSHA256 is the fixture jar's own sha256, matching the digest
@@ -72,9 +19,9 @@ func newRealIngester() (realIngester, *memProvenanceStore) {
 // subject-digest convention of Maven Central bundles.
 const realJarSHA256 = "7f5eab041817d603f368e15267d9a1eab3e4a353f8bc18c78494bf0a31f64028"
 
-func requireVerifiedSigstoreStatement(t *testing.T, e *env, store *memProvenanceStore) {
+func requireVerifiedSigstoreStatement(t *testing.T, e *env, store *provenancetest.Store) {
 	t.Helper()
-	stmt, found, err := store.Get(context.Background(), e.tenant, provenance.Subject{
+	stmt, found, err := store.Get(context.Background(), e.tenant, provenancetest.Subject{
 		Ecosystem: "maven-published",
 		Name:      sigstoreJarName,
 		Digest:    "sha256:" + realJarSHA256,
@@ -85,7 +32,7 @@ func requireVerifiedSigstoreStatement(t *testing.T, e *env, store *memProvenance
 	if !found {
 		t.Fatal("expected a provenance statement to have been recorded during deploy")
 	}
-	if stmt.Status != provenance.StatusVerified {
+	if stmt.Status != provenancetest.StatusVerified {
 		t.Fatalf("Status = %q, want verified (error: %s)", stmt.Status, stmt.Error)
 	}
 	if stmt.Builder.SourceRepository != "https://github.com/sigstore/sigstore-java" {
@@ -121,7 +68,7 @@ func TestMavenDeploy_RealSigstoreSibling_SiblingFirst_VerifiedEndToEnd(t *testin
 		router := e.router()
 
 		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
-		if _, found, _ := store.Get(context.Background(), e.tenant, provenance.Subject{
+		if _, found, _ := store.Get(context.Background(), e.tenant, provenancetest.Subject{
 			Ecosystem: "maven-published", Name: sigstoreJarName, Digest: "sha256:" + realJarSHA256,
 		}); found {
 			t.Fatal("expected no statement yet: the sibling arrived before its content")

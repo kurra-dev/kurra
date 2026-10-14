@@ -107,8 +107,8 @@ services:
       timeout: 5s
       retries: 10
 
-  # Backs enterprise/ratelimit/valkey, enterprise/quota, and
-  # enterprise/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
+  # Backs enterprise/internal/ratelimit/valkey, enterprise/internal/quota, and
+  # enterprise/internal/session/valkey's KURRA_TEST_VALKEY_ADDR-gated live tests
   # — see enterprise/docs/design/dockerhub-ratelimit-ha.md. Not started
   # by `make dev-up` (kurra
   # itself defaults to in-process/Postgres); `make dev-deps` starts it
@@ -232,7 +232,7 @@ services:
       args:
         # devlicense (only ever combined with enterprise here) compiles
         # in exactly one extra trust anchor —
-        # enterprise/license/devkey.go, gated on that tag pair alone —
+        # enterprise/internal/license/devkey.go, gated on that tag pair alone —
         # whose public half is this build's own freshly-generated
         # throwaway keypair (make license-keypair), injected at link
         # time so no private key material, dev or otherwise, is ever
@@ -244,7 +244,7 @@ services:
         # devlogin is the persona switcher — see the "kurra" service.
         GO_BUILD_TAGS: "enterprise devlicense devlogin"
         MAIN_PKG: "./enterprise/cmd/kurra"
-        GO_LDFLAGS: "-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=${KURRA_DEV_LICENSE_PUBLIC_KEY}"
+        GO_LDFLAGS: "-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64=${KURRA_DEV_LICENSE_PUBLIC_KEY}"
     image: kurra:dev-ee
     ports:
       - "8080:8080"

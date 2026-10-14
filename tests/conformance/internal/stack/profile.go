@@ -113,7 +113,7 @@ func mintLicense(ctx context.Context, root string) ([]byte, error) {
 		name := out.Name()
 		_ = out.Close()
 		defer func() { _ = os.Remove(name) }()
-		cmd := exec.CommandContext(ctx, "go", "run", "-tags", "enterprise", "./enterprise/license/cmd/mint",
+		cmd := exec.CommandContext(ctx, "go", "run", "-tags", "enterprise", "./enterprise/cmd/licensemint",
 			"-private-key", priv, "-key-id", "dev", "-org", "*", "-features", licenseFeatures,
 			"-max-tenants", "1000", "-max-upstreams", "1000", "-expires-in", "24h", "-out", name)
 		cmd.Dir = root
@@ -150,6 +150,6 @@ func kurraImage(ctx context.Context, p Profile, override string) (string, error)
 	}
 	err = ensureImage(ctx, enterpriseImage, root, dockerfile, eeRev,
 		"--build-arg", "GO_BUILD_TAGS=enterprise devlicense",
-		"--build-arg", "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64="+pub)
+		"--build-arg", "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64="+pub)
 	return enterpriseImage, err
 }

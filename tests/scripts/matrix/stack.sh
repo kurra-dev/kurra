@@ -82,7 +82,7 @@ build_image() {
   docker build -q -f deploy/Dockerfile -t "$IMAGE" \
     --label "kurra-matrix.rev=${rev}" \
     --build-arg "GO_BUILD_TAGS=enterprise devlicense" \
-    --build-arg "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/license.devPublicKeyBase64=$(cat deploy/dev-license/public.key)" \
+    --build-arg "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64=$(cat deploy/dev-license/public.key)" \
     "$ctx" >/dev/null
 }
 
@@ -143,7 +143,7 @@ up() {
   chmod 644 "${MX_STATE}/ca-bundle.pem"
   # The stack's own license under the dev keypair: the one `make dev-up EDITION=enterprise`
   # mints predates hosted registries, which the npm checks need.
-  go run -tags enterprise ./enterprise/license/cmd/mint \
+  go run -tags enterprise ./enterprise/cmd/licensemint \
     -private-key "$(cat deploy/dev-license/private.key)" -key-id dev -org "*" \
     -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,private_registry,hosted_registry,distributed_runtime,advisory_block,osv_proactive_sync,private_network_allowlist,audit_export,workload_identity \
     -max-tenants 1000 -max-upstreams 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null

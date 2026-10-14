@@ -4,86 +4,26 @@ package pypihosted_test
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/kurra-dev/kurra/enterprise/provenance"
+	"github.com/kurra-dev/kurra/enterprise/provenancetest"
 )
-
-// memProvenanceStore is a minimal in-memory provenance.Store; the
-// Postgres-backed one has its own suite.
-type memProvenanceStore struct {
-	mu    sync.Mutex
-	byKey map[string]provenance.Statement
-}
-
-func (s *memProvenanceStore) Record(ctx context.Context, tenantID string, stmt provenance.Statement, rawEvidence []byte) (provenance.Statement, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.byKey == nil {
-		s.byKey = map[string]provenance.Statement{}
-	}
-	stmt.TenantID = tenantID
-	s.byKey[tenantID+"|"+stmt.Subject.Ecosystem+"|"+stmt.Subject.Name+"|"+stmt.Subject.Digest] = stmt
-	return stmt, nil
-}
-
-func (s *memProvenanceStore) Get(ctx context.Context, tenantID string, subj provenance.Subject) (provenance.Statement, bool, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	stmt, ok := s.byKey[tenantID+"|"+subj.Ecosystem+"|"+subj.Name+"|"+subj.Digest]
-	return stmt, ok, nil
-}
-
-func (s *memProvenanceStore) List(ctx context.Context, tenantID string, filter provenance.ListFilter) (provenance.ListPage, error) {
-	return provenance.ListPage{}, nil
-}
-
-func (s *memProvenanceStore) GetEvidence(ctx context.Context, tenantID, statementID string) ([]byte, error) {
-	return nil, provenance.ErrNotFound
-}
-
-type emptySettings struct{}
-
-func (emptySettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
-	return map[string]any{}, nil
-}
-
-// realIngester adapts the Sigstore ingester to pypihosted.ProvenanceIngester
-// the way cmd/kurra's enterprise build does.
-type realIngester struct{ ing *provenance.Ingester }
-
-func (r realIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
-	stmt, err := r.ing.Ingest(ctx, tenantID, provenance.Subject{Ecosystem: ecosystem, Name: name, Digest: digest}, evidence)
-	switch {
-	case errors.Is(err, provenance.ErrMalformedEvidence):
-		return false, nil
-	case err != nil:
-		return false, err
-	}
-	return stmt.Status == provenance.StatusVerified, nil
-}
 
 // The real Sigstore verifier accepts the re-shaped bundle of a genuine
 // PEP 740 attestation for pip 25.2 uploaded to hosted PyPI.
 func TestPyPIUpload_RealPEP740Attestation_VerifiedEndToEnd(t *testing.T) {
 	e := newEnv(t)
-	store := &memProvenanceStore{}
-	e.handler.Provenance = realIngester{ing: &provenance.Ingester{
-		Store:    store,
-		Verifier: provenance.SigstoreVerifier{},
-		Settings: emptySettings{},
-	}}
+	store := &provenancetest.Store{}
+	e.handler.Provenance = provenancetest.NewPyPIIngester(store)
 	router := e.router()
 
 	if rec := uploadPip25(t, router); rec.Code != http.StatusOK {
 		t.Fatalf("upload status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	stmt, found, err := store.Get(context.Background(), "t1", provenance.Subject{
+	stmt, found, err := store.Get(context.Background(), "t1", provenancetest.Subject{
 		Ecosystem: "pypi-published",
 		Name:      "pip",
 		Digest:    "sha256:6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717",
@@ -94,7 +34,7 @@ func TestPyPIUpload_RealPEP740Attestation_VerifiedEndToEnd(t *testing.T) {
 	if !found {
 		t.Fatal("expected a provenance Statement to have been recorded during upload")
 	}
-	if stmt.Status != provenance.StatusVerified {
+	if stmt.Status != provenancetest.StatusVerified {
 		t.Fatalf("Status = %q, want verified (error: %s)", stmt.Status, stmt.Error)
 	}
 	if stmt.Builder.ID != "https://token.actions.githubusercontent.com" {
@@ -112,11 +52,7 @@ func TestPyPIUpload_RealPEP740Attestation_VerifiedEndToEnd(t *testing.T) {
 func TestPyPIUpload_RequireValid_RealVerifier(t *testing.T) {
 	e := newEnv(t)
 	setAttestationPolicy(e, "require-valid")
-	e.handler.Provenance = realIngester{ing: &provenance.Ingester{
-		Store:    &memProvenanceStore{},
-		Verifier: provenance.SigstoreVerifier{},
-		Settings: emptySettings{},
-	}}
+	e.handler.Provenance = provenancetest.NewPyPIIngester(&provenancetest.Store{})
 	router := e.router()
 	wheel, field := pip25Fixtures(t)
 
