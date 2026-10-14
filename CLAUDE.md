@@ -54,7 +54,10 @@ conflicts with the code or a current document, the legacy document loses.
   intentional, not a bug. The edition is decided by which `main` is built
   (`cmd/kurra` is open source; the enterprise entrypoints live in
   `enterprise/cmd/`), and the OSS tree must not import `enterprise/`
-  (`make check-no-enterprise`). See `local/ARCHITECTURE.md`'s "Extending
+  (`make check-no-enterprise`). It has the same shape as this tree: `cmd/`,
+  `internal/` (every package, so the compiler enforces that boundary),
+  `make/`; `enterprise/provenancetest` is the one deliberate package outside
+  `internal/`, so OSS hosted-registry tests can reach the real verifier. See `local/ARCHITECTURE.md`'s "Extending
   kurra" section, and `make submodule-init` /
   `make build EDITION=enterprise` if you have access.
 

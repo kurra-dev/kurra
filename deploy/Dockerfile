@@ -30,7 +30,7 @@ COPY --from=webbuild /src/web/dist-app ./web/dist-app
 # docker-compose.dev.yml's "kurra-ee" service (`make dev-up EDITION=enterprise`)
 # overrides them, to `-tags enterprise devlicense` — see
 # the licensing design's "Local dev enterprise stack" section and
-# enterprise/license/devkey.go's doc for why devlicense is safe to build
+# enterprise/internal/license/devkey.go's doc for why devlicense is safe to build
 # only there and nowhere else.
 ARG GO_BUILD_TAGS=""
 ARG GO_LDFLAGS=""
