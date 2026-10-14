@@ -23,6 +23,7 @@ type dbOrgTenantRow struct {
 	Settings       map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt      time.Time      `bun:"created_at"`
 	DeletedAt      *time.Time     `bun:"deleted_at"`
+	PurgeStartedAt *time.Time     `bun:"purge_started_at"`
 	MemberCount    int            `bun:"member_count"`
 	RegistryCount  int            `bun:"registry_count"`
 	TokenCount     int            `bun:"token_count"`
@@ -52,13 +53,13 @@ func (s *Store) ListOrgTenants(ctx context.Context, organizationID string, filte
 
 	query := `
 WITH page AS (
-  SELECT t.id, t.organization_id, t.name, t.slug, t.max_upstreams, t.settings, t.created_at, t.deleted_at
+  SELECT t.id, t.organization_id, t.name, t.slug, t.max_upstreams, t.settings, t.created_at, t.deleted_at, t.purge_started_at
   FROM tenants t
   WHERE ` + where + `
   ORDER BY t.name ASC, t.id ASC
   LIMIT ?
 )
-SELECT p.id, p.organization_id, p.name, p.slug, p.max_upstreams, p.settings, p.created_at, p.deleted_at,
+SELECT p.id, p.organization_id, p.name, p.slug, p.max_upstreams, p.settings, p.created_at, p.deleted_at, p.purge_started_at,
        COALESCE(m.n, 0) AS member_count,
        COALESCE(r.n, 0) AS registry_count,
        COALESCE(k.n, 0) AS token_count
@@ -98,10 +99,11 @@ ORDER BY p.name ASC, p.id ASC`
 				ID: r.ID, OrganizationID: r.OrganizationID, Name: r.Name, Slug: r.Slug,
 				MaxUpstreams: r.MaxUpstreams, Settings: r.Settings, CreatedAt: r.CreatedAt,
 			},
-			MemberCount:   r.MemberCount,
-			RegistryCount: r.RegistryCount,
-			TokenCount:    r.TokenCount,
-			DeletedAt:     r.DeletedAt,
+			MemberCount:    r.MemberCount,
+			RegistryCount:  r.RegistryCount,
+			TokenCount:     r.TokenCount,
+			DeletedAt:      r.DeletedAt,
+			PurgeStartedAt: r.PurgeStartedAt,
 		}
 	}
 	if hasMore {
@@ -131,16 +133,23 @@ func (s *Store) RestoreTenant(ctx context.Context, organizationID, id string) (t
 		row := new(dbTenant)
 		res, err := tx.NewUpdate().Model(row).
 			Set("deleted_at = NULL").
-			Where("id = ? AND organization_id = ? AND deleted_at IS NOT NULL", id, organizationID).
+			Where("id = ? AND organization_id = ? AND deleted_at IS NOT NULL AND purge_started_at IS NULL", id, organizationID).
 			Returning("*").
 			Exec(ctx)
 		if err != nil {
-			if isUniqueViolation(err) {
-				return tenancy.ErrSlugTaken
-			}
 			return err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
+			// Nothing matched: absent, not removed, or its purge has started.
+			purging, err := tx.NewSelect().Model((*dbTenant)(nil)).
+				Where("id = ? AND organization_id = ? AND purge_started_at IS NOT NULL", id, organizationID).
+				Exists(ctx)
+			if err != nil {
+				return err
+			}
+			if purging {
+				return tenancy.ErrPurging
+			}
 			return tenancy.ErrNotFound
 		}
 		// Nothing was revoked when the tenant was removed: the rows simply
@@ -163,4 +172,77 @@ func (s *Store) RestoreTenant(ctx context.Context, organizationID, id string) (t
 		return tenancy.Tenant{}, err
 	}
 	return out, nil
+}
+
+func (s *Store) GetDeletedTenantBySlug(ctx context.Context, organizationID, slug string) (tenancy.Tenant, error) {
+	row := new(dbTenant)
+	err := s.db.NewSelect().Model(row).
+		Where("slug = ? AND organization_id = ? AND deleted_at IS NOT NULL", slug, organizationID).
+		Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tenancy.Tenant{}, tenancy.ErrNotFound
+	}
+	if err != nil {
+		return tenancy.Tenant{}, err
+	}
+	return row.toDomain(), nil
+}
+
+func (s *Store) BeginTenantPurge(ctx context.Context, organizationID, id string) (time.Time, error) {
+	row := new(dbTenant)
+	res, err := s.db.NewUpdate().Model(row).
+		Set("purge_started_at = COALESCE(purge_started_at, now())").
+		Where("id = ? AND organization_id = ? AND deleted_at IS NOT NULL", id, organizationID).
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 || row.PurgeStartedAt == nil {
+		return time.Time{}, tenancy.ErrNotFound
+	}
+	return *row.PurgeStartedAt, nil
+}
+
+func (s *Store) ListPurgingTenants(ctx context.Context, limit int) ([]tenancy.Tenant, error) {
+	var rows []dbTenant
+	err := s.db.NewSelect().Model(&rows).
+		Where("deleted_at IS NOT NULL AND purge_started_at IS NOT NULL").
+		OrderExpr("purge_started_at ASC, id ASC").
+		Limit(limit).
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tenancy.Tenant, len(rows))
+	for i, r := range rows {
+		out[i] = r.toDomain()
+	}
+	return out, nil
+}
+
+func (s *Store) FinishTenantPurge(ctx context.Context, organizationID, id string) error {
+	res, err := s.db.NewDelete().Model((*dbTenant)(nil)).
+		Where("id = ? AND organization_id = ? AND deleted_at IS NOT NULL AND purge_started_at IS NOT NULL", id, organizationID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DiscardTenant(ctx context.Context, organizationID, id string) error {
+	res, err := s.db.NewDelete().Model((*dbTenant)(nil)).
+		Where("id = ? AND organization_id = ? AND deleted_at IS NULL", id, organizationID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
 }

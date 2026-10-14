@@ -20070,7 +20070,7 @@ msgstr "Add me as"
 msgid "tenants.add-me-none"
 msgstr "Don't add me"
 
-#. Reason shown when creating is refused because the slug is taken.
+#. Reason shown when creating is refused because the slug is taken and the server gave no detail.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.add-slug-taken"
@@ -20208,6 +20208,12 @@ msgstr "Its sessions and API tokens stop working at once, and nobody can sign in
 msgid "tenants.delete-consequence-data-restorable"
 msgstr "Its registries, upstream credentials and bucket settings are kept but become unreachable until it is restored."
 
+#. Consequence listed in the delete confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.delete-consequence-limit"
+msgstr "It stops counting toward your organization's tenant limit."
+
 #. Consequence listed in the delete confirmation. The number is how many people have an account in the tenant.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -20220,7 +20226,7 @@ msgstr "{n, plural, =0 {It has no members, so nobody loses access.} one {# perso
 msgid "tenants.delete-consequence-restore"
 msgstr "An organization owner can restore it from the removed tenants. Nobody has access then until it is granted again, and its tokens stay revoked."
 
-#. Consequence listed in the delete confirmation.
+#. Consequence listed in the delete confirmation. The slug is the tenant's short unique identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.delete-consequence-slug"
@@ -20351,6 +20357,12 @@ msgstr "Removed"
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.fact-slug"
 msgstr "Slug"
+
+#. Label in the details panel for whether the tenant is removed or being purged.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.fact-status"
+msgstr "Status"
 
 #. Name of the toolbar filter that adds removed (deleted) tenants to the list.
 #. js-lingui-explicit-id
@@ -20556,6 +20568,120 @@ msgstr "Person"
 msgid "tenants.person-required"
 msgstr "Choose a person."
 
+#. Button and menu item that opens the confirmation to permanently delete a removed tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-action"
+msgstr "Purge tenant"
+
+#. Impact on package clients, shown in the purge confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-client-impact"
+msgstr "Package managers and CI jobs that used this tenant's registries or tokens are already cut off, and can't be brought back."
+
+#. Button that permanently deletes the removed tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-confirm"
+msgstr "Purge tenant"
+
+#. Consequence listed in the purge confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-consequence-audit"
+msgstr "Its audit events are kept."
+
+#. Consequence listed in the purge confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-consequence-background"
+msgstr "This happens in the background and can't be undone or stopped. The tenant shows as purging until it is gone."
+
+#. Consequence listed in the purge confirmation. A bucket is the object storage the tenant's content is kept in.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-consequence-bucket"
+msgstr "The tenant's own bucket itself is not touched."
+
+#. Consequence listed in the purge confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-consequence-data"
+msgstr "Its registries, artifacts, credentials, tokens, members and settings are deleted for good, along with the objects stored for its registries."
+
+#. Consequence listed in the purge confirmation.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-consequence-final"
+msgstr "It can never be restored."
+
+#. Consequence listed in the purge confirmation. The slug is the tenant's short unique identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-consequence-slug"
+msgstr "Its slug becomes free for a new tenant to use."
+
+#. Effect line of the purge confirmation. The placeholder is the name of the tenant, shown in bold.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/purge-dialog.tsx
+msgid "tenants.purge-effect"
+msgstr "This permanently deletes the removed tenant <0>{name}</0>. It can't be undone."
+
+#. First sentence of the error in the purge confirmation. The reason follows it. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-failed"
+msgstr "Couldn't purge {name}."
+
+#. Reason shown when purging finds the tenant already gone.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-gone"
+msgstr "That tenant was already purged."
+
+#. Reason shown when purging is refused because the tenant is still live.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-not-deleted"
+msgstr "That tenant isn't deleted, so it can't be purged. Delete it first."
+
+#. Shown after a purge could not be started.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-retry"
+msgstr "The tenant stays deleted and can't be restored. Purge it again to finish."
+
+#. Notification after a purge was accepted. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-started"
+msgstr "Purge of {name} started. It finishes in the background."
+
+#. Title of the purge confirmation. The placeholder is the name of the tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-title"
+msgstr "Purge {name}?"
+
+#. Reason shown when purging is refused because the storage can't delete a tenant's objects.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purge-unsupported"
+msgstr "Storage here can't delete a tenant's content, so the tenant can't be purged."
+
+#. Notification when a purge in the background has finished and the tenant is gone. The placeholder is the name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purged"
+msgstr "{name} purged"
+
+#. Banner in the details panel of a tenant whose purge has started.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.purging-banner"
+msgstr "A purge of this tenant has started, so it can't be restored. Purge it again to finish deleting it."
+
 #. Last line of a confirmation: the action is audited.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
@@ -20585,12 +20711,6 @@ msgstr "This tenant was removed. Restoring it brings back its registries and set
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.removed-chip"
 msgstr "Showing removed tenants"
-
-#. Tag on a tenant that has been removed (deleted).
-#. js-lingui-explicit-id
-#: src/app/screens/tenants/tenants.messages.ts
-msgid "tenants.removed-tag"
-msgstr "Removed"
 
 #. Button and menu item that opens the dialog to rename a tenant.
 #. js-lingui-explicit-id
@@ -20664,11 +20784,11 @@ msgstr "Couldn't restore the tenant."
 msgid "tenants.restore-gone"
 msgstr "That tenant isn't removed, or no longer exists."
 
-#. Reason shown when restoring is refused because the slug is taken.
+#. Reason shown when restoring is refused because a purge of the tenant has started.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
-msgid "tenants.restore-slug-taken"
-msgstr "Another tenant now uses this tenant's slug, so it can't be restored."
+msgid "tenants.restore-purging"
+msgstr "A purge of this tenant has started, so it can't be restored. Purge it again to finish deleting it."
 
 #. Button that restores the tenant.
 #. js-lingui-explicit-id
@@ -20765,6 +20885,18 @@ msgstr "Search name or slug"
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.slug-note"
 msgstr "Set when the tenant was added. It can't change."
+
+#. Status of a removed tenant whose purge has started: it can't be restored and the purge can be repeated until it finishes. One word.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.status-purging"
+msgstr "Purging"
+
+#. Status of a tenant that has been removed (deleted) and can still be restored. One word.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.status-removed"
+msgstr "Removed"
 
 #. Button and menu item that moves the person's session into the tenant, so they work in it.
 #. js-lingui-explicit-id

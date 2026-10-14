@@ -14,7 +14,9 @@ import { Tenants } from "./tenants";
 import type { TenantsSearch } from "./tenants-state";
 import {
   callsOf,
+  derived,
   failure,
+  finishPurges,
   newWorld,
   stubTenantsApi,
   tenant,
@@ -205,11 +207,11 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
     expect(screen.queryByRole("option", { name: "Auditor" })).toBeNull();
   });
 
-  it("turns the server's slug conflict into a sentence in the dialog", async () => {
+  it("falls back to a sentence when the slug conflict carries no detail", async () => {
     const world = newWorld({
       fail: (c) =>
         c.method === "POST" && c.path.endsWith("/o1/tenants")
-          ? failure(409, "conflict", "slug is already in use", "slug")
+          ? failure(409, "conflict", "conflict")
           : undefined,
     });
     stubTenantsApi(world);
@@ -274,10 +276,14 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
     expect(await screen.findByText("legacy restored")).toBeInTheDocument();
   });
 
-  it("says why a restore failed when the slug has been reused", async () => {
+  it("says why a restore failed when a purge of the tenant has started", async () => {
+    // A stale view: the row was listed as plain Removed before the purge began.
     const world = newWorld({
       removed: [removedTenant()],
-      slugTaken: true,
+      fail: (c) =>
+        c.method === "POST" && c.path.endsWith("/t9/restore")
+          ? failure(409, "conflict", "tenant is being purged")
+          : undefined,
     });
     stubTenantsApi(world);
     const { user } = renderPage(owner, { removed: "show" });
@@ -291,10 +297,285 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
       within(dialog).getByRole("button", { name: "Restore tenant" }),
     );
     expect(
+      await within(dialog).findByText(/A purge of this tenant has started/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a removed tenant with a Removed status chip in the list and the inspector", async () => {
+    stubTenantsApi(newWorld({ removed: [removedTenant()] }));
+    renderPage(owner, { removed: "show", tenant: "t9" });
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row", { hidden: true })).toHaveLength(5),
+    );
+    const chip = rowOf(t, "legacy").querySelector(
+      "[data-slot=tenant-status]",
+    ) as HTMLElement;
+    expect(chip).toHaveTextContent("Removed");
+    expect(chip).toHaveAttribute("data-status", "removed");
+    expect(within(rowOf(t, "platform-team")).queryByText("Removed")).toBeNull();
+    const drawer = await screen.findByRole("dialog", { name: /legacy/ });
+    expect(drawer.querySelector("[data-slot=tenant-status]")).toHaveTextContent(
+      "Removed",
+    );
+    expect(
+      within(drawer).getByRole("button", { name: "Restore tenant" }),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole("button", { name: "Purge tenant" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a Purging chip and offers no restore once a purge has started", async () => {
+    const world = newWorld({
+      removed: [removedTenant()],
+      purging: ["t9"],
+    });
+    stubTenantsApi(world);
+    const first = renderPage(owner, { removed: "show" });
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(5));
+    expect(
+      rowOf(t, "legacy").querySelector("[data-slot=tenant-status]"),
+    ).toHaveTextContent("Purging");
+    await first.user.click(
+      within(rowOf(t, "legacy")).getByRole("button", {
+        name: "Actions for legacy",
+      }),
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: "Purge tenant" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Restore tenant" }),
+    ).toBeNull();
+    first.unmount();
+
+    renderPage(owner, { removed: "show", tenant: "t9" });
+    const drawer = await screen.findByRole("dialog", { name: /legacy/ });
+    expect(drawer.querySelector("[data-slot=tenant-status]")).toHaveTextContent(
+      "Purging",
+    );
+    expect(
+      within(drawer).getByText(/being purged in the background/),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).queryByRole("button", { name: "Restore tenant" }),
+    ).toBeNull();
+    expect(
+      within(drawer).getByRole("button", { name: "Purge tenant" }),
+    ).toBeInTheDocument();
+  });
+
+  it("purges a removed tenant after the name is typed, and drops it from the list", async () => {
+    const world = newWorld({ removed: [removedTenant()] });
+    stubTenantsApi(world);
+    const { user } = renderPage(owner, { removed: "show", tenant: "t9" });
+    const t = await table();
+    const drawer = await screen.findByRole("dialog", { name: /legacy/ });
+    await user.click(
+      within(drawer).getByRole("button", { name: "Purge tenant" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("It can never be restored");
+    expect(dialog).toHaveTextContent("Its audit events are kept");
+    expect(dialog).toHaveTextContent("Its slug becomes free");
+    expect(dialog).toHaveTextContent("happens in the background");
+    expect(dialog).toHaveTextContent("own bucket itself is not touched");
+    expect(
+      within(dialog).getByRole("button", { name: "Cancel" }),
+    ).toBeInTheDocument();
+    await user.type(within(dialog).getByRole("textbox"), "legacy");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Purge tenant" }),
+    );
+    await waitFor(() =>
+      expect(callsOf(world, "POST", /\/t9\/purge$/)).toHaveLength(1),
+    );
+    expect(
+      await screen.findByText(/Purge of legacy started/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // The tenant stays listed, now as purging, and can no longer be restored.
+    await waitFor(() =>
+      expect(
+        rowOf(t, "legacy").querySelector("[data-slot=tenant-status]"),
+      ).toHaveTextContent("Purging"),
+    );
+    expect(
+      within(await screen.findByRole("dialog", { name: /legacy/ })).queryByRole(
+        "button",
+        { name: "Restore tenant" },
+      ),
+    ).toBeNull();
+  });
+
+  it("polls the removed list while a purge runs, then announces it and closes the inspector", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const world = newWorld({
+        removed: [removedTenant()],
+        purging: ["t9"],
+      });
+      stubTenantsApi(world);
+      renderPage(owner, { removed: "show", tenant: "t9" });
+      const t = await table();
+      await screen.findByRole("dialog", { name: /legacy/ });
+      const reads = () =>
+        callsOf(world, "GET", /\/o1\/tenants$/).filter((c) =>
+          c.query.includes("include_deleted=true"),
+        ).length;
+      const before = reads();
+      await vi.advanceTimersByTimeAsync(5100);
+      await waitFor(() => expect(reads()).toBeGreaterThan(before));
+      expect(
+        within(t).getByText("legacy", { selector: "a" }),
+      ).toBeInTheDocument();
+
+      finishPurges(world);
+      await vi.advanceTimersByTimeAsync(5100);
+      expect(await screen.findByText("legacy purged")).toBeInTheDocument();
+      await waitFor(() => expect(within(t).queryByText("legacy")).toBeNull());
+      expect(screen.queryByRole("dialog", { name: /legacy/ })).toBeNull();
+
+      // Nothing is purging now, so the polling stops.
+      const settled = reads();
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(reads()).toBe(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not poll when no listed tenant is purging", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const world = newWorld({ removed: [removedTenant()] });
+      stubTenantsApi(world);
+      renderPage(owner, { removed: "show" });
+      const t = await table();
+      await waitFor(() =>
+        expect(within(t).getAllByRole("row")).toHaveLength(5),
+      );
+      const settled = callsOf(world, "GET", /\/o1\/tenants$/).length;
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(callsOf(world, "GET", /\/o1\/tenants$/)).toHaveLength(settled);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not purge until the typed name matches", async () => {
+    const world = newWorld({ removed: [removedTenant()] });
+    stubTenantsApi(world);
+    const { user } = renderPage(owner, { removed: "show", purge: "t9" });
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "leg");
+    expect(
+      within(dialog).getByRole("button", { name: "Purge tenant" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(callsOf(world, "POST", /\/purge$/)).toHaveLength(0);
+  });
+
+  it.each([
+    [409, "conflict", /isn't deleted, so it can't be purged/],
+    [501, "not_implemented", /can't delete a tenant's content/],
+    [500, "internal_error", /Try again in a moment/],
+  ])(
+    "explains a %i answer to a purge in the dialog",
+    async (status, code, text) => {
+      const world = newWorld({
+        removed: [removedTenant()],
+        fail: (c) =>
+          c.method === "POST" && c.path.endsWith("/purge")
+            ? failure(status, code, "refused")
+            : undefined,
+      });
+      stubTenantsApi(world);
+      const { user } = renderPage(owner, { removed: "show", purge: "t9" });
+      const dialog = await screen.findByRole("alertdialog");
+      await user.type(within(dialog).getByRole("textbox"), "legacy");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Purge tenant" }),
+      );
+      expect(await within(dialog).findByText(text)).toBeInTheDocument();
+    },
+  );
+
+  it("closes the purge dialog when the tenant is already gone", async () => {
+    const world = newWorld({
+      removed: [removedTenant()],
+      fail: (c) =>
+        c.method === "POST" && c.path.endsWith("/purge")
+          ? failure(404, "not_found", "tenant not found")
+          : undefined,
+    });
+    stubTenantsApi(world);
+    const { user } = renderPage(owner, { removed: "show", purge: "t9" });
+    const dialog = await screen.findByRole("alertdialog");
+    await user.type(within(dialog).getByRole("textbox"), "legacy");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Purge tenant" }),
+    );
+    expect(
+      await screen.findByText("That tenant was already purged."),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  it("makes the purge unavailable, with the permission named, without org_tenants:write", async () => {
+    const world = newWorld({ removed: [removedTenant()] });
+    stubTenantsApi(world);
+    const reader: Me = {
+      ...owner,
+      permissions: ["org_tenants:read", "entitlements:read"],
+    };
+    const { user } = renderPage(reader, { removed: "show" });
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(5));
+    await user.click(
+      within(rowOf(t, "legacy")).getByRole("button", {
+        name: "Actions for legacy",
+      }),
+    );
+    const item = await screen.findByRole("menuitem", { name: "Purge tenant" });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveAccessibleDescription(/org_tenants:write/);
+    await user.click(item);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(callsOf(world, "POST", /\/purge$/)).toHaveLength(0);
+  });
+
+  it("names the deleted tenant that holds the slug when an add is refused", async () => {
+    const held = tenant("t9", "legacy", { slug: derived("Legacy") });
+    const world = newWorld({ removed: [held] });
+    stubTenantsApi(world);
+    const { user } = renderPage(owner, { new: "add" });
+    const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
+    await within(dialog).findByRole("combobox", { name: /Add me as/ });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /^Name/ }),
+      "Legacy",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add tenant" }),
+    );
+    expect(
       await within(dialog).findByText(
-        /Another tenant now uses this tenant's slug/,
+        /held by the deleted tenant t9 \(legacy\); restore that tenant, or purge it/,
       ),
     ).toBeInTheDocument();
+  });
+
+  it("says nothing about freeing the slug when deleting, only that the tenant keeps it", async () => {
+    stubTenantsApi(newWorld({ currentId: "t2" }));
+    const { user } = renderPage();
+    await pickItem(user, "data-eng", "Delete tenant");
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent("It keeps its slug while it is deleted");
+    expect(dialog).toHaveTextContent("Only purging the deleted tenant frees");
+    expect(dialog).toHaveTextContent("stops counting toward");
+    expect(dialog).not.toHaveTextContent("slug are freed");
   });
 
   it("does not count removed tenants toward the limit", async () => {

@@ -89,12 +89,8 @@ func TestTenantCRUD(t *testing.T) {
 		t.Fatalf("GetTenant (deleted): got %v, want tenancy.ErrNotFound", err)
 	}
 
-	reborn, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team II", slug)
-	if err != nil {
-		t.Fatalf("CreateTenant (slug reuse after delete): %v", err)
-	}
-	if reborn.Slug != slug {
-		t.Fatalf("CreateTenant (slug reuse): got slug %q, want %q", reborn.Slug, slug)
+	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Platform Team II", slug); !errors.Is(err, tenancy.ErrSlugTaken) {
+		t.Fatalf("CreateTenant (slug of a deleted tenant): got %v, want ErrSlugTaken", err)
 	}
 }
 

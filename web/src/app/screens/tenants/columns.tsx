@@ -11,6 +11,7 @@ import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 
 import { Timestamp } from "../../lib/timestamp";
+import { TenantStatus } from "./tenant-status";
 import type { TenantRow } from "./tenants-model";
 import type { TenantsMessages } from "./tenants.messages";
 
@@ -21,6 +22,7 @@ export interface RowGates {
   grant: string | undefined;
   delete: string | undefined;
   restore: string | undefined;
+  purge: string | undefined;
 }
 
 export interface ColumnOptions {
@@ -35,6 +37,7 @@ export interface ColumnOptions {
   onGrant: (row: TenantRow) => void;
   onDelete: (row: TenantRow) => void;
   onRestore: (row: TenantRow) => void;
+  onPurge: (row: TenantRow) => void;
   onCopySlug: (row: TenantRow) => void;
 }
 
@@ -66,6 +69,7 @@ export function tenantColumns({
   onGrant,
   onDelete,
   onRestore,
+  onPurge,
   onCopySlug,
 }: ColumnOptions): readonly TableColumn<TenantRow>[] {
   // A removed tenant is ghosted: the facts stay readable, the colour steps back.
@@ -93,7 +97,7 @@ export function tenantColumns({
             {row.name}
           </Link>
           {row.id === currentId ? <Badge>{t.currentTag}</Badge> : null}
-          {row.removed ? <Badge>{t.removedTag}</Badge> : null}
+          <TenantStatus row={row} messages={t} />
         </span>
       ),
     },
@@ -160,13 +164,25 @@ export function tenantColumns({
                 {t.copySlug}
               </DropdownMenuItem>
               {row.removed ? (
-                <DropdownMenuItem
-                  icon={<Icon name="undo" size={16} />}
-                  {...reason(gate.restore)}
-                  onSelect={() => onRestore(row)}
-                >
-                  {t.restoreAction}
-                </DropdownMenuItem>
+                <>
+                  {row.purging ? null : (
+                    <DropdownMenuItem
+                      icon={<Icon name="undo" size={16} />}
+                      {...reason(gate.restore)}
+                      onSelect={() => onRestore(row)}
+                    >
+                      {t.restoreAction}
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem
+                    variant="danger"
+                    icon={<Icon name="delete" size={16} />}
+                    {...reason(gate.purge)}
+                    onSelect={() => onPurge(row)}
+                  >
+                    {t.purgeAction}
+                  </DropdownMenuItem>
+                </>
               ) : (
                 <>
                   <DropdownMenuItem

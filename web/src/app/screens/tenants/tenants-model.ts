@@ -51,10 +51,25 @@ export function quotaState(
 export interface TenantRow extends OrgTenant {
   /** The tenant is removed (listed with "Show removed"). */
   removed: boolean;
+  /** A purge of the removed tenant has begun: it can no longer be restored, only purged again. */
+  purging: boolean;
 }
 
+export type TenantStatus = "active" | "removed" | "purging";
+
 export function tenantRows(tenants: readonly OrgTenant[]): TenantRow[] {
-  return tenants.map((t) => ({ ...t, removed: t.deleted_at !== undefined }));
+  return tenants.map((t) => {
+    const removed = t.deleted_at !== undefined;
+    return {
+      ...t,
+      removed,
+      purging: removed && t.purge_started_at !== undefined,
+    };
+  });
+}
+
+export function tenantStatus(row: TenantRow): TenantStatus {
+  return row.purging ? "purging" : row.removed ? "removed" : "active";
 }
 
 /**

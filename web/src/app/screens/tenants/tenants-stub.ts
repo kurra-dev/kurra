@@ -76,8 +76,8 @@ export interface TenantsWorld {
   registries: Record<string, number>;
   /** The tenant the caller is working in: deleting it is a 409. */
   currentId: string;
-  /** Restoring answers 409 (the slug has been reused). */
-  slugTaken: boolean;
+  /** Ids of removed tenants whose purge has started: they list `purge_started_at` and can't be restored. */
+  purging: string[];
   /** The roles the roles list answers with (404 when empty, as a build without the roles routes does). */
   roles: { name: string; permissions: string[] }[];
   /** Answer a request with this instead of the normal handling. */
@@ -130,7 +130,7 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
     removed: [],
     registries: {},
     currentId: "t1",
-    slugTaken: false,
+    purging: [],
     roles: [],
     calls: [],
     ...over,
@@ -138,7 +138,7 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
 }
 
 /** What the server derives for an omitted slug: lower case words and a random suffix. */
-const derived = (name: string) =>
+export const derived = (name: string) =>
   `${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-9f8e7d6c`;
 
 /** A tenant as the list returns it: with its counts (and `deleted_at` when removed). */
@@ -155,6 +155,9 @@ function counted(
     registry_count: world.registries[t.id] ?? 0,
     token_count: 0,
     ...(deletedAt ? { deleted_at: deletedAt } : {}),
+    ...(deletedAt && world.purging.includes(t.id)
+      ? { purge_started_at: deletedAt }
+      : {}),
   };
 }
 
@@ -217,8 +220,20 @@ export function stubTenantsApi(world: TenantsWorld) {
         };
         if (!name.trim())
           return failure(422, "validation_error", "name is required", "name");
+        const wanted = slug ?? derived(name);
+        // A removed tenant keeps its slug until it is purged.
+        const holder = world.removed.find((t) => t.slug === wanted);
+        if (holder)
+          return failure(
+            409,
+            "conflict",
+            `slug "${wanted}" is held by the deleted tenant ${holder.id} (${holder.name}); restore that tenant, or purge it to free the slug`,
+            "slug",
+          );
+        if (world.tenants.some((t) => t.slug === wanted))
+          return failure(409, "conflict", "slug is already in use", "slug");
         const created = tenant(`t${world.tenants.length + 10}`, name, {
-          slug: slug ?? derived(name),
+          slug: wanted,
         });
         world.tenants = [...world.tenants, created];
         return json(
@@ -254,13 +269,30 @@ export function stubTenantsApi(world: TenantsWorld) {
       const id = m[1];
       const found = world.removed.find((t) => t.id === id);
       if (!found) return failure(404, "not_found", "tenant not found");
-      if (world.slugTaken)
-        return failure(409, "conflict", "slug is already in use", "slug");
+      if (world.purging.includes(id ?? ""))
+        return failure(
+          409,
+          "conflict",
+          "tenant is being purged and can no longer be restored",
+        );
       world.removed = world.removed.filter((t) => t.id !== id);
       world.tenants = [...world.tenants, found];
       const grant = (body as { grant_creator?: string } | undefined)
         ?.grant_creator;
       return json(grant ? { ...found, creator_role: grant } : found);
+    }
+    m = p.match(/^\/api\/v1\/organizations\/o1\/tenants\/([^/]+)\/purge$/);
+    if (m && method === "POST") {
+      const id = m[1] ?? "";
+      if (world.tenants.some((t) => t.id === id))
+        return failure(409, "conflict", "tenant is not deleted");
+      if (!world.removed.some((t) => t.id === id))
+        return failure(404, "not_found", "tenant not found");
+      // Accepted: the tenant stays listed as purging until `finishPurges` plays the background job.
+      if (!world.purging.includes(id)) world.purging = [...world.purging, id];
+      const accepted = { purge_started_at: "2026-06-02T10:00:00Z" };
+      expectMatchesSpec("PurgeTenantResponse", accepted);
+      return json(accepted, 202);
     }
     m = p.match(/^\/api\/v1\/organizations\/o1\/tenants\/([^/]+)$/);
     if (m) {
@@ -327,6 +359,12 @@ export function stubTenantsApi(world: TenantsWorld) {
   });
   vi.stubGlobal("fetch", fn);
   return fn;
+}
+
+/** The background purge job finishing: every purging tenant leaves the list and its slug is free. */
+export function finishPurges(world: TenantsWorld) {
+  world.removed = world.removed.filter((t) => !world.purging.includes(t.id));
+  world.purging = [];
 }
 
 /** The calls of one kind, in order. */

@@ -17,6 +17,9 @@ type OrgTenant struct {
 	// TokenCount is the number of tokens that are neither revoked nor expired.
 	TokenCount int        `json:"token_count"`
 	DeletedAt  *time.Time `json:"deleted_at,omitempty"`
+	// PurgeStartedAt is set once a purge of the removed tenant has begun. The
+	// tenant can no longer be restored; repeating the purge finishes it.
+	PurgeStartedAt *time.Time `json:"purge_started_at,omitempty"`
 } //@name OrgTenant
 
 // OrgTenantListFilter narrows ListOrgTenants. Limit <= 0 means the default
@@ -37,9 +40,9 @@ type OrgTenantPage struct {
 }
 
 // OrgTenantStore is the optional extension of Store behind the organization
-// tenant list's counts, its removed-tenant view and tenant restore. The
-// admin API falls back to Store.ListTenantsForOrg, with no counts and no
-// restore, when the store does not provide it.
+// tenant list's counts, its removed-tenant view, tenant restore and purge.
+// The admin API falls back to Store.ListTenantsForOrg, with no counts, no
+// restore and no purge, when the store does not provide it.
 type OrgTenantStore interface {
 	// ListOrgTenants returns organizationID's tenants ordered by name, with
 	// the counts computed in one grouped query rather than per row.
@@ -52,7 +55,28 @@ type OrgTenantStore interface {
 	// only: in the same transaction every token, session, membership and
 	// pending invite the tenant held is revoked or removed, so nobody has
 	// access until it is granted again. Returns ErrNotFound when the tenant
-	// is not removed and ErrSlugTaken when another live tenant has since
-	// taken its slug.
+	// is not removed and ErrPurging when its purge has started.
 	RestoreTenant(ctx context.Context, organizationID, id string) (Tenant, error)
+	// GetDeletedTenantBySlug returns the removed tenant of organizationID that
+	// holds slug, or ErrNotFound when none does.
+	GetDeletedTenantBySlug(ctx context.Context, organizationID, slug string) (Tenant, error)
+	// BeginTenantPurge marks a removed tenant as being purged, which ends
+	// the possibility of restoring it, and returns when it was marked.
+	// Marking an already marked tenant is not an error and keeps the first
+	// time, so a purge can be requested again. Returns ErrNotFound when the
+	// tenant does not exist, belongs to another organization or is not
+	// removed.
+	BeginTenantPurge(ctx context.Context, organizationID, id string) (time.Time, error)
+	// ListPurgingTenants returns up to limit removed tenants whose purge has
+	// begun and not finished, oldest mark first.
+	ListPurgingTenants(ctx context.Context, limit int) ([]Tenant, error)
+	// FinishTenantPurge deletes the row of a tenant marked by BeginTenantPurge,
+	// and with it everything that references the tenant, freeing its slug.
+	// Audit events are not tenant rows and stay. Returns ErrNotFound when
+	// the tenant is not marked.
+	FinishTenantPurge(ctx context.Context, organizationID, id string) error
+	// DiscardTenant deletes the row of a live tenant outright, for undoing a
+	// create that failed after the row was written. Returns ErrNotFound when
+	// the tenant is not a live tenant of organizationID.
+	DiscardTenant(ctx context.Context, organizationID, id string) error
 }

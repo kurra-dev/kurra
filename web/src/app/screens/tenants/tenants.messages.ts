@@ -615,10 +615,17 @@ export function useTenantsMessages() {
           comment:
             "Consequence listed in the delete confirmation. The number is how many people have an account in the tenant.",
         }),
-      deleteConsequenceSlug: t({
-        id: "tenants.delete-consequence-slug",
+      deleteConsequenceLimit: t({
+        id: "tenants.delete-consequence-limit",
         message: "It stops counting toward your organization's tenant limit.",
         comment: "Consequence listed in the delete confirmation.",
+      }),
+      deleteConsequenceSlug: t({
+        id: "tenants.delete-consequence-slug",
+        message:
+          "It keeps its slug while it is deleted, however long that is, so no other tenant can use it. Only purging the deleted tenant frees the slug.",
+        comment:
+          "Consequence listed in the delete confirmation. The slug is the tenant's short unique identifier.",
       }),
       deleteClientImpact: t({
         id: "tenants.delete-client-impact",
@@ -703,10 +710,23 @@ export function useTenantsMessages() {
         message: "Showing removed tenants",
         comment: "Applied-filter chip while removed tenants are listed.",
       }),
-      removedTag: t({
-        id: "tenants.removed-tag",
+      statusRemoved: t({
+        id: "tenants.status-removed",
         message: "Removed",
-        comment: "Tag on a tenant that has been removed (deleted).",
+        comment:
+          "Status of a tenant that has been removed (deleted) and can still be restored. One word.",
+      }),
+      statusPurging: t({
+        id: "tenants.status-purging",
+        message: "Purging",
+        comment:
+          "Status of a removed tenant whose purge has started: it can't be restored and the purge can be repeated until it finishes. One word.",
+      }),
+      factStatus: t({
+        id: "tenants.fact-status",
+        message: "Status",
+        comment:
+          "Label in the details panel for whether the tenant is removed or being purged.",
       }),
       factRemoved: t({
         id: "tenants.fact-removed",
@@ -719,6 +739,13 @@ export function useTenantsMessages() {
         message:
           "This tenant was removed. Restoring it brings back its registries and settings, but not anyone's access: that has to be granted again.",
         comment: "Banner in the details panel of a removed tenant.",
+      }),
+      purgingBanner: t({
+        id: "tenants.purging-banner",
+        message:
+          "This tenant is being purged in the background, so it can't be restored. It leaves the list when the purge finishes.",
+        comment:
+          "Banner in the details panel of a tenant whose purge has started.",
       }),
       restoreAction: t({
         id: "tenants.restore-action",
@@ -757,12 +784,11 @@ export function useTenantsMessages() {
           comment:
             "Notification after restoring a tenant. The placeholder is the name.",
         }),
-      restoreSlugTaken: t({
-        id: "tenants.restore-slug-taken",
-        message:
-          "Another tenant now uses this tenant's slug, so it can't be restored.",
+      restorePurging: t({
+        id: "tenants.restore-purging",
+        message: "A purge of this tenant has started, so it can't be restored.",
         comment:
-          "Reason shown when restoring is refused because the slug is taken.",
+          "Reason shown when restoring is refused because a purge of the tenant has started.",
       }),
       restoreGone: t({
         id: "tenants.restore-gone",
@@ -799,7 +825,113 @@ export function useTenantsMessages() {
         id: "tenants.add-slug-taken",
         message: "Another tenant already uses that slug. Try again.",
         comment:
-          "Reason shown when creating is refused because the slug is taken.",
+          "Reason shown when creating is refused because the slug is taken and the server gave no detail.",
+      }),
+
+      // Purge.
+      purgeAction: t({
+        id: "tenants.purge-action",
+        message: "Purge tenant",
+        comment:
+          "Button and menu item that opens the confirmation to permanently delete a removed tenant.",
+      }),
+      purgeTitle: (name: string) =>
+        t({
+          id: "tenants.purge-title",
+          message: `Purge ${{ name }}?`,
+          comment:
+            "Title of the purge confirmation. The placeholder is the name of the tenant.",
+        }),
+      purgeConsequenceData: t({
+        id: "tenants.purge-consequence-data",
+        message:
+          "Its registries, artifacts, credentials, tokens, members and settings are deleted for good, along with the objects stored for its registries.",
+        comment: "Consequence listed in the purge confirmation.",
+      }),
+      purgeConsequenceBackground: t({
+        id: "tenants.purge-consequence-background",
+        message:
+          "This happens in the background and can't be undone or stopped. The tenant shows as purging until it is gone.",
+        comment: "Consequence listed in the purge confirmation.",
+      }),
+      purgeConsequenceBucket: t({
+        id: "tenants.purge-consequence-bucket",
+        message: "The tenant's own bucket itself is not touched.",
+        comment:
+          "Consequence listed in the purge confirmation. A bucket is the object storage the tenant's content is kept in.",
+      }),
+      purgeConsequenceAudit: t({
+        id: "tenants.purge-consequence-audit",
+        message: "Its audit events are kept.",
+        comment: "Consequence listed in the purge confirmation.",
+      }),
+      purgeConsequenceSlug: t({
+        id: "tenants.purge-consequence-slug",
+        message:
+          "Its slug becomes free for a new tenant once the purge finishes.",
+        comment:
+          "Consequence listed in the purge confirmation. The slug is the tenant's short unique identifier.",
+      }),
+      purgeConsequenceFinal: t({
+        id: "tenants.purge-consequence-final",
+        message: "It can never be restored.",
+        comment: "Consequence listed in the purge confirmation.",
+      }),
+      purgeClientImpact: t({
+        id: "tenants.purge-client-impact",
+        message:
+          "Package managers and CI jobs that used this tenant's registries or tokens are already cut off, and can't be brought back.",
+        comment: "Impact on package clients, shown in the purge confirmation.",
+      }),
+      purgeConfirm: t({
+        id: "tenants.purge-confirm",
+        message: "Purge tenant",
+        comment: "Button that permanently deletes the removed tenant.",
+      }),
+      purgeFailed: (name: string) =>
+        t({
+          id: "tenants.purge-failed",
+          message: `Couldn't purge ${{ name }}.`,
+          comment:
+            "First sentence of the error in the purge confirmation. The reason follows it. The placeholder is the name.",
+        }),
+      purgeStarted: (name: string) =>
+        t({
+          id: "tenants.purge-started",
+          message: `Purge of ${{ name }} started. It finishes in the background.`,
+          comment:
+            "Notification after a purge was accepted. The placeholder is the name.",
+        }),
+      purged: (name: string) =>
+        t({
+          id: "tenants.purged",
+          message: `${{ name }} purged`,
+          comment:
+            "Notification when a purge in the background has finished and the tenant is gone. The placeholder is the name.",
+        }),
+      purgeGone: t({
+        id: "tenants.purge-gone",
+        message: "That tenant was already purged.",
+        comment: "Reason shown when purging finds the tenant already gone.",
+      }),
+      purgeNotDeleted: t({
+        id: "tenants.purge-not-deleted",
+        message:
+          "That tenant isn't deleted, so it can't be purged. Delete it first.",
+        comment:
+          "Reason shown when purging is refused because the tenant is still live.",
+      }),
+      purgeUnsupported: t({
+        id: "tenants.purge-unsupported",
+        message:
+          "Storage here can't delete a tenant's content, so the tenant can't be purged.",
+        comment:
+          "Reason shown when purging is refused because the storage can't delete a tenant's objects.",
+      }),
+      purgeRetry: t({
+        id: "tenants.purge-retry",
+        message: "Try again in a moment.",
+        comment: "Shown after a purge could not be started.",
       }),
     }),
     [t, format, roles],

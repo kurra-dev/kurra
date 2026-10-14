@@ -31,6 +31,8 @@ type dbRegistry struct {
 	DeletedAt            *time.Time     `bun:"deleted_at"`
 	PurgedAt             *time.Time     `bun:"purged_at"`
 	ContentDeletedAt     *time.Time     `bun:"content_deleted_at"`
+	// TenantRemoved is read with the row, never written.
+	TenantRemoved bool `bun:"tenant_removed,scanonly"`
 }
 
 func (r dbRegistry) toDomain() registries.Registry {
@@ -55,6 +57,7 @@ func (r dbRegistry) toDomain() registries.Registry {
 		DeletedAt:            r.DeletedAt,
 		PurgedAt:             r.PurgedAt,
 		ContentDeletedAt:     r.ContentDeletedAt,
+		TenantRemoved:        r.TenantRemoved,
 	}
 }
 

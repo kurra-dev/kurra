@@ -1,6 +1,6 @@
 # Tenants page (`/organization/tenants`)
 
-Route: `routes/_authenticated.organization.tenants.tsx` (search params `q`, `sort`, `dir`, `tenant`, `new`, `rename`, `grant`). Nav item
+Route: `routes/_authenticated.organization.tenants.tsx` (search params `q`, `sort`, `dir`, `tenant`, `new`, `rename`, `grant`, `restore`, `purge`, `removed`). Nav item
 `organization.tenants` (`implemented: true`), section Organization, label "Tenants", permission `org_tenants:read`, count = the tenants of the
 organization. No route guard: a direct visit without the key shows the page's own no-access state.
 
@@ -33,13 +33,14 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
   it, cursor pagination ordered by `(name, id)` (`limit` default 50, at most 200). The page reads every page (200 at a time). Each tenant
   carries `member_count`, `registry_count` (registries that are not removed) and `token_count` (live, unexpired tokens), computed in one
   grouped query, and the list answers `meta.total` (the tenants the request lists across all pages). `include_deleted=true` adds removed
-  tenants, each with `deleted_at`; the page reads that as a second list only while "Show removed" is on, so toggling it never blanks the live
+  tenants, each with `deleted_at` (and `purge_started_at` once a purge has begun); the page reads that as a second list only while "Show removed" is on, so toggling it never blanks the live
   list. The shell's menu count reads `meta.total` through `lib/queries/org-tenants-api.ts`, which both the menu and this page import (the
   writes in `lib/queries/org-tenants.ts` import the shell's keys, so the shared reader lives apart to avoid an import cycle).
 - `POST /organizations/{o}/tenants` (`org_tenants:write`, audited `tenant.create`): body `{name, slug?, grant_creator?}`. The name is
   trimmed, required and at most 80 characters (`422`, field `name`); `slug` may be omitted (the server derives it from the name with a random
   suffix, `tenancy.DeriveSlug`) and, when given, must be lower case letters, digits and inner hyphens, at most 63 (`422`, field `slug`); a
-  slug in use is `409 conflict` (field `slug`). The page sends the name only (plus `grant_creator`). `grant_creator` is a system role the
+  slug in use is `409 conflict` (field `slug`); a slug held by a deleted tenant of the same organization is the same `409`, and its
+  message names that tenant (id and name) and says to restore or purge it. The page sends the name only (plus `grant_creator`). `grant_creator` is a system role the
   caller is added with in the same request; the caller may only grant a role whose permissions they hold (`403 permission_escalation`) and it
   counts against the seat limit (`403 quota_exceeded`); on any failure no tenant is created. The response carries `creator_role` when honoured.
   `403 quota_exceeded` ("organization has reached its tenant limit (N)") when the count of live tenants is at the limit. Seeds the tenant's
@@ -52,12 +53,19 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
   leaves every list, and its bearer tokens and browser sessions stop authenticating on their very next use. Nothing is purged: members,
   tokens, registries, credentials and the bucket are kept as rows, not cascaded. It answers `409 conflict` (field `tenant_id`) for the tenant
   the caller's session or token is working in, whatever the caller type; a principal with no tenant binding may delete any tenant. `404` when
-  already gone. A deleted tenant frees its slug and its place in the tenant limit.
+  already gone. A deleted tenant frees its place in the tenant limit but **keeps its slug**, however long it stays deleted: only a purge
+  frees the slug. Its mirrors and hosted registries answer `404`.
 - `POST /organizations/{o}/tenants/{t}/restore` (`org_tenants:write`, audited `tenant.restore`): brings a removed tenant back with
-  its registries, artifacts and settings. Removed tenants are kept indefinitely (there is no purge yet). **Access is not restored**: its tokens
+  its registries, artifacts and settings, at any time. **Access is not restored**: its tokens
   and sessions are revoked and its memberships and pending invites removed in the same transaction. Optional body `{grant_creator}` adds the
-  caller back (all or nothing). `404` for an unknown, other-organization or not-removed tenant, `409` (field `slug`) when another live tenant
-  has taken the slug, `403 quota_exceeded` past the tenant limit.
+  caller back (all or nothing). `404` for an unknown, other-organization or not-removed tenant, `409 conflict` when a purge of the tenant has
+  started (`purge_started_at`), `403 quota_exceeded` past the tenant limit. There is no slug conflict: the slug is held.
+- `POST /organizations/{o}/tenants/{t}/purge` (`org_tenants:write`, audited `tenant.purge`): irreversible and **asynchronous**. It marks the removed tenant as purging
+  and answers `202 {purge_started_at}`; a background job then deletes the tenant's stored objects, then the tenant and everything belonging
+  to it (audit events are kept, the slug is freed). Repeating it on a tenant already purging answers `202` again. `404` for an
+  unknown or other-organization tenant, `409 conflict` when the tenant is not deleted, `501 not_implemented` when storage cannot delete by
+  prefix, `500` otherwise. Progress is read from the removed list (`include_deleted=true`): the tenant carries `purge_started_at` while the
+  purge runs and is absent from the list once it has finished.
 - `GET /organizations/{o}/members` (`org_tenants:read`): one entry per email with a `{tenant_id, tenant_name, user_id, role}` per tenant account.
   The page picks who can be given access from it (the Members column comes from `member_count`).
 - `POST /organizations/{o}/tenants/{t}/members` (`org_tenants:write`, audited `tenant.member.grant`): `{email, role}`: creates the account in the
@@ -100,7 +108,8 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
 3. **Add tenant** (`?new=add`): a dialog with the name (one field), and "Add me as" (two). The slug is derived by the server.
    On success the tenant's inspector opens (with "Give access" and "Switch" in view when the creator did not
    add themselves). Server refusals land in the dialog: `403 quota_exceeded` (tenant limit, or the seat limit for "Add me as"), a `409` slug
-   conflict as "try again", any other failure as the failure line.
+   conflict as the server's own slug message (which names the deleted tenant holding the slug, when there is one) or "try again" when it
+   gives none, any other failure as the failure line.
 4. **Rename** (`?rename=<id>`): a dialog with the name (the slug stays, said in the help). Unchanged is refused before sending.
 5. **Give access** (`?grant=<id>`): a dialog with two fields: the person (an existing organization member without an account in that tenant,
    by email) and their role in that tenant (the five system roles, least access first). The old page offered this right after create and on
@@ -110,22 +119,35 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
    tenant (already here) and for a tenant without an account (with the reason: give access first).
 7. **Delete tenant**: a confirmation with a typed name. It states what the server really does: the tenant is removed from the organization, its
    sessions and tokens stop working at once, its members lose access (the count), the tenant's registries, credentials and bucket
-   are no longer reachable, and the slug and the place in the tenant limit are freed. It says the tenant can be restored by an organization
-   owner, without anyone's access. The
+   are no longer reachable, and the place in the tenant limit is freed. It says the tenant can be restored by an organization
+   owner at any time, without anyone's access, and that it keeps its slug while deleted (only a purge frees it). The
    current tenant has no delete: the action is unavailable with the reason. `404` closes the dialog as already done.
    7a. **Show removed**: a toolbar filter, `?removed=show`, with an applied chip. Removed tenants are listed after the live ones'
-   names (same order), tagged **Removed** and ghosted, with `deleted_at` in the inspector. Their row menu and inspector offer only Restore.
+   names (same order), ghosted, with a **status chip** next to the name (a glyph and the word, in the tone the registries' status uses:
+   **Removed** in the warning tone, **Purging** muted once `purge_started_at` is set), and with the same chip and `deleted_at` in the inspector.
+   Their row menu and inspector offer Restore and Purge; a purging tenant offers only Purge (a repeat is harmless).
+   While any listed tenant is purging, the removed list is read again every 5 seconds (paused in a hidden tab, stopped when none is
+   purging). When a tenant that was purging drops out of the list the page announces "<name> purged" and closes its inspector.
    7b. **Restore tenant** (`?restore=<id>`): a dialog saying what comes back (the tenant, registries and settings) and what does not
    (tokens stay revoked, members are removed: nobody has access until it is granted again) and that it counts toward the tenant limit again;
-   optionally "Add me as". On success the tenant's inspector opens. `404`, `409` (slug reused) and `403 quota_exceeded` are said in the dialog.
-8. **Gates**: no `org_tenants:read` (or a `403`) is the no-access state. Add, Rename, Give access and Delete need `org_tenants:write`: unavailable
-   with the permission named, never hidden. Switch needs nothing beyond an account in the target tenant.
+   optionally "Add me as". On success the tenant's inspector opens. `404`, `409` (a purge of the tenant has started, so it cannot be
+   restored) and `403 quota_exceeded` are said in the dialog.
+   7c. **Purge tenant** (`?purge=<id>`, removed tenants only): a confirmation with a typed name and Cancel. It states what is irreversible:
+   the tenant's registries, artifacts, credentials, tokens, members and settings and the objects stored for its registries are deleted, in the
+   background and with no undo or stop, its audit events are kept, its slug becomes free once the purge finishes, it can never be
+   restored, and the tenant's own bucket itself is not touched. On success (`202`) it closes, announces that the purge has started and will
+   finish in the background, and the tenant stays in the removed list with the Purging chip (the inspector stays open) while the list is
+   polled. `404` is treated as already gone (closes with a notice and refreshes), `409` says the tenant is not deleted, `501` says
+   storage cannot delete a tenant's content here, anything else is the generic failure plus "try again in a moment".
+8. **Gates**: no `org_tenants:read` (or a `403`) is the no-access state. Add, Rename, Give access, Delete, Restore and Purge need
+   `org_tenants:write`: unavailable with the permission named, never hidden. Switch needs nothing beyond an account in the target tenant.
 9. **States**: loading, error with Retry, first run (an organization always has the tenant it was created with, so it is rare: an Add action),
-   no match (clear search), forbidden, a link to a tenant that is gone ("That tenant isn't in this organization"), the limit reached.
+   no match (clear search), forbidden, a link to a tenant that is gone ("That tenant isn't in this organization"), the limit reached,
+   a tenant that is removed or purging (status chip, banner in the inspector).
 
 ### Audit
 
-The server records `tenant.create` (name and slug), `tenant.update` (renamed to), `tenant.delete` and `tenant.member.grant`, each with the
+The server records `tenant.create` (name and slug), `tenant.update` (renamed to), `tenant.delete`, `tenant.restore`, `tenant.purge` and `tenant.member.grant`, each with the
 actor. The confirmations end with "Recorded in the audit log". The page does not link to Activity today.
 
 ### Kept, changed, dropped against the old page
@@ -154,7 +176,7 @@ actor. The confirmations end with "Recorded in the audit log". The page does not
 
 `tenants-model.test.ts` (validation, limit, rows, filter and sort), `tenants.test.tsx` (list, search, create with its
 failures, quota, rename, give access, switch, delete and every refusal, current-tenant protection, gates, error and empty states, axe),
-`tenants.newer.test.tsx` (counts, name-only create, Add me as, the 409, removed tenants and restore), both over the fake in
+`tenants.newer.test.tsx` (counts, name-only create, Add me as, the 409 and the slug held by a deleted tenant, removed and purging tenants with their status chip, restore, purge and its refusals), both over the fake in
 `tenants-stub.ts`, `tenants.pseudo.test.tsx` (every string comes from the catalog),
 `lib/queries/org-tenants-api.test.ts` (the shared reader and the menu count). Mocked e2e: `e2e/app/tenants.spec.ts` with
 `e2e/app/fixtures/tenants.ts` (the shell fixture's owner persona holds `org_tenants:write`, as the real owner role does).

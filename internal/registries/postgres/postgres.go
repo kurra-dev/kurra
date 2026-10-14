@@ -136,7 +136,10 @@ func (s *Store) one(ctx context.Context, where string, args ...any) (registries.
 
 func (s *Store) find(ctx context.Context, liveOnly bool, where string, args ...any) (registries.Registry, error) {
 	row := new(dbRegistry)
-	q := s.db.NewSelect().Model(row).Where(where, args...)
+	q := s.db.NewSelect().Model(row).
+		ColumnExpr("r.*").
+		ColumnExpr("EXISTS (SELECT 1 FROM tenants t WHERE t.id = r.tenant_id AND t.deleted_at IS NOT NULL) AS tenant_removed").
+		Where(where, args...)
 	if liveOnly {
 		q = q.Where("deleted_at IS NULL")
 	}
@@ -148,6 +151,16 @@ func (s *Store) find(ctx context.Context, liveOnly bool, where string, args ...a
 		return registries.Registry{}, err
 	}
 	return row.toDomain(), nil
+}
+
+// ListIDs returns the id of every registry of the tenant, whatever its state.
+func (s *Store) ListIDs(ctx context.Context, tenantID string) ([]string, error) {
+	var ids []string
+	err := s.db.NewSelect().Model((*dbRegistry)(nil)).
+		Column("id").
+		Where("tenant_id = ?", tenantID).
+		Scan(ctx, &ids)
+	return ids, err
 }
 
 func (s *Store) ListSeedKeys(ctx context.Context, tenantID string) ([]string, error) {

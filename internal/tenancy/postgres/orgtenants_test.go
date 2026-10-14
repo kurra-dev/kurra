@@ -47,8 +47,138 @@ func TestCreateTenant_SlugTaken(t *testing.T) {
 	if err := tenancyStore.DeleteTenant(ctx, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Two", slug); err != nil {
-		t.Fatalf("slug of a removed tenant is free again: %v", err)
+	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Two", slug); !errors.Is(err, tenancy.ErrSlugTaken) {
+		t.Fatalf("slug of a removed tenant: got %v, want ErrSlugTaken", err)
+	}
+	held, err := tenancyStore.GetDeletedTenantBySlug(ctx, organization.ID, slug)
+	if err != nil || held.ID != first.ID {
+		t.Fatalf("GetDeletedTenantBySlug: %+v, %v", held, err)
+	}
+	other, _ := orgStore.CreateOrganization(ctx, "Slugs elsewhere")
+	if _, err := tenancyStore.GetDeletedTenantBySlug(ctx, other.ID, slug); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("GetDeletedTenantBySlug (other org): got %v, want ErrNotFound", err)
+	}
+	if _, err := tenancyStore.GetDeletedTenantBySlug(ctx, organization.ID, uniqueSlug("none")); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("GetDeletedTenantBySlug (unknown): got %v, want ErrNotFound", err)
+	}
+}
+
+func TestPurgeTenant(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	database := rawDB(t)
+	ctx := context.Background()
+
+	organization, _ := orgStore.CreateOrganization(ctx, "Purge")
+	other, _ := orgStore.CreateOrganization(ctx, "Purge other")
+	slug := uniqueSlug("purge")
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Doomed", slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, _ := tenancyStore.CreateUser(ctx, organization.ID, "d@example.com")
+	if _, err := tenancyStore.AddMembership(ctx, user.ID, tenant.ID, tenancy.RoleAdmin); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, database, `INSERT INTO audit_events (tenant_id, organization_id, action) VALUES (?, ?, 'tenant.delete')`, tenant.ID, organization.ID)
+
+	// Only a removed tenant can be purged.
+	if _, err := tenancyStore.BeginTenantPurge(ctx, organization.ID, tenant.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("begin purge of a live tenant: got %v, want ErrNotFound", err)
+	}
+	if err := tenancyStore.FinishTenantPurge(ctx, organization.ID, tenant.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("finish purge of a live tenant: got %v, want ErrNotFound", err)
+	}
+	if err := tenancyStore.DeleteTenant(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	// ...and only once its purge has begun.
+	if err := tenancyStore.FinishTenantPurge(ctx, organization.ID, tenant.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("finish purge before begin: got %v, want ErrNotFound", err)
+	}
+	if _, err := tenancyStore.BeginTenantPurge(ctx, other.ID, tenant.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("begin purge through another org: got %v, want ErrNotFound", err)
+	}
+
+	started, err := tenancyStore.BeginTenantPurge(ctx, organization.ID, tenant.ID)
+	if err != nil || started.IsZero() {
+		t.Fatalf("begin: %v, %v", started, err)
+	}
+	// Asking again keeps the first time.
+	again, err := tenancyStore.BeginTenantPurge(ctx, organization.ID, tenant.ID)
+	if err != nil || !again.Equal(started) {
+		t.Fatalf("second begin: %v, %v; want %v", again, err, started)
+	}
+	purging, err := tenancyStore.ListPurgingTenants(ctx, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := false
+	for _, p := range purging {
+		listed = listed || p.ID == tenant.ID
+	}
+	if !listed {
+		t.Fatalf("ListPurgingTenants = %+v, want the marked tenant", purging)
+	}
+	if _, err := tenancyStore.RestoreTenant(ctx, organization.ID, tenant.ID); !errors.Is(err, tenancy.ErrPurging) {
+		t.Fatalf("restore once purging: got %v, want ErrPurging", err)
+	}
+	page, _ := tenancyStore.ListOrgTenants(ctx, organization.ID, tenancy.OrgTenantListFilter{IncludeDeleted: true})
+	if len(page.Records) != 1 || page.Records[0].PurgeStartedAt == nil {
+		t.Fatalf("list must show the purge: %+v", page.Records)
+	}
+	// The slug is still held until the row is gone.
+	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Squatter", slug); !errors.Is(err, tenancy.ErrSlugTaken) {
+		t.Fatalf("slug while purging: got %v, want ErrSlugTaken", err)
+	}
+
+	if err := tenancyStore.FinishTenantPurge(ctx, organization.ID, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tenancyStore.FinishTenantPurge(ctx, organization.ID, tenant.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("second finish: got %v, want ErrNotFound", err)
+	}
+	var rows int
+	if err := database.NewRaw(`SELECT (SELECT count(*) FROM tenants WHERE id = ?) + (SELECT count(*) FROM memberships WHERE tenant_id = ?)`,
+		tenant.ID, tenant.ID).Scan(ctx, &rows); err != nil || rows != 0 {
+		t.Fatalf("rows left after the purge: %d, %v", rows, err)
+	}
+	var events int
+	if err := database.NewRaw(`SELECT count(*) FROM audit_events WHERE tenant_id = ?`, tenant.ID).Scan(ctx, &events); err != nil || events != 1 {
+		t.Fatalf("audit events after the purge: %d, %v", events, err)
+	}
+	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Reborn", slug); err != nil {
+		t.Fatalf("slug after the purge: %v", err)
+	}
+}
+
+func TestDiscardTenant(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+
+	organization, _ := orgStore.CreateOrganization(ctx, "Discard")
+	other, _ := orgStore.CreateOrganization(ctx, "Discard other")
+	slug := uniqueSlug("discard")
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Half made", slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tenancyStore.DiscardTenant(ctx, other.ID, tenant.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("discard through another org: got %v, want ErrNotFound", err)
+	}
+	if err := tenancyStore.DiscardTenant(ctx, organization.ID, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Again", slug); err != nil {
+		t.Fatalf("slug after discard: %v", err)
+	}
+
+	// A removed tenant is not discarded: it goes through a purge.
+	removed, _ := tenancyStore.CreateTenant(ctx, organization.ID, "Removed", uniqueSlug("discard-removed"))
+	if err := tenancyStore.DeleteTenant(ctx, removed.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tenancyStore.DiscardTenant(ctx, organization.ID, removed.ID); !errors.Is(err, tenancy.ErrNotFound) {
+		t.Fatalf("discard of a removed tenant: got %v, want ErrNotFound", err)
 	}
 }
 
@@ -203,16 +333,10 @@ SELECT ?, 'old', gen_random_bytes(32), id FROM roles WHERE name = 'admin' AND te
 		t.Fatalf("restore through another org: got %v, want ErrNotFound", err)
 	}
 
-	// The slug is taken by a new live tenant.
-	squatter, err := tenancyStore.CreateTenant(ctx, organization.ID, "Squatter", slug)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tenancyStore.RestoreTenant(ctx, organization.ID, tenant.ID); !errors.Is(err, tenancy.ErrSlugTaken) {
-		t.Fatalf("restore with taken slug: got %v, want ErrSlugTaken", err)
-	}
-	if err := tenancyStore.DeleteTenant(ctx, squatter.ID); err != nil {
-		t.Fatal(err)
+	// Nobody can take the slug while the tenant is removed, so the restore
+	// cannot fail on it.
+	if _, err := tenancyStore.CreateTenant(ctx, organization.ID, "Squatter", slug); !errors.Is(err, tenancy.ErrSlugTaken) {
+		t.Fatalf("squatting a removed tenant's slug: got %v, want ErrSlugTaken", err)
 	}
 
 	restored, err := tenancyStore.RestoreTenant(ctx, organization.ID, tenant.ID)

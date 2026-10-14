@@ -463,6 +463,9 @@ type Deps struct {
 	// RegistryPurgeHooks delete the per-ecosystem rows of a purged registry
 	// (registries.Purger.Hooks).
 	RegistryPurgeHooks []registries.PurgeHook
+	// TenantPurgeStart asks for the job that finishes tenant purges to run
+	// now. Nil, or a failure, leaves it to the job's scheduled run.
+	TenantPurgeStart func(ctx context.Context) error
 	// RegistryResolver maps a request's path slug to a registry for the
 	// path-addressed ecosystem routes (npm). Nil leaves those routes
 	// unregistered.
@@ -1263,6 +1266,7 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.PUT("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), updateOrgTenantHandler(deps))
 	orgs.DELETE("/tenants/:tenant_id", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), deleteOrgTenantHandler(deps))
 	orgs.POST("/tenants/:tenant_id/restore", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), restoreOrgTenantHandler(deps))
+	orgs.POST("/tenants/:tenant_id/purge", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), purgeOrgTenantHandler(deps))
 	// Every distinct person across the org's tenants, and granting one
 	// of them access to a specific tenant — see listOrgMembersHandler/
 	// grantOrgTenantMemberHandler's docs. Same org_tenants:* permission

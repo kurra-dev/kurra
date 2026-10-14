@@ -109,10 +109,23 @@ func (r *Resolver) resolve(key string, want Addressing, load func() (Registry, e
 	if reg.Addressing != want && (want != AddressingPath || reg.Ecosystem != Helm) {
 		return Registry{}, ErrNotFound
 	}
-	if reg.State != StateActive {
+	if reg.State != StateActive || reg.TenantRemoved {
 		return reg, ErrRemoved
 	}
 	return reg, nil
+}
+
+// InvalidateTenant drops every cached resolution of the tenant's registries,
+// so the removal, restore or purge of the tenant applies at once on this
+// instance.
+func (r *Resolver) InvalidateTenant(tenantID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for key, e := range r.entries {
+		if e.reg.TenantID == tenantID {
+			delete(r.entries, key)
+		}
+	}
 }
 
 func (r *Resolver) cached(key string) (Registry, bool) {

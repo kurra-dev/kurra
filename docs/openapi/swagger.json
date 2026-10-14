@@ -3500,7 +3500,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nCreating an organization itself isn't self-serve.\n`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that a live tenant already uses is a 409 conflict with a details entry on `slug`.\n`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nCreating an organization itself isn't self-serve.\n`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that another tenant already uses is a 409 conflict with a details entry on `slug`. A deleted tenant keeps its slug, so this includes the slug of a deleted tenant of the organization: the details entry then names it by id, and it can be restored, or purged to free the slug.\n`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.",
                 "produces": [
                     "application/json"
                 ],
@@ -3720,7 +3720,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nA soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`. Tokens and sessions of the tenant stop authenticating at once.\nA caller cannot delete the tenant it is currently working in: a session signed in to it, or a token minted in it, gets 409 conflict (details name `tenant_id`) and must switch to another tenant first. A principal without a tenant binding is not restricted.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nA soft delete: the tenant's rows are kept and it can be restored with `POST .../tenants/{tenant_id}/restore`, however long ago it was deleted. Tokens and sessions of the tenant stop authenticating at once, and its mirrors and hosted registries answer 404.\nThe tenant keeps its slug while it is deleted: creating a tenant with that slug is a 409. `POST .../tenants/{tenant_id}/purge` removes a deleted tenant for good and frees the slug.\nA caller cannot delete the tenant it is currently working in: a session signed in to it, or a token minted in it, gets 409 conflict (details name `tenant_id`) and must switch to another tenant first. A principal without a tenant binding is not restricted.",
                 "produces": [
                     "application/json"
                 ],
@@ -3855,6 +3855,77 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/tenants/{tenant_id}/purge": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nIrreversible. Starts the permanent deletion of a soft-deleted tenant: every object its registries hold in storage, then the tenant and everything that belongs to it (registries, artifacts, credentials, tokens, members, settings). Frees the tenant's slug. Audit events are kept. The tenant's own storage bucket is not touched, only the objects kurra put there.\nThe work happens in the background and answers 202 at once with `purge_started_at`. From that moment the tenant cannot be restored. Poll `GET .../tenants?include_deleted=true`: the tenant carries `purge_started_at` while the purge runs and is gone from the list when it has finished. A background job resumes a purge that failed or was interrupted; asking again is harmless and returns the first `purge_started_at`.\nThe tenant must be deleted first: a live tenant is a 409. Fails with 501 when the tenant's storage backend cannot delete by prefix, before anything changes.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "tenants"
+                ],
+                "summary": "Purge a deleted tenant",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "202": {
+                        "description": "Accepted",
+                        "schema": {
+                            "$ref": "#/definitions/PurgeTenantResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: `tenant_id` not found, or belongs to a different organization",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the tenant is not deleted",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "501": {
+                        "description": "not_implemented: storage cannot delete by prefix",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/tenants/{tenant_id}/restore": {
             "post": {
                 "security": [
@@ -3862,7 +3933,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nBrings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept indefinitely: there is no retention limit yet, so any removed tenant can be restored.\nAccess is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).\nRestoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict (details on `slug`) when another live tenant has since taken the slug.",
+                "description": "Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.\nBrings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept until they are purged, however long that is, and a deleted tenant keeps its slug, so a restore never fails on it.\nAccess is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).\nRestoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict when a purge of the tenant has started: it can no longer be restored, repeat the purge to finish it.",
                 "consumes": [
                     "application/json"
                 ],
@@ -3916,7 +3987,7 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: slug now used by another tenant",
+                        "description": "conflict: a purge of the tenant has started",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -26460,6 +26531,10 @@
                 "organization_id": {
                     "type": "string"
                 },
+                "purge_started_at": {
+                    "description": "PurgeStartedAt is set once a purge of the removed tenant has begun. The\ntenant can no longer be restored; repeating the purge finishes it.",
+                    "type": "string"
+                },
                 "registry_count": {
                     "description": "RegistryCount is the number of registries that are not removed.",
                     "type": "integer"
@@ -26800,6 +26875,18 @@
                     "type": "string"
                 },
                 "workflow_url": {
+                    "type": "string"
+                }
+            }
+        },
+        "PurgeTenantResponse": {
+            "type": "object",
+            "required": [
+                "purge_started_at"
+            ],
+            "properties": {
+                "purge_started_at": {
+                    "description": "PurgeStartedAt is when the purge was first requested.",
                     "type": "string"
                 }
             }

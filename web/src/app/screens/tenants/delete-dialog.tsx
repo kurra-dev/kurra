@@ -63,6 +63,7 @@ export function DeleteTenantDialog({
         t.deleteConsequenceDataRestorable,
         t.deleteConsequenceRestore,
         t.deleteConsequenceSlug,
+        t.deleteConsequenceLimit,
         t.recordedInAudit,
       ]}
       clientImpact={t.deleteClientImpact}
