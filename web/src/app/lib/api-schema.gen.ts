@@ -691,7 +691,11 @@ export interface components {
              *     and helm pull oci:// (without it the registry is a path-addressed
              *     classic chart repository at /helm/{slug}/ only; either way a hosted
              *     registry has the classic repository), and, when hosted,
-             *     "gc_grace_hours" and "untagged_retention_days". A classic Helm mirror
+             *     "gc_grace_hours", "untagged_retention_days" and "signature_policy":
+             *     "verify" (the default) refuses a chart whose provenance (.prov) file does
+             *     not verify against the keys registered on the registry or does not state
+             *     the chart's digest, and "require" also refuses a chart without a verified
+             *     provenance file. A classic Helm mirror
              *     (a mirror without "oci") accepts "merge_pruned_versions": true, which
              *     makes its index also list cached versions the upstream no longer
              *     lists, and "chart_hosts", a list of other hosts the upstream's index may
@@ -1067,6 +1071,29 @@ export interface components {
             state: "ready" | "removed" | "purged";
             version: string;
         };
+        HelmChartProvenance: {
+            /**
+             * @description KeyID is the fingerprint of the registered key that vouched for the
+             *     chart; empty unless State is verified.
+             */
+            key_id?: string;
+            /**
+             * @description Reason says why nothing vouched for the chart; empty when State is
+             *     verified.
+             */
+            reason?: string;
+            /**
+             * @description State is verified when a registered key vouches for the chart, unsigned
+             *     when it came with no provenance file, unverifiable when the registry had
+             *     no key to check the file against, and not_recorded for a chart published
+             *     before the check was kept. A file that does not verify refuses the
+             *     publish, so it is never listed.
+             * @enum {string}
+             */
+            state: "verified" | "unsigned" | "unverifiable" | "not_recorded";
+            /** @description VerifiedAt is when the chart was checked. */
+            verified_at?: string;
+        };
         HelmChartPublished: {
             chart_digest: string;
             has_provenance: boolean;
@@ -1089,6 +1116,11 @@ export interface components {
             chart_digest: string;
             has_provenance: boolean;
             name: string;
+            /**
+             * @description Provenance is what checking the chart's provenance file found when the
+             *     chart was published.
+             */
+            provenance: components["schemas"]["HelmChartProvenance"];
             pushed_at: string;
             repository: string;
             size_bytes: number;

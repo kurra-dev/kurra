@@ -260,11 +260,11 @@ var hostedTable = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noHostedAttestation),
 	},
 	registries.Docker: {
-		RegistrySignature: notCovered("Cosign signatures are not checked when an image is pushed."),
+		RegistrySignature: notCovered("Cosign signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it."),
 		BuildAttestation:  notCovered(noHostedAttestation),
 	},
 	registries.Helm: {
-		RegistrySignature: notCovered("The provenance (.prov) file of a classic chart and the cosign signature of an OCI chart are not checked when a chart is published."),
+		RegistrySignature: partial("A chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it."),
 		BuildAttestation:  notCovered(noHostedAttestation),
 	},
 	registries.Terraform: {

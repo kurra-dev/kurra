@@ -53,7 +53,11 @@ type createRegistryRequest struct {
 	// and helm pull oci:// (without it the registry is a path-addressed
 	// classic chart repository at /helm/{slug}/ only; either way a hosted
 	// registry has the classic repository), and, when hosted,
-	// "gc_grace_hours" and "untagged_retention_days". A classic Helm mirror
+	// "gc_grace_hours", "untagged_retention_days" and "signature_policy":
+	// "verify" (the default) refuses a chart whose provenance (.prov) file does
+	// not verify against the keys registered on the registry or does not state
+	// the chart's digest, and "require" also refuses a chart without a verified
+	// provenance file. A classic Helm mirror
 	// (a mirror without "oci") accepts "merge_pruned_versions": true, which
 	// makes its index also list cached versions the upstream no longer
 	// lists, and "chart_hosts", a list of other hosts the upstream's index may

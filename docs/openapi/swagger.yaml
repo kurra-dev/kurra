@@ -1243,7 +1243,11 @@ definitions:
           and helm pull oci:// (without it the registry is a path-addressed
           classic chart repository at /helm/{slug}/ only; either way a hosted
           registry has the classic repository), and, when hosted,
-          "gc_grace_hours" and "untagged_retention_days". A classic Helm mirror
+          "gc_grace_hours", "untagged_retention_days" and "signature_policy":
+          "verify" (the default) refuses a chart whose provenance (.prov) file does
+          not verify against the keys registered on the registry or does not state
+          the chart's digest, and "require" also refuses a chart without a verified
+          provenance file. A classic Helm mirror
           (a mirror without "oci") accepts "merge_pruned_versions": true, which
           makes its index also list cached versions the upstream no longer
           lists, and "chart_hosts", a list of other hosts the upstream's index may
@@ -1958,6 +1962,37 @@ definitions:
     - state
     - version
     type: object
+  HelmChartProvenance:
+    properties:
+      key_id:
+        description: |-
+          KeyID is the fingerprint of the registered key that vouched for the
+          chart; empty unless State is verified.
+        type: string
+      reason:
+        description: |-
+          Reason says why nothing vouched for the chart; empty when State is
+          verified.
+        type: string
+      state:
+        description: |-
+          State is verified when a registered key vouches for the chart, unsigned
+          when it came with no provenance file, unverifiable when the registry had
+          no key to check the file against, and not_recorded for a chart published
+          before the check was kept. A file that does not verify refuses the
+          publish, so it is never listed.
+        enum:
+        - verified
+        - unsigned
+        - unverifiable
+        - not_recorded
+        type: string
+      verified_at:
+        description: VerifiedAt is when the chart was checked.
+        type: string
+    required:
+    - state
+    type: object
   HelmChartPublished:
     properties:
       chart_digest:
@@ -2005,6 +2040,12 @@ definitions:
         type: boolean
       name:
         type: string
+      provenance:
+        allOf:
+        - $ref: '#/definitions/HelmChartProvenance'
+        description: |-
+          Provenance is what checking the chart's provenance file found when the
+          chart was published.
       pushed_at:
         type: string
       repository:
@@ -2017,6 +2058,7 @@ definitions:
     - chart_digest
     - has_provenance
     - name
+    - provenance
     - pushed_at
     - repository
     - size_bytes
@@ -13353,6 +13395,7 @@ paths:
       description: |-
         Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the
         ones the repository index lists and `helm pull` can fetch. Removed versions are not listed.
+        Each carries `provenance`: what checking its provenance file found when it was published.
       parameters:
       - description: Tenant ID
         in: path
@@ -13407,7 +13450,10 @@ paths:
         its first push, and a new name goes in the repository of its own name. In strict mode a
         reservation must cover the chart name. Uploading a version again is accepted when the
         chart is the same and refused (409) when its content differs, when the version was
-        removed, or when it would drop an existing provenance file. The chart is available to
+        removed, or when it would drop an existing provenance file. A provenance file is checked
+        against the OpenPGP keys registered on the registry: one that does not verify, or does not
+        state the chart's digest, is refused (422), and so is a chart without a verified one when the
+        registry's `signature_policy` is `require`. The chart is available to
         `helm pull oci://` and to the repository index.
       parameters:
       - description: Tenant ID

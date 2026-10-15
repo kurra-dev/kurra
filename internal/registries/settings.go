@@ -98,8 +98,10 @@ func validateAttestationPublishers(value any) error {
 const (
 	// SettingVersionPolicy says which versions the registry accepts.
 	SettingVersionPolicy = "version_policy"
-	// SettingSignaturePolicy says what the registry does with detached
-	// signatures (.asc) of deployed files.
+	// SettingSignaturePolicy says what the registry does with the signatures
+	// it is given: the detached signatures (.asc) of files deployed to a hosted
+	// Maven registry, and the provenance files (.prov) of charts published to
+	// a hosted Helm registry.
 	SettingSignaturePolicy = "signature_policy"
 )
 
@@ -115,13 +117,16 @@ const (
 // Signature policies. Verification is against the public keys registered on
 // the registry; kurra never signs.
 const (
-	// SignaturePolicyVerify stores signatures and, once a file and its .asc
-	// are both deployed, refuses a pair that does not verify against a
-	// registered key (the default). A registry with no keys stores them
+	// SignaturePolicyVerify stores signatures and refuses one that does not
+	// verify against a registered key (the default): for Maven, once a file
+	// and its .asc are both deployed, a pair that does not verify; for Helm, a
+	// chart whose .prov does not verify. A registry with no keys stores them
 	// unverified.
 	SignaturePolicyVerify = "verify"
-	// SignaturePolicyRequire also refuses to make a version available until
-	// every file of it (except checksums and signatures) has a valid .asc.
+	// SignaturePolicyRequire also refuses what has no valid signature: for
+	// Maven, it holds a version back until every file of it (except checksums
+	// and signatures) has a valid .asc; for Helm, it refuses a chart without a
+	// valid .prov.
 	SignaturePolicyRequire = "require"
 )
 
@@ -133,13 +138,17 @@ func MavenVersionPolicy(settings map[string]any) string {
 	return VersionPolicyMixed
 }
 
-// MavenSignaturePolicy is the signature policy in settings, verify when unset.
-func MavenSignaturePolicy(settings map[string]any) string {
+// SignaturePolicy is the signature policy in settings of a hosted Maven or Helm
+// registry, verify when unset.
+func SignaturePolicy(settings map[string]any) string {
 	if p, _ := settings[SettingSignaturePolicy].(string); p != "" {
 		return p
 	}
 	return SignaturePolicyVerify
 }
+
+// MavenSignaturePolicy is SignaturePolicy for a hosted Maven registry.
+func MavenSignaturePolicy(settings map[string]any) string { return SignaturePolicy(settings) }
 
 // SettingModulePassthrough is a Terraform mirror's policy for module sources
 // that are not a plain archive over http(s): a "git::", "hg::", "s3::" or
@@ -356,8 +365,8 @@ func validateChartHosts(value any) error {
 
 // validateHelmSettings accepts "oci" (which makes the registry an OCI registry
 // on its own hostname, fixed at creation), for a hosted registry the garbage
-// collection settings of its OCI content, and for a classic mirror
-// merge_pruned_versions and chart_hosts.
+// collection settings of its OCI content and its signature policy, and for a
+// classic mirror merge_pruned_versions and chart_hosts.
 func validateHelmSettings(kind Kind, settings map[string]any) error {
 	oci, _ := settings[SettingHelmOCI].(bool)
 	for key, value := range settings {
@@ -369,6 +378,13 @@ func validateHelmSettings(kind Kind, settings map[string]any) error {
 		case SettingGCGraceHours, SettingUntaggedRetentionDays:
 			if err := validateGCSetting(kind, key, value); err != nil {
 				return err
+			}
+		case SettingSignaturePolicy:
+			if kind != KindHosted {
+				return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+			}
+			if p, ok := value.(string); !ok || (p != SignaturePolicyVerify && p != SignaturePolicyRequire) {
+				return &SettingsError{Key: key, Message: "must be one of " + SignaturePolicyVerify + ", " + SignaturePolicyRequire}
 			}
 		case SettingMergePrunedVersions, SettingChartHosts:
 			if kind != KindMirror || oci {
@@ -384,7 +400,7 @@ func validateHelmSettings(kind Kind, settings map[string]any) error {
 		default:
 			return &SettingsError{Key: key, Message: "is not a setting of a Helm registry; they are " + SettingHelmOCI +
 				", for classic mirrors " + SettingMergePrunedVersions + " and " + SettingChartHosts +
-				", and for hosted registries " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays}
+				", and for hosted registries " + SettingGCGraceHours + ", " + SettingUntaggedRetentionDays + " and " + SettingSignaturePolicy}
 		}
 	}
 	return nil

@@ -1027,6 +1027,7 @@ func Run(version string, ed Edition) {
 		Registries:    registryStore,
 		MaxChartBytes: cfg.PublishLimits.HelmChart,
 		Gateway:       gateway,
+		SigningKeys:   signingkeyspg.New(database),
 	})
 	everHostedPurgeCheck[registries.Helm] = helmHosted
 	hostedNameFinders[registries.Helm] = helmHosted

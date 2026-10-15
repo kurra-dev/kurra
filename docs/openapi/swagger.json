@@ -10521,7 +10521,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the\nones the repository index lists and `helm pull` can fetch. Removed versions are not listed.",
+                "description": "Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the\nones the repository index lists and `helm pull` can fetch. Removed versions are not listed.\nEach carries `provenance`: what checking its provenance file found when it was published.",
                 "produces": [
                     "application/json"
                 ],
@@ -10590,7 +10590,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted\nregistries. A multipart form with the chart archive in `chart` and an optional\nprovenance file in `prov`. The chart name must be a valid OCI repository name\n(lowercase, else 422); a chart name lives in one repository of the registry, fixed by\nits first push, and a new name goes in the repository of its own name. In strict mode a\nreservation must cover the chart name. Uploading a version again is accepted when the\nchart is the same and refused (409) when its content differs, when the version was\nremoved, or when it would drop an existing provenance file. The chart is available to\n`helm pull oci://` and to the repository index.",
+                "description": "Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted\nregistries. A multipart form with the chart archive in `chart` and an optional\nprovenance file in `prov`. The chart name must be a valid OCI repository name\n(lowercase, else 422); a chart name lives in one repository of the registry, fixed by\nits first push, and a new name goes in the repository of its own name. In strict mode a\nreservation must cover the chart name. Uploading a version again is accepted when the\nchart is the same and refused (409) when its content differs, when the version was\nremoved, or when it would drop an existing provenance file. A provenance file is checked\nagainst the OpenPGP keys registered on the registry: one that does not verify, or does not\nstate the chart's digest, is refused (422), and so is a chart without a verified one when the\nregistry's `signature_policy` is `require`. The chart is available to\n`helm pull oci://` and to the repository index.",
                 "consumes": [
                     "multipart/form-data"
                 ],
@@ -24612,7 +24612,7 @@
                     "type": "integer"
                 },
                 "settings": {
-                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven\nregistry accepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\", and \"attestation_publishers\", a list of patterns (\"*\"\nmatches any run of characters) of which the signer of a bundle must\nmatch one, else the bundle is recorded as failed; the signer is the\nworkflow its certificate names, else its source repository, else its\nsubject. Changing the list is audited. A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way a hosted\nregistry has the classic repository), and, when hosted,\n\"gc_grace_hours\" and \"untagged_retention_days\". A classic Helm mirror\n(a mirror without \"oci\") accepts \"merge_pruned_versions\": true, which\nmakes its index also list cached versions the upstream no longer\nlists, and \"chart_hosts\", a list of other hosts the upstream's index may\npoint chart downloads at; both changes are audited.\n\nEvery registry accepts \"delivery_mode\": \"proxy\" (artifact bytes stream\nthrough kurra) or \"redirect\" (a GET for a large artifact file — a blob,\nwheel, tarball, jar, crate, zip, package — answers 307 to a short-lived\npresigned URL on the tenant's storage; metadata, checksums, HEAD and\nsmall files still stream). Without it the registry inherits the\ntenant's (or organization's) delivery_mode, else proxy. Redirect is\nrefused for registries whose clients can't follow it (apk, classic\nHelm), and is used only when the tenant's storage can presign;\ndelivery_capability and delivery on the response say what applies.\nChanges are audited.",
+                    "description": "Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven\nregistry accepts \"attestations\": \"ignore\", \"accept\" (the default) or\n\"require-valid\", and \"attestation_publishers\", a list of patterns (\"*\"\nmatches any run of characters) of which the signer of a bundle must\nmatch one, else the bundle is recorded as failed; the signer is the\nworkflow its certificate names, else its source repository, else its\nsubject. Changing the list is audited. A Docker mirror accepts \"blob_fetch_mode\":\n\"cache_first\" (the default: a layer is downloaded, scanned and checked\nagainst policy before it is served) or \"direct\" (the layer is streamed\nto the client while it is stored, so the first pull of a layer is not\nscanned or held by policy first; changing it is audited). A Helm\nregistry accepts \"oci\": true, which gives it a hostname for helm push\nand helm pull oci:// (without it the registry is a path-addressed\nclassic chart repository at /helm/{slug}/ only; either way a hosted\nregistry has the classic repository), and, when hosted,\n\"gc_grace_hours\", \"untagged_retention_days\" and \"signature_policy\":\n\"verify\" (the default) refuses a chart whose provenance (.prov) file does\nnot verify against the keys registered on the registry or does not state\nthe chart's digest, and \"require\" also refuses a chart without a verified\nprovenance file. A classic Helm mirror\n(a mirror without \"oci\") accepts \"merge_pruned_versions\": true, which\nmakes its index also list cached versions the upstream no longer\nlists, and \"chart_hosts\", a list of other hosts the upstream's index may\npoint chart downloads at; both changes are audited.\n\nEvery registry accepts \"delivery_mode\": \"proxy\" (artifact bytes stream\nthrough kurra) or \"redirect\" (a GET for a large artifact file — a blob,\nwheel, tarball, jar, crate, zip, package — answers 307 to a short-lived\npresigned URL on the tenant's storage; metadata, checksums, HEAD and\nsmall files still stream). Without it the registry inherits the\ntenant's (or organization's) delivery_mode, else proxy. Redirect is\nrefused for registries whose clients can't follow it (apk, classic\nHelm), and is used only when the tenant's storage can presign;\ndelivery_capability and delivery on the response say what applies.\nChanges are audited.",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -25499,6 +25499,36 @@
                 }
             }
         },
+        "HelmChartProvenance": {
+            "type": "object",
+            "required": [
+                "state"
+            ],
+            "properties": {
+                "key_id": {
+                    "description": "KeyID is the fingerprint of the registered key that vouched for the\nchart; empty unless State is verified.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason says why nothing vouched for the chart; empty when State is\nverified.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is verified when a registered key vouches for the chart, unsigned\nwhen it came with no provenance file, unverifiable when the registry had\nno key to check the file against, and not_recorded for a chart published\nbefore the check was kept. A file that does not verify refuses the\npublish, so it is never listed.",
+                    "type": "string",
+                    "enum": [
+                        "verified",
+                        "unsigned",
+                        "unverifiable",
+                        "not_recorded"
+                    ]
+                },
+                "verified_at": {
+                    "description": "VerifiedAt is when the chart was checked.",
+                    "type": "string"
+                }
+            }
+        },
         "HelmChartPublished": {
             "type": "object",
             "required": [
@@ -25557,6 +25587,7 @@
                 "chart_digest",
                 "has_provenance",
                 "name",
+                "provenance",
                 "pushed_at",
                 "repository",
                 "size_bytes",
@@ -25571,6 +25602,14 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "provenance": {
+                    "description": "Provenance is what checking the chart's provenance file found when the\nchart was published.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/HelmChartProvenance"
+                        }
+                    ]
                 },
                 "pushed_at": {
                     "type": "string"

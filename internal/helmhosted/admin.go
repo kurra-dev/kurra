@@ -31,14 +31,49 @@ type RegistryLookup interface {
 
 // ChartVersion is a live chart version of a hosted registry.
 type ChartVersion struct {
-	Name          string    `json:"name"`
-	Version       string    `json:"version"`
-	Repository    string    `json:"repository"`
-	ChartDigest   string    `json:"chart_digest"`
-	SizeBytes     int64     `json:"size_bytes"`
-	HasProvenance bool      `json:"has_provenance"`
-	PushedAt      time.Time `json:"pushed_at"`
+	Name          string `json:"name"`
+	Version       string `json:"version"`
+	Repository    string `json:"repository"`
+	ChartDigest   string `json:"chart_digest"`
+	SizeBytes     int64  `json:"size_bytes"`
+	HasProvenance bool   `json:"has_provenance"`
+	// Provenance is what checking the chart's provenance file found when the
+	// chart was published.
+	Provenance ChartProvenance `json:"provenance"`
+	PushedAt   time.Time       `json:"pushed_at"`
 } //@name HelmChartVersion
+
+// ChartProvenance is what checking a chart's provenance file against the keys
+// registered on the registry found.
+type ChartProvenance struct {
+	// State is verified when a registered key vouches for the chart, unsigned
+	// when it came with no provenance file, unverifiable when the registry had
+	// no key to check the file against, and not_recorded for a chart published
+	// before the check was kept. A file that does not verify refuses the
+	// publish, so it is never listed.
+	State string `json:"state" enums:"verified,unsigned,unverifiable,not_recorded"`
+	// KeyID is the fingerprint of the registered key that vouched for the
+	// chart; empty unless State is verified.
+	KeyID string `json:"key_id,omitempty"`
+	// Reason says why nothing vouched for the chart; empty when State is
+	// verified.
+	Reason string `json:"reason,omitempty"`
+	// VerifiedAt is when the chart was checked.
+	VerifiedAt *time.Time `json:"verified_at,omitempty"`
+} //@name HelmChartProvenance
+
+// provenanceOf is what the chart list says about a version's provenance check.
+func provenanceOf(v Version) ChartProvenance {
+	if v.Signature.State == "" {
+		return ChartProvenance{State: "not_recorded"}
+	}
+	p := ChartProvenance{State: string(v.Signature.State), KeyID: v.Signature.KeyID, Reason: v.Signature.Reason}
+	if !v.Signature.VerifiedAt.IsZero() {
+		at := v.Signature.VerifiedAt
+		p.VerifiedAt = &at
+	}
+	return p
+}
 
 // ChartAdminResult is what an administrator's removal, restore or purge of a
 // chart version did.
@@ -230,6 +265,7 @@ func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, via strin
 // @Summary		List the charts of a hosted Helm registry
 // @Description	Requires the `helm:pull` permission on `tenant_id`. Lists the live chart versions: the
 // @Description	ones the repository index lists and `helm pull` can fetch. Removed versions are not listed.
+// @Description	Each carries `provenance`: what checking its provenance file found when it was published.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
@@ -255,7 +291,7 @@ func (h *Handler) listHandler(regs RegistryLookup) gin.HandlerFunc {
 		out := make([]ChartVersion, len(live))
 		for i, v := range live {
 			out[i] = ChartVersion{Name: v.Name, Version: v.Version, Repository: v.Repo, ChartDigest: v.ChartDigest,
-				SizeBytes: v.ChartSize, HasProvenance: v.ProvDigest != "", PushedAt: v.PushedAt}
+				SizeBytes: v.ChartSize, HasProvenance: v.ProvDigest != "", Provenance: provenanceOf(v), PushedAt: v.PushedAt}
 		}
 		c.JSON(http.StatusOK, gin.H{"data": out})
 	}
@@ -269,7 +305,10 @@ func (h *Handler) listHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	its first push, and a new name goes in the repository of its own name. In strict mode a
 // @Description	reservation must cover the chart name. Uploading a version again is accepted when the
 // @Description	chart is the same and refused (409) when its content differs, when the version was
-// @Description	removed, or when it would drop an existing provenance file. The chart is available to
+// @Description	removed, or when it would drop an existing provenance file. A provenance file is checked
+// @Description	against the OpenPGP keys registered on the registry: one that does not verify, or does not
+// @Description	state the chart's digest, is refused (422), and so is a chart without a verified one when the
+// @Description	registry's `signature_policy` is `require`. The chart is available to
 // @Description	`helm pull oci://` and to the repository index.
 // @Tags			registries
 // @Accept			mpfd

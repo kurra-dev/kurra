@@ -15,7 +15,9 @@ import (
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/helmhosted"
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
+	"github.com/kurra-dev/kurra/internal/signature"
 )
 
 // Store implements helmhosted.Store against a *bun.DB opened with
@@ -30,22 +32,27 @@ func New(database *bun.DB) *Store { return &Store{db: database} }
 var _ helmhosted.Store = (*Store)(nil)
 
 const versionColumns = `hv.tenant_id, hv.registry_id, hv.chart_name, hv.version, hv.version_key, hv.repo, hv.tag,
-	hv.manifest_digest, hv.chart_digest, hv.chart_size, hv.prov_digest, hv.metadata::text AS metadata, hv.pushed_at`
+	hv.manifest_digest, hv.chart_digest, hv.chart_size, hv.prov_digest, hv.sig_state, hv.sig_key_id, hv.sig_reason,
+	hv.sig_verified_at, hv.metadata::text AS metadata, hv.pushed_at`
 
 type versionRow struct {
-	TenantID       string    `bun:"tenant_id"`
-	RegistryID     string    `bun:"registry_id"`
-	ChartName      string    `bun:"chart_name"`
-	Version        string    `bun:"version"`
-	VersionKey     string    `bun:"version_key"`
-	Repo           string    `bun:"repo"`
-	Tag            string    `bun:"tag"`
-	ManifestDigest string    `bun:"manifest_digest"`
-	ChartDigest    string    `bun:"chart_digest"`
-	ChartSize      int64     `bun:"chart_size"`
-	ProvDigest     string    `bun:"prov_digest"`
-	Metadata       string    `bun:"metadata"`
-	PushedAt       time.Time `bun:"pushed_at"`
+	TenantID       string       `bun:"tenant_id"`
+	RegistryID     string       `bun:"registry_id"`
+	ChartName      string       `bun:"chart_name"`
+	Version        string       `bun:"version"`
+	VersionKey     string       `bun:"version_key"`
+	Repo           string       `bun:"repo"`
+	Tag            string       `bun:"tag"`
+	ManifestDigest string       `bun:"manifest_digest"`
+	ChartDigest    string       `bun:"chart_digest"`
+	ChartSize      int64        `bun:"chart_size"`
+	ProvDigest     string       `bun:"prov_digest"`
+	SigState       string       `bun:"sig_state"`
+	SigKeyID       string       `bun:"sig_key_id"`
+	SigReason      string       `bun:"sig_reason"`
+	SigVerifiedAt  sql.NullTime `bun:"sig_verified_at"`
+	Metadata       string       `bun:"metadata"`
+	PushedAt       time.Time    `bun:"pushed_at"`
 }
 
 func (r versionRow) version() (helmhosted.Version, error) {
@@ -53,6 +60,9 @@ func (r versionRow) version() (helmhosted.Version, error) {
 		TenantID: r.TenantID, RegistryID: r.RegistryID, Name: r.ChartName, Version: r.Version, VersionKey: r.VersionKey,
 		Repo: r.Repo, Tag: r.Tag, ManifestDigest: r.ManifestDigest, ChartDigest: r.ChartDigest, ChartSize: r.ChartSize,
 		ProvDigest: r.ProvDigest, PushedAt: r.PushedAt,
+	}
+	if r.SigState != "" {
+		v.Signature = signature.Record{State: signature.State(r.SigState), Scheme: registry.SchemeSignature, KeyID: r.SigKeyID, Reason: r.SigReason, VerifiedAt: r.SigVerifiedAt.Time}
 	}
 	if err := json.Unmarshal([]byte(r.Metadata), &v.Metadata); err != nil {
 		return helmhosted.Version{}, fmt.Errorf("helm chart metadata: %w", err)
@@ -126,12 +136,19 @@ func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
 		if other {
 			return helmhosted.ErrVersionConflict
 		}
+		var verifiedAt any
+		if !v.Signature.VerifiedAt.IsZero() {
+			verifiedAt = v.Signature.VerifiedAt
+		}
 		_, err := tx.NewRaw(`INSERT INTO helm_chart_versions
-			(tenant_id, registry_id, chart_name, version, version_key, repo, tag, manifest_digest, chart_digest, chart_size, prov_digest, metadata)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
-			ON CONFLICT (registry_id, repo, manifest_digest) DO UPDATE SET tag = EXCLUDED.tag, version = EXCLUDED.version`,
+			(tenant_id, registry_id, chart_name, version, version_key, repo, tag, manifest_digest, chart_digest, chart_size, prov_digest,
+			 sig_state, sig_key_id, sig_reason, sig_verified_at, metadata)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
+			ON CONFLICT (registry_id, repo, manifest_digest) DO UPDATE SET tag = EXCLUDED.tag, version = EXCLUDED.version,
+				sig_state = EXCLUDED.sig_state, sig_key_id = EXCLUDED.sig_key_id, sig_reason = EXCLUDED.sig_reason,
+				sig_verified_at = EXCLUDED.sig_verified_at`,
 			v.TenantID, v.RegistryID, v.Name, v.Version, v.VersionKey, v.Repo, v.Tag, v.ManifestDigest, v.ChartDigest, v.ChartSize,
-			v.ProvDigest, string(meta)).Exec(ctx)
+			v.ProvDigest, string(v.Signature.State), v.Signature.KeyID, v.Signature.Reason, verifiedAt, string(meta)).Exec(ctx)
 		return err
 	})
 }

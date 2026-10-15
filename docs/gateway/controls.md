@@ -83,7 +83,7 @@ A hosted registry checks these when a file is published, against the keys regist
 | rpm | ● | — |
 | apk | ● | — |
 | docker | — | — |
-| helm | — | — |
+| helm | ○ | — |
 <!-- controlcoverage:end -->
 
 ## Failure posture
@@ -382,7 +382,8 @@ Why the policies stop there:
   to re-verify against, so tightening a policy would refuse the tenant's own already-published packages.
 - What a hosted registry does when no key is registered is a separate decision, and a pull-time gate would encode it.
 
-The per-registry settings are the control: Maven's `signature_policy` (`verify`, `require`), the `attestations` setting
+The per-registry settings are the control: the `signature_policy` (`verify`, `require`) of a hosted Maven registry (for
+`.asc` files) and of a hosted Helm registry (for a chart's `.prov` file), the `attestations` setting
 (`ignore`, `accept`, `require-valid`) and the `attestation_publishers` list (the signers a bundle may come from, matched with
 the same patterns as the tenant's list for mirrors) of a hosted PyPI, npm or Maven registry and a hosted rpm, apk or Terraform
 provider registry's refusal of a signature that does not verify. An organization-wide floor that also holds hosted registries would be its own feature.

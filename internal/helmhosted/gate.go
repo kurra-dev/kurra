@@ -49,8 +49,9 @@ func denied(format string, args ...any) error {
 	return refuse(http.StatusConflict, ociregistry.CodeDenied, format, args...)
 }
 
-// readBounded reads a blob the push names, at most limit bytes.
-func readBounded(ctx context.Context, p ociregistry.ManifestPush, digest string, limit int64) ([]byte, error) {
+// readBounded reads a blob the push names, at most limit bytes. what names the
+// blob in the refusal of one that is too large.
+func readBounded(ctx context.Context, p ociregistry.ManifestPush, digest string, limit int64, what string) ([]byte, error) {
 	rc, err := p.OpenBlob(ctx, digest)
 	if err != nil {
 		return nil, err
@@ -61,7 +62,7 @@ func readBounded(ctx context.Context, p ociregistry.ManifestPush, digest string,
 		return nil, err
 	}
 	if int64(len(body)) > limit {
-		return nil, invalidManifest("the chart config is larger than %d bytes", limit)
+		return nil, invalidManifest("%s is larger than %d bytes", what, limit)
 	}
 	return body, nil
 }
@@ -86,7 +87,7 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 		return err
 	}
 
-	body, err := readBounded(ctx, p, m.Config.Digest, maxConfigBytes)
+	body, err := readBounded(ctx, p, m.Config.Digest, maxConfigBytes, "the chart config")
 	if err != nil {
 		return err
 	}
@@ -106,6 +107,10 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 			"the tag %q must be the chart version %q, with a plus sign written as an underscore (%q)", p.Tag, md.Version, TagFor(md.Version))
 	}
 	if err := g.checkArchive(ctx, p, chart.Digest, md); err != nil {
+		return err
+	}
+	sig, err := g.checkProvenance(ctx, p, md, chart, prov)
+	if err != nil {
 		return err
 	}
 
@@ -143,7 +148,7 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 
 	push := Version{
 		TenantID: t, RegistryID: rs, Name: md.Name, Version: md.Version, VersionKey: key, Repo: p.Repo, Tag: p.Tag,
-		ManifestDigest: p.Digest, ChartDigest: chart.Digest, ChartSize: chart.Size, Metadata: md.Raw,
+		ManifestDigest: p.Digest, ChartDigest: chart.Digest, ChartSize: chart.Size, Metadata: md.Raw, Signature: sig,
 	}
 	if prov != nil {
 		push.ProvDigest = prov.Digest

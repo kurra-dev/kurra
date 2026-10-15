@@ -85,10 +85,40 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 		return fail(registry.VerificationUnsigned, "the repository publishes no provenance file for this chart")
 	}
 
+	names := []string{path.Base(strings.TrimSuffix(chartURL, ".prov")), ChartFile(art.Name, art.Version)}
+	return CheckProvenance(keys, prov, names, "mirror", func() (string, error) {
+		f, err := os.Open(content.Path)
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = f.Close() }()
+		h := sha256.New()
+		if _, err := io.Copy(h, f); err != nil {
+			return "", err
+		}
+		return hex.EncodeToString(h.Sum(nil)), nil
+	})
+}
+
+// CheckProvenance judges a chart against its provenance file: the signature
+// must verify against one of keys, and the files section must state the digest
+// of the chart under one of names. chartSHA256 returns the archive's SHA-256 as
+// lower-case hex, and is called only once the file is known to state a digest.
+// place names who holds the keys in a reason ("mirror" or "registry"). The
+// result is Verified with the signer's fingerprint, Invalid when the file does
+// not hold up, or Unverifiable when its key is not among keys or the archive
+// cannot be read.
+func CheckProvenance(keys []signingkeys.Key, prov []byte, names []string, place string, chartSHA256 func() (string, error)) registry.Verification {
+	v := registry.Verification{Scheme: registry.SchemeSignature}
+	fail := func(state registry.VerificationState, reason string) registry.Verification {
+		v.State, v.Reason = state, reason
+		return v
+	}
+
 	text, verified, err := signingkeys.VerifyClearSigned(keys, prov)
 	switch {
 	case errors.Is(err, signingkeys.ErrUnknownSign):
-		return fail(registry.VerificationUnverifiable, "the provenance file is signed by a key that is not registered on this mirror")
+		return fail(registry.VerificationUnverifiable, "the provenance file is signed by a key that is not registered on this "+place)
 	case err != nil:
 		return fail(registry.VerificationInvalid, "the provenance file's signature does not verify")
 	}
@@ -97,24 +127,22 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	if err != nil {
 		return fail(registry.VerificationInvalid, "the provenance file states no chart digest")
 	}
-	want, ok := files[path.Base(strings.TrimSuffix(chartURL, ".prov"))]
-	if !ok {
-		want, ok = files[ChartFile(art.Name, art.Version)]
+	var want string
+	var ok bool
+	for _, name := range names {
+		if want, ok = files[name]; ok {
+			break
+		}
 	}
 	if !ok {
 		return fail(registry.VerificationInvalid, "the provenance file does not state a digest for this chart")
 	}
 
-	f, err := os.Open(content.Path)
+	got, err := chartSHA256()
 	if err != nil {
 		return fail(registry.VerificationUnverifiable, "the file could not be read to check it")
 	}
-	defer func() { _ = f.Close() }()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return fail(registry.VerificationUnverifiable, "the file could not be read to check it")
-	}
-	if hex.EncodeToString(h.Sum(nil)) != want {
+	if got != want {
 		return fail(registry.VerificationInvalid, "the chart does not match the digest its provenance file signs")
 	}
 	v.State, v.KeyID = registry.VerificationVerified, verified.SignerFingerprint
