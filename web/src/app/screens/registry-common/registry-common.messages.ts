@@ -177,6 +177,66 @@ export function useRegistryCommonMessages() {
           "Reason a purge fails when the storage backend has no delete support.",
       }),
 
+      // Purge a mirror's cache (the mirror stays).
+      purgeCacheTitle: (name: string) =>
+        t({
+          id: "registry-common.purge-cache-title",
+          message: `Purge the cache of ${name}?`,
+          comment:
+            "Heading of the dialog that deletes the packages a mirror has cached. The placeholder is the mirror name.",
+        }),
+      purgeCacheConsequenceRefill: t({
+        id: "registry-common.purge-cache-consequence-refill",
+        message:
+          "The mirror stays active and fetches each package from its upstream again the next time a client asks for it.",
+        comment:
+          "Consequence line in the purge cache dialog. The upstream is the external registry the mirror fetches from.",
+      }),
+      purgeCacheConsequenceUpstream: t({
+        id: "registry-common.purge-cache-consequence-upstream",
+        message:
+          "Until the cache refills, clients depend on the upstream being reachable.",
+        comment:
+          "Consequence line in the purge cache dialog. The upstream is the external registry the mirror fetches from.",
+      }),
+      purgeCacheClientImpact: (url: string) =>
+        t({
+          id: "registry-common.purge-cache-client-impact",
+          message: `${url} keeps serving, but pulls are slower while it refills.`,
+          comment:
+            "Consequence line in the purge cache dialog. The placeholder is the address clients use.",
+        }),
+      purgeCacheConfirm: t({
+        id: "registry-common.purge-cache-confirm",
+        message: "Purge cache",
+        comment:
+          "Button that confirms deleting a mirror's cached packages. Verb and object.",
+      }),
+      purgeCacheFailed: (name: string, reason: string) =>
+        t({
+          id: "registry-common.purge-cache-failed",
+          message: `Couldn't purge the cache of ${name}. ${reason}`,
+          comment:
+            "Error in the purge cache dialog. The first placeholder is the mirror name, the second a sentence that says why.",
+        }),
+      purgedCache: (name: string, count: number) =>
+        t({
+          id: "registry-common.purged-cache",
+          message: `Purged the cache of ${name}. ${plural(count, {
+            one: "# object deleted.",
+            other: "# objects deleted.",
+          })}`,
+          comment:
+            "Notification after a mirror's cache is purged. The first placeholder is the mirror name, the second a sentence that counts the stored objects that were deleted.",
+        }),
+      purgeCacheNotSupported: t({
+        id: "registry-common.purge-cache-not-supported",
+        message:
+          "The storage behind this deployment can't delete a mirror's cache, so nothing was purged.",
+        comment:
+          "Reason a cache purge fails when the storage backend has no delete support.",
+      }),
+
       // The form page (six or more controls) and its browser tab.
       formDocumentTitle: (page: string) =>
         t({

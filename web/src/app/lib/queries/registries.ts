@@ -124,6 +124,12 @@ export const registriesApi = {
       "POST",
       tenantPath(tenantId, `registries/${encodeURIComponent(id)}/purge`),
     ),
+  /** Irreversible: deletes a mirror's cached objects; it refills from upstream. Needs registries:hard_delete. */
+  purgeCache: (tenantId: string, id: string) =>
+    request<{ deleted_objects: number }>(
+      "POST",
+      tenantPath(tenantId, `registries/${encodeURIComponent(id)}/cache/purge`),
+    ),
   credentials: (tenantId: string, signal?: AbortSignal) =>
     readAll<UpstreamCredential>(
       tenantPath(tenantId, "upstream-credentials"),
@@ -489,5 +495,12 @@ export function usePurgeRegistry(tenantId: string) {
   return useMutation({
     mutationFn: (id: string) => registriesApi.purge(tenantId, id),
     onSuccess: refresh,
+  });
+}
+
+/** The registry rows do not change when a mirror's cache is purged, so nothing is refetched. */
+export function usePurgeRegistryCache(tenantId: string) {
+  return useMutation({
+    mutationFn: (id: string) => registriesApi.purgeCache(tenantId, id),
   });
 }

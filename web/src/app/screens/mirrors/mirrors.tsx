@@ -57,6 +57,7 @@ import {
   usesPage,
 } from "../registry-common/form-fields";
 import {
+  PurgeCacheDialog,
   PurgeRegistryDialog,
   RemoveRegistryDialog,
 } from "../registry-common/lifecycle-dialogs";
@@ -152,6 +153,7 @@ export function Mirrors({
   const restore = useRestoreRegistry(tenantId);
   const [removing, setRemoving] = useState<Registry | null>(null);
   const [purging, setPurging] = useState<Registry | null>(null);
+  const [purgingCache, setPurgingCache] = useState<Registry | null>(null);
   const justCreated = useRef(false);
   // "Now" for the days-left text: refreshed whenever the rows are (the reference changes with each fetch).
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -605,6 +607,7 @@ export function Mirrors({
           onRemove={() => setRemoving(selected)}
           onRestore={() => void doRestore(selected)}
           onPurge={() => setPurging(selected)}
+          onPurgeCache={() => setPurgingCache(selected)}
         />
       ) : null}
 
@@ -617,6 +620,16 @@ export function Mirrors({
           origin={origin}
           onClose={() => setRemoving(null)}
           onDone={() => setRemoving(null)}
+        />
+      ) : null}
+      {purgingCache ? (
+        <PurgeCacheDialog
+          registry={purgingCache}
+          tenantId={tenantId}
+          tenantName={me.tenant.name}
+          origin={origin}
+          onClose={() => setPurgingCache(null)}
+          onDone={() => setPurgingCache(null)}
         />
       ) : null}
       {purging ? (

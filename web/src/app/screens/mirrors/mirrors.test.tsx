@@ -1650,6 +1650,91 @@ describe("Mirrors: remove, restore and purge", () => {
       ),
     ).toBeInTheDocument();
   });
+
+  describe("purging a cache", () => {
+    const openDialog = async (user: User) => {
+      const drawer = await screen.findByRole("dialog", { name: "Debian" });
+      await user.click(
+        await within(drawer).findByRole("button", { name: "Purge cache" }),
+      );
+      return screen.findByRole("alertdialog");
+    };
+
+    it("asks for the name, purges and shows how many objects were deleted", async () => {
+      const fn = stubRegistriesApi(world());
+      const { user } = renderPage(admin, { mirror: "deb" });
+      const dialog = await openDialog(user);
+      expect(dialog).toHaveTextContent("You can't undo this.");
+      expect(dialog).toHaveTextContent(
+        "fetches each package from its upstream",
+      );
+      expect(
+        within(dialog).getByRole("button", { name: "Purge cache" }),
+      ).toHaveAttribute("aria-disabled", "true");
+      await user.type(within(dialog).getByRole("textbox"), "Debian");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Purge cache" }),
+      );
+      await waitFor(() =>
+        expect(
+          fn.mock.calls.some(
+            ([u, i]) =>
+              String(u).endsWith("/registries/deb/cache/purge") &&
+              (i as RequestInit).method === "POST",
+          ),
+        ).toBe(true),
+      );
+      expect(
+        await screen.findByText(
+          "Purged the cache of Debian. 12 objects deleted.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it("explains a storage that cannot delete by prefix", async () => {
+      stubRegistriesApi(
+        world({
+          purgeCacheError: () =>
+            failure(501, "not_implemented", "storage cannot delete by prefix"),
+        }),
+      );
+      const { user } = renderPage(admin, { mirror: "deb" });
+      const dialog = await openDialog(user);
+      await user.type(within(dialog).getByRole("textbox"), "Debian");
+      await user.click(
+        within(dialog).getByRole("button", { name: "Purge cache" }),
+      );
+      expect(
+        await within(dialog).findByText(
+          /can't delete a mirror's cache, so nothing was purged/,
+        ),
+      ).toBeInTheDocument();
+    });
+
+    it("is absent without registries:hard_delete", async () => {
+      stubRegistriesApi(world());
+      renderPage(
+        { ...admin, permissions: ["registries:read", "registries:admin"] },
+        { mirror: "deb" },
+      );
+      const drawer = await screen.findByRole("dialog", { name: "Debian" });
+      await within(drawer).findByRole("button", { name: "Edit mirror" });
+      expect(
+        within(drawer).queryByRole("button", { name: "Purge cache" }),
+      ).not.toBeInTheDocument();
+    });
+
+    it("is absent for a removed mirror", async () => {
+      stubRegistriesApi(world());
+      renderPage(admin, { mirror: "old", state: "removed" });
+      const drawer = await screen.findByRole("dialog", { name: "Old index" });
+      await within(drawer).findByText(/This mirror is removed/);
+      expect(
+        within(drawer).queryByRole("button", { name: "Purge cache" }),
+      ).not.toBeInTheDocument();
+    });
+  });
 });
 
 // Under the pseudo-locale every message is accented, so English left in the page is hardcoded or concatenated.
