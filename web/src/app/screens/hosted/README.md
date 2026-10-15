@@ -38,7 +38,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
   `warnings` in the `201`. The list response carries `strict_mode`.
 - **Settings** per ecosystem (hosted): `attestations` (`ignore`, `accept` default, `require-valid`) for PyPI, npm and Maven (shown as the PEP 740 attestations for PyPI and as Provenance for npm and Maven), and `attestation_publishers` for the same three (a list of signer patterns, shown as Allowed publishers right after the policy); Maven `version_policy` (`release`, `snapshot`, `mixed` default)
   and `signature_policy` (`verify` default, `require`); RPM, apk and apt `signing` (`none` default, `tenant`), apk also `repositories` and `architectures`, apt also `architectures`, `origin`, `label`,
-  `valid_until_days` (1 to 365); Docker and Helm `gc_grace_hours` (1 to 720, default 24) and `untagged_retention_days` (1 to 3650); Helm `oci` at creation. Terraform has
+  `valid_until_days` (1 to 365); Docker and Helm `gc_grace_hours` (1 to 720, default 24) and `untagged_retention_days` (1 to 3650); Helm `signature_policy` (`verify` default, `require`; shown as Provenance policy, ahead of the garbage collection settings) and `oci` at creation. Terraform has
   none for hosted. Registered signing keys (`/signing-keys`) and pending Release or repomd signatures are separate endpoints not on this page.
 - **Lifecycle**: soft delete with `retention_days` restorable, `POST restore`, `POST purge` (`registries:hard_delete`, irreversible), exactly as for mirrors. Removing,
   restoring and purging are allowed whatever the plan; so is releasing a previously published name and removing a reservation. The retention job purges what is past
