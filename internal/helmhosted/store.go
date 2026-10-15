@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/signature"
 )
 
 // Errors of a Store.
@@ -38,6 +39,9 @@ type Version struct {
 	ChartDigest string
 	ChartSize   int64
 	ProvDigest  string
+	// Signature is what checking the provenance file found when this push was
+	// accepted. Its State is empty for a push made before that was kept.
+	Signature signature.Record
 	// Metadata is the chart's own metadata (its config blob).
 	Metadata map[string]any
 	PushedAt time.Time

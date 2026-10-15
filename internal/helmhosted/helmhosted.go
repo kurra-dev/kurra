@@ -11,7 +11,8 @@
 // published version is immutable (pushing the same chart again is accepted,
 // different content is refused), a removed version stays removed, a chart
 // name lives in one repository of the registry, and a provenance file once
-// published cannot be dropped.
+// published cannot be dropped. A provenance file is checked against the keys
+// registered on the registry, under its signature policy.
 package helmhosted
 
 import (
@@ -30,6 +31,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -70,6 +72,9 @@ type Config struct {
 	// governance overrides) and redirect delivery for OCI chart pulls. nil
 	// serves every read and never redirects.
 	Gateway *cache.Gateway
+	// SigningKeys supplies the public keys a registry's provenance files are
+	// checked against. Nil means none are registered anywhere.
+	SigningKeys signingkeys.Store
 }
 
 // Handler serves hosted Helm registries. It implements api.HelmHosted.

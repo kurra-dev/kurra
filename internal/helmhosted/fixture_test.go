@@ -47,6 +47,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
+	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -171,6 +173,7 @@ type stack struct {
 	database *bun.DB
 	handler  *helmhosted.Handler
 	charts   helmhosted.Store
+	keys     signingkeys.Store
 	regs     *registriespg.Store
 	resolver *registries.Resolver
 	meta     *ocipg.Store
@@ -299,6 +302,7 @@ func newStack(t *testing.T) *stack {
 	s.recorder = &flakyRecorder{inner: denier}
 	s.meta = ocipg.New(database)
 	s.charts = helmpg.New(database)
+	s.keys = signingkeyspg.New(database)
 	storageOf := func(context.Context, string) (storage.Store, error) { return s.bucket, nil }
 	manager := registry.NewManager()
 	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
@@ -308,7 +312,7 @@ func newStack(t *testing.T) *stack {
 		Meta: s.meta, Charts: s.charts, Tombstones: tombstonespg.New(database), Storage: storageOf,
 		Governance: hosted.NewDefault(s.audit, s.meter, nil), Entitlement: s.license,
 		Reservations: s.reservations, EverHosted: s.recorder, Registries: regs,
-		Gateway: s.gateway,
+		Gateway: s.gateway, SigningKeys: s.keys,
 	})
 
 	deps := api.Deps{

@@ -90,6 +90,12 @@ never reused: image references in manifests and lock files carry it.
   image, which stays pullable by its digest.
 - **Limits**: a manifest over 4 MiB and a blob over `KURRA_OCI_MAX_BLOB_BYTES`
   (default 50 GiB) are `413` `SIZE_INVALID`, and nothing of them is kept.
+- **Cosign signatures** are stored like any manifest (as a tag or a referrer)
+  and are not checked at push. A signature is pushed as a separate manifest
+  after the image, so a push cannot judge the image by it, and which identity
+  to trust is the consumer's decision: verify with `cosign verify` when pulling.
+  Mirrors do verify keyless cosign signatures, under the build attestation
+  policy.
 - **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
   repository and tag or digest, a manifest or blob delete as `hosted.delete`,
   an administrator's restore and purge as `hosted.restore` and `hosted.purge`,
@@ -420,6 +426,6 @@ A hosted registry checks these when a file is published, against the keys regist
 
 | Control | Coverage | Detail |
 | --- | --- | --- |
-| Registry signature | — Not covered | Cosign signatures are not checked when an image is pushed. |
+| Registry signature | — Not covered | Cosign signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it. |
 | Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->

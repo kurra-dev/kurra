@@ -25,6 +25,11 @@ func TestValidateSettings_Helm(t *testing.T) {
 		{"untagged days on a hosted registry", registries.KindHosted, map[string]any{"untagged_retention_days": float64(14)}, true},
 		{"grace on a mirror", registries.KindMirror, map[string]any{"gc_grace_hours": float64(48)}, false},
 		{"grace of zero", registries.KindHosted, map[string]any{"gc_grace_hours": float64(0)}, false},
+		{"verify on a hosted registry", registries.KindHosted, map[string]any{"signature_policy": "verify"}, true},
+		{"require on a hosted OCI registry", registries.KindHosted, map[string]any{"oci": true, "signature_policy": "require"}, true},
+		{"an unknown signature policy", registries.KindHosted, map[string]any{"signature_policy": "optional"}, false},
+		{"a signature policy that is not text", registries.KindHosted, map[string]any{"signature_policy": true}, false},
+		{"a signature policy on a mirror", registries.KindMirror, map[string]any{"signature_policy": "verify"}, false},
 		{"unknown setting", registries.KindHosted, map[string]any{"blob_fetch_mode": "direct"}, false},
 	}
 	for _, tc := range cases {

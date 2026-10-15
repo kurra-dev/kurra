@@ -130,6 +130,10 @@ URL is the one place a path appears.
   - **Provenance can be added but not dropped.** A push that adds a `.prov` to a
     published version is accepted; one that has none while the live version has
     one is refused with `provenance exists for <name> <version>`.
+  - **A provenance file must hold up.** A `.prov` is checked against the
+    OpenPGP keys registered on the registry (see
+    [Namespace and trust](#namespace-and-trust)); one that does not verify, or
+    does not state the chart's digest, refuses the push.
   - The classic upload and the admin upload refuse chart names that are not
     valid OCI repository names (Helm itself allows `MyChart`; `helm push` cannot
     push it) with a `422` that names the rule.
@@ -232,9 +236,32 @@ leaves a registry, and it is a soft delete:
   license. Lifting a reservation, releasing a name, reading, removing, restoring
   and purging work under a lapsed license. The reservation and ever-hosted
   routes need `registries:admin`.
-- **Provenance** (`.prov`) is stored and served as pushed; kurra does not verify
-  it. `helm pull --verify` and `helm install --verify` verify it client-side
-  against the keyring they are given.
+- **Provenance** (`.prov`) is stored and served as pushed, and checked when the
+  chart is published, by `helm push` or an upload alike. The file is a
+  clear-signed statement of the chart's SHA-256 (as `helm package --sign` writes
+  it). It is checked against the OpenPGP public keys registered on the registry
+  (`POST .../registries/{id}/signing-keys`; kurra never signs), and the digest
+  it states for `<name>-<version>.tgz` must be the chart's own. The registry's
+  `signature_policy` setting decides what follows:
+  - `verify` (the default): a file that does not verify (a bad signature, a key
+    that is not registered, no digest for the chart, or one that does not match)
+    refuses the push, `422` on an upload and `400 MANIFEST_INVALID` on a push,
+    with the reason. A chart with no provenance file is accepted and listed as
+    `unsigned`. A registry with no key accepts a provenance file and lists the
+    chart as `unverifiable`.
+  - `require`: a chart without a provenance file that verified is refused too,
+    and so is every chart while the registry has no key.
+
+  The chart list (`GET .../registries/{id}/helm-charts`) returns `provenance` for
+  each version: `state` (`verified`, `unsigned`, `unverifiable`, or
+  `not_recorded` for a chart published before the check was kept), the
+  fingerprint of the key that vouched for it, the reason, and when it was
+  checked. `helm pull --verify` and `helm install --verify` still verify the file
+  client-side against the keyring they are given.
+- **Cosign signatures** of an OCI chart are stored like any manifest and not
+  checked at push. A signature is pushed as a separate manifest after the chart,
+  so a push cannot judge the chart by it, and which identity to trust is the
+  consumer's decision: verify with `cosign verify` when pulling.
 
 ## Mirrors
 
@@ -415,6 +442,6 @@ A hosted registry checks these when a file is published, against the keys regist
 
 | Control | Coverage | Detail |
 | --- | --- | --- |
-| Registry signature | — Not covered | The provenance (.prov) file of a classic chart and the cosign signature of an OCI chart are not checked when a chart is published. |
+| Registry signature | ○ Partial | A chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it. |
 | Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->
