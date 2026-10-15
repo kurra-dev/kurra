@@ -162,10 +162,14 @@ dev-up: $(DEV_UP_DEPS_$(EDITION)) ## Start the full local dev stack (docker comp
 	echo "  <slug>.local.kurra.dev on :8443 (see tests/docker/README.md and"; \
 	echo "  tests/terraform/README.md; the wildcard resolves to 127.0.0.1)."; \
 	echo "  devseed created Docker mirror registries local-dev (the local registry"; \
-	echo "  above), ghcr, quay and registry-k8s-io (real traffic):"; \
+	echo "  above), ghcr, quay and registry-k8s-io (real traffic), and the Helm OCI"; \
+	echo "  mirror quay-charts of Quay.io:"; \
 	echo ""; \
 	echo "  echo '$$devToken' | docker login local-dev.local.kurra.dev:8443 -u kurra --password-stdin"; \
 	echo "  docker pull local-dev.local.kurra.dev:8443/library/hello-world:latest"; \
+	echo ""; \
+	echo "  echo '$$devToken' | helm registry login quay-charts.local.kurra.dev:8443 -u kurra --password-stdin"; \
+	echo "  helm pull oci://quay-charts.local.kurra.dev:8443/jetstack/charts/cert-manager"; \
 	if [ -n "$(if $(filter enterprise,$(EDITION)),1,$(DEV_UP_PERSONAS))" ]; then \
 		echo ""; \
 		echo "  Persona switcher: 'make webnew-app-dev', then sign in as any role at"; \

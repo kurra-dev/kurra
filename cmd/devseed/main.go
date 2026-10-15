@@ -8,8 +8,8 @@
 // doc), the default mirror registries every tenant gets, a Docker mirror
 // registry of the anonymous registry `make dev-up`'s docker-compose stack
 // runs alongside kurra, a handful of Docker mirror registries of well-known
-// real OCI registries (GHCR, Quay, registry.k8s.io — see
-// wellKnownOCIMirrors) for exercising the real outbound
+// real OCI registries (GHCR, Quay, registry.k8s.io, and a Helm OCI mirror of
+// Quay — see wellKnownOCIMirrors) for exercising the real outbound
 // challenge-response fetch (internal/registry/oci) against actual upstream
 // traffic rather than the throwaway local one, the
 // fixed user a `-tags devlogin` server binary signs in as, who owns the
@@ -84,20 +84,30 @@ const devUpstreamURL = "http://host.docker.internal:5001"
 // docs/docker/auth.md) against actual upstream traffic doesn't need a
 // manual admin-API call first. A Docker registry is reached on its own
 // hostname, <slug>.<registry base domain>, so the slug is the name a client
-// is pointed at; see tests/docker/README.md.
+// is pointed at; see tests/docker/README.md. The ecosystem is Docker unless
+// set, and a Helm OCI mirror sets it with its "oci" setting.
 type wellKnownOCIMirror struct {
 	slug        string
 	displayName string
 	upstreamURL string
+	ecosystem   string
+	settings    map[string]any
 }
 
 // wellKnownOCIMirrors are Docker registries, even though registry.k8s.io and
 // ghcr.io also serve Helm OCI charts; nothing about the seeded row limits
-// which OCI content actually flows through it.
+// which OCI content actually flows through it. quay-charts is a Helm OCI
+// mirror of the same Quay.io, for pulling charts such as
+// oci://quay.io/jetstack/charts/cert-manager (tests/helm/README.md). Its
+// hostname is its own, so its slug differs from the Docker mirror's.
 var wellKnownOCIMirrors = []wellKnownOCIMirror{
 	{slug: "ghcr", displayName: "GitHub Container Registry", upstreamURL: "https://ghcr.io"},
 	{slug: "quay", displayName: "Quay.io", upstreamURL: "https://quay.io"},
 	{slug: "registry-k8s-io", displayName: "registry.k8s.io", upstreamURL: "https://registry.k8s.io"},
+	{
+		slug: "quay-charts", displayName: "Quay.io charts", upstreamURL: "https://quay.io",
+		ecosystem: registries.Helm, settings: map[string]any{registries.SettingHelmOCI: true},
+	},
 }
 
 func main() {
@@ -188,9 +198,14 @@ func main() {
 	} else {
 		mirrors := append([]wellKnownOCIMirror{{slug: "local-dev", displayName: "Local dev registry", upstreamURL: devUpstreamURL}}, wellKnownOCIMirrors...)
 		for _, m := range mirrors {
+			ecosystem := m.ecosystem
+			if ecosystem == "" {
+				ecosystem = registries.Docker
+			}
 			if _, err := registryStore.Create(ctx, registries.Registry{
-				TenantID: tenant.ID, Ecosystem: registries.Docker, Kind: registries.KindMirror,
+				TenantID: tenant.ID, Ecosystem: ecosystem, Kind: registries.KindMirror,
 				Slug: m.slug, DisplayName: m.displayName, UpstreamURL: m.upstreamURL,
+				Settings: m.settings,
 			}); err != nil {
 				log.Fatalf("create %s registry: %v", m.slug, err)
 			}

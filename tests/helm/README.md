@@ -17,6 +17,19 @@ isolated stack built from the committed tree:
   classic mirrors of an `index.yaml` repository. A Helm OCI mirror shares its
   handler with the Docker mirror (`make test-clients-run E=oci`).
 
+## The seeded OCI mirror
+
+`make dev-up` seeds `quay-charts`, a Helm OCI mirror of Quay.io, into the default
+tenant (`cmd/devseed`), so a chart such as cert-manager can be pulled straight away:
+
+```sh
+echo "$(cat .dev-admin-token)" | helm registry login quay-charts.local.kurra.dev:8443 -u kurra --password-stdin
+helm pull oci://quay-charts.local.kurra.dev:8443/jetstack/charts/cert-manager
+```
+
+Seeding happens only into an empty database, so a stack whose volumes already exist
+needs the mirror created by hand (below) or its volumes reset.
+
 ## An OCI mirror by hand
 
 See `../README.md` first for how to start the server and get a token, then create
