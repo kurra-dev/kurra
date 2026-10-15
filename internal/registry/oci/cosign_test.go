@@ -171,8 +171,8 @@ func TestVerifyContent_RegistryErrorIsNotAVerdict(t *testing.T) {
 	}
 }
 
-// A key-based signature has no certificate saying who signed.
-func TestVerifyContent_KeyBasedSignatureIsNotChecked(t *testing.T) {
+// A payload layer with no certificate cannot say who signed.
+func TestVerifyContent_SignatureWithoutCertificateIsNotChecked(t *testing.T) {
 	r := newSigRegistry(t)
 	var m map[string]any
 	if err := json.Unmarshal(r.manifest, &m); err != nil {
@@ -183,7 +183,22 @@ func TestVerifyContent_KeyBasedSignatureIsNotChecked(t *testing.T) {
 	delete(anno, "dev.sigstore.cosign/chain")
 	r.manifest, _ = json.Marshal(m)
 	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
-	if v.State != registry.VerificationUnverifiable || !strings.Contains(v.Reason, "key") {
+	if v.State != registry.VerificationUnverifiable || !strings.Contains(v.Reason, "no certificate") {
+		t.Fatalf("verify = %+v", v)
+	}
+}
+
+// A signature manifest with no payload layer says nothing about a key.
+func TestVerifyContent_SignatureWithoutPayloadLayerIsUnreadable(t *testing.T) {
+	r := newSigRegistry(t)
+	var m map[string]any
+	if err := json.Unmarshal(r.manifest, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["layers"].([]any)[0].(map[string]any)["mediaType"] = "application/octet-stream"
+	r.manifest, _ = json.Marshal(m)
+	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
+	if v.State != registry.VerificationUnverifiable || !strings.Contains(v.Reason, "no cosign signature payload") || strings.Contains(v.Reason, "key") {
 		t.Fatalf("verify = %+v", v)
 	}
 }
