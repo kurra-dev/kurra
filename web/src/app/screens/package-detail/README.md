@@ -80,7 +80,15 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   from the signer's certificate and are shown as text; a link is made only from an `https` URL (`httpsHref`), and the
   commit and workflow links exist only for GitHub, the one host whose URL layout the server knows. It is read from what
   was cached, so a file verified before provenance was kept shows no panel until it is verified again. The build
-  provenance of a self-produced npm package (`attestations.slsa`) is still the Trust row, not this panel.
+  provenance of a file published to a hosted npm, PyPI or Maven registry (`attestations`, kind `slsa_provenance`) is
+  still the Trust row, not this panel.
+- **Build provenance** is the Trust row for a file published to a hosted npm, PyPI or Maven registry (the ecosystems
+  `npm-published`, `pypi-published` and `maven-published`, which also take their own ecosystem's tile and name). Those
+  registries check a Sigstore bundle at publish, and the row reports the outcome: verified (the repository, builder,
+  ref, workflow and trust root), failed (the reason, then the identity the bundle stated, worded as not verified and
+  read from `attestations.claimed`, which is absent when the bundle stated none), or none supplied. It is locked
+  without the `slsa_provenance` plan feature, and absent for every other ecosystem. A file with several attestations
+  shows the newest recorded one.
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).
 
 ## Backend needed

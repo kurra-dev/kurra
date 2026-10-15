@@ -112,6 +112,57 @@ test.describe("ecosystem branches", () => {
     ).toBeVisible();
   });
 
+  test("hosted Maven: a verified bundle names the builder and repository", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=maven-published&name=com.acme:widget");
+    const row = pane(page).locator("#provenance-panel");
+    await expect(row).toContainText("Build provenance");
+    await expect(row).toContainText(
+      "Provenance verified for a build from https://github.com/acme/widget.",
+    );
+    await expect(row).toContainText("sigstore_public_good");
+    await expect(row).not.toContainText("didn't verify");
+    // The file takes Maven's own tile, not the unknown tile with the raw id.
+    await expect(
+      pane(page).locator("[data-slot=package-detail-header]"),
+    ).toContainText("Maven");
+  });
+
+  test("hosted PyPI: a failed bundle shows the reason and the identity it claimed, as unverified", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=pypi-published&name=acme-widget");
+    const row = pane(page).locator("#provenance-panel");
+    await expect(row).toContainText("Provenance verification failed.");
+    await expect(row).toContainText(
+      "the bundle's certificate chain is not trusted",
+    );
+    await expect(row).toContainText(
+      "The bundle states this identity, which kurra didn't verify.",
+    );
+    await expect(row).toContainText("https://github.com/acme/widget");
+    await expect(row).not.toContainText("Trust root");
+  });
+
+  test("hosted PyPI: a failed bundle that stated no identity shows the reason alone", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=pypi-published&name=acme-gadget");
+    const row = pane(page).locator("#provenance-panel");
+    await expect(row).toContainText("provenance: malformed bundle");
+    await expect(row).not.toContainText("states this identity");
+  });
+
+  test("hosted Maven: a file with no bundle says none was supplied", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=maven-published&name=com.acme:plain");
+    await expect(pane(page).locator("#provenance-panel")).toContainText(
+      "No provenance has been supplied for this version.",
+    );
+  });
+
   test("terraform: platforms table, signing key, verification files", async ({
     page,
   }) => {

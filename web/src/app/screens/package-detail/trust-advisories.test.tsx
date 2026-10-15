@@ -56,7 +56,7 @@ function render(list: AdvisoryDetail[], reasons: string[] = []) {
   const m = {
     ecosystem: "npm",
     isNpm: true,
-    isNpmPublished: false,
+    hasPublishedProvenance: false,
     advisoryVerdict: {
       decision: "block",
       ecosystem: "npm",

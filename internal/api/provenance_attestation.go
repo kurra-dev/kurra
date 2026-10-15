@@ -124,7 +124,8 @@ func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, 
 	if !verifiedAt.IsZero() {
 		status.VerifiedAt = &verifiedAt
 	}
-	if stmt.Status == "verified" {
+	switch stmt.Status {
+	case "verified":
 		status.SLSA = &slsaProvenanceDetail{
 			PredicateType:    stmt.PredicateType,
 			BuilderID:        stmt.BuilderID,
@@ -133,6 +134,19 @@ func slsaAttestationStatus(ctx context.Context, deps Deps, tenantID, ecosystem, 
 			WorkflowRef:      stmt.WorkflowRef,
 			RunInvocationURI: stmt.RunInvocationURI,
 			TrustRoot:        stmt.TrustRoot,
+		}
+	case "failed":
+		// What a failed bundle stated about itself is not verified, so it
+		// goes in its own field and never in slsa.
+		claimed := slsaClaimedIdentity{
+			BuilderID:        stmt.BuilderID,
+			SourceRepository: stmt.SourceRepository,
+			SourceRef:        stmt.SourceRef,
+			WorkflowRef:      stmt.WorkflowRef,
+			RunInvocationURI: stmt.RunInvocationURI,
+		}
+		if claimed != (slsaClaimedIdentity{}) {
+			status.Claimed = &claimed
 		}
 	}
 	return status, true

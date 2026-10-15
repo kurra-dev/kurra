@@ -413,6 +413,33 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
       {failed && slsa?.reason ? (
         <p className="m-0 text-small text-fg-muted">{slsa.reason}</p>
       ) : null}
+      {failed && slsa?.claimed ? (
+        <>
+          <p className="m-0 text-small text-fg-muted">{t.provClaimedIntro}</p>
+          <DescriptionList>
+            {slsa.claimed.builder_id ? (
+              <DescriptionListItem term={t.provBuilder}>
+                {slsa.claimed.builder_id}
+              </DescriptionListItem>
+            ) : null}
+            {slsa.claimed.source_repository ? (
+              <DescriptionListItem term={t.provTermRepository}>
+                {slsa.claimed.source_repository}
+              </DescriptionListItem>
+            ) : null}
+            {slsa.claimed.source_ref ? (
+              <DescriptionListItem term={t.provRef} mono>
+                {slsa.claimed.source_ref}
+              </DescriptionListItem>
+            ) : null}
+            {slsa.claimed.workflow_ref ? (
+              <DescriptionListItem term={t.provWorkflow} mono>
+                {slsa.claimed.workflow_ref}
+              </DescriptionListItem>
+            ) : null}
+          </DescriptionList>
+        </>
+      ) : null}
       {verified && slsa?.slsa ? (
         <DescriptionList>
           <DescriptionListItem term={t.provBuilder}>
@@ -687,7 +714,7 @@ export function TrustSection({
             id="upstream-attestation-panel"
           />
         ) : null}
-        {m.isNpmPublished ? <ProvenanceRow m={m} a={a} /> : null}
+        {m.hasPublishedProvenance ? <ProvenanceRow m={m} a={a} /> : null}
         {noSignature ? (
           <LedgerRow
             id="signature-panel"

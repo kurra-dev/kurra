@@ -203,7 +203,7 @@ function trust(a: ArtifactDetail, minimumAge = true, loading = false) {
   const m = {
     ecosystem: a.ecosystem,
     isNpm: false,
-    isNpmPublished: false,
+    hasPublishedProvenance: false,
     advisoryVerdict: undefined,
     entitled: () => true,
     entitlements: {
@@ -447,13 +447,143 @@ function trustWithPlan(a: ArtifactDetail, entitled: boolean) {
   const m = {
     ecosystem: a.ecosystem,
     isNpm: false,
-    isNpmPublished: false,
+    hasPublishedProvenance: false,
     advisoryVerdict: undefined,
     entitled: () => entitled,
     entitlements: { isLoading: false, data: { registry_signatures: entitled } },
   } as unknown as PackageDetailModel;
   return renderWithProviders(<TrustSection m={m} artifact={a} />);
 }
+
+function trustWithProvenance(
+  a: ArtifactDetail,
+  { entitled = true, published = true } = {},
+) {
+  const m = {
+    ecosystem: a.ecosystem,
+    isNpm: false,
+    hasPublishedProvenance: published,
+    advisoryVerdict: undefined,
+    entitled: (feature: string) => entitled && feature === "slsa_provenance",
+    entitlements: { isLoading: false, data: { slsa_provenance: entitled } },
+  } as unknown as PackageDetailModel;
+  return renderWithProviders(<TrustSection m={m} artifact={a} />);
+}
+
+describe("build provenance row", () => {
+  const slsa = (over: Partial<ArtifactDetail["attestations"]> = {}) =>
+    ({
+      kind: "slsa_provenance",
+      status: "verified",
+      reason: "",
+      verified_at: NOW_ISO,
+      ...over,
+    }) as ArtifactDetail["attestations"];
+
+  it.each(["npm-published", "pypi-published", "maven-published"])(
+    "%s: a verified bundle names the repository, the builder and the trust root",
+    async (ecosystem) => {
+      trustWithProvenance(
+        detail({
+          ecosystem,
+          attestations: slsa({
+            slsa: {
+              predicate_type: "https://slsa.dev/provenance/v1",
+              builder_id: "https://token.actions.githubusercontent.com",
+              source_repository: "https://github.com/acme/widget",
+              source_ref: "refs/tags/v1.0.0",
+              trust_root: "sigstore_public_good",
+            },
+          }),
+        }),
+      );
+      expect(await screen.findByText("Build provenance")).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Provenance verified for a build from https://github.com/acme/widget.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText("Verified")).toBeInTheDocument();
+      expect(
+        screen.getByText("https://token.actions.githubusercontent.com"),
+      ).toBeInTheDocument();
+      expect(screen.getByText("sigstore_public_good")).toBeInTheDocument();
+      expect(screen.queryByText(/didn't verify/)).toBeNull();
+    },
+  );
+
+  it("a failed bundle shows the reason and the identity it claimed, as unverified", async () => {
+    trustWithProvenance(
+      detail({
+        ecosystem: "pypi-published",
+        attestations: slsa({
+          status: "failed",
+          reason: "certificate chain is not trusted",
+          claimed: {
+            builder_id: "https://token.actions.githubusercontent.com",
+            source_repository: "https://github.com/acme/widget",
+            workflow_ref:
+              "https://github.com/acme/widget/.github/workflows/release.yml@refs/tags/v1.0.0",
+          },
+        }),
+      }),
+    );
+    expect(
+      await screen.findByText("Provenance verification failed."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(
+      screen.getByText("certificate chain is not trusted"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "The bundle states this identity, which kurra didn't verify.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("https://github.com/acme/widget"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Repository")).toBeInTheDocument();
+    // A failed bundle has no trust root: nothing was verified against one.
+    expect(screen.queryByText("Trust root")).toBeNull();
+  });
+
+  it("a failed bundle that stated no identity shows the reason alone", async () => {
+    trustWithProvenance(
+      detail({
+        ecosystem: "maven-published",
+        attestations: slsa({ status: "failed", reason: "malformed bundle" }),
+      }),
+    );
+    expect(await screen.findByText("malformed bundle")).toBeInTheDocument();
+    expect(screen.queryByText(/didn't verify\./)).toBeNull();
+  });
+
+  it("says none was supplied when the file has no bundle", async () => {
+    trustWithProvenance(detail({ ecosystem: "maven-published" }));
+    expect(await screen.findByText("Build provenance")).toBeInTheDocument();
+    expect(
+      screen.getByText("No provenance has been supplied for this version."),
+    ).toBeInTheDocument();
+  });
+
+  it("is locked without the plan", async () => {
+    trustWithProvenance(detail({ ecosystem: "pypi-published" }), {
+      entitled: false,
+    });
+    expect(await screen.findByText("Build provenance")).toBeInTheDocument();
+    expect(
+      screen.getByText("Provenance verification requires the Enterprise plan."),
+    ).toBeInTheDocument();
+  });
+
+  it("has no row for an ecosystem that does not check a bundle at publish", async () => {
+    trustWithProvenance(detail({ ecosystem: "cargo" }), { published: false });
+    // The muted signature line stands in for it.
+    await screen.findByText("Signature verification");
+    expect(screen.queryByText("Build provenance")).toBeNull();
+  });
+});
 
 describe("registry signature row", () => {
   it("verified: says so, names the key and when it was checked", async () => {

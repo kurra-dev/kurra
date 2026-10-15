@@ -115,18 +115,31 @@ type slsaProvenanceDetail struct {
 	TrustRoot        string `json:"trust_root"`
 } //@name SlsaProvenanceDetail
 
+// slsaClaimedIdentity is the identity a provenance bundle that did not pass
+// stated: read from its signing certificate, which is not trusted. It is what
+// the bundle said about itself, never what kurra established.
+type slsaClaimedIdentity struct {
+	BuilderID        string `json:"builder_id,omitempty"`
+	SourceRepository string `json:"source_repository,omitempty"`
+	SourceRef        string `json:"source_ref,omitempty"`
+	WorkflowRef      string `json:"workflow_ref,omitempty"`
+	RunInvocationURI string `json:"run_invocation_uri,omitempty"`
+} //@name SlsaClaimedIdentity
+
 // attestationStatus reports whether kurra was able to verify an
 // artifact's provenance or signature, and by which method. status and
 // reason describe the outcome; when verification succeeded, exactly one
 // of signing_key or slsa carries the matching details, and verified_at
 // records when the check ran. Both are absent when status is
-// "not_available".
+// "not_available". A slsa_provenance statement that failed carries claimed
+// instead when the bundle stated an identity.
 type attestationStatus struct {
 	notAvailable
 	Kind       attestationKind       `json:"kind"`
 	VerifiedAt *time.Time            `json:"verified_at,omitempty"`
 	SigningKey *signingKey           `json:"signing_key,omitempty"` // terraform_gpg_signature only
-	SLSA       *slsaProvenanceDetail `json:"slsa,omitempty"`        // slsa_provenance only
+	SLSA       *slsaProvenanceDetail `json:"slsa,omitempty"`        // slsa_provenance, verified only
+	Claimed    *slsaClaimedIdentity  `json:"claimed,omitempty"`     // slsa_provenance, failed only
 } //@name AttestationStatus
 
 type checksums struct {

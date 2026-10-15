@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -162,6 +163,103 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 		}
 		if body.Attestations.Kind != attestationKindSLSAProvenance || body.Attestations.Status != "verified" {
 			t.Fatalf("Attestations = %+v, want a verified slsa_provenance result", body.Attestations)
+		}
+	})
+}
+
+// TestLookupArtifactHandler_HostedAttestations covers what detail returns for
+// a hosted Maven or PyPI file whose bundle was recorded: the verified builder,
+// and for a failed bundle the reason and what the bundle claimed, never in the
+// verified slsa field.
+func TestLookupArtifactHandler_HostedAttestations(t *testing.T) {
+	const sum = "6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717"
+	mavenRec := catalog.Record{
+		Ecosystem: "maven-published", Name: "com.acme:widget", Version: "1.0.0", Path: "com/acme/widget/1.0.0/widget-1.0.0.jar",
+		SizeBytes: 4096, SHA256: sum,
+	}
+	pypiRec := catalog.Record{
+		Ecosystem: "pypi-published", Name: "acme-widget", Version: "1.0.0", Path: "acme_widget-1.0.0-py3-none-any.whl",
+		SizeBytes: 4096, SHA256: sum,
+	}
+	checkedAt := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
+
+	lookup := func(t *testing.T, rec catalog.Record, stmt ProvenanceStatement) attestationStatus {
+		t.Helper()
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{
+			rec.Ecosystem + "/" + rec.Name + "/" + rec.Version + "/" + rec.Path: rec,
+		}}
+		prov := &fakeProvenanceReader{byKey: map[string]ProvenanceStatement{
+			rec.Ecosystem + "|" + rec.Name + "|sha256:" + sum: stmt,
+		}}
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		q := url.Values{"ecosystem": {rec.Ecosystem}, "name": {rec.Name}, "version": {rec.Version}, "path": {rec.Path}}
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?"+q.Encode(), nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+		lookupArtifactHandler(Deps{Catalog: reader, Provenance: prov})(c)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		return body.Attestations
+	}
+
+	t.Run("a hosted Maven file reports its verified builder", func(t *testing.T) {
+		got := lookup(t, mavenRec, ProvenanceStatement{
+			Status: "verified", PredicateType: "https://slsa.dev/provenance/v1",
+			BuilderID: "https://token.actions.githubusercontent.com", SourceRepository: "https://github.com/acme/widget",
+			TrustRoot: "sigstore_public_good", VerifiedAt: checkedAt,
+		})
+		if got.Kind != attestationKindSLSAProvenance || got.Status != "verified" {
+			t.Fatalf("Attestations = %+v, want a verified slsa_provenance result", got)
+		}
+		if got.SLSA == nil || got.SLSA.SourceRepository != "https://github.com/acme/widget" {
+			t.Errorf("SLSA = %+v, want the builder's repository", got.SLSA)
+		}
+		if got.Claimed != nil {
+			t.Errorf("Claimed = %+v, want none for a verified statement", got.Claimed)
+		}
+	})
+
+	for _, rec := range []catalog.Record{mavenRec, pypiRec} {
+		t.Run(rec.Ecosystem+": a failed bundle reports the reason and what it claimed", func(t *testing.T) {
+			got := lookup(t, rec, ProvenanceStatement{
+				Status: "failed", Reason: "certificate chain is not trusted",
+				BuilderID: "https://token.actions.githubusercontent.com", SourceRepository: "https://github.com/acme/widget",
+				WorkflowRef: "https://github.com/acme/widget/.github/workflows/release.yml@refs/tags/v1.0.0",
+				VerifiedAt:  checkedAt,
+			})
+			if got.Kind != attestationKindSLSAProvenance || got.Status != "failed" {
+				t.Fatalf("Attestations = %+v, want a failed slsa_provenance result", got)
+			}
+			if got.Reason != "certificate chain is not trusted" {
+				t.Errorf("Reason = %q, want the failure reason", got.Reason)
+			}
+			if got.SLSA != nil {
+				t.Errorf("SLSA = %+v, want none: a failed bundle's identity is not verified", got.SLSA)
+			}
+			want := slsaClaimedIdentity{
+				BuilderID:        "https://token.actions.githubusercontent.com",
+				SourceRepository: "https://github.com/acme/widget",
+				WorkflowRef:      "https://github.com/acme/widget/.github/workflows/release.yml@refs/tags/v1.0.0",
+			}
+			if got.Claimed == nil || *got.Claimed != want {
+				t.Errorf("Claimed = %+v, want %+v", got.Claimed, want)
+			}
+		})
+	}
+
+	t.Run("a failed bundle that stated no identity has no claimed field", func(t *testing.T) {
+		got := lookup(t, pypiRec, ProvenanceStatement{Status: "failed", Reason: "provenance: malformed bundle", VerifiedAt: checkedAt})
+		if got.Status != "failed" || got.Reason == "" {
+			t.Fatalf("Attestations = %+v, want a failed result with its reason", got)
+		}
+		if got.Claimed != nil {
+			t.Errorf("Claimed = %+v, want none", got.Claimed)
 		}
 	})
 }
