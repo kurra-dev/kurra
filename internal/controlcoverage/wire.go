@@ -21,18 +21,29 @@ type Row struct {
 // registries.Ecosystems, each with its controls in the order of Controls.
 type Document struct {
 	Data []Row `json:"data"`
+	// Hosted is what each ecosystem's hosted registry checks when a file is
+	// published, for the controls a hosted registry has (registry_signature
+	// and build_attestation). A hosted registry decides these itself, against
+	// the keys registered on it; the tenant's signature and attestation
+	// policies govern mirrors only.
+	Hosted []Row `json:"hosted"`
 } //@name ControlCoverage
 
 // Snapshot is the table as the API sends it.
 func Snapshot() Document {
-	doc := Document{Data: make([]Row, 0, len(registries.Ecosystems))}
+	doc := Document{Data: make([]Row, 0, len(registries.Ecosystems)), Hosted: make([]Row, 0, len(registries.Ecosystems))}
 	for _, eco := range registries.Ecosystems {
-		row := Row{Ecosystem: eco, Controls: make([]Cell, 0, len(Controls))}
-		for _, c := range Controls {
-			e := For(eco, c)
-			row.Controls = append(row.Controls, Cell{Control: string(c), Name: c.Name(), Level: string(e.Level), Detail: e.Detail})
-		}
-		doc.Data = append(doc.Data, row)
+		doc.Data = append(doc.Data, rowOf(eco, Controls, For))
+		doc.Hosted = append(doc.Hosted, rowOf(eco, HostedControls, ForHosted))
 	}
 	return doc
+}
+
+func rowOf(eco string, controls []Control, entry func(string, Control) Entry) Row {
+	row := Row{Ecosystem: eco, Controls: make([]Cell, 0, len(controls))}
+	for _, c := range controls {
+		e := entry(eco, c)
+		row.Controls = append(row.Controls, Cell{Control: string(c), Name: c.Name(), Level: string(e.Level), Detail: e.Detail})
+	}
+	return row
 }

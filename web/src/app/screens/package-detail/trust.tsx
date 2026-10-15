@@ -475,8 +475,22 @@ function RegistrySignatureRow({
 }) {
   const t = usePackageDetailMessages();
   const checksum = rs.scheme === "checksum_database";
-  const words =
-    rs.scheme === "attestation"
+  // A hosted registry judged the file when it was published; no tenant policy rules on it.
+  const hosted = rs.enforced_at === "publish";
+  const words = hosted
+    ? {
+        name: t.hsName,
+        verified: t.hsVerified,
+        unsigned: t.hsUnsigned,
+        invalid: t.hsInvalid,
+        unverifiable: t.hsUnverifiable,
+        notApplicable: t.hsUnverifiable,
+        notRecorded: t.hsNotRecorded,
+        notRecordedPending: t.hsNotRecorded,
+        key: t.rsKey,
+        invalidBadge: t.rsBadgeInvalid,
+      }
+    : rs.scheme === "attestation"
       ? {
           name: t.atName,
           verified: t.atVerified,
@@ -576,7 +590,7 @@ function RegistrySignatureRow({
           : undefined;
   // Only a caller who can read the plan sees it lock; the policy itself needs governance:read.
   const locked =
-    !m.entitlements.isLoading && !m.entitled("registry_signatures");
+    !hosted && !m.entitlements.isLoading && !m.entitled("registry_signatures");
   // A failing state says why in the server's words, when they add something.
   const reasonLine =
     rs.reason && (rs.state === "invalid" || rs.state === "unverifiable")

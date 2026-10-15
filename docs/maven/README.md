@@ -656,4 +656,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The OpenPGP signature beside each file, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | ● Covered | The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. |
+| Build attestation | — Not covered | A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package. |
 <!-- controlcoverage:end -->

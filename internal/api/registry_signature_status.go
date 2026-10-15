@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -52,6 +53,12 @@ type registrySignatureStatus struct {
 	// built. Omitted when the state is not "verified" or the attestation names
 	// none of it.
 	Provenance *provenanceStatus `json:"provenance,omitempty"`
+	// EnforcedAt is when the file's signature is held to a rule. "publish" for
+	// a hosted registry: it judged the signature when the file was published,
+	// against the keys registered on that registry, and the tenant's registry
+	// signature policy does not apply on a pull. Omitted for a mirror, where
+	// that policy rules on every pull.
+	EnforcedAt string `json:"enforced_at,omitempty" enums:"publish"`
 } //@name RegistrySignatureStatus
 
 // provenanceStatus is where and how a verified attestation says a file was
@@ -176,6 +183,36 @@ func withAttestationPolicy(ctx context.Context, deps Deps, principal auth.Princi
 	})
 }
 
+// hostedSignedFile reports whether rec is a file of a hosted registry whose
+// publish checks its signature and keeps the result: a Maven file other than a
+// signature or bundle, an rpm or apk package, or a Terraform provider archive.
+func hostedSignedFile(rec catalog.Record) bool {
+	switch rec.Ecosystem {
+	case "maven-published":
+		return !strings.HasSuffix(rec.Path, ".asc") && !strings.HasSuffix(rec.Path, ".sigstore.json")
+	case "rpm-published", "apk-published":
+		return true
+	case "terraform-providers-published":
+		return rec.Platform != ""
+	}
+	return false
+}
+
+// hostedRegistrySignatureForDetail is registrySignatureForDetail for a hosted
+// registry's file: what its publish found, against the keys registered on the
+// registry. There is no policy to report, since the registry judged it when it
+// was published.
+func hostedRegistrySignatureForDetail(ctx context.Context, deps Deps, tenantID string, rec catalog.Record) *registrySignatureStatus {
+	kept, found, err := deps.Gateway.HostedVerification(ctx, tenantID, rec.StorageKey)
+	if err != nil {
+		slog.WarnContext(ctx, "hosted signature status failed for detail page", "ecosystem", rec.Ecosystem, "name", rec.Name, "err", err)
+		return &registrySignatureStatus{State: "error", Scheme: registry.SchemeSignature, Reason: "signature status temporarily unavailable", EnforcedAt: "publish"}
+	}
+	out := statusFromRecord(cache.SignatureStatus{Scheme: registry.SchemeSignature, Record: kept, Recorded: found})
+	out.EnforcedAt = "publish"
+	return out
+}
+
 // registrySignatureForDetail is artifactDetail.RegistrySignature's builder.
 // It reads only what was kept when the file was cached and contacts no
 // upstream, so it costs the page nothing when an upstream is down. withPolicy
@@ -183,6 +220,9 @@ func withAttestationPolicy(ctx context.Context, deps Deps, principal auth.Princi
 func registrySignatureForDetail(ctx context.Context, deps Deps, principal auth.Principal, tenantID string, rec catalog.Record, withPolicy bool) *registrySignatureStatus {
 	if deps.Gateway == nil {
 		return nil
+	}
+	if hostedSignedFile(rec) {
+		return hostedRegistrySignatureForDetail(ctx, deps, tenantID, rec)
 	}
 	reg, art, mirror := mirrorRegistry(ctx, deps, tenantID, rec)
 	if !mirror {

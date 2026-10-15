@@ -269,6 +269,7 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 		if !ok {
 			return
 		}
+		e.recordVerdict(ctx, reg, pair.verdict)
 		e.reportFile(c, reg, p, file, true)
 		if promoted {
 			name, version := coordinates(p)

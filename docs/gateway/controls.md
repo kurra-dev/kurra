@@ -39,7 +39,8 @@ turn and asserts that every one of those paths refuses.
 
 A control that covers some ecosystems and not others does nothing in the rest, and a setting for it does nothing there
 either. The console shows the same table next to the settings; `GET /api/v1/control-coverage` returns it with a note on
-each cell. Each ecosystem's own page repeats its row.
+each cell, and, under `hosted`, what each ecosystem's hosted registry checks at publish. Each ecosystem's own page
+repeats its row.
 
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
@@ -62,6 +63,27 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | helm | ● | ○ | — | — | ○ | ○ |
 
 ● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.
+
+### Hosted registries
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Ecosystem | Registry signature | Build attestation |
+| --- | :-: | :-: |
+| npm | — | — |
+| pypi | — | ○ |
+| maven | ● | — |
+| nuget | — | — |
+| go | — | — |
+| cargo | — | — |
+| rubygems | — | — |
+| composer | — | — |
+| terraform | ○ | — |
+| apt | ○ | — |
+| rpm | ● | — |
+| apk | ● | — |
+| docker | — | — |
+| helm | — | — |
 <!-- controlcoverage:end -->
 
 ## Failure posture
@@ -337,6 +359,32 @@ There are two layers, and they are independent.
 - **On error** refuses (fails secure). A `Warn` verdict serves the file and logs the reason.
 - **Client sees** `451`; the refused file never takes its real name on a cold fetch.
 - **Evidence.** Audited, and indexed under gates `signature` and `attestation`.
+
+### Hosted registries
+
+The signature and attestation policies govern **mirrors only**. A hosted registry is the origin of what it serves, so it
+checks a file when the file is published, against the keys registered on that registry, and the tenant's policies do not
+apply to a pull from it. What each ecosystem's hosted registry checks is the "Hosted registries" table under
+[control coverage](#which-ecosystems-each-control-covers).
+
+For a Maven, rpm, apk or Terraform provider file, the result of that check is kept in the same record a mirror's cached
+file has, and package detail returns it as `registry_signature` with `enforced_at: "publish"` and no policy fields:
+`verified` with the key that vouched for it, `unsigned` (the file carries no signature), `invalid`, or `unverifiable`
+(a signature, and no registered key to judge it against). A package published before this was kept reads `not_recorded`.
+
+Why the policies stop there:
+
+- What "verified" means differs. On a mirror a third party's key vouched for the file; on a hosted registry a key
+  the tenant itself registered did, so a tenant-wide `require` would measure the tenant against itself.
+- What "unsigned" means differs by ecosystem: apt signs a snapshot, not a package; Maven signs a file with a second file;
+  Terraform signs a version's checksums.
+- A mirror re-verifies a file without a record against its upstream on the next pull. A hosted registry has no upstream
+  to re-verify against, so tightening a policy would refuse the tenant's own already-published packages.
+- What a hosted registry does when no key is registered is a separate decision, and a pull-time gate would encode it.
+
+The per-registry settings are the control: Maven's `signature_policy` (`verify`, `require`), PyPI's `attestations`
+(`ignore`, `accept`, `require-valid`) and a hosted rpm, apk or Terraform provider registry's refusal of a signature that
+does not verify. An organization-wide floor that also holds hosted registries would be its own feature.
 
 ### Verification by ecosystem
 

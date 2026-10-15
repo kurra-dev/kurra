@@ -157,6 +157,31 @@ func TestTableIsComplete(t *testing.T) {
 	}
 }
 
+func TestHostedTableIsComplete(t *testing.T) {
+	for _, eco := range registries.Ecosystems {
+		for _, c := range controlcoverage.HostedControls {
+			e := controlcoverage.ForHosted(eco, c)
+			switch e.Level {
+			case controlcoverage.Covered, controlcoverage.Partial, controlcoverage.NotCovered:
+			default:
+				t.Errorf("%s %s has no hosted coverage", eco, c)
+			}
+			if e.Detail == "" {
+				t.Errorf("%s %s: say what a hosted registry checks, or why not", eco, c)
+			}
+		}
+	}
+	for _, c := range controlcoverage.HostedControls {
+		if !slices.Contains(controlcoverage.Controls, c) {
+			t.Errorf("hosted control %s is not a control", c)
+		}
+	}
+	doc := controlcoverage.Snapshot()
+	if len(doc.Hosted) != len(registries.Ecosystems) || len(doc.Hosted[0].Controls) != len(controlcoverage.HostedControls) {
+		t.Errorf("the snapshot has %d hosted rows of %d controls", len(doc.Hosted), len(doc.Hosted[0].Controls))
+	}
+}
+
 func TestCoveredBy(t *testing.T) {
 	got := controlcoverage.CoveredBy(controlcoverage.MinimumAge)
 	want := []string{"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk", "helm"}

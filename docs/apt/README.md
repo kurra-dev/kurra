@@ -590,4 +590,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | A Debian control file has no license field; the license is free text in the package's copyright file. |
 | Registry signature | ● Covered | The signed Release file and the package indexes it lists, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | ○ Partial | The signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package. |
+| Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->

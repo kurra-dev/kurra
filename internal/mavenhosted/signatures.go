@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
@@ -49,17 +50,37 @@ func (e *Handler) readSignature(ctx context.Context, principal auth.Principal, r
 	return io.ReadAll(io.LimitReader(rc, maxSidecarBytes))
 }
 
-// verifyReader checks sig over the data read from open against keys, and
-// returns "" when it verifies or the reason it does not.
-func verifyReader(keys []signingkeys.Key, data io.Reader, sig []byte) string {
-	_, err := signingkeys.VerifyDetachedReader(keys, data, sig)
+// verifyReader checks sig over the data read from open against keys. It
+// returns the fingerprint of the key that made the signature and an empty
+// failure when it verifies, else the reason it does not.
+func verifyReader(keys []signingkeys.Key, data io.Reader, sig []byte) (signer, failure string) {
+	v, err := signingkeys.VerifyDetachedReader(keys, data, sig)
 	switch {
 	case err == nil:
-		return ""
+		return v.SignerFingerprint, ""
 	case errors.Is(err, signingkeys.ErrUnknownSign):
-		return "it was not made by a key registered on this registry"
+		return "", "it was not made by a key registered on this registry"
 	}
-	return err.Error()
+	return "", err.Error()
+}
+
+const noKeysReason = "no signing key is registered on this registry to verify it against"
+
+// contentVerdict is what a content file's signature pair says about it, kept
+// as the record package detail shows. digest is the content file's, which
+// names its stored blob.
+type contentVerdict struct {
+	digest        string
+	state         signature.State
+	keyID, reason string
+}
+
+// recordVerdict keeps v against the content file's blob. Nil is no verdict.
+func (e *Handler) recordVerdict(ctx context.Context, reg registries.Registry, v *contentVerdict) {
+	if v == nil {
+		return
+	}
+	e.Gateway.RecordHostedVerification(ctx, reg.TenantID, mavenpackage.BlobKey(reg.ID, v.digest), v.state, v.keyID, v.reason)
 }
 
 // pairCheck is the outcome of verifying a deployed file against its
@@ -84,6 +105,9 @@ type pairCheck struct {
 	// counterpartReady says the counterpart's version is ready, so nothing
 	// about the pair can still change.
 	counterpartReady bool
+	// verdict is what the pair says about its content file; nil when the
+	// deployed file is a signature whose content has not arrived.
+	verdict *contentVerdict
 }
 
 // verifyAtPut verifies the file being deployed against the counterpart that is
@@ -94,7 +118,7 @@ type pairCheck struct {
 func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg registries.Registry, p mavenpackage.Path, sp *spooled) (pairCheck, error) {
 	res := pairCheck{state: mavenpackage.SigUnverified}
 	keys, err := e.activeKeys(ctx, reg)
-	if err != nil || len(keys) == 0 {
+	if err != nil {
 		return res, err
 	}
 
@@ -108,6 +132,10 @@ func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg
 		if err != nil {
 			return res, err
 		}
+		res.verdict = &contentVerdict{digest: content.ContentDigest, state: signature.StateUnverifiable, reason: noKeysReason}
+		if len(keys) == 0 {
+			return res, nil
+		}
 		sig, err := sp.bytes(maxSidecarBytes)
 		if err != nil {
 			return res, err
@@ -119,19 +147,27 @@ func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg
 		defer func() { _ = rc.Close() }()
 		res.counterpartReady = v.State == mavenpackage.StateReady
 		res.verifiedDigest = content.ContentDigest
-		if failure := verifyReader(keys, rc, sig); failure != "" {
+		signer, failure := verifyReader(keys, rc, sig)
+		if failure != "" {
 			res.state, res.failure = mavenpackage.SigInvalid, fmt.Sprintf("%s does not verify against %s: %s", p.FilePath, contentPath, failure)
+			res.verdict.state, res.verdict.reason = signature.StateInvalid, failure
 			return res, nil
 		}
 		res.state = mavenpackage.SigValid
+		res.verdict.state, res.verdict.keyID, res.verdict.reason = signature.StateVerified, signer, ""
 
 	case mavenpackage.KindContent:
+		res.verdict = &contentVerdict{digest: sp.sha256, state: signature.StateUnsigned, reason: "no signature file (.asc) was deployed for it"}
 		v, sigFile, err := e.Store.GetFile(ctx, reg.TenantID, reg.ID, p.GroupID, p.ArtifactID, p.Version, p.FilePath+signatureSuffix)
 		if errors.Is(err, mavenpackage.ErrNotFound) || (err == nil && sigFile.State != mavenpackage.FileStateComplete) {
 			return res, nil
 		}
 		if err != nil {
 			return res, err
+		}
+		res.verdict.state, res.verdict.reason = signature.StateUnverifiable, noKeysReason
+		if len(keys) == 0 {
+			return res, nil
 		}
 		sig, err := e.readSignature(ctx, principal, reg, p.GroupID, p.ArtifactID, p.Version, sigFile)
 		if err != nil {
@@ -143,11 +179,14 @@ func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg
 		}
 		res.sigPath, res.sigDigest = sigFile.Path, sigFile.ContentDigest
 		res.counterpartReady = v.State == mavenpackage.StateReady
-		if failure := verifyReader(keys, data, sig); failure != "" {
+		signer, failure := verifyReader(keys, data, sig)
+		if failure != "" {
 			res.sigState, res.failure = mavenpackage.SigInvalid, fmt.Sprintf("%s does not verify against %s: %s", sigFile.Path, p.FilePath, failure)
+			res.verdict.state, res.verdict.reason = signature.StateInvalid, failure
 			return res, nil
 		}
 		res.sigState = mavenpackage.SigValid
+		res.verdict.state, res.verdict.keyID, res.verdict.reason = signature.StateVerified, signer, ""
 	}
 	return res, nil
 }
@@ -194,10 +233,16 @@ func (e *Handler) reverify(ctx context.Context, principal auth.Principal, reg re
 			return err
 		}
 		state := mavenpackage.SigValid
-		if verifyReader(keys, rc, sigBytes) != "" {
+		verdict := &contentVerdict{digest: content.ContentDigest, state: signature.StateVerified}
+		signer, failure := verifyReader(keys, rc, sigBytes)
+		if failure != "" {
 			state = mavenpackage.SigInvalid
+			verdict.state, verdict.reason = signature.StateInvalid, failure
+		} else {
+			verdict.keyID = signer
 		}
 		_ = rc.Close()
+		e.recordVerdict(ctx, reg, verdict)
 		if state != sig.SigState || !sig.SigCurrent(content) {
 			if err := e.Store.SetSignatureState(ctx, reg.TenantID, reg.ID, sig.ID, state, content.ContentDigest); err != nil {
 				return err

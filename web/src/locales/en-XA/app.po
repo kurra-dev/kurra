@@ -14867,6 +14867,42 @@ msgstr ""
 msgid "package-detail.trust.decision-name"
 msgstr ""
 
+#. Shown for a file published to a hosted registry whose signature did not check out against the keys registered on that registry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-invalid"
+msgstr ""
+
+#. Name of the Trust row about the signature of a file published to a hosted registry, which kurra checked against the keys registered on that registry when the file was published.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-name"
+msgstr ""
+
+#. Shown for a file published to a hosted registry that has no kept result of the signature check made when it was published.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-not-recorded"
+msgstr ""
+
+#. Shown for a file published to a hosted registry that carried no signature.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-unsigned"
+msgstr ""
+
+#. Shown for a file published to a hosted registry that carries a signature kurra could not judge. The reason, such as no key being registered on the registry, follows on its own line.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-unverifiable"
+msgstr ""
+
+#. Shown for a file published to a hosted registry whose signature checked out against a key registered on that registry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-verified"
+msgstr ""
+
 #. Chip: kurra's rules reached this decision.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

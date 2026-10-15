@@ -479,6 +479,48 @@ describe("registry signature row", () => {
     expect(screen.getByText(/Last checked/)).toBeInTheDocument();
   });
 
+  it("hosted file: worded as checked at publish, with the key, and no plan lock", async () => {
+    trustWithPlan(
+      detail({
+        ecosystem: "maven-published",
+        registry_signature: {
+          state: "verified",
+          key_id: "4A5B6C7D",
+          verified_at: NOW_ISO,
+          blocked: false,
+          enforced_at: "publish",
+        },
+      }),
+      false,
+    );
+    expect(await screen.findByText("Signature at publish")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /verified against a key registered on this registry when it was published/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("4A5B6C7D")).toBeInTheDocument();
+    expect(screen.queryByText(/requires the Enterprise plan/)).toBeNull();
+    expect(screen.queryByText("Registry signature")).toBeNull();
+  });
+
+  it.each([
+    ["unsigned", /published without a signature/, "Unsigned"],
+    ["invalid", /does not verify against the keys registered/, "Invalid"],
+    ["unverifiable", /could not be verified/, "Unverified"],
+    ["not_recorded", /No signature check was recorded/, "Not checked"],
+  ] as const)("hosted file, %s", async (state, words, badge) => {
+    trustWithPlan(
+      detail({
+        ecosystem: "rpm-published",
+        registry_signature: { state, blocked: false, enforced_at: "publish" },
+      }),
+      true,
+    );
+    expect(await screen.findByText(words)).toBeInTheDocument();
+    expect(screen.getByText(badge)).toBeInTheDocument();
+  });
+
   it("is not specific to npm: any ecosystem whose registry signs gets the row", async () => {
     trustWithPlan(
       detail({

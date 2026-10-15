@@ -607,4 +607,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | — Not covered | PyPI publishes build attestations, not signatures. |
 | Build attestation | ● Covered | PEP 740 attestation, for packages from the public registry. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | — Not covered | PyPI publishes build attestations, not signatures. |
+| Build attestation | ○ Partial | The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature. |
 <!-- controlcoverage:end -->

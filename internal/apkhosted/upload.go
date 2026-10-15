@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	apkregistry "github.com/kurra-dev/kurra/internal/registry/apk"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
@@ -502,6 +503,14 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		// is retried by the next read or upload, which finds the snapshot
 		// behind the repository's change counter.
 		h.recordEverHosted(c, reg, published.Name)
+		switch {
+		case signedBy != "":
+			h.Gateway.RecordHostedVerification(ctx, reg.TenantID, art.StorageKey, signature.StateVerified, signedBy, "")
+		case parsed.Signature == nil:
+			h.Gateway.RecordHostedVerification(ctx, reg.TenantID, art.StorageKey, signature.StateUnsigned, "", "the package carries no signature")
+		default:
+			h.Gateway.RecordHostedVerification(ctx, reg.TenantID, art.StorageKey, signature.StateUnverifiable, "", "no RSA signing key is registered on this registry to verify it against")
+		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: published.Name, Version: versionLabel(published), Outcome: hosted.OutcomeSuccess, Bytes: up.size,
 			Detail: "branch=" + up.branch + " repositories=" + strings.Join(repoNames(repos), ",") + " filename=" + published.FileName() + " sha256=" + published.SHA256,

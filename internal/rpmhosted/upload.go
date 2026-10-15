@@ -26,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/rpmheader"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
+	"github.com/kurra-dev/kurra/internal/signature"
 )
 
 // uploadRetryAfter is the Retry-After (seconds) of an upload that found
@@ -348,6 +349,11 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		// regeneration is retried by the next read or upload, which finds the
 		// snapshot behind the registry's change counter.
 		h.recordEverHosted(c, reg, published.Name)
+		if pkg.SignedBy != "" {
+			h.Gateway.RecordHostedVerification(ctx, reg.TenantID, art.StorageKey, signature.StateVerified, pkg.SignedBy, "")
+		} else {
+			h.Gateway.RecordHostedVerification(ctx, reg.TenantID, art.StorageKey, signature.StateUnsigned, "", "the package carries no signature")
+		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: published.Name, Version: versionLabel(published), Outcome: hosted.OutcomeSuccess, Bytes: up.size,
 			Detail: "filename=" + strconv.Quote(published.FileName()) + " sha256=" + published.ContentDigest,

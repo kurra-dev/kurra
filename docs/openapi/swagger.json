@@ -23576,7 +23576,7 @@
                     "type": "string"
                 },
                 "registry_signature": {
-                    "description": "RegistrySignature is what verifying the upstream registry's signature\nfound, for a mirror whose registry signs its metadata. The policy\nfields inside it are omitted for a caller without governance:read.",
+                    "description": "RegistrySignature is what verifying the upstream registry's signature\nfound, for a mirror whose registry signs its metadata. For a file of a\nhosted Maven, rpm, apk or Terraform provider registry it is what the\nregistry found when the file was published (enforced_at is \"publish\")\nand has no policy fields. The policy fields inside it are omitted for a\ncaller without governance:read.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/RegistrySignatureStatus"
@@ -24446,10 +24446,18 @@
         "ControlCoverage": {
             "type": "object",
             "required": [
-                "data"
+                "data",
+                "hosted"
             ],
             "properties": {
                 "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ControlCoverageEcosystem"
+                    }
+                },
+                "hosted": {
+                    "description": "Hosted is what each ecosystem's hosted registry checks when a file is\npublished, for the controls a hosted registry has (registry_signature\nand build_attestation). A hosted registry decides these itself, against\nthe keys registered on it; the tenant's signature and attestation\npolicies govern mirrors only.",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/ControlCoverageEcosystem"
@@ -27247,6 +27255,13 @@
                 "blocked": {
                     "description": "Blocked is true when the policy stops the download. Pending is true\nwhen the policy has no usable record to judge and will verify the file\non its next pull, so there is no verdict yet.",
                     "type": "boolean"
+                },
+                "enforced_at": {
+                    "description": "EnforcedAt is when the file's signature is held to a rule. \"publish\" for\na hosted registry: it judged the signature when the file was published,\nagainst the keys registered on that registry, and the tenant's registry\nsignature policy does not apply on a pull. Omitted for a mirror, where\nthat policy rules on every pull.",
+                    "type": "string",
+                    "enum": [
+                        "publish"
+                    ]
                 },
                 "key_id": {
                     "description": "KeyID is the upstream key that made a verified signature, or for an\nattestation the publisher's build workflow.",

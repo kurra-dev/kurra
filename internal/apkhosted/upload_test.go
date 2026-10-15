@@ -3,6 +3,8 @@ package apkhosted_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/apkfile"
 	"github.com/kurra-dev/kurra/internal/apkpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/signature"
 )
 
 func TestUpload_PublishesAndServesUnsignedIndex(t *testing.T) {
@@ -352,6 +355,44 @@ func TestPackageSignatureIsCheckedAgainstRegisteredKeys(t *testing.T) {
 	}
 	if rec := e.get(reg, "keys/nobody.rsa.pub", tokenMember); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown key name: %d", rec.Code)
+	}
+}
+
+// A published package keeps what its publish found, for package detail.
+func TestPublishKeepsThePackageSignatureVerdict(t *testing.T) {
+	e := newEnv(t)
+	e.gateway.Signatures = signature.New(nil)
+	reg := e.create(t, "verdicts", nil)
+	trusted, stranger := newSigner(t), newSigner(t)
+	stranger.name = "stranger@example.test.rsa.pub"
+
+	verdict := func(p pkg) signature.Record {
+		t.Helper()
+		sum := sha256.Sum256(p.bytes())
+		rec, ok, err := e.gateway.HostedVerification(context.Background(), e.tenant, apkpackage.PoolKey(reg.ID, hex.EncodeToString(sum[:])))
+		if err != nil || !ok {
+			t.Fatalf("%s: no record kept (ok %v, err %v)", p.name, ok, err)
+		}
+		return rec
+	}
+
+	// No key registered: a signed package cannot be checked, an unsigned one has nothing to check.
+	unchecked := pkg{name: "unchecked", version: "1.0-r0", arch: "x86_64", key: stranger.key, keyName: stranger.name}
+	plain := pkg{name: "plain", version: "1.0-r0", arch: "x86_64"}
+	e.publish(t, reg, unchecked)
+	e.publish(t, reg, plain)
+	if rec := verdict(unchecked); rec.State != signature.StateUnverifiable || rec.KeyID != "" || rec.Reason == "" {
+		t.Errorf("signed, no key registered: %+v", rec)
+	}
+	if rec := verdict(plain); rec.State != signature.StateUnsigned || rec.KeyID != "" {
+		t.Errorf("unsigned: %+v", rec)
+	}
+
+	e.register(t, reg, trusted)
+	checked := pkg{name: "checked", version: "1.0-r0", arch: "x86_64", key: trusted.key, keyName: trusted.name}
+	e.publish(t, reg, checked)
+	if rec := verdict(checked); rec.State != signature.StateVerified || rec.KeyID != trusted.name || rec.Scheme != "signature" {
+		t.Errorf("signed by a registered key: %+v", rec)
 	}
 }
 

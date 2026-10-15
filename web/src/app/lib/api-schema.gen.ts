@@ -219,8 +219,11 @@ export interface components {
             platform?: string;
             /**
              * @description RegistrySignature is what verifying the upstream registry's signature
-             *     found, for a mirror whose registry signs its metadata. The policy
-             *     fields inside it are omitted for a caller without governance:read.
+             *     found, for a mirror whose registry signs its metadata. For a file of a
+             *     hosted Maven, rpm, apk or Terraform provider registry it is what the
+             *     registry found when the file was published (enforced_at is "publish")
+             *     and has no policy fields. The policy fields inside it are omitted for a
+             *     caller without governance:read.
              */
             registry_signature?: components["schemas"]["RegistrySignatureStatus"];
             /**
@@ -591,6 +594,14 @@ export interface components {
         };
         ControlCoverage: {
             data: components["schemas"]["ControlCoverageEcosystem"][];
+            /**
+             * @description Hosted is what each ecosystem's hosted registry checks when a file is
+             *     published, for the controls a hosted registry has (registry_signature
+             *     and build_attestation). A hosted registry decides these itself, against
+             *     the keys registered on it; the tenant's signature and attestation
+             *     policies govern mirrors only.
+             */
+            hosted: components["schemas"]["ControlCoverageEcosystem"][];
         };
         ControlCoverageEcosystem: {
             controls: components["schemas"]["ControlCoverageEntry"][];
@@ -1833,6 +1844,15 @@ export interface components {
              *     on its next pull, so there is no verdict yet.
              */
             blocked: boolean;
+            /**
+             * @description EnforcedAt is when the file's signature is held to a rule. "publish" for
+             *     a hosted registry: it judged the signature when the file was published,
+             *     against the keys registered on that registry, and the tenant's registry
+             *     signature policy does not apply on a pull. Omitted for a mirror, where
+             *     that policy rules on every pull.
+             * @enum {string}
+             */
+            enforced_at?: "publish";
             /**
              * @description KeyID is the upstream key that made a verified signature, or for an
              *     attestation the publisher's build workflow.
