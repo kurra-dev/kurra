@@ -36,7 +36,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
   other reservation only when it is the tenant's own. A pattern that covers a package another hosted registry holds is `409`. For one exact name a public mirror
   already serves the server answers `409` unless `shadow_public_override: true` (recorded in the audit log); a scope, vendor, namespace or glob only returns
   `warnings` in the `201`. The list response carries `strict_mode`.
-- **Settings** per ecosystem (hosted): `attestations` (`ignore`, `accept` default, `require-valid`) for PyPI, npm and Maven (shown as the PEP 740 attestations for PyPI and as Provenance for npm and Maven); Maven `version_policy` (`release`, `snapshot`, `mixed` default)
+- **Settings** per ecosystem (hosted): `attestations` (`ignore`, `accept` default, `require-valid`) for PyPI, npm and Maven (shown as the PEP 740 attestations for PyPI and as Provenance for npm and Maven), and `attestation_publishers` for the same three (a list of signer patterns, shown as Allowed publishers right after the policy); Maven `version_policy` (`release`, `snapshot`, `mixed` default)
   and `signature_policy` (`verify` default, `require`); RPM, apk and apt `signing` (`none` default, `tenant`), apk also `repositories` and `architectures`, apt also `architectures`, `origin`, `label`,
   `valid_until_days` (1 to 365); Docker and Helm `gc_grace_hours` (1 to 720, default 24) and `untagged_retention_days` (1 to 3650); Helm `oci` at creation. Terraform has
   none for hosted. Registered signing keys (`/signing-keys`) and pending Release or repomd signatures are separate endpoints not on this page.
@@ -82,7 +82,8 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   with an ecosystem-specific hint, an override checkbox for one exact name a mirror already serves, warnings from the server shown after adding), remove per row with a note that it
   deletes nothing already published. An empty list with strict mode on says nothing can be published. Footer: Edit, Remove, Restore, Purge content (no Close button: the header X, Escape and a press outside close it; the footer wraps).
 - **Edit page** (shared with Mirrors; always a page, whatever the control count, so every registry is edited the same way): name, **strict mode** (a switch; fixed with the reason when the plan lacks hosted registries), retention, and the ecosystem's settings
-  (PyPI, npm and Maven attestations; Maven version and signature policy; apt, RPM and apk signing and apt Release validity; Docker and Helm garbage collection). Only changed fields are sent.
+  (PyPI, npm and Maven attestations and allowed publishers; Maven version and signature policy; apt, RPM and apk signing and apt Release validity; Docker and Helm garbage collection). Only changed fields are sent.
+  Saving a list of allowed publishers that accepts more signers than before (a pattern added to a list that has some, or the list cleared) asks first, in the same confirmation the Policies screen uses for a looser tenant setting ("Accept more publishers?", Cancel keeps the form as it is); a first entry, a removed entry and an untouched list save without asking, because an empty list accepts every signer.
 - **Remove, Restore, Purge**: as for mirrors (`registry-common/lifecycle-dialogs.tsx`), with hosted copy: removal states the restore window and that the slug stays taken; purge says
   the published packages are deleted and that **their names stay in the previously published names list** until released.
 - **Previously published names tab**: a short explanation (the dependency-confusion guard), the toolbar (search, Ecosystem filter, Refresh) and a ledger: Ecosystem, Name (mono), First published

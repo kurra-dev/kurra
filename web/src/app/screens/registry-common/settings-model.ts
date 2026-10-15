@@ -292,7 +292,11 @@ function osvReleaseField(
 const HINTS = {
   chartHost: "charts.example.com",
   branch: "v3.20",
+  publisher: "https://github.com/acme/*",
 } as const;
+
+/** A signer pattern the way the server reads it: not blank, at most 256 characters. */
+const SIGNER_PATTERN = /^[\s\S]{1,256}$/;
 
 /** Chart hosts the way the server reads them: lowercased, with an optional port and no scheme or path. */
 const CHART_HOST = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/i;
@@ -478,6 +482,37 @@ const apkArchitecturesField = (
         }),
 });
 
+export const ATTESTATION_PUBLISHERS_KEY = "attestation_publishers";
+
+// The signers a hosted PyPI, npm or Maven registry accepts a bundle from. Empty
+// accepts any signer.
+const attestationPublishersField = (): SettingField => ({
+  key: ATTESTATION_PUBLISHERS_KEY,
+  type: "list",
+  pattern: SIGNER_PATTERN,
+  placeholder: HINTS.publisher,
+  label: t({
+    id: "registry-common.settings.publishers-label",
+    message: "Allowed publishers",
+    comment:
+      "Label of the list of signers a hosted registry accepts provenance bundles from.",
+  }),
+  help: t({
+    id: "registry-common.settings.publishers-help",
+    message:
+      "Patterns matched against the workflow that signed the bundle, for example https://github.com/acme/*. A bundle from anyone else is recorded as failed, and refused under Require valid. Leave it empty to accept any publisher.",
+    comment:
+      "Helper text of the allowed publishers list. A bundle is a Sigstore attestation of a published file. Require valid is a policy option and keeps the same name as that option. The example address stays as written.",
+  }),
+  invalid: t({
+    id: "registry-common.settings.publishers-invalid",
+    message:
+      "Enter a pattern of 256 characters or fewer, such as https://github.com/acme/*.",
+    comment:
+      "Error under the allowed publishers list for an entry that is too long. The example stays as written.",
+  }),
+});
+
 // The attestations policy of a hosted PyPI, npm or Maven registry: the same
 // three options, with the label and help of each ecosystem's own bundle.
 const attestationsField = (label: string, help: string): SettingField => ({
@@ -649,10 +684,11 @@ function ecosystemFields(
           t({
             id: "registry-common.settings.attestations-help",
             message:
-              "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. It shows that a bundle verifies, not who published it.",
+              "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle.",
             comment: "Helper text of the PyPI attestations setting.",
           }),
         ),
+        attestationPublishersField(),
       ];
     case "npm":
       return [
@@ -666,11 +702,12 @@ function ecosystemFields(
           t({
             id: "registry-common.settings.npm-provenance-help",
             message:
-              "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. It shows that a bundle verifies, not who published it.",
+              "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle.",
             comment:
               "Helper text of the npm provenance setting. npm publish --provenance is a command and stays as written.",
           }),
         ),
+        attestationPublishersField(),
       ];
     case "maven":
       return [
@@ -765,11 +802,12 @@ function ecosystemFields(
           t({
             id: "registry-common.settings.maven-provenance-help",
             message:
-              "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. It shows that a bundle verifies, not who published it.",
+              "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. Without allowed publishers, it doesn't check who signed the bundle.",
             comment:
               "Helper text of the Maven provenance setting. .sigstore.json is a file extension and stays as written.",
           }),
         ),
+        attestationPublishersField(),
       ];
     case "rpm":
       return [signing("repomd.xml")];
@@ -989,4 +1027,23 @@ export function mergeSettings(
     else next[f.key] = input;
   }
   return changed ? next : undefined;
+}
+
+/**
+ * Whether saving `inputs` lets the registry accept bundles from more signers than it does now: a pattern the list did not
+ * have is added to a list that has some, or the list is cleared (an empty list accepts every signer, so a first entry
+ * narrows it). The same rule the Policies screen applies to a tenant's list.
+ */
+export function widensPublishers(
+  registry: Registry,
+  fields: readonly SettingField[],
+  inputs: Readonly<Record<string, FieldInput>>,
+): boolean {
+  const field = fields.find((f) => f.key === ATTESTATION_PUBLISHERS_KEY);
+  const input = inputs[ATTESTATION_PUBLISHERS_KEY];
+  if (field?.type !== "list" || !Array.isArray(input)) return false;
+  const was = fieldValue(registry.settings, field) as readonly string[];
+  const now = (input as readonly string[]).map((e) => e.trim()).filter(Boolean);
+  if (was.length === 0) return false;
+  return now.length === 0 || now.some((p) => !was.includes(p));
 }

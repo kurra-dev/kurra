@@ -16727,6 +16727,12 @@ msgstr ""
 msgid "registry-common.edit.name-too-long"
 msgstr ""
 
+#. Shown in the edit dialog after someone cancels the confirmation instead of saving.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.not-saved"
+msgstr ""
+
 #. Shown when someone saves the edit dialog without changing anything.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
@@ -16803,6 +16809,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.upstream-url-label"
+msgstr ""
+
+#. Confirm button of the confirmation shown before a registry's allowed publishers are widened or cleared.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.widen-confirm"
+msgstr ""
+
+#. Body of the confirmation shown before a registry's allowed publishers are widened or cleared. Provenance is the record of how a package was built.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.widen-effect"
+msgstr ""
+
+#. Title of the confirmation shown before a registry's allowed publishers are widened or cleared.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.widen-title"
 msgstr ""
 
 #. Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.
@@ -17319,6 +17343,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.npm-provenance-label"
+msgstr ""
+
+#. Helper text of the allowed publishers list. A bundle is a Sigstore attestation of a published file. Require valid is a policy option and keeps the same name as that option. The example address stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.publishers-help"
+msgstr ""
+
+#. Error under the allowed publishers list for an entry that is too long. The example stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.publishers-invalid"
+msgstr ""
+
+#. Label of the list of signers a hosted registry accepts provenance bundles from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.publishers-label"
 msgstr ""
 
 #. Helper text of the release validity setting. Valid-Until and Release are apt field and file names and stay as written.

@@ -16729,6 +16729,12 @@ msgstr "Enter a name."
 msgid "registry-common.edit.name-too-long"
 msgstr "Use {max} characters or fewer."
 
+#. Shown in the edit dialog after someone cancels the confirmation instead of saving.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.not-saved"
+msgstr "Not saved. Your changes are still here."
+
 #. Shown when someone saves the edit dialog without changing anything.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
@@ -16806,6 +16812,24 @@ msgstr "Where this mirror fetches from. Changing it changes what clients get for
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.upstream-url-label"
 msgstr "Upstream URL"
+
+#. Confirm button of the confirmation shown before a registry's allowed publishers are widened or cleared.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.widen-confirm"
+msgstr "Save allowed publishers"
+
+#. Body of the confirmation shown before a registry's allowed publishers are widened or cleared. Provenance is the record of how a package was built.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.widen-effect"
+msgstr "This registry will accept provenance from publishers it rejects now, or from any publisher if you clear the list. Publishes already made aren't checked again. The change is recorded in the audit log."
+
+#. Title of the confirmation shown before a registry's allowed publishers are widened or cleared.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.widen-title"
+msgstr "Accept more publishers?"
 
 #. Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.
 #. js-lingui-explicit-id
@@ -17123,7 +17147,7 @@ msgstr "Accept and verify (default)"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-help"
-msgstr "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. It shows that a bundle verifies, not who published it."
+msgstr "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle."
 
 #. Option of the attestations setting of a hosted PyPI, npm or Maven registry: kurra drops them and verifies nothing.
 #. js-lingui-explicit-id
@@ -17279,7 +17303,7 @@ msgstr "Keep versions the upstream pruned"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.maven-provenance-help"
-msgstr "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. It shows that a bundle verifies, not who published it."
+msgstr "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. Without allowed publishers, it doesn't check who signed the bundle."
 
 #. Label of the setting for the Sigstore bundles deployed beside the files of a Maven version.
 #. js-lingui-explicit-id
@@ -17315,13 +17339,31 @@ msgstr "Refuse it"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.npm-provenance-help"
-msgstr "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. It shows that a bundle verifies, not who published it."
+msgstr "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle."
 
 #. Label of the setting for the Sigstore provenance bundle of an npm publish.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.npm-provenance-label"
 msgstr "Provenance"
+
+#. Helper text of the allowed publishers list. A bundle is a Sigstore attestation of a published file. Require valid is a policy option and keeps the same name as that option. The example address stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.publishers-help"
+msgstr "Patterns matched against the workflow that signed the bundle, for example https://github.com/acme/*. A bundle from anyone else is recorded as failed, and refused under Require valid. Leave it empty to accept any publisher."
+
+#. Error under the allowed publishers list for an entry that is too long. The example stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.publishers-invalid"
+msgstr "Enter a pattern of 256 characters or fewer, such as https://github.com/acme/*."
+
+#. Label of the list of signers a hosted registry accepts provenance bundles from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.publishers-label"
+msgstr "Allowed publishers"
 
 #. Helper text of the release validity setting. Valid-Until and Release are apt field and file names and stay as written.
 #. js-lingui-explicit-id

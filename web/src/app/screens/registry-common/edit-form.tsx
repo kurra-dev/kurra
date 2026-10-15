@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 
 import { AffixInput } from "@/components/affix-input";
 import { Chip } from "@/components/chip-scoped-label";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   CreateEditField,
   type CreateEditResult,
@@ -45,11 +46,18 @@ import {
   mergeSettings,
   settingFields,
   validateInt,
+  widensPublishers,
   type FieldInput,
 } from "./settings-model";
 import { useDeliveryContext } from "./use-delivery";
 
 const NONE = "none";
+
+/** A save held back until the person confirms it. */
+type Pending = {
+  run: () => Promise<CreateEditResult>;
+  resolve: (result: CreateEditResult) => void;
+};
 const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 
 export interface EditRegistryFormProps {
@@ -93,6 +101,9 @@ export function EditRegistryForm({
   const cm = useCreateMessages();
   const describe = useApiErrorCopy();
   const [saved, setSaved] = useState<Registry | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const ask = (run: Pending["run"]) =>
+    new Promise<CreateEditResult>((resolve) => setPending({ run, resolve }));
   const mirror = registry.kind === "mirror";
   const delivery = useDeliveryContext(tenantId, registry.delivery_capability);
   const fields = settingFields(
@@ -170,152 +181,184 @@ export function EditRegistryForm({
     if (settings) input.settings = settings;
     if (Object.keys(input).length === 0)
       return { ok: false, error: { message: m.nothing } };
-    try {
-      const row = await update.mutateAsync({ id: registry.id, input });
-      setSaved(row);
-      return { ok: true, message: m.saved(row.display_name) };
-    } catch (error) {
-      return {
-        ok: false,
-        error: serverError(error, m.failed, allowlistHref, {
-          m: cm,
-          reasonOf: (e) => describe(e).reason,
-        }),
-      };
-    }
+    const run = async (): Promise<CreateEditResult> => {
+      try {
+        const row = await update.mutateAsync({ id: registry.id, input });
+        setSaved(row);
+        return { ok: true, message: m.saved(row.display_name) };
+      } catch (error) {
+        return {
+          ok: false,
+          error: serverError(error, m.failed, allowlistHref, {
+            m: cm,
+            reasonOf: (e) => describe(e).reason,
+          }),
+        };
+      }
+    };
+    // Accepting more signers than before is asked about first, as the Policies screen does for a tenant's list.
+    return widensPublishers(registry, fields, inputs) ? ask(run) : run();
   };
 
   return (
-    <RegistryFormShell
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
-      mode={{ kind: "edit" }}
-      title={m.title(registry.display_name)}
-      description={m.description}
-      scope={<Chip>{m.scope(tenantName)}</Chip>}
-      fieldCount={count}
-      submitLabel={m.submit}
-      validate={validate}
-      onSubmit={onSubmit}
-      onSuccess={() => {
-        if (saved) onSaved(saved);
-      }}
-      {...(navigationBlocker ? { navigationBlocker } : {})}
-    >
-      <CreateEditField name="display_name" required>
-        <FieldLabel>{m.nameLabel}</FieldLabel>
-        <TextInput
-          name="display_name"
-          defaultValue={registry.display_name}
-          autoComplete="off"
-          inputMode="text"
-        />
-      </CreateEditField>
-
-      {hostname ? (
-        <CreateEditField name="hostname">
-          <FieldLabel>{m.hostnameLabel}</FieldLabel>
-          <AffixInput
-            identifier
-            readOnly
-            copyable
-            copyNoun={m.hostnameLabel}
-            value={hostname}
+    <>
+      <RegistryFormShell
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+        mode={{ kind: "edit" }}
+        title={m.title(registry.display_name)}
+        description={m.description}
+        scope={<Chip>{m.scope(tenantName)}</Chip>}
+        fieldCount={count}
+        submitLabel={m.submit}
+        validate={validate}
+        onSubmit={onSubmit}
+        onSuccess={() => {
+          if (saved) onSaved(saved);
+        }}
+        {...(navigationBlocker ? { navigationBlocker } : {})}
+      >
+        <CreateEditField name="display_name" required>
+          <FieldLabel>{m.nameLabel}</FieldLabel>
+          <TextInput
+            name="display_name"
+            defaultValue={registry.display_name}
             autoComplete="off"
             inputMode="text"
           />
-          <FieldDescription>{m.hostnameHelp}</FieldDescription>
         </CreateEditField>
-      ) : null}
 
-      {mirror ? (
-        <>
-          <CreateEditField name="upstream_url" required>
-            <FieldLabel>{m.upstreamUrlLabel}</FieldLabel>
-            <TextInput
-              name="upstream_url"
+        {hostname ? (
+          <CreateEditField name="hostname">
+            <FieldLabel>{m.hostnameLabel}</FieldLabel>
+            <AffixInput
               identifier
-              defaultValue={registry.upstream_url ?? ""}
+              readOnly
+              copyable
+              copyNoun={m.hostnameLabel}
+              value={hostname}
               autoComplete="off"
-              inputMode="url"
+              inputMode="text"
             />
-            <FieldDescription>{m.upstreamUrlHelp}</FieldDescription>
+            <FieldDescription>{m.hostnameHelp}</FieldDescription>
           </CreateEditField>
-          <CreateEditField name="upstream_credential_id">
-            <FieldLabel>{m.credentialLabel}</FieldLabel>
-            <Select
-              name="upstream_credential_id"
-              defaultValue={registry.upstream_credential_id ?? NONE}
-              disabled={credentials === undefined}
+        ) : null}
+
+        {mirror ? (
+          <>
+            <CreateEditField name="upstream_url" required>
+              <FieldLabel>{m.upstreamUrlLabel}</FieldLabel>
+              <TextInput
+                name="upstream_url"
+                identifier
+                defaultValue={registry.upstream_url ?? ""}
+                autoComplete="off"
+                inputMode="url"
+              />
+              <FieldDescription>{m.upstreamUrlHelp}</FieldDescription>
+            </CreateEditField>
+            <CreateEditField name="upstream_credential_id">
+              <FieldLabel>{m.credentialLabel}</FieldLabel>
+              <Select
+                name="upstream_credential_id"
+                defaultValue={registry.upstream_credential_id ?? NONE}
+                disabled={credentials === undefined}
+              >
+                <SelectTrigger />
+                <SelectContent>
+                  <SelectItem value={NONE}>{m.credentialNone}</SelectItem>
+                  {(credentials ?? []).map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {credentialLabel(c)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <FieldDescription>
+                {credentials === undefined ? (
+                  <Trans
+                    id="registry-common.edit.credential-hidden"
+                    comment="Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written."
+                  >
+                    Listing upstream credentials requires the{" "}
+                    <code className="text-mono">credentials:read</code>{" "}
+                    permission, so you can't change the upstream credential
+                    here.
+                  </Trans>
+                ) : (
+                  <>
+                    {m.credentialHelp}{" "}
+                    {credentialsHref ? (
+                      <Link href={credentialsHref}>{cm.credentialsLink}</Link>
+                    ) : null}
+                  </>
+                )}
+              </FieldDescription>
+            </CreateEditField>
+          </>
+        ) : (
+          <CreateEditField name="strict_mode">
+            <Switch
+              name="strict_mode"
+              defaultChecked={strictNow}
+              description={m.strictHelp}
+              {...(licensed === false
+                ? { unavailable: { reason: m.strictLocked } }
+                : {})}
             >
-              <SelectTrigger />
-              <SelectContent>
-                <SelectItem value={NONE}>{m.credentialNone}</SelectItem>
-                {(credentials ?? []).map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {credentialLabel(c)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FieldDescription>
-              {credentials === undefined ? (
-                <Trans
-                  id="registry-common.edit.credential-hidden"
-                  comment="Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written."
-                >
-                  Listing upstream credentials requires the{" "}
-                  <code className="text-mono">credentials:read</code>{" "}
-                  permission, so you can't change the upstream credential here.
-                </Trans>
-              ) : (
-                <>
-                  {m.credentialHelp}{" "}
-                  {credentialsHref ? (
-                    <Link href={credentialsHref}>{cm.credentialsLink}</Link>
-                  ) : null}
-                </>
-              )}
-            </FieldDescription>
+              {m.strictLabel}
+            </Switch>
           </CreateEditField>
-        </>
-      ) : (
-        <CreateEditField name="strict_mode">
-          <Switch
-            name="strict_mode"
-            defaultChecked={strictNow}
-            description={m.strictHelp}
-            {...(licensed === false
-              ? { unavailable: { reason: m.strictLocked } }
-              : {})}
-          >
-            {m.strictLabel}
-          </Switch>
+        )}
+
+        <CreateEditField name="retention_days">
+          <FieldLabel>{m.retentionLabel}</FieldLabel>
+          <NumberInput
+            name="retention_days"
+            defaultValue={registry.retention_days}
+            min={1}
+            max={3650}
+            unit={m.retentionUnit}
+          />
+          <FieldDescription>{m.retentionHelp}</FieldDescription>
         </CreateEditField>
-      )}
 
-      <CreateEditField name="retention_days">
-        <FieldLabel>{m.retentionLabel}</FieldLabel>
-        <NumberInput
-          name="retention_days"
-          defaultValue={registry.retention_days}
-          min={1}
-          max={3650}
-          unit={m.retentionUnit}
+        {fields.map((f) => (
+          <SettingControl
+            key={f.key}
+            field={f}
+            settings={registry.settings}
+            storageHref={storageHref}
+          />
+        ))}
+      </RegistryFormShell>
+      {pending ? (
+        <ConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (open) return;
+            pending.resolve({ ok: false, error: { message: m.notSaved } });
+            setPending(null);
+          }}
+          title={m.widenTitle}
+          scope={<Chip>{m.scope(tenantName)}</Chip>}
+          effect={m.widenEffect}
+          confirmLabel={m.widenConfirm}
+          target={{ kind: "single", name: registry.display_name }}
+          impact={{
+            tenantCount: 1,
+            cachedItemCount: 0,
+            credentialLastUsedAt: null,
+          }}
+          onConfirm={async () => {
+            const result = await pending.run();
+            pending.resolve(result);
+            setPending(null);
+          }}
         />
-        <FieldDescription>{m.retentionHelp}</FieldDescription>
-      </CreateEditField>
-
-      {fields.map((f) => (
-        <SettingControl
-          key={f.key}
-          field={f}
-          settings={registry.settings}
-          storageHref={storageHref}
-        />
-      ))}
-    </RegistryFormShell>
+      ) : null}
+    </>
   );
 }

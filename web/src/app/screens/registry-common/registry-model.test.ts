@@ -26,6 +26,7 @@ import {
   settingFields,
   validateInt,
   validListEntry,
+  widensPublishers,
   type DeliveryContext,
 } from "./settings-model";
 
@@ -283,8 +284,12 @@ describe("settings", () => {
       "version_policy",
       "signature_policy",
       "attestations",
+      "attestation_publishers",
     ]);
-    expect(keys("pypi", "hosted")).toEqual(["attestations"]);
+    expect(keys("pypi", "hosted")).toEqual([
+      "attestations",
+      "attestation_publishers",
+    ]);
     expect(keys("apt", "hosted")).toEqual([
       "signing",
       "architectures",
@@ -301,8 +306,132 @@ describe("settings", () => {
       "repositories",
       "architectures",
     ]);
-    expect(keys("npm", "hosted")).toEqual(["attestations"]);
+    expect(keys("npm", "hosted")).toEqual([
+      "attestations",
+      "attestation_publishers",
+    ]);
     expect(keys("cargo", "hosted")).toEqual([]);
+  });
+
+  describe("allowed publishers", () => {
+    const publishers = (eco: string, kind: "mirror" | "hosted") =>
+      settingFields(eco, kind, {}).find(
+        (f) => f.key === "attestation_publishers",
+      );
+    const registry = (settings: Record<string, unknown>) =>
+      reg({ id: "n", ecosystem: "npm", kind: "hosted", settings });
+    const widens = (
+      settings: Record<string, unknown>,
+      next: readonly string[],
+    ) => {
+      const r = registry(settings);
+      return widensPublishers(r, settingFields("npm", "hosted", settings), {
+        attestation_publishers: next,
+      });
+    };
+
+    it("is a list on hosted PyPI, npm and Maven registries only, after the policy", () => {
+      for (const eco of ["pypi", "npm", "maven"]) {
+        const f = publishers(eco, "hosted");
+        expect(f?.type).toBe("list");
+        const keys = settingFields(eco, "hosted", {}).map((x) => x.key);
+        expect(keys.indexOf("attestation_publishers")).toBe(
+          keys.indexOf("attestations") + 1,
+        );
+        expect(publishers(eco, "mirror")).toBeUndefined();
+      }
+      for (const eco of ["cargo", "composer", "go", "nuget", "rpm"]) {
+        expect(publishers(eco, "hosted")).toBeUndefined();
+      }
+    });
+
+    it("accepts what the server accepts and refuses what it refuses", () => {
+      const f = publishers("npm", "hosted")!;
+      expect(validListEntry(f, "https://github.com/acme/*")).toBe(true);
+      expect(validListEntry(f, "  someone@example.com ")).toBe(true);
+      expect(validListEntry(f, "a".repeat(256))).toBe(true);
+      expect(validListEntry(f, "a".repeat(257))).toBe(false);
+      expect(validListEntry(f, "   ")).toBe(false);
+      expect(validListEntry(f, "")).toBe(false);
+    });
+
+    it("says what a bundle from anyone else meets", () => {
+      for (const eco of ["pypi", "npm", "maven"]) {
+        expect(publishers(eco, "hosted")?.help).toContain("recorded as failed");
+        expect(publishers(eco, "hosted")?.help).toContain("Require valid");
+      }
+    });
+
+    it("sends only a changed list, trimmed, and removes the key when it is emptied", () => {
+      const r = registry({
+        attestation_publishers: ["https://github.com/acme/*"],
+        attestations: "require-valid",
+      });
+      const fields = settingFields("npm", "hosted", r.settings);
+      expect(
+        mergeSettings(r, fields, {
+          attestation_publishers: ["https://github.com/acme/*"],
+        }),
+      ).toBeUndefined();
+      expect(
+        mergeSettings(r, fields, {
+          attestation_publishers: [
+            "https://github.com/acme/*",
+            " https://github.com/other/* ",
+            "",
+          ],
+        }),
+      ).toEqual({
+        attestations: "require-valid",
+        attestation_publishers: [
+          "https://github.com/acme/*",
+          "https://github.com/other/*",
+        ],
+      });
+      expect(mergeSettings(r, fields, { attestation_publishers: [] })).toEqual({
+        attestations: "require-valid",
+      });
+    });
+
+    it("widens when a pattern is added to a list that has some, or the list is cleared", () => {
+      const acme = ["https://github.com/acme/*"];
+      expect(widens({ attestation_publishers: acme }, [...acme, "x/*"])).toBe(
+        true,
+      );
+      expect(widens({ attestation_publishers: acme }, ["x/*"])).toBe(true);
+      expect(widens({ attestation_publishers: acme }, [])).toBe(true);
+    });
+
+    it("does not widen when the list narrows, stays the same, or gets its first entry", () => {
+      const two = ["https://github.com/acme/*", "https://github.com/other/*"];
+      expect(widens({ attestation_publishers: two }, [two[0]!])).toBe(false);
+      expect(widens({ attestation_publishers: two }, [...two].reverse())).toBe(
+        false,
+      );
+      expect(widens({ attestation_publishers: two }, two)).toBe(false);
+      // An empty list accepts every signer, so the first entry narrows it.
+      expect(widens({}, ["https://github.com/acme/*"])).toBe(false);
+      expect(widens({}, [])).toBe(false);
+    });
+
+    it("ignores whitespace and blanks when it judges a change", () => {
+      const acme = ["https://github.com/acme/*"];
+      expect(
+        widens({ attestation_publishers: acme }, [
+          " https://github.com/acme/* ",
+          " ",
+        ]),
+      ).toBe(false);
+    });
+
+    it("does not judge a form that does not offer the list", () => {
+      const r = reg({ id: "c", ecosystem: "cargo", kind: "hosted" });
+      expect(
+        widensPublishers(r, settingFields("cargo", "hosted", {}), {
+          attestation_publishers: [],
+        }),
+      ).toBe(false);
+    });
   });
 
   describe("attestations policy", () => {
@@ -338,7 +467,7 @@ describe("settings", () => {
       expect(attestations("maven", "hosted")?.help).toContain(".sigstore.json");
       for (const eco of ["pypi", "npm", "maven"]) {
         expect(attestations(eco, "hosted")?.help).toContain(
-          "not who published it",
+          "doesn't check who signed the bundle",
         );
       }
     });

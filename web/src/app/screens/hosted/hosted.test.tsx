@@ -1056,6 +1056,153 @@ describe("Hosted: edit", () => {
   });
 });
 
+describe("Hosted: allowed publishers", () => {
+  const ACME = "https://github.com/acme/*";
+  const OTHER = "https://github.com/other/*";
+  const PATH = "/api/v1/tenants/t1/registries/h-npm";
+  const withList = (settings: Record<string, unknown>) =>
+    world({
+      registries: [
+        hosted({
+          id: "h-npm",
+          ecosystem: "npm",
+          display_name: "Internal npm",
+          slug: "internal",
+          settings,
+        }),
+      ],
+    });
+  const list = (page: HTMLElement) =>
+    within(page).getByRole("textbox", { name: /Allowed publishers/ });
+  const save = (user: User, page: HTMLElement) =>
+    user.click(within(page).getByRole("button", { name: "Save changes" }));
+
+  it("saves the first publisher without asking: an empty list accepts everyone, so it narrows", async () => {
+    const fn = stubRegistriesApi(withList({}));
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const page = await formPage("Edit Internal npm");
+    await user.type(list(page), `${ACME}{Enter}`);
+    await save(user, page);
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", PATH)).toEqual([
+        { settings: { attestation_publishers: [ACME] } },
+      ]),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("asks before a publisher is added to a list that has some, and sends nothing on cancel", async () => {
+    const fn = stubRegistriesApi(withList({ attestation_publishers: [ACME] }));
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const page = await formPage("Edit Internal npm");
+    await user.type(list(page), `${OTHER}{Enter}`);
+    await save(user, page);
+
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      within(dialog).getByText("Accept more publishers?"),
+    ).toBeInTheDocument();
+    expect(calls(fn, "PATCH", PATH)).toHaveLength(0);
+    await user.click(within(dialog).getByRole("button", { name: /Cancel/ }));
+    expect(
+      await screen.findByText("Not saved. Your changes are still here."),
+    ).toBeInTheDocument();
+    expect(calls(fn, "PATCH", PATH)).toHaveLength(0);
+
+    await save(user, page);
+    const again = await screen.findByRole("alertdialog");
+    await user.click(
+      within(again).getByRole("button", { name: "Save allowed publishers" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", PATH)).toEqual([
+        { settings: { attestation_publishers: [ACME, OTHER] } },
+      ]),
+    );
+  });
+
+  it("asks before the list is cleared, and then removes the key", async () => {
+    const fn = stubRegistriesApi(
+      withList({
+        attestation_publishers: [ACME],
+        attestations: "require-valid",
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const page = await formPage("Edit Internal npm");
+    await user.click(
+      within(page).getByRole("button", { name: `Remove ${ACME}` }),
+    );
+    await save(user, page);
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save allowed publishers" }),
+    );
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", PATH)).toEqual([
+        { settings: { attestations: "require-valid" } },
+      ]),
+    );
+  });
+
+  it("does not ask when the list narrows", async () => {
+    const fn = stubRegistriesApi(
+      withList({ attestation_publishers: [ACME, OTHER] }),
+    );
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const page = await formPage("Edit Internal npm");
+    await user.click(
+      within(page).getByRole("button", { name: `Remove ${OTHER}` }),
+    );
+    await save(user, page);
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", PATH)).toEqual([
+        { settings: { attestation_publishers: [ACME] } },
+      ]),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("does not ask when another setting changes and the list is untouched", async () => {
+    const fn = stubRegistriesApi(withList({ attestation_publishers: [ACME] }));
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const page = await formPage("Edit Internal npm");
+    await user.click(
+      within(page).getByRole("combobox", { name: /^Provenance/ }),
+    );
+    await user.click(await screen.findByRole("option", { name: "Ignore" }));
+    await save(user, page);
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", PATH)).toEqual([
+        {
+          settings: { attestation_publishers: [ACME], attestations: "ignore" },
+        },
+      ]),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("is not offered for an ecosystem without it", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          hosted({
+            id: "h-cargo",
+            ecosystem: "cargo",
+            display_name: "Crates",
+            slug: "crates",
+          }),
+        ],
+      }),
+    );
+    renderPage(admin, { edit: "h-cargo" });
+    const page = await formPage("Edit Crates");
+    expect(
+      within(page).queryByRole("textbox", { name: /Allowed publishers/ }),
+    ).toBeNull();
+  });
+});
+
 describe("Hosted: delivery mode", () => {
   const control = (scope: HTMLElement) =>
     within(scope).getByRole("combobox", { name: /^Delivery mode/ });
