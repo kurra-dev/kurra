@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -427,10 +428,10 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	// and npm:publish from npm:delete.
 	rbacStore := rbactest.NewStore()
 	for token, perms := range map[string][]string{
-		"tok-admin-no-purge": {"registries:admin", "registries:read"},
-		"tok-purge-only":     {"registries:hard_delete", "registries:read"},
-		"tok-npm-publish":    {"npm:publish", "npm:pull", "registries:read"},
-		"tok-npm-delete":     {"npm:delete", "registries:read"},
+		"tok-admin-no-purge": rbactest.Keys(rbac.PermissionRegistriesAdmin, rbac.PermissionRegistriesRead),
+		"tok-purge-only":     rbactest.Keys(rbac.PermissionRegistriesHardDelete, rbac.PermissionRegistriesRead),
+		"tok-npm-publish":    rbactest.Keys(rbac.PermissionNPMPublish, rbac.PermissionNPMPull, rbac.PermissionRegistriesRead),
+		"tok-npm-delete":     rbactest.Keys(rbac.PermissionNPMDelete, rbac.PermissionRegistriesRead),
 	} {
 		role, err := rbacStore.CreateRole(t.Context(), "t1", token, "", perms)
 		if err != nil {

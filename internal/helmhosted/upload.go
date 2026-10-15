@@ -81,7 +81,7 @@ func (h *Handler) publish(ctx context.Context, reg registries.Registry, chart, p
 	if !allowed {
 		return Published{}, &uploadError{status: http.StatusForbidden, code: api.CodeForbidden,
 			message: "no reservation of this registry covers the chart " + strconv.Quote(md.Name) + ", and the registry is in strict mode: " +
-				"a user with the registries:admin permission must reserve a prefix of the chart name on the registry, or turn strict mode off. Nothing was uploaded."}
+				"a user with the " + string(rbac.PermissionRegistriesAdmin) + " permission must reserve a prefix of the chart name on the registry, or turn strict mode off. Nothing was uploaded."}
 	}
 	eng, err := h.oci.NewEngine(ctx, reg)
 	if api.IsBucketNotConfigured(err) {

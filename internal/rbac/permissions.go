@@ -3,10 +3,15 @@ package rbac
 // Permission is a fine-grained, fixed action grant's key — e.g.
 // "users:write". This exists purely for Go-side type safety (a typo in a
 // permission string is a compile error, not a silent always-deny or
-// always-allow bug at some call site) — the DB/wire representation
+// always-allow bug at some call site; a string literal is not covered by
+// the compiler, so TestNoCatalogKeyLiterals rejects one) — the DB/wire representation
 // (resource:action) is the same string, and every constant below's value
 // is exactly the seeded permissions.key it names.
 type Permission string
+
+// String returns the key, so a constant formats and converts to a plain
+// string where the auth types want one (messages, token scopes, fixtures).
+func (p Permission) String() string { return string(p) }
 
 // Naming convention: PascalCase each `:`/`_`-separated segment of the
 // catalog key, concatenate, prefix "Permission" — e.g.

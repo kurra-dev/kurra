@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociwire"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -107,7 +108,7 @@ func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, princip
 	}
 	h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
 		"no reservation of this registry covers the "+h.noun()+" "+strconv.Quote(name)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve a prefix of the "+h.noun()+" name on the registry, or turn strict mode off. Nothing was pushed.")
+			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve a prefix of the "+h.noun()+" name on the registry, or turn strict mode off. Nothing was pushed.")
 	return false
 }
 

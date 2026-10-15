@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // recorder is a hosted.Governance that keeps every event.
@@ -247,7 +248,7 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 			t.Fatalf("duplicate event = %+v", ev)
 		}
 		requireStatus(t, publish(t, router, publishSpec{token: tokenReader, meta: meta("aud", "2.0.0")}), http.StatusForbidden)
-		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "cargo:publish") {
+		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionCargoPublish)) {
 			t.Fatalf("forbidden publish event = %+v", ev)
 		}
 		requireStatus(t, publish(t, router, publishSpec{meta: meta("1bad", "1.0.0")}), http.StatusBadRequest)

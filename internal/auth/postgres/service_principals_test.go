@@ -8,7 +8,9 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -21,7 +23,7 @@ func (e scopeEnv) systemRoleID(t *testing.T, name tenancy.Role) string {
 	return role.ID
 }
 
-var pullAll = auth.TokenScope{Permissions: []string{"npm:pull"}, RegistryScope: auth.RegistryScopeAll}
+var pullAll = auth.TokenScope{Permissions: rbactest.Keys(rbac.PermissionNPMPull), RegistryScope: auth.RegistryScopeAll}
 
 func TestServicePrincipals_CRUD(t *testing.T) {
 	e := newScopeEnv(t)
@@ -201,7 +203,7 @@ func TestServicePrincipalToken_Verify(t *testing.T) {
 		t.Fatal("a token with no permissions was minted")
 	}
 	tok, err := e.tokens.CreateServicePrincipalToken(e.ctx, e.tenantID, sp.ID, auth.BootstrapTokenName, nil,
-		auth.TokenScope{Permissions: []string{"npm:pull", "npm:publish"}, RegistryScope: auth.RegistryScopeSelected, RegistryIDs: []string{reg}})
+		auth.TokenScope{Permissions: rbactest.Keys(rbac.PermissionNPMPull, rbac.PermissionNPMPublish), RegistryScope: auth.RegistryScopeSelected, RegistryIDs: []string{reg}})
 	if err != nil {
 		t.Fatalf("CreateServicePrincipalToken: %v", err)
 	}
@@ -329,7 +331,7 @@ func TestServicePrincipalToken_SingleOwner(t *testing.T) {
 func TestServicePrincipals_RoleInUse(t *testing.T) {
 	e := newScopeEnv(t)
 	rbacStore := rbacpg.New(e.database)
-	role, err := rbacStore.CreateRole(e.ctx, e.tenantID, uniqueSlug("ci-role"), "", []string{"npm:pull"})
+	role, err := rbacStore.CreateRole(e.ctx, e.tenantID, uniqueSlug("ci-role"), "", rbactest.Keys(rbac.PermissionNPMPull))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}

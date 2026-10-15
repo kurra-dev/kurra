@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // adminDo calls the admin API with a bearer token.
@@ -176,11 +177,11 @@ func TestAdminRemovalNeedsThePermissionsAndTheTenant(t *testing.T) {
 	}
 	// oci:delete is what removal needs; restoring stays registries:admin.
 	if rec := s.adminDo("deleter", "remove", s.regA.ID, body); rec.Code != http.StatusOK {
-		t.Fatalf("remove with oci:delete = %d %s", rec.Code, rec.Body)
+		t.Fatalf("remove with %s = %d %s", rbac.PermissionOCIDelete, rec.Code, rec.Body)
 	}
 	restore := map[string]string{"repository": "team/app", "digest": sum(img.manifest)}
 	if rec := s.adminDo("deleter", "restore", s.regA.ID, restore); rec.Code != http.StatusForbidden {
-		t.Fatalf("restore with oci:delete = %d %s", rec.Code, rec.Body)
+		t.Fatalf("restore with %s = %d %s", rbac.PermissionOCIDelete, rec.Code, rec.Body)
 	}
 	if rec := s.adminDo("admin", "restore", s.regA.ID, restore); rec.Code != http.StatusOK {
 		t.Fatalf("restore = %d %s", rec.Code, rec.Body)

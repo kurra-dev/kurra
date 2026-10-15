@@ -195,7 +195,7 @@ func TestEverHosted_Authz(t *testing.T) {
 		}
 	}
 	if rec := e.do(http.MethodGet, everHostedPath("t1"), "tok-admin-no-purge", nil); rec.Code != http.StatusOK {
-		t.Fatalf("a role with registries:admin: %d", rec.Code)
+		t.Fatalf("a role with registry admin: %d", rec.Code)
 	}
 	if ok, _ := e.eh.Has(context.Background(), "t1", "npm", "left-pad"); !ok {
 		t.Fatalf("a denied release removed the record")

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -87,8 +88,8 @@ func TestGuardrail_CheckName(t *testing.T) {
 			if tt.wantReasonIn != "" && !strings.Contains(v.Reason, tt.wantReasonIn) {
 				t.Fatalf("reason = %q, want it to contain %q", v.Reason, tt.wantReasonIn)
 			}
-			if tt.wantRefused && (!strings.Contains(v.Reason, "registries:admin") || !strings.Contains(v.Reason, "shadow_public_override")) {
-				t.Fatalf("a refusal must say a registries:admin override is needed: %q", v.Reason)
+			if tt.wantRefused && (!strings.Contains(v.Reason, string(rbac.PermissionRegistriesAdmin)) || !strings.Contains(v.Reason, "shadow_public_override")) {
+				t.Fatalf("a refusal must say a %s override is needed: %q", rbac.PermissionRegistriesAdmin, v.Reason)
 			}
 			if tt.wantWarning != "" {
 				if len(v.Warnings) != 1 || v.Warnings[0].Kind != tt.wantWarning || v.Warnings[0].Name != "left-pad" || len(v.Warnings[0].MirrorRegistryIDs) != 1 {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -33,10 +34,10 @@ func terraformExchange(t *testing.T, deps Deps, code, clientID string) *httptest
 }
 
 func terraformMember() auth.Principal {
-	return auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher, Permissions: keys("terraform:pull", "oci:pull", "tokens:self")}
+	return auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher, Permissions: keys(rbac.PermissionTerraformPull, rbac.PermissionOCIPull, rbac.PermissionTokensSelf)}
 }
 
-// A Terraform login holds terraform:pull and nothing the user may also hold.
+// A Terraform login holds the terraform pull permission and nothing the user may also hold.
 func TestTerraformLogin_MintsAPullOnlyToken(t *testing.T) {
 	tokens := newFakeTokenStore()
 	deps := lifetimeDeps(tokens, nil, nil)
@@ -52,8 +53,8 @@ func TestTerraformLogin_MintsAPullOnlyToken(t *testing.T) {
 		t.Fatalf("minted %d scoped tokens, want 1", len(tokens.scoped))
 	}
 	got := tokens.scoped[0]
-	if len(got.Scope.Permissions) != 1 || got.Scope.Permissions[0] != "terraform:pull" {
-		t.Fatalf("permissions = %v, want only terraform:pull (the user also holds oci:pull)", got.Scope.Permissions)
+	if len(got.Scope.Permissions) != 1 || got.Scope.Permissions[0] != string(rbac.PermissionTerraformPull) {
+		t.Fatalf("permissions = %v, want only %s (the user also holds %s)", got.Scope.Permissions, rbac.PermissionTerraformPull, rbac.PermissionOCIPull)
 	}
 	if got.Scope.RegistryScope != auth.RegistryScopeAll {
 		t.Fatalf("registry scope = %q, want all for a console login", got.Scope.RegistryScope)
@@ -66,7 +67,7 @@ func TestTerraformLogin_MintsAPullOnlyToken(t *testing.T) {
 func TestTerraformLogin_RefusedWithoutTheTerraformPullPermission(t *testing.T) {
 	tokens := newFakeTokenStore()
 	_, challenge := terraformOAuthPKCE()
-	noPull := auth.Principal{TenantID: "t1", UserID: "u1", Permissions: keys("oci:pull", "tokens:self")}
+	noPull := auth.Principal{TenantID: "t1", UserID: "u1", Permissions: keys(rbac.PermissionOCIPull, rbac.PermissionTokensSelf)}
 
 	rec := terraformAuthorizeRaw(t, lifetimeDeps(tokens, nil, nil), noPull, challenge, nil)
 	if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
@@ -172,7 +173,7 @@ func TestTerraformLogin_RegistryHostIsLimitedToThatRegistry(t *testing.T) {
 
 	limited := terraformMember()
 	limited.RegistryScope = auth.RegistryScopeSelected
-	limited.RegistryIDs = keys("some-other-registry")
+	limited.RegistryIDs = idSet("some-other-registry")
 	if rec := terraformAuthorizeRaw(t, deps, limited, challenge, map[string]any{"client_id": clientID}); rec.Code != http.StatusForbidden {
 		t.Fatalf("a caller limited to other registries: status = %d body %s, want 403", rec.Code, rec.Body)
 	}

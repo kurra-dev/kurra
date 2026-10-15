@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // recordingGovernance is the hosted.Governance the tests wire in: it keeps
@@ -695,7 +696,7 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 		e.gov.reset()
 		requireStatus(t, request(router, http.MethodDelete, path, tokenReader, nil, nil), http.StatusForbidden)
 		ev = e.gov.only(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "nuget:delete") {
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionNuGetDelete)) {
 			t.Errorf("reader token: event = %+v", ev)
 		}
 		// The refusal changed nothing.

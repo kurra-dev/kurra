@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
@@ -96,7 +97,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		if body.Error.Code != "forbidden" {
 			t.Errorf("error code = %q, want forbidden", body.Error.Code)
 		}
-		for _, want := range []string{`"padlib"`, "no reservation", "strict mode", "registries:admin", "Nothing was uploaded"} {
+		for _, want := range []string{`"padlib"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was uploaded"} {
 			if !strings.Contains(body.Error.Message, want) {
 				t.Errorf("message %q does not mention %q", body.Error.Message, want)
 			}

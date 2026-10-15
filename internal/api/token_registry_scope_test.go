@@ -9,6 +9,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -51,14 +53,14 @@ func mintMine(t *testing.T, caller auth.Principal, body map[string]any) (*httpte
 func memberCaller() auth.Principal {
 	return auth.Principal{
 		TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher,
-		Permissions: keys("oci:pull", "npm:pull", "npm:publish", "tokens:self", "tokens:write", "users:read"),
+		Permissions: keys(rbac.PermissionOCIPull, rbac.PermissionNPMPull, rbac.PermissionNPMPublish, rbac.PermissionTokensSelf, rbac.PermissionTokensWrite, rbac.PermissionUsersRead),
 	}
 }
 
 func TestCreateToken_RegistryScope(t *testing.T) {
 	t.Run("no registries means every registry of the tenant", func(t *testing.T) {
 		for name, ids := range map[string][]string{"omitted": nil, "empty": {}} {
-			rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull", "users:read"}, "registry_ids": ids})
+			rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull, rbac.PermissionUsersRead), "registry_ids": ids})
 			if rec.Code != http.StatusCreated {
 				t.Fatalf("%s: status = %d body %s, want 201", name, rec.Code, rec.Body)
 			}
@@ -69,7 +71,7 @@ func TestCreateToken_RegistryScope(t *testing.T) {
 	})
 
 	t.Run("one registry", func(t *testing.T) {
-		rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regA}})
+		rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_ids": []string{regA}})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d body %s, want 201", rec.Code, rec.Body)
 		}
@@ -79,7 +81,7 @@ func TestCreateToken_RegistryScope(t *testing.T) {
 	})
 
 	t.Run("several registries, sorted and deduplicated", func(t *testing.T) {
-		rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regB, regA, regB}})
+		rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_ids": []string{regB, regA, regB}})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d body %s, want 201", rec.Code, rec.Body)
 		}
@@ -89,12 +91,12 @@ func TestCreateToken_RegistryScope(t *testing.T) {
 	})
 
 	t.Run("a tenant-wide permission cannot be limited to a registry", func(t *testing.T) {
-		rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull", "tokens:write", "users:read"}, "registry_ids": []string{regA}})
+		rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull, rbac.PermissionTokensWrite, rbac.PermissionUsersRead), "registry_ids": []string{regA}})
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d body %s, want 422", rec.Code, rec.Body)
 		}
 		if details := decodeErr(t, rec).Error.Details; len(details) != 2 {
-			t.Fatalf("details = %+v, want tokens:write and users:read named", details)
+			t.Fatalf("details = %+v, want %s and %s named", details, rbac.PermissionTokensWrite, rbac.PermissionUsersRead)
 		}
 		if len(tokens.tokens) != 0 {
 			t.Fatal("a token was minted")
@@ -103,7 +105,7 @@ func TestCreateToken_RegistryScope(t *testing.T) {
 
 	t.Run("a registry that does not exist, is another tenant's, or is not an id", func(t *testing.T) {
 		for name, id := range map[string]string{"unknown": regNone, "another tenant": regOther, "malformed": "not-an-id"} {
-			rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{id}})
+			rec, tokens := mintMine(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_ids": []string{id}})
 			if rec.Code != http.StatusUnprocessableEntity {
 				t.Fatalf("%s: status = %d body %s, want 422", name, rec.Code, rec.Body)
 			}
@@ -123,13 +125,13 @@ func TestCreateToken_RegistryLimitedCaller(t *testing.T) {
 		p := memberCaller()
 		p.TokenID = "tok-parent"
 		p.RegistryScope = auth.RegistryScopeSelected
-		p.RegistryIDs = keys(regA)
-		p.Permissions = keys("npm:pull", "tokens:self", "tokens:write")
+		p.RegistryIDs = idSet(regA)
+		p.Permissions = keys(rbac.PermissionNPMPull, rbac.PermissionTokensSelf, rbac.PermissionTokensWrite)
 		return p
 	}
 
 	t.Run("choosing none inherits the caller's registries instead of widening to all", func(t *testing.T) {
-		rec, tokens := mintMine(t, limited(), map[string]any{"permissions": []string{"npm:pull"}})
+		rec, tokens := mintMine(t, limited(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull)})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d body %s, want 201", rec.Code, rec.Body)
 		}
@@ -140,7 +142,7 @@ func TestCreateToken_RegistryLimitedCaller(t *testing.T) {
 	})
 
 	t.Run("a registry outside the caller's own is refused", func(t *testing.T) {
-		rec, tokens := mintMine(t, limited(), map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regA, regB}})
+		rec, tokens := mintMine(t, limited(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_ids": []string{regA, regB}})
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
 			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
 		}
@@ -150,7 +152,7 @@ func TestCreateToken_RegistryLimitedCaller(t *testing.T) {
 	})
 
 	t.Run("a subset of the caller's own is allowed", func(t *testing.T) {
-		rec, _ := mintMine(t, limited(), map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regA}})
+		rec, _ := mintMine(t, limited(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_ids": []string{regA}})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d body %s, want 201", rec.Code, rec.Body)
 		}

@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -152,7 +153,7 @@ func TestStrictMode_DeployNeedsACoveringReservation(t *testing.T) {
 		e.setStrict(t, regID, true)
 
 		body := requireText(t, deployTo(router, hostedSlug, "com.padlib", "core", "1.0.0"), http.StatusForbidden)
-		for _, want := range []string{`"com.padlib"`, "no reservation", "strict mode", "registries:admin", "Nothing was deployed"} {
+		for _, want := range []string{`"com.padlib"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was deployed"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body %q does not mention %q", body, want)
 			}
@@ -427,7 +428,7 @@ func TestGuardrail_DeployOfAPublicArtifactIsRefused(t *testing.T) {
 		regID := e.hosted
 
 		body := requireText(t, deployTo(router, hostedSlug, "org.serilog", "sinks", "1.0.0"), http.StatusConflict)
-		for _, want := range []string{`"org.serilog:sinks"`, e.namespace.mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was deployed"} {
+		for _, want := range []string{`"org.serilog:sinks"`, e.namespace.mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was deployed"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body %q does not mention %q", body, want)
 			}

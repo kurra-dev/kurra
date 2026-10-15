@@ -7,6 +7,7 @@ import (
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/fixture"
+	"github.com/kurra-dev/kurra/tests/conformance/internal/perm"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/stack"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/trace"
 )
@@ -72,7 +73,7 @@ func settingsScenarios() []*engine.Scenario {
 			Description: "A token that lacks the ecosystem's pull permission is refused with 403, not 401.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
-				wrong, err := c.Stack.CreateToken(c.Ctx, "wrong-permission", stack.TokenSpec{Permissions: []string{"pypi:pull"}})
+				wrong, err := c.Stack.CreateToken(c.Ctx, "wrong-permission", stack.TokenSpec{Permissions: []string{perm.PyPIPull}})
 				if err != nil {
 					c.T.Errorf("create token: %v", err)
 					c.T.FailNow()

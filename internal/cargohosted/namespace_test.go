@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cargohosted"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -101,7 +102,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 
 		rec := publishTo(t, router, hostedSlug, "padlib", "1.0.0")
 		detail := requireCargoError(t, rec, http.StatusForbidden)
-		for _, want := range []string{`"padlib"`, "no reservation", "strict mode", "registries:admin", "Nothing was published"} {
+		for _, want := range []string{`"padlib"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was published"} {
 			if !strings.Contains(detail, want) {
 				t.Errorf("detail %q does not mention %q", detail, want)
 			}
@@ -358,7 +359,7 @@ func TestGuardrail_PublishOfAPublicNameIsRefused(t *testing.T) {
 
 		rec := publishTo(t, router, hostedSlug, "requests", "1.0.0")
 		detail := requireCargoError(t, rec, http.StatusConflict)
-		for _, want := range []string{`"requests"`, e.namespace.mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was published"} {
+		for _, want := range []string{`"requests"`, e.namespace.mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was published"} {
 			if !strings.Contains(detail, want) {
 				t.Errorf("detail %q does not mention %q", detail, want)
 			}
@@ -637,7 +638,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 
 		// An exact public name is refused, in any spelling.
 		rec := e.reserveOn(router, regID, "Left_Pad", nil)
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), e.namespace.mirror.Slug) || !strings.Contains(rec.Body.String(), "registries:admin") {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), e.namespace.mirror.Slug) || !strings.Contains(rec.Body.String(), string(rbac.PermissionRegistriesAdmin)) {
 			t.Fatalf("exact public name: %d %s", rec.Code, rec.Body.String())
 		}
 		if e.upstream.hitsFor("/"+cargo.IndexPath("left-pad")) != 1 {

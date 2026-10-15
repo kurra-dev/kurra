@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
@@ -438,12 +439,12 @@ func TestTerraformAuthorize_RegistryLogin(t *testing.T) {
 		callHandler(c, terraformAuthorizeHandler(deps))
 		return rec.Code, rec.Body.String()
 	}
-	member := auth.Principal{TenantID: tfHostTenant, UserID: "u1", Role: tenancy.RolePublisher, Permissions: keys("terraform:pull", "tokens:self")}
+	member := auth.Principal{TenantID: tfHostTenant, UserID: "u1", Role: tenancy.RolePublisher, Permissions: keys(rbac.PermissionTerraformPull, rbac.PermissionTokensSelf)}
 
 	if code, body := authorize(terraformClientIDFor(hosted.Hostname), member); code != http.StatusOK {
 		t.Errorf("member of the registry's tenant: status = %d, body = %s", code, body)
 	}
-	if code, _ := authorize(terraformClientIDFor(hosted.Hostname), auth.Principal{TenantID: tfOtherTenant, UserID: "u2", Role: tenancy.RolePublisher, Permissions: keys("terraform:pull", "tokens:self")}); code != http.StatusForbidden {
+	if code, _ := authorize(terraformClientIDFor(hosted.Hostname), auth.Principal{TenantID: tfOtherTenant, UserID: "u2", Role: tenancy.RolePublisher, Permissions: keys(rbac.PermissionTerraformPull, rbac.PermissionTokensSelf)}); code != http.StatusForbidden {
 		t.Errorf("member of another tenant: status = %d, want 403", code)
 	}
 	if code, _ := authorize(terraformClientIDFor("nobody.registry.example.com"), member); code != http.StatusNotFound {

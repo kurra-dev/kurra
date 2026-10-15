@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // do sends a request with the publisher token and extra headers.
@@ -354,7 +355,7 @@ func TestWrites_AreAudited(t *testing.T) {
 			t.Errorf("invalid gem event = %+v", ev)
 		}
 		requireStatus(t, request(router, http.MethodPost, hostedURL+"/api/v1/gems", tokenReader, buildGem(t, gemOpts{version: "2.0.0"}), nil), http.StatusForbidden)
-		if d := lastDetail(); !strings.Contains(d, "outcome=refused") || !strings.Contains(d, "rubygems:publish") {
+		if d := lastDetail(); !strings.Contains(d, "outcome=refused") || !strings.Contains(d, string(rbac.PermissionRubyGemsPublish)) {
 			t.Errorf("permission refusal detail = %q", d)
 		}
 		e.ent.licensed.Store(false)
@@ -371,7 +372,7 @@ func TestWrites_AreAudited(t *testing.T) {
 		requireStatus(t, yank(router, tokenReader, "kurra-test", "1.0.0"), http.StatusForbidden)
 		// A token that may push but not delete is refused, and audited.
 		requireStatus(t, yank(router, "kurra_test", "kurra-test", "1.0.0"), http.StatusForbidden)
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, "rubygems:delete") {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, string(rbac.PermissionRubyGemsDelete)) {
 			t.Errorf("publish-only yank event = %+v", ev)
 		}
 		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "1.0.0"), http.StatusOK)

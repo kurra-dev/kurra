@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -51,7 +52,7 @@ func TestTerraformLogin_BearerWithoutTokensWriteCannotApprove(t *testing.T) {
 
 	ci := terraformMember()
 	ci.TokenID = "tok-ci"
-	ci.Permissions = keys("terraform:pull", "tokens:self")
+	ci.Permissions = keys(rbac.PermissionTerraformPull, rbac.PermissionTokensSelf)
 
 	rec := terraformApprove(t, deps, ci, challenge)
 	if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeForbidden {
@@ -68,10 +69,10 @@ func TestTerraformLogin_BearerWithoutTokensWriteCannotApprove(t *testing.T) {
 		t.Fatalf("events = %+v, want one refusal naming tokens_write_required and the token", events)
 	}
 
-	// The same token holding tokens:write may approve.
-	ci.Permissions = keys("terraform:pull", "tokens:self", "tokens:write")
+	// The same token holding the tokens write permission may approve.
+	ci.Permissions = keys(rbac.PermissionTerraformPull, rbac.PermissionTokensSelf, rbac.PermissionTokensWrite)
 	if rec := terraformApprove(t, deps, ci, challenge); rec.Code != http.StatusOK {
-		t.Fatalf("with tokens:write: status = %d body %s, want 200", rec.Code, rec.Body)
+		t.Fatalf("with %s: status = %d body %s, want 200", rbac.PermissionTokensWrite, rec.Code, rec.Body)
 	}
 }
 
@@ -121,7 +122,7 @@ func TestTerraformLogin_MintIsAudited(t *testing.T) {
 	if e.Actor != "u1" || e.TenantID != "t1" {
 		t.Fatalf("event actor/tenant = %q/%q, want u1/t1", e.Actor, e.TenantID)
 	}
-	for _, want := range []string{`name="terraform login"`, "permissions=terraform:pull", "registries=all", "expires_at="} {
+	for _, want := range []string{`name="terraform login"`, "permissions=" + string(rbac.PermissionTerraformPull), "registries=all", "expires_at="} {
 		if !strings.Contains(e.Detail, want) {
 			t.Errorf("detail %q lacks %q", e.Detail, want)
 		}

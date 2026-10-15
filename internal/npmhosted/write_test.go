@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // publishVersions publishes each version of name through the router.
@@ -377,7 +378,7 @@ func TestWrite_PermissionMatrix(t *testing.T) {
 		// want is the status per token; wantPerm names the permission a 403
 		// reports.
 		want     map[string]int
-		wantPerm string
+		wantPerm rbac.Permission
 		// destructive routes must leave every version in place when refused.
 		destructive bool
 	}
@@ -385,39 +386,39 @@ func TestWrite_PermissionMatrix(t *testing.T) {
 	routes := []route{
 		{"publish", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad", tok, buildNpmPublishBody("left-pad", "2.0.0", "v"))
-		}, map[string]int{pubOnly: 201, unpubOnly: 403, readOnly: 403, admin: 201}, "npm:publish", false},
+		}, map[string]int{pubOnly: 201, unpubOnly: 403, readOnly: 403, admin: 201}, rbac.PermissionNPMPublish, false},
 		{"deprecate", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			body, _ := json.Marshal(map[string]any{"_rev": currentRev(t, r, "left-pad"), "versions": map[string]any{"1.0.0": map[string]any{"deprecated": "x"}}})
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad", tok, body)
-		}, map[string]int{pubOnly: 200, unpubOnly: 403, readOnly: 403, admin: 200}, "npm:publish", false},
+		}, map[string]int{pubOnly: 200, unpubOnly: 403, readOnly: 403, admin: 200}, rbac.PermissionNPMPublish, false},
 		{"dist-tag add", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/beta", tok, []byte(`"1.0.0"`))
-		}, map[string]int{pubOnly: 200, unpubOnly: 403, readOnly: 403, admin: 200}, "npm:publish", false},
+		}, map[string]int{pubOnly: 200, unpubOnly: 403, readOnly: 403, admin: 200}, rbac.PermissionNPMPublish, false},
 		{"dist-tag rm", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodDelete, "/npm/main/-/package/left-pad/dist-tags/latest", tok, nil)
-		}, map[string]int{pubOnly: 200, unpubOnly: 403, readOnly: 403, admin: 200}, "npm:publish", false},
+		}, map[string]int{pubOnly: 200, unpubOnly: 403, readOnly: 403, admin: 200}, rbac.PermissionNPMPublish, false},
 		{"unpublish one version", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			rev := currentRev(t, r, "left-pad")
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad/-rev/"+rev, tok, packumentBody("left-pad", rev, map[string]string{"latest": "1.1.0"}, "1.1.0"))
-		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:delete", true},
+		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, rbac.PermissionNPMDelete, true},
 		{"unpublish the package", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodDelete, "/npm/main/left-pad/-rev/"+currentRev(t, r, "left-pad"), tok, nil)
-		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:delete", true},
+		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, rbac.PermissionNPMDelete, true},
 		{"unpublish tarball acknowledgement", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodDelete, "/npm/main/left-pad/-/left-pad-1.0.0.tgz/-rev/"+currentRev(t, r, "left-pad"), tok, nil)
-		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, "npm:delete", true},
+		}, map[string]int{pubOnly: 403, unpubOnly: 200, readOnly: 403, admin: 200}, rbac.PermissionNPMDelete, true},
 		{"owner", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad/-rev/"+currentRev(t, r, "left-pad"), tok, []byte(`{"_id":"left-pad","maintainers":[{"name":"a"}]}`))
-		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, "npm:publish", true},
+		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, rbac.PermissionNPMPublish, true},
 		{"star", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPut, "/npm/main/left-pad", tok, []byte(`{"_id":"left-pad","users":{"a":true}}`))
-		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, "npm:publish", true},
+		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, rbac.PermissionNPMPublish, true},
 		{"access", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPost, "/npm/main/-/package/left-pad/access", tok, []byte(`{"access":"public"}`))
-		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, "npm:publish", true},
+		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, rbac.PermissionNPMPublish, true},
 		{"stage", func(t *testing.T, env *npmEnv, r http.Handler, tok string) *httptest.ResponseRecorder {
 			return doNpmRequest(r, http.MethodPost, "/npm/main/-/stage/package/left-pad", tok, []byte(`{}`))
-		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, "npm:publish", true},
+		}, map[string]int{pubOnly: 501, unpubOnly: 403, readOnly: 403, admin: 501}, rbac.PermissionNPMPublish, true},
 	}
 	tokens := map[string]string{pubOnly: "publish only", unpubOnly: "unpublish only", readOnly: "read only", admin: "admin"}
 
@@ -435,7 +436,7 @@ func TestWrite_PermissionMatrix(t *testing.T) {
 					t.Fatalf("status = %d, want %d (%s)", rec.Code, want, rec.Body.String())
 				}
 				if want == http.StatusForbidden {
-					if msg := errorBody(t, rec); !strings.Contains(msg, rt.wantPerm) {
+					if msg := errorBody(t, rec); !strings.Contains(msg, string(rt.wantPerm)) {
 						t.Fatalf("403 error %q does not name %s", msg, rt.wantPerm)
 					}
 					if got := versionsOf(t, env, "left-pad"); len(got) != 2 {
@@ -467,7 +468,7 @@ func TestWrite_ReadsNeedThePullPermission(t *testing.T) {
 		}
 		// Publishing is no licence to read.
 		if rec := doNpmRequest(router, http.MethodGet, path, tokenNoPull, nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("GET %s without npm:pull: status = %d, want 403", path, rec.Code)
+			t.Fatalf("GET %s without %s: status = %d, want 403", path, rbac.PermissionNPMPull, rec.Code)
 		}
 	}
 	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/left-pad", "bogus", nil); rec.Code != http.StatusUnauthorized {
@@ -590,7 +591,7 @@ func TestWrite_AuditEvents(t *testing.T) {
 		{audit.ActionHostedRefused, `outcome=unsupported operation="star"`},
 		{audit.ActionHostedRefused, `outcome=unsupported operation="access"`},
 		{audit.ActionHostedRefused, `outcome=unsupported operation="stage"`},
-		{audit.ActionHostedRefused, `outcome=refused operation="unpublish package" status=403 reason="this action needs the npm:delete permission`},
+		{audit.ActionHostedRefused, `outcome=refused operation="unpublish package" status=403 reason="this action needs the ` + string(rbac.PermissionNPMDelete) + ` permission`},
 		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish package" status=409`},
 		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish version" status=409`},
 		{audit.ActionHostedDelete, `version="1.0.0" outcome=success scope=version state=removed`},

@@ -13,6 +13,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -225,12 +227,12 @@ func postMyToken(t *testing.T, deps Deps, body map[string]any) *httptest.Respons
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	if _, ok := body["permissions"]; !ok {
-		body["permissions"] = []string{"oci:pull"}
+		body["permissions"] = rbactest.Keys(rbac.PermissionOCIPull)
 	}
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 	c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1", Role: tenancy.RolePublisher,
-		Permissions: map[string]struct{}{"oci:pull": {}, "tokens:self": {}}})
+		Permissions: rbactest.Set(rbac.PermissionOCIPull, rbac.PermissionTokensSelf)})
 	createMyTokenHandler(deps)(c)
 	return rec
 }

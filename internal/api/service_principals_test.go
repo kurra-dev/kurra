@@ -340,9 +340,9 @@ func rekeyRegistry(t *testing.T, store *fakeRegistryStore, ecosystem, slug strin
 	return ""
 }
 
-func (e *spEnv) customRole(name string, keys ...string) {
+func (e *spEnv) customRole(name string, keys ...rbac.Permission) {
 	e.t.Helper()
-	role, err := e.rbac.CreateRole(context.Background(), walkTenant, name, "", keys)
+	role, err := e.rbac.CreateRole(context.Background(), walkTenant, name, "", rbactest.Keys(keys...))
 	if err != nil {
 		e.t.Fatalf("create role %s: %v", name, err)
 	}
@@ -439,8 +439,8 @@ func wantCode(t *testing.T, what string, rec *httptest.ResponseRecorder, status 
 
 func TestServicePrincipals_CRUDAndValidation(t *testing.T) {
 	e := newSPEnv(t)
-	e.customRole("ci-pull", "npm:pull", "pypi:pull")
-	e.customRole("ci-settings", "npm:pull", "settings:read")
+	e.customRole("ci-pull", rbac.PermissionNPMPull, rbac.PermissionPyPIPull)
+	e.customRole("ci-settings", rbac.PermissionNPMPull, rbac.PermissionSettingsRead)
 	e.customRole("empty")
 
 	sp := e.mustCreate("ci-deployer", "publisher")
@@ -510,12 +510,12 @@ func TestServicePrincipals_CRUDAndValidation(t *testing.T) {
 	})
 
 	t.Run("a custom role cannot hand a principal registry permissions it lacks", func(t *testing.T) {
-		e.customRole("sp-manager", "service_principals:write", "service_principals:read", "npm:pull")
+		e.customRole("sp-manager", rbac.PermissionServicePrincipalsWrite, rbac.PermissionServicePrincipalsRead, rbac.PermissionNPMPull)
 		e.world.addMember("u-manager", e.custom["sp-manager"])
 		manager := "kurra_user_u-manager"
 		_, rec := e.create(manager, "too-strong", "publisher")
 		wantCode(t, "escalation", rec, http.StatusForbidden, CodePermissionEscalation)
-		e.customRole("npm-only", "npm:pull")
+		e.customRole("npm-only", rbac.PermissionNPMPull)
 		if _, rec := e.create(manager, "npm-puller", "npm-only"); rec.Code != http.StatusCreated {
 			t.Fatalf("within the caller's permissions: status = %d (%s)", rec.Code, rec.Body)
 		}
@@ -530,7 +530,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 	wantStatus(t, "create as bob", rec, http.StatusCreated)
 
 	tok, rec := e.mint(bob, sp.ID, map[string]any{
-		"name": "ci-pull", "permissions": []string{"npm:pull"},
+		"name": "ci-pull", "permissions": rbactest.Keys(rbac.PermissionNPMPull),
 		"registry_scope": "selected", "registry_ids": []string{e.npmB},
 	})
 	wantStatus(t, "mint", rec, http.StatusCreated)
@@ -551,7 +551,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 	}
 
 	t.Run("cannot publish beyond its subset", func(t *testing.T) {
-		all := e.mustMint(sp.ID, map[string]any{"name": "all-pull", "permissions": []string{"npm:pull"}, "registry_scope": "all"}).Plaintext
+		all := e.mustMint(sp.ID, map[string]any{"name": "all-pull", "permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_scope": "all"}).Plaintext
 		wantStatus(t, "publish", e.do(http.MethodPut, inScope, all, map[string]any{"name": "left-pad"}), http.StatusForbidden)
 		wantStatus(t, "pull with an all-registries token", pullStatus(all), http.StatusNotFound)
 	})
@@ -573,15 +573,15 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 			{http.MethodGet, "/api/v1/organizations/" + walkOrg},
 			{http.MethodGet, "/api/v1/organizations/" + walkOrg + "/tenants"},
 		} {
-			rec := e.do(r.method, r.path, pull, map[string]any{"name": "x", "permissions": []string{"npm:pull"}})
+			rec := e.do(r.method, r.path, pull, map[string]any{"name": "x", "permissions": rbactest.Keys(rbac.PermissionNPMPull)})
 			wantStatus(t, r.method+" "+r.path, rec, http.StatusForbidden)
 		}
 		rec := e.do(http.MethodGet, "/api/v1/me", pull, nil)
 		wantStatus(t, "GET /me", rec, http.StatusOK)
 		var me meResponse
 		if err := json.Unmarshal(rec.Body.Bytes(), &me); err != nil || me.UserID != "" || me.ServicePrincipalID != sp.ID ||
-			len(me.Permissions) != 1 || me.Permissions[0] != "npm:pull" {
-			t.Fatalf("/me = %s, want the principal, no user and only npm:pull", rec.Body)
+			len(me.Permissions) != 1 || me.Permissions[0] != string(rbac.PermissionNPMPull) {
+			t.Fatalf("/me = %s, want the principal, no user and only the npm pull permission", rec.Body)
 		}
 	})
 
@@ -592,7 +592,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 	})
 
 	t.Run("narrowing the role applies to the next request", func(t *testing.T) {
-		e.customRole("publish-only", "npm:publish")
+		e.customRole("publish-only", rbac.PermissionNPMPublish)
 		wantStatus(t, "narrow", e.do(http.MethodPatch, spBase+"/"+sp.ID, e.admin, map[string]any{"role": "publish-only"}), http.StatusOK)
 		wantStatus(t, "pull after narrowing", pullStatus(pull), http.StatusForbidden)
 		wantStatus(t, "widen back", e.do(http.MethodPatch, spBase+"/"+sp.ID, e.admin, map[string]any{"role": "publisher"}), http.StatusOK)
@@ -602,7 +602,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 	t.Run("disabling applies to the next request", func(t *testing.T) {
 		wantStatus(t, "disable", e.do(http.MethodPatch, spBase+"/"+sp.ID, e.admin, map[string]any{"disabled": true}), http.StatusOK)
 		wantStatus(t, "pull while disabled", pullStatus(pull), http.StatusUnauthorized)
-		_, rec := e.mint(e.admin, sp.ID, map[string]any{"name": "x", "permissions": []string{"npm:pull"}, "registry_scope": "all"})
+		_, rec := e.mint(e.admin, sp.ID, map[string]any{"name": "x", "permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_scope": "all"})
 		wantCode(t, "mint while disabled", rec, http.StatusConflict, CodeConflict)
 		wantStatus(t, "enable", e.do(http.MethodPatch, spBase+"/"+sp.ID, e.admin, map[string]any{"disabled": false}), http.StatusOK)
 		wantStatus(t, "pull after enabling", pullStatus(pull), http.StatusNotFound)
@@ -617,7 +617,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Data) != 2 {
 			t.Fatalf("tokens = %s, want 2", rec.Body)
 		}
-		extra := e.mustMint(sp.ID, map[string]any{"name": "extra", "permissions": []string{"npm:pull"}, "registry_scope": "all"})
+		extra := e.mustMint(sp.ID, map[string]any{"name": "extra", "permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_scope": "all"})
 		other := e.mustCreate("other", "reader")
 		wantCode(t, "revoke through another principal", e.do(http.MethodDelete, spBase+"/"+other.ID+"/tokens/"+extra.ID, e.admin, nil), http.StatusNotFound, CodeNotFound)
 		wantStatus(t, "revoke", e.do(http.MethodDelete, spBase+"/"+sp.ID+"/tokens/"+extra.ID, e.admin, nil), http.StatusNoContent)
@@ -643,12 +643,12 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 func TestServicePrincipalToken_MintRefusals(t *testing.T) {
 	e := newSPEnv(t)
 	sp := e.mustCreate("ci", "publisher")
-	e.customRole("sp-puller", "service_principals:write", "npm:pull")
+	e.customRole("sp-puller", rbac.PermissionServicePrincipalsWrite, rbac.PermissionNPMPull)
 	puller := e.world.addMember("u-puller", e.custom["sp-puller"])
 	auditor := e.world.addMember("u-auditor", "auditor")
 
 	valid := func() map[string]any {
-		return map[string]any{"name": "t", "permissions": []string{"npm:pull"}, "registry_scope": "all"}
+		return map[string]any{"name": "t", "permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_scope": "all"}
 	}
 	with := func(k string, v any) map[string]any {
 		b := valid()
@@ -668,11 +668,11 @@ func TestServicePrincipalToken_MintRefusals(t *testing.T) {
 		code   string
 		reason string
 	}{
-		{"no service_principals:write", auditor, valid(), http.StatusForbidden, CodeForbidden, "service_principals_write_required"},
-		{"a permission the caller lacks", puller, with("permissions", []string{"npm:publish"}), http.StatusForbidden, CodePermissionEscalation, "permissions_not_held"},
-		{"outside the principal's role", e.admin, with("permissions", []string{"npm:delete"}), http.StatusUnprocessableEntity, CodeValidationError, "outside_role"},
-		{"not a registry permission", e.admin, with("permissions", []string{"settings:read"}), http.StatusUnprocessableEntity, CodeValidationError, "not_registry_permission"},
-		{"tokens:write", e.admin, with("permissions", []string{"tokens:write", "npm:pull"}), http.StatusUnprocessableEntity, CodeValidationError, "not_registry_permission"},
+		{"no service_principals write", auditor, valid(), http.StatusForbidden, CodeForbidden, "service_principals_write_required"},
+		{"a permission the caller lacks", puller, with("permissions", rbactest.Keys(rbac.PermissionNPMPublish)), http.StatusForbidden, CodePermissionEscalation, "permissions_not_held"},
+		{"outside the principal's role", e.admin, with("permissions", rbactest.Keys(rbac.PermissionNPMDelete)), http.StatusUnprocessableEntity, CodeValidationError, "outside_role"},
+		{"not a registry permission", e.admin, with("permissions", rbactest.Keys(rbac.PermissionSettingsRead)), http.StatusUnprocessableEntity, CodeValidationError, "not_registry_permission"},
+		{"tokens write", e.admin, with("permissions", rbactest.Keys(rbac.PermissionTokensWrite, rbac.PermissionNPMPull)), http.StatusUnprocessableEntity, CodeValidationError, "not_registry_permission"},
 		{"no permissions", e.admin, with("permissions", nil), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
 		{"no registry scope", e.admin, with("registry_scope", nil), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
 		{"selected without registries", e.admin, with("registry_scope", "selected"), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
@@ -720,11 +720,11 @@ func TestMintServicePrincipalToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pull := auth.TokenScope{Permissions: []string{"npm:pull"}, RegistryScope: auth.RegistryScopeAll}
+	pull := auth.TokenScope{Permissions: rbactest.Keys(rbac.PermissionNPMPull), RegistryScope: auth.RegistryScopeAll}
 	expires := time.Now().Add(time.Hour)
 
 	tok, got, err := MintServicePrincipalToken(ctx, deps, walkTenant, sp.ID, "ci", &expires, pull)
-	if err != nil || tok.ServicePrincipalID != sp.ID || got.ID != sp.ID || tok.Scope.Permissions[0] != "npm:pull" || tok.ExpiresAt == nil {
+	if err != nil || tok.ServicePrincipalID != sp.ID || got.ID != sp.ID || tok.Scope.Permissions[0] != string(rbac.PermissionNPMPull) || tok.ExpiresAt == nil {
 		t.Fatalf("mint = %+v, %v", tok, err)
 	}
 
@@ -736,10 +736,10 @@ func TestMintServicePrincipalToken(t *testing.T) {
 			t.Fatalf("%s: err = %v, want refusal %s", what, err, reason)
 		}
 	}
-	refusal("outside the role", SPRefusalOutsideRole, walkTenant, sp.ID, auth.TokenScope{Permissions: []string{"npm:publish"}, RegistryScope: auth.RegistryScopeAll})
-	refusal("a tenant permission", SPRefusalNotRegistry, walkTenant, sp.ID, auth.TokenScope{Permissions: []string{"settings:read"}, RegistryScope: auth.RegistryScopeAll})
+	refusal("outside the role", SPRefusalOutsideRole, walkTenant, sp.ID, auth.TokenScope{Permissions: rbactest.Keys(rbac.PermissionNPMPublish), RegistryScope: auth.RegistryScopeAll})
+	refusal("a tenant permission", SPRefusalNotRegistry, walkTenant, sp.ID, auth.TokenScope{Permissions: rbactest.Keys(rbac.PermissionSettingsRead), RegistryScope: auth.RegistryScopeAll})
 	refusal("no permissions", SPRefusalNoPermissions, walkTenant, sp.ID, auth.TokenScope{RegistryScope: auth.RegistryScopeAll})
-	refusal("selected without registries", SPRefusalNoRegistries, walkTenant, sp.ID, auth.TokenScope{Permissions: []string{"npm:pull"}, RegistryScope: auth.RegistryScopeSelected})
+	refusal("selected without registries", SPRefusalNoRegistries, walkTenant, sp.ID, auth.TokenScope{Permissions: rbactest.Keys(rbac.PermissionNPMPull), RegistryScope: auth.RegistryScopeSelected})
 	refusal("another tenant", SPRefusalNotFound, "other-tenant", sp.ID, pull)
 
 	disabled := true
@@ -755,19 +755,19 @@ func TestMintServicePrincipalToken(t *testing.T) {
 
 func TestResolvePrincipalPermissions_ServicePrincipal(t *testing.T) {
 	store := rbactest.NewStore()
-	role, err := store.CreateRole(t.Context(), walkTenant, "wide", "", []string{"npm:pull", "npm:publish", "settings:read"})
+	role, err := store.CreateRole(t.Context(), walkTenant, "wide", "", rbactest.Keys(rbac.PermissionNPMPull, rbac.PermissionNPMPublish, rbac.PermissionSettingsRead))
 	if err != nil {
 		t.Fatal(err)
 	}
 	p := auth.Principal{
 		TenantID: walkTenant, OrganizationID: walkOrg, RoleID: role.ID, OwnerRoleID: role.ID,
 		ServicePrincipalID: uuid.NewString(), TokenID: "tok",
-		TokenPermissions: map[string]struct{}{"npm:pull": {}, "settings:read": {}, string(rbac.PermissionOrgSettingsRead): {}},
+		TokenPermissions: rbactest.Set(rbac.PermissionNPMPull, rbac.PermissionSettingsRead, rbac.PermissionOrgSettingsRead),
 		RegistryScope:    auth.RegistryScopeAll,
 	}
 	resolvePrincipalPermissions(t.Context(), NewPermissionResolver(store, nil, WithOrgMemberships(newFakeOrgMemberships())), &p)
 	if len(p.Permissions) != 1 || !HasPermission(p, rbac.PermissionNPMPull) {
-		t.Fatalf("permissions = %v, want only npm:pull", p.Permissions)
+		t.Fatalf("permissions = %v, want only npm pull", p.Permissions)
 	}
 	if got := p.Actor(); got != auth.ServicePrincipalActorPrefix+p.ServicePrincipalID {
 		t.Fatalf("actor = %q", got)
@@ -779,11 +779,9 @@ func TestResolvePrincipalPermissions_ServicePrincipal(t *testing.T) {
 // may use.
 func TestRouteWalk_ServicePrincipalReachesOnlyRegistryRoutes(t *testing.T) {
 	e := newSPEnv(t)
-	keys := make([]string, 0, len(rbac.RegistryScopedPermissions()))
-	for _, k := range rbac.RegistryScopedPermissions() {
-		keys = append(keys, string(k))
-	}
-	e.customRole("every-registry-permission", keys...)
+	perms := rbac.RegistryScopedPermissions()
+	keys := rbactest.Keys(perms...)
+	e.customRole("every-registry-permission", perms...)
 	sp := e.mustCreate("ci", "every-registry-permission")
 	tok := e.mustMint(sp.ID, map[string]any{"name": "ci", "permissions": keys, "registry_scope": "all"})
 

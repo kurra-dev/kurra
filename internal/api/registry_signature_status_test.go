@@ -85,7 +85,7 @@ func TestRegistrySignatureForDetail_RecordedStateIsForEveryCaller(t *testing.T) 
 		t.Fatalf("status = %+v", got)
 	}
 	if got.Policy != "" || got.Blocked {
-		t.Fatalf("a caller without governance:read must not see the policy: %+v", got)
+		t.Fatalf("a caller without governance read must not see the policy: %+v", got)
 	}
 }
 

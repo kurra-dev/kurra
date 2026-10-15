@@ -77,7 +77,7 @@ func TestReleaseAgeForDetail_PublishedDateNeedsNoLicence(t *testing.T) {
 	env := newDetailAgeEnv(t)
 	status, at := env.run(false)
 	if status != nil {
-		t.Fatalf("a caller without governance:read must not get the policy row: %+v", status)
+		t.Fatalf("a caller without governance read must not get the policy row: %+v", status)
 	}
 	if !at.Equal(detailAgeReleased) {
 		t.Fatalf("released_at = %v, want %v", at, detailAgeReleased)
@@ -193,7 +193,7 @@ func TestReleaseAgeForDetail_NotAMirrorOrNotCovered(t *testing.T) {
 		t.Fatalf("an ecosystem with no publish time is not applicable: %+v %v", status, at)
 	}
 	if status, _ := env.run(false); status != nil {
-		t.Fatalf("without governance:read there is no row: %+v", status)
+		t.Fatalf("without governance read there is no row: %+v", status)
 	}
 }
 

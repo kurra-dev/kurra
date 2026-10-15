@@ -204,7 +204,7 @@ func checkCredentialRef(c *gin.Context, deps Deps, tenantID, id string) bool {
 // permission that manages the credentials themselves.
 func requireCredentialsWrite(c *gin.Context) bool {
 	if !HasPermission(PrincipalFrom(c), rbac.PermissionCredentialsWrite) {
-		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission: changing a mirror's upstream credential requires credentials:write")
+		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission: changing a mirror's upstream credential requires "+string(rbac.PermissionCredentialsWrite))
 		return false
 	}
 	return true

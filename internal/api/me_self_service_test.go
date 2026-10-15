@@ -17,6 +17,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -76,10 +78,10 @@ func TestCreateMyTokenHandler(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": rbactest.Keys(rbac.PermissionOCIPull)}))
 		c.Request.Header.Set("Content-Type", "application/json")
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RolePublisher,
-			Permissions: map[string]struct{}{"oci:pull": {}, "oci:publish": {}, "tokens:self": {}}})
+			Permissions: rbactest.Set(rbac.PermissionOCIPull, rbac.PermissionOCIPublish, rbac.PermissionTokensSelf)})
 
 		createMyTokenHandler(deps)(c)
 
@@ -93,14 +95,14 @@ func TestCreateMyTokenHandler(t *testing.T) {
 		if got.CreatedBy != "u1" || got.Role != tenancy.RolePublisher {
 			t.Fatalf("token = %+v, want created_by=u1 role=publisher", got)
 		}
-		if len(got.Scope.Permissions) != 1 || got.Scope.Permissions[0] != "oci:pull" {
-			t.Fatalf("scope = %+v, want only oci:pull (the caller also holds oci:publish)", got.Scope)
+		if len(got.Scope.Permissions) != 1 || got.Scope.Permissions[0] != string(rbac.PermissionOCIPull) {
+			t.Fatalf("scope = %+v, want only the pull permission (the caller also holds publish)", got.Scope)
 		}
 	})
 
 	t.Run("refuses a permission the caller does not hold", func(t *testing.T) {
 		tokens := &fakeMyTokenStore{}
-		rec := postMyToken(t, Deps{Tokens: tokens}, map[string]any{"name": "n", "permissions": []string{"oci:pull", "oci:publish"}})
+		rec := postMyToken(t, Deps{Tokens: tokens}, map[string]any{"name": "n", "permissions": rbactest.Keys(rbac.PermissionOCIPull, rbac.PermissionOCIPublish)})
 		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
 			t.Fatalf("status = %d body %s, want 403 permission_escalation", rec.Code, rec.Body)
 		}
@@ -122,21 +124,21 @@ func TestCreateMyTokenHandler(t *testing.T) {
 		}
 	})
 
-	t.Run("a bearer token needs tokens:write to mint another", func(t *testing.T) {
+	t.Run("a bearer token needs tokens write to mint another", func(t *testing.T) {
 		mint := func(perms map[string]struct{}) *httptest.ResponseRecorder {
 			rec := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "n", "permissions": []string{"oci:pull"}}))
+			c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "n", "permissions": rbactest.Keys(rbac.PermissionOCIPull)}))
 			c.Request.Header.Set("Content-Type", "application/json")
 			c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", TokenID: "tok-parent", Permissions: perms})
 			createMyTokenHandler(Deps{Tokens: &fakeMyTokenStore{}})(c)
 			return rec
 		}
-		if rec := mint(map[string]struct{}{"oci:pull": {}, "tokens:self": {}}); rec.Code != http.StatusForbidden {
-			t.Fatalf("token without tokens:write: status = %d, want 403", rec.Code)
+		if rec := mint(rbactest.Set(rbac.PermissionOCIPull, rbac.PermissionTokensSelf)); rec.Code != http.StatusForbidden {
+			t.Fatalf("token without tokens write: status = %d, want 403", rec.Code)
 		}
-		if rec := mint(map[string]struct{}{"oci:pull": {}, "tokens:self": {}, "tokens:write": {}}); rec.Code != http.StatusCreated {
-			t.Fatalf("token with tokens:write: status = %d body %s, want 201", rec.Code, rec.Body)
+		if rec := mint(rbactest.Set(rbac.PermissionOCIPull, rbac.PermissionTokensSelf, rbac.PermissionTokensWrite)); rec.Code != http.StatusCreated {
+			t.Fatalf("token with tokens write: status = %d body %s, want 201", rec.Code, rec.Body)
 		}
 	})
 
@@ -544,9 +546,9 @@ func TestMySelfServiceHandlers_RecordAudit(t *testing.T) {
 
 		rec := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": []string{"oci:pull"}}))
+		c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/me/tokens", adminJSONBody(map[string]any{"name": "My laptop", "permissions": rbactest.Keys(rbac.PermissionOCIPull)}))
 		c.Request.Header.Set("Content-Type", "application/json")
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RolePublisher, Permissions: map[string]struct{}{"oci:pull": {}, "tokens:self": {}}})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1", Role: tenancy.RolePublisher, Permissions: rbactest.Set(rbac.PermissionOCIPull, rbac.PermissionTokensSelf)})
 
 		createMyTokenHandler(deps)(c)
 

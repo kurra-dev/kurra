@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // Guardrail decides whether an exact name may be published or reserved
@@ -82,7 +84,7 @@ func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID, eco
 		return Verdict{
 			Refused: true, Found: res.Found, FromCache: res.FromCache,
 			Reason: fmt.Sprintf("the name %q is already public: the mirror %s %s it, and a hosted registry would make every mirror of this tenant refuse it; "+
-				"a user with the registries:admin permission must record a shadow_public_override for the name first",
+				"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must record a shadow_public_override for the name first",
 				key, mirrorSlugs(res.Found), how),
 		}, nil
 	case ProbeUnavailable:

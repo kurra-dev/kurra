@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // rubyRun runs the real gem and bundle clients against a kurra router served
@@ -207,7 +209,7 @@ func TestRealClients_PushInstallYank(t *testing.T) {
 		// A token that may publish but not delete cannot yank.
 		r.token = "kurra_test"
 		out = r.must(work, "gem", "yank", "kurra-real", "-v", "2.0.0", "--host", r.base)
-		if !strings.Contains(out, "rubygems:delete") {
+		if !strings.Contains(out, string(rbac.PermissionRubyGemsDelete)) {
 			t.Errorf("gem yank with a publish-only token: output = %q", out)
 		}
 		r.token = tokenAdmin

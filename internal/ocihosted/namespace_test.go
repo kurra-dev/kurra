@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -140,7 +141,7 @@ func TestStrictModeRefusesARepositoryNoReservationCovers(t *testing.T) {
 		t.Fatalf("push with no reservation = %d %s", rec.Code, rec.Body)
 	}
 	code, msg := decodeOCIError(t, rec)
-	if code != "DENIED" || !strings.Contains(msg, `"team/app"`) || !strings.Contains(msg, "strict mode") || !strings.Contains(msg, "registries:admin") || !strings.Contains(msg, "Nothing was pushed") {
+	if code != "DENIED" || !strings.Contains(msg, `"team/app"`) || !strings.Contains(msg, "strict mode") || !strings.Contains(msg, string(rbac.PermissionRegistriesAdmin)) || !strings.Contains(msg, "Nothing was pushed") {
 		t.Fatalf("refusal = %s: %s", code, msg)
 	}
 	if n := s.bucket.Len(); n != 0 {

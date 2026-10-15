@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -238,8 +239,8 @@ func TestReservations_GuardrailAndCrossRegistryChecks(t *testing.T) {
 	}
 
 	// A refusal names the mirror and the override, and reserves nothing.
-	guard.verdict = reservations.Verdict{Refused: true, Reason: "the name is already public: the mirror npmjs serves it; registries:admin override needed"}
-	if r := post(map[string]any{"pattern": "left-pad"}); r.code != http.StatusConflict || !strings.Contains(r.body, "npmjs") || !strings.Contains(r.body, "registries:admin") {
+	guard.verdict = reservations.Verdict{Refused: true, Reason: "the name is already public: the mirror npmjs serves it; " + string(rbac.PermissionRegistriesAdmin) + " override needed"}
+	if r := post(map[string]any{"pattern": "left-pad"}); r.code != http.StatusConflict || !strings.Contains(r.body, "npmjs") || !strings.Contains(r.body, string(rbac.PermissionRegistriesAdmin)) {
 		t.Fatalf("refused: %d %s", r.code, r.body)
 	}
 	if rs, _ := e.rs.List(t.Context(), "t1", reg.ID); len(rs) != 0 {

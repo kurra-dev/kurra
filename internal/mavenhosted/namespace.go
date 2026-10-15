@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -65,7 +66,7 @@ func (e *Handler) checkReserved(c *gin.Context, reg registries.Registry, name st
 	group, _, _ := strings.Cut(name, ":")
 	c.String(http.StatusForbidden,
 		"no reservation of this registry covers the groupId "+strconv.Quote(group)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve a groupId prefix that covers it on the registry, or turn strict mode off. Nothing was deployed.")
+			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve a groupId prefix that covers it on the registry, or turn strict mode off. Nothing was deployed.")
 	return false
 }
 

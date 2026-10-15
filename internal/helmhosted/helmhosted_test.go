@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -124,7 +125,7 @@ func TestIndexAndChartAnswerConditionalRequests(t *testing.T) {
 	}
 	// A conditional request still needs permission to read.
 	if rec := s.classic(http.MethodGet, index, "ocipull", nil, "If-None-Match", etag); rec.Code != http.StatusForbidden {
-		t.Fatalf("conditional request without helm:pull = %d", rec.Code)
+		t.Fatalf("conditional request without %s = %d", rbac.PermissionHelmPull, rec.Code)
 	}
 
 	// A new version changes the tag, and the old one now gets the full index.
@@ -345,7 +346,7 @@ func TestDeletingATagRemovesTheChartVersionForGood(t *testing.T) {
 
 	// Helm has no protocol yank: deleting the tag removes the version. It
 	// needs helm:delete, which a publisher that may push lacks.
-	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "helm:delete") {
+	if rec := s.do(s.regA.Hostname, http.MethodDelete, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(rbac.PermissionHelmDelete)) {
 		t.Fatalf("delete as a publisher = %d %s", rec.Code, rec.Body)
 	}
 	if n := s.audit.count(audit.ActionHostedRefused); n != 1 {
@@ -423,7 +424,7 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 	}
 	for _, op := range []string{"restore", "purge"} {
 		if rec := s.api(http.MethodPost, path+"/"+op, "helmdelete", body); rec.Code != http.StatusForbidden {
-			t.Fatalf("%s with helm:delete = %d", op, rec.Code)
+			t.Fatalf("%s with %s = %d", op, rbac.PermissionHelmDelete, rec.Code)
 		}
 	}
 	// A live version cannot be purged, or restored.
@@ -544,7 +545,7 @@ func TestChartMuseumUploadAndDelete(t *testing.T) {
 	// helm:delete, which a publisher that may upload lacks; the refusal is
 	// audited.
 	refused := s.audit.count(audit.ActionHostedRefused)
-	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "helm:delete") {
+	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "member", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(rbac.PermissionHelmDelete)) {
 		t.Fatalf("delete as a publisher = %d %s", rec.Code, rec.Body)
 	}
 	if n := s.audit.count(audit.ActionHostedRefused); n != refused+1 {
@@ -660,7 +661,7 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 		}
 	}
 	rec = s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/manifests/1.0.0", "ocipull", nil)
-	if code, msg := decodeOCIError(t, rec); code != "DENIED" || !strings.Contains(msg, "helm:pull") {
+	if code, msg := decodeOCIError(t, rec); code != "DENIED" || !strings.Contains(msg, string(rbac.PermissionHelmPull)) {
 		t.Fatalf("refusal = %s: %s", code, msg)
 	}
 	// helm registry login works for a token that can only push.
@@ -671,7 +672,7 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 	// Writes need helm:publish, not oci:publish, in every way of writing.
 	next := newChart(t, "mychart", "2.0.0", "b")
 	for _, tok := range []string{"readonly", "ocipush", "ocipull"} {
-		wantOCIError(t, s.do(s.regA.Hostname, http.MethodPost, "/v2/mychart/blobs/uploads/", tok, nil), http.StatusForbidden, "DENIED", "helm:publish")
+		wantOCIError(t, s.do(s.regA.Hostname, http.MethodPost, "/v2/mychart/blobs/uploads/", tok, nil), http.StatusForbidden, "DENIED", string(rbac.PermissionHelmPublish))
 		if rec := s.chartMuseumUpload(s.regA, tok, next.archive, nil); rec.Code != http.StatusForbidden {
 			t.Errorf("upload as %s = %d", tok, rec.Code)
 		}

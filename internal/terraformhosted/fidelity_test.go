@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
@@ -428,7 +429,7 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 			{"no write permission", func() *httptest.ResponseRecorder {
 				return e.post(t, tokenReader, e.moduleUploadPath(e.hosted.ID),
 					[][2]string{{"namespace", nsAcme}, {"name", modVPC}, {"system", sysAWS}, {"version", "3.0.0"}}, []file{{"archive", "m.tar.gz", archive}})
-			}, http.StatusForbidden, []string{"outcome=refused", "terraform:publish"}},
+			}, http.StatusForbidden, []string{"outcome=refused", string(rbac.PermissionTerraformPublish)}},
 		}
 		for _, tc := range refusals {
 			cap.reset()

@@ -238,7 +238,7 @@ func TestSigningKeys_Authz(t *testing.T) {
 		})
 	}
 	if rec := e.do(http.MethodGet, skPath("t1", reg.ID), "tok-admin-no-purge", nil); rec.Code != http.StatusOK {
-		t.Fatalf("a role with registries:admin: %d", rec.Code)
+		t.Fatalf("a role with registry admin: %d", rec.Code)
 	}
 	if rec := e.do(http.MethodGet, skPath("t1", reg.ID), "", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("no token: %d", rec.Code)

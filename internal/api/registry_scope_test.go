@@ -17,12 +17,12 @@ import (
 
 // limitedTo is a token owned by a publisher that holds perms on only the
 // registries with ids.
-func limitedTo(perms []string, ids ...string) auth.Principal {
+func limitedTo(perms []rbac.Permission, ids ...string) auth.Principal {
 	return auth.Principal{
 		TenantID: "t1", OrganizationID: "o1", UserID: "u1",
 		Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher), OwnerRoleID: string(tenancy.RolePublisher),
 		TokenID: "tok-1", TokenPermissions: keys(perms...),
-		RegistryScope: auth.RegistryScopeSelected, RegistryIDs: keys(ids...),
+		RegistryScope: auth.RegistryScopeSelected, RegistryIDs: idSet(ids...),
 	}
 }
 
@@ -49,28 +49,28 @@ func TestMayUseRegistry(t *testing.T) {
 // A token limited to chosen registries holds no tenant-wide permission, even
 // when its subset and its owner both include one.
 func TestRegistryLimitedToken_DropsTenantWidePermissions(t *testing.T) {
-	p := limitedTo([]string{"npm:pull", "tokens:write", "users:write", "registries:admin"}, "r1")
+	p := limitedTo([]rbac.Permission{rbac.PermissionNPMPull, rbac.PermissionTokensWrite, rbac.PermissionUsersWrite, rbac.PermissionRegistriesAdmin}, "r1")
 	p.OwnerRoleID = string(tenancy.RoleAdmin)
 	resolvePrincipalPermissions(t.Context(), testPermissionResolver(), &p)
 	if len(p.Permissions) != 1 {
-		t.Fatalf("permissions = %v, want only npm:pull", p.Permissions)
+		t.Fatalf("permissions = %v, want only %s", p.Permissions, rbac.PermissionNPMPull)
 	}
-	if _, ok := p.Permissions["npm:pull"]; !ok {
-		t.Fatalf("permissions = %v, want npm:pull", p.Permissions)
+	if _, ok := p.Permissions[string(rbac.PermissionNPMPull)]; !ok {
+		t.Fatalf("permissions = %v, want %s", p.Permissions, rbac.PermissionNPMPull)
 	}
 }
 
 // A delete permission acts on one registry, so a registry-limited token keeps
 // it.
 func TestRegistryLimitedToken_KeepsDeletePermissions(t *testing.T) {
-	p := limitedTo([]string{"cargo:delete", "oci:delete", "registries:admin"}, "r1")
+	p := limitedTo([]rbac.Permission{rbac.PermissionCargoDelete, rbac.PermissionOCIDelete, rbac.PermissionRegistriesAdmin}, "r1")
 	p.OwnerRoleID = string(tenancy.RoleAdmin)
 	resolvePrincipalPermissions(t.Context(), testPermissionResolver(), &p)
 	if len(p.Permissions) != 2 {
-		t.Fatalf("permissions = %v, want cargo:delete and oci:delete", p.Permissions)
+		t.Fatalf("permissions = %v, want %s and %s", p.Permissions, rbac.PermissionCargoDelete, rbac.PermissionOCIDelete)
 	}
-	for _, k := range []string{"cargo:delete", "oci:delete"} {
-		if _, ok := p.Permissions[k]; !ok {
+	for _, k := range []rbac.Permission{rbac.PermissionCargoDelete, rbac.PermissionOCIDelete} {
+		if _, ok := p.Permissions[string(k)]; !ok {
 			t.Fatalf("permissions = %v, want %s", p.Permissions, k)
 		}
 	}
@@ -108,8 +108,11 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 	for _, p := range body.Data {
 		flag[p.Key] = p.RegistryScoped
 	}
-	for key, want := range map[string]bool{"npm:pull": true, "oci:publish": true, "terraform:pull": true, "tokens:write": false, "registries:admin": false} {
-		if got, ok := flag[key]; !ok || got != want {
+	for key, want := range map[rbac.Permission]bool{
+		rbac.PermissionNPMPull: true, rbac.PermissionOCIPublish: true, rbac.PermissionTerraformPull: true,
+		rbac.PermissionTokensWrite: false, rbac.PermissionRegistriesAdmin: false,
+	} {
+		if got, ok := flag[string(key)]; !ok || got != want {
 			t.Errorf("registry_scoped for %s = %v (present %v), want %v", key, got, ok, want)
 		}
 	}
@@ -124,17 +127,17 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 	for _, p := range raw.Data {
 		got[p["key"].(string)] = [2]any{p["verb_class"], p["scope"]}
 	}
-	for key, want := range map[string][2]any{
-		"npm:pull":          {"pull", "registry"},
-		"npm:delete":        {"delete", "registry"},
-		"oci:delete":        {"delete", "registry"},
-		"tokens:write":      {"write", "tenant"},
-		"registries:admin":  {"admin", "tenant"},
-		"sessions:revoke":   {"action", "tenant"},
-		"org_settings:read": {"read", "org"},
+	for key, want := range map[rbac.Permission][2]any{
+		rbac.PermissionNPMPull:         {"pull", "registry"},
+		rbac.PermissionNPMDelete:       {"delete", "registry"},
+		rbac.PermissionOCIDelete:       {"delete", "registry"},
+		rbac.PermissionTokensWrite:     {"write", "tenant"},
+		rbac.PermissionRegistriesAdmin: {"admin", "tenant"},
+		rbac.PermissionSessionsRevoke:  {"action", "tenant"},
+		rbac.PermissionOrgSettingsRead: {"read", "org"},
 	} {
-		if got[key] != want {
-			t.Errorf("%s verb_class/scope = %v, want %v", key, got[key], want)
+		if got[string(key)] != want {
+			t.Errorf("%s verb_class/scope = %v, want %v", key, got[string(key)], want)
 		}
 	}
 }
@@ -144,7 +147,7 @@ func TestRegistryLimitedToken_PathRoutes(t *testing.T) {
 	a := e.create(t, "t1", registries.NPM, "a")
 	b := e.create(t, "t1", registries.NPM, "b")
 	tokens := newFakeTokenStore()
-	tokens.tokens["tok-a"] = limitedTo([]string{"npm:pull"}, a.ID)
+	tokens.tokens["tok-a"] = limitedTo([]rbac.Permission{rbac.PermissionNPMPull}, a.ID)
 	engine := gin.New()
 	g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, registries.NPM, "slug"))
 	g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, RegistryFrom(c).ID) })
@@ -162,8 +165,8 @@ func TestRegistryLimitedToken_TerraformHost(t *testing.T) {
 	deps := tfHostDeps(spy)
 	reg := tfHostedRegistry()
 	store := deps.Tokens.(*fakeTokenStore)
-	store.tokens["kurra_here"] = limitedTo([]string{"terraform:pull"}, reg.ID)
-	store.tokens["kurra_there"] = limitedTo([]string{"terraform:pull"}, "some-other-registry")
+	store.tokens["kurra_here"] = limitedTo([]rbac.Permission{rbac.PermissionTerraformPull}, reg.ID)
+	store.tokens["kurra_there"] = limitedTo([]rbac.Permission{rbac.PermissionTerraformPull}, "some-other-registry")
 	for _, tok := range []string{"kurra_here", "kurra_there"} {
 		p := store.tokens[tok]
 		p.TenantID = tfHostTenant
@@ -197,7 +200,7 @@ func TestRegistryLimitedToken_OCIHost(t *testing.T) {
 		"another registry":    {[]string{"some-other-registry"}, http.StatusForbidden},
 		"no registry at all":  {nil, http.StatusForbidden},
 	} {
-		p := limitedTo([]string{"oci:pull"}, tc.ids...)
+		p := limitedTo([]rbac.Permission{rbac.PermissionOCIPull}, tc.ids...)
 		deps.Tokens = &fakeOCITokenStore{validToken: "kurra_test", principal: p}
 		for _, path := range []string{"/v2/", "/v2/token"} {
 			if rec := serveOCIHost(deps, reg, ociGet(path, "kurra_test")); rec.Code != tc.want {

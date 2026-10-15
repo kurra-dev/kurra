@@ -523,7 +523,7 @@ func TestRestoreOrgTenant(t *testing.T) {
 		}
 	})
 
-	t.Run("needs org_tenants:write", func(t *testing.T) {
+	t.Run("needs the org tenants write permission", func(t *testing.T) {
 		ft := setup()
 		viewer := withOrgRolePermissions(principalWithRole(t, store, "reader", uidAlice), tenancy.OrgRoleViewer)
 		if rec, _ := restore(ft, nil, viewer, params); rec.Code != http.StatusForbidden {

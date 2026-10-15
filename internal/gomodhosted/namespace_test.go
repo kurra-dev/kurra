@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -116,7 +117,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		rec := e.uploadTo(t, router, regID, "example.com/pad/lib", "v1.0.0")
 		requireStatus(t, rec, http.StatusForbidden)
 		msg := errMessage(t, rec)
-		for _, want := range []string{`"example.com/pad/lib"`, "no reservation", "strict mode", "registries:admin", "Nothing was uploaded"} {
+		for _, want := range []string{`"example.com/pad/lib"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was uploaded"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("message %q does not mention %q", msg, want)
 			}
@@ -396,7 +397,7 @@ func TestGuardrail_UploadOfAPublicPathIsRefused(t *testing.T) {
 		rec := e.uploadTo(t, router, regID, "example.com/pub/requests", "v1.0.0")
 		requireStatus(t, rec, http.StatusConflict)
 		msg := errMessage(t, rec)
-		for _, want := range []string{`"example.com/pub/requests"`, e.namespace.mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was uploaded"} {
+		for _, want := range []string{`"example.com/pub/requests"`, e.namespace.mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was uploaded"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("message %q does not mention %q", msg, want)
 			}

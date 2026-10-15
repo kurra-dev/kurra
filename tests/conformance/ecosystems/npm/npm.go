@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/fixture"
+	"github.com/kurra-dev/kurra/tests/conformance/internal/perm"
 )
 
 // Adapter is the npm ecosystem adapter.
@@ -31,7 +32,7 @@ func (Adapter) Clients() []engine.ClientSpec {
 }
 
 // Mirror implements engine.Adapter.
-func (Adapter) Mirror() (string, string) { return "npm", "npm:pull" }
+func (Adapter) Mirror() (string, string) { return "npm", perm.NPMPull }
 
 // Prefix implements engine.Adapter.
 func (Adapter) Prefix(slug string) string { return "/npm/" + slug }

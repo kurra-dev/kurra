@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
@@ -107,7 +108,7 @@ func TestStrictMode_PushNeedsACoveringReservation(t *testing.T) {
 		e.setStrict(t, regID, true)
 
 		body := requireText(t, pushTo(t, router, hostedSlug, "padlib", "1.0.0"), http.StatusForbidden)
-		for _, want := range []string{`"padlib"`, "no reservation", "strict mode", "registries:admin", "Nothing was pushed"} {
+		for _, want := range []string{`"padlib"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was pushed"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body %q does not mention %q", body, want)
 			}
@@ -368,7 +369,7 @@ func TestGuardrail_PushOfAPublicNameIsRefused(t *testing.T) {
 		regID := e.hosted
 
 		body := requireText(t, pushTo(t, router, hostedSlug, "requests", "1.0.0"), http.StatusConflict)
-		for _, want := range []string{`"requests"`, e.namespace.mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was pushed"} {
+		for _, want := range []string{`"requests"`, e.namespace.mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was pushed"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body %q does not mention %q", body, want)
 			}
@@ -657,7 +658,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 
 		// An exact public name is refused, in any letter case.
 		rec := e.reserveOn(router, regID, "Left-Pad", nil)
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), e.namespace.mirror.Slug) || !strings.Contains(rec.Body.String(), "registries:admin") {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), e.namespace.mirror.Slug) || !strings.Contains(rec.Body.String(), string(rbac.PermissionRegistriesAdmin)) {
 			t.Fatalf("exact public name: %d %s", rec.Code, rec.Body.String())
 		}
 		if e.upstream.hitsFor("/info/left-pad") != 1 {

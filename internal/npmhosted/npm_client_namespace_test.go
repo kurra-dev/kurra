@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // The real npm client against the namespace and trust rules: what `npm
@@ -83,7 +84,7 @@ func realNpmNamespace(t *testing.T, env *npmEnv) {
 	env.upstream.setPublic("requests")
 	out, err = publish("requests")
 	t.Logf("npm publish refused by the guardrail:\n%s", out)
-	if err == nil || !strings.Contains(out, "E409") || !strings.Contains(out, "registries:admin") || !strings.Contains(out, "requests") || !strings.Contains(out, mirrorSlug) {
+	if err == nil || !strings.Contains(out, "E409") || !strings.Contains(out, string(rbac.PermissionRegistriesAdmin)) || !strings.Contains(out, "requests") || !strings.Contains(out, mirrorSlug) {
 		t.Fatalf("npm did not print the guardrail refusal (err %v):\n%s", err, out)
 	}
 	if everHostedHas(t, env, "requests") {
