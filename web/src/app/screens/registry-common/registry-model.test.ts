@@ -282,6 +282,7 @@ describe("settings", () => {
     expect(keys("maven", "hosted")).toEqual([
       "version_policy",
       "signature_policy",
+      "attestations",
     ]);
     expect(keys("pypi", "hosted")).toEqual(["attestations"]);
     expect(keys("apt", "hosted")).toEqual([
@@ -300,7 +301,66 @@ describe("settings", () => {
       "repositories",
       "architectures",
     ]);
-    expect(keys("npm", "hosted")).toEqual([]);
+    expect(keys("npm", "hosted")).toEqual(["attestations"]);
+    expect(keys("cargo", "hosted")).toEqual([]);
+  });
+
+  describe("attestations policy", () => {
+    const attestations = (eco: string, kind: "mirror" | "hosted") =>
+      settingFields(eco, kind, {}).find((f) => f.key === "attestations");
+
+    it("is offered on hosted PyPI, npm and Maven registries with the same options", () => {
+      for (const eco of ["pypi", "npm", "maven"]) {
+        const f = attestations(eco, "hosted");
+        expect(f?.type).toBe("select");
+        if (f?.type !== "select") continue;
+        expect(f.default).toBe("accept");
+        expect(f.options.map((o) => o.value)).toEqual([
+          "accept",
+          "ignore",
+          "require-valid",
+        ]);
+      }
+    });
+
+    it("is absent for mirrors and for ecosystems without it", () => {
+      for (const eco of ["pypi", "npm", "maven", "cargo", "docker"]) {
+        expect(attestations(eco, "mirror")).toBeUndefined();
+      }
+      for (const eco of ["cargo", "composer", "go", "nuget", "terraform"]) {
+        expect(attestations(eco, "hosted")).toBeUndefined();
+      }
+    });
+
+    it("words each ecosystem's own bundle", () => {
+      expect(attestations("pypi", "hosted")?.label).toContain("PEP 740");
+      expect(attestations("npm", "hosted")?.help).toContain("--provenance");
+      expect(attestations("maven", "hosted")?.help).toContain(".sigstore.json");
+      for (const eco of ["pypi", "npm", "maven"]) {
+        expect(attestations(eco, "hosted")?.help).toContain(
+          "not who published it",
+        );
+      }
+    });
+
+    it("sends only a changed policy", () => {
+      for (const ecosystem of ["npm", "maven"]) {
+        const r = reg({
+          id: ecosystem,
+          ecosystem,
+          kind: "hosted",
+          settings: {},
+        });
+        const fields = settingFields(ecosystem, "hosted", r.settings);
+        // The default is what an unset policy reads as: no change.
+        expect(
+          mergeSettings(r, fields, { attestations: "accept" }),
+        ).toBeUndefined();
+        expect(
+          mergeSettings(r, fields, { attestations: "require-valid" }),
+        ).toMatchObject({ attestations: "require-valid" });
+      }
+    });
   });
 
   it("merges only what changed and keeps keys the page does not edit", () => {

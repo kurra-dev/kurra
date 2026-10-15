@@ -23,44 +23,44 @@ interface Base {
 }
 export type SettingField =
   | (Base & {
-    type: "select";
-    options: readonly SettingOption[];
-    default: string;
-    /** The value that means "not set": choosing it removes the key, and the server then inherits. */
-    unset?: string;
-    /** The whole control isn't available: it is shown with its reason in `help` and sends nothing. */
-    disabled?: boolean;
-    /** More sentences under `help`, such as the server's warnings. */
-    notes?: readonly string[];
-    /** A link the help points at, drawn by the form (which knows the hrefs). */
-    link?: { to: "storage"; label: string };
-  })
+      type: "select";
+      options: readonly SettingOption[];
+      default: string;
+      /** The value that means "not set": choosing it removes the key, and the server then inherits. */
+      unset?: string;
+      /** The whole control isn't available: it is shown with its reason in `help` and sends nothing. */
+      disabled?: boolean;
+      /** More sentences under `help`, such as the server's warnings. */
+      notes?: readonly string[];
+      /** A link the help points at, drawn by the form (which knows the hrefs). */
+      link?: { to: "storage"; label: string };
+    })
   | (Base & { type: "switch"; default: boolean })
   | (Base & {
-    type: "int";
-    min: number;
-    max: number;
-    /** Shown inside the field after the number. */
-    unit: string;
-    /** Shown while the field is empty, for a setting whose empty value means something. */
-    placeholder?: string;
-    /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
-    default: number | null;
-  })
+      type: "int";
+      min: number;
+      max: number;
+      /** Shown inside the field after the number. */
+      unit: string;
+      /** Shown while the field is empty, for a setting whose empty value means something. */
+      placeholder?: string;
+      /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
+      default: number | null;
+    })
   | (Base & {
-    /** Free-form entries, for values that aren't a fixed set. */
-    type: "list";
-    /** What the server accepts for one entry, so a bad one is refused as it is typed. */
-    pattern: RegExp;
-    /** Said under the field when an entry doesn't match `pattern`. */
-    invalid: string;
-    placeholder: string;
-  })
+      /** Free-form entries, for values that aren't a fixed set. */
+      type: "list";
+      /** What the server accepts for one entry, so a bad one is refused as it is typed. */
+      pattern: RegExp;
+      /** Said under the field when an entry doesn't match `pattern`. */
+      invalid: string;
+      placeholder: string;
+    })
   | (Base & {
-    /** Several of a fixed set. Empty means the key is not set and the server applies its default. */
-    type: "choices";
-    options: readonly SettingOption[];
-  });
+      /** Several of a fixed set. Empty means the key is not set and the server applies its default. */
+      type: "choices";
+      options: readonly SettingOption[];
+    });
 
 const daysUnit = () =>
   t({
@@ -72,7 +72,8 @@ const hoursUnit = () =>
   t({
     id: "registry-common.settings.unit-hours",
     message: "hours",
-    comment: "Unit shown inside a setting measured in hours. Lowercase, plural.",
+    comment:
+      "Unit shown inside a setting measured in hours. Lowercase, plural.",
   });
 
 const opts = (...pairs: [string, string][]): SettingOption[] =>
@@ -477,6 +478,45 @@ const apkArchitecturesField = (
         }),
 });
 
+// The attestations policy of a hosted PyPI, npm or Maven registry: the same
+// three options, with the label and help of each ecosystem's own bundle.
+const attestationsField = (label: string, help: string): SettingField => ({
+  key: "attestations",
+  type: "select",
+  label,
+  help,
+  options: opts(
+    [
+      "accept",
+      t({
+        id: "registry-common.settings.attestations-accept",
+        message: "Accept and verify (default)",
+        comment:
+          "Option of the attestations setting of a hosted PyPI, npm or Maven registry.",
+      }),
+    ],
+    [
+      "ignore",
+      t({
+        id: "registry-common.settings.attestations-ignore",
+        message: "Ignore",
+        comment:
+          "Option of the attestations setting of a hosted PyPI, npm or Maven registry: kurra drops them and verifies nothing.",
+      }),
+    ],
+    [
+      "require-valid",
+      t({
+        id: "registry-common.settings.attestations-require",
+        message: "Require valid",
+        comment:
+          "Option of the attestations setting of a hosted PyPI, npm or Maven registry: refuse a publish without a valid attestation.",
+      }),
+    ],
+  ),
+  default: "accept",
+});
+
 function ecosystemFields(
   ecosystem: string,
   kind: RegistryKind,
@@ -599,51 +639,38 @@ function ecosystemFields(
   switch (ecosystem) {
     case "pypi":
       return [
-        {
-          key: "attestations",
-          type: "select",
-          label: t({
+        attestationsField(
+          t({
             id: "registry-common.settings.attestations-label",
             message: "Attestations (PEP 740)",
             comment:
               "Label of the setting for PyPI attestations. PEP 740 is the PyPI standard that defines them and stays as written.",
           }),
-          help: t({
+          t({
             id: "registry-common.settings.attestations-help",
             message:
               "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. It shows that a bundle verifies, not who published it.",
             comment: "Helper text of the PyPI attestations setting.",
           }),
-          options: opts(
-            [
-              "accept",
-              t({
-                id: "registry-common.settings.attestations-accept",
-                message: "Accept and verify (default)",
-                comment: "Option of the PyPI attestations setting.",
-              }),
-            ],
-            [
-              "ignore",
-              t({
-                id: "registry-common.settings.attestations-ignore",
-                message: "Ignore",
-                comment:
-                  "Option of the PyPI attestations setting: kurra drops them and verifies nothing.",
-              }),
-            ],
-            [
-              "require-valid",
-              t({
-                id: "registry-common.settings.attestations-require",
-                message: "Require valid",
-                comment:
-                  "Option of the PyPI attestations setting: refuse an upload without a valid attestation.",
-              }),
-            ],
-          ),
-          default: "accept",
-        },
+        ),
+      ];
+    case "npm":
+      return [
+        attestationsField(
+          t({
+            id: "registry-common.settings.npm-provenance-label",
+            message: "Provenance",
+            comment:
+              "Label of the setting for the Sigstore provenance bundle of an npm publish.",
+          }),
+          t({
+            id: "registry-common.settings.npm-provenance-help",
+            message:
+              "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. It shows that a bundle verifies, not who published it.",
+            comment:
+              "Helper text of the npm provenance setting. npm publish --provenance is a command and stays as written.",
+          }),
+        ),
       ];
     case "maven":
       return [
@@ -728,6 +755,21 @@ function ecosystemFields(
           ),
           default: "verify",
         },
+        attestationsField(
+          t({
+            id: "registry-common.settings.maven-provenance-label",
+            message: "Provenance",
+            comment:
+              "Label of the setting for the Sigstore bundles deployed beside the files of a Maven version.",
+          }),
+          t({
+            id: "registry-common.settings.maven-provenance-help",
+            message:
+              "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. It shows that a bundle verifies, not who published it.",
+            comment:
+              "Helper text of the Maven provenance setting. .sigstore.json is a file extension and stays as written.",
+          }),
+        ),
       ];
     case "rpm":
       return [signing("repomd.xml")];
