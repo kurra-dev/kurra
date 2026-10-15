@@ -26,10 +26,14 @@ export type RegistryFormShellProps = Shared & {
   size?: "md" | "lg";
 };
 
+/** The control count from which the contract puts a form on a page (CEF-01). */
+const PAGE_MIN_FIELDS = 6;
+
 /**
- * One create or edit form in the container the contract picks for its control count (CEF-01): a dialog for five or fewer, a page
- * (the screen replaces its list with it) for six or more. The title and description belong to the dialog; the screen's own
- * header carries them on the page.
+ * One create or edit form. A registry's Edit form is always a page (the screen replaces its list with it), whatever its control
+ * count, so every registry is edited the same way; the contract's rule (CEF-01) is that six or more controls make a page, so
+ * the count it checks is raised to that. Add follows the contract: a dialog for five or fewer controls, a page for more. The
+ * title and description belong to the dialog; the screen's own header carries them on the page.
  */
 export function RegistryFormShell({
   title,
@@ -40,12 +44,14 @@ export function RegistryFormShell({
   size = "lg",
   ...form
 }: RegistryFormShellProps) {
-  if (chooseCreateEditContainer(form.fieldCount) === "page") {
+  const editing = form.mode?.kind === "edit";
+  if (editing || chooseCreateEditContainer(form.fieldCount) === "page") {
     if (!open) return null;
     return (
       <CreateEditPage
         container="page"
         {...form}
+        fieldCount={Math.max(form.fieldCount, PAGE_MIN_FIELDS)}
         onCancel={() => onOpenChange(false)}
         onSuccess={async (result) => {
           await onSuccess(result);

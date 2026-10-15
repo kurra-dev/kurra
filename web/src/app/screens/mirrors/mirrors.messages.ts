@@ -420,6 +420,12 @@ export function useMirrorsMessages() {
         comment:
           "Label in the details panel: when the mirror was removed. Past participle.",
       }),
+      factPurged: t({
+        id: "mirrors.fact-purged",
+        message: "Purged",
+        comment:
+          "Label in the details panel: when the mirror's content was deleted for good. Past participle.",
+      }),
       factSlug: t({
         id: "mirrors.fact-slug",
         message: "Slug",
@@ -441,6 +447,13 @@ export function useMirrorsMessages() {
         message:
           "No upstream credential is set, so kurra fetches from the upstream anonymously. An upstream that requires authentication refuses the request.",
         comment: "Explains a mirror that has no upstream credential.",
+      }),
+      credentialRecommendedDetail: t({
+        id: "mirrors.credential-recommended-detail",
+        message:
+          "A credential is recommended. Without one, pulls count against the anonymous limit that every anonymous caller from the same address shares. Edit the mirror to add one.",
+        comment:
+          "Explains a Docker Hub mirror that has no upstream credential, which the server recommends adding. The limit is Docker Hub's cap on anonymous pulls.",
       }),
       credentialGoneDetail: t({
         id: "mirrors.credential-gone-detail",

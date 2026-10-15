@@ -5162,6 +5162,12 @@ msgstr "Ecosystem"
 msgid "hosted.fact-id"
 msgstr "ID"
 
+#. Label in the details panel for the time the registry's content was deleted for good.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.fact-purged"
+msgstr "Purged"
+
 #. Label in the details panel for the time the registry was removed.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -7979,6 +7985,12 @@ msgstr "None"
 msgid "mirrors.credential-none-detail"
 msgstr "No upstream credential is set, so kurra fetches from the upstream anonymously. An upstream that requires authentication refuses the request."
 
+#. Explains a Docker Hub mirror that has no upstream credential, which the server recommends adding. The limit is Docker Hub's cap on anonymous pulls.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.credential-recommended-detail"
+msgstr "A credential is recommended. Without one, pulls count against the anonymous limit that every anonymous caller from the same address shares. Edit the mirror to add one."
+
 #. Note shown in the details panel of a default mirror.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
@@ -8056,6 +8068,12 @@ msgstr "Ecosystem"
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.fact-id"
 msgstr "ID"
+
+#. Label in the details panel: when the mirror's content was deleted for good. Past participle.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.fact-purged"
+msgstr "Purged"
 
 #. Label in the details panel: when the mirror was removed. Past participle.
 #. js-lingui-explicit-id
@@ -16933,6 +16951,72 @@ msgstr "Advisory release"
 msgid "registry-common.settings.advisory-release-none"
 msgstr "Not set (packages are not checked)"
 
+#. Helper text of the architectures list of a hosted apk registry. x86_64 and aarch64 are architecture names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-architectures-help-hosted"
+msgstr "The architectures this registry accepts and indexes. Leave it empty for x86_64 and aarch64."
+
+#. Helper text of the architectures list of an apk mirror.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-architectures-help-mirror"
+msgstr "The architectures this mirror serves. Leave it empty to serve any architecture."
+
+#. Label of the list of CPU architectures an apk registry serves or accepts.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-architectures-label"
+msgstr "Architectures"
+
+#. Helper text of the apk branches list. Alpine is the Linux distribution and a branch is one of its releases.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-branches-help"
+msgstr "The Alpine branches this mirror serves. Leave it empty to serve any branch."
+
+#. Error under the apk branches list for an invalid entry. The examples stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-branches-invalid"
+msgstr "Enter a lowercase branch name such as v3.20 or edge."
+
+#. Label of the list of Alpine branches an apk mirror serves, such as v3.20 or edge.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-branches-label"
+msgstr "Branches"
+
+#. Helper text of the repositories list of a hosted apk registry. main is a repository name and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-repositories-help-hosted"
+msgstr "The repositories this registry has. Leave it empty for main only."
+
+#. Helper text of the repositories list of an apk mirror.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-repositories-help-mirror"
+msgstr "The repositories this mirror serves. Leave it empty to serve any repository."
+
+#. Label of the list of repositories, such as main or community, of an apk registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apk-repositories-label"
+msgstr "Repositories"
+
+#. Helper text of the apt architectures list. A suite is one release line of an apt repository. An index is the file that lists the packages of one architecture.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apt-architectures-help"
+msgstr "Every suite declares these architectures and gets an index for each, even before a package of that architecture is listed in it. Left empty, a suite declares only the architectures of the packages it lists."
+
+#. Label of the list of CPU architectures an apt registry declares in every suite.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.apt-architectures-label"
+msgstr "Architectures"
+
 #. Option of the PyPI attestations setting.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
@@ -16962,6 +17046,24 @@ msgstr "Attestations (PEP 740)"
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-require"
 msgstr "Require valid"
+
+#. Helper text of the other chart hosts list. A chart is a Helm package. The index is the upstream's list of its charts.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.chart-hosts-help"
+msgstr "Chart download links in the upstream's index that point at another host are only fetched when that host is listed here. Enter a host with an optional port, with no scheme or path. Changes to this setting are recorded in the audit log."
+
+#. Error under the other chart hosts list for an entry that is not a host name with an optional port. The examples stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.chart-hosts-invalid"
+msgstr "Enter a host such as charts.example.com or charts.example.com:8443, with no scheme or path."
+
+#. Label of the list on a Helm mirror of hosts, besides the upstream's own, that the mirror may download charts from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.chart-hosts-label"
+msgstr "Other chart hosts"
 
 #. Helper text of the delivery mode setting. Storage means the tenant's object storage. Egress rules are the network rules that decide which outside addresses a client may reach.
 #. js-lingui-explicit-id
@@ -17113,6 +17215,12 @@ msgstr "Adds a Valid-Until date to every Release file, this many days after its 
 msgid "registry-common.settings.release-validity-label"
 msgstr "Release validity"
 
+#. Shown in the empty release validity field: with no number, Release files never expire.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.release-validity-placeholder"
+msgstr "No expiry"
+
 #. Helper text of the Maven signature policy setting. .asc is a file extension and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
@@ -17167,6 +17275,18 @@ msgstr "None (default)"
 msgid "registry-common.settings.signing-tenant"
 msgstr "Signed by your tenant"
 
+#. Unit shown inside a setting measured in days. Lowercase, plural.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.unit-days"
+msgstr "days"
+
+#. Unit shown inside a setting measured in hours. Lowercase, plural.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.unit-hours"
+msgstr "hours"
+
 #. Helper text of the untagged manifest retention setting. A manifest describes one image or chart version.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
@@ -17178,6 +17298,12 @@ msgstr "Removes manifests that no tag, index or subject keeps once they were fir
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.untagged-retention-label"
 msgstr "Untagged manifest retention"
+
+#. Shown in the empty untagged manifest retention field: with no number, untagged manifests are never removed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.untagged-retention-placeholder"
+msgstr "Kept for ever"
 
 #. Helper text of the Maven version policy setting. -SNAPSHOT is a Maven version suffix and stays as written.
 #. js-lingui-explicit-id
@@ -20562,7 +20688,7 @@ msgstr "Loading people"
 msgid "tenants.members-note"
 msgstr "People with an account in this tenant, whatever their role."
 
-#. Helper text under the name field. kurra is the product name. The slug is the tenant's short unique identifier.
+#. Helper text under the name field.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.name-help"
@@ -20976,11 +21102,35 @@ msgstr "Search tenants"
 msgid "tenants.search-placeholder"
 msgstr "Search name or slug"
 
+#. Helper text under the slug field. kurra is the product name. The slug is the tenant's short unique identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.slug-help"
+msgstr "Lowercase letters, digits and hyphens. It can't change later. Leave it empty and kurra builds one from the name, with a short random ending."
+
+#. Validation message for a slug with characters it can't hold.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.slug-invalid"
+msgstr "Use lowercase letters, digits and hyphens, starting and ending with a letter or digit."
+
+#. Form label for the slug of the tenant, its short unique identifier. It is optional.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.slug-label"
+msgstr "Slug (optional)"
+
 #. Note under the slug in the details panel.
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.slug-note"
 msgstr "Set when the tenant was added. It can't change."
+
+#. Validation message for a slug that is too long. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/tenants/tenants.messages.ts
+msgid "tenants.slug-too-long"
+msgstr "Use {max} characters or fewer."
 
 #. Status of a removed tenant whose purge has started: it can't be restored and the purge can be repeated until it finishes. One word.
 #. js-lingui-explicit-id

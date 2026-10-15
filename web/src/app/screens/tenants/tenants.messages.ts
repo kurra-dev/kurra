@@ -434,10 +434,35 @@ export function useTenantsMessages() {
       nameHelp: t({
         id: "tenants.name-help",
         message:
-          "Shown in the tenant switcher. You can rename it later. kurra sets the slug from it, and the slug can't change.",
-        comment:
-          "Helper text under the name field. kurra is the product name. The slug is the tenant's short unique identifier.",
+          "Shown in the tenant switcher. You can rename it later.",
+        comment: "Helper text under the name field.",
       }),
+      slugLabel: t({
+        id: "tenants.slug-label",
+        message: "Slug (optional)",
+        comment:
+          "Form label for the slug of the tenant, its short unique identifier. It is optional.",
+      }),
+      slugHelp: t({
+        id: "tenants.slug-help",
+        message:
+          "Lowercase letters, digits and hyphens. It can't change later. Leave it empty and kurra builds one from the name, with a short random ending.",
+        comment:
+          "Helper text under the slug field. kurra is the product name. The slug is the tenant's short unique identifier.",
+      }),
+      slugInvalid: t({
+        id: "tenants.slug-invalid",
+        message:
+          "Use lowercase letters, digits and hyphens, starting and ending with a letter or digit.",
+        comment: "Validation message for a slug with characters it can't hold.",
+      }),
+      slugTooLong: (max: number) =>
+        t({
+          id: "tenants.slug-too-long",
+          message: `Use ${{ max: format.number(max) }} characters or fewer.`,
+          comment:
+            "Validation message for a slug that is too long. The placeholder is the limit.",
+        }),
       nameRequired: t({
         id: "tenants.name-required",
         message: "Enter a name.",

@@ -204,6 +204,11 @@ export function HostedDrawer({
                   ) : null}
                 </DescriptionListItem>
               ) : null}
+              {registry.purged_at ? (
+                <DescriptionListItem term={t.factPurged}>
+                  <Timestamp iso={registry.purged_at} timeZone={zone} />
+                </DescriptionListItem>
+              ) : null}
               <DescriptionListItem
                 term={t.factId}
                 mono

@@ -1,7 +1,7 @@
 import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CHOICES, choiceById, choiceIdOf } from "./choices";
+import { CHOICES, choiceById, choiceIdOf, sortedChoices } from "./choices";
 import {
   addressingFor,
   clientUrl,
@@ -23,6 +23,7 @@ import {
   mergeSettings,
   settingFields,
   validateInt,
+  validListEntry,
   type DeliveryContext,
 } from "./settings-model";
 
@@ -44,6 +45,20 @@ describe("addressing", () => {
       "helm-oci",
     );
     expect(choiceIdOf({ ecosystem: "npm", settings: {} })).toBe("npm");
+  });
+
+  it("lists the ecosystems alphabetically by name, keeping every choice", () => {
+    const labels = sortedChoices().map((c) => c.label);
+    expect(labels).toEqual(
+      [...labels].sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base", numeric: true }),
+      ),
+    );
+    expect(labels).toHaveLength(CHOICES.length);
+    // Both Helm choices stay, one after the other.
+    const helm = labels.filter((l) => l.startsWith("Helm"));
+    expect(helm).toHaveLength(2);
+    expect(labels.indexOf(helm[1]!) - labels.indexOf(helm[0]!)).toBe(1);
   });
 
   it("builds the URL clients use", () => {
@@ -175,8 +190,8 @@ describe("settings", () => {
       settingFields(eco, kind, {}).map((f) => f.key);
     expect(keys("apt", "mirror")).toEqual(["osv_release"]);
     expect(keys("rpm", "mirror")).toEqual(["osv_release"]);
-    // Alpine's release comes from the path of each package, so it has no setting.
-    expect(keys("apk", "mirror")).toEqual([]);
+    // Alpine's release comes from the path of each package, so it has no advisory release setting.
+    expect(keys("apk", "mirror")).not.toContain("osv_release");
 
     const [apt] = settingFields("apt", "mirror", {});
     if (apt?.type !== "select") throw new Error("expected a select");
@@ -242,16 +257,32 @@ describe("settings", () => {
     ]);
     expect(keys("terraform", "mirror")).toEqual(["module_passthrough"]);
     expect(keys("terraform", "hosted")).toEqual([]);
-    expect(keys("helm", "mirror")).toEqual(["merge_pruned_versions"]);
+    expect(keys("helm", "mirror")).toEqual([
+      "merge_pruned_versions",
+      "chart_hosts",
+    ]);
     expect(keys("helm", "mirror", { oci: true })).toEqual([]);
     expect(keys("maven", "hosted")).toEqual([
       "version_policy",
       "signature_policy",
     ]);
     expect(keys("pypi", "hosted")).toEqual(["attestations"]);
-    expect(keys("apt", "hosted")).toEqual(["signing", "valid_until_days"]);
+    expect(keys("apt", "hosted")).toEqual([
+      "signing",
+      "architectures",
+      "valid_until_days",
+    ]);
     expect(keys("rpm", "hosted")).toEqual(["signing"]);
-    expect(keys("apk", "hosted")).toEqual(["signing"]);
+    expect(keys("apk", "hosted")).toEqual([
+      "signing",
+      "repositories",
+      "architectures",
+    ]);
+    expect(keys("apk", "mirror")).toEqual([
+      "branches",
+      "repositories",
+      "architectures",
+    ]);
     expect(keys("npm", "hosted")).toEqual([]);
   });
 
@@ -288,12 +319,119 @@ describe("settings", () => {
   });
 
   it("validates a whole number inside the field's bounds", () => {
-    const [days] = settingFields("apt", "hosted", {}).slice(1);
-    expect(validateInt("", days!)).toBeNull();
-    expect(validateInt("0", days!)).toBe("range");
-    expect(validateInt("366", days!)).toBe("range");
-    expect(validateInt("x", days!)).toBe("invalid");
-    expect(validateInt("365", days!)).toBeNull();
+    const days = settingFields("apt", "hosted", {}).find(
+      (f) => f.key === "valid_until_days",
+    )!;
+    expect(validateInt("", days)).toBeNull();
+    expect(validateInt("0", days)).toBe("range");
+    expect(validateInt("366", days)).toBe("range");
+    expect(validateInt("x", days)).toBe("invalid");
+    expect(validateInt("365", days)).toBeNull();
+  });
+
+  describe("list settings", () => {
+    const field = (eco: string, kind: "mirror" | "hosted", key: string) =>
+      settingFields(eco, kind, {}).find((f) => f.key === key)!;
+
+    it("reads the held entries and treats a missing key as empty", () => {
+      const f = field("apk", "mirror", "branches");
+      expect(fieldValue({}, f)).toEqual([]);
+      expect(fieldValue({ branches: ["v3.20", "edge"] }, f)).toEqual([
+        "v3.20",
+        "edge",
+      ]);
+    });
+
+    it("accepts what the server accepts and refuses what it refuses", () => {
+      const hosts = field("helm", "mirror", "chart_hosts");
+      expect(validListEntry(hosts, "charts.example.com:8443")).toBe(true);
+      expect(validListEntry(hosts, " Charts.Example.com ")).toBe(true);
+      expect(validListEntry(hosts, "https://charts.example.com")).toBe(false);
+      expect(validListEntry(hosts, "charts.example.com/path")).toBe(false);
+
+      const branches = field("apk", "mirror", "branches");
+      expect(validListEntry(branches, "v3.20")).toBe(true);
+      expect(validListEntry(branches, "V3.20")).toBe(false);
+    });
+
+    it("offers a fixed set for repositories and architectures, and free-form for what changes", () => {
+      const type = (eco: string, kind: "mirror" | "hosted", key: string) =>
+        field(eco, kind, key).type;
+      expect(type("apk", "mirror", "branches")).toBe("list");
+      expect(type("helm", "mirror", "chart_hosts")).toBe("list");
+      for (const [eco, kind, key] of [
+        ["apk", "mirror", "repositories"],
+        ["apk", "hosted", "repositories"],
+        ["apk", "mirror", "architectures"],
+        ["apk", "hosted", "architectures"],
+        ["apt", "hosted", "architectures"],
+      ] as const)
+        expect(type(eco, kind, key)).toBe("choices");
+
+      const values = (eco: string, kind: "mirror" | "hosted", key: string) => {
+        const f = field(eco, kind, key);
+        if (f.type !== "choices") throw new Error("expected choices");
+        return f.options.map((o) => o.value);
+      };
+      expect(values("apk", "mirror", "repositories")).toEqual([
+        "main",
+        "community",
+        "testing",
+      ]);
+      expect(values("apk", "hosted", "architectures")).toContain("aarch64");
+      expect(values("apt", "hosted", "architectures")).toContain("arm64");
+      // The multi-select takes 7 to 50 options and the checkbox group 2 to 6.
+      expect(values("apk", "mirror", "architectures").length).toBeGreaterThan(6);
+      expect(values("apt", "hosted", "architectures").length).toBeGreaterThan(6);
+    });
+
+    it("keeps a value the server holds that the set doesn't offer", () => {
+      const held = { architectures: ["amd64", "loong64"] };
+      const f = settingFields("apt", "hosted", held).find(
+        (x) => x.key === "architectures",
+      )!;
+      if (f.type !== "choices") throw new Error("expected choices");
+      expect(f.options.map((o) => o.value)).toContain("loong64");
+      expect(fieldValue(held, f)).toEqual(["amd64", "loong64"]);
+    });
+
+    it("treats the same choices in another order as no change, and an emptied choice as unset", () => {
+      const r = reg({
+        id: "a",
+        ecosystem: "apk",
+        kind: "hosted",
+        settings: { architectures: ["x86_64", "aarch64"], signing: "none" },
+      });
+      const fields = settingFields("apk", "hosted", r.settings);
+      expect(
+        mergeSettings(r, fields, { architectures: ["aarch64", "x86_64"] }),
+      ).toBeUndefined();
+      expect(
+        mergeSettings(r, fields, { architectures: ["aarch64", "riscv64"] }),
+      ).toEqual({ architectures: ["aarch64", "riscv64"], signing: "none" });
+      expect(mergeSettings(r, fields, { architectures: [] })).toEqual({
+        signing: "none",
+      });
+    });
+
+    it("sends the list when it changed, drops the key when it is emptied, and keeps other keys", () => {
+      const r = reg({
+        id: "a",
+        ecosystem: "apk",
+        kind: "mirror",
+        settings: { branches: ["edge"], signing: "none" },
+      });
+      const fields = settingFields("apk", "mirror", r.settings);
+      expect(mergeSettings(r, fields, { branches: ["edge"] })).toBeUndefined();
+      expect(
+        mergeSettings(r, fields, { branches: ["edge", " v3.20 ", ""] }),
+      ).toEqual({ branches: ["edge", "v3.20"], signing: "none" });
+      expect(mergeSettings(r, fields, { branches: [] })).toEqual({
+        signing: "none",
+      });
+      // An empty list for a key that was never set changes nothing.
+      expect(mergeSettings(r, fields, { repositories: [] })).toBeUndefined();
+    });
   });
 });
 

@@ -29,6 +29,8 @@ export type SavedTenant = Tenant & { creator_role?: string };
 
 export interface CreateBody {
   name: string;
+  /** Omitted, the server derives it from the name. */
+  slug?: string;
   /** A system role to add the caller with, in the same request. */
   grant_creator?: string;
 }

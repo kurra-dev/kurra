@@ -558,6 +558,12 @@ export function useHostedMessages() {
         comment:
           "Label in the details panel for the time the registry was removed.",
       }),
+      factPurged: t({
+        id: "hosted.fact-purged",
+        message: "Purged",
+        comment:
+          "Label in the details panel for the time the registry's content was deleted for good.",
+      }),
       restorableUntil: t({
         id: "hosted.restorable-until",
         message: "Restorable until",

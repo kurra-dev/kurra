@@ -190,7 +190,9 @@ export function MirrorDrawer({
                   <span className="grid gap-1">
                     <span className="text-fg-muted">{t.credentialNone}</span>
                     <span className="text-small text-fg-muted">
-                      {t.credentialNoneDetail}
+                      {registry.credential_recommended
+                        ? t.credentialRecommendedDetail
+                        : t.credentialNoneDetail}
                     </span>
                   </span>
                 ) : credential ? (
@@ -256,6 +258,11 @@ export function MirrorDrawer({
                       </Trans>
                     </span>
                   ) : null}
+                </DescriptionListItem>
+              ) : null}
+              {registry.purged_at ? (
+                <DescriptionListItem term={t.factPurged}>
+                  <Timestamp iso={registry.purged_at} timeZone={zone} />
                 </DescriptionListItem>
               ) : null}
               <DescriptionListItem

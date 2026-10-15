@@ -71,8 +71,8 @@ export interface EditRegistryFormProps {
 
 /**
  * Edit for both kinds: only what the API patches (name, upstream and credential, retention, strict mode, the ecosystem's
- * settings and the delivery mode), and only the changed fields are sent. Identity fields are not offered. A form of six or
- * more controls is a page, not a dialog (CEF-01), so the screen asks `usesPage(editFieldCount(registry))` first.
+ * settings and the delivery mode), and only the changed fields are sent. Identity fields are not offered. The form is always a
+ * page, so every registry is edited the same way.
  */
 export function EditRegistryForm({
   registry,
@@ -156,7 +156,12 @@ export function EditRegistryForm({
       // A control that isn't available sends nothing, so it can't change.
       if (f.type === "select" && f.disabled) continue;
       const raw = values.get(settingName(f.key));
-      inputs[f.key] = f.type === "switch" ? raw === "on" : text(raw).trim();
+      inputs[f.key] =
+        f.type === "list" || f.type === "choices"
+          ? values.getAll(settingName(f.key)).map(text)
+          : f.type === "switch"
+            ? raw === "on"
+            : text(raw).trim();
     }
     const settings = mergeSettings(registry, fields, inputs);
     if (settings) input.settings = settings;

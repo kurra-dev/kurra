@@ -896,9 +896,7 @@ describe("Hosted: edit", () => {
   it("turns strict mode off and changes the retention, sending only those fields", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { edit: "h-npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Edit Internal npm",
-    });
+    const dialog = await formPage("Edit Internal npm");
     await user.click(
       within(dialog).getByRole("switch", { name: /Strict mode/ }),
     );
@@ -931,11 +929,7 @@ describe("Hosted: edit", () => {
       }),
     );
     const { user } = renderPage(admin, { edit: "h-apt" });
-    // An apt registry has six controls: a page, not a dialog.
-    await screen.findByRole("heading", { level: 1, name: "Edit Corp apt" });
-    const dialog = document.querySelector<HTMLElement>(
-      'form[data-variant="page"]',
-    )!;
+    const dialog = await formPage("Edit Corp apt");
     await user.click(
       within(dialog).getByRole("combobox", { name: /^Repository signing/ }),
     );
@@ -961,12 +955,53 @@ describe("Hosted: edit", () => {
     );
   });
 
+  it("edits a fixed-set setting from a dropdown, keeping a value it doesn't list", async () => {
+    const fn = stubRegistriesApi(
+      world({
+        registries: [
+          hosted({
+            id: "h-apt",
+            ecosystem: "apt",
+            display_name: "Corp apt",
+            slug: "corp",
+            settings: { signing: "none", architectures: ["amd64", "loong64"] },
+          }),
+        ],
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "h-apt" });
+    await screen.findByRole("heading", { level: 1, name: "Edit Corp apt" });
+    const form = document.querySelector<HTMLElement>(
+      'form[data-variant="page"]',
+    )!;
+    await user.click(
+      within(form).getByRole("combobox", { name: /^Architectures/ }),
+    );
+    // The value the server holds is offered alongside the known set.
+    expect(
+      await screen.findByRole("option", { name: "loong64" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: "arm64" }));
+    await user.keyboard("{Escape}");
+    await user.click(within(form).getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/h-apt")).toEqual(
+        [
+          {
+            settings: {
+              signing: "none",
+              architectures: ["amd64", "arm64", "loong64"],
+            },
+          },
+        ],
+      ),
+    );
+  });
+
   it("offers no identity fields, no upstream and starts with Save unavailable", async () => {
     stubRegistriesApi(world());
     renderPage(admin, { edit: "h-npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Edit Internal npm",
-    });
+    const dialog = await formPage("Edit Internal npm");
     expect(within(dialog).queryByLabelText(/^Slug/)).toBeNull();
     expect(within(dialog).queryByLabelText(/^Upstream URL/)).toBeNull();
     expect(
@@ -977,9 +1012,7 @@ describe("Hosted: edit", () => {
   it("fixes strict mode, with the reason, on a plan without hosted registries", async () => {
     stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
     renderPage(admin, { edit: "h-npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Edit Internal npm",
-    });
+    const dialog = await formPage("Edit Internal npm");
     await waitFor(() =>
       expect(
         within(dialog).getByRole("switch", { name: /Strict mode/ }),
@@ -999,9 +1032,7 @@ describe("Hosted: edit", () => {
       }),
     );
     const { user } = renderPage(admin, { edit: "h-npm" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Edit Internal npm",
-    });
+    const dialog = await formPage("Edit Internal npm");
     await user.click(
       within(dialog).getByRole("switch", { name: /Strict mode/ }),
     );

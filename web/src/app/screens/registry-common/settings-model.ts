@@ -1,5 +1,5 @@
-// The per-ecosystem settings the pages edit (internal/registries/settings.go). Other keys of a registry's settings (apt
-// architectures, origin and label, apk branches, repositories and architectures, Helm chart_hosts) are carried through untouched: PATCH replaces the whole object.
+// The per-ecosystem settings the pages edit (internal/registries/settings.go). Other keys of a registry's settings (the
+// apt origin and label, which apt asks to confirm when they change) are carried through untouched: PATCH replaces the whole object.
 import { t } from "@lingui/core/macro";
 
 import type {
@@ -40,8 +40,39 @@ export type SettingField =
     type: "int";
     min: number;
     max: number;
+    /** Shown inside the field after the number. */
+    unit: string;
+    /** Shown while the field is empty, for a setting whose empty value means something. */
+    placeholder?: string;
     /** Unset (empty) is a valid value that means "off"/"default": the key is then removed. */
     default: number | null;
+  })
+  | (Base & {
+    /** Free-form entries, for values that aren't a fixed set. */
+    type: "list";
+    /** What the server accepts for one entry, so a bad one is refused as it is typed. */
+    pattern: RegExp;
+    /** Said under the field when an entry doesn't match `pattern`. */
+    invalid: string;
+    placeholder: string;
+  })
+  | (Base & {
+    /** Several of a fixed set. Empty means the key is not set and the server applies its default. */
+    type: "choices";
+    options: readonly SettingOption[];
+  });
+
+const daysUnit = () =>
+  t({
+    id: "registry-common.settings.unit-days",
+    message: "days",
+    comment: "Unit shown inside a setting measured in days. Lowercase, plural.",
+  });
+const hoursUnit = () =>
+  t({
+    id: "registry-common.settings.unit-hours",
+    message: "hours",
+    comment: "Unit shown inside a setting measured in hours. Lowercase, plural.",
   });
 
 const opts = (...pairs: [string, string][]): SettingOption[] =>
@@ -256,6 +287,196 @@ function osvReleaseField(
   };
 }
 
+/** Example entries shown in an empty list field: names that are not translated. */
+const HINTS = {
+  chartHost: "charts.example.com",
+  branch: "v3.20",
+} as const;
+
+/** Chart hosts the way the server reads them: lowercased, with an optional port and no scheme or path. */
+const CHART_HOST = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/i;
+const APK_NAME = /^[a-z0-9][a-z0-9._-]{0,31}$/;
+
+/**
+ * The fixed sets behind the choice fields: Alpine's repositories, and the architecture names Alpine and Debian
+ * publish for. Their names are not translated. The API takes any name of the right shape, so a value held that the
+ * set doesn't list stays choosable and saving never drops it.
+ */
+const APK_REPOSITORIES = ["main", "community", "testing"] as const;
+const APK_ARCHITECTURES = [
+  "x86_64",
+  "x86",
+  "aarch64",
+  "armv7",
+  "armhf",
+  "ppc64le",
+  "s390x",
+  "riscv64",
+  "loongarch64",
+] as const;
+const APT_ARCHITECTURES = [
+  "amd64",
+  "arm64",
+  "armel",
+  "armhf",
+  "i386",
+  "ppc64el",
+  "riscv64",
+  "s390x",
+] as const;
+
+/** The entries a settings key holds, as strings. */
+const heldList = (settings: Record<string, unknown>, key: string) => {
+  const raw = settings[key];
+  return Array.isArray(raw)
+    ? raw.filter((e): e is string => typeof e === "string")
+    : [];
+};
+
+const choicesOf = (
+  offered: readonly string[],
+  settings: Record<string, unknown>,
+  key: string,
+): SettingOption[] =>
+  [
+    ...offered,
+    ...heldList(settings, key).filter((v) => !offered.includes(v)),
+  ].map((value) => ({ value, label: value }));
+
+const chartHostsField = (): SettingField => ({
+  key: "chart_hosts",
+  type: "list",
+  pattern: CHART_HOST,
+  placeholder: HINTS.chartHost,
+  label: t({
+    id: "registry-common.settings.chart-hosts-label",
+    message: "Other chart hosts",
+    comment:
+      "Label of the list on a Helm mirror of hosts, besides the upstream's own, that the mirror may download charts from.",
+  }),
+  help: t({
+    id: "registry-common.settings.chart-hosts-help",
+    message:
+      "Chart download links in the upstream's index that point at another host are only fetched when that host is listed here. Enter a host with an optional port, with no scheme or path. Changes to this setting are recorded in the audit log.",
+    comment:
+      "Helper text of the other chart hosts list. A chart is a Helm package. The index is the upstream's list of its charts.",
+  }),
+  invalid: t({
+    id: "registry-common.settings.chart-hosts-invalid",
+    message:
+      "Enter a host such as charts.example.com or charts.example.com:8443, with no scheme or path.",
+    comment:
+      "Error under the other chart hosts list for an entry that is not a host name with an optional port. The examples stay as written.",
+  }),
+});
+
+const aptArchitecturesField = (
+  settings: Record<string, unknown>,
+): SettingField => ({
+  key: "architectures",
+  type: "choices",
+  options: choicesOf(APT_ARCHITECTURES, settings, "architectures"),
+  label: t({
+    id: "registry-common.settings.apt-architectures-label",
+    message: "Architectures",
+    comment:
+      "Label of the list of CPU architectures an apt registry declares in every suite.",
+  }),
+  help: t({
+    id: "registry-common.settings.apt-architectures-help",
+    message:
+      "Every suite declares these architectures and gets an index for each, even before a package of that architecture is listed in it. With none selected, a suite declares only the architectures of the packages it lists.",
+    comment:
+      "Helper text of the apt architectures list. A suite is one release line of an apt repository. An index is the file that lists the packages of one architecture.",
+  }),
+});
+
+const apkBranchesField = (): SettingField => ({
+  key: "branches",
+  type: "list",
+  pattern: APK_NAME,
+  placeholder: HINTS.branch,
+  label: t({
+    id: "registry-common.settings.apk-branches-label",
+    message: "Branches",
+    comment:
+      "Label of the list of Alpine branches an apk mirror serves, such as v3.20 or edge.",
+  }),
+  help: t({
+    id: "registry-common.settings.apk-branches-help",
+    message:
+      "The Alpine branches this mirror serves. Leave it empty to serve any branch.",
+    comment:
+      "Helper text of the apk branches list. Alpine is the Linux distribution and a branch is one of its releases.",
+  }),
+  invalid: t({
+    id: "registry-common.settings.apk-branches-invalid",
+    message: "Enter a lowercase branch name such as v3.20 or edge.",
+    comment:
+      "Error under the apk branches list for an invalid entry. The examples stay as written.",
+  }),
+});
+
+const apkRepositoriesField = (
+  kind: RegistryKind,
+  settings: Record<string, unknown>,
+): SettingField => ({
+  key: "repositories",
+  type: "choices",
+  options: choicesOf(APK_REPOSITORIES, settings, "repositories"),
+  label: t({
+    id: "registry-common.settings.apk-repositories-label",
+    message: "Repositories",
+    comment:
+      "Label of the list of repositories, such as main or community, of an apk registry.",
+  }),
+  help:
+    kind === "mirror"
+      ? t({
+          id: "registry-common.settings.apk-repositories-help-mirror",
+          message:
+            "The repositories this mirror serves. With none selected, it serves any repository.",
+          comment: "Helper text of the repositories list of an apk mirror.",
+        })
+      : t({
+          id: "registry-common.settings.apk-repositories-help-hosted",
+          message:
+            "The repositories this registry has. With none selected, it has main only.",
+          comment:
+            "Helper text of the repositories list of a hosted apk registry. main is a repository name and stays as written.",
+        }),
+});
+
+const apkArchitecturesField = (
+  kind: RegistryKind,
+  settings: Record<string, unknown>,
+): SettingField => ({
+  key: "architectures",
+  type: "choices",
+  options: choicesOf(APK_ARCHITECTURES, settings, "architectures"),
+  label: t({
+    id: "registry-common.settings.apk-architectures-label",
+    message: "Architectures",
+    comment:
+      "Label of the list of CPU architectures an apk registry serves or accepts.",
+  }),
+  help:
+    kind === "mirror"
+      ? t({
+          id: "registry-common.settings.apk-architectures-help-mirror",
+          message:
+            "The architectures this mirror serves. With none selected, it serves any architecture.",
+          comment: "Helper text of the architectures list of an apk mirror.",
+        })
+      : t({
+          id: "registry-common.settings.apk-architectures-help-hosted",
+          message:
+            "The architectures this registry accepts and indexes. With none selected, it uses x86_64 and aarch64.",
+          comment:
+            "Helper text of the architectures list of a hosted apk registry. x86_64 and aarch64 are architecture names and stay as written.",
+        }),
+});
+
 function ecosystemFields(
   ecosystem: string,
   kind: RegistryKind,
@@ -346,6 +567,12 @@ function ecosystemFields(
           default: "allow",
         },
       ];
+    if (ecosystem === "apk")
+      return [
+        apkBranchesField(),
+        apkRepositoriesField(kind, settings),
+        apkArchitecturesField(kind, settings),
+      ];
     if (ecosystem === "helm" && settings.oci !== true)
       return [
         {
@@ -365,6 +592,7 @@ function ecosystemFields(
           }),
           default: false,
         },
+        chartHostsField(),
       ];
     return [];
   }
@@ -504,7 +732,11 @@ function ecosystemFields(
     case "rpm":
       return [signing("repomd.xml")];
     case "apk":
-      return [signing("APKINDEX")];
+      return [
+        signing("APKINDEX"),
+        apkRepositoriesField(kind, settings),
+        apkArchitecturesField(kind, settings),
+      ];
     case "apt":
       return [
         signing(
@@ -515,6 +747,7 @@ function ecosystemFields(
               "Name of the file an apt repository publishes to describe its packages. Used inside the repository signing help text.",
           }),
         ),
+        aptArchitecturesField(settings),
         {
           key: "valid_until_days",
           type: "int",
@@ -527,12 +760,19 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.release-validity-help",
             message:
-              "Adds a Valid-Until date to every Release file, this many days after its date. A repository that stops being re-signed then stops being trusted. Leave it empty for no expiry.",
+              "Adds a Valid-Until date to every Release file, this many days after its date, from 1 to 365. A repository that stops being re-signed then stops being trusted. Leave it empty for no expiry.",
             comment:
               "Helper text of the release validity setting. Valid-Until and Release are apt field and file names and stay as written.",
           }),
           min: 1,
           max: 365,
+          unit: daysUnit(),
+          placeholder: t({
+            id: "registry-common.settings.release-validity-placeholder",
+            message: "No expiry",
+            comment:
+              "Shown in the empty release validity field: with no number, Release files never expire.",
+          }),
           default: null,
         },
       ];
@@ -557,6 +797,7 @@ function ecosystemFields(
           }),
           min: 1,
           max: 720,
+          unit: hoursUnit(),
           default: 24,
         },
         {
@@ -571,12 +812,19 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.untagged-retention-help",
             message:
-              "Removes manifests that no tag, index or subject keeps once they were first pushed this many days ago. Leave it empty to keep them.",
+              "Removes manifests that no tag, index or subject keeps once they were first pushed this many days ago, from 1 to 3,650. Leave it empty to keep them.",
             comment:
               "Helper text of the untagged manifest retention setting. A manifest describes one image or chart version.",
           }),
           min: 1,
           max: 3650,
+          unit: daysUnit(),
+          placeholder: t({
+            id: "registry-common.settings.untagged-retention-placeholder",
+            message: "Kept for ever",
+            comment:
+              "Shown in the empty untagged manifest retention field: with no number, untagged manifests are never removed.",
+          }),
           default: null,
         },
       ];
@@ -621,12 +869,14 @@ const signing = (file: string): SettingField => ({
   default: "none",
 });
 
-/** The current value of a field as the form shows it: a string for select and int ("" for unset), a boolean for switch. */
+/** The current value of a field as the form shows it: a string for select and int ("" for unset), a boolean for switch, the entries for a list. */
 export function fieldValue(
   settings: Record<string, unknown>,
   field: SettingField,
-): string | boolean {
+): string | boolean | readonly string[] {
   const raw = settings[field.key];
+  if (field.type === "list" || field.type === "choices")
+    return heldList(settings, field.key);
   if (field.type === "switch")
     return typeof raw === "boolean" ? raw : field.default;
   if (field.type === "select")
@@ -636,7 +886,13 @@ export function fieldValue(
 }
 
 /** What the form submitted for a field, "" for an unset int. */
-export type FieldInput = string | boolean;
+export type FieldInput = string | boolean | readonly string[];
+
+/** Whether `entry` is something a list field's server accepts; the entry is trimmed first. */
+export function validListEntry(field: SettingField, entry: string): boolean {
+  if (field.type !== "list") return true;
+  return field.pattern.test(entry.trim());
+}
 
 export type IntProblem = "invalid" | "range" | null;
 export function validateInt(v: string, field: SettingField): IntProblem {
@@ -650,7 +906,7 @@ export function validateInt(v: string, field: SettingField): IntProblem {
 
 /**
  * The settings object to send: the registry's own with every edited field applied. An int left empty removes its key (the
- * server then uses the default or "off"). Returns undefined when nothing changed, so the PATCH leaves settings alone.
+ * server then uses the default or "off"), and so does an emptied list. Returns undefined when nothing changed, so the PATCH leaves settings alone.
  */
 export function mergeSettings(
   registry: Registry,
@@ -663,6 +919,24 @@ export function mergeSettings(
     const input = inputs[f.key];
     if (input === undefined) continue;
     const before = fieldValue(registry.settings, f);
+    if (f.type === "list" || f.type === "choices") {
+      const entries = (input as readonly string[])
+        .map((e) => e.trim())
+        .filter(Boolean);
+      const held = before as readonly string[];
+      // Choices have no order of their own: the same set is no change.
+      const same =
+        f.type === "choices"
+          ? entries.length === held.length &&
+            entries.every((e) => held.includes(e))
+          : entries.length === held.length &&
+            entries.every((e, i) => e === held[i]);
+      if (same) continue;
+      changed = true;
+      if (entries.length > 0) next[f.key] = entries;
+      else delete next[f.key];
+      continue;
+    }
     if (input === before) continue;
     changed = true;
     if (f.type === "int") {
