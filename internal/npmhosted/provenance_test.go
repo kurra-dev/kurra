@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 
@@ -20,6 +21,7 @@ import (
 type ingestCall struct {
 	tenantID, ecosystem, name, digest string
 	evidence                          []byte
+	publishers                        []string
 }
 
 // fakeProvenanceIngester records what a publish hands to the provenance
@@ -31,10 +33,10 @@ type fakeProvenanceIngester struct {
 	unverified bool
 }
 
-func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
+func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
+	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers})
 	return !f.unverified && f.err == nil, f.err
 }
 
@@ -230,6 +232,59 @@ func TestNpmPublish_RequireValid(t *testing.T) {
 			t.Fatalf("status = %d, stored = %v, body = %s", rec.Code, stored(t, packages), rec.Body.String())
 		}
 	})
+}
+
+// The registry's publisher patterns go to the ingester with the bundle, under
+// accept and under require-valid, and none when the registry lists none.
+func TestNpmPublish_PassesThePublishersToTheIngester(t *testing.T) {
+	pinned := []any{"https://github.com/sigstore/*"}
+	for _, policy := range []string{registries.AttestationsAccept, registries.AttestationsRequireValid} {
+		env := newNpmEnv(t)
+		env.regs.mu.Lock()
+		for i := range env.regs.rows {
+			if env.regs.rows[i].ID == hostedID {
+				env.regs.rows[i].Settings = map[string]any{"attestations": policy, "attestation_publishers": pinned}
+			}
+		}
+		env.regs.mu.Unlock()
+		ing := &fakeProvenanceIngester{}
+		env.deps.NpmHosted.(*npmhosted.Handler).Provenance = ing
+
+		rec := doNpmRequest(api.NewRouter(env.deps), http.MethodPut, "/npm/main/sigstore", "kurra_test", publishBodyWithBundle(t))
+		if rec.Code != http.StatusCreated || len(ing.calls) != 1 {
+			t.Fatalf("%s: status = %d, calls = %d, body = %s", policy, rec.Code, len(ing.calls), rec.Body.String())
+		}
+		if got := ing.calls[0].publishers; len(got) != 1 || got[0] != "https://github.com/sigstore/*" {
+			t.Fatalf("%s: publishers = %v", policy, got)
+		}
+	}
+
+	ing := &fakeProvenanceIngester{}
+	if rec, _ := publishWithPolicy(t, registries.AttestationsAccept, ing, true); rec.Code != http.StatusCreated || len(ing.calls) != 1 || len(ing.calls[0].publishers) != 0 {
+		t.Fatalf("no list: status = %d, calls = %+v", rec.Code, ing.calls)
+	}
+}
+
+// A bundle signed by a publisher the registry does not allow is not verified:
+// require-valid refuses the publish, naming the cause.
+func TestNpmPublish_RequireValid_RefusesAnUnlistedPublisher(t *testing.T) {
+	env := newNpmEnv(t)
+	env.regs.mu.Lock()
+	for i := range env.regs.rows {
+		if env.regs.rows[i].ID == hostedID {
+			env.regs.rows[i].Settings = map[string]any{"attestations": "require-valid", "attestation_publishers": []any{"https://github.com/acme/*"}}
+		}
+	}
+	env.regs.mu.Unlock()
+	env.deps.NpmHosted.(*npmhosted.Handler).Provenance = &fakeProvenanceIngester{unverified: true}
+
+	rec := doNpmRequest(api.NewRouter(env.deps), http.MethodPut, "/npm/main/sigstore", "kurra_test", publishBodyWithBundle(t))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "publisher this registry does not allow") {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if _, err := env.packages.GetVersion(t.Context(), "t1", hostedID, "sigstore", "5.0.0"); err == nil {
+		t.Fatal("a refused publish stored the version")
+	}
 }
 
 // Under accept a bundle that does not verify is recorded and the publish

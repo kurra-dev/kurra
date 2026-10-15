@@ -553,7 +553,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "detail": "The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."
+          "detail": "The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
     },
@@ -570,7 +570,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "detail": "The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."
+          "detail": "The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
     },
@@ -587,7 +587,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "detail": "The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."
+          "detail": "The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
     },

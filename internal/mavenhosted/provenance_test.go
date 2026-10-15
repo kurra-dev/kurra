@@ -21,6 +21,7 @@ const (
 type ingestCall struct {
 	tenantID, ecosystem, name, digest string
 	evidence                          []byte
+	publishers                        []string
 }
 
 // fakeIngester records what a deploy hands to the provenance ingester; the
@@ -32,10 +33,10 @@ type fakeIngester struct {
 	unverified bool
 }
 
-func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
+func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
+	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers})
 	return f.err == nil && !f.unverified, f.err
 }
 
@@ -149,6 +150,57 @@ func TestSigstore_AcceptedWithoutAnIngester(t *testing.T) {
 		router := e.router()
 		mustPut(t, router, sigstoreJarPath, jar)
 		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+	})
+}
+
+// The registry's publisher patterns go to the ingester with each bundle: when
+// the bundle is deployed under accept, and when the version is committed
+// under require-valid. A bundle the ingester reports as not verified (for
+// instance because its signer is not allowed) keeps the version unavailable.
+func TestSigstore_PassesThePublishers(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		ing := &fakeIngester{}
+		e.handler.Provenance = ing
+		accepting := e.newHosted("accepting", map[string]any{"attestation_publishers": []any{"https://github.com/sigstore/*"}})
+		strict := e.newHosted("strict", map[string]any{"attestations": "require-valid", "attestation_publishers": []any{"https://github.com/sigstore/*"}})
+		router := e.router()
+
+		base := "/maven/" + accepting.Slug + "/"
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar), tokenA, []byte("jar")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+
+		base = "/maven/" + strict.Slug + "/"
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar), tokenA, []byte("jar")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+		requireStatus(t, put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0")), http.StatusCreated)
+
+		calls := ing.snapshot()
+		if len(calls) != 2 {
+			t.Fatalf("ingest calls = %d, want 2 (accept at deploy, require-valid at commit)", len(calls))
+		}
+		for _, c := range calls {
+			if len(c.publishers) != 1 || c.publishers[0] != "https://github.com/sigstore/*" {
+				t.Errorf("publishers = %v, want the registry's list", c.publishers)
+			}
+		}
+	})
+}
+
+func TestSigstore_RequireValid_UnlistedPublisherRefusesTheCommit(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		e.handler.Provenance = &fakeIngester{unverified: true}
+		strict := e.newHosted("strict", map[string]any{"attestations": "require-valid", "attestation_publishers": []any{"https://github.com/acme/*"}})
+		router := e.router()
+		base := "/maven/" + strict.Slug + "/"
+
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar), tokenA, []byte("jar")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+		rec := put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0"))
+		requireStatus(t, rec, http.StatusBadRequest)
+		if !strings.Contains(rec.Body.String(), "signer is not a publisher this registry allows") {
+			t.Errorf("body = %q", rec.Body.String())
+		}
+		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusNotFound)
 	})
 }
 

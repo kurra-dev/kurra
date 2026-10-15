@@ -40,7 +40,11 @@ type createRegistryRequest struct {
 	DisplayName string `json:"display_name"` // defaults to the slug
 	// Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
 	// registry accepts "attestations": "ignore", "accept" (the default) or
-	// "require-valid". A Docker mirror accepts "blob_fetch_mode":
+	// "require-valid", and "attestation_publishers", a list of patterns ("*"
+	// matches any run of characters) of which the signer of a bundle must
+	// match one, else the bundle is recorded as failed; the signer is the
+	// workflow its certificate names, else its source repository, else its
+	// subject. Changing the list is audited. A Docker mirror accepts "blob_fetch_mode":
 	// "cache_first" (the default: a layer is downloaded, scanned and checked
 	// against policy before it is served) or "direct" (the layer is streamed
 	// to the client while it is stored, so the first pull of a layer is not
@@ -382,6 +386,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if created.Ecosystem == registries.Helm {
 			auditHelmMirrorSettings(c, deps, registries.Registry{}, created)
 		}
+		auditAttestationPublishers(c, deps, registries.Registry{}, created)
 		created.Environment = registryEnvironment(c.Request.Context(), deps, created.TenantID)
 		c.JSON(http.StatusCreated, created)
 	}
@@ -640,6 +645,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if updated.Ecosystem == registries.Helm {
 			auditHelmMirrorSettings(c, deps, current, updated)
 		}
+		auditAttestationPublishers(c, deps, current, updated)
 		updated.Environment = registryEnvironment(c.Request.Context(), deps, updated.TenantID)
 		c.JSON(http.StatusOK, updated)
 	}
@@ -758,6 +764,21 @@ func auditHelmMirrorSettings(c *gin.Context, deps Deps, before, after registries
 	if hosts := registries.HelmChartHosts(after.Settings); !slices.Equal(hosts, registries.HelmChartHosts(before.Settings)) {
 		recordRegistryAudit(c, deps, audit.ActionRegistryChartHosts, after, " chart_hosts="+strings.Join(hosts, ","))
 	}
+}
+
+// auditAttestationPublishers records a change to the signers a hosted registry
+// accepts attestations from, with the list it replaced: widening or clearing it
+// loosens what the registry vouches for. before is the zero Registry for a new
+// registry, whose list is recorded when it is not empty.
+func auditAttestationPublishers(c *gin.Context, deps Deps, before, after registries.Registry) {
+	if after.Kind != registries.KindHosted {
+		return
+	}
+	now, was := registries.AttestationPublishers(after.Settings), registries.AttestationPublishers(before.Settings)
+	if slices.Equal(now, was) {
+		return
+	}
+	recordRegistryAudit(c, deps, audit.ActionRegistryAttestationPublishers, after, fmt.Sprintf(" attestation_publishers=%q previous=%q", now, was))
 }
 
 // changedFields lists which fields an update touched, never their values.

@@ -383,7 +383,8 @@ Why the policies stop there:
 - What a hosted registry does when no key is registered is a separate decision, and a pull-time gate would encode it.
 
 The per-registry settings are the control: Maven's `signature_policy` (`verify`, `require`), the `attestations` setting
-(`ignore`, `accept`, `require-valid`) of a hosted PyPI, npm or Maven registry and a hosted rpm, apk or Terraform
+(`ignore`, `accept`, `require-valid`) and the `attestation_publishers` list (the signers a bundle may come from, matched with
+the same patterns as the tenant's list for mirrors) of a hosted PyPI, npm or Maven registry and a hosted rpm, apk or Terraform
 provider registry's refusal of a signature that does not verify. An organization-wide floor that also holds hosted registries would be its own feature.
 
 ### Verification by ecosystem

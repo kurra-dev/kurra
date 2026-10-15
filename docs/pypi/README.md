@@ -300,8 +300,8 @@ bundle holding the uploaded attestations, strong ETag, `404` when the file has
 none, was removed or the version is not its release). The `publisher` entry is
 left out: kurra does not know which identity signed. What happens at upload
 is set by the registry's `attestations` setting (a hosted PyPI registry takes
-no other setting than `delivery_mode`; change it with `PATCH .../registries/{id}`, admin
-permission, not license-gated):
+no other setting than `delivery_mode` and `attestation_publishers`, below; change
+them with `PATCH .../registries/{id}`, admin permission, not license-gated):
 
 | policy | an upload with attestations | an upload without |
 |---|---|---|
@@ -311,13 +311,27 @@ permission, not license-gated):
 
 `require-valid` verifies the bundle's signature, certificate chain and subject
 digest (the file's sha256) with the same verifier as the build-provenance
-feature below. **It proves the bundle verifies, not who published**: kurra
-does not check the publisher identity, as PyPI does for Trusted Publishers.
-A build without the verifier (the open-source build) refuses every upload to
+feature below. **It proves the bundle verifies, and who signed it only when the
+registry lists `attestation_publishers`** (below). A build without the verifier (the open-source build) refuses every upload to
 a `require-valid` registry with a `403` that says so, rather than accepting
 unverified files. An upload carrying a malformed `attestations` field is
 rejected under `require-valid` and, under `accept`, has the field dropped
 (logged) and is accepted.
+
+**Allowed publishers.** `attestation_publishers` is a list of patterns (`*`
+matches any run of characters; at most 200, of at most 256 characters each) of
+which the signer of every attestation must match one. The signer is the
+workflow the signing certificate names (for GitHub Actions the workflow URL and
+ref, such as `https://github.com/acme/widget/.github/workflows/release.yml@refs/tags/v1`),
+else its source repository, else its subject, so the patterns mean the same
+here as in a mirror's tenant list. An attestation that verifies but is signed by
+anyone else, or names no signer, is recorded as `failed` with a reason naming the
+signer and the allowed patterns, and is refused under `require-valid`; under
+`accept` the upload still succeeds, and under `ignore` nothing is checked. A
+registry with no list accepts any signer. The list is checked at upload only:
+changing it does not re-judge earlier uploads. Every change is audited
+(`registry.attestation_publishers`, with the list it replaced). The tenant's
+`attestation_publishers` setting governs mirrors only.
 
 **Governance.** Uploads (`hosted.publish`, with the file name, digest,
 whether attestations were carried and the policy), refused uploads
@@ -615,5 +629,5 @@ A hosted registry checks these when a file is published, against the keys regist
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Registry signature | — Not covered | PyPI publishes build attestations, not signatures. |
-| Build attestation | ○ Partial | The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature. |
+| Build attestation | ○ Partial | The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
 <!-- controlcoverage:end -->

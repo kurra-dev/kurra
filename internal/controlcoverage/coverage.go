@@ -217,11 +217,11 @@ const (
 var hostedTable = map[string]map[Control]Entry{
 	registries.NPM: {
 		RegistrySignature: notCovered(noHostedSignature),
-		BuildAttestation:  partial("The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."),
+		BuildAttestation:  partial("The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."),
 	},
 	registries.PyPI: {
 		RegistrySignature: notCovered("PyPI publishes build attestations, not signatures."),
-		BuildAttestation:  partial("The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."),
+		BuildAttestation:  partial("The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."),
 	},
 	registries.RubyGems: {
 		RegistrySignature: notCovered(noHostedSignature),
@@ -241,7 +241,7 @@ var hostedTable = map[string]map[Control]Entry{
 	},
 	registries.Maven: {
 		RegistrySignature: covered("The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available."),
-		BuildAttestation:  partial("The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."),
+		BuildAttestation:  partial("The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."),
 	},
 	registries.NuGet: {
 		RegistrySignature: notCovered(noHostedSignature),

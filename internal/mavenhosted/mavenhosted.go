@@ -61,12 +61,13 @@ const retryAfter = "5"
 // ProvenanceIngester verifies and records a Sigstore bundle for a deployed
 // file's digest ("<algorithm>:<hex>"). verified is false when the bundle is
 // malformed or its signature, certificate chain or subject do not check out,
+// or when publishers is not empty and the signer matches none of its patterns,
 // and the outcome is recorded either way; an error means the verification
-// could not be carried out. Only the bundle itself is checked: the publisher
-// identity is not. Implementations live outside this package so the
+// could not be carried out. Without publishers only the bundle itself is
+// checked, not who signed it. Implementations live outside this package so the
 // open-source build needs no verifier.
 type ProvenanceIngester interface {
-	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (verified bool, err error)
+	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (verified bool, err error)
 }
 
 // requireVerifierMessage is the refusal of every deploy to a registry that

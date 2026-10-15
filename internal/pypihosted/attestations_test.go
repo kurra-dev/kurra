@@ -337,4 +337,37 @@ func TestAttestationPolicy_RequireValidChecksEveryAttestation(t *testing.T) {
 	}
 }
 
+// The registry's publisher patterns go to the verifier with every
+// attestation, and a bundle from a publisher it does not allow, which the
+// verifier reports as not verified, is refused under require-valid.
+func TestAttestationPolicy_PassesThePublishers(t *testing.T) {
+	setup := func(t *testing.T, verifier *fakeProvenanceIngester) *env {
+		e := newEnv(t)
+		e.regs.mu.Lock()
+		for i := range e.regs.rows {
+			if e.regs.rows[i].ID == hostedID {
+				e.regs.rows[i].Settings = map[string]any{"attestations": "require-valid", "attestation_publishers": []any{"https://github.com/pypa/*"}}
+			}
+		}
+		e.regs.mu.Unlock()
+		e.handler.Provenance = verifier
+		return e
+	}
+
+	verifier := &fakeProvenanceIngester{}
+	e := setup(t, verifier)
+	if rec := uploadPip25(t, e.router()); rec.Code != http.StatusOK {
+		t.Fatalf("allowed publisher: status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if len(verifier.calls) != 1 || len(verifier.calls[0].publishers) != 1 || verifier.calls[0].publishers[0] != "https://github.com/pypa/*" {
+		t.Fatalf("verifier calls = %+v, want the registry's publishers", verifier.calls)
+	}
+
+	e = setup(t, &fakeProvenanceIngester{unverified: true})
+	rec := uploadPip25(t, e.router())
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "publisher this registry does not allow") {
+		t.Fatalf("unlisted publisher: status = %d, body = %q", rec.Code, rec.Body.String())
+	}
+}
+
 var _ pypihosted.ProvenanceIngester = (*fakeProvenanceIngester)(nil)

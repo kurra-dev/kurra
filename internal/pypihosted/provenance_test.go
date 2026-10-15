@@ -16,6 +16,7 @@ import (
 type ingestCall struct {
 	tenantID, ecosystem, name, digest string
 	evidence                          []byte
+	publishers                        []string
 }
 
 // fakeProvenanceIngester records what an upload hands to the provenance
@@ -29,10 +30,10 @@ type fakeProvenanceIngester struct {
 	unverified bool
 }
 
-func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
+func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
+	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers})
 	return f.err == nil && !f.unverified, f.err
 }
 
