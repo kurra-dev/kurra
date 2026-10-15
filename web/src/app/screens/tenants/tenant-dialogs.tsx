@@ -38,9 +38,12 @@ import {
   DEFAULT_GRANT_ROLE,
   GRANT_ROLES,
   NAME_MAX,
+  SLUG_MAX,
   isGrantRole,
   validateName,
+  validateSlug,
   type GrantCandidate,
+  type SlugProblem,
 } from "./tenants-model";
 import { useTenantsMessages, type TenantsMessages } from "./tenants.messages";
 
@@ -48,6 +51,9 @@ const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 
 const nameProblem = (t: TenantsMessages, p: "required" | "too-long") =>
   p === "required" ? t.nameRequired : t.nameTooLong(NAME_MAX);
+
+const slugProblem = (t: TenantsMessages, p: SlugProblem) =>
+  p === "invalid" ? t.slugInvalid : t.slugTooLong(SLUG_MAX);
 
 const NO_ROLE = "none";
 
@@ -99,8 +105,8 @@ export interface AddTenantDialogProps {
 }
 
 /**
- * Add: the name, and the person's own role in it. The server derives the slug. The new tenant starts empty unless the
- * person chose a role.
+ * Add: the name, an optional slug (the server derives one from the name without it), and the person's own role in it.
+ * The new tenant starts empty unless the person chose a role.
  */
 export function AddTenantDialog({
   open,
@@ -118,15 +124,21 @@ export function AddTenantDialog({
   const withRole = grantable.length > 0;
 
   const validate = (values: FormData): FormErrors => {
+    const errors: Record<string, ReactNode> = {};
     const problem = validateName(text(values.get("name")));
-    return problem ? { name: nameProblem(t, problem) } : {};
+    if (problem) errors.name = nameProblem(t, problem);
+    const slugIssue = validateSlug(text(values.get("slug")));
+    if (slugIssue) errors.slug = slugProblem(t, slugIssue);
+    return errors;
   };
 
   const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
     const name = text(values.get("name")).trim();
+    const slug = text(values.get("slug")).trim();
     try {
       const row = await create.mutateAsync({
         name,
+        ...(slug ? { slug } : {}),
         ...(withRole && role !== NO_ROLE ? { grant_creator: role } : {}),
       });
       created.current = row;
@@ -153,7 +165,10 @@ export function AddTenantDialog({
         const held = error.details?.find((d) => d.field === "slug")?.message;
         return {
           ok: false,
-          error: { message: failed(held || t.addSlugTaken) },
+          error: {
+            message: failed(held || t.addSlugTaken),
+            ...(slug && held ? { fields: { slug: held } } : {}),
+          },
         };
       }
       if (error instanceof APIError && error.status === 422) {
@@ -164,7 +179,9 @@ export function AddTenantDialog({
             message: failed(errorCopy(error).reason),
             ...(field === "name"
               ? { fields: { name: nameProblem(t, "required") } }
-              : {}),
+              : field === "slug"
+                ? { fields: { slug: t.slugInvalid } }
+                : {}),
           },
         };
       }
@@ -182,7 +199,7 @@ export function AddTenantDialog({
       title={t.addTitle}
       description={t.addDescription}
       scope={<Chip>{t.scope(orgName)}</Chip>}
-      fieldCount={withRole ? 2 : 1}
+      fieldCount={withRole ? 3 : 2}
       submitLabel={t.addSubmit}
       validate={validate}
       onSubmit={onSubmit}
@@ -195,6 +212,11 @@ export function AddTenantDialog({
         <FieldLabel>{t.nameLabel}</FieldLabel>
         <TextInput name="name" autoComplete="off" inputMode="text" />
         <FieldDescription>{t.nameHelp}</FieldDescription>
+      </CreateEditField>
+      <CreateEditField name="slug">
+        <FieldLabel>{t.slugLabel}</FieldLabel>
+        <TextInput name="slug" autoComplete="off" inputMode="text" />
+        <FieldDescription>{t.slugHelp}</FieldDescription>
       </CreateEditField>
       {withRole ? (
         <AddMeField roles={grantable} value={role} onChange={setRole} />

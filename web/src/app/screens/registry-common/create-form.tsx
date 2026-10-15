@@ -28,7 +28,7 @@ import type {
   RegistryKind,
   UpstreamCredential,
 } from "../../lib/types-registries";
-import { CHOICES, choiceById } from "./choices";
+import { CHOICES, choiceById, sortedChoices } from "./choices";
 import { copyFor, useCreateMessages } from "./create-copy";
 import { CREATE_FIELD_COUNT, settingName } from "./form-fields";
 import { RegistryFormShell } from "./form-shell";
@@ -212,7 +212,7 @@ export function CreateRegistryForm({
         >
           <SelectTrigger />
           <SelectContent>
-            {CHOICES.map((c) => (
+            {sortedChoices().map((c) => (
               <SelectItem key={c.id} value={c.id}>
                 {c.label}
               </SelectItem>

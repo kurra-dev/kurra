@@ -97,7 +97,7 @@ Not in the API (so not on the page)
 
 ## Design
 
-One workspace on one path: a ledger of mirrors, an inspector drawer for one, an Add dialog and an Edit dialog. Overlays are **search
+One workspace on one path: a ledger of mirrors, an inspector drawer for one, an Add page and an Edit page. Overlays are **search
 state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay stack closes every open overlay on a pathname change
 (OVS-16). The package page links to `?mirror=<id>`.
 
@@ -132,8 +132,10 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
   upstream_access:write" and no request). No entries means unrestricted, so the form says the first range turns the restriction on and may lock out
   the person's own address, and the last entry says removing it lifts it. A `404` (no enterprise module) says the edition has none; without
   `advanced_rbac` the entries are stored but not enforced, and a note says so. Add validates a CIDR and maps a `422`; Remove is one click with a toast.
-- **Edit dialog** (CEF-01): only what `PATCH` accepts: name, upstream URL, credential (None detaches), retention, and the ecosystem's settings (Docker layer
-  fetch mode, Terraform module passthrough, Helm merge pruned versions). Only changed fields are sent; settings are sent whole with the keys the page does
+- **Edit page** (always a page, whatever the control count, so every registry is edited the same way): only what `PATCH` accepts: name, upstream URL, credential (None detaches), retention, and the ecosystem's settings (Docker layer
+  fetch mode, Terraform module passthrough, Helm merge pruned versions and other chart hosts, apk branches, repositories and architectures). Chart hosts
+  and branches are free-form chips; repositories (checkboxes) and architectures (a multi-select) come from a fixed set, and a value the server holds that
+  the set doesn't list stays choosable. An emptied list removes its key. Only changed fields are sent; settings are sent whole with the keys the page does
   not edit carried through. Identity fields are not offered (stated in the description).
 - **Remove** is a soft delete: a typed confirm (it cuts clients off at once, G-57) that states the effect, the restore window in days ("You can restore it
   for 30 days from now. After that its stored content is purged"), that the slug stays taken, and the client impact. **Restore** is one action with a

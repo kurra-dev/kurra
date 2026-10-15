@@ -8,10 +8,12 @@ import {
   grantCandidates,
   NAME_MAX,
   quotaState,
+  SLUG_MAX,
   sortRows,
   tenantRows,
   tenantStatus,
   validateName,
+  validateSlug,
 } from "./tenants-model";
 import { validateTenantsSearch } from "./tenants-state";
 import { orgTenant, person } from "./tenants-stub";
@@ -23,6 +25,19 @@ describe("validateName", () => {
     expect(validateName("QA")).toBeNull();
     expect(validateName("a".repeat(NAME_MAX))).toBeNull();
     expect(validateName("a".repeat(NAME_MAX + 1))).toBe("too-long");
+  });
+});
+
+describe("validateSlug", () => {
+  it("is optional and follows the server's slug rules", () => {
+    expect(validateSlug("")).toBeNull();
+    expect(validateSlug("  ")).toBeNull();
+    expect(validateSlug("acme-qa")).toBeNull();
+    expect(validateSlug("a")).toBeNull();
+    expect(validateSlug("a".repeat(SLUG_MAX))).toBeNull();
+    expect(validateSlug("a".repeat(SLUG_MAX + 1))).toBe("too-long");
+    for (const bad of ["Acme", "-acme", "acme-", "ac me", "ac_me", "acmé"])
+      expect(validateSlug(bad)).toBe("invalid");
   });
 });
 

@@ -99,15 +99,14 @@ test.describe("page", () => {
       await expect(rowFor(page, "Internal npm")).toBeVisible();
       await expectNoAxeViolations(page);
 
-      // The Create dialog.
+      // The Create page.
       await page
         .getByRole("button", { name: "Create hosted registry" })
         .click();
       await expect(
-        page.getByRole("dialog", { name: "Create hosted registry" }),
+        page.getByRole("heading", { level: 1, name: "Create hosted registry" }),
       ).toBeVisible();
       await expectNoAxeViolations(page);
-      await page.keyboard.press("Escape");
 
       // A registry's drawer (the non-modal inspector at this width), with snippets and reserved names.
       await page.goto(`${BASE}?registry=h-npm`);
@@ -116,13 +115,12 @@ test.describe("page", () => {
       await expect(drawer.getByRole("tab", { name: "Publish" })).toBeVisible();
       await expectNoAxeViolations(page);
 
-      // The Edit dialog.
+      // The Edit page.
       await page.goto(`${BASE}?edit=h-npm`);
       await expect(
-        page.getByRole("dialog", { name: "Edit Internal npm" }),
+        page.getByRole("heading", { level: 1, name: "Edit Internal npm" }),
       ).toBeVisible();
       await expectNoAxeViolations(page);
-      await page.keyboard.press("Escape");
 
       // The ever-hosted ledger.
       await page.goto(`${BASE}?tab=names`);
@@ -314,7 +312,7 @@ test.describe("edit", () => {
     const world = newWorld();
     await mockRegistries(page, world);
     await page.goto(`${BASE}?edit=h-npm`);
-    const dialog = page.getByRole("dialog", { name: "Edit Internal npm" });
+    const dialog = formOf(page, "Edit Internal npm");
     await dialog.getByRole("switch", { name: /Strict mode/ }).click();
     await dialog.getByLabel(/^Retention/).fill("7");
     await dialog.getByRole("button", { name: "Save changes" }).click();

@@ -194,8 +194,8 @@ afterEach(() => {
 });
 
 const table = () => screen.findByRole("table", { name: "Mirrors" });
-// An edit form with six or more controls is a page that replaces the list, not a dialog (CEF-01); Debian's has that
-// many, so its form is found by its heading and the page that holds it.
+// An edit form is always a page that replaces the list, not a dialog, so its form is found by its heading and the page that
+// holds it.
 async function editPage(heading: string): Promise<HTMLElement> {
   await screen.findByRole("heading", { name: heading });
   return document.querySelector<HTMLElement>('[data-slot="mirrors"]')!;
@@ -998,12 +998,10 @@ describe("Mirrors: delivery mode", () => {
       );
     });
 
-    it("sets redirect on a registry that inherits, in a dialog for a five-control form", async () => {
+    it("sets redirect on a registry that inherits, on the Edit page even for a five-control form", async () => {
       const fn = stubRegistriesApi(withMode({}));
       const { user } = renderPage(admin, { edit: "npmjs" });
-      const dialog = await screen.findByRole("dialog", {
-        name: "Edit Public npm",
-      });
+      const dialog = await formPage("Edit Public npm");
       await user.click(control(dialog));
       await user.click(
         await screen.findByRole("option", { name: "Redirect to storage" }),
@@ -1021,7 +1019,7 @@ describe("Mirrors: delivery mode", () => {
     it("keeps the control unavailable on a proxy-only registry and never sends it", async () => {
       const fn = stubRegistriesApi(withMode({}));
       const { user } = renderPage(admin, { edit: "alp" });
-      const dialog = await screen.findByRole("dialog", { name: "Edit Alpine" });
+      const dialog = await formPage("Edit Alpine");
       expect(control(dialog)).toBeDisabled();
       expect(dialog).toHaveTextContent(/always streams through kurra/);
       const name = within(dialog).getByLabelText(/^Name/);
@@ -1194,6 +1192,27 @@ describe("Mirrors: detail drawer", () => {
     expect(drawer).toHaveTextContent("No upstream credential is set");
     expect(drawer).toHaveTextContent("https://deb.debian.org/debian");
     expect(drawer).toHaveTextContent("/apt/debian/");
+  });
+
+  it("recommends a credential when the server says one is recommended", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          reg({
+            id: "hub",
+            ecosystem: "docker",
+            display_name: "Docker Hub",
+            slug: "hub",
+            upstream_url: "https://registry-1.docker.io",
+            credential_recommended: true,
+          }),
+        ],
+      }),
+    );
+    renderPage(admin, { mirror: "hub" });
+    const drawer = await screen.findByRole("dialog", { name: "Docker Hub" });
+    expect(drawer).toHaveTextContent("A credential is recommended");
+    expect(drawer).not.toHaveTextContent("No upstream credential is set");
   });
 
   it("shows the warnings the server computed", async () => {

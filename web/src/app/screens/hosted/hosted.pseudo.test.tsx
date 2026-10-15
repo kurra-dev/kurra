@@ -159,7 +159,7 @@ describe("Hosted under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
-  it("localizes the delivery mode in the Create dialog, with storage that can't presign", async () => {
+  it("localizes the delivery mode on the Create page, with storage that can't presign", async () => {
     stubRegistriesApi(
       world({
         bucketInfo: { can_presign: false },
@@ -167,11 +167,32 @@ describe("Hosted under the pseudo-locale", () => {
       }),
     );
     const { container } = search({ new: "npm" });
-    const dialog = await screen.findByRole("dialog");
+    const form = await waitFor(() => {
+      const found = container.querySelector<HTMLElement>(
+        'form[data-variant="page"]',
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
     await waitFor(() =>
-      expect(dialog.textContent).toMatch(/ĥàńĝ|ƥŕēśĩĝńēď|ũŕĺś/),
+      expect(form.textContent).toMatch(/ĥàńĝ|ƥŕēśĩĝńēď|ũŕĺś/),
     );
-    expect(untranslatedText(container, { allow })).toEqual([]);
+    // The ecosystem choices the page lists are product names.
+    expect(
+      untranslatedText(container, {
+        allow: [
+          ...allow,
+          "Maven",
+          "NuGet",
+          "Go",
+          "Cargo",
+          "RubyGems",
+          "Composer",
+          "Terraform",
+          "Alpine (apk)",
+        ],
+      }),
+    ).toEqual([]);
   });
 
   it("localizes the Edit page and the delivery fact in the drawer", async () => {

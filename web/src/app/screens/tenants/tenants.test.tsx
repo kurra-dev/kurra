@@ -353,6 +353,54 @@ describe("Tenants: add", () => {
     ).toBeInTheDocument();
   });
 
+  it("sends the slug when one is typed", async () => {
+    const world = newWorld();
+    stubTenantsApi(world);
+    const { user } = renderPage(owner, { new: "add" });
+    const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /^Name/ }),
+      "QA Staging",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /^Slug/ }),
+      "qa-staging",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add tenant" }),
+    );
+    await waitFor(() =>
+      expect(callsOf(world, "POST", /\/o1\/tenants$/)).toHaveLength(1),
+    );
+    expect(callsOf(world, "POST", /\/o1\/tenants$/)[0]?.body).toEqual({
+      name: "QA Staging",
+      slug: "qa-staging",
+    });
+  });
+
+  it("refuses a slug the server would refuse before sending", async () => {
+    const world = newWorld();
+    stubTenantsApi(world);
+    const { user } = renderPage(owner, { new: "add" });
+    const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /^Name/ }),
+      "QA",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /^Slug/ }),
+      "QA Staging",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add tenant" }),
+    );
+    expect(
+      (await within(dialog).findAllByText(/Use lowercase letters, digits/))
+        .length,
+    ).toBeGreaterThan(0);
+    expect(callsOf(world, "POST", /\/o1\/tenants$/)).toHaveLength(0);
+  });
+
   it("requires a name and bounds its length before sending", async () => {
     const world = newWorld();
     stubTenantsApi(world);

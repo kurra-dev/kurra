@@ -66,6 +66,15 @@ export const CHOICES: readonly Choice[] = REGISTRY_ECOSYSTEMS.flatMap((e) =>
       : [{ id: e, label: ecosystemName(e), ecosystem: e }],
 );
 
+/** The choices by name in the active locale, for the ecosystem list. Read while rendering, as the labels follow the locale. */
+export const sortedChoices = (): Choice[] =>
+  [...CHOICES].sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, {
+      sensitivity: "base",
+      numeric: true,
+    }),
+  );
+
 export const choiceById = (id: string | undefined): Choice | undefined =>
   CHOICES.find((c) => c.id === id);
 

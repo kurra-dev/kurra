@@ -51,11 +51,7 @@ import { copyFor, useCreateMessages } from "../registry-common/create-copy";
 import { CreateRegistryForm } from "../registry-common/create-form";
 import { useEditMessages } from "../registry-common/edit-copy";
 import { EditRegistryForm } from "../registry-common/edit-form";
-import {
-  CREATE_FIELD_COUNT,
-  editFieldCount,
-  usesPage,
-} from "../registry-common/form-fields";
+import { CREATE_FIELD_COUNT, usesPage } from "../registry-common/form-fields";
 import {
   PurgeRegistryDialog,
   RemoveRegistryDialog,
@@ -316,11 +312,10 @@ export function Hosted({
   const editing = search.edit
     ? data.rows.find((r) => r.id === search.edit && r.state === "active")
     : undefined;
-  // Six or more controls make a form a page that replaces the list (CEF-01): Add always has six.
+  // Six or more controls make a form a page that replaces the list (CEF-01): Add always has six, and Edit is always a page.
   const createPage =
     !forbidden && canAdmin && creating && usesPage(CREATE_FIELD_COUNT);
-  const editPage =
-    !forbidden && canAdmin && !!editing && usesPage(editFieldCount(editing));
+  const editPage = !forbidden && canAdmin && !!editing;
   const formHeading = createPage
     ? createCopy.title
     : editPage && editing

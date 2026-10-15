@@ -8,6 +8,20 @@ import type { SortDir, SortKey, TenantsSearch } from "./tenants-state";
 /** The same bound the server applies (it trims, requires a name and refuses more than 80 characters). */
 export const NAME_MAX = 80;
 
+/** The slug rules of the server: lowercase letters, digits and inner hyphens, at most 63 characters. */
+export const SLUG_MAX = 63;
+const SLUG_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/;
+
+export type SlugProblem = "invalid" | "too-long";
+
+/** A slug is optional: empty is fine, and the server then derives one from the name. */
+export function validateSlug(slug: string): SlugProblem | null {
+  const trimmed = slug.trim();
+  if (!trimmed) return null;
+  if (trimmed.length > SLUG_MAX) return "too-long";
+  return SLUG_PATTERN.test(trimmed) ? null : "invalid";
+}
+
 /** The roles a person can be given here: the five built-in ones, least access first as the default. */
 export const GRANT_ROLES = SYSTEM_ROLE_ORDER;
 export const DEFAULT_GRANT_ROLE = "reader";

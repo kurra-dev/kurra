@@ -31,10 +31,6 @@ export const policyApi = {
       undefined,
       { signal },
     ),
-  putOrgSettings: (orgId: string, settings: SettingsMap) =>
-    request<void>("PUT", `/api/v1/organizations/${orgId}/settings`, {
-      settings,
-    }),
   /**
    * Merge `patch` into the organization's settings (a null value removes a key, absent keys are untouched) and answer
    * the map as stored.
