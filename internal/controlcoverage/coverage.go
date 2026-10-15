@@ -199,6 +199,91 @@ var table = map[string]map[Control]Entry{
 	},
 }
 
+// HostedControls lists the controls a hosted registry has, in the order tables
+// show them. The others run on the mirror pull path and have nothing to judge
+// in a registry kurra is the origin of. A hosted registry decides these when a
+// file is published, against the keys registered on that registry; the tenant's
+// signature and attestation policies govern mirrors only.
+var HostedControls = []Control{RegistrySignature, BuildAttestation}
+
+const (
+	noHostedSignature   = "Nothing is checked when a package is published."
+	noHostedAttestation = "No build attestation is checked when a package is published."
+	// provenanceNotKept is the known gap behind the npm and Maven entries.
+	provenanceNotKept = "A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package."
+)
+
+// hostedTable is what each ecosystem's hosted registry checks when a file is
+// published and keeps for the package page. It lists every ecosystem in
+// registries.Ecosystems.
+var hostedTable = map[string]map[Control]Entry{
+	registries.NPM: {
+		RegistrySignature: notCovered(noHostedSignature),
+		BuildAttestation:  notCovered(provenanceNotKept),
+	},
+	registries.PyPI: {
+		RegistrySignature: notCovered("PyPI publishes build attestations, not signatures."),
+		BuildAttestation:  partial("The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."),
+	},
+	registries.RubyGems: {
+		RegistrySignature: notCovered(noHostedSignature),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Cargo: {
+		RegistrySignature: notCovered(noHostedSignature),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Composer: {
+		RegistrySignature: notCovered(noHostedSignature),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Go: {
+		RegistrySignature: notCovered(noHostedSignature),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Maven: {
+		RegistrySignature: covered("The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available."),
+		BuildAttestation:  notCovered(provenanceNotKept),
+	},
+	registries.NuGet: {
+		RegistrySignature: notCovered(noHostedSignature),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Apt: {
+		RegistrySignature: partial("The signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package."),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Apk: {
+		RegistrySignature: covered("The signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies), and the signature on the index."),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.RPM: {
+		RegistrySignature: covered("The signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with."),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Docker: {
+		RegistrySignature: notCovered("Cosign signatures are not checked when an image is pushed."),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Helm: {
+		RegistrySignature: notCovered("The provenance (.prov) file of a classic chart and the cosign signature of an OCI chart are not checked when a chart is published."),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+	registries.Terraform: {
+		RegistrySignature: partial("Provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check."),
+		BuildAttestation:  notCovered(noHostedAttestation),
+	},
+}
+
+// ForHosted returns c's coverage of ecosystem's hosted registries. A control
+// or ecosystem the table does not list is not covered.
+func ForHosted(ecosystem string, c Control) Entry {
+	if e, ok := hostedTable[ecosystem][c]; ok {
+		return e
+	}
+	return notCovered("This control does not run on a hosted registry.")
+}
+
 // For returns c's coverage of ecosystem. An ecosystem the table does not
 // list is not covered.
 func For(ecosystem string, c Control) Entry {

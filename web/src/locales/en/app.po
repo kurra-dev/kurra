@@ -14869,6 +14869,42 @@ msgstr "{count, plural, one {Blocked by # matching advisory.} other {Blocked by 
 msgid "package-detail.trust.decision-name"
 msgstr "Decision"
 
+#. Shown for a file published to a hosted registry whose signature did not check out against the keys registered on that registry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-invalid"
+msgstr "This file's signature does not verify against the keys registered on this registry."
+
+#. Name of the Trust row about the signature of a file published to a hosted registry, which kurra checked against the keys registered on that registry when the file was published.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-name"
+msgstr "Signature at publish"
+
+#. Shown for a file published to a hosted registry that has no kept result of the signature check made when it was published.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-not-recorded"
+msgstr "No signature check was recorded for this file. It was published before kurra kept the result."
+
+#. Shown for a file published to a hosted registry that carried no signature.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-unsigned"
+msgstr "This file was published without a signature."
+
+#. Shown for a file published to a hosted registry that carries a signature kurra could not judge. The reason, such as no key being registered on the registry, follows on its own line.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-unverifiable"
+msgstr "This file's signature could not be verified."
+
+#. Shown for a file published to a hosted registry whose signature checked out against a key registered on that registry.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-verified"
+msgstr "This file's signature was verified against a key registered on this registry when it was published."
+
 #. Chip: kurra's rules reached this decision.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

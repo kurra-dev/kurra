@@ -642,4 +642,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | A provider or module has no per-artifact license source. |
 | Registry signature | ● Covered | Provider archives, against their signed SHA256SUMS. Modules publish nothing to check. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | ○ Partial | Provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check. |
+| Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->

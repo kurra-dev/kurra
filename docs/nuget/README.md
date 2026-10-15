@@ -593,4 +593,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The repository signature on each package. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | — Not covered | Nothing is checked when a package is published. |
+| Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->

@@ -1323,6 +1323,45 @@ export function usePackageDetailMessages() {
         comment:
           "Badge: no signature check was recorded for this cached version.",
       }),
+      hsName: t({
+        id: "package-detail.trust.hs-name",
+        message: "Signature at publish",
+        comment:
+          "Name of the Trust row about the signature of a file published to a hosted registry, which kurra checked against the keys registered on that registry when the file was published.",
+      }),
+      hsVerified: t({
+        id: "package-detail.trust.hs-verified",
+        message:
+          "This file's signature was verified against a key registered on this registry when it was published.",
+        comment:
+          "Shown for a file published to a hosted registry whose signature checked out against a key registered on that registry.",
+      }),
+      hsUnsigned: t({
+        id: "package-detail.trust.hs-unsigned",
+        message: "This file was published without a signature.",
+        comment:
+          "Shown for a file published to a hosted registry that carried no signature.",
+      }),
+      hsInvalid: t({
+        id: "package-detail.trust.hs-invalid",
+        message:
+          "This file's signature does not verify against the keys registered on this registry.",
+        comment:
+          "Shown for a file published to a hosted registry whose signature did not check out against the keys registered on that registry.",
+      }),
+      hsUnverifiable: t({
+        id: "package-detail.trust.hs-unverifiable",
+        message: "This file's signature could not be verified.",
+        comment:
+          "Shown for a file published to a hosted registry that carries a signature kurra could not judge. The reason, such as no key being registered on the registry, follows on its own line.",
+      }),
+      hsNotRecorded: t({
+        id: "package-detail.trust.hs-not-recorded",
+        message:
+          "No signature check was recorded for this file. It was published before kurra kept the result.",
+        comment:
+          "Shown for a file published to a hosted registry that has no kept result of the signature check made when it was published.",
+      }),
       rsKey: t({
         id: "package-detail.trust.rs-key",
         message: "Signing key",

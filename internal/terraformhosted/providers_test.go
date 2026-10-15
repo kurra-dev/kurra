@@ -16,6 +16,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
 
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
 
@@ -518,6 +519,33 @@ func TestProvider_ContentAddressedLayout(t *testing.T) {
 		for _, o := range page.Objects {
 			if !want[o.Key] {
 				t.Errorf("unexpected object %s", o.Key)
+			}
+		}
+	})
+}
+
+// A published provider keeps, for each platform archive, the key that vouched
+// for the signed SHA256SUMS that lists it, and none for the files beside them.
+func TestProvider_PublishKeepsTheSignatureVerdict(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		e.gateway.Signatures = signature.New(nil)
+		s := newSigner(t, "release")
+		key := e.registerKey(t, e.hosted.ID, s)
+		r := newRelease(t, s, "random", "1.0.0", "linux_amd64", "darwin_arm64")
+		e.mustUploadProvider(t, nsAcme, r, "5.0")
+
+		for _, z := range r.zips {
+			rec, ok, err := e.gateway.HostedVerification(context.Background(), e.tenant, terraformpackage.BlobKey(e.hosted.ID, sha256Hex(z.data)))
+			if err != nil || !ok {
+				t.Fatalf("%s: no record kept (ok %v, err %v)", z.name, ok, err)
+			}
+			if rec.State != signature.StateVerified || rec.KeyID != key.KeyID || rec.Scheme != "signature" {
+				t.Errorf("%s: record = %+v, want verified by %s", z.name, rec, key.KeyID)
+			}
+		}
+		for _, small := range [][]byte{r.shasums, r.sig} {
+			if _, ok, _ := e.gateway.HostedVerification(context.Background(), e.tenant, terraformpackage.BlobKey(e.hosted.ID, sha256Hex(small))); ok {
+				t.Error("a record was kept for SHA256SUMS or its signature")
 			}
 		}
 	})

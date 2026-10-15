@@ -57,8 +57,29 @@ func Matrix() string {
 		b.WriteString("\n")
 	}
 	b.WriteString("\n● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.\n")
+	b.WriteString("\n### Hosted registries\n\n")
+	b.WriteString(hostedNote + "\n\n")
+	b.WriteString("| Ecosystem |")
+	for _, c := range HostedControls {
+		b.WriteString(" " + c.Name() + " |")
+	}
+	b.WriteString("\n| --- |")
+	for range HostedControls {
+		b.WriteString(" :-: |")
+	}
+	b.WriteString("\n")
+	for _, name := range registries.Ecosystems {
+		b.WriteString("| " + name + " |")
+		for _, c := range HostedControls {
+			b.WriteString(" " + symbol(ForHosted(name, c).Level) + " |")
+		}
+		b.WriteString("\n")
+	}
 	return b.String()
 }
+
+const hostedNote = "A hosted registry checks these when a file is published, against the keys registered on that registry. " +
+	"The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry."
 
 // ForEcosystem is the coverage of one ecosystem, one row per control, with
 // the detail that says how it is covered or why it is not.
@@ -68,6 +89,12 @@ func ForEcosystem(ecosystem string) string {
 	b.WriteString("| Control | Coverage | Detail |\n| --- | --- | --- |\n")
 	for _, c := range Controls {
 		e := For(ecosystem, c)
+		b.WriteString("| " + c.Name() + " | " + symbol(e.Level) + " " + word(e.Level) + " | " + e.Detail + " |\n")
+	}
+	b.WriteString("\n### Hosted registry\n\n" + hostedNote + "\n\n")
+	b.WriteString("| Control | Coverage | Detail |\n| --- | --- | --- |\n")
+	for _, c := range HostedControls {
+		e := ForHosted(ecosystem, c)
 		b.WriteString("| " + c.Name() + " | " + symbol(e.Level) + " " + word(e.Level) + " | " + e.Detail + " |\n")
 	}
 	return b.String()

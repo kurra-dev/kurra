@@ -643,4 +643,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The registry's signature over the package metadata. |
 | Build attestation | ● Covered | Sigstore build provenance, for packages from the public registry. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | — Not covered | Nothing is checked when a package is published. |
+| Build attestation | — Not covered | A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package. |
 <!-- controlcoverage:end -->

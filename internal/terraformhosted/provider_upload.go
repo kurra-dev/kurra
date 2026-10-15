@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
@@ -242,6 +243,11 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		u.recordEverHosted(u.name)
+		// Every archive is vouched for by the signed SHA256SUMS that lists it.
+		for _, p := range packages {
+			art := providerArtifact(reg, namespace, typ, display, p.pkg.Filename, p.pkg.OS+"_"+p.pkg.Arch, p.pkg.SHA256)
+			e.Gateway.RecordHostedVerification(c.Request.Context(), reg.TenantID, art.StorageKey, signature.StateVerified, signer.KeyID, "")
+		}
 		var total int64
 		for _, p := range pv.Packages {
 			total += p.SizeBytes

@@ -408,4 +408,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | A chart has no per-artifact license source. |
 | Registry signature | ○ Partial | Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: cosign signatures are checked under the build attestation policy. |
 | Build attestation | ○ Partial | OCI charts only (cosign signature). Classic chart repositories publish no attestation. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | — Not covered | The provenance (.prov) file of a classic chart and the cosign signature of an OCI chart are not checked when a chart is published. |
+| Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->

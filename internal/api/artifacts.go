@@ -190,8 +190,11 @@ type artifactDetail struct {
 	// Omitted entirely for a caller without governance:read, like Reputation.
 	ReleaseAge *releaseAgeStatus `json:"release_age,omitempty"`
 	// RegistrySignature is what verifying the upstream registry's signature
-	// found, for a mirror whose registry signs its metadata. The policy
-	// fields inside it are omitted for a caller without governance:read.
+	// found, for a mirror whose registry signs its metadata. For a file of a
+	// hosted Maven, rpm, apk or Terraform provider registry it is what the
+	// registry found when the file was published (enforced_at is "publish")
+	// and has no policy fields. The policy fields inside it are omitted for a
+	// caller without governance:read.
 	RegistrySignature *registrySignatureStatus `json:"registry_signature,omitempty"`
 	// UpstreamAttestation is what verifying the build attestation the
 	// upstream published for the file found (a signed statement of the

@@ -2,6 +2,8 @@ package mavenhosted_test
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/armor"
 
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
@@ -211,6 +214,75 @@ func TestSignatures_NoKeysStoresUnverified(t *testing.T) {
 			t.Fatalf("state = %q, want unverified", f.SigState)
 		}
 		requireStatus(t, get(router, hostedURL+"/"+filePath("1.0.0", sigJar+".asc")), http.StatusOK)
+	})
+}
+
+// verdictOf is the record package detail reads for a deployed content file.
+func verdictOf(t *testing.T, e *env, data []byte) signature.Record {
+	t.Helper()
+	sum := sha256.Sum256(data)
+	rec, ok, err := e.gateway.HostedVerification(t.Context(), e.tenant, mavenpackage.BlobKey(e.hosted, hex.EncodeToString(sum[:])))
+	if err != nil || !ok {
+		t.Fatalf("no record kept (ok %v, err %v)", ok, err)
+	}
+	return rec
+}
+
+// A content file keeps what its signature pair found, whichever of the two
+// came first, and an unsigned file reads as unsigned until its signature
+// arrives.
+func TestSignatures_DeployKeepsTheVerdictOnTheContentFile(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		e.gateway.Signatures = signature.New(nil)
+		s := newSigner(t)
+		s.register(e, e.hosted)
+		router := e.router()
+		jar, pom, bad := []byte("jar"), []byte("<project/>"), []byte("unsigned sources")
+
+		mustPut(t, router, filePath("1.0.0", sigJar), jar)
+		mustPut(t, router, filePath("1.0.0", sigJar+".asc"), s.sign(t, jar))
+		if rec := verdictOf(t, e, jar); rec.State != signature.StateVerified || rec.KeyID == "" || rec.Scheme != "signature" {
+			t.Errorf("jar, signature after: %+v", rec)
+		}
+
+		mustPut(t, router, filePath("1.0.0", sigPom+".asc"), s.sign(t, pom))
+		mustPut(t, router, filePath("1.0.0", sigPom), pom)
+		if rec := verdictOf(t, e, pom); rec.State != signature.StateVerified || rec.KeyID == "" {
+			t.Errorf("pom, signature first: %+v", rec)
+		}
+
+		const sources = "billing-1.0.0-sources.jar"
+		mustPut(t, router, filePath("1.0.0", sources), bad)
+		if rec := verdictOf(t, e, bad); rec.State != signature.StateUnsigned || rec.Reason == "" {
+			t.Errorf("sources, no signature: %+v", rec)
+		}
+		mustPut(t, router, filePath("1.0.0", sources+".asc"), s.sign(t, []byte("some other bytes")))
+		if rec := verdictOf(t, e, bad); rec.State != signature.StateInvalid || rec.Reason == "" {
+			t.Errorf("sources, wrong signature: %+v", rec)
+		}
+		mustPut(t, router, filePath("1.0.0", sources+".asc"), s.sign(t, bad))
+		mustPut(t, router, gaDir+"maven-metadata.xml", artifactMetadata("1.0.0"))
+		if rec := verdictOf(t, e, bad); rec.State != signature.StateVerified {
+			t.Errorf("sources, corrected signature: %+v", rec)
+		}
+	})
+}
+
+// With no key registered a signature cannot be judged, which is not the same
+// as a file that has none.
+func TestSignatures_NoKeysKeepsAnUnverifiableVerdict(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		e.gateway.Signatures = signature.New(nil)
+		router := e.router()
+		jar := []byte("jar")
+		mustPut(t, router, filePath("1.0.0", sigJar), jar)
+		if rec := verdictOf(t, e, jar); rec.State != signature.StateUnsigned {
+			t.Errorf("no signature: %+v", rec)
+		}
+		mustPut(t, router, filePath("1.0.0", sigJar+".asc"), []byte("-----BEGIN PGP SIGNATURE-----\nnot really\n-----END PGP SIGNATURE-----\n"))
+		if rec := verdictOf(t, e, jar); rec.State != signature.StateUnverifiable || rec.Reason == "" {
+			t.Errorf("signature, no key: %+v", rec)
+		}
 	})
 }
 

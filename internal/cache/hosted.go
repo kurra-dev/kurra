@@ -8,6 +8,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -40,6 +41,31 @@ func (g *Gateway) OpenRange(ctx context.Context, principal auth.Principal, art r
 		return nil, fmt.Errorf("cache: skip to %d: %w", offset, err)
 	}
 	return rc, nil
+}
+
+// RecordHostedVerification keeps what a hosted registry's publish-time check
+// found about the stored file at key, as the record a mirror keeps for a
+// cached file, so package detail shows both the same way. keyID is the
+// registered key that vouched for the file, empty unless state is verified.
+// Best-effort: the publish has already been judged, and a record that cannot
+// be kept leaves the file reading as not recorded.
+func (g *Gateway) RecordHostedVerification(ctx context.Context, tenantID, key string, state signature.State, keyID, reason string) {
+	if g.Signatures == nil {
+		return
+	}
+	rec := signature.Record{State: state, Scheme: registry.SchemeSignature, KeyID: keyID, Reason: reason, VerifiedAt: time.Now()}
+	if err := g.Signatures.Save(ctx, tenantID, key, rec); err != nil {
+		recordBestEffortError(ctx, err)
+	}
+}
+
+// HostedVerification returns what RecordHostedVerification kept for the file at
+// key. ok is false when nothing was kept, or the file was replaced since.
+func (g *Gateway) HostedVerification(ctx context.Context, tenantID, key string) (rec signature.Record, ok bool, err error) {
+	if g.Signatures == nil {
+		return signature.Record{}, false, nil
+	}
+	return g.Signatures.Stored(ctx, tenantID, key)
 }
 
 // CheckBlocklist runs art through the manual governance override (deny,

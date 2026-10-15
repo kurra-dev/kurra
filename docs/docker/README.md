@@ -413,4 +413,13 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | An image has no per-artifact license source. |
 | Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
 | Build attestation | ● Covered | Cosign signature. |
+
+### Hosted registry
+
+A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
+
+| Control | Coverage | Detail |
+| --- | --- | --- |
+| Registry signature | — Not covered | Cosign signatures are not checked when an image is pushed. |
+| Build attestation | — Not covered | No build attestation is checked when a package is published. |
 <!-- controlcoverage:end -->

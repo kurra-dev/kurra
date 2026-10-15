@@ -390,8 +390,11 @@ definitions:
         - $ref: '#/definitions/RegistrySignatureStatus'
         description: |-
           RegistrySignature is what verifying the upstream registry's signature
-          found, for a mirror whose registry signs its metadata. The policy
-          fields inside it are omitted for a caller without governance:read.
+          found, for a mirror whose registry signs its metadata. For a file of a
+          hosted Maven, rpm, apk or Terraform provider registry it is what the
+          registry found when the file was published (enforced_at is "publish")
+          and has no policy fields. The policy fields inside it are omitted for a
+          caller without governance:read.
       release_age:
         allOf:
         - $ref: '#/definitions/ReleaseAgeStatus'
@@ -1097,8 +1100,19 @@ definitions:
         items:
           $ref: '#/definitions/ControlCoverageEcosystem'
         type: array
+      hosted:
+        description: |-
+          Hosted is what each ecosystem's hosted registry checks when a file is
+          published, for the controls a hosted registry has (registry_signature
+          and build_attestation). A hosted registry decides these itself, against
+          the keys registered on it; the tenant's signature and attestation
+          policies govern mirrors only.
+        items:
+          $ref: '#/definitions/ControlCoverageEcosystem'
+        type: array
     required:
     - data
+    - hosted
     type: object
   ControlCoverageEcosystem:
     properties:
@@ -3298,6 +3312,16 @@ definitions:
           when the policy has no usable record to judge and will verify the file
           on its next pull, so there is no verdict yet.
         type: boolean
+      enforced_at:
+        description: |-
+          EnforcedAt is when the file's signature is held to a rule. "publish" for
+          a hosted registry: it judged the signature when the file was published,
+          against the keys registered on that registry, and the tenant's registry
+          signature policy does not apply on a pull. Omitted for a mirror, where
+          that policy rules on every pull.
+        enum:
+        - publish
+        type: string
       key_id:
         description: |-
           KeyID is the upstream key that made a verified signature, or for an

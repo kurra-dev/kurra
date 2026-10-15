@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/rpmheader"
+	"github.com/kurra-dev/kurra/internal/rpmpackage"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
@@ -174,6 +176,33 @@ func TestPackageSignatures_UnsignedIsAccepted(t *testing.T) {
 	for _, p := range pkgs {
 		if p.SignedBy != "" {
 			t.Errorf("%s: SignedBy = %q for an unsigned package", p.Name, p.SignedBy)
+		}
+	}
+}
+
+// A published package keeps what its publish found, for package detail.
+func TestPackageSignatures_PublishKeepsTheVerdict(t *testing.T) {
+	e := newEnv(t)
+	e.gateway.Signatures = signature.New(nil)
+	e.registerFixtureKey(t, "")
+	e.mustUpload(t, e.hosted, headerFixture(t, "v6-rsa.vfy-rich-2.5_git1-7.fc44.noarch.rpm"))
+	e.mustUpload(t, e.hosted, headerFixture(t, "unsigned-v4.vfy-sup-1.0-1.noarch.rpm"))
+
+	pkgs, err := e.store.ListReady(context.Background(), e.tenant, e.hosted.ID)
+	if err != nil || len(pkgs) != 2 {
+		t.Fatalf("ListReady = %d packages, err %v", len(pkgs), err)
+	}
+	for _, p := range pkgs {
+		rec, ok, err := e.gateway.HostedVerification(context.Background(), e.tenant, rpmpackage.BlobKey(e.hosted.ID, p.ContentDigest))
+		if err != nil || !ok {
+			t.Fatalf("%s: no record kept (ok %v, err %v)", p.Name, ok, err)
+		}
+		want, key := signature.StateUnsigned, ""
+		if p.SignedBy != "" {
+			want, key = signature.StateVerified, p.SignedBy
+		}
+		if rec.State != want || rec.KeyID != key {
+			t.Errorf("%s: record = %s key %q, want %s key %q", p.Name, rec.State, rec.KeyID, want, key)
 		}
 	}
 }
