@@ -280,6 +280,11 @@ describe("settings", () => {
       "chart_hosts",
     ]);
     expect(keys("helm", "mirror", { oci: true })).toEqual([]);
+    expect(keys("helm", "hosted")).toEqual([
+      "signature_policy",
+      "gc_grace_hours",
+      "untagged_retention_days",
+    ]);
     expect(keys("maven", "hosted")).toEqual([
       "version_policy",
       "signature_policy",
@@ -522,6 +527,38 @@ describe("settings", () => {
         valid_until_days: "",
       }),
     ).toEqual({ signing: "none", origin: "Acme", architectures: ["amd64"] });
+  });
+
+  describe("Helm provenance policy", () => {
+    const policy = (eco: string, kind: "mirror" | "hosted", s = {}) =>
+      settingFields(eco, kind, s).find((f) => f.key === "signature_policy");
+
+    it("is a verify or require select on a hosted Helm registry only", () => {
+      const f = policy("helm", "hosted");
+      if (f?.type !== "select") throw new Error("expected a select");
+      expect(f.options.map((o) => o.value)).toEqual(["verify", "require"]);
+      expect(f.default).toBe("verify");
+      expect(policy("helm", "mirror")).toBeUndefined();
+      expect(policy("helm", "mirror", { oci: true })).toBeUndefined();
+      expect(policy("docker", "hosted")).toBeUndefined();
+      expect(policy("npm", "hosted")).toBeUndefined();
+    });
+
+    it("sends the policy only once it changes and keeps the other settings", () => {
+      const r = reg({
+        id: "h",
+        ecosystem: "helm",
+        kind: "hosted",
+        settings: { oci: true, gc_grace_hours: 48 },
+      });
+      const fields = settingFields("helm", "hosted", r.settings);
+      expect(
+        mergeSettings(r, fields, { signature_policy: "verify" }),
+      ).toBeUndefined();
+      expect(mergeSettings(r, fields, { signature_policy: "require" })).toEqual(
+        { oci: true, gc_grace_hours: 48, signature_policy: "require" },
+      );
+    });
   });
 
   it("validates a whole number inside the field's bounds", () => {

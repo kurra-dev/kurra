@@ -17285,6 +17285,30 @@ msgstr ""
 msgid "registry-common.settings.gc-grace-label"
 msgstr ""
 
+#. Helper text of the Helm provenance policy setting. .prov is a file extension and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.helm-provenance-help"
+msgstr ""
+
+#. Label of the setting for how a hosted Helm registry treats the provenance file (.prov) of a chart.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.helm-provenance-label"
+msgstr ""
+
+#. Option of the Helm provenance policy setting: refuse a chart that has no provenance file that verified.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.helm-provenance-require"
+msgstr ""
+
+#. Option of the Helm provenance policy setting.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.helm-provenance-verify"
+msgstr ""
+
 #. Helper text of the keep pruned versions switch.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts

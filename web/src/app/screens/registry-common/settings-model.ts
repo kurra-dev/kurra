@@ -857,61 +857,103 @@ function ecosystemFields(
         },
       ];
     case "docker":
+      return gcFields();
     case "helm":
       return [
         {
-          key: "gc_grace_hours",
-          type: "int",
+          key: "signature_policy",
+          type: "select",
           label: t({
-            id: "registry-common.settings.gc-grace-label",
-            message: "Garbage collection grace period",
+            id: "registry-common.settings.helm-provenance-label",
+            message: "Provenance policy",
             comment:
-              "Label of the setting for how long a Docker or Helm registry keeps blobs that nothing refers to.",
+              "Label of the setting for how a hosted Helm registry treats the provenance file (.prov) of a chart.",
           }),
           help: t({
-            id: "registry-common.settings.gc-grace-help",
+            id: "registry-common.settings.helm-provenance-help",
             message:
-              "Hours that kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24.",
+              "Checks a chart's .prov file against the registry's signing keys. Verify refuses a chart whose file doesn't verify, and accepts one unchecked while no key is registered. Require also refuses a chart without a verified file.",
             comment:
-              "Helper text of the garbage collection grace period setting. A blob is one stored part of an image or chart.",
+              "Helper text of the Helm provenance policy setting. .prov is a file extension and stays as written.",
           }),
-          min: 1,
-          max: 720,
-          unit: hoursUnit(),
-          default: 24,
+          options: opts(
+            [
+              "verify",
+              t({
+                id: "registry-common.settings.helm-provenance-verify",
+                message: "Verify (default)",
+                comment: "Option of the Helm provenance policy setting.",
+              }),
+            ],
+            [
+              "require",
+              t({
+                id: "registry-common.settings.helm-provenance-require",
+                message: "Require",
+                comment:
+                  "Option of the Helm provenance policy setting: refuse a chart that has no provenance file that verified.",
+              }),
+            ],
+          ),
+          default: "verify",
         },
-        {
-          key: "untagged_retention_days",
-          type: "int",
-          label: t({
-            id: "registry-common.settings.untagged-retention-label",
-            message: "Untagged manifest retention",
-            comment:
-              "Label of the setting for how long manifests that no tag points to are kept.",
-          }),
-          help: t({
-            id: "registry-common.settings.untagged-retention-help",
-            message:
-              "Removes manifests that no tag, index or subject keeps once they were first pushed this many days ago, from 1 to 3,650. Leave it empty to keep them.",
-            comment:
-              "Helper text of the untagged manifest retention setting. A manifest describes one image or chart version.",
-          }),
-          min: 1,
-          max: 3650,
-          unit: daysUnit(),
-          placeholder: t({
-            id: "registry-common.settings.untagged-retention-placeholder",
-            message: "Kept for ever",
-            comment:
-              "Shown in the empty untagged manifest retention field: with no number, untagged manifests are never removed.",
-          }),
-          default: null,
-        },
+        ...gcFields(),
       ];
     default:
       return [];
   }
 }
+
+const gcFields = (): SettingField[] => [
+  {
+    key: "gc_grace_hours",
+    type: "int",
+    label: t({
+      id: "registry-common.settings.gc-grace-label",
+      message: "Garbage collection grace period",
+      comment:
+        "Label of the setting for how long a Docker or Helm registry keeps blobs that nothing refers to.",
+    }),
+    help: t({
+      id: "registry-common.settings.gc-grace-help",
+      message:
+        "Hours that kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24.",
+      comment:
+        "Helper text of the garbage collection grace period setting. A blob is one stored part of an image or chart.",
+    }),
+    min: 1,
+    max: 720,
+    unit: hoursUnit(),
+    default: 24,
+  },
+  {
+    key: "untagged_retention_days",
+    type: "int",
+    label: t({
+      id: "registry-common.settings.untagged-retention-label",
+      message: "Untagged manifest retention",
+      comment:
+        "Label of the setting for how long manifests that no tag points to are kept.",
+    }),
+    help: t({
+      id: "registry-common.settings.untagged-retention-help",
+      message:
+        "Removes manifests that no tag, index or subject keeps once they were first pushed this many days ago, from 1 to 3,650. Leave it empty to keep them.",
+      comment:
+        "Helper text of the untagged manifest retention setting. A manifest describes one image or chart version.",
+    }),
+    min: 1,
+    max: 3650,
+    unit: daysUnit(),
+    placeholder: t({
+      id: "registry-common.settings.untagged-retention-placeholder",
+      message: "Kept for ever",
+      comment:
+        "Shown in the empty untagged manifest retention field: with no number, untagged manifests are never removed.",
+    }),
+    default: null,
+  },
+];
 
 const signing = (file: string): SettingField => ({
   key: "signing",
