@@ -372,11 +372,13 @@ export interface components {
         /** @enum {string} */
         AttestationKind: "not_available" | "terraform_gpg_signature" | "slsa_provenance";
         AttestationStatus: {
+            /** @description slsa_provenance, failed only */
+            claimed?: components["schemas"]["SlsaClaimedIdentity"];
             kind: components["schemas"]["AttestationKind"];
             reason: string;
             /** @description terraform_gpg_signature only */
             signing_key?: components["schemas"]["SigningKey"];
-            /** @description slsa_provenance only */
+            /** @description slsa_provenance, verified only */
             slsa?: components["schemas"]["SlsaProvenanceDetail"];
             status: string;
             verified_at?: string;
@@ -2278,6 +2280,13 @@ export interface components {
             fingerprint: string;
             key_id: string;
             name?: string;
+        };
+        SlsaClaimedIdentity: {
+            builder_id?: string;
+            run_invocation_uri?: string;
+            source_ref?: string;
+            source_repository?: string;
+            workflow_ref?: string;
         };
         SlsaProvenanceDetail: {
             builder_id: string;

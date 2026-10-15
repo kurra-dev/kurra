@@ -19,6 +19,7 @@ import type {
   ArtifactSummary,
   DetailEntitlements,
 } from "../../lib/types-package-detail";
+import { isPublishedWithProvenance } from "./ecosystem";
 import {
   groupKey,
   imageSize,
@@ -147,7 +148,7 @@ export function usePackageDetail(input: PackageDetailInput) {
   const isMultiFile = MULTI_FILE_ECOSYSTEMS.has(ecosystem);
   const isPyPI = ecosystem === "pypi";
   const isNpm = ecosystem === "npm";
-  const isNpmPublished = ecosystem === "npm-published";
+  const hasPublishedProvenance = isPublishedWithProvenance(ecosystem);
 
   const platformRows = selected
     ? rowsForVersion(versionList, groupKey(selected))
@@ -330,7 +331,7 @@ export function usePackageDetail(input: PackageDetailInput) {
     isMultiFile,
     isPyPI,
     isNpm,
-    isNpmPublished,
+    hasPublishedProvenance,
     platformRows,
     pypiRows,
     pypiVersions,

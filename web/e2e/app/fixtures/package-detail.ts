@@ -63,6 +63,11 @@ export const rows: Row[] = [
   row("maven", "com.google.code.gson:gson", "2.10.1", "com/google/code/gson/gson/2.10.1/gson-2.10.1.jar", { size_bytes: 283_000 }),
   row("maven", "com.google.code.gson:gson", "2.10.1", "com/google/code/gson/gson/2.10.1/gson-2.10.1-sources.jar", { size_bytes: 187_000 }),
   row("maven", "com.google.code.gson:gson", "2.10.1", "com/google/code/gson/gson/2.10.1/gson-2.10.1.pom", { size_bytes: 4_000 }),
+  // files published to hosted registries, which check a provenance bundle at publish
+  row("pypi-published", "acme-widget", "1.0.0", "acme_widget-1.0.0-py3-none-any.whl", { size_bytes: 22_000 }),
+  row("pypi-published", "acme-gadget", "2.0.0", "acme_gadget-2.0.0-py3-none-any.whl", { size_bytes: 18_000 }),
+  row("maven-published", "com.acme:widget", "1.0.0", "com/acme/widget/1.0.0/widget-1.0.0.jar", { size_bytes: 91_000 }),
+  row("maven-published", "com.acme:plain", "1.0.0", "com/acme/plain/1.0.0/plain-1.0.0.jar", { size_bytes: 12_000 }),
   // go: info, mod, zip
   row("go", "github.com/google/uuid", "v1.6.0", "info", { size_bytes: 60 }),
   row("go", "github.com/google/uuid", "v1.6.0", "mod", { size_bytes: 40 }),
@@ -211,6 +216,37 @@ const ALL_ENTITLED = {
   slsa_provenance: true,
 };
 
+/** What the API says about the provenance bundle of a hosted file, by package name. */
+const hostedAttestations: Record<string, unknown> = {
+  "acme-widget": {
+    kind: "slsa_provenance",
+    status: "failed",
+    reason: "the bundle's certificate chain is not trusted",
+    verified_at: ago(50),
+    claimed: {
+      builder_id: "https://token.actions.githubusercontent.com",
+      source_repository: "https://github.com/acme/widget",
+      source_ref: "refs/tags/v1.0.0",
+      workflow_ref: "https://github.com/acme/widget/.github/workflows/release.yml@refs/tags/v1.0.0",
+    },
+  },
+  "acme-gadget": { kind: "slsa_provenance", status: "failed", reason: "provenance: malformed bundle", verified_at: ago(50) },
+  "com.acme:widget": {
+    kind: "slsa_provenance",
+    status: "verified",
+    reason: "",
+    verified_at: ago(50),
+    slsa: {
+      predicate_type: "https://slsa.dev/provenance/v1",
+      builder_id: "https://token.actions.githubusercontent.com",
+      source_repository: "https://github.com/acme/widget",
+      source_ref: "refs/tags/v1.0.0",
+      workflow_ref: "https://github.com/acme/widget/.github/workflows/release.yml@refs/tags/v1.0.0",
+      trust_root: "sigstore_public_good",
+    },
+  },
+};
+
 export const adminPermissions = [
   ...baseMe.permissions,
   "governance:read",
@@ -283,7 +319,9 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
           attestations:
             eco === "terraform" && found.platform
               ? { kind: "terraform_gpg_signature", status: "verified", reason: "Verified against the SHA256SUMS signature by key 34365D94", verified_at: ago(100), signing_key: signingKey }
-              : isSlsa
+              : eco.endsWith("-published") && eco !== "npm-published"
+                ? (hostedAttestations[name] ?? { kind: "not_available", status: "not_available", reason: "" })
+                : isSlsa
                 ? { kind: "slsa_provenance", status: "verified", reason: "ok", verified_at: ago(50), slsa: { predicate_type: "https://slsa.dev/provenance/v1", builder_id: "https://github.com/actions/runner", source_repository: "github.com/acme/widget", source_ref: "refs/tags/v1.0.0", workflow_ref: "acme/widget/.github/workflows/release.yml@refs/tags/v1.0.0", trust_root: "sigstore-public-good" } }
                 : { kind: "not_available", status: "not_available", reason: "Signature verification isn't wired for this ecosystem yet." },
           governance,

@@ -1705,6 +1705,12 @@ export function usePackageDetailMessages() {
         message: "Provenance verification failed.",
         comment: "Shown when a supplied provenance bundle didn't verify.",
       }),
+      provClaimedIntro: t({
+        id: "package-detail.trust.prov-claimed-intro",
+        message: "The bundle states this identity, which kurra didn't verify.",
+        comment:
+          "Shown above the identity that a provenance bundle stated about itself when it didn't verify. kurra didn't confirm it, so it must not read as a verified fact.",
+      }),
       provVerifiedBuild: (repo: string) =>
         t({
           id: "package-detail.trust.prov-verified-build",

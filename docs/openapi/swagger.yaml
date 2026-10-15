@@ -681,6 +681,10 @@ definitions:
     - attestationKindSLSAProvenance
   AttestationStatus:
     properties:
+      claimed:
+        allOf:
+        - $ref: '#/definitions/SlsaClaimedIdentity'
+        description: slsa_provenance, failed only
       kind:
         $ref: '#/definitions/AttestationKind'
       reason:
@@ -692,7 +696,7 @@ definitions:
       slsa:
         allOf:
         - $ref: '#/definitions/SlsaProvenanceDetail'
-        description: slsa_provenance only
+        description: slsa_provenance, verified only
       status:
         type: string
       verified_at:
@@ -4012,6 +4016,19 @@ definitions:
     - created_at
     - fingerprint
     - key_id
+    type: object
+  SlsaClaimedIdentity:
+    properties:
+      builder_id:
+        type: string
+      run_invocation_uri:
+        type: string
+      source_ref:
+        type: string
+      source_repository:
+        type: string
+      workflow_ref:
+        type: string
     type: object
   SlsaProvenanceDetail:
     properties:

@@ -23931,6 +23931,14 @@
                 "status"
             ],
             "properties": {
+                "claimed": {
+                    "description": "slsa_provenance, failed only",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/SlsaClaimedIdentity"
+                        }
+                    ]
+                },
                 "kind": {
                     "$ref": "#/definitions/AttestationKind"
                 },
@@ -23946,7 +23954,7 @@
                     ]
                 },
                 "slsa": {
-                    "description": "slsa_provenance only",
+                    "description": "slsa_provenance, verified only",
                     "allOf": [
                         {
                             "$ref": "#/definitions/SlsaProvenanceDetail"
@@ -28090,6 +28098,26 @@
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "SlsaClaimedIdentity": {
+            "type": "object",
+            "properties": {
+                "builder_id": {
+                    "type": "string"
+                },
+                "run_invocation_uri": {
+                    "type": "string"
+                },
+                "source_ref": {
+                    "type": "string"
+                },
+                "source_repository": {
+                    "type": "string"
+                },
+                "workflow_ref": {
                     "type": "string"
                 }
             }

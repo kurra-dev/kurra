@@ -15053,6 +15053,12 @@ msgstr ""
 msgid "package-detail.trust.prov-checked-at"
 msgstr ""
 
+#. Shown above the identity that a provenance bundle stated about itself when it didn't verify. kurra didn't confirm it, so it must not read as a verified fact.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.prov-claimed-intro"
+msgstr ""
+
 #. Shown when a supplied provenance bundle didn't verify.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
