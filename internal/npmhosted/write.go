@@ -370,6 +370,11 @@ func (w *writeCall) publish(payload putDocument) {
 	if !w.checkReserved() {
 		return
 	}
+	policy := registries.AttestationPolicy(reg.Settings)
+	if policy == registries.AttestationsRequireValid && e.Provenance == nil {
+		w.fail(http.StatusForbidden, hosted.OutcomeRefused, requireVerifierMessage)
+		return
+	}
 
 	if len(payload.Versions) != 1 {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("expected exactly one version in a publish payload, got %d", len(payload.Versions)))
@@ -467,6 +472,28 @@ func (w *writeCall) publish(payload putDocument) {
 		return
 	}
 
+	// The bundle is checked against the tarball's own digest. Under
+	// require-valid that happens before anything is stored, so a bundle that
+	// does not verify publishes nothing; otherwise it is verified once the
+	// tarball is stored and never blocks the publish.
+	provenanceDigest := "sha512:" + hex.EncodeToString(sum512[:])
+	if policy == registries.AttestationsRequireValid {
+		if !haveProvenance {
+			w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "This registry requires verified provenance, and the publish carried none. Publish with --provenance.")
+			return
+		}
+		verified, err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, provenanceDigest, []byte(provenanceData))
+		if err != nil {
+			slog.WarnContext(ctx, "npm publish: provenance verification failed to run", "name", name, "version", versionStr, "err", err)
+			w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "The provenance could not be verified right now. Retry shortly.")
+			return
+		}
+		if !verified {
+			w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "The provenance did not verify against the published tarball; this registry requires valid provenance.")
+			return
+		}
+	}
+
 	art := tarballArtifact(reg, name, versionStr)
 
 	v := npmpackage.Version{
@@ -515,22 +542,20 @@ func (w *writeCall) publish(payload putDocument) {
 		return
 	}
 
-	// A provenance bundle, if one arrived, is verified after the tarball
-	// is durably stored — never blocking the publish itself either way
-	// (no policy-enforcement gate exists yet, matching
-	// cache.Gateway.Scanner/Policy's "seam, not a hard gate" posture).
-	// e.Provenance is nil when no ingester is wired, and recognition is
-	// simply skipped then. Not base64-decoded: unlike the tarball attachment, npm's own
-	// publish.js writes the bundle's `data` as a plain
-	// JSON.stringify(...) string, confirmed against the real
-	// libnpmpublish source, not assumed.
-	if haveProvenance && e.Provenance != nil {
-		digest := "sha512:" + hex.EncodeToString(sum512[:])
-		if err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, digest, []byte(provenanceData)); err != nil {
-			// A malformed bundle here is a real signal (someone attached
-			// garbage), but still shouldn't fail an otherwise-successful
-			// publish — logged, not surfaced to the client.
+	// Under the accept policy a provenance bundle, if one arrived, is
+	// verified and recorded once the tarball is durably stored, and a bundle
+	// that fails never blocks the publish. e.Provenance is nil when no
+	// verifier is wired, and the bundle is skipped then. Not base64-decoded:
+	// unlike the tarball attachment, npm's own publish.js writes the bundle's
+	// `data` as a plain JSON.stringify(...) string, confirmed against the
+	// real libnpmpublish source, not assumed.
+	if haveProvenance && policy == registries.AttestationsAccept && e.Provenance != nil {
+		verified, err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, provenanceDigest, []byte(provenanceData))
+		switch {
+		case err != nil:
 			slog.WarnContext(ctx, "npm publish: provenance ingestion failed", "name", name, "version", versionStr, "err", err)
+		case !verified:
+			slog.WarnContext(ctx, "npm publish: provenance did not verify", "name", name, "version", versionStr)
 		}
 	}
 

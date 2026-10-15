@@ -72,7 +72,16 @@ func TestRegistries_PyPIAttestationSettings(t *testing.T) {
 	if rec := e.do(http.MethodPatch, registriesPath+"/"+m.ID, "tok-admin", map[string]any{"settings": map[string]any{"attestations": "accept"}}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("mirror update: status %d", rec.Code)
 	}
-	e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "n", "settings": map[string]any{"anything": 1}})
+	e.mustCreate(t, map[string]any{"ecosystem": "cargo", "kind": "hosted", "slug": "n", "settings": map[string]any{"anything": 1}})
+
+	// Hosted npm and Maven take the same policy as PyPI.
+	e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "n2", "settings": map[string]any{"attestations": "require-valid"}})
+	e.mustCreate(t, map[string]any{"ecosystem": "maven", "kind": "hosted", "slug": "m2", "settings": map[string]any{"attestations": "require-valid"}})
+	if rec := e.do(http.MethodPost, registriesPath, "tok-admin", map[string]any{
+		"ecosystem": "npm", "kind": "hosted", "slug": "n3", "settings": map[string]any{"attestations": "required"},
+	}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("npm with an unknown policy: status %d: %s", rec.Code, rec.Body.String())
+	}
 
 	// Changing the policy is an admin action: a reader token cannot.
 	if rec := e.do(http.MethodPatch, path, "tok-reader", map[string]any{"settings": map[string]any{"attestations": "ignore"}}); rec.Code != http.StatusForbidden {

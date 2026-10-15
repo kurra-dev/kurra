@@ -904,7 +904,7 @@ func (s *Store) SetSignatureState(ctx context.Context, tenantID, registryID, fil
 		Where("id = ?", fileID).
 		Where("tenant_id = ?", tenantID).
 		Where("registry_id = ?", registryID).
-		Where("kind = ?", mavenpackage.KindSignature).
+		Where("kind IN (?)", bun.In([]string{mavenpackage.KindSignature, mavenpackage.KindSigstore})).
 		Exec(ctx)
 	if err != nil {
 		return err

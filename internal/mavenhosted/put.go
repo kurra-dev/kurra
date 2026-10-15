@@ -201,6 +201,11 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 	if !versionPolicyAllows(c, reg, p) {
 		return
 	}
+	attestations := registries.AttestationPolicy(reg.Settings)
+	if attestations == registries.AttestationsRequireValid && e.Provenance == nil {
+		c.String(http.StatusForbidden, requireVerifierMessage)
+		return
+	}
 	limit := e.maxDeployBytes()
 	switch {
 	case p.Checksum != "":
@@ -248,6 +253,9 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 			return
 		}
 		file.SigState, file.SigVerifiedDigest = pair.state, pair.verifiedDigest
+	} else {
+		// A bundle is judged against its file when the version is committed.
+		file.SigState = mavenpackage.SigUnverified
 	}
 
 	req := mavenpackage.ClaimRequest{
@@ -285,7 +293,12 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 		return
 	}
 
-	e.ingestSigstore(ctx, principal, reg, p)
+	// Under accept a bundle is verified and recorded as soon as its file is
+	// there; under require-valid that happens when the version is committed,
+	// and under ignore the bundle is only stored.
+	if attestations == registries.AttestationsAccept {
+		e.ingestSigstore(ctx, principal, reg, p)
+	}
 	c.String(http.StatusCreated, "deployed")
 }
 
@@ -438,7 +451,11 @@ func (e *Handler) ingestSigstore(ctx context.Context, principal auth.Principal, 
 		return
 	}
 	name := p.GroupID + ":" + p.ArtifactID
-	if err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence); err != nil {
+	verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence)
+	switch {
+	case err != nil:
 		slog.WarnContext(ctx, "maven deploy: provenance ingestion failed", "name", name, "err", err)
+	case !verified:
+		slog.WarnContext(ctx, "maven deploy: provenance did not verify", "name", name, "path", contentPath)
 	}
 }

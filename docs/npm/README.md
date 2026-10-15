@@ -194,8 +194,8 @@ signed attestation bundle inline, as a second `_attachments` entry
 alongside the tarball: no separate upload step, no extra CI tooling
 beyond what a tenant's pipeline already runs. `HandlePublish` recognizes
 it by its `<name>-<version>.sigstore` filename suffix and verifies it
-with `enterprise/provenance.Ingester` after the tarball is durably
-stored:
+with `enterprise/provenance.Ingester`, under the registry's `attestations`
+setting (below):
 
 - The bundle's own DSSE subject digest is checked against the tarball's
   own **sha512**: npm's real provenance bundle carries a sha512 subject
@@ -210,13 +210,21 @@ stored:
   Builder identity (source repository, ref, workflow, run URL) comes from
   the Fulcio certificate's own OIDC extensions, never from anything the
   publish payload merely claims.
-- **Never blocks the publish either way**: a missing, malformed, or
-  cryptographically failed attestation is recorded (a failed attempt is
+- **A failed bundle is recorded**, not dropped: a bundle that is
+  malformed or cryptographically invalid is stored as `failed` with the
+  reason and the identity its certificate states (a failed attempt is
   still a real, visible fact: "someone tried to attach a bad
-  attestation to this exact version") but doesn't 400/409 the publish
-  itself; there's no policy-enforcement gate on this yet, matching
-  `cache.Gateway.Scanner`/`Policy`'s existing "seam, not a hard gate"
-  posture elsewhere in this codebase.
+  attestation to this exact version"). On a failed row that identity is
+  what the bundle claims, not a verified one.
+- **The registry's `attestations` setting** decides what a bad or missing
+  bundle does to the publish, as for a hosted PyPI registry: `ignore`
+  drops the bundle, `accept` (the default) records it and never blocks the
+  publish, `require-valid` refuses a publish whose bundle is missing
+  (400), does not verify (400) or cannot be checked right now (502). Under
+  `require-valid` the bundle is checked before the tarball is stored, so a
+  refused publish stores nothing; a build with no verifier refuses every
+  publish to such a registry (403). Only the bundle is checked, not which
+  identity signed it.
 - Surfaces on the same package-detail lookup every other ecosystem's
   `attestations` field already uses (`GET .../artifacts/lookup`): a
   self-published package (`ecosystem=npm-published`) now also gets a
@@ -651,5 +659,5 @@ A hosted registry checks these when a file is published, against the keys regist
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Registry signature | — Not covered | Nothing is checked when a package is published. |
-| Build attestation | — Not covered | A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package. |
+| Build attestation | ○ Partial | The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature. |
 <!-- controlcoverage:end -->
