@@ -2,7 +2,9 @@ import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { CHOICES, choiceById, choiceIdOf, sortedChoices } from "./choices";
+import slugRules from "./slug-rules.json";
 import {
+  RESERVED_LABELS,
   addressingFor,
   clientUrl,
   credentialLabel,
@@ -93,6 +95,21 @@ describe("validation", () => {
     // The same words are fine in a path.
     expect(validateSlug("registry", "path")).toBeNull();
     expect(validateSlug("acme", "hostname")).toBeNull();
+  });
+
+  // slug-rules.json is the table the server's validator is held to as well (internal/registries/slug_rules_test.go).
+  it("agrees with the server's slug rules, case by case", () => {
+    for (const c of slugRules.cases) {
+      const slug = c.slug.repeat("repeat" in c ? (c.repeat ?? 1) : 1);
+      expect(validateSlug(slug, "path") === null, `path ${slug}`).toBe(c.path);
+      expect(validateSlug(slug, "hostname") === null, `hostname ${slug}`).toBe(
+        c.hostname,
+      );
+    }
+  });
+
+  it("reserves the same hostname labels as the server", () => {
+    expect([...RESERVED_LABELS].sort()).toEqual([...slugRules.reserved].sort());
   });
 
   it("checks the display name, the upstream URL and the retention", () => {
@@ -381,8 +398,12 @@ describe("settings", () => {
       expect(values("apk", "hosted", "architectures")).toContain("aarch64");
       expect(values("apt", "hosted", "architectures")).toContain("arm64");
       // The multi-select takes 7 to 50 options and the checkbox group 2 to 6.
-      expect(values("apk", "mirror", "architectures").length).toBeGreaterThan(6);
-      expect(values("apt", "hosted", "architectures").length).toBeGreaterThan(6);
+      expect(values("apk", "mirror", "architectures").length).toBeGreaterThan(
+        6,
+      );
+      expect(values("apt", "hosted", "architectures").length).toBeGreaterThan(
+        6,
+      );
     });
 
     it("keeps a value the server holds that the set doesn't offer", () => {
@@ -453,7 +474,9 @@ describe("delivery mode", () => {
     const ecosystems = [...REGISTRY_ECOSYSTEMS];
     for (const ecosystem of ecosystems)
       for (const kind of ["mirror", "hosted"] as const) {
-        for (const settings of ecosystem === "helm" ? [{}, { oci: true }] : [{}]) {
+        for (const settings of ecosystem === "helm"
+          ? [{}, { oci: true }]
+          : [{}]) {
           const without = settingFields(ecosystem, kind, settings);
           const fields = settingFields(ecosystem, kind, settings, redirectable);
           expect(fields.map((f) => f.key)).toEqual([
@@ -474,9 +497,9 @@ describe("delivery mode", () => {
       "Redirect to storage",
     ]);
     expect(field.default).toBe("inherit");
-    expect(
-      delivery({ inherited: "proxy" }).options[0]!.label,
-    ).toBe("Inherit from tenant (currently: Proxy through kurra) (default)");
+    expect(delivery({ inherited: "proxy" }).options[0]!.label).toBe(
+      "Inherit from tenant (currently: Proxy through kurra) (default)",
+    );
     expect(delivery({ inherited: undefined }).options[0]!.label).toBe(
       "Inherit from tenant (default)",
     );
@@ -514,9 +537,7 @@ describe("delivery mode", () => {
     expect(delivery({ storage: "cannot-presign" }).help).toMatch(
       /storage can't create presigned URLs/,
     );
-    expect(delivery({ storage: "none" }).help).toMatch(
-      /no object storage yet/,
-    );
+    expect(delivery({ storage: "none" }).help).toMatch(/no object storage yet/);
   });
 
   it("leaves redirect open when storage can't be read here, and the server decides on save", () => {
@@ -546,16 +567,22 @@ describe("delivery mode", () => {
       settings: { delivery_mode: "redirect", keep: "me" },
     });
     const fields = settingFields("npm", "mirror", r.settings, redirectable);
-    expect(
-      mergeSettings(r, fields, { delivery_mode: "inherit" }),
-    ).toEqual({ keep: "me" });
-    expect(mergeSettings(r, fields, { delivery_mode: "redirect" })).toBeUndefined();
-    const plain = reg({ id: "b", ecosystem: "npm", settings: { keep: "me" } });
-    expect(mergeSettings(plain, fields, { delivery_mode: "inherit" })).toBeUndefined();
-    expect(mergeSettings(plain, fields, { delivery_mode: "redirect" })).toEqual({
+    expect(mergeSettings(r, fields, { delivery_mode: "inherit" })).toEqual({
       keep: "me",
-      delivery_mode: "redirect",
     });
+    expect(
+      mergeSettings(r, fields, { delivery_mode: "redirect" }),
+    ).toBeUndefined();
+    const plain = reg({ id: "b", ecosystem: "npm", settings: { keep: "me" } });
+    expect(
+      mergeSettings(plain, fields, { delivery_mode: "inherit" }),
+    ).toBeUndefined();
+    expect(mergeSettings(plain, fields, { delivery_mode: "redirect" })).toEqual(
+      {
+        keep: "me",
+        delivery_mode: "redirect",
+      },
+    );
     expect(mergeSettings(plain, fields, { delivery_mode: "proxy" })).toEqual({
       keep: "me",
       delivery_mode: "proxy",

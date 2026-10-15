@@ -6,7 +6,7 @@ import {
   useHasCachedArtifacts,
   useTokenCount,
 } from "../../lib/queries/packages";
-import { useRegistries } from "../../lib/queries/registries";
+import { usePublicBaseUrl, useRegistries } from "../../lib/queries/registries";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import { StorageBanner } from "../registry-common/storage-banner";
 import { buildClients } from "./clients";
@@ -41,7 +41,7 @@ export function UnselectedPane({
   );
   const tokens = useTokenCount(tenantID, can("service_principals:read"));
   const bucket = useTenantBucket(tenantID, can("bucket:read"));
-  const endpoint = window.location.origin;
+  const endpoint = usePublicBaseUrl();
   const clients = useMemo(() => buildClients(endpoint), [endpoint]);
 
   const loading =

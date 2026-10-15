@@ -27,7 +27,7 @@ export type FieldProblem =
   | null;
 
 /** Platform labels a hostname-addressed slug may not take (registries.reservedLabels). */
-const RESERVED_LABELS = new Set([
+export const RESERVED_LABELS: ReadonlySet<string> = new Set([
   "www", "api", "admin", "console", "app", "auth", "login", "sso", "static", "assets", "cdn", "docs", "status",
   "support", "help", "mail", "smtp", "ftp", "ns", "ns1", "ns2", "dashboard", "billing", "metrics", "grafana",
   "registry", "registries", "kurra", "localhost", "git", "ci", "internal", "root", "test",
@@ -93,10 +93,15 @@ export function validateRetention(v: string): FieldProblem {
   return n < RETENTION_MIN || n > RETENTION_MAX ? "range" : null;
 }
 
-/** The URL clients use. Path-addressed: this origin plus /<ecosystem>/<slug>/. Hostname-addressed: its own host. */
+/**
+ * The URL clients use. Path-addressed: the public base URL plus /<ecosystem>/<slug>/. Hostname-addressed: its own host, on https
+ * unless the base URL is plain http (a dev setup), as the server does (registries.HostnameScheme).
+ */
 export function clientUrl(registry: Registry, origin: string): string {
-  if (registry.addressing === "hostname")
-    return `https://${registry.hostname ?? registry.slug}`;
+  if (registry.addressing === "hostname") {
+    const scheme = origin.startsWith("http://") ? "http" : "https";
+    return `${scheme}://${registry.hostname ?? registry.slug}`;
+  }
   return `${origin}/${registry.ecosystem}/${registry.slug}/`;
 }
 

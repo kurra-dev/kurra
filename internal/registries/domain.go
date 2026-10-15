@@ -45,18 +45,23 @@ func (d BaseDomain) Hostname(slug string) (string, error) {
 	return slug + "." + string(d), nil
 }
 
+// HostnameScheme is the scheme clients use for a hostname-addressed
+// registry: https unless apiBaseURL, the instance's own base URL
+// (KURRA_BASE_URL), is plain http (a dev setup).
+func HostnameScheme(apiBaseURL string) string {
+	if u, err := url.Parse(strings.TrimRight(apiBaseURL, "/")); err == nil && u.Scheme == "http" {
+		return "http"
+	}
+	return "https"
+}
+
 // PublicURL is the URL clients use for r. Hostname-addressed registries get
-// https://<hostname> unless apiBaseURL is plain http (a dev setup); path
-// addressed ones get <apiBaseURL>/<ecosystem>/<slug>. apiBaseURL is the
-// instance's own base URL (KURRA_BASE_URL) and may be empty.
+// <HostnameScheme>://<hostname>; path addressed ones get
+// <apiBaseURL>/<ecosystem>/<slug>. apiBaseURL may be empty.
 func PublicURL(r Registry, apiBaseURL string) string {
 	apiBaseURL = strings.TrimRight(apiBaseURL, "/")
 	if r.Addressing == AddressingHostname {
-		scheme := "https"
-		if u, err := url.Parse(apiBaseURL); err == nil && u.Scheme == "http" {
-			scheme = "http"
-		}
-		return scheme + "://" + r.Hostname
+		return HostnameScheme(apiBaseURL) + "://" + r.Hostname
 	}
 	return apiBaseURL + "/" + r.Ecosystem + "/" + r.Slug
 }

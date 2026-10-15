@@ -20,6 +20,7 @@ import type {
   CredentialListMeta,
   DeliveryCapabilityEntry,
   DeliveryMode,
+  Discovery,
   Registry,
   RegistryKind,
   RegistryState,
@@ -69,6 +70,7 @@ export const registryKeys = {
     ["registries", tenantId, kind, state] as const,
   credentials: (tenantId: string) => ["credentials", tenantId] as const,
   deliveryCapabilities: ["delivery-capabilities"] as const,
+  discovery: ["discovery"] as const,
   tenantSettings: (tenantId: string) => ["tenant-settings", tenantId] as const,
 };
 
@@ -81,6 +83,9 @@ export const registriesApi = {
       undefined,
       { signal },
     ).then((r) => r.data),
+  /** The registry base domain and scheme hostname-addressed registries are reached on (any signed-in person). */
+  discovery: (signal?: AbortSignal) =>
+    request<Discovery>("GET", "/api/v1/discovery", undefined, { signal }),
   /** The tenant's effective settings (its own merged with the organization's). Needs settings:read. */
   tenantSettings: (tenantId: string, signal?: AbortSignal) =>
     request<Record<string, unknown>>(
@@ -260,6 +265,28 @@ export function useDeliveryCapabilities(enabled = true) {
     enabled,
     staleTime: Infinity,
   });
+}
+
+/** Where registries live. Static for a deployment, so it is kept for the session. */
+export function useDiscovery(enabled = true) {
+  return useQuery({
+    queryKey: registryKeys.discovery,
+    queryFn: ({ signal }) => registriesApi.discovery(signal),
+    enabled,
+    staleTime: Infinity,
+  });
+}
+
+/**
+ * The public base URL path-addressed registries are served on and clients are pointed at. The browser's own origin stands in
+ * until the deployment has answered, and if it never does.
+ */
+export function usePublicBaseUrl(): string {
+  const { data } = useDiscovery();
+  return (
+    data?.base_url ??
+    (typeof window === "undefined" ? "" : window.location.origin)
+  );
 }
 
 /**

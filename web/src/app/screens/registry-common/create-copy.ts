@@ -4,10 +4,7 @@ import { useLingui } from "@lingui/react/macro";
 
 import { useFormat } from "@/lib/i18n";
 
-import type {
-  RegistryAddressing,
-  RegistryKind,
-} from "../../lib/types-registries";
+import type { RegistryKind } from "../../lib/types-registries";
 import {
   NAME_MAX,
   RETENTION_MAX,
@@ -66,31 +63,49 @@ export function useCreateMessages() {
           comment:
             "Helper text of the slug field. The placeholder is the address clients will use, with the slug filled in.",
         }),
-      /** The address clients will use, with what has been typed so far. */
-      addressHint: (
-        addressing: RegistryAddressing,
-        ecosystem: string,
-        slug: string,
-      ) => {
-        const label =
+      hostnameLabel: t({
+        id: "registry-common.create.hostname-label",
+        message: "Hostname",
+        comment:
+          "Label of the field for a registry's hostname, the first part of the address it is reached on. The rest of the address, the registry base domain, is shown beside the field.",
+      }),
+      hostnameDescription: (address: string) =>
+        t({
+          id: "registry-common.create.hostname-description",
+          message: `Clients use ${address}. You can't change the hostname, and kurra never reuses it, even after you remove the registry.`,
+          comment:
+            "Helper text of the hostname field. The placeholder is the full address clients will use, with the hostname filled in.",
+        }),
+      /** The address clients will use for a path-addressed registry, with what has been typed so far. */
+      pathAddress: (origin: string, ecosystem: string, slug: string) =>
+        `${origin}/${ecosystem}/${
           slug ||
           t({
             id: "registry-common.create.slug-placeholder",
             message: "<slug>",
             comment:
               "Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.",
-          });
-        if (addressing === "hostname") {
-          const domain = t({
+          })
+        }/`,
+      /** The address clients will use for a hostname-addressed registry, with what has been typed so far. */
+      hostnameAddress: (scheme: string, slug: string, baseDomain: string) =>
+        `${scheme}://${
+          slug ||
+          t({
+            id: "registry-common.create.hostname-placeholder",
+            message: "<hostname>",
+            comment:
+              "Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.",
+          })
+        }.${
+          baseDomain ||
+          t({
             id: "registry-common.create.base-domain-placeholder",
             message: "<base domain>",
             comment:
-              "Stand-in for the deployment's registry base domain inside an address. Keep the angle brackets.",
-          });
-          return `https://${label}.${domain}`;
-        }
-        return `/${ecosystem}/${label}/`;
-      },
+              "Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.",
+          })
+        }`,
       slugTaken: t({
         id: "registry-common.create.slug-taken",
         message:
@@ -100,11 +115,17 @@ export function useCreateMessages() {
       slugProblem: (p: Exclude<FieldProblem, null>, hostname: boolean) => {
         switch (p) {
           case "required":
-            return t({
-              id: "registry-common.create.slug-required",
-              message: "Enter a slug.",
-              comment: "Validation error when the slug field is empty.",
-            });
+            return hostname
+              ? t({
+                  id: "registry-common.create.hostname-required",
+                  message: "Enter a hostname.",
+                  comment: "Validation error when the hostname field is empty.",
+                })
+              : t({
+                  id: "registry-common.create.slug-required",
+                  message: "Enter a slug.",
+                  comment: "Validation error when the slug field is empty.",
+                });
           case "too-long":
             return t({
               id: "registry-common.create.slug-too-long",
@@ -112,46 +133,53 @@ export function useCreateMessages() {
               comment: "Validation error when the slug is too long.",
             });
           case "hyphen-edge":
-            return t({
-              id: "registry-common.create.slug-hyphen-edge",
-              message: "A slug can't start or end with a hyphen.",
-              comment: "Validation error for a slug.",
-            });
+            return hostname
+              ? t({
+                  id: "registry-common.create.hostname-hyphen-edge",
+                  message: "A hostname can't start or end with a hyphen.",
+                  comment: "Validation error for a hostname.",
+                })
+              : t({
+                  id: "registry-common.create.slug-hyphen-edge",
+                  message: "A slug can't start or end with a hyphen.",
+                  comment: "Validation error for a slug.",
+                });
           case "punycode":
             return t({
-              id: "registry-common.create.slug-punycode",
-              message: "A slug can't start with xn--.",
+              id: "registry-common.create.hostname-punycode",
+              message:
+                "A hostname can't start with xn--, which marks an internationalized domain name.",
               comment:
-                "Validation error for a slug. xn-- is the prefix of internationalized domain names and is shown as typed.",
+                "Validation error for a hostname. xn-- is the prefix of internationalized domain names and is shown as typed.",
             });
           case "hyphen-pair":
             return t({
-              id: "registry-common.create.slug-hyphen-pair",
+              id: "registry-common.create.hostname-hyphen-pair",
               message:
-                "A slug can't have hyphens in its third and fourth positions.",
-              comment: "Validation error for a slug.",
+                "A hostname can't have hyphens in its third and fourth positions.",
+              comment: "Validation error for a hostname.",
             });
           case "reserved":
             return t({
-              id: "registry-common.create.slug-reserved",
-              message: "kurra reserves that slug. Choose a different one.",
+              id: "registry-common.create.hostname-reserved",
+              message: "kurra reserves that hostname. Choose a different one.",
               comment:
-                "Validation error when the slug is kept for kurra itself.",
+                "Validation error when the hostname is kept for kurra itself.",
             });
           default:
             return hostname
               ? t({
-                id: "registry-common.create.slug-invalid-hostname",
-                message:
-                  "Use lowercase letters, digits and hyphens. The slug becomes the first label of the registry's hostname.",
-                comment:
-                  "Validation error for a slug on a registry that is addressed by its own hostname.",
-              })
+                  id: "registry-common.create.hostname-invalid",
+                  message:
+                    "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot.",
+                  comment:
+                    "Validation error for a hostname, which becomes the first part of the registry's address.",
+                })
               : t({
-                id: "registry-common.create.slug-invalid-path",
-                message: "Use lowercase letters, digits and hyphens only.",
-                comment: "Validation error for a slug.",
-              });
+                  id: "registry-common.create.slug-invalid-path",
+                  message: "Use lowercase letters, digits and hyphens only.",
+                  comment: "Validation error for a slug.",
+                });
         }
       },
       retentionLabel: t({
@@ -346,10 +374,30 @@ export function useCreateMessages() {
       hostnameNote: t({
         id: "registry-common.create.hostname-note",
         message:
-          "Registries for this ecosystem use their own hostname under the registry base domain. If the deployment has no base domain, kurra refuses to create it.",
+          "Registries for this ecosystem are reached on their own hostname under the registry base domain.",
         comment:
           "Helper text shown when the chosen ecosystem is addressed by hostname instead of a path.",
       }),
+      noBaseDomain: t({
+        id: "registry-common.create.no-base-domain",
+        message:
+          "This deployment has no registry base domain, so it can't host registries for this ecosystem. An operator sets one with KURRA_REGISTRY_BASE_DOMAIN.",
+        comment:
+          "Warning under the ecosystem field when the chosen ecosystem needs its own hostname and the deployment has no registry base domain. KURRA_REGISTRY_BASE_DOMAIN is an environment variable, shown as written.",
+      }),
+      noBaseDomainReason: t({
+        id: "registry-common.create.no-base-domain-reason",
+        message: "This deployment has no registry base domain.",
+        comment:
+          "Reason shown beside the disabled create button when the chosen ecosystem needs its own hostname and the deployment has no registry base domain.",
+      }),
+      noBaseDomainOption: (ecosystem: string) =>
+        t({
+          id: "registry-common.create.no-base-domain-option",
+          message: `${ecosystem} (needs a registry base domain)`,
+          comment:
+            "An ecosystem in the list that is disabled because the deployment has no registry base domain. The placeholder is the ecosystem's name.",
+        }),
     }),
     [t, format],
   );

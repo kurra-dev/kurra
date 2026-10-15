@@ -873,6 +873,26 @@ export interface components {
             ecosystem: string;
             kind: components["schemas"]["github_com_kurra-dev_kurra_internal_registries.Kind"];
         };
+        Discovery: {
+            /**
+             * @description BaseURL is this instance's public base URL (KURRA_BASE_URL), without a
+             *     trailing slash: the origin path-addressed registries are served on
+             *     (<base_url>/<ecosystem>/<slug>/).
+             */
+            base_url: string;
+            /**
+             * @description RegistryBaseDomain is the domain hostname-addressed registries live
+             *     under (<slug>.<registry_base_domain>). Empty when none is configured,
+             *     in which case a hostname-addressed registry cannot be created.
+             */
+            registry_base_domain: string;
+            /**
+             * @description RegistryScheme is the scheme clients use to reach a hostname-addressed
+             *     registry: "https", or "http" in a dev setup.
+             * @enum {string}
+             */
+            registry_scheme: "http" | "https";
+        };
         DockerImageAdminResult: {
             /** @description Digests are the manifests the call acted on. */
             digests: string[];

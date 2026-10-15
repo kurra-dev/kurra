@@ -16207,7 +16207,7 @@ msgstr "Helm (classic repository)"
 msgid "registry-common.choice-helm-oci"
 msgstr "Helm (OCI images)"
 
-#. Stand-in for the deployment's registry base domain inside an address. Keep the angle brackets.
+#. Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.base-domain-placeholder"
@@ -16291,11 +16291,65 @@ msgstr "Create registry"
 msgid "registry-common.create.hosted-title"
 msgstr "Create hosted registry"
 
+#. Helper text of the hostname field. The placeholder is the full address clients will use, with the hostname filled in.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-description"
+msgstr "Clients use {address}. You can't change the hostname, and kurra never reuses it, even after you remove the registry."
+
+#. Validation error for a hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-hyphen-edge"
+msgstr "A hostname can't start or end with a hyphen."
+
+#. Validation error for a hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-hyphen-pair"
+msgstr "A hostname can't have hyphens in its third and fourth positions."
+
+#. Validation error for a hostname, which becomes the first part of the registry's address.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-invalid"
+msgstr "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot."
+
+#. Label of the field for a registry's hostname, the first part of the address it is reached on. The rest of the address, the registry base domain, is shown beside the field.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-label"
+msgstr "Hostname"
+
 #. Helper text shown when the chosen ecosystem is addressed by hostname instead of a path.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hostname-note"
 msgstr "Registries for this ecosystem use their own hostname under the registry base domain. If the deployment has no base domain, kurra refuses to create it."
+
+#. Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-placeholder"
+msgstr "<hostname>"
+
+#. Validation error for a hostname. xn-- is the prefix of internationalized domain names and is shown as typed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-punycode"
+msgstr "A hostname can't start with xn--, which marks an internationalized domain name."
+
+#. Validation error when the hostname field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-required"
+msgstr "Enter a hostname."
+
+#. Validation error when the hostname is kept for kurra itself.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-reserved"
+msgstr "kurra reserves that hostname. Choose a different one."
 
 #. Notification after a mirror is added. The placeholder is the mirror name.
 #. js-lingui-explicit-id
@@ -16344,6 +16398,24 @@ msgstr "Name"
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.name-too-long"
 msgstr "Use {max} characters or fewer."
+
+#. Warning under the ecosystem field when the chosen ecosystem needs its own hostname and the deployment has no registry base domain. KURRA_REGISTRY_BASE_DOMAIN is an environment variable, shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.no-base-domain"
+msgstr "This deployment has no registry base domain, so it can't host registries for this ecosystem. An operator sets one with KURRA_REGISTRY_BASE_DOMAIN."
+
+#. An ecosystem in the list that is disabled because the deployment has no registry base domain. The placeholder is the ecosystem's name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.no-base-domain-option"
+msgstr "{ecosystem} (needs a registry base domain)"
+
+#. Reason shown beside the disabled create button when the chosen ecosystem needs its own hostname and the deployment has no registry base domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.no-base-domain-reason"
+msgstr "This deployment has no registry base domain."
 
 #. Validation error for the upstream URL. The network allowlist is the organization's list of approved private network ranges that mirrors may reach.
 #. js-lingui-explicit-id
@@ -16402,18 +16474,6 @@ msgstr "A slug can't start or end with a hyphen."
 #. Validation error for a slug.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-hyphen-pair"
-msgstr "A slug can't have hyphens in its third and fourth positions."
-
-#. Validation error for a slug on a registry that is addressed by its own hostname.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-invalid-hostname"
-msgstr "Use lowercase letters, digits and hyphens. The slug becomes the first label of the registry's hostname."
-
-#. Validation error for a slug.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-invalid-path"
 msgstr "Use lowercase letters, digits and hyphens only."
 
@@ -16429,23 +16489,11 @@ msgstr "Slug"
 msgid "registry-common.create.slug-placeholder"
 msgstr "<slug>"
 
-#. Validation error for a slug. xn-- is the prefix of internationalized domain names and is shown as typed.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-punycode"
-msgstr "A slug can't start with xn--."
-
 #. Validation error when the slug field is empty.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-required"
 msgstr "Enter a slug."
-
-#. Validation error when the slug is kept for kurra itself.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-reserved"
-msgstr "kurra reserves that slug. Choose a different one."
 
 #. Validation error when the slug is already in use.
 #. js-lingui-explicit-id
@@ -16608,6 +16656,18 @@ msgstr "You can't change the slug, ecosystem or address, because clients and loc
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.failed"
 msgstr "Couldn't save the changes. {reason}"
+
+#. Helper text of the read-only hostname field in the edit form. A lockfile records the exact packages a project installed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.hostname-help"
+msgstr "This is the address clients use. It can't change, because clients and lockfiles record it."
+
+#. Label of the read-only field that shows the full hostname a registry is reached on, such as team-a.registry.example.com.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.hostname-label"
+msgstr "Hostname"
 
 #. Validation error for a whole-number setting with a range.
 #. js-lingui-explicit-id

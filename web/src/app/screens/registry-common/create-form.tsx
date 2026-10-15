@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
+import { AffixInput } from "@/components/affix-input";
 import { Chip } from "@/components/chip-scoped-label";
 import {
   CreateEditField,
@@ -21,7 +22,7 @@ import { Switch } from "@/components/switch";
 import { TextInput } from "@/components/text-input";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useCreateRegistry } from "../../lib/queries/registries";
+import { useCreateRegistry, useDiscovery } from "../../lib/queries/registries";
 import type {
   CreateRegistryInput,
   Registry,
@@ -107,7 +108,20 @@ export function CreateRegistryForm({
   const [slug, setSlug] = useState("");
   const created = useRef<Registry | null>(null);
   const mirror = kind === "mirror";
-  const urlHint = m.addressHint(addressing, selected.ecosystem, slug);
+  const hostnameAddressed = addressing === "hostname";
+  const discovery = useDiscovery();
+  const baseDomain = discovery.data?.registry_base_domain ?? "";
+  // Only a deployment that answered with no base domain is known to lack one; until then the server decides on save.
+  const noBaseDomain = discovery.isSuccess && baseDomain === "";
+  // Path registries are served on the instance's public base URL; the browser's own origin stands in until it is known.
+  const origin = discovery.data?.base_url ?? window.location.origin;
+  const urlHint = hostnameAddressed
+    ? m.hostnameAddress(
+        discovery.data?.registry_scheme ?? "https",
+        slug,
+        baseDomain,
+      )
+    : m.pathAddress(origin, selected.ecosystem, slug);
 
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
@@ -116,7 +130,7 @@ export function CreateRegistryForm({
       errors.display_name = m.nameTooLong;
     const slugProblem = validateSlug(text(values.get("slug")), addressing);
     if (slugProblem)
-      errors.slug = m.slugProblem(slugProblem, addressing === "hostname");
+      errors.slug = m.slugProblem(slugProblem, hostnameAddressed);
     if (mirror) {
       const p = validateUpstreamUrl(text(values.get("upstream_url")));
       if (p)
@@ -199,7 +213,11 @@ export function CreateRegistryForm({
         if (created.current) onCreated(created.current);
       }}
       {...(navigationBlocker ? { navigationBlocker } : {})}
-      {...(locked ? { unavailable: { reason: copy.licenseReason } } : {})}
+      {...(locked
+        ? { unavailable: { reason: copy.licenseReason } }
+        : hostnameAddressed && noBaseDomain
+          ? { unavailable: { reason: m.noBaseDomainReason } }
+          : {})}
     >
       <CreateEditField name="ecosystem" required>
         <FieldLabel>{m.ecosystemLabel}</FieldLabel>
@@ -212,15 +230,22 @@ export function CreateRegistryForm({
         >
           <SelectTrigger />
           <SelectContent>
-            {sortedChoices().map((c) => (
-              <SelectItem key={c.id} value={c.id}>
-                {c.label}
-              </SelectItem>
-            ))}
+            {sortedChoices().map((c) => {
+              const blocked =
+                noBaseDomain &&
+                addressingFor(c.ecosystem, c.settings) === "hostname";
+              return (
+                <SelectItem key={c.id} value={c.id} disabled={blocked}>
+                  {blocked ? m.noBaseDomainOption(c.label) : c.label}
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
-        {addressing === "hostname" ? (
-          <FieldDescription>{m.hostnameNote}</FieldDescription>
+        {hostnameAddressed ? (
+          <FieldDescription>
+            {noBaseDomain ? m.noBaseDomain : m.hostnameNote}
+          </FieldDescription>
         ) : null}
       </CreateEditField>
 
@@ -231,15 +256,30 @@ export function CreateRegistryForm({
       </CreateEditField>
 
       <CreateEditField name="slug" required>
-        <FieldLabel>{m.slugLabel}</FieldLabel>
-        <TextInput
+        <FieldLabel>
+          {hostnameAddressed ? m.hostnameLabel : m.slugLabel}
+        </FieldLabel>
+        {/* One component for both addressings, so switching ecosystem keeps what was typed. */}
+        <AffixInput
           name="slug"
           identifier
           autoComplete="off"
           inputMode="text"
           onValueChange={setSlug}
+          {...(hostnameAddressed
+            ? baseDomain
+              ? { trailing: `.${baseDomain}` }
+              : {}
+            : {
+                leading: `${origin}/${selected.ecosystem}/`,
+                trailing: "/",
+              })}
         />
-        <FieldDescription>{m.slugDescription(urlHint)}</FieldDescription>
+        <FieldDescription>
+          {hostnameAddressed
+            ? m.hostnameDescription(urlHint)
+            : m.slugDescription(urlHint)}
+        </FieldDescription>
       </CreateEditField>
 
       {mirror ? (

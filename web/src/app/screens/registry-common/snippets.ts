@@ -23,7 +23,7 @@ interface Plan {
 
 export interface SnippetContext {
   registry: Registry;
-  /** This origin: the host of the admin API and of every path-addressed registry. */
+  /** The public base URL: the host of the admin API and of every path-addressed registry. */
   origin: string;
   tenantId: string;
 }

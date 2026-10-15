@@ -1037,6 +1037,10 @@ func NewRouter(deps Deps) http.Handler {
 	// Which ecosystems each control covers — the same for every tenant, and
 	// needed by the console beside the settings that name an ecosystem.
 	admin.GET("/control-coverage", controlCoverageHandler())
+	// The registry base domain and scheme — the same for every tenant, and
+	// needed by the console to show a hostname-addressed registry's address
+	// before it exists.
+	admin.GET("/discovery", discoveryHandler(deps))
 	// The full permission catalog — see listPermissionsHandler's doc.
 	// Same "no RequireAdminPermission" posture as /me: available to any
 	// authenticated principal, any role, any license tier — it's

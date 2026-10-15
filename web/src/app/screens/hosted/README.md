@@ -54,8 +54,8 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
 - **Storage**: the bucket is the tenant's own (`GET /tenants/{t}/bucket`, `bucket:read`, `404` = none configured). Per-registry usage (object or byte counts) is not in
   the API.
 
-Not in the API (so not on the page): `strict_mode` at creation, per-registry storage or artifact counts, the registry base domain or public base URL (so the page builds
-path URLs from its own origin and hostname URLs from `hostname`), a list of what is published in a registry (only per-ecosystem endpoints such as `helm-charts`), a
+Not in the API (so not on the page): `strict_mode` at creation, per-registry storage or artifact counts (the public base URL and registry base domain come from `GET /api/v1/discovery`, and a registry's own `hostname` is
+shown as it is), a list of what is published in a registry (only per-ecosystem endpoints such as `helm-charts`), a
 publisher or token scope for a hosted registry.
 
 ## Design
@@ -113,7 +113,7 @@ marked), shared `Timestamp` for every time.
 - **Reserved names live in the drawer**, not a separate page: with strict mode on they are the registry's publish allowlist, and the person who creates a registry needs them at once.
 - **Storage is one line plus a drawer fact**, not a column: every registry of the tenant is in the same bucket, so a column would repeat one value. The drawer shows the exact prefix.
 - **Snippets are per ecosystem and per kind** (Configure, Publish, Install), derived from the docs and the hosted handlers. Where an ecosystem has no push protocol (Go, Composer, Terraform, apt, RPM, apk) the
-  Publish tab is the admin upload call and a note says it needs an admin token. The base URL is this origin for path-addressed registries (the API exposes no public base URL); hostname-addressed ones use
+  Publish tab is the admin upload call and a note says it needs an admin token. The base URL is the deployment's public base URL (`GET /api/v1/discovery`, the browser's origin until it answers) for path-addressed registries; hostname-addressed ones use
   their own host from the registry.
 - **No signing keys, pending Release or repomd, tombstones, per-version remove, yank, deprecate or abandoned UI**: these are per-ecosystem operations on content, a later task. The page covers the
   registry resource, reservations and the previously published names.

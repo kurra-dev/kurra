@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
+import { AffixInput } from "@/components/affix-input";
 import { Chip } from "@/components/chip-scoped-label";
 import {
   CreateEditField,
@@ -100,7 +101,9 @@ export function EditRegistryForm({
     registry.settings,
     delivery,
   );
-  const count = (mirror ? 4 : 3) + fields.length;
+  const hostname =
+    registry.addressing === "hostname" ? registry.hostname : undefined;
+  const count = (mirror ? 4 : 3) + fields.length + (hostname ? 1 : 0);
   const strictNow = registry.strict_mode ?? true;
 
   const validate = (values: FormData): FormErrors => {
@@ -210,6 +213,22 @@ export function EditRegistryForm({
           inputMode="text"
         />
       </CreateEditField>
+
+      {hostname ? (
+        <CreateEditField name="hostname">
+          <FieldLabel>{m.hostnameLabel}</FieldLabel>
+          <AffixInput
+            identifier
+            readOnly
+            copyable
+            copyNoun={m.hostnameLabel}
+            value={hostname}
+            autoComplete="off"
+            inputMode="text"
+          />
+          <FieldDescription>{m.hostnameHelp}</FieldDescription>
+        </CreateEditField>
+      ) : null}
 
       {mirror ? (
         <>

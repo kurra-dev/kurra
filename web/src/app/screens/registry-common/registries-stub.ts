@@ -10,6 +10,7 @@ import type {
   AllowlistEntry,
   DeliveryCapability,
   DeliveryCapabilityEntry,
+  Discovery,
   EverHostedName,
   Registry,
   Reservation,
@@ -181,6 +182,8 @@ export interface RegistryWorld {
   settingsStatus?: number;
   /** GET /api/v1/delivery-capabilities; the default is the server's table. */
   capabilities?: DeliveryCapabilityEntry[];
+  /** GET /api/v1/discovery; the default is `https://kurra.example.com` with the registry base domain `registry.example.com`. */
+  discovery?: Discovery;
   /** The mirror allowlist: rows, or a status to answer instead (404 = not in this edition). */
   allowlist?: AllowlistEntry[];
   allowlistStatus?: number;
@@ -366,6 +369,14 @@ export function stubRegistriesApi(world: RegistryWorld) {
           });
     if (p === "/api/v1/delivery-capabilities")
       return json({ data: world.capabilities ?? capabilityTable() });
+    if (p === "/api/v1/discovery")
+      return json(
+        world.discovery ?? {
+          base_url: "https://kurra.example.com",
+          registry_base_domain: "registry.example.com",
+          registry_scheme: "https",
+        },
+      );
     if (p === "/api/v1/tenants/t1/settings")
       return world.settingsStatus
         ? failure(world.settingsStatus, "forbidden", "no")

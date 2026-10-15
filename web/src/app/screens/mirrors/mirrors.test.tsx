@@ -528,7 +528,7 @@ describe("Mirrors: add", () => {
     name?: string,
   ) => {
     if (name) await user.type(within(dialog).getByLabelText(/^Name/), name);
-    await user.type(within(dialog).getByLabelText(/^Slug/), slug);
+    await user.type(within(dialog).getByLabelText(/^(Slug|Hostname)/), slug);
     await user.type(within(dialog).getByLabelText(/^Upstream URL/), url);
   };
   const submit = (user: User, dialog: HTMLElement) =>
@@ -540,7 +540,9 @@ describe("Mirrors: add", () => {
     const { user } = renderPage(admin, {}, { search: spy });
     const dialog = await openAdd(user);
     expect(
-      within(dialog).getByText(/Clients use \/npm\/<slug>\//),
+      await within(dialog).findByText(
+        /Clients use https:\/\/kurra\.example\.com\/npm\/<slug>\//,
+      ),
     ).toBeInTheDocument();
     await fill(
       user,
@@ -609,7 +611,7 @@ describe("Mirrors: add", () => {
     await user.click(await screen.findByRole("option", { name: "Docker" }));
     await fill(user, dialog, "quay", "https://quay.io");
     expect(
-      within(dialog).getByText(/https:\/\/quay\.<base domain>/),
+      await within(dialog).findByText(/https:\/\/quay\.registry\.example\.com/),
     ).toBeInTheDocument();
     await submit(user, dialog);
     await waitFor(() =>
@@ -664,7 +666,7 @@ describe("Mirrors: add", () => {
     await fill(user, dialog, "registry", "https://quay.io");
     await submit(user, dialog);
     expect(
-      await within(dialog).findByText(/kurra reserves that slug/),
+      await within(dialog).findByText(/kurra reserves that hostname/),
     ).toBeInTheDocument();
     expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
   });
@@ -860,7 +862,7 @@ describe("Mirrors: delivery mode", () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "helm-oci" });
     const page = await formPage("Add mirror");
-    await user.type(within(page).getByLabelText(/^Slug/), "charts");
+    await user.type(within(page).getByLabelText(/^Hostname/), "charts");
     await user.type(
       within(page).getByLabelText(/^Upstream URL/),
       "https://ghcr.io",
@@ -1156,6 +1158,40 @@ describe("Mirrors: no object storage", () => {
 });
 
 describe("Mirrors: detail drawer", () => {
+  it("points clients at the deployment's public base URL, in the drawer and its install snippet", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    expect(window.location.origin).not.toBe("https://kurra.example.com");
+    await user.click(within(t).getByText("Public npm"));
+    const drawer = await screen.findByRole("dialog", { name: "Public npm" });
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent("https://kurra.example.com/npm/npmjs/"),
+    );
+    expect(drawer.textContent).not.toContain(window.location.origin);
+  });
+
+  it("reaches a hostname-addressed mirror over http when the deployment's base URL is plain http", async () => {
+    stubRegistriesApi(
+      world({
+        discovery: {
+          base_url: "http://localhost:8080",
+          registry_base_domain: "registry.test",
+          registry_scheme: "http",
+        },
+      }),
+    );
+    const { user } = renderPage();
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    await user.click(within(t).getByText("Docker Hub"));
+    const drawer = await screen.findByRole("dialog", { name: "Docker Hub" });
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent("http://hub.registry.test"),
+    );
+  });
+
   it("opens from a row and shows how clients reach it, where it pulls from and the credential", async () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage();
@@ -1356,6 +1392,175 @@ describe("Mirrors: allowlist in the drawer", () => {
     expect(
       await within(drawer).findByText(/saved, but kurra doesn't enforce them/),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Mirrors: hostname-addressed registries", () => {
+  const hostnameField = (page: HTMLElement) =>
+    within(page).findByLabelText(/^Hostname/);
+
+  it("shows the real address, with the base domain beside the field, before anything is submitted", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    expect(
+      await within(page).findByText(".registry.example.com"),
+    ).toBeInTheDocument();
+    expect(
+      within(page).getByText(/https:\/\/<hostname>\.registry\.example\.com/),
+    ).toBeInTheDocument();
+    await user.type(await hostnameField(page), "team-a");
+    expect(
+      within(page).getByText(/https:\/\/team-a\.registry\.example\.com/),
+    ).toBeInTheDocument();
+  });
+
+  it("prefixes a path registry's slug with the deployment's public base URL, not the console's own origin", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "npm" });
+    const page = await formPage("Add mirror");
+    expect(
+      await within(page).findByText("https://kurra.example.com/npm/"),
+    ).toBeInTheDocument();
+    expect(window.location.origin).not.toBe("https://kurra.example.com");
+    expect(
+      page.querySelector('[data-slot="affix-input-trailing"]'),
+    ).toHaveTextContent("/");
+    await user.type(within(page).getByLabelText(/^Slug/), "corp");
+    expect(
+      within(page).getByText(
+        /Clients use https:\/\/kurra\.example\.com\/npm\/corp\//,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("uses the scheme and base domain the deployment reports", async () => {
+    stubRegistriesApi(
+      world({
+        discovery: {
+          base_url: "http://localhost:8080",
+          registry_base_domain: "local.kurra.dev",
+          registry_scheme: "http",
+        },
+      }),
+    );
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await user.type(await hostnameField(page), "team-a");
+    expect(
+      await within(page).findByText(/http:\/\/team-a\.local\.kurra\.dev/),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a dot", "team.a", /one DNS label, so it can't contain a dot/],
+    ["an uppercase letter", "Team", /one DNS label, so it can't contain a dot/],
+    ["a leading hyphen", "-team", /can't start or end with a hyphen/],
+    ["a trailing hyphen", "team-", /can't start or end with a hyphen/],
+    ["an xn-- prefix", "xn--team", /can't start with xn--/],
+    ["hyphens in positions 3 and 4", "ab--cd", /third and fourth positions/],
+    ["a reserved label", "registry", /kurra reserves that hostname/],
+    ["more than 63 characters", "a".repeat(64), /63 characters or fewer/],
+  ])(
+    "refuses a hostname with %s on the form, naming the rule",
+    async (_what, value, message) => {
+      const fn = stubRegistriesApi(world());
+      const { user } = renderPage(admin, { new: "docker" });
+      const page = await formPage("Add mirror");
+      const input = await hostnameField(page);
+      await user.click(input);
+      await user.paste(value);
+      await user.tab();
+      expect(await within(page).findByText(message)).toBeInTheDocument();
+      expect(input).toHaveAttribute("aria-invalid", "true");
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+    },
+  );
+
+  it("says so before submitting when the deployment has no base domain", async () => {
+    const fn = stubRegistriesApi(
+      world({
+        discovery: {
+          base_url: "https://kurra.example.com",
+          registry_base_domain: "",
+          registry_scheme: "https",
+        },
+      }),
+    );
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    expect(
+      await within(page).findByText(/An operator sets one with/),
+    ).toBeInTheDocument();
+    const add = within(page).getByRole("button", { name: "Add mirror" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    await user.click(add);
+    expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+
+    await user.click(
+      within(page).getByRole("combobox", { name: /^Ecosystem/ }),
+    );
+    expect(
+      await screen.findByRole("option", {
+        name: "Docker (needs a registry base domain)",
+      }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("option", { name: "npm" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("switches the field and its address between path and hostname addressing, keeping what was typed", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "npm" });
+    const page = await formPage("Add mirror");
+    await user.type(within(page).getByLabelText(/^Slug/), "shared");
+    expect(
+      await within(page).findByText(
+        /Clients use https:\/\/kurra\.example\.com\/npm\/shared\//,
+      ),
+    ).toBeInTheDocument();
+    expect(within(page).queryByText(".registry.example.com")).toBeNull();
+
+    await user.click(
+      within(page).getByRole("combobox", { name: /^Ecosystem/ }),
+    );
+    await user.click(await screen.findByRole("option", { name: "Docker" }));
+    expect(await hostnameField(page)).toHaveValue("shared");
+    expect(
+      await within(page).findByText(".registry.example.com"),
+    ).toBeInTheDocument();
+    expect(
+      within(page).getByText(/https:\/\/shared\.registry\.example\.com/),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(page).getByRole("combobox", { name: /^Ecosystem/ }),
+    );
+    await user.click(await screen.findByRole("option", { name: "npm" }));
+    expect(within(page).getByLabelText(/^Slug/)).toHaveValue("shared");
+    expect(within(page).queryByText(".registry.example.com")).toBeNull();
+  });
+
+  it("shows the hostname read-only on the Edit form, with Copy and a line saying it can't change", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { edit: "hub" });
+    const page = await formPage("Edit Docker Hub");
+    const hostname = within(page).getByLabelText(/^Hostname/);
+    expect(hostname).toHaveValue("hub.registry.test");
+    expect(hostname).toHaveAttribute("readonly");
+    expect(
+      within(page).getByRole("button", { name: /^Copy/ }),
+    ).toBeInTheDocument();
+    expect(within(page).getByText(/It can't change/)).toBeInTheDocument();
+  });
+
+  it("shows no hostname on the Edit form of a path-addressed registry", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { edit: "deb" });
+    const page = await formPage("Edit Debian");
+    expect(within(page).queryByLabelText(/^Hostname/)).toBeNull();
   });
 });
 

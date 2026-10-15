@@ -55,6 +55,9 @@ export type DeliveryCapability = Schema<"DeliveryCapability">;
 /** One row of GET /api/v1/delivery-capabilities. Helm appears twice: classic (path) and OCI (hostname). */
 export type DeliveryCapabilityEntry = Schema<"DeliveryCapabilityEntry">;
 
+/** GET /api/v1/discovery: the registry base domain (empty when the deployment has none) and the scheme clients use for it. */
+export type Discovery = Schema<"Discovery">;
+
 /** The credential schemes the console offers; the spec types `scheme` as a plain string. */
 export type CredentialScheme = "basic" | "bearer" | "raw";
 

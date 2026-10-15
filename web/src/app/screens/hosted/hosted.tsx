@@ -32,6 +32,7 @@ import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
 import {
+  usePublicBaseUrl,
   useRegistries,
   useRestoreRegistry,
 } from "../../lib/queries/registries";
@@ -121,7 +122,7 @@ export function Hosted({
   const tenantId = me.tenant.id;
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const origin = usePublicBaseUrl();
 
   const states = statesOf(search.state);
   const data = useRegistries(

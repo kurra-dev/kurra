@@ -118,7 +118,9 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
   Restore mirror and Purge content (danger, `registries:hard_delete`); purged, nothing more. Each is unavailable with the permission named.
 - **Add dialog** (CEF-01: five controls, so a dialog): an Ecosystem select (14 choices: Helm is offered twice, as a chart repository and as an
   OCI registry, because `settings.oci` is fixed at creation and decides the addressing), Name (optional, defaults to the slug), Slug (immutable and
-  never reused: said in its hint, with the live URL `/npm/<slug>/` or `https://<slug>.<registry base domain>`), Upstream URL, Credential (a select of
+  never reused: said in its hint, with the live URL `<base_url>/npm/<slug>/`, `base_url` being the public base URL from `GET /api/v1/discovery`, shown as `AffixInput` prefix and suffix around the field; for a hostname-addressed ecosystem the field is **Hostname**, the registry
+  base domain from `GET /api/v1/discovery` is a fixed suffix beside it (`AffixInput`) and the hint shows the full address; with no base domain
+  those ecosystems are disabled in the list and Add is unavailable, with the reason), Upstream URL, Credential (a select of
   the tenant's credentials with "None (anonymous)", with a link to Credentials; disabled with the reason when `credentials:read` is missing).
   Validation runs on blur and submit with the server's rules (the slug rules differ for hostname-addressed ecosystems). A `409` lands on the slug
   field, `422` details on their fields (`ecosystem` carries the "no registry base domain" refusal), the private-network refusal on the URL field with
