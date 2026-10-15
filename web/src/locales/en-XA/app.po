@@ -17111,7 +17111,7 @@ msgstr ""
 msgid "registry-common.settings.apt-architectures-label"
 msgstr ""
 
-#. Option of the PyPI attestations setting.
+#. Option of the attestations setting of a hosted PyPI, npm or Maven registry.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-accept"
@@ -17123,7 +17123,7 @@ msgstr ""
 msgid "registry-common.settings.attestations-help"
 msgstr ""
 
-#. Option of the PyPI attestations setting: kurra drops them and verifies nothing.
+#. Option of the attestations setting of a hosted PyPI, npm or Maven registry: kurra drops them and verifies nothing.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-ignore"
@@ -17135,7 +17135,7 @@ msgstr ""
 msgid "registry-common.settings.attestations-label"
 msgstr ""
 
-#. Option of the PyPI attestations setting: refuse an upload without a valid attestation.
+#. Option of the attestations setting of a hosted PyPI, npm or Maven registry: refuse a publish without a valid attestation.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-require"
@@ -17273,6 +17273,18 @@ msgstr ""
 msgid "registry-common.settings.keep-pruned-label"
 msgstr ""
 
+#. Helper text of the Maven provenance setting. .sigstore.json is a file extension and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.maven-provenance-help"
+msgstr ""
+
+#. Label of the setting for the Sigstore bundles deployed beside the files of a Maven version.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.maven-provenance-label"
+msgstr ""
+
 #. Option: hand the module source to the Terraform client, which fetches it from its own host.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
@@ -17295,6 +17307,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-refuse"
+msgstr ""
+
+#. Helper text of the npm provenance setting. npm publish --provenance is a command and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.npm-provenance-help"
+msgstr ""
+
+#. Label of the setting for the Sigstore provenance bundle of an npm publish.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.npm-provenance-label"
 msgstr ""
 
 #. Helper text of the release validity setting. Valid-Until and Release are apt field and file names and stay as written.

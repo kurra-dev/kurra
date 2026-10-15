@@ -17113,7 +17113,7 @@ msgstr "Every suite declares these architectures and gets an index for each, eve
 msgid "registry-common.settings.apt-architectures-label"
 msgstr "Architectures"
 
-#. Option of the PyPI attestations setting.
+#. Option of the attestations setting of a hosted PyPI, npm or Maven registry.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-accept"
@@ -17125,7 +17125,7 @@ msgstr "Accept and verify (default)"
 msgid "registry-common.settings.attestations-help"
 msgstr "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. It shows that a bundle verifies, not who published it."
 
-#. Option of the PyPI attestations setting: kurra drops them and verifies nothing.
+#. Option of the attestations setting of a hosted PyPI, npm or Maven registry: kurra drops them and verifies nothing.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-ignore"
@@ -17137,7 +17137,7 @@ msgstr "Ignore"
 msgid "registry-common.settings.attestations-label"
 msgstr "Attestations (PEP 740)"
 
-#. Option of the PyPI attestations setting: refuse an upload without a valid attestation.
+#. Option of the attestations setting of a hosted PyPI, npm or Maven registry: refuse a publish without a valid attestation.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-require"
@@ -17275,6 +17275,18 @@ msgstr "Lists cached chart versions that the upstream's index no longer includes
 msgid "registry-common.settings.keep-pruned-label"
 msgstr "Keep versions the upstream pruned"
 
+#. Helper text of the Maven provenance setting. .sigstore.json is a file extension and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.maven-provenance-help"
+msgstr "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. It shows that a bundle verifies, not who published it."
+
+#. Label of the setting for the Sigstore bundles deployed beside the files of a Maven version.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.maven-provenance-label"
+msgstr "Provenance"
+
 #. Option: hand the module source to the Terraform client, which fetches it from its own host.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
@@ -17298,6 +17310,18 @@ msgstr "Module sources kurra can't cache"
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-refuse"
 msgstr "Refuse it"
+
+#. Helper text of the npm provenance setting. npm publish --provenance is a command and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.npm-provenance-help"
+msgstr "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. It shows that a bundle verifies, not who published it."
+
+#. Label of the setting for the Sigstore provenance bundle of an npm publish.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.npm-provenance-label"
+msgstr "Provenance"
 
 #. Helper text of the release validity setting. Valid-Until and Release are apt field and file names and stay as written.
 #. js-lingui-explicit-id
