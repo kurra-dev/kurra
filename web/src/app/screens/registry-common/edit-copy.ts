@@ -48,6 +48,31 @@ export function useEditMessages() {
         comment:
           "Shown when someone saves the edit dialog without changing anything.",
       }),
+      widenTitle: t({
+        id: "registry-common.edit.widen-title",
+        message: "Accept more publishers?",
+        comment:
+          "Title of the confirmation shown before a registry's allowed publishers are widened or cleared.",
+      }),
+      widenEffect: t({
+        id: "registry-common.edit.widen-effect",
+        message:
+          "This registry will accept provenance from publishers it rejects now, or from any publisher if you clear the list. Publishes already made aren't checked again. The change is recorded in the audit log.",
+        comment:
+          "Body of the confirmation shown before a registry's allowed publishers are widened or cleared. Provenance is the record of how a package was built.",
+      }),
+      widenConfirm: t({
+        id: "registry-common.edit.widen-confirm",
+        message: "Save allowed publishers",
+        comment:
+          "Confirm button of the confirmation shown before a registry's allowed publishers are widened or cleared.",
+      }),
+      notSaved: t({
+        id: "registry-common.edit.not-saved",
+        message: "Not saved. Your changes are still here.",
+        comment:
+          "Shown in the edit dialog after someone cancels the confirmation instead of saving.",
+      }),
       scope: (tenant: string) =>
         t({
           id: "registry-common.edit.scope",
