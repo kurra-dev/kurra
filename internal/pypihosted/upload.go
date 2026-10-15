@@ -254,12 +254,12 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 		if policy == registries.AttestationsRequireValid {
 			// Before anything is written: a bundle that does not verify
 			// publishes nothing.
-			ok, err := atts.verify(ctx, e.Provenance, reg.TenantID, normalizedName, up.sha256)
+			ok, err := atts.verify(ctx, e.Provenance, reg.TenantID, normalizedName, up.sha256, registries.AttestationPublishers(reg.Settings))
 			if err != nil {
 				return &uploadRejected{status: http.StatusBadGateway, message: "The attestations could not be verified right now. Retry shortly."}
 			}
 			if !ok {
-				return &uploadRejected{status: http.StatusBadRequest, message: "The attestations did not verify against the uploaded file; this registry requires valid attestations."}
+				return &uploadRejected{status: http.StatusBadRequest, message: "The attestations did not verify against the uploaded file, or were signed by a publisher this registry does not allow; this registry requires valid attestations."}
 			}
 		}
 		art := registry.Artifact{Ecosystem: pypiPublishedEcosystem, Name: normalizedName, Version: f.Version, Path: f.Filename, StorageKey: f.BlobKey(reg.ID)}
@@ -331,7 +331,7 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 	// durably stored, and never block the upload either way. Require-valid
 	// already verified them before anything was written.
 	if atts != nil && policy == registries.AttestationsAccept && e.Provenance != nil {
-		atts.verifyQuietly(c.Request.Context(), e.Provenance, reg.TenantID, normalizedName, up.sha256)
+		atts.verifyQuietly(c.Request.Context(), e.Provenance, reg.TenantID, normalizedName, up.sha256, registries.AttestationPublishers(reg.Settings))
 	}
 	c.String(http.StatusOK, "")
 }

@@ -678,7 +678,11 @@ export interface components {
             /**
              * @description Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
              *     registry accepts "attestations": "ignore", "accept" (the default) or
-             *     "require-valid". A Docker mirror accepts "blob_fetch_mode":
+             *     "require-valid", and "attestation_publishers", a list of patterns ("*"
+             *     matches any run of characters) of which the signer of a bundle must
+             *     match one, else the bundle is recorded as failed; the signer is the
+             *     workflow its certificate names, else its source repository, else its
+             *     subject. Changing the list is audited. A Docker mirror accepts "blob_fetch_mode":
              *     "cache_first" (the default: a layer is downloaded, scanned and checked
              *     against policy before it is served) or "direct" (the layer is streamed
              *     to the client while it is stored, so the first pull of a layer is not

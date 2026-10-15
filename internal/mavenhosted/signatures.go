@@ -242,7 +242,7 @@ func (e *Handler) reverifyBundles(ctx context.Context, principal auth.Principal,
 		if err != nil {
 			return err
 		}
-		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence)
+		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence, registries.AttestationPublishers(reg.Settings))
 		if err != nil {
 			return err
 		}
@@ -351,7 +351,7 @@ func bundlePromotionCheck(files []mavenpackage.File) error {
 		case !ok:
 			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + f.Path + sigstoreSuffix + " is missing"}
 		case bundle.SigState == mavenpackage.SigInvalid && bundle.SigCurrent(f):
-			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + bundle.Path + " does not verify against " + f.Path}
+			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + bundle.Path + " does not verify against " + f.Path + ", or its signer is not a publisher this registry allows"}
 		case bundle.SigState != mavenpackage.SigValid || !bundle.SigCurrent(f):
 			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + bundle.Path + " has not been verified against " + f.Path}
 		}

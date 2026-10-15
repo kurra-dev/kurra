@@ -13,9 +13,21 @@ import (
 // attestations, an npm provenance bundle, a Maven `.sigstore.json`.
 const SettingAttestations = "attestations"
 
-// Attestation policies. Verification is of the bundle's signature and
-// certificate chain only: kurra does not check which publisher identity
-// signed, so require-valid shows that a bundle verifies, not who published.
+// SettingAttestationPublishers lists the signer identities, as patterns, a
+// hosted registry accepts a bundle from. Empty accepts any signer.
+const SettingAttestationPublishers = "attestation_publishers"
+
+// Bounds on the publisher list, the same as a tenant's, so a settings write
+// cannot grow without limit.
+const (
+	MaxAttestationPublishers      = 200
+	MaxAttestationPublisherLength = 256
+)
+
+// Attestation policies. A bundle is checked for its signature and certificate
+// chain; unless the registry lists attestation_publishers, kurra does not check
+// which publisher identity signed, so require-valid shows that a bundle
+// verifies, not who published.
 const (
 	// AttestationsIgnore drops attestations: nothing is stored or verified.
 	AttestationsIgnore = "ignore"
@@ -33,6 +45,53 @@ func AttestationPolicy(settings map[string]any) string {
 		return p
 	}
 	return AttestationsAccept
+}
+
+// AttestationPublishers is the attestation_publishers setting: the patterns a
+// bundle's signer must match one of, trimmed, empty when unset.
+func AttestationPublishers(settings map[string]any) []string {
+	var raw []string
+	switch list := settings[SettingAttestationPublishers].(type) {
+	case []string:
+		raw = list
+	case []any:
+		for _, v := range list {
+			if s, ok := v.(string); ok {
+				raw = append(raw, s)
+			}
+		}
+	}
+	var out []string
+	for _, s := range raw {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func validateAttestationPublishers(value any) error {
+	var raw []any
+	switch list := value.(type) {
+	case []any:
+		raw = list
+	case []string:
+		for _, s := range list {
+			raw = append(raw, s)
+		}
+	default:
+		return &SettingsError{Key: SettingAttestationPublishers, Message: "must be a list of patterns"}
+	}
+	if len(raw) > MaxAttestationPublishers {
+		return &SettingsError{Key: SettingAttestationPublishers, Message: fmt.Sprintf("may list at most %d patterns", MaxAttestationPublishers)}
+	}
+	for _, v := range raw {
+		s, ok := v.(string)
+		if !ok || strings.TrimSpace(s) == "" || len(s) > MaxAttestationPublisherLength {
+			return &SettingsError{Key: SettingAttestationPublishers, Message: fmt.Sprintf("must hold non-empty patterns of at most %d characters", MaxAttestationPublisherLength)}
+		}
+	}
+	return nil
 }
 
 // Settings of a hosted Maven registry.
@@ -355,12 +414,17 @@ func validateMavenSettings(kind Kind, settings map[string]any) error {
 	for key, value := range settings {
 		values, known := allowed[key]
 		switch {
-		case kind != KindHosted && known:
+		case kind != KindHosted && (known || key == SettingAttestationPublishers):
 			return &SettingsError{Key: key, Message: "applies to hosted registries only"}
 		case kind != KindHosted:
 			continue
+		case key == SettingAttestationPublishers:
+			if err := validateAttestationPublishers(value); err != nil {
+				return err
+			}
+			continue
 		case !known:
-			return &SettingsError{Key: key, Message: "is not a setting of a hosted Maven registry; they are " + SettingVersionPolicy + ", " + SettingSignaturePolicy + " and " + SettingAttestations}
+			return &SettingsError{Key: key, Message: "is not a setting of a hosted Maven registry; they are " + SettingVersionPolicy + ", " + SettingSignaturePolicy + ", " + SettingAttestations + " and " + SettingAttestationPublishers}
 		}
 		if p, ok := value.(string); !ok || !slices.Contains(values, p) {
 			return &SettingsError{Key: key, Message: "must be one of " + strings.Join(values, ", ")}
@@ -762,20 +826,29 @@ func validateEcosystemSettings(ecosystem string, kind Kind, settings map[string]
 var attestationPolicies = []string{AttestationsIgnore, AttestationsAccept, AttestationsRequireValid}
 
 // validateAttestationSettings checks the settings of a registry whose only
-// setting is its attestation policy, and only when it is hosted.
+// settings are its attestation policy and the publishers it allows, and only
+// when it is hosted.
 func validateAttestationSettings(name string, kind Kind, settings map[string]any) error {
 	if kind != KindHosted {
-		if _, set := settings[SettingAttestations]; set {
-			return &SettingsError{Key: SettingAttestations, Message: "applies to hosted registries only"}
+		for _, key := range []string{SettingAttestations, SettingAttestationPublishers} {
+			if _, set := settings[key]; set {
+				return &SettingsError{Key: key, Message: "applies to hosted registries only"}
+			}
 		}
 		return nil
 	}
 	for key, value := range settings {
-		if key != SettingAttestations {
-			return &SettingsError{Key: key, Message: "is not a setting of a hosted " + name + " registry; the only one is " + SettingAttestations}
-		}
-		if p, ok := value.(string); !ok || !slices.Contains(attestationPolicies, p) {
-			return &SettingsError{Key: key, Message: "must be one of " + strings.Join(attestationPolicies, ", ")}
+		switch key {
+		case SettingAttestations:
+			if p, ok := value.(string); !ok || !slices.Contains(attestationPolicies, p) {
+				return &SettingsError{Key: key, Message: "must be one of " + strings.Join(attestationPolicies, ", ")}
+			}
+		case SettingAttestationPublishers:
+			if err := validateAttestationPublishers(value); err != nil {
+				return err
+			}
+		default:
+			return &SettingsError{Key: key, Message: "is not a setting of a hosted " + name + " registry; they are " + SettingAttestations + " and " + SettingAttestationPublishers}
 		}
 	}
 	return nil

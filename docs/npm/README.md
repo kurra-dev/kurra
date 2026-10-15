@@ -223,8 +223,19 @@ setting (below):
   (400), does not verify (400) or cannot be checked right now (502). Under
   `require-valid` the bundle is checked before the tarball is stored, so a
   refused publish stores nothing; a build with no verifier refuses every
-  publish to such a registry (403). Only the bundle is checked, not which
-  identity signed it.
+  publish to such a registry (403).
+- **Allowed publishers.** The registry's `attestation_publishers` is a list of
+  patterns (`*` matches any run of characters; at most 200, of at most 256
+  characters each) of which the bundle's signer must match one. The signer is
+  the workflow the signing certificate names (the workflow URL and ref on
+  GitHub Actions), else its source repository, else its subject, the same
+  string a mirror's tenant list is matched against. A bundle that verifies but
+  is signed by anyone else, or names no signer, is recorded as `failed` with a
+  reason naming the signer and the allowed patterns, and `require-valid`
+  refuses the publish. With no list any signer is accepted. The list is checked
+  at publish only, so changing it does not re-judge earlier publishes; every
+  change is audited (`registry.attestation_publishers`, with the list it
+  replaced).
 - Surfaces on the same package-detail lookup every other ecosystem's
   `attestations` field already uses (`GET .../artifacts/lookup`): a
   self-published package (`ecosystem=npm-published`) now also gets a
@@ -659,5 +670,5 @@ A hosted registry checks these when a file is published, against the keys regist
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Registry signature | — Not covered | Nothing is checked when a package is published. |
-| Build attestation | ○ Partial | The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature. |
+| Build attestation | ○ Partial | The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
 <!-- controlcoverage:end -->

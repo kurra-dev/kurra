@@ -614,8 +614,19 @@ and served like any file; with a verifier configured
   committed (the metadata PUT or the promotion), against each file's bytes as they
   are then, so the order of the deploy does not matter and a re-run once the
   bundles are right makes the version available. A build with no verifier refuses
-  every deploy to such a registry (403). Only the bundle is checked, not which
-  identity signed it.
+  every deploy to such a registry (403).
+- **Allowed publishers.** The registry's `attestation_publishers` is a list of
+  patterns (`*` matches any run of characters; at most 200, of at most 256
+  characters each) of which each bundle's signer must match one. The signer is
+  the workflow the signing certificate names, else its source repository, else
+  its subject (the certificate of a bundle signed outside GitHub Actions names
+  only a subject), the same string a mirror's tenant list is matched against. A
+  bundle that verifies but is signed by anyone else, or names no signer, is
+  recorded as `failed` with a reason naming the signer and the allowed patterns,
+  and under `require-valid` keeps the version unavailable. With no list any
+  signer is accepted. The list is checked when the bundle is judged, so changing
+  it does not re-judge versions already available; every change is audited
+  (`registry.attestation_publishers`, with the list it replaced).
 - Gated by `entitlement.FeatureSLSAProvenance`, and surfaces on the same
   package-detail lookup as npm and PyPI. Deployed artifacts get a catalog row too.
 - Verified end-to-end, in both PUT orderings, against a real, live-fetched jar
@@ -677,5 +688,5 @@ A hosted registry checks these when a file is published, against the keys regist
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Registry signature | ● Covered | The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. |
-| Build attestation | ○ Partial | The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature. |
+| Build attestation | ○ Partial | The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
 <!-- controlcoverage:end -->
