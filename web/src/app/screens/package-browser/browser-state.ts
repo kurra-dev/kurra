@@ -3,6 +3,8 @@ export interface PackageBrowserSelection {
   name?: string;
   version?: string;
   path?: string;
+  /** Which registry's copy, when two registries cached the same version and path. */
+  storage_key?: string;
 }
 
 /** unselected: nothing searched or linked. results: a search, no package picked. selected: split view. */

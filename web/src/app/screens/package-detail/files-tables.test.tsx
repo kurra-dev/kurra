@@ -50,7 +50,47 @@ describe("FilesTable per-row download", () => {
     second.focus();
     await userEvent.keyboard("{Enter}");
     expect(onDownload).toHaveBeenCalledTimes(1);
-    expect(onDownload).toHaveBeenCalledWith("3.6.0", rows[1]!.path);
+    expect(onDownload).toHaveBeenCalledWith("3.6.0", rows[1]!.path, undefined);
+  });
+
+  it("tells two registries' copies of one file apart", async () => {
+    const onDownload = vi.fn();
+    const onSelect = vi.fn();
+    const path = "terraform-provider-random_3.6.0_linux_amd64.zip";
+    const copies = [
+      {
+        ...row(path, "linux_amd64"),
+        storage_key: "key-public",
+        upstream: { name: "Public", host: "p", well_known: true },
+      },
+      {
+        ...row(path, "linux_amd64"),
+        storage_key: "key-internal",
+        upstream: { name: "Internal", host: "i", well_known: false },
+      },
+    ];
+    renderWithProviders(
+      <FilesTable
+        kind="terraform"
+        caption="Platforms"
+        rows={copies}
+        details={copies.map(() => ({ isLoading: false }))}
+        selected={{ version: "3.6.0", path, storageKey: "key-internal" }}
+        onSelect={onSelect}
+        download={{ onDownload }}
+      />,
+    );
+    expect(screen.getByText("Public")).toBeInTheDocument();
+    expect(screen.getByText("Internal")).toBeInTheDocument();
+    const [first, second] = screen.getAllByRole("button", {
+      name: /^Download /,
+    });
+    first!.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onDownload).toHaveBeenLastCalledWith("3.6.0", path, "key-public");
+    second!.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(onDownload).toHaveBeenLastCalledWith("3.6.0", path, "key-internal");
   });
 });
 

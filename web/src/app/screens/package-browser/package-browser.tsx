@@ -40,7 +40,11 @@ export interface PackageBrowserProps {
   /** Stacked layout only: leave the detail and return to the results. */
   onClearSelection?: () => void;
   /** The detail pane switched version: the route replaces (not pushes) the URL. */
-  onVersionChange?: (version: string, path: string) => void;
+  onVersionChange?: (
+    version: string,
+    path: string,
+    storageKey?: string,
+  ) => void;
 }
 
 /**
@@ -288,6 +292,7 @@ export function PackageBrowser({
                 name={selected.name!}
                 version={selected.version}
                 path={selected.path}
+                storageKey={selected.storage_key}
                 onVersionChange={onVersionChange}
               />
             </section>

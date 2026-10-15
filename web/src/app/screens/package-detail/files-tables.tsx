@@ -10,10 +10,13 @@ import type {
   ArtifactSummary,
 } from "../../lib/types-package-detail";
 import {
+  duplicatedRows,
   formatBytes,
   lastPathSegment,
   mavenClassifier,
   platformLabel,
+  registryLabel,
+  rowKey,
   selectionKey,
   parseSelectionKey,
 } from "./format";
@@ -295,11 +298,31 @@ function downloadColumn(
       return (
         <RowDownloadButton
           file={file}
-          loading={dl.pendingId === r.id}
-          onClick={() => dl.onDownload(r.row.version, r.row.path)}
+          loading={
+            dl.pending?.version === r.row.version &&
+            dl.pending.path === r.row.path &&
+            dl.pending.storageKey === r.row.storage_key
+          }
+          onClick={() =>
+            dl.onDownload(r.row.version, r.row.path, r.row.storage_key)
+          }
         />
       );
     },
+  };
+}
+
+// Only shown when two registries cached the same file: the rows then differ by registry alone.
+function registryColumn(t: PackageDetailMessages): TableColumn<FileRow> {
+  return {
+    id: "registry",
+    header: t.colRegistry,
+    priority: 1,
+    width: 144,
+    truncate: "end",
+    sortable: true,
+    sortValue: (r) => registryLabel(r.row, t.unknownRegistry),
+    cell: (r) => registryLabel(r.row, t.unknownRegistry),
   };
 }
 
@@ -322,21 +345,26 @@ export function FilesTable({
   details: FileDetailsQuery[];
   pypiRows?: PyPIRow[];
   selected?: Selection;
-  onSelect: (version: string, path: string) => void;
+  onSelect: (version: string, path: string, storageKey?: string) => void;
   caption: string;
   download: RowDownload;
 }) {
   const t = usePackageDetailMessages();
-  const columns = [...baseColumns(kind, t), downloadColumn(download, t)];
+  const dups = duplicatedRows(rows);
+  const columns = [
+    ...baseColumns(kind, t),
+    ...(dups.size > 0 ? [registryColumn(t)] : []),
+    downloadColumn(download, t),
+  ];
   const data: FileRow[] = rows.map((row, i) => ({
-    id: selectionKey(row.version, row.path),
+    id: rowKey(row, dups),
     row,
     detail: details[i] ?? { isLoading: true },
     pypi: pypiRows?.find((p) => p.path === row.path)?.parsed,
   }));
   const pick = (id: string) => {
     const next = parseSelectionKey(id);
-    onSelect(next.version, next.path);
+    onSelect(next.version, next.path, next.storageKey);
   };
   return (
     <Table<FileRow>
@@ -348,7 +376,11 @@ export function FilesTable({
       rows={data}
       getRowLabel={(r) => lastPathSegment(r.row.path)}
       selectionMode="single"
-      selected={selected ? [selectionKey(selected.version, selected.path)] : []}
+      selected={
+        selected
+          ? [selectionKey(selected.version, selected.path, selected.storageKey)]
+          : []
+      }
       onSelectedChange={(ids) => {
         const id = ids[0];
         if (id !== undefined) pick(id);

@@ -177,6 +177,25 @@ export function usePackageDetailMessages() {
         comment:
           "Label of the control that selects an operating system and architecture.",
       }),
+      registryControlLabel: t({
+        id: "package-detail.controls.registry",
+        message: "Registry",
+        comment:
+          "Label of the control that selects which registry's cached copy of a file to show, when two registries cached the same file.",
+      }),
+      unknownRegistry: t({
+        id: "package-detail.controls.unknown-registry",
+        message: "Unknown registry",
+        comment:
+          "Option in the registry list for a cached copy whose registry kurra no longer knows.",
+      }),
+      fileFromRegistry: (file: string, registry: string) =>
+        t({
+          id: "package-detail.controls.file-from-registry",
+          message: `${{ file }} from ${{ registry }}`,
+          comment:
+            "Option for one cached file when another registry cached the same file. The first placeholder is a file or platform name, the second the name of the registry that cached it.",
+        }),
       selectVersion: t({
         id: "package-detail.controls.select-version",
         message: "Select a version",
@@ -246,6 +265,19 @@ export function usePackageDetailMessages() {
         message:
           "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format.",
         comment: "Body of a warning on PyPI packages.",
+      }),
+      copiesDifferTitle: t({
+        id: "package-detail.banner.copies-differ-title",
+        message: "Registries cached different files",
+        comment:
+          "Title of a warning when two registries cached a file with the same name and version but different contents.",
+      }),
+      copiesDiffer: t({
+        id: "package-detail.banner.copies-differ-body",
+        message:
+          "More than one registry cached this file, and the copies have different checksums. You are viewing one of them; pick another under Registry to compare.",
+        comment:
+          "Body of a warning when two registries cached a file with the same name and version but different contents. Registry is the label of a control.",
       }),
       helmMechanics: t({
         id: "package-detail.banner.helm-body",
@@ -563,6 +595,12 @@ export function usePackageDetailMessages() {
         id: "package-detail.files.col-sha256",
         message: "SHA-256",
         comment: "Column header: checksum. Don't translate the algorithm name.",
+      }),
+      colRegistry: t({
+        id: "package-detail.files.col-registry",
+        message: "Registry",
+        comment:
+          "Column header: the registry that cached the file. Shown only when two registries cached the same file.",
       }),
       colPlatform: t({
         id: "package-detail.files.col-platform",

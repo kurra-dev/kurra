@@ -47,16 +47,52 @@ export function formatBytes(n: number): string {
 
 // A version+path pair is the identity of one cached row: Terraform's Path is the whole upstream URL, so several
 // rows can share a version. "\x1f" (unit separator) matches internal/catalog/postgres's own cursor encoding.
-export function selectionKey(version: string, path: string): string {
-  return version + "\x1f" + path;
+// Two registries can cache the same version and path: the storage key then tells the rows apart.
+export function selectionKey(
+  version: string,
+  path: string,
+  storageKey?: string,
+): string {
+  const key = version + "\x1f" + path;
+  return storageKey ? key + "\x1f" + storageKey : key;
 }
 
 export function parseSelectionKey(key: string): {
   version: string;
   path: string;
+  storageKey?: string;
 } {
-  const [version, path = ""] = key.split("\x1f");
-  return { version: version ?? "", path };
+  const [version, path = "", storageKey] = key.split("\x1f");
+  return {
+    version: version ?? "",
+    path,
+    ...(storageKey ? { storageKey } : {}),
+  };
+}
+
+/** The `selectionKey`s (version and path only) that more than one row shares: two registries cached the same file. */
+export function duplicatedRows(list: readonly ArtifactSummary[]): Set<string> {
+  const seen = new Set<string>();
+  const dups = new Set<string>();
+  for (const v of list) {
+    const key = selectionKey(v.version, v.path);
+    if (seen.has(key)) dups.add(key);
+    else seen.add(key);
+  }
+  return dups;
+}
+
+/** A row's selection key: it carries the storage key only when another row shares its version and path. */
+export function rowKey(row: ArtifactSummary, dups: Set<string>): string {
+  const key = selectionKey(row.version, row.path);
+  return dups.has(key)
+    ? selectionKey(row.version, row.path, row.storage_key)
+    : key;
+}
+
+/** Which registry cached a row: its upstream's name, else the start of its storage key (which begins with the registry id). */
+export function registryLabel(row: ArtifactSummary, unknown = ""): string {
+  return row.upstream?.name || row.storage_key?.slice(0, 8) || unknown;
 }
 
 // npm/PyPI/docker/helm never set Version, so a row's identity falls back to its path.
