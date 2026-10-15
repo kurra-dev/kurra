@@ -34,9 +34,17 @@ const npmPublishedEcosystem = "npm-published"
 
 // ProvenanceIngester verifies and records a build-provenance bundle for a
 // published artifact. digest is "<algorithm>:<hex>" of the stored bytes.
+// verified is false when the bundle is malformed or its signature,
+// certificate chain or subject do not check out, and the outcome is recorded
+// either way; an error means the verification could not be carried out. Only
+// the bundle itself is checked: the publisher identity is not.
 type ProvenanceIngester interface {
-	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error
+	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (verified bool, err error)
 }
+
+// requireVerifierMessage is the refusal of every publish to a registry that
+// requires verified provenance when this build cannot verify it.
+const requireVerifierMessage = "This registry requires verified provenance, but this kurra build has no provenance verifier, so it cannot accept publishes."
 
 // Handler serves hosted npm registries from a Store, a
 // Gateway (for tarball storage) and Usage (for metering).
@@ -62,10 +70,11 @@ type Handler struct {
 	// Guardrail refuses publishing a name a mirror of the tenant already
 	// serves. nil skips it.
 	Guardrail *reservations.Guardrail
-	// Provenance recognizes and verifies a real `npm publish --provenance`
+	// Provenance verifies and records a real `npm publish --provenance`
 	// bundle when one arrives inline in the publish payload's
-	// `_attachments` map. nil just means bundle recognition is skipped;
-	// publish succeeds either way.
+	// `_attachments` map. nil means this build has no verifier: bundles are
+	// not looked at, and a registry whose attestations setting is
+	// require-valid refuses every publish.
 	Provenance ProvenanceIngester
 	// MaxPublishBytes caps a published tarball's decoded size; 0 means
 	// config.DefaultNpmMaxPublishBytes.

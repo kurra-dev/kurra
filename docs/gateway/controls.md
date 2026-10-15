@@ -70,9 +70,9 @@ A hosted registry checks these when a file is published, against the keys regist
 
 | Ecosystem | Registry signature | Build attestation |
 | --- | :-: | :-: |
-| npm | — | — |
+| npm | — | ○ |
 | pypi | — | ○ |
-| maven | ● | — |
+| maven | ● | ○ |
 | nuget | — | — |
 | go | — | — |
 | cargo | — | — |
@@ -382,9 +382,9 @@ Why the policies stop there:
   to re-verify against, so tightening a policy would refuse the tenant's own already-published packages.
 - What a hosted registry does when no key is registered is a separate decision, and a pull-time gate would encode it.
 
-The per-registry settings are the control: Maven's `signature_policy` (`verify`, `require`), PyPI's `attestations`
-(`ignore`, `accept`, `require-valid`) and a hosted rpm, apk or Terraform provider registry's refusal of a signature that
-does not verify. An organization-wide floor that also holds hosted registries would be its own feature.
+The per-registry settings are the control: Maven's `signature_policy` (`verify`, `require`), the `attestations` setting
+(`ignore`, `accept`, `require-valid`) of a hosted PyPI, npm or Maven registry and a hosted rpm, apk or Terraform
+provider registry's refusal of a signature that does not verify. An organization-wide floor that also holds hosted registries would be its own feature.
 
 ### Verification by ecosystem
 

@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"sync"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // ingestCall is one IngestProvenance invocation.
@@ -23,16 +25,29 @@ type ingestCall struct {
 // fakeProvenanceIngester records what a publish hands to the provenance
 // ingester; the real Sigstore verifier is exercised where it lives.
 type fakeProvenanceIngester struct {
-	mu    sync.Mutex
-	calls []ingestCall
-	err   error
+	mu         sync.Mutex
+	calls      []ingestCall
+	err        error
+	unverified bool
 }
 
-func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
+func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
-	return f.err
+	return !f.unverified && f.err == nil, f.err
+}
+
+// setAttestationPolicy sets the hosted registry's attestation policy; call it
+// before the first request, as the resolver caches registries.
+func setAttestationPolicy(e *npmEnv, policy string) {
+	e.regs.mu.Lock()
+	defer e.regs.mu.Unlock()
+	for i := range e.regs.rows {
+		if e.regs.rows[i].ID == hostedID {
+			e.regs.rows[i].Settings = map[string]any{"attestations": policy}
+		}
+	}
 }
 
 // publishBodyWithBundle builds the shape a genuine `npm publish
@@ -146,5 +161,92 @@ func TestNpmPublish_TarballOnly_StillWorks_WithProvenanceWired(t *testing.T) {
 	}
 	if len(ing.calls) != 0 {
 		t.Fatalf("ingester called %d times for a tarball-only publish", len(ing.calls))
+	}
+}
+
+// publishWithPolicy publishes the sigstore fixture (with its bundle, or
+// tarball-only) to a registry set to policy, with ing wired unless it is nil.
+func publishWithPolicy(t *testing.T, policy string, ing *fakeProvenanceIngester, withBundle bool) (*httptest.ResponseRecorder, *fakeNpmPackageStore) {
+	t.Helper()
+	env := newNpmEnv(t)
+	setAttestationPolicy(env, policy)
+	if ing != nil {
+		env.deps.NpmHosted.(*npmhosted.Handler).Provenance = ing
+	}
+	body := publishBodyWithBundle(t)
+	if !withBundle {
+		tarball, err := os.ReadFile("testdata/sigstore-5.0.0.tgz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body = buildNpmPublishBody("sigstore", "5.0.0", string(tarball))
+	}
+	return doNpmRequest(api.NewRouter(env.deps), http.MethodPut, "/npm/main/sigstore", "kurra_test", body), env.packages
+}
+
+func TestNpmPublish_RequireValid(t *testing.T) {
+	stored := func(t *testing.T, packages *fakeNpmPackageStore) bool {
+		t.Helper()
+		_, err := packages.GetVersion(t.Context(), "t1", hostedID, "sigstore", "5.0.0")
+		return err == nil
+	}
+
+	t.Run("a verified bundle publishes", func(t *testing.T) {
+		ing := &fakeProvenanceIngester{}
+		rec, packages := publishWithPolicy(t, registries.AttestationsRequireValid, ing, true)
+		if rec.Code != http.StatusCreated || !stored(t, packages) {
+			t.Fatalf("status = %d, stored = %v, body = %s", rec.Code, stored(t, packages), rec.Body.String())
+		}
+		if len(ing.calls) != 1 || ing.calls[0].digest != sigstoreTarballSHA512 {
+			t.Fatalf("ingester calls = %+v, want one for the tarball's sha512", ing.calls)
+		}
+	})
+
+	t.Run("a bundle that does not verify publishes nothing", func(t *testing.T) {
+		rec, packages := publishWithPolicy(t, registries.AttestationsRequireValid, &fakeProvenanceIngester{unverified: true}, true)
+		if rec.Code != http.StatusBadRequest || stored(t, packages) {
+			t.Fatalf("status = %d, stored = %v, body = %s", rec.Code, stored(t, packages), rec.Body.String())
+		}
+	})
+
+	t.Run("a missing bundle publishes nothing", func(t *testing.T) {
+		ing := &fakeProvenanceIngester{}
+		rec, packages := publishWithPolicy(t, registries.AttestationsRequireValid, ing, false)
+		if rec.Code != http.StatusBadRequest || stored(t, packages) || len(ing.calls) != 0 {
+			t.Fatalf("status = %d, stored = %v, calls = %d, body = %s", rec.Code, stored(t, packages), len(ing.calls), rec.Body.String())
+		}
+	})
+
+	t.Run("a verifier that cannot run publishes nothing", func(t *testing.T) {
+		rec, packages := publishWithPolicy(t, registries.AttestationsRequireValid, &fakeProvenanceIngester{err: errors.New("store down")}, true)
+		if rec.Code != http.StatusBadGateway || stored(t, packages) {
+			t.Fatalf("status = %d, stored = %v, body = %s", rec.Code, stored(t, packages), rec.Body.String())
+		}
+	})
+
+	t.Run("a build with no verifier refuses every publish", func(t *testing.T) {
+		rec, packages := publishWithPolicy(t, registries.AttestationsRequireValid, nil, true)
+		if rec.Code != http.StatusForbidden || stored(t, packages) {
+			t.Fatalf("status = %d, stored = %v, body = %s", rec.Code, stored(t, packages), rec.Body.String())
+		}
+	})
+}
+
+// Under accept a bundle that does not verify is recorded and the publish
+// still succeeds; under ignore the bundle is not looked at.
+func TestNpmPublish_AcceptAndIgnore(t *testing.T) {
+	ing := &fakeProvenanceIngester{unverified: true}
+	rec, packages := publishWithPolicy(t, registries.AttestationsAccept, ing, true)
+	if rec.Code != http.StatusCreated || len(ing.calls) != 1 {
+		t.Fatalf("accept: status = %d, calls = %d, body = %s", rec.Code, len(ing.calls), rec.Body.String())
+	}
+	if _, err := packages.GetVersion(t.Context(), "t1", hostedID, "sigstore", "5.0.0"); err != nil {
+		t.Fatalf("accept: version was not stored: %v", err)
+	}
+
+	ing = &fakeProvenanceIngester{}
+	rec, _ = publishWithPolicy(t, registries.AttestationsIgnore, ing, true)
+	if rec.Code != http.StatusCreated || len(ing.calls) != 0 {
+		t.Fatalf("ignore: status = %d, calls = %d, body = %s", rec.Code, len(ing.calls), rec.Body.String())
 	}
 }

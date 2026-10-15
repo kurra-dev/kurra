@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -25,16 +26,17 @@ type ingestCall struct {
 // fakeIngester records what a deploy hands to the provenance ingester; the
 // real Sigstore verifier is exercised in provenance_enterprise_test.go.
 type fakeIngester struct {
-	mu    sync.Mutex
-	calls []ingestCall
-	err   error
+	mu         sync.Mutex
+	calls      []ingestCall
+	err        error
+	unverified bool
 }
 
-func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error {
+func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence})
-	return f.err
+	return f.err == nil && !f.unverified, f.err
 }
 
 func (f *fakeIngester) snapshot() []ingestCall {
@@ -147,6 +149,90 @@ func TestSigstore_AcceptedWithoutAnIngester(t *testing.T) {
 		router := e.router()
 		mustPut(t, router, sigstoreJarPath, jar)
 		mustPut(t, router, sigstoreJarPath+".sigstore.json", bundle)
+	})
+}
+
+// A registry that requires valid provenance keeps a version unavailable until
+// every file of it has a bundle that verifies; signatures, checksums and
+// bundles need none themselves. The bundles are judged when the version is
+// committed, whichever order the files arrived in.
+func TestSigstore_RequireValid_EveryFileNeedsAVerifiedBundle(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		ing := &fakeIngester{}
+		e.handler.Provenance = ing
+		strict := e.newHosted("attested", map[string]any{"attestations": "require-valid"})
+		router := e.router()
+		base := "/maven/" + strict.Slug + "/"
+
+		requireStatus(t, put(router, base+filePath("1.0.0", sigPom+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigPom), tokenA, []byte("<project/>")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar), tokenA, []byte("jar")), http.StatusCreated)
+		rec := put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0"))
+		requireStatus(t, rec, http.StatusBadRequest)
+		if !strings.Contains(rec.Body.String(), "requires verified provenance") || !strings.Contains(rec.Body.String(), ".sigstore.json is missing") {
+			t.Errorf("body = %q", rec.Body.String())
+		}
+		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusNotFound)
+
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+		requireStatus(t, put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0")), http.StatusCreated)
+		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusOK)
+
+		sum := sha256.Sum256([]byte("jar"))
+		var sawJar bool
+		for _, c := range ing.snapshot() {
+			sawJar = sawJar || c.digest == "sha256:"+hex.EncodeToString(sum[:])
+		}
+		if !sawJar {
+			t.Errorf("ingest calls = %+v, want one for the jar's sha256", ing.snapshot())
+		}
+	})
+}
+
+// A bundle that does not verify keeps the version unavailable.
+func TestSigstore_RequireValid_InvalidBundleRefusesTheCommit(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		e.handler.Provenance = &fakeIngester{unverified: true}
+		strict := e.newHosted("attested", map[string]any{"attestations": "require-valid"})
+		router := e.router()
+		base := "/maven/" + strict.Slug + "/"
+
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar), tokenA, []byte("jar")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+		rec := put(router, base+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0"))
+		requireStatus(t, rec, http.StatusBadRequest)
+		if !strings.Contains(rec.Body.String(), "does not verify") {
+			t.Errorf("body = %q", rec.Body.String())
+		}
+		requireStatus(t, get(router, base+filePath("1.0.0", sigJar)), http.StatusNotFound)
+	})
+}
+
+// A build with no provenance verifier cannot honour require-valid, so it
+// accepts no deploys to such a registry.
+func TestSigstore_RequireValid_WithoutAVerifierRefusesDeploys(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		strict := e.newHosted("attested", map[string]any{"attestations": "require-valid"})
+		router := e.router()
+		rec := put(router, "/maven/"+strict.Slug+"/"+filePath("1.0.0", sigJar), tokenA, []byte("jar"))
+		requireStatus(t, rec, http.StatusForbidden)
+	})
+}
+
+// Under ignore the bundle is stored and served but never looked at.
+func TestSigstore_IgnoreStoresTheBundleWithoutIngesting(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		ing := &fakeIngester{}
+		e.handler.Provenance = ing
+		quiet := e.newHosted("quiet", map[string]any{"attestations": "ignore"})
+		router := e.router()
+		base := "/maven/" + quiet.Slug + "/"
+
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar), tokenA, []byte("jar")), http.StatusCreated)
+		requireStatus(t, put(router, base+filePath("1.0.0", sigJar+".sigstore.json"), tokenA, []byte("{}")), http.StatusCreated)
+		if n := len(ing.snapshot()); n != 0 {
+			t.Fatalf("ingest calls = %d, want 0", n)
+		}
 	})
 }
 

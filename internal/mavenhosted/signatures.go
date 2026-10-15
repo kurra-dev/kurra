@@ -14,7 +14,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
-const signatureSuffix = ".asc"
+const (
+	signatureSuffix = ".asc"
+	sigstoreSuffix  = ".sigstore.json"
+)
 
 // activeKeys returns the registry's registered signing keys that are not
 // revoked. A registry with none stores signatures without verifying them.
@@ -191,11 +194,70 @@ func (e *Handler) verifyAtPut(ctx context.Context, principal auth.Principal, reg
 	return res, nil
 }
 
-// reverify re-checks the signatures of a version that are not known to be
+// reverify re-checks the signatures and, when the registry requires valid
+// provenance, the Sigstore bundles of a version that are not known to be
 // valid, now that every file of it has been deployed. A deploy's files arrive
 // in any order, and a rebuilt file replaces an earlier one, so the state
 // stored when each file arrived can be stale; a version is judged on this.
 func (e *Handler) reverify(ctx context.Context, principal auth.Principal, reg registries.Registry, groupID, artifactID, version string) error {
+	if err := e.reverifySignatures(ctx, principal, reg, groupID, artifactID, version); err != nil {
+		return err
+	}
+	return e.reverifyBundles(ctx, principal, reg, groupID, artifactID, version)
+}
+
+// reverifyBundles verifies the Sigstore bundle of every file of a version
+// against the file's current bytes, for a registry that requires valid
+// provenance. Bundles are not judged as they arrive, since either file of a
+// pair may land first or be replaced: the result is kept with the bundle, and
+// promotionCheck refuses a version whose bundles are not all valid.
+func (e *Handler) reverifyBundles(ctx context.Context, principal auth.Principal, reg registries.Registry, groupID, artifactID, version string) error {
+	if registries.AttestationPolicy(reg.Settings) != registries.AttestationsRequireValid || e.Provenance == nil {
+		return nil
+	}
+	files, err := e.Store.ListFiles(ctx, reg.TenantID, reg.ID, groupID, artifactID, version)
+	if errors.Is(err, mavenpackage.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	byPath := map[string]mavenpackage.File{}
+	for _, f := range files {
+		byPath[f.Path] = f
+	}
+	name := groupID + ":" + artifactID
+	for _, bundle := range files {
+		if bundle.Kind != mavenpackage.KindSigstore || bundle.State != mavenpackage.FileStateComplete {
+			continue
+		}
+		content, ok := byPath[strings.TrimSuffix(bundle.Path, sigstoreSuffix)]
+		if !ok || content.State != mavenpackage.FileStateComplete {
+			continue
+		}
+		if bundle.SigState == mavenpackage.SigValid && bundle.SigCurrent(content) {
+			continue
+		}
+		evidence, err := e.readSignature(ctx, principal, reg, groupID, artifactID, version, bundle)
+		if err != nil {
+			return err
+		}
+		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence)
+		if err != nil {
+			return err
+		}
+		state := mavenpackage.SigInvalid
+		if verified {
+			state = mavenpackage.SigValid
+		}
+		if err := e.Store.SetSignatureState(ctx, reg.TenantID, reg.ID, bundle.ID, state, content.ContentDigest); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Handler) reverifySignatures(ctx context.Context, principal auth.Principal, reg registries.Registry, groupID, artifactID, version string) error {
 	keys, err := e.activeKeys(ctx, reg)
 	if err != nil || len(keys) == 0 {
 		return err
@@ -255,8 +317,49 @@ func (e *Handler) reverify(ctx context.Context, principal auth.Principal, reg re
 // promotionCheck is what a version must satisfy to become ready: no signature
 // that fails to verify and, when the registry requires signatures, a valid
 // .asc for every file that is not itself a signature, checksum or bundle.
+// When the registry requires valid provenance, every such file also needs a
+// Sigstore bundle that verifies.
 func promotionCheck(reg registries.Registry) mavenpackage.PromotionCheck {
-	require := registries.MavenSignaturePolicy(reg.Settings) == registries.SignaturePolicyRequire
+	signatures := signaturePromotionCheck(registries.MavenSignaturePolicy(reg.Settings) == registries.SignaturePolicyRequire)
+	if registries.AttestationPolicy(reg.Settings) != registries.AttestationsRequireValid {
+		return signatures
+	}
+	return func(v mavenpackage.Version, files []mavenpackage.File) error {
+		if err := signatures(v, files); err != nil {
+			return err
+		}
+		return bundlePromotionCheck(files)
+	}
+}
+
+// bundlePromotionCheck refuses a version in which a content file has no
+// Sigstore bundle, or one that was not verified against the file's bytes as
+// they are now. reverifyBundles has judged every bundle before a commit.
+func bundlePromotionCheck(files []mavenpackage.File) error {
+	bundles := map[string]mavenpackage.File{}
+	for _, f := range files {
+		if f.Kind == mavenpackage.KindSigstore {
+			bundles[strings.TrimSuffix(f.Path, sigstoreSuffix)] = f
+		}
+	}
+	for _, f := range files {
+		if f.Kind != mavenpackage.KindContent {
+			continue
+		}
+		bundle, ok := bundles[f.Path]
+		switch {
+		case !ok:
+			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + f.Path + sigstoreSuffix + " is missing"}
+		case bundle.SigState == mavenpackage.SigInvalid && bundle.SigCurrent(f):
+			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + bundle.Path + " does not verify against " + f.Path}
+		case bundle.SigState != mavenpackage.SigValid || !bundle.SigCurrent(f):
+			return &mavenpackage.PromotionError{Reason: "this registry requires verified provenance: " + bundle.Path + " has not been verified against " + f.Path}
+		}
+	}
+	return nil
+}
+
+func signaturePromotionCheck(require bool) mavenpackage.PromotionCheck {
 	return func(_ mavenpackage.Version, files []mavenpackage.File) error {
 		contents := map[string]mavenpackage.File{}
 		for _, f := range files {

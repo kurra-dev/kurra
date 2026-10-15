@@ -209,8 +209,6 @@ var HostedControls = []Control{RegistrySignature, BuildAttestation}
 const (
 	noHostedSignature   = "Nothing is checked when a package is published."
 	noHostedAttestation = "No build attestation is checked when a package is published."
-	// provenanceNotKept is the known gap behind the npm and Maven entries.
-	provenanceNotKept = "A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package."
 )
 
 // hostedTable is what each ecosystem's hosted registry checks when a file is
@@ -219,7 +217,7 @@ const (
 var hostedTable = map[string]map[Control]Entry{
 	registries.NPM: {
 		RegistrySignature: notCovered(noHostedSignature),
-		BuildAttestation:  notCovered(provenanceNotKept),
+		BuildAttestation:  partial("The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."),
 	},
 	registries.PyPI: {
 		RegistrySignature: notCovered("PyPI publishes build attestations, not signatures."),
@@ -243,7 +241,7 @@ var hostedTable = map[string]map[Control]Entry{
 	},
 	registries.Maven: {
 		RegistrySignature: covered("The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available."),
-		BuildAttestation:  notCovered(provenanceNotKept),
+		BuildAttestation:  partial("The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."),
 	},
 	registries.NuGet: {
 		RegistrySignature: notCovered(noHostedSignature),

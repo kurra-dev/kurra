@@ -8,8 +8,9 @@ import (
 	"strings"
 )
 
-// SettingAttestations is a hosted PyPI registry's policy for the PEP 740
-// attestations an upload may carry.
+// SettingAttestations is a hosted PyPI, npm or Maven registry's policy for
+// the build-provenance attestations a publish may carry: PEP 740
+// attestations, an npm provenance bundle, a Maven `.sigstore.json`.
 const SettingAttestations = "attestations"
 
 // Attestation policies. Verification is of the bundle's signature and
@@ -18,10 +19,10 @@ const SettingAttestations = "attestations"
 const (
 	// AttestationsIgnore drops attestations: nothing is stored or verified.
 	AttestationsIgnore = "ignore"
-	// AttestationsAccept stores the attestations an upload carries and
-	// verifies them without blocking the upload (the default).
+	// AttestationsAccept stores the attestations a publish carries and
+	// verifies them without blocking the publish (the default).
 	AttestationsAccept = "accept"
-	// AttestationsRequireValid rejects an upload whose attestations are
+	// AttestationsRequireValid rejects a publish whose attestations are
 	// missing or fail verification.
 	AttestationsRequireValid = "require-valid"
 )
@@ -349,6 +350,7 @@ func validateMavenSettings(kind Kind, settings map[string]any) error {
 	allowed := map[string][]string{
 		SettingVersionPolicy:   {VersionPolicyRelease, VersionPolicySnapshot, VersionPolicyMixed},
 		SettingSignaturePolicy: {SignaturePolicyVerify, SignaturePolicyRequire},
+		SettingAttestations:    attestationPolicies,
 	}
 	for key, value := range settings {
 		values, known := allowed[key]
@@ -358,7 +360,7 @@ func validateMavenSettings(kind Kind, settings map[string]any) error {
 		case kind != KindHosted:
 			continue
 		case !known:
-			return &SettingsError{Key: key, Message: "is not a setting of a hosted Maven registry; they are " + SettingVersionPolicy + " and " + SettingSignaturePolicy}
+			return &SettingsError{Key: key, Message: "is not a setting of a hosted Maven registry; they are " + SettingVersionPolicy + ", " + SettingSignaturePolicy + " and " + SettingAttestations}
 		}
 		if p, ok := value.(string); !ok || !slices.Contains(values, p) {
 			return &SettingsError{Key: key, Message: "must be one of " + strings.Join(values, ", ")}
@@ -749,22 +751,31 @@ func validateEcosystemSettings(ecosystem string, kind Kind, settings map[string]
 	case Apk:
 		return validateApkSettings(kind, settings)
 	case PyPI:
+		return validateAttestationSettings("PyPI", kind, settings)
+	case NPM:
+		return validateAttestationSettings("npm", kind, settings)
 	default:
 		return nil
 	}
+}
+
+var attestationPolicies = []string{AttestationsIgnore, AttestationsAccept, AttestationsRequireValid}
+
+// validateAttestationSettings checks the settings of a registry whose only
+// setting is its attestation policy, and only when it is hosted.
+func validateAttestationSettings(name string, kind Kind, settings map[string]any) error {
 	if kind != KindHosted {
 		if _, set := settings[SettingAttestations]; set {
 			return &SettingsError{Key: SettingAttestations, Message: "applies to hosted registries only"}
 		}
 		return nil
 	}
-	policies := []string{AttestationsIgnore, AttestationsAccept, AttestationsRequireValid}
 	for key, value := range settings {
 		if key != SettingAttestations {
-			return &SettingsError{Key: key, Message: "is not a setting of a hosted PyPI registry; the only one is " + SettingAttestations}
+			return &SettingsError{Key: key, Message: "is not a setting of a hosted " + name + " registry; the only one is " + SettingAttestations}
 		}
-		if p, ok := value.(string); !ok || !slices.Contains(policies, p) {
-			return &SettingsError{Key: key, Message: "must be one of " + strings.Join(policies, ", ")}
+		if p, ok := value.(string); !ok || !slices.Contains(attestationPolicies, p) {
+			return &SettingsError{Key: key, Message: "must be one of " + strings.Join(attestationPolicies, ", ")}
 		}
 	}
 	return nil

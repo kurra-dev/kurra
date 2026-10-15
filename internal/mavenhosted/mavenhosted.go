@@ -59,11 +59,19 @@ const (
 const retryAfter = "5"
 
 // ProvenanceIngester verifies and records a Sigstore bundle for a deployed
-// file's digest. Implementations live outside this package so the open-source
-// build needs no verifier.
+// file's digest ("<algorithm>:<hex>"). verified is false when the bundle is
+// malformed or its signature, certificate chain or subject do not check out,
+// and the outcome is recorded either way; an error means the verification
+// could not be carried out. Only the bundle itself is checked: the publisher
+// identity is not. Implementations live outside this package so the
+// open-source build needs no verifier.
 type ProvenanceIngester interface {
-	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) error
+	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte) (verified bool, err error)
 }
+
+// requireVerifierMessage is the refusal of every deploy to a registry that
+// requires verified provenance when this build cannot verify it.
+const requireVerifierMessage = "This registry requires verified provenance, but this kurra build has no provenance verifier, so it cannot accept deploys."
 
 // Handler serves hosted Maven registries from a Store, a Gateway (for file
 // storage) and Usage (for metering).

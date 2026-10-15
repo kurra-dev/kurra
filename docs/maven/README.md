@@ -602,9 +602,22 @@ and served like any file; with a verifier configured
   order. Both are stored, and when the second one completes the pair is handed to
   the ingester, with the bundle read back from storage, so a restart between the
   two PUTs loses nothing.
-- Never blocks the deploy either way, gated by
-  `entitlement.FeatureSLSAProvenance`, and surfaces on the same package-detail
-  lookup as npm and PyPI. Deployed artifacts get a catalog row too.
+- **The registry's `attestations` setting** (`ignore`, `accept`, `require-valid`)
+  decides what a bad or missing bundle does to the deploy. `accept` (the default)
+  records the outcome, a bundle that is malformed or does not verify included
+  (stored as `failed` with the reason and the identity its certificate states),
+  and never blocks the deploy. `ignore` stores the bundle and never looks at it.
+  `require-valid` holds a version back until every file of it other than
+  signatures, checksums and bundles has a `.sigstore.json` that verified (400
+  `this registry requires verified provenance: ... .sigstore.json is missing`, or
+  `... does not verify against ...`). The bundles are judged when the version is
+  committed (the metadata PUT or the promotion), against each file's bytes as they
+  are then, so the order of the deploy does not matter and a re-run once the
+  bundles are right makes the version available. A build with no verifier refuses
+  every deploy to such a registry (403). Only the bundle is checked, not which
+  identity signed it.
+- Gated by `entitlement.FeatureSLSAProvenance`, and surfaces on the same
+  package-detail lookup as npm and PyPI. Deployed artifacts get a catalog row too.
 - Verified end-to-end, in both PUT orderings, against a real, live-fetched jar
   and bundle from Maven Central.
 
@@ -664,5 +677,5 @@ A hosted registry checks these when a file is published, against the keys regist
 | Control | Coverage | Detail |
 | --- | --- | --- |
 | Registry signature | ● Covered | The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. |
-| Build attestation | — Not covered | A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package. |
+| Build attestation | ○ Partial | The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature. |
 <!-- controlcoverage:end -->

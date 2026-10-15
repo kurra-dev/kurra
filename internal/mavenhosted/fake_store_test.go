@@ -527,7 +527,7 @@ func (f *fakeStore) SetSignatureState(_ context.Context, tenantID, registryID, f
 		}
 		for _, v := range p.versions {
 			for _, file := range v.files {
-				if file.f.ID == fileID && file.f.Kind == mavenpackage.KindSignature {
+				if file.f.ID == fileID && (file.f.Kind == mavenpackage.KindSignature || file.f.Kind == mavenpackage.KindSigstore) {
 					file.f.SigState, file.f.SigVerifiedDigest = state, contentDigest
 					return nil
 				}

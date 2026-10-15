@@ -38,8 +38,8 @@ type createRegistryRequest struct {
 	Kind        string `json:"kind"` // "mirror" | "hosted"
 	Slug        string `json:"slug"`
 	DisplayName string `json:"display_name"` // defaults to the slug
-	// Settings is kind- and ecosystem-specific. A hosted PyPI registry
-	// accepts "attestations": "ignore", "accept" (the default) or
+	// Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
+	// registry accepts "attestations": "ignore", "accept" (the default) or
 	// "require-valid". A Docker mirror accepts "blob_fetch_mode":
 	// "cache_first" (the default: a layer is downloaded, scanned and checked
 	// against policy before it is served) or "direct" (the layer is streamed

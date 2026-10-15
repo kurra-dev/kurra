@@ -426,8 +426,9 @@ type Store interface {
 	// build, version and package rows when nothing else is left in them.
 	AbandonFile(ctx context.Context, claim Claim)
 
-	// SetSignatureState records the verification result of a signature file,
-	// judged against the content file with digest contentDigest.
+	// SetSignatureState records the verification result of a signature file
+	// or Sigstore bundle, judged against the content file with digest
+	// contentDigest.
 	SetSignatureState(ctx context.Context, tenantID, registryID, fileID, state, contentDigest string) error
 
 	// CommitVersions handles the client's artifact-level maven-metadata.xml:

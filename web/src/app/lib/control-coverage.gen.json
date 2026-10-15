@@ -552,8 +552,8 @@
         {
           "control": "build_attestation",
           "name": "Build attestation",
-          "level": "not_covered",
-          "detail": "A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package."
+          "level": "partial",
+          "detail": "The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
     },
@@ -586,8 +586,8 @@
         {
           "control": "build_attestation",
           "name": "Build attestation",
-          "level": "not_covered",
-          "detail": "A Sigstore provenance bundle is checked only when the build can verify it, and the outcome is not kept, so it is not shown with the package."
+          "level": "partial",
+          "detail": "The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. Only the bundle is checked, not who published; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
     },
