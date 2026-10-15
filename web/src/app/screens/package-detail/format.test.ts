@@ -5,6 +5,7 @@ import {
   displayPath,
   displayVersion,
   distinctVersions,
+  duplicatedRows,
   formatBytes,
   groupKey,
   imageSize,
@@ -19,6 +20,8 @@ import {
   parseSelectionKey,
   rowVersion,
   platformLabel,
+  registryLabel,
+  rowKey,
   rowsForVersion,
   selectionKey,
   versionLabel,
@@ -65,6 +68,35 @@ describe("selection helpers", () => {
       version: "1.0.0",
       path: "",
     });
+  });
+  it("carries a storage key only when asked to", () => {
+    expect(
+      parseSelectionKey(selectionKey("1.0.0", "a/b", "k/with/slashes")),
+    ).toEqual({ version: "1.0.0", path: "a/b", storageKey: "k/with/slashes" });
+    expect(selectionKey("1.0.0", "a/b")).toBe(selectionKey("1.0.0", "a/b", ""));
+  });
+  it("finds rows two registries both cached, and keys only those by storage key", () => {
+    const r = (path: string, storage_key: string) =>
+      ({ version: "", path, storage_key }) as ArtifactSummary;
+    const list = [r("x.tgz", "k1"), r("x.tgz", "k2"), r("y.tgz", "k3")];
+    const dups = duplicatedRows(list);
+    expect([...dups]).toEqual([selectionKey("", "x.tgz")]);
+    expect(rowKey(list[0]!, dups)).toBe(selectionKey("", "x.tgz", "k1"));
+    expect(rowKey(list[1]!, dups)).toBe(selectionKey("", "x.tgz", "k2"));
+    expect(rowKey(list[2]!, dups)).toBe(selectionKey("", "y.tgz"));
+  });
+  it("names a row's registry by its upstream, else the start of its key", () => {
+    const upstream = { name: "Mirror", host: "m", well_known: false };
+    expect(
+      registryLabel({
+        upstream,
+        storage_key: "abcdef012345",
+      } as ArtifactSummary),
+    ).toBe("Mirror");
+    expect(
+      registryLabel({ storage_key: "abcdef012345" } as ArtifactSummary),
+    ).toBe("abcdef01");
+    expect(registryLabel({} as ArtifactSummary, "Unknown")).toBe("Unknown");
   });
   it("groups by version, falling back to path when there is none", () => {
     expect(groupKey({ version: "1.2.3", path: "x" })).toBe("1.2.3");

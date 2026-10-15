@@ -31,6 +31,8 @@ import {
   OCI_ECOSYSTEMS,
   parsePyPIFilename,
   rowsForVersion,
+  duplicatedRows,
+  selectionKey,
 } from "./format";
 
 export interface PackageDetailInput {
@@ -38,10 +40,21 @@ export interface PackageDetailInput {
   name: string;
   version?: string;
   path?: string;
-  onVersionChange?: (version: string, path: string) => void;
+  /** Which registry's copy, when two cached the same version and path. */
+  storageKey?: string;
+  onVersionChange?: (
+    version: string,
+    path: string,
+    storageKey?: string,
+  ) => void;
 }
 
-export type Selection = { version: string; path: string };
+export type Selection = {
+  version: string;
+  path: string;
+  /** Set only when another row shares the version and path. */
+  storageKey?: string;
+};
 
 export type PyPIRow = ArtifactSummary & {
   parsed: { version: string; type: "sdist" | "wheel" | "other"; tag: string };
@@ -66,15 +79,33 @@ export function usePackageDetail(input: PackageDetailInput) {
   const tagList = useMemo(() => tags.data?.data ?? [], [tags.data]);
   const usingTags = tagList.length > 0;
 
-  const [selected, setSelected] = useState<Selection | undefined>(
+  // Rows two registries both cached: only these need a storage key to be told apart.
+  const dups = useMemo(() => duplicatedRows(versionList), [versionList]);
+
+  const [picked, setPicked] = useState<Selection | undefined>(
     input.version !== undefined || input.path !== undefined
-      ? { version: input.version ?? "", path: input.path ?? "" }
+      ? {
+          version: input.version ?? "",
+          path: input.path ?? "",
+          storageKey: input.storageKey,
+        }
       : undefined,
   );
 
-  function applySelection(version: string, path: string) {
-    setSelected({ version, path });
-    onVersionChange?.(version, path);
+  // A link without a storage key to a duplicated file opens the most recently cached copy, and says which.
+  const selected = useMemo(() => {
+    if (!picked || picked.storageKey) return picked;
+    if (!dups.has(selectionKey(picked.version, picked.path))) return picked;
+    const first = versionList.find(
+      (v) => v.version === picked.version && v.path === picked.path,
+    );
+    return first ? { ...picked, storageKey: first.storage_key } : picked;
+  }, [picked, dups, versionList]);
+
+  function applySelection(version: string, path: string, storageKey?: string) {
+    const key = dups.has(selectionKey(version, path)) ? storageKey : undefined;
+    setPicked({ version, path, storageKey: key });
+    onVersionChange?.(version, path, key);
   }
 
   // Default to the newest tag once known, else the newest cached row, unless the URL already named one.
@@ -87,20 +118,27 @@ export function usePackageDetail(input: PackageDetailInput) {
       return;
     }
     const first = versionList[0];
-    if (first) applySelection(first.version, first.path);
+    if (first) applySelection(first.version, first.path, first.storage_key);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected, tags.isLoading, usingTags, versionList.length]);
+  }, [picked, tags.isLoading, usingTags, versionList.length]);
 
   // Back/Forward changed the URL's selection under us: follow it.
   useEffect(() => {
     if (input.version === undefined && input.path === undefined) return;
-    const next = { version: input.version ?? "", path: input.path ?? "" };
-    setSelected((cur) =>
-      cur && cur.version === next.version && cur.path === next.path
+    const next = {
+      version: input.version ?? "",
+      path: input.path ?? "",
+      storageKey: input.storageKey,
+    };
+    setPicked((cur) =>
+      cur &&
+      cur.version === next.version &&
+      cur.path === next.path &&
+      cur.storageKey === next.storageKey
         ? cur
         : next,
     );
-  }, [input.version, input.path]);
+  }, [input.version, input.path, input.storageKey]);
 
   const manifestDigest = manifestDigestOf(selected?.path);
   const currentTag = tagList.find((t) => t.manifest_digest === manifestDigest);
@@ -142,6 +180,15 @@ export function usePackageDetail(input: PackageDetailInput) {
   );
 
   // Rows needing their own ArtifactDetail (checksums): the multi-file tables, or PyPI's reconstructed group.
+  // A row's lookup names its storage key only when it has a twin, so a lone row's query is the one it always was.
+  const detailTarget = (r: ArtifactSummary) => ({
+    version: r.version,
+    path: r.path,
+    storage_key: dups.has(selectionKey(r.version, r.path))
+      ? r.storage_key
+      : undefined,
+  });
+
   const multiFileRows = isMultiFile
     ? platformRows
     : isPyPI
@@ -151,14 +198,43 @@ export function usePackageDetail(input: PackageDetailInput) {
     tenantID,
     ecosystem,
     name,
-    multiFileRows.map((r) => ({ version: r.version, path: r.path })),
+    multiFileRows.map(detailTarget),
   );
 
   const artifact = useArtifact(
     tenantID,
-    { ecosystem, name, version: selected?.version, path: selected?.path },
-    Boolean(selected),
+    {
+      ecosystem,
+      name,
+      version: selected?.version,
+      path: selected?.path,
+      storage_key: selected?.storageKey,
+    },
+    // Wait for the version list: it is what says whether a link without a storage key names a duplicated file.
+    Boolean(selected) && !versions.isPending,
   );
+
+  // The copies of the selected file, when two registries cached it: their checksums say whether they differ.
+  const copies = useMemo(
+    () =>
+      selected && dups.has(selectionKey(selected.version, selected.path))
+        ? versionList.filter(
+            (v) => v.version === selected.version && v.path === selected.path,
+          )
+        : [],
+    [selected, dups, versionList],
+  );
+  const copyDetails = useArtifactDetails(
+    tenantID,
+    ecosystem,
+    name,
+    copies.map(detailTarget),
+  );
+  const copyChecksums = copyDetails.map((q) => q.data?.checksums.sha256);
+  const copiesDiffer =
+    copyChecksums.length > 1 &&
+    copyChecksums.every(Boolean) &&
+    new Set(copyChecksums).size > 1;
 
   // The detail's upstream, else any cached row's (a tag-only image has no detail).
   const upstream =
@@ -245,6 +321,9 @@ export function usePackageDetail(input: PackageDetailInput) {
     usingTags,
     selected,
     applySelection,
+    dups,
+    copies,
+    copiesDiffer,
     manifestDigest,
     currentTag,
     isOCI,

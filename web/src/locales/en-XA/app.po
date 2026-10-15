@@ -13271,6 +13271,18 @@ msgstr ""
 msgid "package-detail.advisories.view-name"
 msgstr ""
 
+#. Body of a warning when two registries cached a file with the same name and version but different contents. Registry is the label of a control.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.banner.copies-differ-body"
+msgstr ""
+
+#. Title of a warning when two registries cached a file with the same name and version but different contents.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.banner.copies-differ-title"
+msgstr ""
+
 #. Information banner on Helm charts. Chart.yaml is a file name and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13289,6 +13301,12 @@ msgstr ""
 msgid "package-detail.banner.pypi-title"
 msgstr ""
 
+#. Option for one cached file when another registry cached the same file. The first placeholder is a file or platform name, the second the name of the registry that cached it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.controls.file-from-registry"
+msgstr ""
+
 #. Button that loads the next batch of versions into the version list.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13305,6 +13323,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.controls.platform"
+msgstr ""
+
+#. Label of the control that selects which registry's cached copy of a file to show, when two registries cached the same file.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.controls.registry"
 msgstr ""
 
 #. Placeholder of the platform control.
@@ -13329,6 +13353,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.controls.tag"
+msgstr ""
+
+#. Option in the registry list for a cached copy whose registry kurra no longer knows.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.controls.unknown-registry"
 msgstr ""
 
 #. Option in the PyPI version list for files whose version kurra can't read from the file name.
@@ -13575,6 +13605,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.files.col-platform"
+msgstr ""
+
+#. Column header: the registry that cached the file. Shown only when two registries cached the same file.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.files.col-registry"
 msgstr ""
 
 #. Column header: what a Go module file contains.

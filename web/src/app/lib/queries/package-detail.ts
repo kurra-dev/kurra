@@ -34,6 +34,8 @@ export interface ArtifactParams {
   name: string;
   version?: string;
   path?: string;
+  /** Picks one file when two registries cached the same path. */
+  storage_key?: string;
 }
 
 export interface VersionsFilter {
@@ -64,6 +66,7 @@ const artifactQuery = (
     name: p.name,
     path: p.path,
     ...(p.version ? { version: p.version } : {}),
+    ...(p.storage_key ? { storage_key: p.storage_key } : {}),
   }).toString();
 
 export const detailApi = {
@@ -239,28 +242,23 @@ export function useArtifactDetails(
   tenantID: string,
   ecosystem: string,
   name: string,
-  rows: { version: string; path: string }[],
+  rows: { version: string; path: string; storage_key?: string }[],
 ) {
   return useQueries({
-    queries: rows.map((r) => ({
-      queryKey: artifactKey(tenantID, {
+    queries: rows.map((r) => {
+      const params = {
         ecosystem,
         name,
         version: r.version,
         path: r.path,
-      }),
-      queryFn: ({ signal }: { signal: AbortSignal }) =>
-        detailApi.lookup(
-          tenantID,
-          {
-            ecosystem,
-            name,
-            version: r.version,
-            path: r.path,
-          },
-          signal,
-        ),
-    })),
+        storage_key: r.storage_key,
+      };
+      return {
+        queryKey: artifactKey(tenantID, params),
+        queryFn: ({ signal }: { signal: AbortSignal }) =>
+          detailApi.lookup(tenantID, params, signal),
+      };
+    }),
   });
 }
 

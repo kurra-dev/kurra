@@ -35,9 +35,9 @@ const sourceOf = (m: PackageDetailModel) => ({
 });
 
 export interface RowDownload {
-  onDownload: (version: string, path: string) => void;
-  /** The `selectionKey` of the row whose download is in flight. */
-  pendingId?: string;
+  onDownload: (version: string, path: string, storageKey?: string) => void;
+  /** The row whose download is in flight. */
+  pending?: { version: string; path: string; storageKey?: string };
 }
 
 export function genericBody(

@@ -14,12 +14,14 @@ export const Route = createFileRoute("/_authenticated/packages/")({
     name?: string;
     version?: string;
     path?: string;
+    storage_key?: string;
     q?: string;
   } => ({
     ecosystem: search.ecosystem ? String(search.ecosystem) : undefined,
     name: search.name ? String(search.name) : undefined,
     version: search.version ? String(search.version) : undefined,
     path: search.path ? String(search.path) : undefined,
+    storage_key: search.storage_key ? String(search.storage_key) : undefined,
     q: search.q ? String(search.q) : undefined,
   }),
   // Switching versions changes `version` and `path` only, and must not start the list again.
@@ -46,6 +48,7 @@ function RouteComponent() {
             name: pkg.name,
             version: undefined,
             path: undefined,
+            storage_key: undefined,
           }),
         })
       }
@@ -58,12 +61,18 @@ function RouteComponent() {
             name: undefined,
             version: undefined,
             path: undefined,
+            storage_key: undefined,
           }),
         })
       }
-      onVersionChange={(version, path) =>
+      onVersionChange={(version, path, storageKey) =>
         navigate({
-          search: (prev) => ({ ...prev, version, path: path || undefined }),
+          search: (prev) => ({
+            ...prev,
+            version,
+            path: path || undefined,
+            storage_key: storageKey,
+          }),
           replace: true,
         })
       }

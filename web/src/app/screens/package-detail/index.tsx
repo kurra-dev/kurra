@@ -26,6 +26,8 @@ import {
   npmVersionFromFilename,
   parseSelectionKey,
   platformLabel,
+  registryLabel,
+  rowKey,
   rowVersion,
   rowsForVersion,
   selectionKey,
@@ -50,8 +52,14 @@ export interface PackageDetailPaneProps {
   version?: string;
   /** Selected artifact path within the version (may be empty). */
   path?: string;
+  /** Which registry's copy, when two registries cached the same version and path. */
+  storageKey?: string;
   /** The user picked another version: call it and the route replaces the URL (no history entry). */
-  onVersionChange?: (version: string, path: string) => void;
+  onVersionChange?: (
+    version: string,
+    path: string,
+    storageKey?: string,
+  ) => void;
 }
 
 // A 404 is an answer ("not cached"); anything else is a fault worth a Retry.
@@ -88,9 +96,9 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
 
   // Opens a fresh presigned URL in a new tab, minted on click so it is never stale. "not_available" (no bucket, or
   // the blob was evicted) is a normal 200 with a reason: a toast, not a link.
-  const downloadRow = (version: string, path: string) =>
+  const downloadRow = (version: string, path: string, storageKey?: string) =>
     download.mutate(
-      { ecosystem, name, version, path },
+      { ecosystem, name, version, path, storage_key: storageKey },
       {
         onSuccess: (result) => {
           if (result.status === "ok") {
@@ -170,7 +178,8 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           const first = m.pypiRows.find(
             (r) => (r.parsed.version || UNKNOWN_PYPI) === v,
           );
-          if (first) m.applySelection(first.version, first.path);
+          if (first)
+            m.applySelection(first.version, first.path, first.storage_key);
         }}
         {...loadMore}
       />
@@ -194,10 +203,13 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       const key = groupKey(v);
       const inGroup = rowsForVersion(m.versionList, key);
       // Terraform's SHASUMS and signature rows share a group but are not platforms.
+      // Counted by file: two registries' copies of one file are still one file.
+      const files = (rows: typeof inGroup) =>
+        new Set(rows.map((r) => selectionKey(r.version, r.path))).size;
       const count =
         ecosystem === "terraform"
-          ? inGroup.filter((r) => r.platform).length
-          : inGroup.length;
+          ? files(inGroup.filter((r) => r.platform))
+          : files(inGroup);
       const label =
         rowVersion(ecosystem, name, v) ||
         versionLabel(v, t.unspecifiedPlatform);
@@ -211,10 +223,19 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
             : label,
       };
     });
-    const platformItems: PickerItem[] = m.platformRows.map((v) => ({
-      key: selectionKey(v.version, v.path),
-      label: platformLabel(v, t.unspecifiedPlatform),
-    }));
+    // Two registries caching one file is the only reason a picker row can repeat: it then chooses a registry.
+    const registryChoice =
+      new Set(m.platformRows.map((v) => v.path)).size === 1;
+    const platformItems: PickerItem[] = m.platformRows.map((v) => {
+      const label = platformLabel(v, t.unspecifiedPlatform);
+      if (!m.dups.has(selectionKey(v.version, v.path)))
+        return { key: rowKey(v, m.dups), label };
+      const registry = registryLabel(v, t.unknownRegistry);
+      return {
+        key: rowKey(v, m.dups),
+        label: registryChoice ? registry : t.fileFromRegistry(label, registry),
+      };
+    });
     versionRow = (
       <VersionRow
         label={t.versionLabel}
@@ -223,7 +244,8 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         placeholder={t.selectVersion}
         onSelect={(key) => {
           const first = rowsForVersion(m.versionList, key)[0];
-          if (first) m.applySelection(first.version, first.path);
+          if (first)
+            m.applySelection(first.version, first.path, first.storage_key);
         }}
         {...loadMore}
       >
@@ -231,17 +253,25 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
             and for terraform, maven and go, whose tables already show every row. */}
         {m.platformRows.length > 1 && !m.isMultiFile ? (
           <span className="inline-flex flex-wrap items-center gap-3">
-            <span className="text-small text-fg-muted">{t.platformLabel}</span>
+            <span className="text-small text-fg-muted">
+              {registryChoice ? t.registryControlLabel : t.platformLabel}
+            </span>
             <Picker
-              label={t.platformLabel}
+              label={registryChoice ? t.registryControlLabel : t.platformLabel}
               items={platformItems}
               value={
-                selected ? selectionKey(selected.version, selected.path) : ""
+                selected
+                  ? selectionKey(
+                      selected.version,
+                      selected.path,
+                      selected.storageKey,
+                    )
+                  : ""
               }
               placeholder={t.selectPlatform}
               onSelect={(key) => {
                 const next = parseSelectionKey(key);
-                m.applySelection(next.version, next.path);
+                m.applySelection(next.version, next.path, next.storageKey);
               }}
             />
           </span>
@@ -333,7 +363,8 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       : undefined;
 
   const actions: HeaderActions = {
-    onDownload: () => downloadRow(selected.version, selected.path),
+    onDownload: () =>
+      downloadRow(selected.version, selected.path, selected.storageKey),
     downloading: download.isPending,
     downloadDisabled: !a,
     downloadTitle: !a ? t.downloadTagOnly : undefined,
@@ -351,11 +382,12 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
 
   const rowDownload = {
     onDownload: downloadRow,
-    pendingId: download.isPending
-      ? selectionKey(
-          download.variables?.version ?? "",
-          download.variables?.path ?? "",
-        )
+    pending: download.isPending
+      ? {
+          version: download.variables?.version ?? "",
+          path: download.variables?.path ?? "",
+          storageKey: download.variables?.storage_key,
+        }
       : undefined,
   };
   const body: Body = m.isMultiFile
@@ -376,6 +408,11 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           ) : null}
           {m.isHelmChart ? (
             <InlineAlert tone="info">{t.helmMechanics}</InlineAlert>
+          ) : null}
+          {m.copiesDiffer ? (
+            <InlineAlert tone="warning" title={t.copiesDifferTitle}>
+              {t.copiesDiffer}
+            </InlineAlert>
           ) : null}
           {versionRow}
         </DetailLayoutHeader>

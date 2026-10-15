@@ -133,7 +133,7 @@ export function SignatureSection({
   artifact: ArtifactDetail;
   ecosystem: string;
   verificationRows?: { row: ArtifactSummary; detail: FileDetailsQuery }[];
-  onDownloadRow?: (version: string, path: string) => void;
+  onDownloadRow?: (version: string, path: string, storageKey?: string) => void;
 }) {
   const t = usePackageDetailMessages();
   const att = a.attestations;
@@ -184,7 +184,9 @@ export function SignatureSection({
               </div>
               <RowDownloadButton
                 file={lastPathSegment(row.path)}
-                onClick={() => onDownloadRow?.(row.version, row.path)}
+                onClick={() =>
+                  onDownloadRow?.(row.version, row.path, row.storage_key)
+                }
               />
             </li>
           ))}
