@@ -39,7 +39,7 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 	}
 	tokens.tokens["tok-admin-t2"] = auth.Principal{TenantID: "t2", OrganizationID: "o1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-t2"}
 	rbacStore := rbactest.NewStore()
-	role, err := rbacStore.CreateRole(t.Context(), "t1", "no-helm", "", []string{"registries:read"})
+	role, err := rbacStore.CreateRole(t.Context(), "t1", "no-helm", "", rbactest.Keys(rbac.PermissionRegistriesRead))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -356,26 +356,26 @@ func TestRegistryPermission(t *testing.T) {
 		eco, method string
 		want        string // "" means no permission is needed; deniedWrite means refused
 	}{
-		{registries.Docker, http.MethodGet, "oci:pull"},
-		{registries.Docker, http.MethodPut, "oci:publish"},
-		{registries.Helm, http.MethodHead, "helm:pull"},
-		{registries.Helm, http.MethodPost, "helm:publish"},
-		{registries.NPM, http.MethodGet, "npm:pull"},
-		{registries.NPM, http.MethodPut, "npm:publish"},
-		{registries.PyPI, http.MethodGet, "pypi:pull"},
-		{registries.Maven, http.MethodHead, "maven:pull"},
-		{registries.NuGet, http.MethodGet, "nuget:pull"},
-		{registries.Go, http.MethodGet, "go:pull"},
-		{registries.Cargo, http.MethodGet, "cargo:pull"},
-		{registries.RubyGems, http.MethodGet, "rubygems:pull"},
-		{registries.Composer, http.MethodGet, "composer:pull"},
-		{registries.Terraform, http.MethodGet, "terraform:pull"},
-		{registries.Apt, http.MethodGet, "apt:pull"},
+		{registries.Docker, http.MethodGet, string(rbac.PermissionOCIPull)},
+		{registries.Docker, http.MethodPut, string(rbac.PermissionOCIPublish)},
+		{registries.Helm, http.MethodHead, string(rbac.PermissionHelmPull)},
+		{registries.Helm, http.MethodPost, string(rbac.PermissionHelmPublish)},
+		{registries.NPM, http.MethodGet, string(rbac.PermissionNPMPull)},
+		{registries.NPM, http.MethodPut, string(rbac.PermissionNPMPublish)},
+		{registries.PyPI, http.MethodGet, string(rbac.PermissionPyPIPull)},
+		{registries.Maven, http.MethodHead, string(rbac.PermissionMavenPull)},
+		{registries.NuGet, http.MethodGet, string(rbac.PermissionNuGetPull)},
+		{registries.Go, http.MethodGet, string(rbac.PermissionGoPull)},
+		{registries.Cargo, http.MethodGet, string(rbac.PermissionCargoPull)},
+		{registries.RubyGems, http.MethodGet, string(rbac.PermissionRubyGemsPull)},
+		{registries.Composer, http.MethodGet, string(rbac.PermissionComposerPull)},
+		{registries.Terraform, http.MethodGet, string(rbac.PermissionTerraformPull)},
+		{registries.Apt, http.MethodGet, string(rbac.PermissionAptPull)},
 		{registries.Apt, http.MethodPut, deniedWrite},
 		{registries.Apt, http.MethodDelete, deniedWrite},
 		{registries.Apk, http.MethodPost, deniedWrite},
-		{registries.RPM, http.MethodGet, "rpm:pull"},
-		{registries.Apk, http.MethodGet, "apk:pull"},
+		{registries.RPM, http.MethodGet, string(rbac.PermissionRPMPull)},
+		{registries.Apk, http.MethodGet, string(rbac.PermissionApkPull)},
 		{"unknown", http.MethodGet, ""},
 		{"unknown", http.MethodPut, deniedWrite},
 	}

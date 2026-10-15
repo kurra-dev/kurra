@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -197,11 +198,11 @@ func terraformAuthorizeMintCode(t *testing.T, principal auth.Principal, challeng
 
 // terraformAuthorizeRaw posts an approval for the CLI's own client with extra
 // body fields and returns the response. A principal with no permissions set
-// gets terraform:pull and tokens:self, as a signed-in publisher holds.
+// gets the terraform pull and tokens self permissions, as a signed-in publisher holds.
 func terraformAuthorizeRaw(t *testing.T, deps Deps, principal auth.Principal, challenge string, extra map[string]any) *httptest.ResponseRecorder {
 	t.Helper()
 	if principal.Permissions == nil {
-		principal.Permissions = keys("terraform:pull", "tokens:self")
+		principal.Permissions = keys(rbac.PermissionTerraformPull, rbac.PermissionTokensSelf)
 	}
 	fields := map[string]any{
 		"redirect_uri":          "http://localhost:10000/callback",

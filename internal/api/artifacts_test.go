@@ -575,7 +575,7 @@ func TestLookupArtifactHandler(t *testing.T) {
 		return w
 	}
 
-	t.Run("omits reputation entirely for a caller without governance:read", func(t *testing.T) {
+	t.Run("omits reputation entirely for a caller without governance read", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		reg := registry.NewManager()
 		gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
@@ -594,11 +594,11 @@ func TestLookupArtifactHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
 		}
 		if strings.Contains(w.Body.String(), "reputation") {
-			t.Fatalf("expected no \"reputation\" key at all for a caller without governance:read, got: %s", w.Body.String())
+			t.Fatalf("expected no \"reputation\" key at all for a caller without governance read, got: %s", w.Body.String())
 		}
 	})
 
-	t.Run("reports reputation for a caller with governance:read", func(t *testing.T) {
+	t.Run("reports reputation for a caller with governance read", func(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
 		reg := registry.NewManager()
 		gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
@@ -822,10 +822,10 @@ func TestDownloadArtifactHandler(t *testing.T) {
 
 	// artifacts:read alone must not hand out cached bytes: a role that cannot
 	// pull the ecosystem cannot download it through the console either.
-	t.Run("403s for a caller with artifacts:read but not the ecosystem's pull permission", func(t *testing.T) {
+	t.Run("403s for a caller with artifacts read but not the ecosystem's pull permission", func(t *testing.T) {
 		manager := systemRolePrincipal(t, tenancy.RoleSecurityManager)
 		if !HasPermission(manager, rbac.PermissionArtifactsRead) || HasPermission(manager, rbac.PermissionNPMPull) {
-			t.Fatalf("premise: security_manager should hold artifacts:read and not npm:pull")
+			t.Fatalf("premise: security_manager should hold artifacts read and not npm pull")
 		}
 		auditLogger, auditStore := newRecordingAudit()
 		deps := seeded(t)

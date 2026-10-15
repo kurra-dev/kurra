@@ -7,21 +7,25 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-func keys(ks ...string) map[string]struct{} {
-	out := make(map[string]struct{}, len(ks))
-	for _, k := range ks {
-		out[k] = struct{}{}
+// keys is a permission set; idSet is a set of registry ids.
+func keys(ks ...rbac.Permission) map[string]struct{} { return rbactest.Set(ks...) }
+
+func idSet(ids ...string) map[string]struct{} {
+	out := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		out[id] = struct{}{}
 	}
 	return out
 }
 
 func TestEffectivePermissions(t *testing.T) {
-	ceiling := keys("npm:pull", "npm:publish")
+	ceiling := keys(rbac.PermissionNPMPull, rbac.PermissionNPMPublish)
 	cases := []struct {
 		name    string
 		subset  map[string]struct{}
@@ -29,8 +33,8 @@ func TestEffectivePermissions(t *testing.T) {
 		wantNil bool
 	}{
 		{name: "no subset leaves the owner's set", subset: nil, want: ceiling},
-		{name: "subset narrows", subset: keys("npm:pull"), want: keys("npm:pull")},
-		{name: "subset cannot exceed the owner", subset: keys("npm:pull", "tokens:write"), want: keys("npm:pull")},
+		{name: "subset narrows", subset: keys(rbac.PermissionNPMPull), want: keys(rbac.PermissionNPMPull)},
+		{name: "subset cannot exceed the owner", subset: keys(rbac.PermissionNPMPull, rbac.PermissionTokensWrite), want: keys(rbac.PermissionNPMPull)},
 		{name: "empty subset grants nothing", subset: keys(), want: keys()},
 	}
 	for _, tc := range cases {
@@ -57,35 +61,35 @@ func TestResolvePrincipalPermissions_TokenBoundedByOwner(t *testing.T) {
 	t.Run("a scoped token holds its subset of the owner's role", func(t *testing.T) {
 		p := resolve(auth.Principal{
 			RoleID: string(tenancy.RoleAdmin), OwnerRoleID: string(tenancy.RolePublisher),
-			TokenPermissions: keys("npm:pull", "users:write"),
+			TokenPermissions: keys(rbac.PermissionNPMPull, rbac.PermissionUsersWrite),
 		})
 		if len(p.Permissions) != 1 {
-			t.Fatalf("permissions = %v, want only npm:pull (the publisher owner lacks users:write)", p.Permissions)
+			t.Fatalf("permissions = %v, want only %s (the publisher owner lacks %s)", p.Permissions, rbac.PermissionNPMPull, rbac.PermissionUsersWrite)
 		}
-		if _, ok := p.Permissions["npm:pull"]; !ok {
-			t.Fatalf("permissions = %v, want npm:pull", p.Permissions)
+		if _, ok := p.Permissions[string(rbac.PermissionNPMPull)]; !ok {
+			t.Fatalf("permissions = %v, want %s", p.Permissions, rbac.PermissionNPMPull)
 		}
 	})
 
 	t.Run("an owner downgraded after minting narrows the token", func(t *testing.T) {
-		minted := auth.Principal{RoleID: string(tenancy.RoleAdmin), TokenPermissions: keys("npm:pull", "users:write")}
+		minted := auth.Principal{RoleID: string(tenancy.RoleAdmin), TokenPermissions: keys(rbac.PermissionNPMPull, rbac.PermissionUsersWrite)}
 		minted.OwnerRoleID = string(tenancy.RoleAdmin)
 		if got := resolve(minted); len(got.Permissions) != 2 {
 			t.Fatalf("as admin: permissions = %v, want both", got.Permissions)
 		}
 		minted.OwnerRoleID = string(tenancy.RoleReader)
 		if got := resolve(minted); len(got.Permissions) != 1 {
-			t.Fatalf("after downgrade to reader: permissions = %v, want only npm:pull", got.Permissions)
+			t.Fatalf("after downgrade to reader: permissions = %v, want only %s", got.Permissions, rbac.PermissionNPMPull)
 		}
 	})
 
 	t.Run("an ownerless token is bounded by its own role", func(t *testing.T) {
 		p := resolve(auth.Principal{
 			RoleID: string(tenancy.RoleReader), OwnerRoleID: string(tenancy.RoleReader),
-			TokenPermissions: keys("npm:pull", "users:write"),
+			TokenPermissions: keys(rbac.PermissionNPMPull, rbac.PermissionUsersWrite),
 		})
-		if _, ok := p.Permissions["users:write"]; ok {
-			t.Fatalf("permissions = %v: a reader token gained users:write", p.Permissions)
+		if _, ok := p.Permissions[string(rbac.PermissionUsersWrite)]; ok {
+			t.Fatalf("permissions = %v: a reader token gained %s", p.Permissions, rbac.PermissionUsersWrite)
 		}
 	})
 
@@ -98,7 +102,7 @@ func TestResolvePrincipalPermissions_TokenBoundedByOwner(t *testing.T) {
 
 	t.Run("a session has no subset and keeps its role's permissions", func(t *testing.T) {
 		p := resolve(auth.Principal{RoleID: string(tenancy.RolePublisher)})
-		if _, ok := p.Permissions["npm:publish"]; !ok {
+		if _, ok := p.Permissions[string(rbac.PermissionNPMPublish)]; !ok {
 			t.Fatalf("permissions = %v, want the publisher role's", p.Permissions)
 		}
 	})
@@ -109,14 +113,14 @@ func TestResolvePrincipalPermissions_TokenBoundedByOwner(t *testing.T) {
 func TestMissingPermissions_ScopedAdminTokenIsNotExempt(t *testing.T) {
 	store := rbactest.NewStore()
 	deps := Deps{RBAC: store}
-	scoped := auth.Principal{RoleID: string(tenancy.RoleAdmin), TokenPermissions: keys("npm:pull"), Permissions: keys("npm:pull")}
+	scoped := auth.Principal{RoleID: string(tenancy.RoleAdmin), TokenPermissions: keys(rbac.PermissionNPMPull), Permissions: keys(rbac.PermissionNPMPull)}
 
 	missing, err := missingPermissions(t.Context(), deps, scoped, string(tenancy.RolePublisher))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(missing) == 0 {
-		t.Fatal("a token scoped to npm:pull was allowed to grant the publisher role")
+		t.Fatal("a token scoped to the pull permission was allowed to grant the publisher role")
 	}
 
 	session := auth.Principal{RoleID: string(tenancy.RoleAdmin)}
@@ -125,7 +129,7 @@ func TestMissingPermissions_ScopedAdminTokenIsNotExempt(t *testing.T) {
 	}
 }
 
-// A token holding only npm:pull reads npm and nothing else, whatever its
+// A token holding only the npm pull permission reads npm and nothing else, whatever its
 // owner can do.
 func TestScopedToken_ReadsOnlyWhatItWasGiven(t *testing.T) {
 	e := newResolutionEnv(t)
@@ -133,7 +137,7 @@ func TestScopedToken_ReadsOnlyWhatItWasGiven(t *testing.T) {
 	tokens.tokens["tok-npm-only"] = auth.Principal{
 		TenantID: "t1", OrganizationID: "o1", UserID: "u1",
 		Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), OwnerRoleID: string(tenancy.RoleAdmin),
-		TokenID: "tok-1", TokenPermissions: keys("npm:pull"),
+		TokenID: "tok-1", TokenPermissions: keys(rbac.PermissionNPMPull),
 	}
 	engine := gin.New()
 	permissions := testPermissionResolver()
@@ -144,9 +148,9 @@ func TestScopedToken_ReadsOnlyWhatItWasGiven(t *testing.T) {
 	}
 
 	if rec := e.request(engine, http.MethodGet, "/npm/main/x", "tok-npm-only"); rec.Code != http.StatusOK {
-		t.Errorf("npm with npm:pull: status = %d, want 200", rec.Code)
+		t.Errorf("npm with the pull permission: status = %d, want 200", rec.Code)
 	}
 	if rec := e.request(engine, http.MethodGet, "/pypi/main/x", "tok-npm-only"); rec.Code != http.StatusForbidden {
-		t.Errorf("pypi with only npm:pull: status = %d, want 403", rec.Code)
+		t.Errorf("pypi with only the npm pull permission: status = %d, want 403", rec.Code)
 	}
 }

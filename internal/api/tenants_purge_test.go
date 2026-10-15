@@ -123,7 +123,7 @@ func TestPurgeOrgTenant(t *testing.T) {
 		}
 	})
 
-	t.Run("needs org_tenants:write", func(t *testing.T) {
+	t.Run("needs the org tenants write permission", func(t *testing.T) {
 		e := setup()
 		viewer := withOrgRolePermissions(principalWithRole(t, rbacStore, "reader", uidAlice), tenancy.OrgRoleViewer)
 		if rec := purge(e, viewer, params); rec.Code != http.StatusForbidden {

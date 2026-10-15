@@ -20,7 +20,7 @@ func TestRegistries_CredentialRefNeedsCredentialsWrite(t *testing.T) {
 	body["upstream_credential_id"] = cred.ID
 	rec := e.do(http.MethodPost, registriesPath, credsRoleToken, body)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"forbidden"`) {
-		t.Fatalf("create with credential, no credentials:write: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("create with credential, no credential-write permission: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := e.do(http.MethodPost, registriesPath, credsRoleToken, mirrorBody("npmjs")); rec.Code != http.StatusCreated {
 		t.Fatalf("create without credential: %d %s", rec.Code, rec.Body.String())

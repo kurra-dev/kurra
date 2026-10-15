@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -59,7 +60,7 @@ func (u *uploadCall) checkReserved(modulePath string) bool {
 	}
 	u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused,
 		"no reservation of this registry covers the module path "+strconv.Quote(modulePath)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve a path prefix covering it on the registry, or turn strict mode off. Nothing was uploaded.")
+			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve a path prefix covering it on the registry, or turn strict mode off. Nothing was uploaded.")
 	return false
 }
 

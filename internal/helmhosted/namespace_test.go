@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -105,7 +106,7 @@ func TestStrictModeRefusesEveryWriteToAnUnreservedChartName(t *testing.T) {
 	rec := s.push(host, "member", "charts/acme-web", c, created1)
 	wantOCIError(t, rec, http.StatusForbidden, "DENIED", "strict mode")
 	_, msg := decodeOCIError(t, rec)
-	for _, want := range []string{`"acme-web"`, "chart", "registries:admin", "Nothing was pushed"} {
+	for _, want := range []string{`"acme-web"`, "chart", string(rbac.PermissionRegistriesAdmin), "Nothing was pushed"} {
 		if !strings.Contains(msg, want) {
 			t.Fatalf("refusal %q does not mention %q", msg, want)
 		}

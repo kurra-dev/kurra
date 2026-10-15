@@ -29,6 +29,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -497,7 +498,7 @@ func newEnv(t *testing.T) *env {
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
 	roles := rbactest.NewStore()
-	deleter, err := roles.CreateRole(context.Background(), "t1", "deleter", "", []string{"pypi:pull", "pypi:delete"})
+	deleter, err := roles.CreateRole(context.Background(), "t1", "deleter", "", rbactest.Keys(rbac.PermissionPyPIPull, rbac.PermissionPyPIDelete))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}

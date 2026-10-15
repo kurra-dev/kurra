@@ -33,11 +33,11 @@ func TestRequirePermission_RoleDistinctions(t *testing.T) {
 		perm rbac.Permission
 		want int // expected status if it fails, or 200 if it should pass
 	}{
-		{"admin passes a governance:write gate", tenancy.RoleAdmin, rbac.PermissionGovernanceWrite, http.StatusOK},
-		{"security_manager passes a governance:write gate", tenancy.RoleSecurityManager, rbac.PermissionGovernanceWrite, http.StatusOK},
-		{"publisher fails a governance:write gate", tenancy.RolePublisher, rbac.PermissionGovernanceWrite, http.StatusForbidden},
-		{"security_manager fails a users:write gate", tenancy.RoleSecurityManager, rbac.PermissionUsersWrite, http.StatusForbidden},
-		{"reader fails a credentials:write gate", tenancy.RoleReader, rbac.PermissionCredentialsWrite, http.StatusForbidden},
+		{"admin passes a governance write gate", tenancy.RoleAdmin, rbac.PermissionGovernanceWrite, http.StatusOK},
+		{"security_manager passes a governance write gate", tenancy.RoleSecurityManager, rbac.PermissionGovernanceWrite, http.StatusOK},
+		{"publisher fails a governance write gate", tenancy.RolePublisher, rbac.PermissionGovernanceWrite, http.StatusForbidden},
+		{"security_manager fails a users write gate", tenancy.RoleSecurityManager, rbac.PermissionUsersWrite, http.StatusForbidden},
+		{"reader fails a credentials write gate", tenancy.RoleReader, rbac.PermissionCredentialsWrite, http.StatusForbidden},
 	}
 	resolver := NewPermissionResolver(rbactest.NewStore(), nil)
 	for _, tc := range cases {

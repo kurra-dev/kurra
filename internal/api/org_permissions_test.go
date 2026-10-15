@@ -173,8 +173,8 @@ func TestResolvePrincipalPermissions_OrgKeysNeedAUserAndAWideToken(t *testing.T)
 		{"session of an owner", owner, base, sortedPermissionKeys(orgaccess.Permissions(tenancy.OrgRoleOwner))},
 		{"bootstrap token", owner, auth.Principal{TenantID: "t1", OrganizationID: orgPermOrg, RoleID: "admin", BootstrapToken: true}, nil},
 		{"owner's token minted without org keys", owner, withScope(auth.RegistryScopeAll, rbac.PermissionUsersRead, rbac.PermissionSettingsRead), nil},
-		{"owner's token minted with one org key", owner, withScope(auth.RegistryScopeAll, rbac.PermissionOrgSettingsRead, rbac.PermissionUsersRead), []string{"org_settings:read"}},
-		{"viewer's token minted with an auditor key", orgaccesstest.Role(orgPermOrg, orgPermUser, tenancy.OrgRoleViewer), withScope(auth.RegistryScopeAll, rbac.PermissionOrgAuditRead, rbac.PermissionOrgSettingsRead), []string{"org_settings:read"}},
+		{"owner's token minted with one org key", owner, withScope(auth.RegistryScopeAll, rbac.PermissionOrgSettingsRead, rbac.PermissionUsersRead), rbactest.Keys(rbac.PermissionOrgSettingsRead)},
+		{"viewer's token minted with an auditor key", orgaccesstest.Role(orgPermOrg, orgPermUser, tenancy.OrgRoleViewer), withScope(auth.RegistryScopeAll, rbac.PermissionOrgAuditRead, rbac.PermissionOrgSettingsRead), rbactest.Keys(rbac.PermissionOrgSettingsRead)},
 		{"registry-limited token minted with an org key", owner, withScope(auth.RegistryScopeSelected, rbac.PermissionOrgSettingsRead, rbac.PermissionNPMPull), nil},
 		{"membership lookup fails", &countingOrgReader{err: errors.New("boom")}, base, nil},
 		{"member of another organization", orgaccesstest.Owner("o2", orgPermUser), base, nil},
@@ -505,15 +505,15 @@ func TestOrgRoutes_ScopedTokenNeedsTheOrgKey(t *testing.T) {
 
 	env = newOrgRouteEnv(t, tenancy.OrgRoleOwner, token(rbac.PermissionOrgSettingsRead))
 	if rec := env.call(http.MethodGet, "/api/v1/organizations/o1/settings"); rec.Code != http.StatusOK {
-		t.Fatalf("GET settings with org_settings:read: status %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		t.Fatalf("GET settings with org settings read: status %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
 	if rec := env.call(http.MethodPut, "/api/v1/organizations/o1/settings"); rec.Code != http.StatusForbidden {
-		t.Fatalf("PUT settings without org_settings:write: status %d, want 403", rec.Code)
+		t.Fatalf("PUT settings without org settings write: status %d, want 403", rec.Code)
 	}
 
 	env = newOrgRouteEnv(t, tenancy.OrgRoleViewer, token(rbac.PermissionOrgSettingsRead, rbac.PermissionOrgAuditRead))
 	if rec := env.call(http.MethodGet, "/api/v1/organizations/o1/audit-events"); rec.Code != http.StatusForbidden {
-		t.Fatalf("a viewer's token minted with org_audit:read: status %d, want 403", rec.Code)
+		t.Fatalf("a viewer's token minted with org audit read: status %d, want 403", rec.Code)
 	}
 }
 
@@ -526,11 +526,11 @@ func TestCreateMyToken_OrgKeysOnlyWhenHeld(t *testing.T) {
 		request []rbac.Permission
 		want    int
 	}{
-		{"owner mints org_settings:write", tenancy.OrgRoleOwner, []rbac.Permission{rbac.PermissionOrgSettingsWrite, rbac.PermissionUsersRead}, http.StatusCreated},
-		{"auditor mints org_audit:read", tenancy.OrgRoleAuditor, []rbac.Permission{rbac.PermissionOrgAuditRead}, http.StatusCreated},
-		{"auditor cannot mint org_settings:write", tenancy.OrgRoleAuditor, []rbac.Permission{rbac.PermissionOrgSettingsWrite}, http.StatusForbidden},
-		{"viewer cannot mint org_audit:read", tenancy.OrgRoleViewer, []rbac.Permission{rbac.PermissionOrgAuditRead}, http.StatusForbidden},
-		{"tenant admin without a membership cannot mint org_settings:read", "", []rbac.Permission{rbac.PermissionOrgSettingsRead}, http.StatusForbidden},
+		{"owner mints org settings write", tenancy.OrgRoleOwner, []rbac.Permission{rbac.PermissionOrgSettingsWrite, rbac.PermissionUsersRead}, http.StatusCreated},
+		{"auditor mints org audit read", tenancy.OrgRoleAuditor, []rbac.Permission{rbac.PermissionOrgAuditRead}, http.StatusCreated},
+		{"auditor cannot mint org settings write", tenancy.OrgRoleAuditor, []rbac.Permission{rbac.PermissionOrgSettingsWrite}, http.StatusForbidden},
+		{"viewer cannot mint org audit read", tenancy.OrgRoleViewer, []rbac.Permission{rbac.PermissionOrgAuditRead}, http.StatusForbidden},
+		{"tenant admin without a membership cannot mint org settings read", "", []rbac.Permission{rbac.PermissionOrgSettingsRead}, http.StatusForbidden},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

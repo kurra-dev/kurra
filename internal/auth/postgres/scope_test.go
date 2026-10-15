@@ -13,7 +13,9 @@ import (
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
@@ -95,7 +97,7 @@ func TestCreateScopedToken_RoundTrip(t *testing.T) {
 	regA, regB := e.registry(t, e.tenantID), e.registry(t, e.tenantID)
 
 	scope := auth.TokenScope{
-		Permissions:   []string{"oci:pull"},
+		Permissions:   rbactest.Keys(rbac.PermissionOCIPull),
 		RegistryScope: auth.RegistryScopeSelected,
 		RegistryIDs:   []string{regB, regA},
 	}
@@ -111,8 +113,8 @@ func TestCreateScopedToken_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyToken: %v", err)
 	}
-	if _, ok := principal.TokenPermissions["oci:pull"]; len(principal.TokenPermissions) != 1 || !ok {
-		t.Errorf("TokenPermissions = %v, want only oci:pull", principal.TokenPermissions)
+	if _, ok := principal.TokenPermissions[string(rbac.PermissionOCIPull)]; len(principal.TokenPermissions) != 1 || !ok {
+		t.Errorf("TokenPermissions = %v, want only %s", principal.TokenPermissions, rbac.PermissionOCIPull)
 	}
 	if principal.RegistryScope != auth.RegistryScopeSelected || len(principal.RegistryIDs) != 2 {
 		t.Errorf("registry scope = %q %v", principal.RegistryScope, principal.RegistryIDs)
@@ -179,10 +181,10 @@ func TestCreateScopedToken_Rejects(t *testing.T) {
 
 	cases := map[string]auth.TokenScope{
 		"unknown permission":       {Permissions: []string{"no:such"}, RegistryScope: auth.RegistryScopeAll},
-		"registry in other tenant": {Permissions: []string{"oci:pull"}, RegistryScope: auth.RegistryScopeSelected, RegistryIDs: []string{foreignRegistry}},
-		"ids under all":            {Permissions: []string{"oci:pull"}, RegistryScope: auth.RegistryScopeAll, RegistryIDs: []string{ownRegistry}},
-		"unknown scope":            {Permissions: []string{"oci:pull"}, RegistryScope: "some"},
-		"selected with none":       {Permissions: []string{"oci:pull"}, RegistryScope: auth.RegistryScopeSelected},
+		"registry in other tenant": {Permissions: rbactest.Keys(rbac.PermissionOCIPull), RegistryScope: auth.RegistryScopeSelected, RegistryIDs: []string{foreignRegistry}},
+		"ids under all":            {Permissions: rbactest.Keys(rbac.PermissionOCIPull), RegistryScope: auth.RegistryScopeAll, RegistryIDs: []string{ownRegistry}},
+		"unknown scope":            {Permissions: rbactest.Keys(rbac.PermissionOCIPull), RegistryScope: "some"},
+		"selected with none":       {Permissions: rbactest.Keys(rbac.PermissionOCIPull), RegistryScope: auth.RegistryScopeSelected},
 	}
 	for name, scope := range cases {
 		t.Run(name, func(t *testing.T) {

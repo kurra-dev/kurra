@@ -8,6 +8,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 )
 
 // TestHasPermission_UnresolvedFailsClosed: the resolved permission set is
@@ -24,17 +25,17 @@ func TestHasPermission_UnresolvedFailsClosed(t *testing.T) {
 // TestHasPermission_ResolvedAllowsAndDenies covers real enforcement once
 // a permission set has actually been resolved (even to a
 // resolved-but-empty, non-nil set), using two real catalog permissions
-// (credentials:write, users:write).
+// (credentials write, users write).
 func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 	principal := auth.Principal{
 		Role:        "publisher",
-		Permissions: map[string]struct{}{"credentials:write": {}, "artifacts:read": {}},
+		Permissions: rbactest.Set(rbac.PermissionCredentialsWrite, rbac.PermissionArtifactsRead),
 	}
 	if !HasPermission(principal, rbac.PermissionCredentialsWrite) {
-		t.Fatal("expected credentials:write to be granted")
+		t.Fatal("expected credentials write to be granted")
 	}
 	if HasPermission(principal, rbac.PermissionUsersWrite) {
-		t.Fatal("expected users:write to be denied — not in this principal's resolved set")
+		t.Fatal("expected users write to be denied — not in this principal's resolved set")
 	}
 
 	// A resolved-but-genuinely-empty set (as auditor's DB row for an
@@ -47,7 +48,7 @@ func TestHasPermission_ResolvedAllowsAndDenies(t *testing.T) {
 }
 
 func TestRequirePermission_AllowAndDeny(t *testing.T) {
-	allowed := auth.Principal{Permissions: map[string]struct{}{"npm:publish": {}}}
+	allowed := auth.Principal{Permissions: rbactest.Set(rbac.PermissionNPMPublish)}
 	c, rec := newRBACTestContext(allowed)
 	RequirePermission(rbac.PermissionNPMPublish)(c)
 	if c.IsAborted() {
@@ -63,7 +64,7 @@ func TestRequirePermission_AllowAndDeny(t *testing.T) {
 }
 
 func TestRequireAdminPermission_AllowAndDeny(t *testing.T) {
-	allowed := auth.Principal{Permissions: map[string]struct{}{"settings:write": {}}}
+	allowed := auth.Principal{Permissions: rbactest.Set(rbac.PermissionSettingsWrite)}
 	c, rec := newRBACTestContext(allowed)
 	RequireAdminPermission(rbac.PermissionSettingsWrite)(c)
 	if c.IsAborted() {
@@ -96,7 +97,7 @@ func (s *countingRBACStore) PermissionsForRole(ctx context.Context, roleID strin
 // Keyed by role_id, not role name — "role-reader" stands in for a real
 // roles.id here.
 func TestPermissionResolver_CachesWithinTTL(t *testing.T) {
-	store := &countingRBACStore{permsToReturn: map[string]struct{}{"artifacts:read": {}}}
+	store := &countingRBACStore{permsToReturn: rbactest.Set(rbac.PermissionArtifactsRead)}
 	resolver := NewPermissionResolver(store, nil)
 	ctx := context.Background()
 
@@ -105,8 +106,8 @@ func TestPermissionResolver_CachesWithinTTL(t *testing.T) {
 		if err != nil {
 			t.Fatalf("PermissionsForRoleID: %v", err)
 		}
-		if _, ok := perms["artifacts:read"]; !ok {
-			t.Fatalf("expected artifacts:read in resolved set, got %v", perms)
+		if _, ok := perms[string(rbac.PermissionArtifactsRead)]; !ok {
+			t.Fatalf("expected artifacts read in resolved set, got %v", perms)
 		}
 	}
 	if store.permsCalls != 1 {

@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -67,7 +68,7 @@ func (w *writeCall) checkReserved(name string) bool {
 	}
 	w.fail(http.StatusForbidden, hosted.OutcomeRefused,
 		"no reservation of this registry covers the crate "+strconv.Quote(name)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve the name on the registry, or turn strict mode off. Nothing was published.")
+			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve the name on the registry, or turn strict mode off. Nothing was published.")
 	return false
 }
 

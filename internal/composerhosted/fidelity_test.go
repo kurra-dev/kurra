@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
@@ -715,7 +716,7 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 			}
 		}
 		refusedStatus("no permission", e.adminDo(router, http.MethodPut, path, tokenReader, ""), http.StatusForbidden)
-		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, "composer:publish") {
+		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, string(rbac.PermissionComposerPublish)) {
 			t.Fatalf("permission refusal event = %+v", ev)
 		}
 		refusedStatus("unknown package", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/nope"), "kurra_test", ""), http.StatusNotFound)

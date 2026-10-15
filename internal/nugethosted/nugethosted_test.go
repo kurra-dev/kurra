@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 type serviceIndex struct {
@@ -253,10 +254,10 @@ func TestRemovalNeedsNuGetDelete(t *testing.T) {
 		e.gov.reset()
 		rec := request(router, method, path, "kurra_test", nil, nil)
 		requireStatus(t, rec, http.StatusForbidden)
-		if !strings.Contains(rec.Body.String(), "nuget:delete") {
+		if !strings.Contains(rec.Body.String(), string(rbac.PermissionNuGetDelete)) {
 			t.Fatalf("%s body = %q", method, rec.Body.String())
 		}
-		if ev := e.gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "nuget:delete") {
+		if ev := e.gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionNuGetDelete)) {
 			t.Fatalf("refused %s event = %+v", method, ev)
 		}
 	}

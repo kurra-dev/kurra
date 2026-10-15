@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // The real npm client against the write side of a hosted registry, with a
@@ -108,7 +109,7 @@ func realNpmWrites(t *testing.T, env *npmEnv) {
 			// and nothing is removed, for one version and for the package.
 			for _, args := range [][]string{{"unpublish", name + "@1.2.0", "--force"}, {"unpublish", name, "--force"}} {
 				out, err := publisher.run(root, args...)
-				if err == nil || !strings.Contains(out, "E403") || !strings.Contains(out, "npm:delete") {
+				if err == nil || !strings.Contains(out, "E403") || !strings.Contains(out, string(rbac.PermissionNPMDelete)) {
 					t.Fatalf("npm %v with a publish-only token: err=%v\n%s", args, err, out)
 				}
 				if got := versions(name); got != `["1.0.0","1.1.0","1.2.0"]` {

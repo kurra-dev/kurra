@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -23,7 +24,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 
 	rec := e.uploadNamed(t, reg, "kurra-test")
 	requireStatus(t, rec, http.StatusForbidden)
-	for _, want := range []string{`"forbidden"`, `\"kurra-test\"`, "strict mode", "registries:admin", "Nothing was uploaded"} {
+	for _, want := range []string{`"forbidden"`, `\"kurra-test\"`, "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was uploaded"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("body %s does not mention %q", rec.Body.String(), want)
 		}
@@ -184,7 +185,7 @@ func TestGuardrail_UploadOfAListedNameIsRefused(t *testing.T) {
 
 	rec := e.uploadNamed(t, reg, "pubpkg")
 	requireStatus(t, rec, http.StatusConflict)
-	for _, want := range []string{`\"pubpkg\"`, mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was uploaded"} {
+	for _, want := range []string{`\"pubpkg\"`, mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was uploaded"} {
 		if !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("body %s does not mention %q", rec.Body.String(), want)
 		}
@@ -393,7 +394,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 	}
 
 	rec := e.reserveOn(reg, "pubpkg", nil)
-	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), mirror.Slug) || !strings.Contains(rec.Body.String(), "registries:admin") {
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), mirror.Slug) || !strings.Contains(rec.Body.String(), string(rbac.PermissionRegistriesAdmin)) {
 		t.Fatalf("exact listed name: %d %s", rec.Code, rec.Body.String())
 	}
 	if code, res := e.reserveResult(reg, "brand-new", nil); code != http.StatusCreated || len(res.Warnings) != 0 {

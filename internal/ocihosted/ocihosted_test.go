@@ -29,6 +29,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ociregistry/pgtest"
 	ocipg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
@@ -210,7 +211,7 @@ func newStack(t *testing.T) *stack {
 	otherAdmin := admin
 	otherAdmin.TenantID = stranger.TenantID
 	roles := rbactest.NewStore()
-	deleterRole, err := roles.CreateRole(context.Background(), f.A.TenantID, "deleter", "", []string{"oci:pull", "oci:delete"})
+	deleterRole, err := roles.CreateRole(context.Background(), f.A.TenantID, "deleter", "", rbactest.Keys(rbac.PermissionOCIPull, rbac.PermissionOCIDelete))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -468,7 +469,7 @@ func TestProtocolDeleteNeedsDeleteAndNotTheLicense(t *testing.T) {
 	}
 	for _, path := range []string{"/v2/team/app/manifests/" + md, "/v2/team/app/blobs/" + sum(img.layer)} {
 		rec := s.do(s.hostA, http.MethodDelete, path, "member", nil)
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "oci:delete") {
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(rbac.PermissionOCIDelete)) {
 			t.Fatalf("delete of %s by a publisher that may push = %d %s", path, rec.Code, rec.Body)
 		}
 	}

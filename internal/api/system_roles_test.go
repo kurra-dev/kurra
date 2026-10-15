@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -95,7 +96,7 @@ func newJSONRequest(method, path string, body any) *http.Request {
 // Only roles holding tokens:self mint a personal token, signed in or not.
 func TestSystemRoles_MintPersonalToken(t *testing.T) {
 	env := newSystemRoleEnv(t)
-	body := map[string]any{"name": "laptop", "permissions": []string{"tenants:read"}}
+	body := map[string]any{"name": "laptop", "permissions": rbactest.Keys(rbac.PermissionTenantsRead)}
 	allowed := map[tenancy.Role]bool{tenancy.RoleAdmin: true, tenancy.RolePublisher: true, tenancy.RoleReader: true}
 	for _, role := range systemRoles {
 		rec := env.session(http.MethodPost, "/api/v1/me/tokens", role, body)

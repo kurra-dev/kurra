@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // recordingGovernance is the hosted.Governance the tests wire in: it keeps
@@ -392,7 +393,7 @@ func TestAudit_DeploySuccessAndRefusals(t *testing.T) {
 		refused("a path outside the layout", http.StatusBadRequest, hosted.OutcomeRefused, "not a Maven 2 repository layout path", func() *httptest.ResponseRecorder {
 			return put(router, hostedURL+"/.meta/prefixes.txt", tokenA, []byte("x"))
 		})
-		ev = refused("a token that may not deploy", http.StatusForbidden, hosted.OutcomeRefused, "maven:publish", func() *httptest.ResponseRecorder {
+		ev = refused("a token that may not deploy", http.StatusForbidden, hosted.OutcomeRefused, string(rbac.PermissionMavenPublish), func() *httptest.ResponseRecorder {
 			return put(router, hostedURL+"/"+filePath("2.0.0", "billing-2.0.0.pom"), tokenReader, []byte("x"))
 		})
 		if ev.Name != "com.acme:billing" || ev.Version != "2.0.0" || !actorIs(ev, "reader") {
@@ -468,7 +469,7 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 		requireStatus(t, rec, http.StatusForbidden)
 		ev := gov.only(t)
 		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || ev.Name != "com.acme:billing" || ev.Version != "1.0.0" ||
-			!strings.Contains(ev.Detail, `operation="promote"`) || !strings.Contains(ev.Detail, "registries:admin") {
+			!strings.Contains(ev.Detail, `operation="promote"`) || !strings.Contains(ev.Detail, string(rbac.PermissionRegistriesAdmin)) {
 			t.Fatalf("refused promotion: %+v", ev)
 		}
 
@@ -493,7 +494,7 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 		// A deployer may publish but not remove: that needs maven:delete.
 		gov.reset()
 		requireStatus(t, adminRequest(router, http.MethodDelete, admin+"1.0.0", tokenA), http.StatusForbidden)
-		if ev := gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "maven:delete") {
+		if ev := gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionMavenDelete)) {
 			t.Fatalf("removal by a deployer: %+v", ev)
 		}
 		gov.reset()

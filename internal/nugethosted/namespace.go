@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -63,7 +64,7 @@ func (w *writeCall) checkReserved(id string) bool {
 	}
 	w.fail(http.StatusForbidden, hosted.OutcomeRefused,
 		"no reservation of this registry covers the package id "+strconv.Quote(id)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve an id prefix that covers it on the registry, or turn strict mode off. Nothing was pushed.")
+			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve an id prefix that covers it on the registry, or turn strict mode off. Nothing was pushed.")
 	return false
 }
 

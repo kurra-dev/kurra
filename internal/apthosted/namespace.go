@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -121,7 +122,7 @@ func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, name st
 	}
 	h.refuseUpload(c, reg, name, http.StatusForbidden, api.CodeForbidden,
 		"no reservation of this registry covers the package name "+strconv.Quote(name)+", and the registry is in strict mode: "+
-			"a user with the registries:admin permission must reserve the name on the registry, or turn strict mode off. Nothing was uploaded.")
+			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve the name on the registry, or turn strict mode off. Nothing was uploaded.")
 	return false
 }
 

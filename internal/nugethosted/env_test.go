@@ -31,6 +31,7 @@ import (
 	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -509,7 +510,7 @@ func newEnv(t *testing.T) *env {
 		Reservations: &reservationstest.Reservations{Regs: e.regs},
 	}
 	roles := rbactest.NewStore()
-	deleter, err := roles.CreateRole(context.Background(), "t1", "deleter", "", []string{"nuget:pull", "nuget:delete"})
+	deleter, err := roles.CreateRole(context.Background(), "t1", "deleter", "", rbactest.Keys(rbac.PermissionNuGetPull, rbac.PermissionNuGetDelete))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}

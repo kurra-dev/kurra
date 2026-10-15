@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/apkfile"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 func TestRemovalRestorePurge(t *testing.T) {
@@ -31,7 +32,7 @@ func TestRemovalRestorePurge(t *testing.T) {
 	}
 	// Restoring stays registries:admin.
 	if code, _ := call("restore", tokenDeleter); code != http.StatusForbidden {
-		t.Fatalf("restore with apk:delete: %d", code)
+		t.Fatalf("restore with %s: %d", rbac.PermissionApkDelete, code)
 	}
 	var res struct {
 		Packages []struct{ Name, State, Filename string }

@@ -36,6 +36,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -253,7 +254,7 @@ func newEnv(t *testing.T) *env {
 	e.handler = &apthosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &fakeUsageStore{}, Keys: e.keys, Entitlement: e.ent,
 		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database), Now: e.now}
 	roles := rbactest.NewStore()
-	deleter, err := roles.CreateRole(ctx, tenant.ID, "deleter", "", []string{"apt:pull", "apt:delete"})
+	deleter, err := roles.CreateRole(ctx, tenant.ID, "deleter", "", rbactest.Keys(rbac.PermissionAptPull, rbac.PermissionAptDelete))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}

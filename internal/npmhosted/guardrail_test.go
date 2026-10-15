@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -95,7 +96,7 @@ func TestGuardrail_PublishOfAPublicNameIsRefused(t *testing.T) {
 			t.Fatalf("public name: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 		msg := errorBody(t, rec)
-		for _, want := range []string{`"requests"`, mirrorSlug, "registries:admin", "shadow_public_override"} {
+		for _, want := range []string{`"requests"`, mirrorSlug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override"} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("error %q does not mention %q", msg, want)
 			}
@@ -312,7 +313,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 
 		// An exact public name is refused.
 		rec := env.reserveOn(router, regID, "left-pad", nil)
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), mirrorSlug) || !strings.Contains(rec.Body.String(), "registries:admin") {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), mirrorSlug) || !strings.Contains(rec.Body.String(), string(rbac.PermissionRegistriesAdmin)) {
 			t.Fatalf("exact public name: %d %s", rec.Code, rec.Body.String())
 		}
 		// An unknown name goes through without a warning; one the probe

@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -291,7 +292,7 @@ func TestRemoval_Authorization(t *testing.T) {
 	}
 	requireStatus(t, e.getMember(helloPool), http.StatusOK)
 
-	t.Run("apt:delete removes but does not restore", func(t *testing.T) {
+	t.Run(string(rbac.PermissionAptDelete)+" removes but does not restore", func(t *testing.T) {
 		requireStatus(t, e.adminPost(e.hosted, "remove", tokenDeleter, r), http.StatusOK)
 		requireStatus(t, e.adminPost(e.hosted, "restore", tokenDeleter, r), http.StatusForbidden)
 		requireStatus(t, e.adminPost(e.hosted, "restore", tokenAdmin, r), http.StatusOK)

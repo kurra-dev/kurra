@@ -6,6 +6,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -41,10 +42,12 @@ func TestOwnerHoldsEveryOrgScopedKey(t *testing.T) {
 }
 
 func TestRoleBundles_MatchPinnedSets(t *testing.T) {
-	viewer := []string{"organizations:read", "org_tenants:read", "org_settings:read", "entitlements:read"}
-	auditor := append(slices.Clone(viewer),
-		"org_memberships:read", "sso_connections:read", "network_allowlist:read",
-		"workload_identity:read", "org_audit:read", "org_jobs:read", "org_security:read")
+	viewer := rbactest.Keys(rbac.PermissionOrganizationsRead, rbac.PermissionOrgTenantsRead,
+		rbac.PermissionOrgSettingsRead, rbac.PermissionEntitlementsRead)
+	auditor := append(slices.Clone(viewer), rbactest.Keys(
+		rbac.PermissionOrgMembershipsRead, rbac.PermissionSSOConnectionsRead, rbac.PermissionNetworkAllowlistRead,
+		rbac.PermissionWorkloadIdentityRead, rbac.PermissionOrgAuditRead, rbac.PermissionOrgJobsRead,
+		rbac.PermissionOrgSecurityRead)...)
 	for role, want := range map[tenancy.OrgRole][]string{
 		tenancy.OrgRoleViewer:  viewer,
 		tenancy.OrgRoleAuditor: auditor,
@@ -115,7 +118,7 @@ func TestRegisterOrgPermissions(t *testing.T) {
 			t.Errorf("%s holds the registered key", role)
 		}
 	}
-	if !orgaccess.IsOrgPermission("org_settings:write") || orgaccess.IsOrgPermission("settings:write") {
+	if !orgaccess.IsOrgPermission(string(rbac.PermissionOrgSettingsWrite)) || orgaccess.IsOrgPermission(string(rbac.PermissionSettingsWrite)) {
 		t.Error("IsOrgPermission disagrees with the catalog")
 	}
 }

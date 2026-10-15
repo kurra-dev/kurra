@@ -12,6 +12,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -75,7 +77,7 @@ func TestMeHandler_IncludesResolvedPermissions(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
 	c.Set(principalContextKey, auth.Principal{
 		TenantID: "t1", OrganizationID: "org1", UserID: "u1", Role: "Deploy Bot",
-		Permissions: map[string]struct{}{"oci:publish": {}, "npm:publish": {}},
+		Permissions: rbactest.Set(rbac.PermissionOCIPublish, rbac.PermissionNPMPublish),
 	})
 
 	meHandler(deps)(c)
@@ -84,7 +86,7 @@ func TestMeHandler_IncludesResolvedPermissions(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	want := []string{"npm:publish", "oci:publish"} // sorted
+	want := []string{string(rbac.PermissionNPMPublish), string(rbac.PermissionOCIPublish)} // sorted
 	if len(got.Permissions) != len(want) || got.Permissions[0] != want[0] || got.Permissions[1] != want[1] {
 		t.Fatalf("got permissions %v, want %v (sorted)", got.Permissions, want)
 	}

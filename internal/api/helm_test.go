@@ -107,8 +107,8 @@ func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 		perms      []rbac.Permission
 		helm, dock int
 	}{
-		{"oci:pull only", []rbac.Permission{rbac.PermissionOCIPull}, http.StatusForbidden, http.StatusOK},
-		{"helm:pull only", []rbac.Permission{rbac.PermissionHelmPull}, http.StatusOK, http.StatusForbidden},
+		{"OCI pull only", []rbac.Permission{rbac.PermissionOCIPull}, http.StatusForbidden, http.StatusOK},
+		{"Helm pull only", []rbac.Permission{rbac.PermissionHelmPull}, http.StatusOK, http.StatusForbidden},
 		{"both", []rbac.Permission{rbac.PermissionOCIPull, rbac.PermissionHelmPull}, http.StatusOK, http.StatusOK},
 		{"pushing only", []rbac.Permission{rbac.PermissionHelmPublish, rbac.PermissionOCIPublish}, http.StatusForbidden, http.StatusForbidden},
 	} {
@@ -119,7 +119,7 @@ func TestOCIHost_ReadPermissionFollowsTheEcosystem(t *testing.T) {
 				reg  registries.Registry
 				want int
 				perm string
-			}{{helm, tc.helm, "helm:pull"}, {docker, tc.dock, "oci:pull"}} {
+			}{{helm, tc.helm, string(rbac.PermissionHelmPull)}, {docker, tc.dock, string(rbac.PermissionOCIPull)}} {
 				rec := serveOCIHost(deps, c.reg, ociGet("/v2/library/alpine/manifests/latest", "kurra_test"))
 				if rec.Code != c.want {
 					t.Errorf("%s registry = %d %s, want %d", c.reg.Ecosystem, rec.Code, rec.Body, c.want)
@@ -270,10 +270,10 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 	// upload handler, which checks helm:publish itself.
 	router, fake := helmRouteDeps(t, rbac.PermissionHelmPublish)
 	if rec := helmDo(router, http.MethodGet, "/helm/team/index.yaml", true); rec.Code != http.StatusForbidden {
-		t.Fatalf("index without helm:pull = %d", rec.Code)
+		t.Fatalf("index without Helm pull = %d", rec.Code)
 	}
 	if rec := helmDo(router, http.MethodGet, "/helm/team/charts/nginx/nginx-1.2.3.tgz", true); rec.Code != http.StatusForbidden {
-		t.Fatalf("chart without helm:pull = %d", rec.Code)
+		t.Fatalf("chart without Helm pull = %d", rec.Code)
 	}
 	if rec := helmDo(router, http.MethodPost, "/helm/team/api/charts", true); rec.Code != http.StatusCreated {
 		t.Fatalf("upload = %d", rec.Code)
@@ -281,7 +281,7 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 	// oci:pull grants nothing on Helm.
 	router, _ = helmRouteDeps(t, rbac.PermissionOCIPull)
 	if rec := helmDo(router, http.MethodGet, "/helm/team/index.yaml", true); rec.Code != http.StatusForbidden {
-		t.Fatalf("index with only oci:pull = %d", rec.Code)
+		t.Fatalf("index with only OCI pull = %d", rec.Code)
 	}
 	if len(fake.calls) != 1 {
 		t.Fatalf("calls = %v", fake.calls)

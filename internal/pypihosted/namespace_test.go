@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -92,7 +93,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
 			t.Errorf("Content-Type = %q, want plain text", ct)
 		}
-		for _, want := range []string{`"padlib"`, "No reservation", "strict mode", "registries:admin", "Nothing was uploaded"} {
+		for _, want := range []string{`"padlib"`, "No reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was uploaded"} {
 			if !strings.Contains(rec.Body.String(), want) {
 				t.Errorf("body %q does not mention %q", rec.Body.String(), want)
 			}
@@ -375,7 +376,7 @@ func TestGuardrail_UploadOfAPublicNameIsRefused(t *testing.T) {
 		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/plain") {
 			t.Errorf("Content-Type = %q, want plain text", ct)
 		}
-		for _, want := range []string{`"requests"`, e.namespace.mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was uploaded"} {
+		for _, want := range []string{`"requests"`, e.namespace.mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was uploaded"} {
 			if !strings.Contains(rec.Body.String(), want) {
 				t.Errorf("body %q does not mention %q", rec.Body.String(), want)
 			}
@@ -614,7 +615,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 
 		// An exact public name is refused, in any spelling.
 		rec := e.reserveOn(router, regID, "Left_Pad", nil)
-		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), e.namespace.mirror.Slug) || !strings.Contains(rec.Body.String(), "registries:admin") {
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), e.namespace.mirror.Slug) || !strings.Contains(rec.Body.String(), string(rbac.PermissionRegistriesAdmin)) {
 			t.Fatalf("exact public name: %d %s", rec.Code, rec.Body.String())
 		}
 		if e.upstream.hitsFor("/simple/left-pad/") != 1 {

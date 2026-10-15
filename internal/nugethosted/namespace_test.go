@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugethosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -108,7 +109,7 @@ func TestStrictMode_PushNeedsACoveringReservation(t *testing.T) {
 		e.setStrict(t, regID, true)
 
 		body := requireText(t, pushTo(t, router, hostedSlug, "Padlib", "1.0.0"), http.StatusForbidden)
-		for _, want := range []string{`"Padlib"`, "no reservation", "strict mode", "registries:admin", "Nothing was pushed"} {
+		for _, want := range []string{`"Padlib"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin), "Nothing was pushed"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body %q does not mention %q", body, want)
 			}
@@ -377,7 +378,7 @@ func TestGuardrail_PushOfAPublicIDIsRefused(t *testing.T) {
 		regID := e.hosted
 
 		body := requireText(t, pushTo(t, router, hostedSlug, "Serilog.Sinks.File", "1.0.0"), http.StatusForbidden)
-		for _, want := range []string{`"serilog.sinks.file"`, e.namespace.mirror.Slug, "registries:admin", "shadow_public_override", "Nothing was pushed"} {
+		for _, want := range []string{`"serilog.sinks.file"`, e.namespace.mirror.Slug, string(rbac.PermissionRegistriesAdmin), "shadow_public_override", "Nothing was pushed"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("body %q does not mention %q", body, want)
 			}

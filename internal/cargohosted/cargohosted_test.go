@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -347,10 +348,10 @@ func TestRemovalNeedsCargoDelete(t *testing.T) {
 
 	for _, c := range []struct{ method, op string }{{http.MethodDelete, "yank"}, {http.MethodPut, "unyank"}} {
 		detail := requireCargoError(t, doCargoRequest(router, c.method, yank+c.op, "kurra_test", nil), http.StatusForbidden)
-		if !strings.Contains(detail, "cargo:delete") {
+		if !strings.Contains(detail, string(rbac.PermissionCargoDelete)) {
 			t.Fatalf("%s detail = %q", c.op, detail)
 		}
-		if ev := gov.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "cargo:delete") {
+		if ev := gov.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionCargoDelete)) {
 			t.Fatalf("refused %s event = %+v", c.op, ev)
 		}
 	}

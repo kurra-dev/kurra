@@ -11,6 +11,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -31,7 +33,7 @@ func TestRegistryDenial_IsAuditedAndSampled(t *testing.T) {
 	a := e.create(t, "t1", registries.NPM, "a")
 	b := e.create(t, "t1", registries.NPM, "b")
 	tokens := newFakeTokenStore()
-	p := limitedTo([]string{"npm:pull"}, a.ID)
+	p := limitedTo([]rbac.Permission{rbac.PermissionNPMPull}, a.ID)
 	p.TokenID = "tok-" + t.Name()
 	tokens.tokens["tok-a"] = p
 	engine := gin.New()
@@ -91,7 +93,7 @@ func TestRegistryDenial_WithoutALoggerDoesNotConsumeTheWindow(t *testing.T) {
 	a := e.create(t, "t1", registries.NPM, "a")
 	e.create(t, "t1", registries.NPM, "b")
 	tokens := newFakeTokenStore()
-	p := limitedTo([]string{"npm:pull"}, a.ID)
+	p := limitedTo([]rbac.Permission{rbac.PermissionNPMPull}, a.ID)
 	p.TokenID = "tok-" + t.Name()
 	tokens.tokens["tok-a"] = p
 	build := func(withLogger bool) http.Handler {
@@ -126,24 +128,24 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 	}
 
 	t.Run("a permission the caller does not hold", func(t *testing.T) {
-		store, rec := post(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull", "oci:publish"}})
+		store, rec := post(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull, rbac.PermissionOCIPublish)})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
 		events := eventsOf(store, audit.ActionTokenCreateRefused)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=permissions_not_held") || !strings.Contains(events[0].Detail, "oci:publish") {
-			t.Fatalf("events = %+v, want one naming the reason and oci:publish", events)
+		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=permissions_not_held") || !strings.Contains(events[0].Detail, string(rbac.PermissionOCIPublish)) {
+			t.Fatalf("events = %+v, want one naming the reason and %s", events, rbac.PermissionOCIPublish)
 		}
-		if strings.Contains(events[0].Detail, "npm:pull") {
+		if strings.Contains(events[0].Detail, string(rbac.PermissionNPMPull)) {
 			t.Errorf("detail %q names a permission that was held", events[0].Detail)
 		}
 	})
 
-	t.Run("a bearer token without tokens:write", func(t *testing.T) {
+	t.Run("a bearer token without the tokens write permission", func(t *testing.T) {
 		caller := memberCaller()
 		caller.TokenID = "tok-parent"
-		caller.Permissions = keys("npm:pull", "tokens:self")
-		store, rec := post(t, caller, map[string]any{"permissions": []string{"npm:pull"}})
+		caller.Permissions = keys(rbac.PermissionNPMPull, rbac.PermissionTokensSelf)
+		store, rec := post(t, caller, map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull)})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
@@ -160,9 +162,9 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 		caller := memberCaller()
 		caller.TokenID = "tok-parent"
 		caller.RegistryScope = auth.RegistryScopeSelected
-		caller.RegistryIDs = keys(regB)
-		caller.Permissions = keys("npm:pull", "tokens:self", "tokens:write")
-		store, rec := post(t, caller, map[string]any{"permissions": []string{"npm:pull"}, "registry_ids": []string{regA}})
+		caller.RegistryIDs = idSet(regB)
+		caller.Permissions = keys(rbac.PermissionNPMPull, rbac.PermissionTokensSelf, rbac.PermissionTokensWrite)
+		store, rec := post(t, caller, map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull), "registry_ids": []string{regA}})
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
@@ -173,7 +175,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 	})
 
 	t.Run("a created token records no refusal", func(t *testing.T) {
-		store, rec := post(t, memberCaller(), map[string]any{"permissions": []string{"npm:pull"}})
+		store, rec := post(t, memberCaller(), map[string]any{"permissions": rbactest.Keys(rbac.PermissionNPMPull)})
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d, want 201", rec.Code)
 		}

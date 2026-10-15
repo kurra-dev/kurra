@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // cargoRun runs the real cargo client in dir against the registry at
@@ -165,7 +167,7 @@ func TestRealCargo_PublishResolveBuildAndYank(t *testing.T) {
 		}
 
 		// Yank and unyank through the client, which need cargo:delete.
-		if out, err := run.cmd(a, "yank", "kurra-real-a@0.1.0", "--registry", "kurra"); err == nil || !strings.Contains(out, "cargo:delete") {
+		if out, err := run.cmd(a, "yank", "kurra-real-a@0.1.0", "--registry", "kurra"); err == nil || !strings.Contains(out, string(rbac.PermissionCargoDelete)) {
 			t.Fatalf("yank with a publish-only token: err = %v\n%s", err, out)
 		}
 		run = newCargoRun(t, base+"/cargo/"+hostedSlug, tokenAdmin)

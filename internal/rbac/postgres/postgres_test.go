@@ -13,6 +13,7 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
@@ -60,7 +61,7 @@ func connect(t *testing.T) (context.Context, *rbacpg.Store, *tenancypg.Store, *a
 func TestRoleUsageCounts(t *testing.T) {
 	ctx, rbacStore, tenancyStore, tokenStore, t1, t2 := connect(t)
 
-	custom, err := rbacStore.CreateRole(ctx, t1.ID, uniq("deployers"), "", []string{"oci:publish"})
+	custom, err := rbacStore.CreateRole(ctx, t1.ID, uniq("deployers"), "", rbactest.Keys(rbac.PermissionOCIPublish))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}
@@ -125,7 +126,7 @@ func TestRoleNames_CaseInsensitiveUniqueness(t *testing.T) {
 	ctx, rbacStore, _, _, t1, t2 := connect(t)
 
 	name := uniq("Builders")
-	a, err := rbacStore.CreateRole(ctx, t1.ID, name, "", []string{"oci:publish"})
+	a, err := rbacStore.CreateRole(ctx, t1.ID, name, "", rbactest.Keys(rbac.PermissionOCIPublish))
 	if err != nil {
 		t.Fatalf("CreateRole: %v", err)
 	}

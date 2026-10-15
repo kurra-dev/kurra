@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -462,8 +463,8 @@ func TestCargoMirror_WritesAreRefused(t *testing.T) {
 		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), `"errors":[{"detail"`) {
 			t.Errorf("%s %s: status = %d, want %d, body = %s", tc.method, tc.path, rec.Code, tc.status, rec.Body.String())
 		}
-		if tc.status == http.StatusForbidden && !strings.Contains(rec.Body.String(), "cargo:delete") {
-			t.Errorf("%s %s: body = %s, want it to name cargo:delete", tc.method, tc.path, rec.Body.String())
+		if tc.status == http.StatusForbidden && !strings.Contains(rec.Body.String(), string(rbac.PermissionCargoDelete)) {
+			t.Errorf("%s %s: body = %s, want it to name %s", tc.method, tc.path, rec.Body.String(), rbac.PermissionCargoDelete)
 		}
 	}
 	if env.a.totalHits() != 0 {

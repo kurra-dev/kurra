@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -121,7 +122,7 @@ var _ tenancy.MemberStore = (*fakeMemberTenancy)(nil)
 func rbacWithUserAdmin(t *testing.T) (*rbactest.Store, string) {
 	t.Helper()
 	store := rbactest.NewStore()
-	role, err := store.CreateRole(context.Background(), "t1", "user-admin", "", []string{"users:read", "users:write", "sessions:revoke"})
+	role, err := store.CreateRole(context.Background(), "t1", "user-admin", "", rbactest.Keys(rbac.PermissionUsersRead, rbac.PermissionUsersWrite, rbac.PermissionSessionsRevoke))
 	if err != nil {
 		t.Fatal(err)
 	}

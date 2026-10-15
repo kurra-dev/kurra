@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -742,7 +743,7 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: rbactest.Set(rbac.PermissionOCIPull)})
 
 		// The CSRF-header requirement is enforced by withAdminAuth
 		// upstream of this handler, not
@@ -780,7 +781,7 @@ func TestRevokeUserSessionsHandler(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1/sessions", nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: map[string]struct{}{"oci:pull": {}}})
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin, RoleID: "admin", UserID: "calling-admin", Permissions: rbactest.Set(rbac.PermissionOCIPull)})
 
 		revokeUserSessionsHandler(deps)(c)
 

@@ -156,7 +156,7 @@ func TestOCIHost_PullPermission(t *testing.T) {
 
 	rec := serveOCIHost(deps, reg, ociGet("/v2/library/alpine/manifests/latest", "kurra_test"))
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "DENIED") {
-		t.Fatalf("pull without oci:pull = %d %s", rec.Code, rec.Body)
+		t.Fatalf("pull without the OCI pull permission = %d %s", rec.Code, rec.Body)
 	}
 	if adapter.calls != 0 {
 		t.Fatal("the upstream was contacted for a refused pull")

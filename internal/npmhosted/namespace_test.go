@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -61,7 +62,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 			t.Fatalf("unreserved name: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 		msg := errorBody(t, rec)
-		for _, want := range []string{`"left-pad"`, "no reservation", "strict mode", "registries:admin"} {
+		for _, want := range []string{`"left-pad"`, "no reservation", "strict mode", string(rbac.PermissionRegistriesAdmin)} {
 			if !strings.Contains(msg, want) {
 				t.Errorf("error %q does not mention %q", msg, want)
 			}
