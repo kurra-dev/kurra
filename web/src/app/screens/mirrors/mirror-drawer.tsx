@@ -62,6 +62,7 @@ export interface MirrorDrawerProps {
   onRemove: () => void;
   onRestore: () => void;
   onPurge: () => void;
+  onPurgeCache: () => void;
 }
 
 /**
@@ -88,6 +89,7 @@ export function MirrorDrawer({
   onRemove,
   onRestore,
   onPurge,
+  onPurgeCache,
 }: MirrorDrawerProps) {
   const t = useMirrorsMessages();
   const url = clientUrl(registry, origin);
@@ -311,6 +313,15 @@ export function MirrorDrawer({
                 <Button aria-haspopup="dialog" onClick={onEdit} {...adminGate}>
                   {t.editAction}
                 </Button>
+                {canHardDelete ? (
+                  <Button
+                    variant="danger"
+                    aria-haspopup="dialog"
+                    onClick={onPurgeCache}
+                  >
+                    {t.purgeCacheAction}
+                  </Button>
+                ) : null}
               </>
             ) : null}
             {registry.state === "removed" && restorable ? (

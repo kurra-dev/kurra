@@ -170,6 +170,8 @@ export interface RegistryWorld {
   removeStatus?: number;
   restoreError?: () => Response;
   purgeError?: () => Response;
+  /** Answer the cache purge with this instead of `{ deleted_objects: 12 }`. */
+  purgeCacheError?: () => Response;
   /** The bucket the tenant keeps hosted content in; `null` answers 404 `bucket_not_configured`. */
   bucket?: string | null;
   /** More of the bucket answer: `can_presign` (default true), `has_content`, the auth mode and so on. */
@@ -423,6 +425,11 @@ export function stubRegistriesApi(world: RegistryWorld) {
       r.state = "active";
       delete r.deleted_at;
       return json(r);
+    }
+    const purgeCacheId = idOf(p, "/cache/purge");
+    if (purgeCacheId && method === "POST") {
+      if (world.purgeCacheError) return world.purgeCacheError();
+      return json({ deleted_objects: 12 });
     }
     const purgeId = idOf(p, "/purge");
     if (purgeId && method === "POST") {

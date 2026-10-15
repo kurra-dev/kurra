@@ -288,6 +288,12 @@ export function useMirrorsMessages() {
         comment:
           "Menu item and button that permanently delete a removed mirror's stored content.",
       }),
+      purgeCacheAction: t({
+        id: "mirrors.purge-cache-action",
+        message: "Purge cache",
+        comment:
+          "Button in the details panel that deletes the packages an active mirror has cached. The mirror stays and refills from its upstream.",
+      }),
       copyAddress: t({
         id: "mirrors.copy-address",
         message: "Copy address",

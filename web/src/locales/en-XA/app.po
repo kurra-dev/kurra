@@ -8207,6 +8207,12 @@ msgstr ""
 msgid "mirrors.purge-action"
 msgstr ""
 
+#. Button in the details panel that deletes the packages an active mirror has cached. The mirror stays and refills from its upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.purge-cache-action"
+msgstr ""
+
 #. Banner in the details panel of a purged mirror. A slug is the short name in a mirror's address.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
@@ -16661,6 +16667,54 @@ msgstr ""
 msgid "registry-common.form-document-title"
 msgstr ""
 
+#. Consequence line in the purge cache dialog. The placeholder is the address clients use.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-client-impact"
+msgstr ""
+
+#. Button that confirms deleting a mirror's cached packages. Verb and object.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-confirm"
+msgstr ""
+
+#. Consequence line in the purge cache dialog. The upstream is the external registry the mirror fetches from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-consequence-refill"
+msgstr ""
+
+#. Consequence line in the purge cache dialog. The upstream is the external registry the mirror fetches from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-consequence-upstream"
+msgstr ""
+
+#. Effect line in the dialog that deletes a mirror's cached packages. The bold part is the mirror name, which the person types to confirm.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/lifecycle-dialogs.tsx
+msgid "registry-common.purge-cache-effect"
+msgstr ""
+
+#. Error in the purge cache dialog. The first placeholder is the mirror name, the second a sentence that says why.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-failed"
+msgstr ""
+
+#. Reason a cache purge fails when the storage backend has no delete support.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-not-supported"
+msgstr ""
+
+#. Heading of the dialog that deletes the packages a mirror has cached. The placeholder is the mirror name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purge-cache-title"
+msgstr ""
+
 #. Consequence line in the purge dialog. The placeholder is the address clients use.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
@@ -16719,6 +16773,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.purged"
+msgstr ""
+
+#. Notification after a mirror's cache is purged. The first placeholder is the mirror name, the second a sentence that counts the stored objects that were deleted.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.purged-cache"
 msgstr ""
 
 #. Closing sentence of a failure message when the cause is unknown.

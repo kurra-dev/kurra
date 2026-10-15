@@ -10,6 +10,7 @@ import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   usePurgeRegistry,
+  usePurgeRegistryCache,
   useRemoveRegistry,
 } from "../../lib/queries/registries";
 import type { Registry } from "../../lib/types-registries";
@@ -177,6 +178,79 @@ export function PurgeRegistryDialog({
       onConfirm={async () => {
         await purge.mutateAsync(registry.id);
         toast.success(t.purged(name));
+        onDone(registry);
+      }}
+    />
+  );
+}
+
+/** Purging a mirror's cache deletes the cached packages only (registries:hard_delete): the mirror stays and refills from its upstream. */
+export function PurgeCacheDialog({
+  registry,
+  tenantId,
+  tenantName,
+  origin,
+  onClose,
+  onDone,
+}: Omit<DialogProps, "noun">) {
+  const t = useRegistryCommonMessages();
+  const describe = useApiErrorCopy();
+  const toast = useToast();
+  const purge = usePurgeRegistryCache(tenantId);
+  const [error, setError] = useState<ReactNode>(null);
+  const name = registry.display_name;
+  return (
+    <ConfirmDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={t.purgeCacheTitle(name)}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      effect={
+        <Trans
+          id="registry-common.purge-cache-effect"
+          comment="Effect line in the dialog that deletes a mirror's cached packages. The bold part is the mirror name, which the person types to confirm."
+        >
+          This permanently deletes every package{" "}
+          <ConfirmName className="font-semibold">{name}</ConfirmName> has
+          cached. You can't undo this.
+        </Trans>
+      }
+      consequences={[
+        t.purgeCacheConsequenceRefill,
+        t.purgeCacheConsequenceUpstream,
+      ]}
+      clientImpact={t.purgeCacheClientImpact(clientUrl(registry, origin))}
+      confirmLabel={t.purgeCacheConfirm}
+      target={{ kind: "single", name }}
+      typed="always"
+      showMatchStatus={false}
+      impact={{
+        tenantCount: 1,
+        cachedItemCount: 0,
+        credentialLastUsedAt: null,
+      }}
+      error={
+        error ? (
+          <InlineAlert tone="error" insertion="dynamic">
+            {error}
+          </InlineAlert>
+        ) : null
+      }
+      onError={(e) =>
+        setError(
+          t.purgeCacheFailed(
+            name,
+            e instanceof APIError && e.status === 501
+              ? t.purgeCacheNotSupported
+              : describe(e).reason,
+          ),
+        )
+      }
+      onConfirm={async () => {
+        const { deleted_objects } = await purge.mutateAsync(registry.id);
+        toast.success(t.purgedCache(name, deleted_objects));
         onDone(registry);
       }}
     />
