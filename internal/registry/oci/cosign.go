@@ -27,8 +27,8 @@ import (
 // signature, the Fulcio certificate and the transparency-log entry travel as
 // annotations of that layer. Verifying it proves who signed that digest.
 //
-// Only keyless signatures are checked: a key-based one has no certificate to
-// say who signed, and kurra holds no key to compare it with.
+// Only keyless signatures are checked: one with no certificate cannot say who
+// signed, and no key is registered to compare it with.
 
 // Media types and annotation names cosign writes.
 const (
@@ -127,13 +127,15 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	}
 
 	var keyless, failure error
+	var noCertificate bool
 	for _, layer := range sm.Layers {
 		if layer.MediaType != cosignPayloadType {
 			continue
 		}
 		cert := layer.Annotations[annoCertificate]
 		if cert == "" {
-			continue // signed with a key, not keyless
+			noCertificate = true
+			continue
 		}
 		keyless = errors.New("keyless")
 		payload, err := a.readLimited(ctx, registry.Artifact{Ecosystem: art.Ecosystem, Name: art.Name, Path: "blobs/" + layer.Digest}, cred, maxSignaturePayload)
@@ -169,8 +171,10 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	switch {
 	case failure != nil:
 		return fail(registry.VerificationInvalid, "the image's signature does not verify")
+	case keyless == nil && noCertificate:
+		return fail(registry.VerificationUnverifiable, "the signature carries no certificate, and no key is registered to check it with")
 	case keyless == nil:
-		return fail(registry.VerificationUnverifiable, "the image is signed with a key rather than keylessly, which kurra does not check")
+		return fail(registry.VerificationUnverifiable, "the image's signature manifest has no cosign signature payload")
 	}
 	return fail(registry.VerificationUnsigned, "no cosign signature is published for this image")
 }
