@@ -214,7 +214,10 @@ describe("Hosted: list", () => {
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     expect(await rowNames()).toEqual(["Corp apt", "Images", "Internal npm"]);
     const npm = rowOf(t, "Internal npm");
-    expect(npm).toHaveTextContent("localhost:3000/npm/internal");
+    // The public base URL from discovery, not the console's own origin.
+    await waitFor(() =>
+      expect(npm).toHaveTextContent("kurra.example.com/npm/internal"),
+    );
     expect(npm).toHaveTextContent("On");
     expect(npm).toHaveTextContent("30 days");
     const apt = rowOf(t, "Corp apt");
@@ -624,9 +627,11 @@ describe("Hosted: create", () => {
     const { user } = renderPage(admin, { new: "helm-oci" });
     const dialog = await formPage("Create hosted registry");
     expect(within(dialog).getByText(/own hostname/)).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/^Slug/), "charts");
+    await user.type(within(dialog).getByLabelText(/^Hostname/), "charts");
     expect(
-      within(dialog).getByText(/https:\/\/charts\.<base domain>/),
+      await within(dialog).findByText(
+        /https:\/\/charts\.registry\.example\.com/,
+      ),
     ).toBeInTheDocument();
     await submit(user, dialog);
     await waitFor(() =>
@@ -715,7 +720,11 @@ describe("Hosted: detail drawer", () => {
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     await user.click(within(t).getByText("Internal npm"));
     const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
-    expect(drawer).toHaveTextContent("http://localhost:3000/npm/internal/");
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent(
+        "https://kurra.example.com/npm/internal/",
+      ),
+    );
     expect(drawer).toHaveTextContent(
       "Only names that are reserved in this registry can be published",
     );
@@ -983,7 +992,9 @@ describe("Hosted: edit", () => {
     ).toBeInTheDocument();
     await user.click(screen.getByRole("option", { name: "arm64" }));
     await user.keyboard("{Escape}");
-    await user.click(within(form).getByRole("button", { name: "Save changes" }));
+    await user.click(
+      within(form).getByRole("button", { name: "Save changes" }),
+    );
     await waitFor(() =>
       expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/h-apt")).toEqual(
         [

@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  type ClipboardEvent,
-  type MouseEvent,
-} from "react";
+import { useId, useRef, type ClipboardEvent, type MouseEvent } from "react";
 
 import { CopyControl } from "@/components/copy-control";
 import {
@@ -12,7 +6,7 @@ import {
   TextInputAdornment,
   type TextInputProps,
 } from "@/components/text-input";
-import { useMergedRef, warnOnce } from "@/hooks";
+import { useMergedRef } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { useAffixInputMessages } from "./affix-input.messages";
@@ -22,7 +16,8 @@ import {
   segmentClass,
 } from "./affix-input.variants";
 
-const MAX_AFFIX_CHARS = 12;
+/** An affix longer than this wraps instead of holding one line (a domain, an origin and path). */
+const SHORT_AFFIX_CHARS = 12;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   ? Omit<T, K>
@@ -34,7 +29,7 @@ type AffixBase = DistributiveOmit<
 >;
 
 export type AffixInputProps = AffixBase & {
-  /** At most 12 characters or 96px (AFX-04). */
+  /** Past 12 characters an affix wraps instead of holding one line, so a long one can't push the input off a narrow container. */
   leading?: string;
   /** Names the Copy affix ("Copy upstream URL"); defaults to `aria-label`. */
   copyNoun?: string;
@@ -56,7 +51,7 @@ function Segment({ side, id, text, mono, onMouseDown }: SegmentProps) {
     <span
       id={id}
       data-slot={`affix-input-${side}`}
-      className={segmentClass(side, mono)}
+      className={segmentClass(side, mono, text.length > SHORT_AFFIX_CHARS)}
       onMouseDown={onMouseDown}
     >
       {text}
@@ -84,20 +79,6 @@ export function AffixInput({
   const setRef = useMergedRef<HTMLInputElement>(ref, inputRef);
   const leadId = useId();
   const trailId = useId();
-
-  useEffect(() => {
-    for (const [side, text] of [
-      ["leading", leading],
-      ["trailing", trailing],
-    ] as const) {
-      if (text !== undefined && text.length > MAX_AFFIX_CHARS) {
-        warnOnce(
-          `affix-input-${side}`,
-          `AffixInput: the ${side} affix is longer than ${MAX_AFFIX_CHARS} characters (AFX-04).`,
-        );
-      }
-    }
-  }, [leading, trailing]);
 
   const focusInput = (event: MouseEvent<HTMLSpanElement>) => {
     event.preventDefault();

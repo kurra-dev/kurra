@@ -47,7 +47,7 @@ export interface MirrorDrawerProps {
   tenantName: string;
   zone: string;
   now: Date;
-  /** This origin: the gateway clients of a path-addressed mirror connect to. */
+  /** The public base URL: the gateway clients of a path-addressed mirror connect to. */
   origin: string;
   /** undefined: the person cannot read credentials. */
   credential: UpstreamCredential | undefined;

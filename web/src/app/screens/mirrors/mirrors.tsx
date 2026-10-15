@@ -33,6 +33,7 @@ import { TenantName } from "../../lib/tenant-name";
 import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
+  usePublicBaseUrl,
   useRegistries,
   useRestoreRegistry,
   useUpstreamCredentials,
@@ -138,7 +139,7 @@ export function Mirrors({
   const tenantId = me.tenant.id;
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const origin = usePublicBaseUrl();
 
   const states = statesOf(search.state);
   const data = useRegistries(tenantId, "mirror", states, canRead);

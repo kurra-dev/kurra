@@ -190,19 +190,28 @@ describe("AffixInput", () => {
     expect(input()).toHaveValue("x");
   });
 
-  it("V4 AFX-04 [visual]: a leading or trailing text over 12 characters warns once in dev", () => {
-    renderWithProviders(
-      <AffixInput aria-label="A" leading="https://registry" />,
+  it("an affix over 12 characters, on either side, does not warn and wraps instead of holding one line", () => {
+    const { container } = renderWithProviders(
+      <AffixInput
+        aria-label="A"
+        leading="https://localhost:8080/npm/"
+        trailing=".registry.example.com"
+      />,
     );
-    expect(warns).toHaveBeenCalledTimes(1);
-    expect(String(warns.mock.calls[0]?.[0])).toContain("AFX-04");
+    expect(warns).not.toHaveBeenCalled();
+    for (const el of [leadingEl(container), trailingEl(container)]) {
+      expect(el).toHaveClass("min-w-0", "break-all");
+      expect(el).not.toHaveClass("whitespace-nowrap");
+    }
   });
 
-  it("V4 AFX-04: 12 characters do not warn; one affix per side renders at most two segments", () => {
+  it("an affix of 12 characters or fewer stays on one line; one affix per side renders at most two segments", () => {
     const { container } = renderWithProviders(
       <AffixInput aria-label="A" leading="123456789012" trailing="days" />,
     );
     expect(warns).not.toHaveBeenCalled();
+    expect(leadingEl(container)).toHaveClass("shrink-0", "whitespace-nowrap");
+    expect(trailingEl(container)).toHaveClass("shrink-0", "whitespace-nowrap");
     expect(
       container.querySelectorAll('[data-slot^="affix-input-"]'),
     ).toHaveLength(2);

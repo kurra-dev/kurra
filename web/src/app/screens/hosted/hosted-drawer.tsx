@@ -41,7 +41,7 @@ export interface HostedDrawerProps {
   tenantName: string;
   zone: string;
   now: Date;
-  /** This origin: the gateway and admin API host. */
+  /** The public base URL: the gateway and admin API host. */
   origin: string;
   /** The tenant's bucket name when known. */
   bucket: string | undefined;

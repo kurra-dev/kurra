@@ -16205,7 +16205,7 @@ msgstr ""
 msgid "registry-common.choice-helm-oci"
 msgstr ""
 
-#. Stand-in for the deployment's registry base domain inside an address. Keep the angle brackets.
+#. Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.base-domain-placeholder"
@@ -16289,10 +16289,64 @@ msgstr ""
 msgid "registry-common.create.hosted-title"
 msgstr ""
 
+#. Helper text of the hostname field. The placeholder is the full address clients will use, with the hostname filled in.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-description"
+msgstr ""
+
+#. Validation error for a hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-hyphen-edge"
+msgstr ""
+
+#. Validation error for a hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-hyphen-pair"
+msgstr ""
+
+#. Validation error for a hostname, which becomes the first part of the registry's address.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-invalid"
+msgstr ""
+
+#. Label of the field for a registry's hostname, the first part of the address it is reached on. The rest of the address, the registry base domain, is shown beside the field.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-label"
+msgstr ""
+
 #. Helper text shown when the chosen ecosystem is addressed by hostname instead of a path.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hostname-note"
+msgstr ""
+
+#. Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-placeholder"
+msgstr ""
+
+#. Validation error for a hostname. xn-- is the prefix of internationalized domain names and is shown as typed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-punycode"
+msgstr ""
+
+#. Validation error when the hostname field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-required"
+msgstr ""
+
+#. Validation error when the hostname is kept for kurra itself.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.hostname-reserved"
 msgstr ""
 
 #. Notification after a mirror is added. The placeholder is the mirror name.
@@ -16341,6 +16395,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.name-too-long"
+msgstr ""
+
+#. Warning under the ecosystem field when the chosen ecosystem needs its own hostname and the deployment has no registry base domain. KURRA_REGISTRY_BASE_DOMAIN is an environment variable, shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.no-base-domain"
+msgstr ""
+
+#. An ecosystem in the list that is disabled because the deployment has no registry base domain. The placeholder is the ecosystem's name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.no-base-domain-option"
+msgstr ""
+
+#. Reason shown beside the disabled create button when the chosen ecosystem needs its own hostname and the deployment has no registry base domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.no-base-domain-reason"
 msgstr ""
 
 #. Validation error for the upstream URL. The network allowlist is the organization's list of approved private network ranges that mirrors may reach.
@@ -16400,18 +16472,6 @@ msgstr ""
 #. Validation error for a slug.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-hyphen-pair"
-msgstr ""
-
-#. Validation error for a slug on a registry that is addressed by its own hostname.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-invalid-hostname"
-msgstr ""
-
-#. Validation error for a slug.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-invalid-path"
 msgstr ""
 
@@ -16427,22 +16487,10 @@ msgstr ""
 msgid "registry-common.create.slug-placeholder"
 msgstr ""
 
-#. Validation error for a slug. xn-- is the prefix of internationalized domain names and is shown as typed.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-punycode"
-msgstr ""
-
 #. Validation error when the slug field is empty.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-required"
-msgstr ""
-
-#. Validation error when the slug is kept for kurra itself.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.slug-reserved"
 msgstr ""
 
 #. Validation error when the slug is already in use.
@@ -16605,6 +16653,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.failed"
+msgstr ""
+
+#. Helper text of the read-only hostname field in the edit form. A lockfile records the exact packages a project installed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.hostname-help"
+msgstr ""
+
+#. Label of the read-only field that shows the full hostname a registry is reached on, such as team-a.registry.example.com.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/edit-copy.ts
+msgid "registry-common.edit.hostname-label"
 msgstr ""
 
 #. Validation error for a whole-number setting with a range.

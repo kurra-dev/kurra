@@ -1627,6 +1627,33 @@ definitions:
     - ecosystem
     - kind
     type: object
+  Discovery:
+    properties:
+      base_url:
+        description: |-
+          BaseURL is this instance's public base URL (KURRA_BASE_URL), without a
+          trailing slash: the origin path-addressed registries are served on
+          (<base_url>/<ecosystem>/<slug>/).
+        type: string
+      registry_base_domain:
+        description: |-
+          RegistryBaseDomain is the domain hostname-addressed registries live
+          under (<slug>.<registry_base_domain>). Empty when none is configured,
+          in which case a hostname-addressed registry cannot be created.
+        type: string
+      registry_scheme:
+        description: |-
+          RegistryScheme is the scheme clients use to reach a hostname-addressed
+          registry: "https", or "http" in a dev setup.
+        enum:
+        - http
+        - https
+        type: string
+    required:
+    - base_url
+    - registry_base_domain
+    - registry_scheme
+    type: object
   DockerImageAdminResult:
     properties:
       digests:
@@ -5690,6 +5717,24 @@ paths:
       security:
       - BearerAuth: []
       summary: List delivery capabilities
+      tags:
+      - registries
+  /api/v1/discovery:
+    get:
+      description: |-
+        Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed
+        registries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)
+        are created under (empty when the deployment has none), and the scheme clients use to reach those.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/Discovery'
+      security:
+      - BearerAuth: []
+      summary: Discover the deployment
       tags:
       - registries
   /api/v1/me:
