@@ -165,6 +165,9 @@ type stack struct {
 	denier       *reservations.Denier
 	recorder     *flakyRecorder
 	apiAudit     *auditLog
+
+	// published is what Handler.Published heard.
+	published []ocihosted.Publication
 }
 
 // auditSink forwards the audit logger's writes to the test's recorder.
@@ -248,6 +251,7 @@ func newStack(t *testing.T) *stack {
 		Reservations: s.reservations,
 		EverHosted:   s.recorder,
 		Names:        meta,
+		Published:    func(_ context.Context, p ocihosted.Publication) { s.published = append(s.published, p) },
 	})
 	deps := api.Deps{
 		Registry:             manager,
@@ -383,6 +387,29 @@ func TestPushAndPullThroughRegistryHostname(t *testing.T) {
 	want := int64(len(img.manifest)*2 + len(img.layer))
 	if s.meter.bytes != want {
 		t.Fatalf("metered %d bytes, want %d", s.meter.bytes, want)
+	}
+}
+
+// A manifest pushed under a tag is reported to Published; one pushed by
+// digest is not.
+func TestPushUnderATagIsPublished(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	if rec := s.push(s.hostA, "member", "team/app", sum(img.manifest), img); rec.Code != http.StatusCreated {
+		t.Fatalf("push by digest = %d %s", rec.Code, rec.Body)
+	}
+
+	if len(s.published) != 1 {
+		t.Fatalf("published = %+v, want one", s.published)
+	}
+	p := s.published[0]
+	if p.Registry.ID != s.regA.ID || p.Repo != "team/app" || p.Name != "team/app" || p.Tag != "v1" ||
+		p.Digest != sum(img.manifest) || p.MediaType != ociregistry.MediaTypeOCIManifest {
+		t.Fatalf("published = %+v", p)
 	}
 }
 

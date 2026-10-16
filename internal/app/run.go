@@ -1008,6 +1008,7 @@ func Run(version string, ed Edition) {
 		Names:        ociMeta,
 		MaxBlobBytes: cfg.PublishLimits.OCIBlob,
 		Gateway:      gateway,
+		Published:    ext.HostedOCIPublished,
 	})
 	everHostedPurgeCheck[registries.Docker] = ociHosted
 	hostedNameFinders[registries.Docker] = ociHosted
@@ -1028,6 +1029,7 @@ func Run(version string, ed Edition) {
 		Registries:    registryStore,
 		MaxChartBytes: cfg.PublishLimits.HelmChart,
 		Gateway:       gateway,
+		Published:     ext.HostedOCIPublished,
 		SigningKeys:   signingkeyspg.New(database),
 	})
 	everHostedPurgeCheck[registries.Helm] = helmHosted

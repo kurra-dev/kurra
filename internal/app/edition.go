@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
+	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
@@ -137,6 +138,10 @@ type Extensions struct {
 
 	AdvisoryOnChange AdvisoryOnChange
 	SBOMTrigger      cache.SBOMTrigger
+
+	// HostedOCIPublished hears of every image or chart pushed under a tag to a
+	// hosted Docker or Helm registry.
+	HostedOCIPublished func(ctx context.Context, p ocihosted.Publication)
 
 	// Provenance ingesters are handed to the matching hosted handlers; the
 	// reader backs the artifact lookup endpoint.

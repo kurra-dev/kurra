@@ -53,6 +53,9 @@ type Handler struct {
 	// Customize adjusts the engine configuration of a registry before its
 	// engine is built, to add a gate or other rules.
 	Customize func(reg registries.Registry, cfg *ociregistry.Config)
+	// Published, when set, hears of every manifest pushed under a tag, once it
+	// is stored.
+	Published func(ctx context.Context, p Publication)
 
 	// Meta holds the registries' repositories, blob links, manifests, tags
 	// and upload sessions.
@@ -94,6 +97,17 @@ type Handler struct {
 
 var _ api.OCIHosted = (*Handler)(nil)
 
+// Publication is a manifest pushed under a tag to a hosted registry.
+type Publication struct {
+	Registry registries.Registry
+	// Repo is the repository pushed to and Name what the registry's ecosystem
+	// calls the content: the repository for Docker, the chart for Helm.
+	Repo, Name string
+	Tag        string
+	Digest     string
+	MediaType  string
+}
+
 // New returns a Handler ready to serve. Storage and Meta are required.
 func New(h Handler) *Handler {
 	hp := &h
@@ -128,6 +142,11 @@ func (h *Handler) newEngine(ctx context.Context, reg registries.Registry) (*ocir
 	}
 	if h.ecosystem() == registries.Docker && h.Gateway != nil {
 		cfg.TagsChanged = func(ctx context.Context, repo, tag string) { h.syncCatalog(ctx, reg, repo, tag) }
+	}
+	if h.Published != nil {
+		cfg.TagPushed = func(ctx context.Context, repo, tag, digest, mediaType string) {
+			h.Published(ctx, Publication{Registry: reg, Repo: repo, Name: h.nameOf(repo), Tag: tag, Digest: digest, MediaType: mediaType})
+		}
 	}
 	if h.Customize != nil {
 		h.Customize(reg, &cfg)
