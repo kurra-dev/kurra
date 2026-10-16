@@ -154,6 +154,38 @@ test.describe("results", () => {
     expect(last.get("name")).toBe("requests");
   });
 
+  test("hosted: and mirror: narrow a search to hosted packages or mirrors', and a hosted row says so", async ({
+    page,
+  }) => {
+    const now = new Date().toISOString();
+    const pkg = (name: string, hosted: boolean) => ({
+      ecosystem: "npm",
+      hosted,
+      name,
+      version_count: 1,
+      last_accessed_at: now,
+      download_count: 1,
+    });
+    const rec = await mockApi(page, {
+      packages: [pkg("from-a-mirror", false), pkg("from-our-registry", true)],
+    });
+    await page.goto(`${BASE}?q=${encodeURIComponent("ecosystem:npm hosted:true")}`);
+    await expect(option(page, /from-our-registry/)).toBeVisible();
+    await expect(option(page, /from-a-mirror/)).toHaveCount(0);
+    await expect(option(page, /from-our-registry/)).toContainText("Hosted");
+    const last = rec.artifacts.at(-1)!;
+    expect(last.get("ecosystem")).toBe("npm");
+    expect(last.get("hosted")).toBe("true");
+    expect(last.get("mirror")).toBeNull();
+
+    await page.goto(`${BASE}?q=${encodeURIComponent("ecosystem:npm mirror:true")}`);
+    await expect(option(page, /from-a-mirror/)).toBeVisible();
+    await expect(option(page, /from-our-registry/)).toHaveCount(0);
+    await expect(option(page, /from-a-mirror/)).not.toContainText("Hosted");
+    expect(rec.artifacts.at(-1)?.get("mirror")).toBe("true");
+    expect(rec.artifacts.at(-1)?.get("hosted")).toBeNull();
+  });
+
   test("an ecosystem pill rewrites the search text and q; results then drop the pills and show the qualifier as a chip", async ({
     page,
   }) => {

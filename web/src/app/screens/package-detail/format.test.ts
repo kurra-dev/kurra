@@ -29,6 +29,7 @@ import {
 
 const row = (over: Partial<ArtifactSummary>): ArtifactSummary => ({
   ecosystem: "npm",
+  hosted: false,
   name: "x",
   version: "",
   path: "p",

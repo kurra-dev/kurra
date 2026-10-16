@@ -166,9 +166,13 @@ type artifactSummary struct {
 	// path: pass it as storage_key to lookup and download.
 	StorageKey string `json:"storage_key,omitempty"`
 	Ecosystem  string `json:"ecosystem"`
-	Name       string `json:"name"`
-	Version    string `json:"version"`
-	Path       string `json:"path"`
+	// Hosted is true for a file published to one of the tenant's hosted
+	// registries and false for one a mirror cached. Lookup, versions and
+	// download take it, with ecosystem, to name which of the two is meant.
+	Hosted  bool   `json:"hosted"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Path    string `json:"path"`
 	// Platform is a human-readable OS/arch label ("linux_amd64"). Omitted
 	// for every ecosystem but Terraform's provider archives, where more
 	// than one cached row can share ecosystem/name/version and differ
@@ -242,9 +246,14 @@ type paginationMeta struct {
 // packageSummary is one row of the package list: one per (ecosystem,
 // name) regardless of how many versions are cached under it, so a
 // package with thousands of cached versions still shows as a single row.
-// See the versions endpoint for the expanded, per-version listing.
+// See the versions endpoint for the expanded, per-version listing. A package
+// published to a hosted registry and a mirror's package of the same name are
+// two rows, told apart by hosted.
 type packageSummary struct {
-	Ecosystem      string    `json:"ecosystem"`
+	Ecosystem string `json:"ecosystem"`
+	// Hosted is true for a package published to one of the tenant's hosted
+	// registries and false for one a mirror cached.
+	Hosted         bool      `json:"hosted"`
 	Name           string    `json:"name"`
 	VersionCount   int64     `json:"version_count"`
 	LastAccessedAt time.Time `json:"last_accessed_at"`
@@ -252,8 +261,10 @@ type packageSummary struct {
 } //@name PackageSummary
 
 func packageRecordToSummary(r catalog.PackageSummary) packageSummary {
+	ecosystem, hosted := catalog.SplitEcosystem(r.Ecosystem)
 	return packageSummary{
-		Ecosystem:      r.Ecosystem,
+		Ecosystem:      ecosystem,
+		Hosted:         hosted,
 		Name:           r.Name,
 		VersionCount:   r.VersionCount,
 		LastAccessedAt: r.LastAccessedAt,
@@ -262,9 +273,11 @@ func packageRecordToSummary(r catalog.PackageSummary) packageSummary {
 }
 
 func recordToSummary(r catalog.Record) artifactSummary {
+	ecosystem, hosted := catalog.SplitEcosystem(r.Ecosystem)
 	return artifactSummary{
 		StorageKey:     r.StorageKey,
-		Ecosystem:      r.Ecosystem,
+		Ecosystem:      ecosystem,
+		Hosted:         hosted,
 		Name:           r.Name,
 		Version:        r.Version,
 		Path:           r.Path,
@@ -277,13 +290,15 @@ func recordToSummary(r catalog.Record) artifactSummary {
 }
 
 // @Summary		Search cached packages
-// @Description	Requires the `artifacts:read` permission on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.
+// @Description	Requires the `artifacts:read` permission on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated. An ecosystem covers the packages of the tenant's mirrors and of its hosted registries alike: `ecosystem=npm` lists both. A row says which it is in `hosted`, and `hosted` or `mirror` narrows the search to one (`hosted=true` is `mirror=false`); the two can't be combined.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id			path	string	true	"Tenant ID"
-// @Param			ecosystem			query	string	false	"Filter by ecosystem, comma-separated to OR (e.g. \"npm,pypi\")"
-// @Param			not_ecosystem		query	string	false	"Exclude ecosystem(s), comma-separated"
+// @Param			ecosystem			query	string	false	"Filter by ecosystem, comma-separated to OR (e.g. \"npm,pypi\"), for mirrors and hosted registries alike"
+// @Param			not_ecosystem		query	string	false	"Exclude ecosystem(s), comma-separated, for mirrors and hosted registries alike"
+// @Param			hosted				query	bool	false	"true keeps only packages published to a hosted registry, false only those a mirror cached. Can't be combined with mirror"
+// @Param			mirror				query	bool	false	"true keeps only packages a mirror cached, false only those published to a hosted registry. Can't be combined with hosted"
 // @Param			name				query	string	false	"Filter by name (substring match), comma-separated to OR"
 // @Param			not_name			query	string	false	"Exclude name substring(s), comma-separated"
 // @Param			version				query	string	false	"Filter by version (substring match), comma-separated to OR"
@@ -330,6 +345,13 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
 			return
 		}
+		filter.Hosted, err = hostedScope(c)
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+			return
+		}
+		filter.Ecosystem = withHostedEcosystems(filter.Ecosystem)
+		filter.NotEcosystem = withHostedEcosystems(filter.NotEcosystem)
 		filter.Cursor = c.Query("cursor")
 		filter.Limit, _ = strconv.Atoi(c.Query("limit")) // 0 on a missing/invalid value — catalog.Reader treats that as "use the default"
 
@@ -352,6 +374,87 @@ func listArtifactsHandler(deps Deps) gin.HandlerFunc {
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
+}
+
+// withHostedEcosystems adds the catalog ecosystem of the hosted registries to
+// every ecosystem in a comma-separated filter list, so a search for npm covers
+// the packages published to a hosted npm registry as well as the mirrors'. A
+// caller never writes that ecosystem: hosted and mirror narrow the search to
+// one of the two.
+func withHostedEcosystems(list string) string {
+	if list == "" {
+		return ""
+	}
+	seen := map[string]bool{}
+	var out []string
+	add := func(id string) {
+		if id != "" && !seen[id] {
+			seen[id] = true
+			out = append(out, id)
+		}
+	}
+	for _, id := range strings.Split(list, ",") {
+		add(id)
+		if id != "" {
+			add(catalog.HostedEcosystem(id))
+		}
+	}
+	return strings.Join(out, ",")
+}
+
+// boolParam reads an optional true or false query parameter: nil when it is
+// absent or empty.
+func boolParam(c *gin.Context, name string) (*bool, error) {
+	switch v := c.Query(name); v {
+	case "":
+		return nil, nil
+	case "true":
+		t := true
+		return &t, nil
+	case "false":
+		f := false
+		return &f, nil
+	default:
+		return nil, fmt.Errorf("%s must be true or false", name)
+	}
+}
+
+// hostedScope reads the search's hosted and mirror parameters as one answer to
+// "hosted packages only?": true for hosted only, false for mirrors only, nil for
+// both. Giving both is an error, since mirror=true is hosted=false.
+func hostedScope(c *gin.Context) (*bool, error) {
+	hosted, err := boolParam(c, "hosted")
+	if err != nil {
+		return nil, err
+	}
+	mirror, err := boolParam(c, "mirror")
+	if err != nil {
+		return nil, err
+	}
+	if hosted != nil && mirror != nil {
+		return nil, errors.New("hosted and mirror can't be combined")
+	}
+	if mirror != nil {
+		h := !*mirror
+		return &h, nil
+	}
+	return hosted, nil
+}
+
+// addressedEcosystem is the catalog ecosystem of the one package an endpoint
+// names with ecosystem and hosted: the ecosystem's mirrors' package, or with
+// hosted=true the package published to a hosted registry. They are different
+// packages even when they share a name.
+func addressedEcosystem(c *gin.Context) (string, error) {
+	ecosystem := c.Query("ecosystem")
+	hosted, err := boolParam(c, "hosted")
+	if err != nil {
+		return "", err
+	}
+	if hosted != nil && *hosted && ecosystem != "" {
+		return catalog.HostedEcosystem(ecosystem), nil
+	}
+	return ecosystem, nil
 }
 
 // packageQueryFilter builds a catalog.ListFilter from listArtifactsHandler's
@@ -440,11 +543,12 @@ func queryOptionalTime(c *gin.Context, key string) (*time.Time, error) {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			hosted		query	bool	false	"true for the package published to a hosted registry, false (the default) for the mirrors' package of that name"
 // @Param			name		query	string	true	"Package name"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]artifactSummary,meta=paginationMeta}
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name, or an invalid cursor"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name, hosted is not true or false, or an invalid cursor"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/artifacts/versions [get]
 func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
@@ -453,7 +557,12 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name := c.Query("ecosystem"), c.Query("name")
+		ecosystem, err := addressedEcosystem(c)
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+			return
+		}
+		name := c.Query("name")
 		if ecosystem == "" || name == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem and name query parameters are required")
 			return
@@ -505,12 +614,13 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			hosted		query	bool	false	"true for the file published to a hosted registry, false (the default) for the mirrors' file of that name"
 // @Param			name		query	string	true	"Package name"
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Param			storage_key	query	string	false	"The file's storage_key, to pick one when two registries cached the same path"
 // @Success		200	{object}	artifactDetail
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path, or hosted is not true or false"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: more than one registry cached this artifact; pass storage_key"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -526,7 +636,12 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		ecosystem, name, version, path := c.Query("ecosystem"), c.Query("name"), c.Query("version"), c.Query("path")
+		ecosystem, err := addressedEcosystem(c)
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+			return
+		}
+		name, version, path := c.Query("name"), c.Query("version"), c.Query("path")
 		if ecosystem == "" || name == "" || path == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and path query parameters are required")
 			return
@@ -598,13 +713,14 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			hosted		query	bool	false	"true for the file published to a hosted registry, false (the default) for the mirrors' file of that name"
 // @Param			name		query	string	true	"Package name"
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Param			storage_key	query	string	false	"The file's storage_key, to pick one when two registries cached the same path"
 // @Success		200	{object}	artifactDownloadResponse
 // @Failure		409	{object}	ErrorEnvelope	"conflict: more than one registry cached this artifact; pass storage_key"
-// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path"
+// @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path, or hosted is not true or false"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller lacks the ecosystem's pull permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		424	{object}	ErrorEnvelope	"bucket_not_configured: this tenant has no storage configured"
@@ -621,7 +737,12 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		ecosystem, name, version, path := c.Query("ecosystem"), c.Query("name"), c.Query("version"), c.Query("path")
+		ecosystem, err := addressedEcosystem(c)
+		if err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+			return
+		}
+		name, version, path := c.Query("name"), c.Query("version"), c.Query("path")
 		if ecosystem == "" || name == "" || path == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and path query parameters are required")
 			return
@@ -629,10 +750,12 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 
 		// Cached bytes are what a pull serves, so the console's download
 		// needs the ecosystem's pull permission as well as artifacts:read.
-		// Checked before the catalog lookup so a refusal reveals nothing
-		// about what is cached.
+		// A hosted registry's files need the same one as the ecosystem's
+		// mirrors'. Checked before the catalog lookup so a refusal reveals
+		// nothing about what is cached.
 		principal := PrincipalFrom(c)
-		pull, mapped := registryReadPermissions[ecosystem]
+		pullEcosystem, _ := catalog.SplitEcosystem(ecosystem)
+		pull, mapped := registryReadPermissions[pullEcosystem]
 		if !mapped || !HasPermission(principal, pull) {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission to download this ecosystem's artifacts")
 			return

@@ -203,6 +203,12 @@ export interface components {
             ecosystem: string;
             governance: components["schemas"]["GovernanceStatus"];
             /**
+             * @description Hosted is true for a file published to one of the tenant's hosted
+             *     registries and false for one a mirror cached. Lookup, versions and
+             *     download take it, with ecosystem, to name which of the two is meant.
+             */
+            hosted: boolean;
+            /**
              * @description Integrity is set for a chart cached by a classic Helm mirror: whether
              *     its bytes were checked against the digest the upstream's index gave.
              */
@@ -338,6 +344,12 @@ export interface components {
             cached_at: string;
             download_count: number;
             ecosystem: string;
+            /**
+             * @description Hosted is true for a file published to one of the tenant's hosted
+             *     registries and false for one a mirror cached. Lookup, versions and
+             *     download take it, with ecosystem, to name which of the two is meant.
+             */
+            hosted: boolean;
             last_accessed_at: string;
             name: string;
             path: string;
@@ -1660,6 +1672,11 @@ export interface components {
         PackageSummary: {
             download_count: number;
             ecosystem: string;
+            /**
+             * @description Hosted is true for a package published to one of the tenant's hosted
+             *     registries and false for one a mirror cached.
+             */
+            hosted: boolean;
             last_accessed_at: string;
             name: string;
             version_count: number;

@@ -184,6 +184,46 @@ describe("parsePackageQuery", () => {
     expect(parsePackageQuery("")).toEqual({});
     expect(parsePackageQuery("   ")).toEqual({});
   });
+
+  describe("hosted: and mirror:", () => {
+    it("narrows to hosted packages or to mirrors' with true or false, in any case", () => {
+      expect(parsePackageQuery("hosted:true")).toEqual({ hosted: true });
+      expect(parsePackageQuery("hosted:false")).toEqual({ hosted: false });
+      expect(parsePackageQuery("mirror:true")).toEqual({ mirror: true });
+      expect(parsePackageQuery("mirror:FALSE")).toEqual({ mirror: false });
+    });
+
+    it("goes with the ecosystem and other qualifiers", () => {
+      expect(parsePackageQuery("ecosystem:npm hosted:true left pad")).toEqual({
+        ecosystem: "npm",
+        hosted: true,
+        name: "left pad",
+      });
+    });
+
+    it("never sends both: the later one replaces the earlier", () => {
+      expect(parsePackageQuery("hosted:true mirror:true")).toEqual({
+        mirror: true,
+      });
+      expect(parsePackageQuery("mirror:false hosted:true")).toEqual({
+        hosted: true,
+      });
+      expect(parsePackageQuery("hosted:true hosted:false")).toEqual({
+        hosted: false,
+      });
+    });
+
+    it("drops a value that is not true or false rather than sending it", () => {
+      expect(parsePackageQuery("hosted:maybe")).toEqual({});
+      expect(parsePackageQuery("mirror:1")).toEqual({});
+    });
+
+    it("reads a negation as literal text, like every qualifier that can't be negated", () => {
+      expect(parsePackageQuery("-hosted:true")).toEqual({
+        name: "-hosted:true",
+      });
+    });
+  });
 });
 
 describe("segmentQueryForDisplay", () => {
@@ -318,6 +358,35 @@ describe("suggestQualifiers", () => {
 
   it("suggests nothing right after a completed word (trailing space)", () => {
     expect(suggestQualifiers("name:react ")).toEqual({ kind: "none" });
+  });
+
+  it("suggests the hosted and mirror qualifiers and true or false for them", () => {
+    const keys = suggestQualifiers("");
+    if (keys.kind !== "keys") throw new Error("unreachable");
+    expect(keys.matches.map((q) => q.key)).toEqual(
+      expect.arrayContaining(["hosted", "mirror"]),
+    );
+    expect(suggestQualifiers("hos")).toEqual({
+      kind: "keys",
+      matches: [
+        {
+          key: "hosted",
+          example: "hosted:true",
+          description: "Only packages published to a hosted registry",
+        },
+      ],
+    });
+    expect(suggestQualifiers("hosted:t")).toEqual({
+      kind: "values",
+      key: "hosted",
+      matches: ["true"],
+    });
+    expect(suggestQualifiers("mirror:")).toEqual({
+      kind: "values",
+      key: "mirror",
+      matches: ["true", "false"],
+    });
+    expect(suggestQualifiers("mirror:x")).toEqual({ kind: "none" });
   });
 
   it("suggests ecosystem values for a partial ecosystem: qualifier", () => {

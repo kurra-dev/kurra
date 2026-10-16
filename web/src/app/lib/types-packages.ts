@@ -25,6 +25,10 @@ export const PACKAGE_SEARCH_ECOSYSTEMS = [
 export interface PackageSearchParams {
   ecosystem?: string;
   not_ecosystem?: string;
+  // Narrow to the packages published to a hosted registry (hosted) or cached by a mirror (mirror). One of the two
+  // at most: the server refuses both, since mirror=true is hosted=false.
+  hosted?: boolean;
+  mirror?: boolean;
   name?: string;
   not_name?: string;
   version?: string;
@@ -63,7 +67,6 @@ export interface PackagesPage {
 
 // The cold start only needs to know whether these exist, so only the fields it reads are typed.
 export type CredentialRow = Pick<Schema<"UpstreamCredential">, "id">;
-
 
 // GET /tenants/{id}/bucket: a 404 (not_found) means no bucket is configured.
 export type BucketInfo = Pick<Schema<"Bucket">, "bucket">;

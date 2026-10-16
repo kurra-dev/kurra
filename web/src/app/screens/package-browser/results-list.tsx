@@ -106,6 +106,11 @@ export function ResultsList({
           // One node, not an array: a facts array collapses to a "+1" button inside the option in narrow lists.
           secondary={
             <>
+              {p.hosted ? (
+                <>
+                  {t.hostedRow} {t.separator}{" "}
+                </>
+              ) : null}
               {t.versionCount(p.version_count)} {t.separator}{" "}
               <RelativeTime iso={p.last_accessed_at} />
             </>

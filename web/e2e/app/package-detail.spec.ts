@@ -115,7 +115,13 @@ test.describe("ecosystem branches", () => {
   test("hosted Maven: a verified bundle names the builder and repository", async ({
     page,
   }) => {
-    await open(page, "ecosystem=maven-published&name=com.acme:widget");
+    const rec = await open(
+      page,
+      "ecosystem=maven&hosted=true&name=com.acme:widget",
+    );
+    // The API is asked for the hosted package by ecosystem and hosted, never by the catalog's id.
+    expect(rec.lookups.at(-1)?.get("ecosystem")).toBe("maven");
+    expect(rec.lookups.at(-1)?.get("hosted")).toBe("true");
     const row = pane(page).locator("#provenance-panel");
     await expect(row).toContainText("Build provenance");
     await expect(row).toContainText(
@@ -132,7 +138,7 @@ test.describe("ecosystem branches", () => {
   test("hosted PyPI: a failed bundle shows the reason and the identity it claimed, as unverified", async ({
     page,
   }) => {
-    await open(page, "ecosystem=pypi-published&name=acme-widget");
+    await open(page, "ecosystem=pypi&hosted=true&name=acme-widget");
     const row = pane(page).locator("#provenance-panel");
     await expect(row).toContainText("Provenance verification failed.");
     await expect(row).toContainText(
@@ -148,7 +154,7 @@ test.describe("ecosystem branches", () => {
   test("hosted PyPI: a failed bundle that stated no identity shows the reason alone", async ({
     page,
   }) => {
-    await open(page, "ecosystem=pypi-published&name=acme-gadget");
+    await open(page, "ecosystem=pypi&hosted=true&name=acme-gadget");
     const row = pane(page).locator("#provenance-panel");
     await expect(row).toContainText("provenance: malformed bundle");
     await expect(row).not.toContainText("states this identity");
@@ -157,10 +163,37 @@ test.describe("ecosystem branches", () => {
   test("hosted Maven: a file with no bundle says none was supplied", async ({
     page,
   }) => {
-    await open(page, "ecosystem=maven-published&name=com.acme:plain");
+    await open(page, "ecosystem=maven&hosted=true&name=com.acme:plain");
     await expect(pane(page).locator("#provenance-panel")).toContainText(
       "No provenance has been supplied for this version.",
     );
+  });
+
+  // A link written before the URL had `hosted` named the catalog's id, and still opens the hosted package.
+  test("an older link to a hosted package by its catalog id still opens it", async ({
+    page,
+  }) => {
+    const rec = await open(
+      page,
+      "ecosystem=maven-published&name=com.acme:widget",
+    );
+    await expect(pane(page).locator("#provenance-panel")).toContainText(
+      "Provenance verified",
+    );
+    expect(rec.lookups.at(-1)?.get("ecosystem")).toBe("maven");
+    expect(rec.lookups.at(-1)?.get("hosted")).toBe("true");
+    // The address is rewritten to say hosted, so it no longer carries the catalog's id.
+    await expect(page).toHaveURL(/hosted=true/);
+    expect(page.url()).not.toContain("published");
+  });
+
+  // Without hosted the name is the mirrors' package, and this tenant's mirrors have not cached it.
+  test("a hosted package's name without hosted is the mirrors' package, not the hosted one", async ({
+    page,
+  }) => {
+    await open(page, "ecosystem=maven&name=com.acme:widget");
+    await expect(heading(page, "No cached versions")).toBeVisible();
+    await expect(pane(page).locator("#provenance-panel")).toHaveCount(0);
   });
 
   test("terraform: platforms table, signing key, verification files", async ({
@@ -584,9 +617,7 @@ test.describe("actions and states", () => {
 
   test("not cached: an empty state, no fabricated data", async ({ page }) => {
     await open(page, "ecosystem=npm&name=ghost");
-    await expect(
-      pane(page).getByText("This package isn't in the cache"),
-    ).toBeVisible();
+    await expect(heading(page, "No cached versions")).toBeVisible();
   });
 
   test("a failing versions call shows an error with Retry", async ({

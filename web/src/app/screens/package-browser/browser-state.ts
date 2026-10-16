@@ -1,5 +1,7 @@
 export interface PackageBrowserSelection {
   ecosystem?: string;
+  /** Picks the package published to a hosted registry over a mirror's of the same name. */
+  hosted?: boolean;
   name?: string;
   version?: string;
   path?: string;
@@ -21,14 +23,17 @@ export function hasSearched(query: string): boolean {
 }
 
 /**
- * The search text a deep link to a package starts with when it carries no `q`: that package's ecosystem, until the
- * first edit. "" when there is nothing to seed.
+ * The search text a deep link to a package starts with when it carries no `q`: that package's ecosystem (and
+ * `hosted:true` for a hosted one), until the first edit. "" when there is nothing to seed.
  */
 export function seedText(
   query: string,
   selected?: PackageBrowserSelection,
 ): string {
-  return !query && selected?.ecosystem ? `ecosystem:${selected.ecosystem}` : "";
+  if (query || !selected?.ecosystem) return "";
+  return selected.hosted
+    ? `ecosystem:${selected.ecosystem} hosted:true`
+    : `ecosystem:${selected.ecosystem}`;
 }
 
 export function browserMode(
@@ -39,5 +44,10 @@ export function browserMode(
   return hasSearched(query) ? "results" : "unselected";
 }
 
-export const rowId = (p: { ecosystem: string; name: string }) =>
-  `${p.ecosystem}:${p.name}`;
+/** A mirror's package and a hosted package of the same name are two rows. */
+export const rowId = (p: {
+  ecosystem: string;
+  name: string;
+  hosted?: boolean;
+}) =>
+  p.hosted ? `hosted:${p.ecosystem}:${p.name}` : `${p.ecosystem}:${p.name}`;

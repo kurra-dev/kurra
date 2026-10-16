@@ -238,7 +238,7 @@ setting (below):
   replaced).
 - Surfaces on the same package-detail lookup every other ecosystem's
   `attestations` field already uses (`GET .../artifacts/lookup`): a
-  self-published package (`ecosystem=npm-published`) now also gets a
+  self-published package (`ecosystem=npm&hosted=true`) now also gets a
   real `cached_artifacts` catalog row (fixed alongside this feature; it
   didn't before), so it's actually reachable through that lookup at all.
 - Gated by `entitlement.FeatureSLSAProvenance`: a downgraded org keeps

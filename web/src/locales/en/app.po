@@ -13117,6 +13117,12 @@ msgstr "Couldn't load packages"
 msgid "package-browser.filters-label"
 msgstr "Filter by ecosystem"
 
+#. Marks a result row for a package published to one of your hosted registries, as opposed to one a mirror cached. Shown before the number of versions.
+#. js-lingui-explicit-id
+#: src/app/screens/package-browser/package-browser.messages.ts
+msgid "package-browser.hosted-row"
+msgstr "Hosted"
+
 #. Button that loads the next page of search results.
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
@@ -18486,6 +18492,18 @@ msgstr "Number of requests for the cached files"
 msgid "search-query.help-ecosystem"
 msgstr "Ecosystem, for example npm or pypi"
 
+#. Hint for the hosted filter in the package search box. A fragment shown next to the example hosted:true. With false it leaves those packages out. It can't be combined with mirror.
+#. js-lingui-explicit-id
+#: src/app/lib/search-query.ts
+msgid "search-query.help-hosted"
+msgstr "Only packages published to a hosted registry"
+
+#. Hint for the mirror filter in the package search box. A fragment shown next to the example mirror:true. With false it leaves those packages out. It can't be combined with hosted.
+#. js-lingui-explicit-id
+#: src/app/lib/search-query.ts
+msgid "search-query.help-mirror"
+msgstr "Only packages cached by a mirror"
+
 #. Hint for the name filter in the package search box. A fragment shown next to the example name:react. It matches part of a package name, ignoring case.
 #. js-lingui-explicit-id
 #: src/app/lib/search-query.ts
@@ -18581,6 +18599,18 @@ msgstr "Requests"
 #: src/app/lib/search-query.ts
 msgid "search-query.label-ecosystem"
 msgstr "Ecosystem"
+
+#. Name of the filter in the package search box that keeps only the packages published to a hosted registry (true) or leaves them out (false).
+#. js-lingui-explicit-id
+#: src/app/lib/search-query.ts
+msgid "search-query.label-hosted"
+msgstr "Hosted"
+
+#. Name of the filter in the package search box that keeps only the packages cached by a mirror (true) or leaves them out (false).
+#. js-lingui-explicit-id
+#: src/app/lib/search-query.ts
+msgid "search-query.label-mirror"
+msgstr "Mirror"
 
 #. Name of the package name filter in the package search box.
 #. js-lingui-explicit-id

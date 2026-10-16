@@ -1,5 +1,7 @@
 import { ECOSYSTEM_NAMES, type Ecosystem } from "@/components/ecosystem-tile";
 
+import { splitCatalogEcosystem } from "../../lib/ecosystem-id";
+
 // The server names the OCI ecosystem "docker"; the design system's registry calls it "oci".
 export const SERVER_TO_TILE: Record<string, Ecosystem> = {
   docker: "oci",
@@ -26,10 +28,22 @@ const DISPLAY_NAMES: Record<string, string> = {
 };
 /* eslint-enable lingui/no-unlocalized-strings */
 
+/**
+ * The ecosystem an id belongs to when it is a hosted package's catalog id (npm-published): the id of a known ecosystem
+ * with the suffix. Anything else is returned as is, so an id nobody knows is still shown as sent.
+ */
+export function baseEcosystem(server: string): string {
+  const { ecosystem, hosted } = splitCatalogEcosystem(server);
+  return hosted && Object.hasOwn(SERVER_TO_TILE, ecosystem)
+    ? ecosystem
+    : server;
+}
+
 /** Display name of a server ecosystem id; an unknown id is shown as sent. */
 export function ecosystemLabel(server: string): string {
-  const named = DISPLAY_NAMES[server];
+  const base = baseEcosystem(server);
+  const named = DISPLAY_NAMES[base];
   if (named) return named;
-  const tile = SERVER_TO_TILE[server];
+  const tile = SERVER_TO_TILE[base];
   return tile ? ECOSYSTEM_NAMES[tile] : server;
 }

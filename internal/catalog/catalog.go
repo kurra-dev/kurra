@@ -7,6 +7,7 @@ package catalog
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -19,6 +20,29 @@ var ErrNotFound = errors.New("catalog: not found")
 // matches, as when two mirrors of one ecosystem cached the same file; the
 // caller looks it up by storage key instead (KeyReader).
 var ErrAmbiguous = errors.New("catalog: more than one cached artifact matches")
+
+// HostedEcosystemSuffix is what a hosted registry's files add to their
+// ecosystem's id in the catalog ("npm" becomes "npm-published"). It is how the
+// catalog tells them from the files a mirror cached; the API never shows it.
+const HostedEcosystemSuffix = "-published"
+
+// HostedEcosystem is the catalog ecosystem of the files a hosted registry of
+// ecosystem publishes. An id that already has the suffix is returned as is.
+func HostedEcosystem(ecosystem string) string {
+	if strings.HasSuffix(ecosystem, HostedEcosystemSuffix) {
+		return ecosystem
+	}
+	return ecosystem + HostedEcosystemSuffix
+}
+
+// SplitEcosystem splits a catalog ecosystem into the ecosystem it belongs to and
+// whether its files were published to a hosted registry.
+func SplitEcosystem(catalogEcosystem string) (ecosystem string, hosted bool) {
+	if base, ok := strings.CutSuffix(catalogEcosystem, HostedEcosystemSuffix); ok && base != "" {
+		return base, true
+	}
+	return catalogEcosystem, false
+}
 
 // KeyReader finds a cached artifact by its storage key, which is unique.
 type KeyReader interface {
@@ -93,6 +117,12 @@ type ListFilter struct {
 	NotName      string
 	Cursor       string
 	Limit        int
+
+	// Hosted keeps only the files published to a hosted registry (true) or
+	// only the files a mirror cached (false); nil keeps both. A hosted
+	// registry's files carry their ecosystem's id with HostedEcosystemSuffix
+	// added.
+	Hosted *bool
 
 	// Version/NotVersion, Path/NotPath match by substring (ILIKE), same as
 	// Name. Platform/NotPlatform and Upstream/NotUpstream match exactly —

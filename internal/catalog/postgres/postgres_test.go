@@ -3,6 +3,7 @@ package postgres_test
 import (
 	"context"
 	"os"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -331,6 +332,48 @@ func TestListPackages_OmitsRowsWithoutAName(t *testing.T) {
 	}
 	if len(page.Records) != 1 || page.Records[0].Name != "curl" {
 		t.Fatalf("ListPackages = %+v, want only curl", page.Records)
+	}
+}
+
+// TestListPackages_HostedFilter: a hosted registry's files are filed under
+// their ecosystem's id with the hosted suffix, and Hosted narrows the listing to
+// them (true), to the mirrors' (false), or leaves both (nil).
+func TestListPackages_HostedFilter(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	tenantID := newTenant(t, orgStore, tenancyStore)
+	mirror := "npm-" + uniqueSlug("eco")
+	hosted := catalog.HostedEcosystem(mirror)
+
+	seedCached(t, store, tenantID, mirror, "from-a-mirror", "1.0.0")
+	seedCached(t, store, tenantID, hosted, "from-a-hosted-registry", "1.0.0")
+	seedCached(t, store, tenantID, mirror, "in-both", "1.0.0")
+	seedCached(t, store, tenantID, hosted, "in-both", "2.0.0")
+
+	yes, no := true, false
+	for _, tc := range []struct {
+		name string
+		only *bool
+		want []string
+	}{
+		{"both", nil, []string{mirror + "/from-a-mirror", mirror + "/in-both", hosted + "/from-a-hosted-registry", hosted + "/in-both"}},
+		{"hosted only", &yes, []string{hosted + "/from-a-hosted-registry", hosted + "/in-both"}},
+		{"mirrors only", &no, []string{mirror + "/from-a-mirror", mirror + "/in-both"}},
+	} {
+		page, err := store.ListPackages(context.Background(), tenantID, catalog.ListFilter{
+			Ecosystem: mirror + "," + hosted, Hosted: tc.only,
+		})
+		if err != nil {
+			t.Fatalf("%s: ListPackages: %v", tc.name, err)
+		}
+		var got []string
+		for _, r := range page.Records {
+			got = append(got, r.Ecosystem+"/"+r.Name)
+		}
+		slices.Sort(got)
+		slices.Sort(tc.want)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 
