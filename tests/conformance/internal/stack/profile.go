@@ -74,7 +74,7 @@ func Available(ctx context.Context, p Profile) (bool, string) {
 	if err != nil {
 		return false, err.Error()
 	}
-	if _, err := os.Stat(filepath.Join(root, "enterprise", "license", "cmd", "mint")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "enterprise", "cmd", "licensemint")); err != nil {
 		return false, "the enterprise/ submodule is not checked out"
 	}
 	for _, f := range []string{"private.key", "public.key"} {
@@ -150,6 +150,7 @@ func kurraImage(ctx context.Context, p Profile, override string) (string, error)
 	}
 	err = ensureImage(ctx, enterpriseImage, root, dockerfile, eeRev,
 		"--build-arg", "GO_BUILD_TAGS=enterprise devlicense",
+		"--build-arg", "MAIN_PKG=./enterprise/cmd/kurra",
 		"--build-arg", "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64="+pub)
 	return enterpriseImage, err
 }
