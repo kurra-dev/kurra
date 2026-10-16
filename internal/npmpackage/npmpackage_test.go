@@ -3,6 +3,8 @@ package npmpackage
 import (
 	"errors"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/fileversion"
 )
 
 func TestRevString_RoundTripsThroughParseRev(t *testing.T) {
@@ -28,13 +30,8 @@ func TestTarballFilenameRoundTrips(t *testing.T) {
 		if got := TarballFilename(tt.name, tt.version); got != tt.file {
 			t.Errorf("TarballFilename(%q, %q) = %q, want %q", tt.name, tt.version, got, tt.file)
 		}
-		if got, ok := VersionFromTarball(tt.name, tt.file); !ok || got != tt.version {
-			t.Errorf("VersionFromTarball(%q, %q) = %q, %v; want %q", tt.name, tt.file, got, ok, tt.version)
-		}
-	}
-	for _, file := range []string{"", "left-pad-.tgz", "other-1.0.0.tgz", "left-pad-1.0.0.zip", "left-pad-1.0.0"} {
-		if got, ok := VersionFromTarball("left-pad", file); ok {
-			t.Errorf("VersionFromTarball(left-pad, %q) = %q, want no match", file, got)
+		if got, ok := fileversion.NPM(tt.name, tt.file); !ok || got != tt.version {
+			t.Errorf("fileversion.NPM(%q, %q) = %q, %v; want %q", tt.name, tt.file, got, ok, tt.version)
 		}
 	}
 }
