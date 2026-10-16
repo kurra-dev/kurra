@@ -110,6 +110,9 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 	}
 	if tag != "" {
 		e.tagsChanged(ctx, repo, tag)
+		if e.cfg.TagPushed != nil {
+			e.cfg.TagPushed(ctx, repo, tag, digest, p.mediaType)
+		}
 	}
 	return PutResult{Digest: digest, Subject: p.subject}, nil
 }

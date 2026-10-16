@@ -75,6 +75,9 @@ type Config struct {
 	// SigningKeys supplies the public keys a registry's provenance files are
 	// checked against. Nil means none are registered anywhere.
 	SigningKeys signingkeys.Store
+	// Published, when set, hears of every chart manifest pushed under a tag
+	// through the registry's OCI endpoint or uploaded, once it is stored.
+	Published func(ctx context.Context, p ocihosted.Publication)
 }
 
 // Handler serves hosted Helm registries. It implements api.HelmHosted.
@@ -111,6 +114,7 @@ func New(cfg Config) *Handler {
 		MaxBlobBytes:     cfg.MaxChartBytes,
 		MaxManifestBytes: 1 << 20,
 		Gateway:          cfg.Gateway,
+		Published:        cfg.Published,
 		Customize: func(reg registries.Registry, c *ociregistry.Config) {
 			c.Gate = &gate{h: h, reg: reg}
 			c.TagDeleteRemoves = true

@@ -71,6 +71,9 @@ type Config struct {
 	// or is empty when any of the repository's tags may have. Housekeeping
 	// that only removes untagged manifests does not call it.
 	TagsChanged func(ctx context.Context, repo, tag string)
+	// TagPushed, when set, hears of a manifest stored under a tag, after it and
+	// the tag are stored. A manifest pushed by digest is not reported.
+	TagPushed func(ctx context.Context, repo, tag, digest, mediaType string)
 
 	// Now and NewID exist for tests.
 	Now   func() time.Time

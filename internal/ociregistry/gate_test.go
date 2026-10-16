@@ -91,6 +91,32 @@ func TestGateRefusesBeforeAnythingIsStored(t *testing.T) {
 	}
 }
 
+// A manifest stored under a tag is reported with it; one pushed by digest, or
+// refused, is not.
+func TestTagPushedHearsOnlyTaggedPushes(t *testing.T) {
+	f := newFixture()
+	gate := &recordingGate{refuse: "blocked"}
+	var heard []string
+	e := f.engine(t, func(c *ociregistry.Config) {
+		c.Gate = gate
+		c.TagPushed = func(_ context.Context, repo, tag, digest, mediaType string) {
+			heard = append(heard, repo+":"+tag+"@"+digest+" "+mediaType)
+		}
+	})
+
+	digest := pushImage(t, e, "app", "v1", "a")
+	pushImage(t, e, "app", "", "b")
+	cfg, layer := pushLayers(t, e, "blocked", "c")
+	if _, err := e.PutManifest(context.Background(), "blocked", "v1", "", manifestBody(cfg, layer)); err == nil {
+		t.Fatal("the gate let a refused push through")
+	}
+
+	want := "app:v1@" + digest + " " + ociregistry.MediaTypeOCIManifest
+	if len(heard) != 1 || heard[0] != want {
+		t.Fatalf("heard %v, want [%s]", heard, want)
+	}
+}
+
 // A push the gate cannot reserve is refused before its manifest or tag is
 // stored, and a push that is reserved but then fails to store gives the
 // reservation back.
