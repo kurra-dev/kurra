@@ -252,7 +252,7 @@ test.describe("ecosystem branches", () => {
       .toBeVisible({ timeout: 2000 })
       .catch(() => undefined);
     await expect(
-      pane(page).getByText(/pulled by tag and relayed/),
+      pane(page).getByText(/no checksum or serve history for this manifest/),
     ).toBeVisible();
     await pane(page).getByRole("button", { name: "Actions" }).click();
     await expect(

@@ -86,10 +86,9 @@ export function usePackageDetailMessages() {
       }),
       downloadTagOnly: t({
         id: "package-detail.header.download-tag-only",
-        message:
-          "This image was pulled by tag and kurra didn't store it, so there's nothing to download.",
+        message: "kurra has no file to download for this tag.",
         comment:
-          "Reason the Download file menu item isn't available. A tag pull is relayed to the client without being stored.",
+          "Reason the Download file menu item isn't available for an image or chart tag that has no stored file, such as a tag pulled from a mirror and relayed without being stored.",
       }),
       copyInstall: t({
         id: "package-detail.header.copy-install",
@@ -282,7 +281,7 @@ export function usePackageDetailMessages() {
       helmMechanics: t({
         id: "package-detail.banner.helm-body",
         message:
-          "kurra caches a Helm chart the way it caches a container image: as a manifest plus blobs, with one content layer. It reads Chart.yaml from the config layer the first time it fetches the chart.",
+          "A Helm chart is an OCI artifact: a manifest plus blobs, with one content layer. kurra reads Chart.yaml from the config layer.",
         comment:
           "Information banner on Helm charts. Chart.yaml is a file name and stays as written.",
       }),
@@ -502,10 +501,9 @@ export function usePackageDetailMessages() {
       }),
       tagPulledNote: t({
         id: "package-detail.sidebar.tag-pulled-note",
-        message:
-          "This image was pulled by tag, so kurra didn't store its manifest and has no checksum or serve history for it. Its layers are cached separately.",
+        message: "kurra has no checksum or serve history for this manifest.",
         comment:
-          "Note shown for an image that was pulled by tag and relayed without being stored.",
+          "Note shown for an image or chart whose manifest has no stored file record, such as a tag pulled from a mirror and relayed without being stored.",
       }),
       copyLabel: (noun: string) =>
         t({

@@ -13837,7 +13837,7 @@ msgstr "Download file"
 msgid "package-detail.header.download-preparing"
 msgstr "Preparing download"
 
-#. Reason the Download file menu item isn't available. A tag pull is relayed to the client without being stored.
+#. Reason the Download file menu item isn't available for an image or chart tag that has no stored file, such as a tag pulled from a mirror and relayed without being stored.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.download-tag-only"
@@ -14521,7 +14521,7 @@ msgstr "SRI hash"
 msgid "package-detail.sidebar.summary-panel"
 msgstr "Version summary"
 
-#. Note shown for an image that was pulled by tag and relayed without being stored.
+#. Note shown for an image or chart whose manifest has no stored file record, such as a tag pulled from a mirror and relayed without being stored.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.tag-pulled-note"
