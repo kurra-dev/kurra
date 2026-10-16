@@ -23,6 +23,7 @@ export type PackageBrowserMessages = {
   loadingMore: string;
   allLoaded: (count: number) => string;
   versionCount: (count: number) => string;
+  hostedRow: string;
   separator: string;
   backToResults: string;
   detailLabel: string;
@@ -155,6 +156,12 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
           message: plural(count, { one: "# version", other: "# versions" }),
           comment: "Number of cached versions of a package, in a result row.",
         }),
+      hostedRow: t({
+        id: "package-browser.hosted-row",
+        message: "Hosted",
+        comment:
+          "Marks a result row for a package published to one of your hosted registries, as opposed to one a mirror cached. Shown before the number of versions.",
+      }),
       separator: "·",
       backToResults: t({
         id: "package-browser.back-to-results",

@@ -55,6 +55,7 @@ const queryText = () =>
 
 const row = (name: string, ecosystem = "npm") => ({
   ecosystem,
+  hosted: false,
   name,
   version_count: 3,
   last_accessed_at: new Date().toISOString(),
@@ -428,6 +429,33 @@ describe("results", () => {
     );
   });
 
+  it("marks a hosted package's row, and opens it as hosted", async () => {
+    stubApi({
+      packages: [
+        row("idna", "pypi"),
+        { ...row("idna", "pypi"), hosted: true, version_count: 2 },
+      ],
+    });
+    const onSelect = vi.fn();
+    const { user } = renderBrowser({ query: "idna", onSelect });
+    const options = await screen.findAllByRole("option", { name: /idna/ });
+    expect(options).toHaveLength(2);
+    expect(within(options[0]!).queryByText(/Hosted/)).toBeNull();
+    expect(within(options[1]!).getByText(/Hosted/)).toBeInTheDocument();
+    await user.click(options[1]!);
+    expect(onSelect).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        ecosystem: "pypi",
+        name: "idna",
+        hosted: true,
+      }),
+    );
+    await user.click(options[0]!);
+    expect(onSelect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ ecosystem: "pypi", hosted: false }),
+    );
+  });
+
   it("commits the search field on Enter", async () => {
     stubApi();
     const onQueryChange = vi.fn();
@@ -482,6 +510,30 @@ describe("selected", () => {
         "true",
       ),
     );
+  });
+
+  // A mirror's package and a hosted package of the same name are different: only the hosted row is marked
+  // selected, and the pane is handed the hosted package's catalog id.
+  it("selects the hosted package of a name, not the mirror's, and hands the pane its catalog id", async () => {
+    stubApi({
+      packages: [
+        row("idna", "pypi"),
+        { ...row("idna", "pypi"), hosted: true },
+      ],
+    });
+    renderBrowser({
+      selected: { ecosystem: "pypi", hosted: true, name: "idna" },
+    });
+    expect(await screen.findByTestId("detail-ecosystem")).toHaveTextContent(
+      "pypi-published",
+    );
+    // A deep link with no query starts the search with the package's own ecosystem and scope.
+    await waitFor(() => expect(queryText()).toBe("ecosystem:pypi hosted:true"));
+    const options = await screen.findAllByRole("option", { name: /idna/ });
+    await waitFor(() => {
+      expect(options[0]).toHaveAttribute("aria-selected", "false");
+      expect(options[1]).toHaveAttribute("aria-selected", "true");
+    });
   });
 
   it("keeps Load more as the last item of the scrolling list while a package is selected, and it pages", async () => {

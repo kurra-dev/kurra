@@ -10,6 +10,7 @@ import {
 
 import { request, unwrap } from "../api";
 import { useAuth } from "../auth";
+import { splitCatalogEcosystem } from "../ecosystem-id";
 import { queryString } from "../query-string";
 import { entitlementsQuery, planRoute } from "./shell";
 import type {
@@ -57,12 +58,19 @@ export interface OCIConfigFilter {
 
 const t = (tenantID: string) => `/api/v1/tenants/${tenantID}`;
 
+// The pane names a hosted package by its catalog id (npm-published); the artifacts API takes the ecosystem and
+// hosted=true.
+const packageIdentity = (ecosystem: string): Record<string, string> => {
+  const { ecosystem: base, hosted } = splitCatalogEcosystem(ecosystem);
+  return hosted ? { ecosystem: base, hosted: "true" } : { ecosystem: base };
+};
+
 // ecosystem/name/path are query parameters, not path segments: a name or path can itself contain "/".
 const artifactQuery = (
   p: Required<Pick<ArtifactParams, "path">> & ArtifactParams,
 ) =>
   new URLSearchParams({
-    ecosystem: p.ecosystem,
+    ...packageIdentity(p.ecosystem),
     name: p.name,
     path: p.path,
     ...(p.version ? { version: p.version } : {}),
@@ -77,7 +85,7 @@ export const detailApi = {
   ) =>
     request<{ data: ArtifactSummary[]; meta: ListMeta }>(
       "GET",
-      `${t(tenantID)}/artifacts/versions${queryString(params)}`,
+      `${t(tenantID)}/artifacts/versions${queryString({ ...params, ...packageIdentity(params.ecosystem) })}`,
       undefined,
       { signal },
     ),

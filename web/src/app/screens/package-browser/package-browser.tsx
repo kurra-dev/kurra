@@ -6,6 +6,7 @@ import { useAnnounce, useDelayedFlag } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import { useAuth } from "../../lib/auth";
+import { catalogEcosystem } from "../../lib/ecosystem-id";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
 import {
   parsePackageQuery,
@@ -33,8 +34,12 @@ export interface PackageBrowserProps {
   selected?: PackageBrowserSelection;
   /** The committed search text (the route's `q`). */
   query?: string;
-  /** A row was opened (click or Enter): the route pushes ecosystem/name and drops version/path. */
-  onSelect?: (pkg: { ecosystem: string; name: string }) => void;
+  /** A row was opened (click or Enter): the route pushes ecosystem/hosted/name and drops version/path. */
+  onSelect?: (pkg: {
+    ecosystem: string;
+    hosted?: boolean;
+    name: string;
+  }) => void;
   /** The search field committed (Enter or clear): the route writes `q`, undefined when empty. */
   onQueryChange?: (query: string | undefined) => void;
   /** Stacked layout only: leave the detail and return to the results. */
@@ -160,7 +165,11 @@ export function PackageBrowser({
 
   const selectedId =
     selected?.ecosystem && selected.name
-      ? rowId({ ecosystem: selected.ecosystem, name: selected.name })
+      ? rowId({
+          ecosystem: selected.ecosystem,
+          hosted: selected.hosted,
+          name: selected.name,
+        })
       : undefined;
   const trimmed = text.trim();
   const clearAll = () => {
@@ -285,10 +294,18 @@ export function PackageBrowser({
               >
                 {t.backToResults}
               </Button>
-              {/* Keyed on ecosystem + name so a newly picked package starts fresh; a version change keeps the instance. */}
+              {/* Keyed on the package so a newly picked one starts fresh; a version change keeps the instance. The pane
+                  names a hosted package by its catalog id, which the API turns into ecosystem + hosted. */}
               <PackageDetailPane
-                key={`${selected.ecosystem}:${selected.name}`}
-                ecosystem={selected.ecosystem!}
+                key={rowId({
+                  ecosystem: selected.ecosystem!,
+                  hosted: selected.hosted,
+                  name: selected.name!,
+                })}
+                ecosystem={catalogEcosystem(
+                  selected.ecosystem!,
+                  selected.hosted,
+                )}
                 name={selected.name!}
                 version={selected.version}
                 path={selected.path}

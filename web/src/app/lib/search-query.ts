@@ -28,6 +28,10 @@
 //     Only supported for the text-ish qualifiers (ecosystem/name/version/
 //     platform/path/upstream) - negating a size/date range or an exact
 //     digest isn't supported.
+//   - hosted:true|false and mirror:true|false narrow to the packages
+//     published to a hosted registry or cached by a mirror: hosted:true is
+//     mirror:false. They can't be negated or combined; when both appear the
+//     last one wins, so the request never carries both.
 //   - size:/downloads: take a bare number (exact), ">n"/"<n" (>=/<=, not
 //     strictly greater/less - good enough for a search box), or "a..b"
 //     (range). size: accepts a unit suffix (b/kb/mb/gb, default b).
@@ -85,6 +89,12 @@ const EXACT_FIELD_KEYS: Record<string, ExactField> = {
   sha1: "sha1",
   sha: "sha",
 };
+
+// hostedFlag reads a hosted:/mirror: value: true or false in any case, else undefined.
+function hostedFlag(value: string): boolean | undefined {
+  const v = value.toLowerCase();
+  return v === "true" ? true : v === "false" ? false : undefined;
+}
 
 type DateField =
   "cached_after" | "cached_before" | "accessed_after" | "accessed_before";
@@ -377,6 +387,17 @@ export function parsePackageQuery(query: string): PackageSearchParams {
       continue;
     }
 
+    if ((key === "hosted" || key === "mirror") && !negate) {
+      const flag = hostedFlag(value);
+      if (flag !== undefined) {
+        // The two say the same thing, so the server refuses both at once: the later one replaces the other.
+        delete draft.hosted;
+        delete draft.mirror;
+        draft[key] = flag;
+      }
+      continue;
+    }
+
     if ((key === "size" || key === "downloads") && !negate) {
       const { min, max } = splitComparator(value);
       const parse =
@@ -477,6 +498,7 @@ const validCount = boundsParse((v) =>
   /^\d+$/.test(v) ? Number(v) : undefined,
 );
 const validDate = boundsParse(parseDateISO);
+const validFlag = (value: string) => hostedFlag(value) !== undefined;
 const validEcosystems = (value: string) =>
   value
     .split(",")
@@ -515,6 +537,26 @@ export function usePackageQualifiers(): readonly PackageQualifier[] {
         }),
         negatable: true,
         isValid: validEcosystems,
+      },
+      {
+        key: "hosted",
+        label: t({
+          id: "search-query.label-hosted",
+          message: "Hosted",
+          comment:
+            "Name of the filter in the package search box that keeps only the packages published to a hosted registry (true) or leaves them out (false).",
+        }),
+        isValid: validFlag,
+      },
+      {
+        key: "mirror",
+        label: t({
+          id: "search-query.label-mirror",
+          message: "Mirror",
+          comment:
+            "Name of the filter in the package search box that keeps only the packages cached by a mirror (true) or leaves them out (false).",
+        }),
+        isValid: validFlag,
       },
       {
         key: "name",
@@ -718,6 +760,26 @@ const QUALIFIER_HELP_TABLE = [
     }),
   },
   {
+    key: "hosted",
+    example: "hosted:true",
+    description: msg({
+      id: "search-query.help-hosted",
+      message: "Only packages published to a hosted registry",
+      comment:
+        "Hint for the hosted filter in the package search box. A fragment shown next to the example hosted:true. With false it leaves those packages out. It can't be combined with mirror.",
+    }),
+  },
+  {
+    key: "mirror",
+    example: "mirror:true",
+    description: msg({
+      id: "search-query.help-mirror",
+      message: "Only packages cached by a mirror",
+      comment:
+        "Hint for the mirror filter in the package search box. A fragment shown next to the example mirror:true. With false it leaves those packages out. It can't be combined with hosted.",
+    }),
+  },
+  {
     key: "name",
     example: "name:react",
     description: msg({
@@ -888,6 +950,12 @@ export function suggestQualifiers(value: string): QualifierSuggestion {
     );
     return matches.length > 0
       ? { kind: "values", key: "ecosystem", matches }
+      : { kind: "none" };
+  }
+  if (key === "hosted" || key === "mirror") {
+    const matches = ["true", "false"].filter((v) => v.startsWith(valuePrefix));
+    return matches.length > 0
+      ? { kind: "values", key, matches }
       : { kind: "none" };
   }
   return { kind: "none" };

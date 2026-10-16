@@ -4695,7 +4695,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `artifacts:read` permission on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated.",
+                "description": "Requires the `artifacts:read` permission on `tenant_id`. One row per (ecosystem, name), not per version. See version_count. Cursor-paginated. An ecosystem covers the packages of the tenant's mirrors and of its hosted registries alike: `ecosystem=npm` lists both. A row says which it is in `hosted`, and `hosted` or `mirror` narrows the search to one (`hosted=true` is `mirror=false`); the two can't be combined.",
                 "produces": [
                     "application/json"
                 ],
@@ -4719,8 +4719,20 @@
                     },
                     {
                         "type": "string",
-                        "description": "Exclude ecosystem(s), comma-separated",
+                        "description": "Exclude ecosystem(s), comma-separated, for mirrors and hosted registries alike",
                         "name": "not_ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true keeps only packages published to a hosted registry, false only those a mirror cached. Can't be combined with mirror",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true keeps only packages a mirror cached, false only those published to a hosted registry. Can't be combined with hosted",
+                        "name": "mirror",
                         "in": "query"
                     },
                     {
@@ -4926,6 +4938,12 @@
                         "required": true
                     },
                     {
+                        "type": "boolean",
+                        "description": "true for the file published to a hosted registry, false (the default) for the mirrors' file of that name",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Package name",
                         "name": "name",
@@ -4960,7 +4978,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name/path",
+                        "description": "bad_request: missing ecosystem/name/path, or hosted is not true or false",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5348,6 +5366,12 @@
                         "required": true
                     },
                     {
+                        "type": "boolean",
+                        "description": "true for the file published to a hosted registry, false (the default) for the mirrors' file of that name",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Package name",
                         "name": "name",
@@ -5382,7 +5406,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name/path",
+                        "description": "bad_request: missing ecosystem/name/path, or hosted is not true or false",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5584,6 +5608,12 @@
                         "required": true
                     },
                     {
+                        "type": "boolean",
+                        "description": "true for the package published to a hosted registry, false (the default) for the mirrors' package of that name",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Package name",
                         "name": "name",
@@ -5622,7 +5652,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: missing ecosystem/name, or an invalid cursor",
+                        "description": "bad_request: missing ecosystem/name, hosted is not true or false, or an invalid cursor",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -23528,6 +23558,7 @@
                 "download_count",
                 "ecosystem",
                 "governance",
+                "hosted",
                 "last_accessed_at",
                 "name",
                 "path",
@@ -23553,6 +23584,10 @@
                 },
                 "governance": {
                     "$ref": "#/definitions/GovernanceStatus"
+                },
+                "hosted": {
+                    "description": "Hosted is true for a file published to one of the tenant's hosted\nregistries and false for one a mirror cached. Lookup, versions and\ndownload take it, with ecosystem, to name which of the two is meant.",
+                    "type": "boolean"
                 },
                 "integrity": {
                     "description": "Integrity is set for a chart cached by a classic Helm mirror: whether\nits bytes were checked against the digest the upstream's index gave.",
@@ -23830,6 +23865,7 @@
                 "cached_at",
                 "download_count",
                 "ecosystem",
+                "hosted",
                 "last_accessed_at",
                 "name",
                 "path",
@@ -23845,6 +23881,10 @@
                 },
                 "ecosystem": {
                     "type": "string"
+                },
+                "hosted": {
+                    "description": "Hosted is true for a file published to one of the tenant's hosted\nregistries and false for one a mirror cached. Lookup, versions and\ndownload take it, with ecosystem, to name which of the two is meant.",
+                    "type": "boolean"
                 },
                 "last_accessed_at": {
                     "type": "string"
@@ -26735,6 +26775,7 @@
             "required": [
                 "download_count",
                 "ecosystem",
+                "hosted",
                 "last_accessed_at",
                 "name",
                 "version_count"
@@ -26745,6 +26786,10 @@
                 },
                 "ecosystem": {
                     "type": "string"
+                },
+                "hosted": {
+                    "description": "Hosted is true for a package published to one of the tenant's hosted\nregistries and false for one a mirror cached.",
+                    "type": "boolean"
                 },
                 "last_accessed_at": {
                     "type": "string"

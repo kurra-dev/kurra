@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -43,6 +44,8 @@ type fakeCatalogReader struct {
 	// test assert on how listArtifactsHandler translated its query params
 	// into a catalog.ListFilter without a real store.
 	lastListPkgFilter catalog.ListFilter
+	// lastVersionsEcosystem is the ecosystem ListVersions was asked for.
+	lastVersionsEcosystem string
 
 	records map[string]catalog.Record // keyed by ecosystem+"/"+name+"/"+version+"/"+path
 	getErr  error
@@ -67,6 +70,7 @@ func (f *fakeCatalogReader) ListPackages(ctx context.Context, tenantID string, f
 }
 
 func (f *fakeCatalogReader) ListVersions(ctx context.Context, tenantID, ecosystem, name string, filter catalog.ListFilter) (catalog.Page, error) {
+	f.lastVersionsEcosystem = ecosystem
 	if f.listVerErr != nil {
 		return catalog.Page{}, f.listVerErr
 	}
@@ -219,7 +223,7 @@ func TestListArtifactsHandler(t *testing.T) {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 		}
 		got := reader.lastListPkgFilter
-		if got.Ecosystem != "npm,pypi" || got.NotEcosystem != "docker" || got.Platform != "linux_amd64" || got.SHA != "abcd" {
+		if got.Ecosystem != "npm,npm-published,pypi,pypi-published" || got.NotEcosystem != "docker,docker-published" || got.Platform != "linux_amd64" || got.SHA != "abcd" {
 			t.Fatalf("unexpected text filters: %+v", got)
 		}
 		if got.MinSizeBytes == nil || *got.MinSizeBytes != 1024 {
@@ -231,6 +235,150 @@ func TestListArtifactsHandler(t *testing.T) {
 		wantCachedAfter := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 		if got.CachedAfter == nil || !got.CachedAfter.Equal(wantCachedAfter) {
 			t.Fatalf("CachedAfter = %v, want %v", got.CachedAfter, wantCachedAfter)
+		}
+	})
+
+	// A package published to a hosted registry is filed under its ecosystem's id
+	// with a suffix, which a caller never writes: an ecosystem covers both, and
+	// hosted or mirror narrows to one. What the store is asked for is what the
+	// API promises.
+	t.Run("an ecosystem filter covers the ecosystem's mirrors and hosted registries", func(t *testing.T) {
+		for _, tc := range []struct {
+			query, wantEco, wantNot string
+			wantHosted              string // "", "true" or "false"
+		}{
+			{"ecosystem=npm", "npm,npm-published", "", ""},
+			{"ecosystem=npm,pypi", "npm,npm-published,pypi,pypi-published", "", ""},
+			{"not_ecosystem=maven", "", "maven,maven-published", ""},
+			{"ecosystem=,npm,", "npm,npm-published", "", ""},
+			{"", "", "", ""},
+			{"ecosystem=npm&hosted=true", "npm,npm-published", "", "true"},
+			{"ecosystem=npm&hosted=false", "npm,npm-published", "", "false"},
+			{"ecosystem=npm&mirror=true", "npm,npm-published", "", "false"},
+			{"ecosystem=npm&mirror=false", "npm,npm-published", "", "true"},
+			{"hosted=true", "", "", "true"},
+			{"mirror=true&not_ecosystem=docker", "", "docker,docker-published", "false"},
+			{"hosted=", "", "", ""},
+		} {
+			reader := &fakeCatalogReader{}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?"+tc.query, nil)
+			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+
+			listArtifactsHandler(Deps{Catalog: reader})(c)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%q: status = %d, want 200 (body: %s)", tc.query, rec.Code, rec.Body.String())
+			}
+			got := reader.lastListPkgFilter
+			if got.Ecosystem != tc.wantEco || got.NotEcosystem != tc.wantNot {
+				t.Errorf("%q: filter = ecosystem %q, not %q; want %q, %q", tc.query, got.Ecosystem, got.NotEcosystem, tc.wantEco, tc.wantNot)
+			}
+			gotHosted := ""
+			if got.Hosted != nil {
+				gotHosted = strconv.FormatBool(*got.Hosted)
+			}
+			if gotHosted != tc.wantHosted {
+				t.Errorf("%q: hosted = %q, want %q", tc.query, gotHosted, tc.wantHosted)
+			}
+		}
+	})
+
+	t.Run("hosted and mirror can't be combined, and each must be true or false", func(t *testing.T) {
+		for _, query := range []string{"hosted=true&mirror=true", "hosted=true&mirror=false", "hosted=false&mirror=true", "hosted=yes", "mirror=1"} {
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?"+query, nil)
+			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+
+			listArtifactsHandler(Deps{Catalog: &fakeCatalogReader{}})(c)
+
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("%q: status = %d, want 400 (body: %s)", query, rec.Code, rec.Body.String())
+			}
+		}
+	})
+
+	t.Run("a package row names its ecosystem and whether it is hosted, never the catalog's id", func(t *testing.T) {
+		reader := &fakeCatalogReader{packagePage: catalog.PackagePage{Records: []catalog.PackageSummary{
+			{Ecosystem: "pypi", Name: "idna", VersionCount: 1},
+			{Ecosystem: "pypi-published", Name: "idna", VersionCount: 2},
+		}}}
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts?name=idna", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+
+		listArtifactsHandler(Deps{Catalog: reader})(c)
+
+		var body struct {
+			Data []struct {
+				Ecosystem string `json:"ecosystem"`
+				Hosted    bool   `json:"hosted"`
+				Name      string `json:"name"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal: %v", err)
+		}
+		if len(body.Data) != 2 || body.Data[0].Ecosystem != "pypi" || body.Data[0].Hosted ||
+			body.Data[1].Ecosystem != "pypi" || !body.Data[1].Hosted {
+			t.Fatalf("rows = %+v, want pypi mirror and pypi hosted", body.Data)
+		}
+	})
+
+	// A mirror's package and a hosted package of the same name are different
+	// packages, so the versions of one are asked for with hosted, never by the
+	// catalog's id.
+	t.Run("the versions of one package are those of its mirror, or of its hosted registry with hosted=true", func(t *testing.T) {
+		for _, tc := range []struct{ query, wantEcosystem string }{
+			{"ecosystem=npm&name=idna", "npm"},
+			{"ecosystem=npm&name=idna&hosted=false", "npm"},
+			{"ecosystem=npm&name=idna&hosted=true", "npm-published"},
+		} {
+			reader := &fakeCatalogReader{versionPage: catalog.Page{Records: []catalog.Record{
+				{Ecosystem: tc.wantEcosystem, Name: "idna", Path: "idna-1.0.0.tgz"},
+			}}}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?"+tc.query, nil)
+			c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+			c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+
+			listArtifactVersionsHandler(Deps{Catalog: reader})(c)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("%q: status = %d, want 200 (body: %s)", tc.query, rec.Code, rec.Body.String())
+			}
+			if reader.lastVersionsEcosystem != tc.wantEcosystem {
+				t.Errorf("%q: ListVersions ecosystem = %q, want %q", tc.query, reader.lastVersionsEcosystem, tc.wantEcosystem)
+			}
+			var body struct {
+				Data []struct {
+					Ecosystem string `json:"ecosystem"`
+					Hosted    bool   `json:"hosted"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("%q: unmarshal: %v", tc.query, err)
+			}
+			if len(body.Data) != 1 || body.Data[0].Ecosystem != "npm" || body.Data[0].Hosted != (tc.wantEcosystem == "npm-published") {
+				t.Errorf("%q: rows = %+v, want npm with hosted %v", tc.query, body.Data, tc.wantEcosystem == "npm-published")
+			}
+		}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm&name=idna&hosted=maybe", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+		listArtifactVersionsHandler(Deps{Catalog: &fakeCatalogReader{}})(c)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("hosted=maybe: status = %d, want 400", rec.Code)
 		}
 	})
 
@@ -374,6 +522,47 @@ func TestLookupArtifactHandler(t *testing.T) {
 		}
 		if body.Governance.Decision != "allow" {
 			t.Fatalf("expected allow with no Blocklist configured, got %+v", body.Governance)
+		}
+	})
+
+	// A mirror's package and a hosted package of the same name are different
+	// files: hosted=true picks the hosted one, and the response says which it is
+	// without the catalog's id.
+	t.Run("a hosted file is looked up with hosted=true and reported as hosted", func(t *testing.T) {
+		hostedRec := rec
+		hostedRec.Ecosystem = "npm-published"
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm-published/left-pad/1.3.0/left-pad-1.3.0.tgz": hostedRec}}
+		deps := Deps{Catalog: reader}
+
+		w := newRequest(deps, "ecosystem=npm&hosted=true&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Ecosystem != "npm" || !body.Hosted {
+			t.Fatalf("ecosystem = %q, hosted = %v; want npm, true", body.Ecosystem, body.Hosted)
+		}
+
+		if w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"); w.Code != http.StatusNotFound {
+			t.Fatalf("without hosted: status = %d, want 404, the mirror has no such file (body: %s)", w.Code, w.Body.String())
+		}
+		if w := newRequest(deps, "ecosystem=npm&hosted=sometimes&name=left-pad&path=left-pad-1.3.0.tgz"); w.Code != http.StatusBadRequest {
+			t.Fatalf("hosted=sometimes: status = %d, want 400", w.Code)
+		}
+	})
+
+	t.Run("a mirror's file is reported as not hosted", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Ecosystem != "npm" || body.Hosted {
+			t.Fatalf("ecosystem = %q, hosted = %v; want npm, false", body.Ecosystem, body.Hosted)
 		}
 	})
 
@@ -669,6 +858,37 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		}
 		if body.ExpiresAt.IsZero() {
 			t.Fatal("expected a non-zero ExpiresAt")
+		}
+	})
+
+	// A file published to a hosted registry is asked for with hosted=true and
+	// needs the same pull permission as the ecosystem's mirrors'.
+	t.Run("a hosted file is downloaded with hosted=true and the ecosystem's pull permission", func(t *testing.T) {
+		hostedRec := rec
+		hostedRec.Ecosystem = "npm-published"
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm-published/left-pad/1.3.0/left-pad-1.3.0.tgz": hostedRec}}
+		store := storagetest.NewPresignStore()
+		key := "t1/" + registry.Artifact{Ecosystem: "npm-published", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
+
+		w := newRequest(deps, "ecosystem=npm&hosted=true&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Status != "ok" || body.URL != storagetest.URLFor(key) {
+			t.Fatalf("unexpected response: %+v", body)
+		}
+
+		// Without hosted it is the mirror's package, which this tenant has not cached.
+		if w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"); w.Code != http.StatusNotFound {
+			t.Fatalf("without hosted: status = %d, want 404 (body: %s)", w.Code, w.Body.String())
 		}
 	})
 

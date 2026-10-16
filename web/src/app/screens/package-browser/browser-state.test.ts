@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { browserMode, hasSearched, hasSelection, rowId } from "./browser-state";
+import {
+  browserMode,
+  hasSearched,
+  hasSelection,
+  rowId,
+  seedText,
+} from "./browser-state";
 
 describe("browserMode", () => {
   it("is unselected with no query and no selection", () => {
@@ -39,5 +45,27 @@ describe("rowId", () => {
     expect(rowId({ ecosystem: "npm", name: "a" })).not.toBe(
       rowId({ ecosystem: "pypi", name: "a" }),
     );
+  });
+  it("tells a hosted package from a mirror's of the same name", () => {
+    expect(rowId({ ecosystem: "pypi", name: "idna", hosted: true })).not.toBe(
+      rowId({ ecosystem: "pypi", name: "idna" }),
+    );
+    expect(rowId({ ecosystem: "pypi", name: "idna", hosted: false })).toBe(
+      rowId({ ecosystem: "pypi", name: "idna" }),
+    );
+  });
+});
+
+describe("seedText", () => {
+  it("seeds a deep link's search with its ecosystem, and hosted:true for a hosted package", () => {
+    expect(seedText("", { ecosystem: "npm", name: "a" })).toBe("ecosystem:npm");
+    expect(seedText("", { ecosystem: "npm", hosted: true, name: "a" })).toBe(
+      "ecosystem:npm hosted:true",
+    );
+  });
+  it("seeds nothing once there is a query or no ecosystem", () => {
+    expect(seedText("a", { ecosystem: "npm", hosted: true })).toBe("");
+    expect(seedText("", { name: "a" })).toBe("");
+    expect(seedText("")).toBe("");
   });
 });

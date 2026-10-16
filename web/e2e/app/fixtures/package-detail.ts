@@ -267,6 +267,14 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
   const recorded: Recorded = { posts: [], deletes: [], lookups: [], downloads: [] };
   const ent = { ...ALL_ENTITLED, ...world.entitlements };
   const key = (e: string, n: string, v: string) => `${e}|${n}|${v}`;
+  // The API takes the ecosystem and hosted=true; the rows here are filed under the catalog's id for a hosted package
+  // (npm-published) and answered as the ecosystem with hosted.
+  const catalogId = (q: URLSearchParams) =>
+    (q.get("ecosystem") ?? "") + (q.get("hosted") === "true" ? "-published" : "");
+  const apiRow = <T extends { ecosystem: string }>(r: T) =>
+    r.ecosystem.endsWith("-published")
+      ? { ...r, ecosystem: r.ecosystem.slice(0, -"-published".length), hosted: true }
+      : { ...r, hosted: false };
 
   await page.route(
     (url) => url.pathname.startsWith("/api/"),
@@ -285,19 +293,19 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         if (world.versionsDelayMs) await new Promise((r) => setTimeout(r, world.versionsDelayMs));
         if (world.versionsFail)
           return json({ error: { code: "internal", message: "database unavailable" } }, 500);
-        const list = data.filter((r) => r.ecosystem === q.get("ecosystem") && r.name === q.get("name"));
+        const list = data.filter((r) => r.ecosystem === catalogId(q) && r.name === q.get("name"));
         const limit = 25;
         const start = Number(q.get("cursor") ?? 0);
         const more = start + limit < list.length;
         return json({
-          data: list.slice(start, start + limit).map(withUpstream),
+          data: list.slice(start, start + limit).map((r) => apiRow(withUpstream(r))),
           meta: more ? { has_more: true, next_cursor: String(start + limit) } : { has_more: false },
         });
       }
       if (path.endsWith("/artifacts/lookup")) {
         recorded.lookups.push(q);
         if (world.lookupFail) return json({ error: { code: "internal", message: "boom" } }, 500);
-        const eco = q.get("ecosystem") ?? "";
+        const eco = catalogId(q);
         const name = q.get("name") ?? "";
         const version = q.get("version") ?? "";
         const found = data.find(
@@ -313,7 +321,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
             : { decision: "allow", source: "allow" };
         const isSlsa = eco === "npm-published";
         return json({
-          ...withUpstream(found),
+          ...apiRow(withUpstream(found)),
           checksums: { sha256: sha(found.path.length % 2 ? "a" : "9"), sha1: "da39a3ee5e6b4b0d3255bfef95601890afd80709", sri: "sha512-" + "Zm9v".repeat(20) },
           vulnerabilities: vulnerabilitiesFor(eco, name),
           attestations:

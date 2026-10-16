@@ -33,6 +33,7 @@ function advisories(count: number): AdvisoryDetail[] {
 function artifact(list: AdvisoryDetail[], reasons: string[]): ArtifactDetail {
   return {
     ecosystem: "npm",
+    hosted: false,
     name: "lodash",
     version: "4.17.21",
     path: "lodash/-/lodash-4.17.21.tgz",

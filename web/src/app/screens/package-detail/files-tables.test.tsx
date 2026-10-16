@@ -13,6 +13,7 @@ import { FilesTable, type FileDetailsQuery } from "./files-tables";
 
 const row = (path: string, platform: string): ArtifactSummary => ({
   ecosystem: "terraform",
+  hosted: false,
   name: "hashicorp/random",
   version: "3.6.0",
   path,

@@ -2,7 +2,7 @@
 
 The package browser: results list on the left, package detail on the right, one route. Route:
 `routes/_authenticated.packages.index.tsx` (same `validateSearch` as `/dashboard/packages`: `ecosystem`, `name`,
-`version`, `path`, `q`). `PackageBrowser` takes plain props so it tests without a router.
+`version`, `path`, `storage_key`, `hosted`, `q`). `PackageBrowser` takes plain props so it tests without a router.
 
 ## URL semantics
 
@@ -22,6 +22,14 @@ The package browser: results list on the left, package detail on the right, one 
     `ecosystem:x` next to it (the text then says both, and the results match the text).
   - A click applies to what is in the field now, committed or not. A deep link with `ecosystem`+`name` and no `q`
     seeds the text with `ecosystem:<id>` until the first edit (the old pill seeding).
+  - A pill's ecosystem covers the packages of the tenant's mirrors and of its hosted registries alike: the API
+    treats `ecosystem=npm` as both, so the browser sends the id as typed. `hosted:true|false` and
+    `mirror:true|false` narrow to one of the two (`hosted:true` is `mirror:false`); they are not negatable, and when
+    both are typed the later one replaces the other, so the request never carries both (the server refuses that).
+  - A hosted row says "Hosted" in its second line, so it can be told from a mirror's package of the same name, and
+    opening it pushes `hosted=true` beside `ecosystem` and `name`. A link made before the URL had `hosted`, which
+    named the package by its catalog id (`ecosystem=npm-published`), is rewritten by the route's `validateSearch` to
+    `ecosystem=npm&hosted=true`. A deep link to a hosted package with no `q` seeds `ecosystem:npm hosted:true`.
 
 ## States (`browserMode`)
 
@@ -59,7 +67,7 @@ prints the coordinates). The detail agent replaces that file and keeps the expor
 
 ```ts
 export interface PackageDetailPaneProps {
-  ecosystem: string; // server id: npm, pypi, docker, ...
+  ecosystem: string; // server id: npm, pypi, docker, ...; a hosted package's is its ecosystem's + "-published"
   name: string; // may contain "/"
   version?: string; // from the URL, if any
   path?: string; // from the URL, if any
@@ -67,8 +75,12 @@ export interface PackageDetailPaneProps {
 }
 ```
 
-Rules of the seam: the browser mounts it keyed on `ecosystem:name` (a new package remounts, a version change does
-not), inside a scrolling column that has 16px padding. The detail owns its own queries and states. It renders no
+The pane names a hosted package by that catalog id (`catalogEcosystem` in `lib/ecosystem-id.ts`), as the endpoints
+that predate the API's `hosted` flag (governance, SBOM, advisory verdicts) do; its requests to the artifacts API
+(versions, lookup, download) turn it back into `ecosystem` + `hosted=true`, and the URL never carries it.
+
+Rules of the seam: the browser mounts it keyed on the package, hosted or not (a new package remounts, a version
+change does not), inside a scrolling column that has 16px padding. The detail owns its own queries and states. It renders no
 page `h1` (the page has a visually hidden "Search" one); start at `h2`.
 
 ## Deviations from the design system and web/ (deliberate)

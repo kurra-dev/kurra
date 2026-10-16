@@ -283,7 +283,9 @@ function MinimumAgeRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
           </Trans>
         </p>
       ) : null}
-      {ra.state === "not_applicable" && BACKDATABLE.has(a.ecosystem) ? (
+      {ra.state === "not_applicable" &&
+      !a.hosted &&
+      BACKDATABLE.has(a.ecosystem) ? (
         <p className="m-0 text-small text-fg-muted">{t.maBackdatable}</p>
       ) : null}
     </LedgerRow>

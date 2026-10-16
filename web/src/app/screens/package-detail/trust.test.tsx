@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { AppProviders } from "@/lib/app-providers";
 import { renderWithProviders } from "@/test/render";
 
+import { catalogEcosystem } from "../../lib/ecosystem-id";
+
 import type {
   ArtifactDetail,
   RegistrySignature,
@@ -181,6 +183,7 @@ const detail = ({
   upstream_attestation?: SignatureFixture;
 } = {}): ArtifactDetail => ({
   ecosystem: "npm",
+  hosted: false,
   name: "lodash",
   version: "4.17.21",
   path: "lodash/-/lodash-4.17.21.tgz",
@@ -201,7 +204,7 @@ const detail = ({
 
 function trust(a: ArtifactDetail, minimumAge = true, loading = false) {
   const m = {
-    ecosystem: a.ecosystem,
+    ecosystem: catalogEcosystem(a.ecosystem, a.hosted),
     isNpm: false,
     hasPublishedProvenance: false,
     advisoryVerdict: undefined,
@@ -445,7 +448,7 @@ describe("published date", () => {
 
 function trustWithPlan(a: ArtifactDetail, entitled: boolean) {
   const m = {
-    ecosystem: a.ecosystem,
+    ecosystem: catalogEcosystem(a.ecosystem, a.hosted),
     isNpm: false,
     hasPublishedProvenance: false,
     advisoryVerdict: undefined,
@@ -460,7 +463,7 @@ function trustWithProvenance(
   { entitled = true, published = true } = {},
 ) {
   const m = {
-    ecosystem: a.ecosystem,
+    ecosystem: catalogEcosystem(a.ecosystem, a.hosted),
     isNpm: false,
     hasPublishedProvenance: published,
     advisoryVerdict: undefined,
@@ -480,12 +483,13 @@ describe("build provenance row", () => {
       ...over,
     }) as ArtifactDetail["attestations"];
 
-  it.each(["npm-published", "pypi-published", "maven-published"])(
-    "%s: a verified bundle names the repository, the builder and the trust root",
+  it.each(["npm", "pypi", "maven"])(
+    "hosted %s: a verified bundle names the repository, the builder and the trust root",
     async (ecosystem) => {
       trustWithProvenance(
         detail({
           ecosystem,
+          hosted: true,
           attestations: slsa({
             slsa: {
               predicate_type: "https://slsa.dev/provenance/v1",
@@ -515,7 +519,8 @@ describe("build provenance row", () => {
   it("a failed bundle shows the reason and the identity it claimed, as unverified", async () => {
     trustWithProvenance(
       detail({
-        ecosystem: "pypi-published",
+        ecosystem: "pypi",
+        hosted: true,
         attestations: slsa({
           status: "failed",
           reason: "certificate chain is not trusted",
@@ -551,7 +556,8 @@ describe("build provenance row", () => {
   it("a failed bundle that stated no identity shows the reason alone", async () => {
     trustWithProvenance(
       detail({
-        ecosystem: "maven-published",
+        ecosystem: "maven",
+        hosted: true,
         attestations: slsa({ status: "failed", reason: "malformed bundle" }),
       }),
     );
@@ -560,7 +566,7 @@ describe("build provenance row", () => {
   });
 
   it("says none was supplied when the file has no bundle", async () => {
-    trustWithProvenance(detail({ ecosystem: "maven-published" }));
+    trustWithProvenance(detail({ ecosystem: "maven", hosted: true }));
     expect(await screen.findByText("Build provenance")).toBeInTheDocument();
     expect(
       screen.getByText("No provenance has been supplied for this version."),
@@ -568,7 +574,7 @@ describe("build provenance row", () => {
   });
 
   it("is locked without the plan", async () => {
-    trustWithProvenance(detail({ ecosystem: "pypi-published" }), {
+    trustWithProvenance(detail({ ecosystem: "pypi", hosted: true }), {
       entitled: false,
     });
     expect(await screen.findByText("Build provenance")).toBeInTheDocument();
@@ -612,7 +618,8 @@ describe("registry signature row", () => {
   it("hosted file: worded as checked at publish, with the key, and no plan lock", async () => {
     trustWithPlan(
       detail({
-        ecosystem: "maven-published",
+        ecosystem: "maven",
+        hosted: true,
         registry_signature: {
           state: "verified",
           key_id: "4A5B6C7D",

@@ -559,7 +559,7 @@ there, and `require-valid` refuses every upload):
   `require-valid` does), gated by
   `entitlement.FeatureSLSAProvenance`, and surfaces on the same
   package-detail lookup, same posture as npm's identical feature.
-  `ecosystem=pypi-published` packages get a real catalog row too.
+  Hosted packages (`ecosystem=pypi&hosted=true`) get a real catalog row too.
 - Verified end-to-end against two real, live-fetched, cross-checked
   artifacts (pip 25.2's actual wheel and PyPI's actual attestation for
   it, via `pypi.org`'s integrity API), not fabricated fixtures.

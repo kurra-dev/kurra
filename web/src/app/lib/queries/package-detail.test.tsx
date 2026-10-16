@@ -5,11 +5,77 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   artifactKey,
+  detailApi,
   overridesKey,
   useSetGovernanceOverride,
 } from "./package-detail";
 
 afterEach(() => vi.unstubAllGlobals());
+
+// The pane names a hosted package by its catalog id; the API is asked for the ecosystem and hosted=true, and a
+// mirror's package without hosted.
+describe("a package's ecosystem on the artifacts API", () => {
+  const stub = () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ data: [], meta: {} }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    return () =>
+      new URL(
+        (fetchMock.mock.calls.at(-1) as unknown as [string])[0],
+        "https://kurra.test",
+      ).searchParams;
+  };
+
+  it("asks for a hosted package's versions, lookup and download with hosted=true", async () => {
+    const lastParams = stub();
+    await detailApi.versions("t1", { ecosystem: "npm-published", name: "x" });
+    expect(Object.fromEntries(lastParams())).toEqual({
+      ecosystem: "npm",
+      hosted: "true",
+      name: "x",
+    });
+    await detailApi.lookup("t1", {
+      ecosystem: "maven-published",
+      name: "g:a",
+      version: "1",
+      path: "g/a/1/a-1.jar",
+      storage_key: "k",
+    });
+    expect(Object.fromEntries(lastParams())).toEqual({
+      ecosystem: "maven",
+      hosted: "true",
+      name: "g:a",
+      version: "1",
+      path: "g/a/1/a-1.jar",
+      storage_key: "k",
+    });
+    await detailApi.download("t1", {
+      ecosystem: "pypi-published",
+      name: "x",
+      path: "x-1.whl",
+    });
+    expect(Object.fromEntries(lastParams())).toEqual({
+      ecosystem: "pypi",
+      hosted: "true",
+      name: "x",
+      path: "x-1.whl",
+    });
+  });
+
+  it("leaves hosted off for a mirror's package", async () => {
+    const lastParams = stub();
+    await detailApi.versions("t1", { ecosystem: "npm", name: "x" });
+    expect(lastParams().get("hosted")).toBeNull();
+    expect(lastParams().get("ecosystem")).toBe("npm");
+    await detailApi.lookup("t1", { ecosystem: "npm", name: "x", path: "x.tgz" });
+    expect(lastParams().get("hosted")).toBeNull();
+  });
+});
 
 describe("governance mutations", () => {
   it("invalidate every open artifact and the overrides list", async () => {

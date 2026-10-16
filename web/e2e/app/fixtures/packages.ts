@@ -22,6 +22,8 @@ export const me = {
 
 export interface Pkg {
   ecosystem: string;
+  /** Published to a hosted registry rather than cached by a mirror. */
+  hosted?: boolean;
   name: string;
   version_count: number;
   last_accessed_at: string;
@@ -134,11 +136,17 @@ export async function mockApi(
         }
         const ecosystems = url.searchParams.get("ecosystem")?.split(",");
         const name = url.searchParams.get("name")?.toLowerCase();
+        // hosted=true and mirror=false both ask for hosted packages only; the server refuses the two together.
+        const hosted = url.searchParams.get("hosted");
+        const mirror = url.searchParams.get("mirror");
+        const hostedOnly =
+          hosted !== null ? hosted === "true" : mirror !== null ? mirror === "false" : undefined;
         const limit = Number(url.searchParams.get("limit")) || pageSize;
         const start = Number(url.searchParams.get("cursor") ?? 0);
         const matches = packages.filter(
           (p) =>
             (!ecosystems || ecosystems.includes(p.ecosystem)) &&
+            (hostedOnly === undefined || Boolean(p.hosted) === hostedOnly) &&
             (!name || p.name.toLowerCase().includes(name)),
         );
         const data = matches.slice(start, start + limit);

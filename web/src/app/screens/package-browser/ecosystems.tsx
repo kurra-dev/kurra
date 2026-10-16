@@ -3,7 +3,7 @@ import {
   type EcosystemTileProps,
 } from "@/components/ecosystem-tile";
 
-import { SERVER_TO_TILE } from "./ecosystem-map";
+import { baseEcosystem, SERVER_TO_TILE } from "./ecosystem-map";
 
 type TileSize = NonNullable<EcosystemTileProps["size"]>;
 
@@ -15,7 +15,7 @@ export function EcosystemGlyphTile({
   ecosystem: string;
   size?: TileSize;
 }) {
-  const tile = SERVER_TO_TILE[ecosystem];
+  const tile = SERVER_TO_TILE[baseEcosystem(ecosystem)];
   return tile ? (
     <EcosystemTile ecosystem={tile} variant="glyph" size={size} />
   ) : (

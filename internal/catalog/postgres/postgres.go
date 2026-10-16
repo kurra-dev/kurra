@@ -479,6 +479,13 @@ func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFil
 	// repodata), not a package: it has no detail page to open.
 	q = q.Where("name <> ''")
 	q = applyTextFilter(q, "ecosystem", filter.Ecosystem, filter.NotEcosystem, false)
+	if filter.Hosted != nil {
+		if *filter.Hosted {
+			q = q.Where("ecosystem LIKE ?", "%"+catalog.HostedEcosystemSuffix)
+		} else {
+			q = q.Where("ecosystem NOT LIKE ?", "%"+catalog.HostedEcosystemSuffix)
+		}
+	}
 	q = applyTextFilter(q, "name", filter.Name, filter.NotName, true)
 	q = applyTextFilter(q, "version", filter.Version, filter.NotVersion, true)
 	q = applyTextFilter(q, "platform", filter.Platform, filter.NotPlatform, false)

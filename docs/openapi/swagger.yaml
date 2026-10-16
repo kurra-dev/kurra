@@ -366,6 +366,12 @@ definitions:
         type: string
       governance:
         $ref: '#/definitions/GovernanceStatus'
+      hosted:
+        description: |-
+          Hosted is true for a file published to one of the tenant's hosted
+          registries and false for one a mirror cached. Lookup, versions and
+          download take it, with ecosystem, to name which of the two is meant.
+        type: boolean
       integrity:
         allOf:
         - $ref: '#/definitions/IntegrityStatus'
@@ -449,6 +455,7 @@ definitions:
     - download_count
     - ecosystem
     - governance
+    - hosted
     - last_accessed_at
     - name
     - path
@@ -605,6 +612,12 @@ definitions:
         type: integer
       ecosystem:
         type: string
+      hosted:
+        description: |-
+          Hosted is true for a file published to one of the tenant's hosted
+          registries and false for one a mirror cached. Lookup, versions and
+          download take it, with ecosystem, to name which of the two is meant.
+        type: boolean
       last_accessed_at:
         type: string
       name:
@@ -639,6 +652,7 @@ definitions:
     - cached_at
     - download_count
     - ecosystem
+    - hosted
     - last_accessed_at
     - name
     - path
@@ -2911,6 +2925,11 @@ definitions:
         type: integer
       ecosystem:
         type: string
+      hosted:
+        description: |-
+          Hosted is true for a package published to one of the tenant's hosted
+          registries and false for one a mirror cached.
+        type: boolean
       last_accessed_at:
         type: string
       name:
@@ -2920,6 +2939,7 @@ definitions:
     required:
     - download_count
     - ecosystem
+    - hosted
     - last_accessed_at
     - name
     - version_count
@@ -9083,8 +9103,12 @@ paths:
       - tenants
   /api/v1/tenants/{tenant_id}/artifacts:
     get:
-      description: Requires the `artifacts:read` permission on `tenant_id`. One row
+      description: 'Requires the `artifacts:read` permission on `tenant_id`. One row
         per (ecosystem, name), not per version. See version_count. Cursor-paginated.
+        An ecosystem covers the packages of the tenant''s mirrors and of its hosted
+        registries alike: `ecosystem=npm` lists both. A row says which it is in `hosted`,
+        and `hosted` or `mirror` narrows the search to one (`hosted=true` is `mirror=false`);
+        the two can''t be combined.'
       parameters:
       - description: Tenant ID
         in: path
@@ -9095,10 +9119,21 @@ paths:
         in: query
         name: ecosystem
         type: string
-      - description: Exclude ecosystem(s), comma-separated
+      - description: Exclude ecosystem(s), comma-separated, for mirrors and hosted
+          registries alike
         in: query
         name: not_ecosystem
         type: string
+      - description: true keeps only packages published to a hosted registry, false
+          only those a mirror cached. Can't be combined with mirror
+        in: query
+        name: hosted
+        type: boolean
+      - description: true keeps only packages a mirror cached, false only those published
+          to a hosted registry. Can't be combined with hosted
+        in: query
+        name: mirror
+        type: boolean
       - description: Filter by name (substring match), comma-separated to OR
         in: query
         name: name
@@ -9241,6 +9276,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for the file published to a hosted registry, false (the
+          default) for the mirrors' file of that name
+        in: query
+        name: hosted
+        type: boolean
       - description: Package name
         in: query
         name: name
@@ -9269,7 +9309,8 @@ paths:
           schema:
             $ref: '#/definitions/ArtifactDownload'
         "400":
-          description: 'bad_request: missing ecosystem/name/path'
+          description: 'bad_request: missing ecosystem/name/path, or hosted is not
+            true or false'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
@@ -9548,6 +9589,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for the file published to a hosted registry, false (the
+          default) for the mirrors' file of that name
+        in: query
+        name: hosted
+        type: boolean
       - description: Package name
         in: query
         name: name
@@ -9576,7 +9622,8 @@ paths:
           schema:
             $ref: '#/definitions/ArtifactDetail'
         "400":
-          description: 'bad_request: missing ecosystem/name/path'
+          description: 'bad_request: missing ecosystem/name/path, or hosted is not
+            true or false'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -9717,6 +9764,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for the package published to a hosted registry, false (the
+          default) for the mirrors' package of that name
+        in: query
+        name: hosted
+        type: boolean
       - description: Package name
         in: query
         name: name
@@ -9745,7 +9797,8 @@ paths:
                 $ref: '#/definitions/PaginationMeta'
             type: object
         "400":
-          description: 'bad_request: missing ecosystem/name, or an invalid cursor'
+          description: 'bad_request: missing ecosystem/name, hosted is not true or
+            false, or an invalid cursor'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
