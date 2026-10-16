@@ -15366,7 +15366,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm",
+                        "description": "Ecosystem: docker or helm; docker-published or helm-published for an image or chart pushed to a hosted registry",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -15434,7 +15434,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm",
+                        "description": "Ecosystem: docker or helm; docker-published or helm-published for an image or chart pushed to a hosted registry",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -15508,7 +15508,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm",
+                        "description": "Ecosystem: docker or helm; docker-published or helm-published for an image or chart pushed to a hosted registry",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -24547,7 +24547,8 @@
                         "advisory",
                         "license",
                         "registry_signature",
-                        "build_attestation"
+                        "build_attestation",
+                        "digest"
                     ]
                 },
                 "detail": {

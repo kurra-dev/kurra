@@ -680,6 +680,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The OpenPGP signature beside each file, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | ○ Partial | A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for. |
 
 ### Hosted registry
 

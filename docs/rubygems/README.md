@@ -480,6 +480,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered | From the public registry's licenses, normalized to SPDX by deps.dev. |
 | Registry signature | — Not covered | RubyGems publishes build attestations, not signatures. |
 | Build attestation | ● Covered | Sigstore attestation, for packages from the public registry. |
+| Digest check | ● Covered | The SHA-256 of each file in the compact index. |
 
 ### Hosted registry
 

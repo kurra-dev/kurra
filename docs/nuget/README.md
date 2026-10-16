@@ -593,6 +593,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The repository signature on each package. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | ● Covered | The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one. |
 
 ### Hosted registry
 

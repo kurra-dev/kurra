@@ -12,7 +12,8 @@ export type ControlId =
   | "advisory"
   | "license"
   | "registry_signature"
-  | "build_attestation";
+  | "build_attestation"
+  | "digest";
 
 export type CoverageLevel = "covered" | "partial" | "not_covered";
 

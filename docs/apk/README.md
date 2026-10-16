@@ -411,6 +411,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered | The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant. |
 | Registry signature | ● Covered | The signature on each package, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | — Not covered | APKINDEX lists a SHA-1 of each package's control segment, which is not used to hold the file. The package signature is checked after the fetch under the registry signature policy. |
 
 ### Hosted registry
 

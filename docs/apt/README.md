@@ -590,6 +590,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | A Debian control file has no license field; the license is free text in the package's copyright file. |
 | Registry signature | ● Covered | The signed Release file and the package indexes it lists, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | ● Covered | A by-hash path carries its hash. A .deb is held to the SHA-256 in the Packages index that the Release file lists, for a suite the mirror has served a Release for. |
 
 ### Hosted registry
 

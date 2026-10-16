@@ -642,6 +642,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | A provider or module has no per-artifact license source. |
 | Registry signature | ● Covered | Provider archives, against their signed SHA256SUMS. Modules publish nothing to check. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | — Not covered | A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest. |
 
 ### Hosted registry
 

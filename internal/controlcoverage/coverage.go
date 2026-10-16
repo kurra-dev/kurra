@@ -22,10 +22,15 @@ const (
 	License           Control = "license"
 	RegistrySignature Control = "registry_signature"
 	BuildAttestation  Control = "build_attestation"
+	// DigestCheck holds a fetched file to a digest its upstream publishes,
+	// before it is stored, whatever the tenant's policies. A file judged
+	// after the fetch by a signature or the checksum database is covered by
+	// the signature control instead.
+	DigestCheck Control = "digest"
 )
 
 // Controls lists every control, in the order tables show them.
-var Controls = []Control{Reputation, MinimumAge, Advisory, License, RegistrySignature, BuildAttestation}
+var Controls = []Control{Reputation, MinimumAge, Advisory, License, RegistrySignature, BuildAttestation, DigestCheck}
 
 // Name is what a screen or a document calls c.
 func (c Control) Name() string {
@@ -42,6 +47,8 @@ func (c Control) Name() string {
 		return "Registry signature"
 	case BuildAttestation:
 		return "Build attestation"
+	case DigestCheck:
+		return "Digest check"
 	}
 	return string(c)
 }
@@ -86,6 +93,7 @@ const (
 // table is the coverage of every ecosystem in registries.Ecosystems.
 var table = map[string]map[Control]Entry{
 	registries.NPM: {
+		DigestCheck:       covered("The dist.integrity (SHA-512, or SHA-256) in the package's metadata."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -94,6 +102,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("Sigstore build provenance" + publicRegistry),
 	},
 	registries.PyPI: {
+		DigestCheck:       covered("The SHA-256 of each file in the project's simple index, and of each .metadata file."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -102,6 +111,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("PEP 740 attestation" + publicRegistry),
 	},
 	registries.RubyGems: {
+		DigestCheck:       covered("The SHA-256 of each file in the compact index."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -110,6 +120,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("Sigstore attestation" + publicRegistry),
 	},
 	registries.Cargo: {
+		DigestCheck:       covered("The cksum (SHA-256) in the sparse index."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -118,6 +129,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Composer: {
+		DigestCheck:       notCovered("The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -126,6 +138,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Go: {
+		DigestCheck:       notCovered("No digest per file: the checksum database signs a hash of the whole module, which is checked after the fetch under the registry signature policy."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -134,6 +147,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Maven: {
+		DigestCheck:       partial("A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -142,6 +156,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.NuGet: {
+		DigestCheck:       covered("The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
@@ -150,6 +165,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Apt: {
+		DigestCheck:       covered("A by-hash path carries its hash. A .deb is held to the SHA-256 in the Packages index that the Release file lists, for a suite the mirror has served a Release for."),
 		Reputation:        notCovered(distroNames),
 		MinimumAge:        covered("The Last-Modified of the package file in the repository. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
@@ -158,6 +174,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Apk: {
+		DigestCheck:       notCovered("APKINDEX lists a SHA-1 of each package's control segment, which is not used to hold the file. The package signature is checked after the fetch under the registry signature policy."),
 		Reputation:        notCovered(distroNames),
 		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
@@ -166,6 +183,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.RPM: {
+		DigestCheck:       covered("A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists."),
 		Reputation:        notCovered(distroNames),
 		MinimumAge:        covered("The file time in the repository's primary metadata. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
@@ -174,6 +192,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Docker: {
+		DigestCheck:       partial("A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held."),
 		Reputation:        covered(""),
 		MinimumAge:        notCovered(noPushTime),
 		Advisory:          notCovered(noImageAdvisories),
@@ -182,6 +201,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  covered("Cosign signature."),
 	},
 	registries.Helm: {
+		DigestCheck:       partial("Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."),
 		Reputation:        covered(""),
 		MinimumAge:        partial("Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."),
 		Advisory:          notCovered("Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."),
@@ -190,6 +210,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  partial("OCI charts only (cosign signature). Classic chart repositories publish no attestation."),
 	},
 	registries.Terraform: {
+		DigestCheck:       notCovered("A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest."),
 		Reputation:        covered(""),
 		MinimumAge:        covered("The public Terraform Registry's publish time. A registry that states none gives an unknown age."),
 		Advisory:          notCovered("OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built."),

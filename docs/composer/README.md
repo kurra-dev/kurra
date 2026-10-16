@@ -552,6 +552,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered | From Packagist's package document, where the license is an SPDX identifier. |
 | Registry signature | — Not covered | Packagist publishes nothing to verify a package against. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | — Not covered | The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to. |
 
 ### Hosted registry
 

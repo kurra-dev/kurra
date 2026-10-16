@@ -569,6 +569,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered | The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as "GPLv2+", which is not evaluated. |
 | Registry signature | ● Covered | The signature on each package, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | ● Covered | A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists. |
 
 ### Hosted registry
 
