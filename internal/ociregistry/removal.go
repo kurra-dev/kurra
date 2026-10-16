@@ -47,6 +47,21 @@ func (e *Engine) removal(by, reason string) Removal {
 // a registry DELETE request makes. It returns the digests removed;
 // ErrNotFound when there was nothing to remove.
 func (e *Engine) RemoveManifests(ctx context.Context, repo, reference, by, reason string) ([]string, error) {
+	removed, err := e.removeManifests(ctx, repo, reference, by, reason)
+	if len(removed) > 0 {
+		e.tagsChanged(ctx, repo, "")
+	}
+	return removed, err
+}
+
+// tagsChanged tells Config.TagsChanged, if set, that tags of repo changed.
+func (e *Engine) tagsChanged(ctx context.Context, repo, tag string) {
+	if e.cfg.TagsChanged != nil {
+		e.cfg.TagsChanged(ctx, repo, tag)
+	}
+}
+
+func (e *Engine) removeManifests(ctx context.Context, repo, reference, by, reason string) ([]string, error) {
 	if err := e.checkRepo(repo); err != nil {
 		return nil, err
 	}
@@ -91,7 +106,11 @@ func (e *Engine) RestoreManifest(ctx context.Context, repo, digest string, reten
 	if err := checkDigest(digest); err != nil {
 		return err
 	}
-	return e.meta.RestoreManifest(ctx, e.scope, repo, digest, registries.RestoreCutoff(retentionDays, e.cfg.Now()))
+	if err := e.meta.RestoreManifest(ctx, e.scope, repo, digest, registries.RestoreCutoff(retentionDays, e.cfg.Now())); err != nil {
+		return err
+	}
+	e.tagsChanged(ctx, repo, "")
+	return nil
 }
 
 // PurgeManifests deletes for good the removed manifest of repo with the

@@ -29,7 +29,7 @@ import {
   manifestDigestOf,
   manifestPathPrefix,
   MULTI_FILE_ECOSYSTEMS,
-  OCI_ECOSYSTEMS,
+  isOCIEcosystem,
   parsePyPIFilename,
   rowsForVersion,
   duplicatedRows,
@@ -144,7 +144,7 @@ export function usePackageDetail(input: PackageDetailInput) {
   const manifestDigest = manifestDigestOf(selected?.path);
   const currentTag = tagList.find((t) => t.manifest_digest === manifestDigest);
 
-  const isOCI = OCI_ECOSYSTEMS.has(ecosystem);
+  const isOCI = isOCIEcosystem(ecosystem);
   const isMultiFile = MULTI_FILE_ECOSYSTEMS.has(ecosystem);
   const isPyPI = ecosystem === "pypi";
   const isNpm = ecosystem === "npm";

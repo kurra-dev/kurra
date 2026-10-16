@@ -244,7 +244,7 @@ func TestPurgingARegistryDeletesItsRows(t *testing.T) {
 	if rec := s.push(s.regB.Hostname, "member", "mychart", newChart(t, "mychart", "1.0.0", "a"), created1); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
-	hook := helmhosted.NewPurgeHook(s.charts, s.meta)
+	hook := helmhosted.NewPurgeHook(s.charts, s.meta, nil)
 	if hook.Ecosystem() != registries.Helm {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}

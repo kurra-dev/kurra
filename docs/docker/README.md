@@ -169,6 +169,15 @@ could still use it.
   a purged image cannot be restored. A purge works on a removed registry, and
   repeating it is safe: an object that could not be deleted stays queued and the
   garbage collector retries it.
+- **The package browser lists live tags.** Every tag of a hosted repository is
+  filed in the catalog as `docker` (hosted) under the repository name, with the
+  tag as its version and the SHA-256 of the manifest it points at. A push under a
+  tag, a moved tag, a deleted tag, a removal and a restore keep the rows in step;
+  an image pushed by digest alone has no tag and no row. Images pushed before
+  this was added are listed once their tags are pushed again. The detail's tag
+  list, layers and build history are read from the registry itself
+  (`/oci-images/*` with the `docker-published` id), so they are always the live
+  state. No SBOM is generated for a hosted image.
 - **Neither is license gated.** Removal, restore, purge and collection work
   whatever the license state; only publishing needs the hosted-registry feature.
 - **Garbage collection** runs for every active hosted registry every

@@ -185,12 +185,13 @@ func withAttestationPolicy(ctx context.Context, deps Deps, principal auth.Princi
 
 // hostedSignedFile reports whether rec is a file of a hosted registry whose
 // publish checks its signature and keeps the result: a Maven file other than a
-// signature or bundle, an rpm or apk package, or a Terraform provider archive.
+// signature or bundle, an rpm or apk package, a Helm chart or a Terraform
+// provider archive.
 func hostedSignedFile(rec catalog.Record) bool {
 	switch rec.Ecosystem {
 	case "maven-published":
 		return !strings.HasSuffix(rec.Path, ".asc") && !strings.HasSuffix(rec.Path, ".sigstore.json")
-	case "rpm-published", "apk-published":
+	case "rpm-published", "apk-published", "helm-published":
 		return true
 	case "terraform-providers-published":
 		return rec.Platform != ""

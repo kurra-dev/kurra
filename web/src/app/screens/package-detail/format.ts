@@ -2,6 +2,7 @@
 // web/src/screens/package-detail/format.ts (same names and behavior); UI helpers (badge variants, row props) dropped.
 import { numberFormat } from "@/lib/i18n";
 
+import { splitCatalogEcosystem } from "../../lib/ecosystem-id";
 import type {
   ArtifactSummary,
   OCIManifestEntry,
@@ -9,6 +10,11 @@ import type {
 
 // docker/helm rows are digest-addressed manifests/blobs.
 export const OCI_ECOSYSTEMS = new Set(["docker", "helm"]);
+
+/** Whether a package is an image or chart: a mirror's, or one published to a hosted registry (docker-published). */
+export function isOCIEcosystem(ecosystem: string): boolean {
+  return OCI_ECOSYSTEMS.has(splitCatalogEcosystem(ecosystem).ecosystem);
+}
 
 // Ecosystems that cache several files per version under a real Version: terraform archives, maven jar/sources/
 // javadoc/pom, the go info/mod/zip triple. PyPI belongs here in spirit but needs client-side grouping first.

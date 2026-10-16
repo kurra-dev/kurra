@@ -244,6 +244,7 @@ func (h *Handler) removeVersion(ctx context.Context, reg registries.Registry, en
 	if len(removed) == 0 {
 		return nil, ociregistry.ErrNotFound
 	}
+	h.uncatalogChart(ctx, vs[0])
 	if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, registries.Helm, name, version, tombstones.KindRemoved, reason, by); err != nil {
 		return removed, err
 	}
@@ -450,6 +451,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 			api.WriteInternalError(c, err, "clear helm chart tombstone")
 			return
 		}
+		h.catalogChart(ctx, vs[0])
 		h.reportAdmin(c, reg, "admin", hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: req.Name, Version: req.Version}, restored)
 		c.JSON(http.StatusOK, ChartAdminResult{Name: req.Name, Version: req.Version, State: "ready", Digests: restored})
 	}

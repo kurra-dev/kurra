@@ -176,6 +176,14 @@ leaves a registry, and it is a soft delete:
   nothing refers to once their grace period has passed (the registry settings
   `gc_grace_hours` and `untagged_retention_days` apply as for Docker).
 - Removal, restore and purge never check the license.
+- **The package browser lists live versions only.** A published chart version is
+  filed in the catalog as `helm` (hosted) under its chart name, so the console
+  finds it with every other package and package detail shows its provenance
+  verdict. A removal drops the row and a restore brings it back; charts
+  published before this was added are listed once they are pushed again. The
+  detail's version list, chart contents and chart metadata are read from the
+  registry itself (`/oci-images/*` with the `helm-published` id), so they are
+  always the live state. No SBOM is generated for a hosted chart.
 - **Clients keep what they downloaded.** Helm 4 caches downloaded charts and
   serves them with no request after the registry answers 404, and any client
   that already pulled a chart has its copy. A removal does not reach them.

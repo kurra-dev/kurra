@@ -4,16 +4,23 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
 // NewPurgeHook is the hook that deletes the rows of a purged Helm registry:
-// its chart rows and then the OCI engine's rows. Register it with the
-// registries purger; the registry's objects go with its storage prefix.
-func NewPurgeHook(charts Store, oci ociregistry.RowDeleter) registries.PurgeHook {
+// its catalog rows (none to drop when files is nil), its chart rows and then
+// the OCI engine's rows. Register it with the registries purger; the
+// registry's objects go with its storage prefix.
+func NewPurgeHook(charts Store, oci ociregistry.RowDeleter, files catalog.PrefixForgetter) registries.PurgeHook {
 	return registries.NewPurgeHook(registries.Helm, func(ctx context.Context, r registries.Registry) error {
+		if files != nil {
+			if _, err := files.ForgetPrefix(ctx, r.TenantID, registries.StoragePrefix(r.ID)); err != nil {
+				return err
+			}
+		}
 		if err := charts.DeleteRegistryRows(ctx, r.TenantID, r.ID); err != nil {
 			return err
 		}

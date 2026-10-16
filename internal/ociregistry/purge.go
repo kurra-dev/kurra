@@ -3,6 +3,7 @@ package ociregistry
 import (
 	"context"
 
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -13,11 +14,16 @@ type RowDeleter interface {
 	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) error
 }
 
-// NewPurgeHook is the hook that deletes the rows of a purged Docker registry;
-// register it with the registries purger. The registry's objects go with its
-// storage prefix.
-func NewPurgeHook(rows RowDeleter) registries.PurgeHook {
+// NewPurgeHook is the hook that deletes the rows of a purged Docker registry,
+// its catalog rows first (none to drop when files is nil); register it with
+// the registries purger. The registry's objects go with its storage prefix.
+func NewPurgeHook(rows RowDeleter, files catalog.PrefixForgetter) registries.PurgeHook {
 	return registries.NewPurgeHook(registries.Docker, func(ctx context.Context, r registries.Registry) error {
+		if files != nil {
+			if _, err := files.ForgetPrefix(ctx, r.TenantID, registries.StoragePrefix(r.ID)); err != nil {
+				return err
+			}
+		}
 		return rows.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 	})
 }

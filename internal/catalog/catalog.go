@@ -340,6 +340,17 @@ type PrefixForgetter interface {
 	ForgetPrefix(ctx context.Context, tenantID, prefix string) (int, error)
 }
 
+// FileForgetter drops the catalog row of a hosted registry's file that was
+// removed, found by what the file is rather than by its storage key, which a
+// removal can no longer look up. keyPrefix is the registry's storage prefix.
+// Forgetting a file with no row is not an error.
+type FileForgetter interface {
+	ForgetFile(ctx context.Context, tenantID, keyPrefix string, art registry.Artifact) error
+	// ForgetFilesExcept drops the rows of the package ecosystem/name under
+	// keyPrefix whose version is not in keepVersions.
+	ForgetFilesExcept(ctx context.Context, tenantID, keyPrefix, ecosystem, name string, keepVersions []string) error
+}
+
 // ContentChecker answers whether the tenant has anything in storage: a
 // mirror's cached object or a hosted registry's published one, both of which
 // are catalogued when written.

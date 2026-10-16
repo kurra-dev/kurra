@@ -23,6 +23,9 @@ type gate struct {
 	reg registries.Registry
 
 	pending *Version
+	// recorded is the push ReserveManifest recorded, for ManifestStored to file
+	// in the catalog once its manifest is stored.
+	recorded *Version
 }
 
 type descJSON struct {
@@ -234,7 +237,9 @@ func (g *gate) ReserveManifest(ctx context.Context, p ociregistry.ManifestPush) 
 	if already {
 		return nil, nil
 	}
+	g.recorded = v
 	return func() {
+		g.recorded = nil
 		if err := g.h.cfg.Charts.Forget(context.WithoutCancel(ctx), *v); err != nil {
 			slog.ErrorContext(ctx, "helm push: giving back the claim on a chart version failed", "name", v.Name, "version", v.Version,
 				"registry_id", g.reg.ID, "err", err)
@@ -242,9 +247,15 @@ func (g *gate) ReserveManifest(ctx context.Context, p ociregistry.ManifestPush) 
 	}, nil
 }
 
-// ManifestStored has nothing left to do: the push was recorded by
-// ReserveManifest, before the tag moved.
-func (g *gate) ManifestStored(context.Context, ociregistry.ManifestPush) {}
+// ManifestStored files the chart version in the catalog. The push itself was
+// recorded by ReserveManifest, before the tag moved.
+func (g *gate) ManifestStored(ctx context.Context, _ ociregistry.ManifestPush) {
+	v := g.recorded
+	g.recorded = nil
+	if v != nil {
+		g.h.catalogChart(ctx, *v)
+	}
+}
 
 // ManifestRemoved hears that a DELETE request removed a manifest. A chart
 // version has no tags of its own to remove: removing its manifest removes the
@@ -258,6 +269,7 @@ func (g *gate) ManifestRemoved(ctx context.Context, repo, digest string) {
 		}
 		return
 	}
+	g.h.uncatalogChart(ctx, v)
 	if err := g.h.removeOthers(ctx, g.reg, v, ociregistry.ActorFrom(ctx), "removed with a registry DELETE request"); err != nil {
 		slog.ErrorContext(ctx, "helm delete: removing the other manifests of the chart version failed", "name", v.Name, "version", v.Version,
 			"registry_id", g.reg.ID, "err", err)

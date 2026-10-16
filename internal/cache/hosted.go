@@ -2,11 +2,14 @@ package cache
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -41,6 +44,48 @@ func (g *Gateway) OpenRange(ctx context.Context, principal auth.Principal, art r
 		return nil, fmt.Errorf("cache: skip to %d: %w", offset, err)
 	}
 	return rc, nil
+}
+
+// RecordHostedFile catalogues a file a hosted registry stored at key itself,
+// so it is listed with every other package. sha256Hex is the file's SHA-256;
+// the SRI is derived from it. Best-effort, like a mirror's catalog row: the
+// publish does not fail for it.
+func (g *Gateway) RecordHostedFile(ctx context.Context, tenantID, key string, art registry.Artifact, size int64, sha256Hex string) {
+	if g.Catalog == nil {
+		return
+	}
+	var sri string
+	if raw, err := hex.DecodeString(sha256Hex); err == nil {
+		sri = "sha256-" + base64.StdEncoding.EncodeToString(raw)
+	}
+	if err := g.Catalog.RecordCache(ctx, tenantID, key, art, size, sha256Hex, "", sri); err != nil {
+		recordBestEffortError(ctx, err)
+	}
+}
+
+// ForgetHostedFile drops the catalog row of a file of the hosted registry
+// registryID that was removed, so it is no longer listed. Best-effort.
+func (g *Gateway) ForgetHostedFile(ctx context.Context, tenantID, registryID string, art registry.Artifact) {
+	forgetter, ok := g.Catalog.(catalog.FileForgetter)
+	if !ok {
+		return
+	}
+	if err := forgetter.ForgetFile(ctx, tenantID, registryID+"/", art); err != nil {
+		recordBestEffortError(ctx, err)
+	}
+}
+
+// ForgetHostedFilesExcept drops the catalog rows of the package ecosystem/name
+// of the hosted registry registryID whose version is not in keepVersions.
+// Best-effort.
+func (g *Gateway) ForgetHostedFilesExcept(ctx context.Context, tenantID, registryID, ecosystem, name string, keepVersions []string) {
+	forgetter, ok := g.Catalog.(catalog.FileForgetter)
+	if !ok {
+		return
+	}
+	if err := forgetter.ForgetFilesExcept(ctx, tenantID, registryID+"/", ecosystem, name, keepVersions); err != nil {
+		recordBestEffortError(ctx, err)
+	}
 }
 
 // RecordHostedVerification keeps what a hosted registry's publish-time check

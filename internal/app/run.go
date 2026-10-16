@@ -199,6 +199,7 @@ import (
 	oauthcodepg "github.com/kurra-dev/kurra/internal/oauthcode/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
+	ociimagehostedpg "github.com/kurra-dev/kurra/internal/ociimage/hostedpg"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	ociregistrypg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
@@ -760,7 +761,7 @@ func Run(version string, ed Edition) {
 	ociMeta := ociregistrypg.New(database)
 	helmCharts := helmhostedpg.New(database)
 	registryPurgeHooks := []registries.PurgeHook{
-		ociregistry.NewPurgeHook(ociMeta), helmhosted.NewPurgeHook(helmCharts, ociMeta),
+		ociregistry.NewPurgeHook(ociMeta, catalogStore), helmhosted.NewPurgeHook(helmCharts, ociMeta, catalogStore),
 		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
 		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
 		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
@@ -1361,6 +1362,7 @@ func Run(version string, ed Edition) {
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
+		OCIHostedImages:       ociimagehostedpg.New(database, gateway.TenantStorage),
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,
 		TerraformAttestations: terraformAttestationStore,

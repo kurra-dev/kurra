@@ -108,6 +108,9 @@ func (e *Engine) PutManifest(ctx context.Context, repo, ref, contentType string,
 	if e.cfg.Gate != nil {
 		e.cfg.Gate.ManifestStored(ctx, push)
 	}
+	if tag != "" {
+		e.tagsChanged(ctx, repo, tag)
+	}
 	return PutResult{Digest: digest, Subject: p.subject}, nil
 }
 
@@ -240,8 +243,14 @@ func (e *Engine) DeleteManifest(ctx context.Context, repo, ref string) error {
 			if err == nil && e.cfg.Gate != nil {
 				e.cfg.Gate.ManifestRemoved(ctx, repo, digest)
 			}
+			if err == nil {
+				e.tagsChanged(ctx, repo, "")
+			}
 		} else {
 			err = e.meta.DeleteTag(ctx, e.scope, repo, ref)
+			if err == nil {
+				e.tagsChanged(ctx, repo, ref)
+			}
 		}
 	}
 	if errors.Is(err, ErrNotFound) {

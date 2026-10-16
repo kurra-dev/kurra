@@ -163,7 +163,7 @@ func TestPurgingARegistryKeepsTheTombstonesOfItsChartVersions(t *testing.T) {
 	if rec := s.api(http.MethodPost, "/registries/"+s.regA.ID+"/helm-charts/remove", "admin", map[string]any{"name": "mychart", "version": "1.0.0"}); rec.Code != http.StatusOK {
 		t.Fatalf("remove = %d %s", rec.Code, rec.Body)
 	}
-	hook := helmhosted.NewPurgeHook(s.charts, s.meta)
+	hook := helmhosted.NewPurgeHook(s.charts, s.meta, nil)
 	if err := hook.PurgeRegistry(ctx, s.regA); err != nil {
 		t.Fatal(err)
 	}

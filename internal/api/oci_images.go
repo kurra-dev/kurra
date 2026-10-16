@@ -149,14 +149,15 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem and name query parameters are required")
 			return
 		}
-		if deps.OCIImages == nil {
+		reads, ecosystem := ociReadsFor(deps, ecosystem)
+		if reads == nil {
 			c.JSON(http.StatusOK, gin.H{"data": []ociTagSummary{}, "meta": paginationMeta{}})
 			return
 		}
 
 		limit, _ := strconv.Atoi(c.Query("limit"))
 		filter := ociimage.TagListFilter{Cursor: c.Query("cursor"), Limit: limit}
-		page, err := deps.OCIImages.ListTags(c.Request.Context(), tenantID, ecosystem, name, filter)
+		page, err := reads.ListTags(c.Request.Context(), tenantID, ecosystem, name, filter)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
 			return
@@ -201,12 +202,13 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and digest query parameters are required")
 			return
 		}
-		if deps.OCIImages == nil {
+		reads, ecosystem := ociReadsFor(deps, ecosystem)
+		if reads == nil {
 			c.JSON(http.StatusOK, gin.H{"data": []ociManifestEntrySummary{}})
 			return
 		}
 
-		entries, err := deps.OCIImages.GetManifest(c.Request.Context(), tenantID, ecosystem, name, digest)
+		entries, err := reads.GetManifest(c.Request.Context(), tenantID, ecosystem, name, digest)
 		if err != nil {
 			WriteInternalError(c, err, "get oci manifest structure")
 			return
@@ -244,12 +246,13 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
 			return
 		}
-		if deps.OCIImages == nil {
+		reads, ecosystem := ociReadsFor(deps, ecosystem)
+		if reads == nil {
 			c.JSON(http.StatusOK, gin.H{"data": []ociImageHistoryEntrySummary{}})
 			return
 		}
 
-		entries, err := deps.OCIImages.GetImageHistory(c.Request.Context(), tenantID, ecosystem, name, configDigest)
+		entries, err := reads.GetImageHistory(c.Request.Context(), tenantID, ecosystem, name, configDigest)
 		if err != nil {
 			WriteInternalError(c, err, "get oci image history")
 			return
@@ -287,12 +290,13 @@ func getOCIChartMetadataHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
 			return
 		}
-		if deps.OCIImages == nil {
+		reads, ecosystem := ociReadsFor(deps, ecosystem)
+		if reads == nil {
 			c.JSON(http.StatusOK, gin.H{"found": false, "data": ociChartMetadataSummary{}})
 			return
 		}
 
-		meta, found, err := deps.OCIImages.GetChartMetadata(c.Request.Context(), tenantID, ecosystem, name, configDigest)
+		meta, found, err := reads.GetChartMetadata(c.Request.Context(), tenantID, ecosystem, name, configDigest)
 		if err != nil {
 			WriteInternalError(c, err, "get oci chart metadata")
 			return
