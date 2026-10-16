@@ -65,6 +65,12 @@ type Config struct {
 	// with every push of the same chart) and whose Gate refuses to publish it
 	// again.
 	NoDigestTombstones bool
+	// TagsChanged, when set, hears that the tags of repo changed through the
+	// engine: a manifest was pushed under a tag, a tag was deleted, or
+	// manifests were removed or restored. tag names the one tag that changed,
+	// or is empty when any of the repository's tags may have. Housekeeping
+	// that only removes untagged manifests does not call it.
+	TagsChanged func(ctx context.Context, repo, tag string)
 
 	// Now and NewID exist for tests.
 	Now   func() time.Time

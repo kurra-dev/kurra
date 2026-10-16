@@ -51,6 +51,45 @@ func TestForgetPrefix_ScopedToTenantAndPrefix(t *testing.T) {
 	}
 }
 
+func TestForgetFile_ScopedToTenantRegistryAndFile(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenantA := newTenant(t, orgStore, tenancyStore)
+	tenantB := newTenant(t, orgStore, tenancyStore)
+
+	regA, regB := uniqueSlug("reg"), uniqueSlug("reg")
+	chart := registry.Artifact{Ecosystem: "helm-published", Name: "mychart", Version: "1.0.0", Path: "mychart-1.0.0.tgz"}
+	other := registry.Artifact{Ecosystem: "helm-published", Name: "mychart", Version: "2.0.0", Path: "mychart-2.0.0.tgz"}
+	keys := map[string]struct {
+		tenant string
+		art    registry.Artifact
+	}{
+		regA + "/oci/blobs/gone":        {tenantA, chart},
+		regA + "/oci/blobs/other":       {tenantA, other},
+		regB + "/oci/blobs/same":        {tenantA, chart},
+		regA + "-b/oci/blobs/lookalike": {tenantB, chart},
+	}
+	for key, f := range keys {
+		if err := store.RecordCache(ctx, f.tenant, key, f.art, 1, "a", "", "c"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := store.ForgetFile(ctx, tenantA, regA+"/", chart); err != nil {
+		t.Fatalf("ForgetFile: %v", err)
+	}
+	// Forgetting a file with no row is not an error.
+	if err := store.ForgetFile(ctx, tenantA, regA+"/", chart); err != nil {
+		t.Fatalf("ForgetFile again: %v", err)
+	}
+	for key, f := range keys {
+		_, err := store.GetByKey(ctx, f.tenant, key)
+		if gone := err != nil; gone != (key == regA+"/oci/blobs/gone") {
+			t.Errorf("%s: forgotten = %v (%v)", key, gone, err)
+		}
+	}
+}
+
 func TestRecordCache_KeepsTheMirrorRegistry(t *testing.T) {
 	store, orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()

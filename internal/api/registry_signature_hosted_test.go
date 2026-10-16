@@ -21,6 +21,7 @@ func TestHostedSignedFile(t *testing.T) {
 		{"maven bundle", catalog.Record{Ecosystem: "maven-published", Path: "org/acme/lib/1.0/lib-1.0.jar.sigstore.json"}, false},
 		{"rpm", catalog.Record{Ecosystem: "rpm-published", Path: "rpm"}, true},
 		{"apk", catalog.Record{Ecosystem: "apk-published", Path: "apk"}, true},
+		{"helm chart", catalog.Record{Ecosystem: "helm-published", Path: "mychart-1.0.0.tgz"}, true},
 		{"terraform archive", catalog.Record{Ecosystem: "terraform-providers-published", Path: "x.zip", Platform: "linux_amd64"}, true},
 		{"terraform shasums", catalog.Record{Ecosystem: "terraform-providers-published", Path: "SHA256SUMS"}, false},
 		{"terraform module", catalog.Record{Ecosystem: "terraform-modules-published", Path: "m.tgz"}, false},
@@ -41,6 +42,7 @@ func TestHostedSignedFileIsInTheCoverageTable(t *testing.T) {
 		"maven-published":               registries.Maven,
 		"rpm-published":                 registries.RPM,
 		"apk-published":                 registries.Apk,
+		"helm-published":                registries.Helm,
 		"terraform-providers-published": registries.Terraform,
 	} {
 		if !hostedSignedFile(catalog.Record{Ecosystem: label, Path: "f", Platform: "linux_amd64"}) {

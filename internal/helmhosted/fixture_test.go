@@ -29,11 +29,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	helmpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	ociimagehostedpg "github.com/kurra-dev/kurra/internal/ociimage/hostedpg"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	ocipg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -47,6 +49,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
+	"github.com/kurra-dev/kurra/internal/signature"
+	signaturepg "github.com/kurra-dev/kurra/internal/signature/postgres"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -181,6 +185,8 @@ type stack struct {
 	// gateway supplies the read policy; tenantSettings are what its
 	// settings resolver answers.
 	gateway        *cache.Gateway
+	catalog        *catalogpg.Store
+	images         *ociimagehostedpg.Store
 	tenantSettings map[string]any
 
 	// regA and regB are OCI registries (on a hostname, with the classic
@@ -307,6 +313,10 @@ func newStack(t *testing.T) *stack {
 	manager := registry.NewManager()
 	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
 	s.gateway.Settings = stackSettings{s}
+	s.catalog = catalogpg.New(database)
+	s.images = ociimagehostedpg.New(database, storageOf)
+	s.gateway.Catalog = s.catalog
+	s.gateway.Signatures = signature.New(signaturepg.New(database))
 	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	s.handler = helmhosted.New(helmhosted.Config{
 		Meta: s.meta, Charts: s.charts, Tombstones: tombstonespg.New(database), Storage: storageOf,

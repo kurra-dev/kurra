@@ -11,6 +11,7 @@ import {
   imageSize,
   installCommand,
   isHelmChartManifest,
+  isOCIEcosystem,
   isSafeHttpUrl,
   layerHistoryByPosition,
   manifestDigestOf,
@@ -160,6 +161,14 @@ describe("filename parsing", () => {
 });
 
 describe("oci helpers", () => {
+  it("takes an image or chart from a mirror or a hosted registry", () => {
+    for (const id of ["docker", "helm", "docker-published", "helm-published"]) {
+      expect(isOCIEcosystem(id)).toBe(true);
+    }
+    for (const id of ["npm", "npm-published", "terraform", ""]) {
+      expect(isOCIEcosystem(id)).toBe(false);
+    }
+  });
   it("reads the digest off a manifest path only", () => {
     expect(manifestDigestOf("manifests/sha256:abc")).toBe("sha256:abc");
     expect(manifestDigestOf("blobs/sha256:abc")).toBe("");

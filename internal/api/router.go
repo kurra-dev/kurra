@@ -495,6 +495,10 @@ type Deps struct {
 	// recording is skipped and the oci-images endpoints degrade to an
 	// empty result, same posture as Catalog above.
 	OCIImages ociimage.Store
+	// OCIHostedImages backs the same endpoints for an image or chart
+	// published to a hosted registry, which keeps its own tags and manifests.
+	// nil answers those requests empty.
+	OCIHostedImages ociimage.HostedSource
 
 	// Advisory backs the shared, non-tenant-scoped npm advisory cache in
 	// front of proxyNpmSecurity's advisories/bulk and audits/quick

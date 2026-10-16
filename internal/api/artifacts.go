@@ -652,6 +652,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		version, path = rec.Version, rec.Path
 
 		vulnerabilities := func() vulnerabilityStatus {
 			if advisory.IsDistro(ecosystem) {
@@ -766,6 +767,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		version, path = rec.Version, rec.Path
 
 		// The catalogued storage key is the object's real key: a mirror's
 		// key carries its registry, which the ecosystem/name/path alone
@@ -831,6 +833,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 // response and returns false when there is no single match.
 func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, version, path string) (catalog.Record, bool) {
 	ctx := c.Request.Context()
+	version, path = hostedOCIFile(ctx, deps, tenantID, ecosystem, name, version, path)
 	var (
 		rec catalog.Record
 		err error

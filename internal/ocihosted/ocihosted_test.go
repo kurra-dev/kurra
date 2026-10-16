@@ -22,9 +22,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
+	ociimagehostedpg "github.com/kurra-dev/kurra/internal/ociimage/hostedpg"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociregistry/pgtest"
 	ocipg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
@@ -151,6 +153,8 @@ type stack struct {
 	// gateway supplies the read policy: settings (tenantSettings), the
 	// blocklist and the delivery configuration.
 	gateway        *cache.Gateway
+	catalog        *catalogpg.Store
+	images         *ociimagehostedpg.Store
 	tenantSettings map[string]any
 
 	// What the namespace rules read: the reservation, ever-hosted and
@@ -231,6 +235,9 @@ func newStack(t *testing.T) *stack {
 	meta := ocipg.New(f.DB)
 	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
 	s.gateway.Settings = stackSettings{s}
+	s.catalog = catalogpg.New(f.DB)
+	s.images = ociimagehostedpg.New(f.DB, func(context.Context, string) (storage.Store, error) { return s.bucket, nil })
+	s.gateway.Catalog = s.catalog
 	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	hostedHandler := ocihosted.New(ocihosted.Handler{
 		Gateway:      s.gateway,

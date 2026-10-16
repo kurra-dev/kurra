@@ -457,6 +457,40 @@ func (s *Store) ForgetPrefix(ctx context.Context, tenantID, prefix string) (int,
 
 var _ catalog.PrefixForgetter = (*Store)(nil)
 
+// ForgetFile implements catalog.FileForgetter.
+func (s *Store) ForgetFile(ctx context.Context, tenantID, keyPrefix string, art registry.Artifact) error {
+	_, err := s.db.NewDelete().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("starts_with(storage_key, ?)", keyPrefix).
+		Where("ecosystem = ?", art.Ecosystem).
+		Where("name = ?", art.Name).
+		Where("version = ?", art.Version).
+		Where("path = ?", art.Path).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("catalog: forget %s %s %s: %w", art.Ecosystem, art.Name, art.Version, err)
+	}
+	return nil
+}
+
+// ForgetFilesExcept implements catalog.FileForgetter.
+func (s *Store) ForgetFilesExcept(ctx context.Context, tenantID, keyPrefix, ecosystem, name string, keepVersions []string) error {
+	q := s.db.NewDelete().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("starts_with(storage_key, ?)", keyPrefix).
+		Where("ecosystem = ?", ecosystem).
+		Where("name = ?", name)
+	if len(keepVersions) > 0 {
+		q = q.Where("version <> ALL (?)", pgdialect.Array(keepVersions))
+	}
+	if _, err := q.Exec(ctx); err != nil {
+		return fmt.Errorf("catalog: forget %s %s: %w", ecosystem, name, err)
+	}
+	return nil
+}
+
+var _ catalog.FileForgetter = (*Store)(nil)
+
 // HasAny implements catalog.ContentChecker.
 func (s *Store) HasAny(ctx context.Context, tenantID string) (bool, error) {
 	return s.db.NewSelect().Model((*dbCachedArtifact)(nil)).
