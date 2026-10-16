@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -203,8 +204,9 @@ func tarballArtifact(reg registries.Registry, name, version string) registry.Art
 // or a 307 to storage in redirect delivery mode) and governance are
 // api.ServeHostedFile's.
 func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, tarball string) {
-	version, ok := npmpackage.VersionFromTarball(name, tarball)
-	if !ok {
+	version, ok := fileversion.NPM(name, tarball)
+	// The wildcard route can carry a path; only the bare file name is a tarball.
+	if !ok || npmpackage.TarballFilename(name, version) != tarball {
 		notFound(c, "tarball not found")
 		return
 	}

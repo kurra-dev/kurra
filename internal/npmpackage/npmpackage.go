@@ -102,17 +102,6 @@ func TarballFilename(name, version string) string {
 	return unscoped(name) + "-" + version + ".tgz"
 }
 
-// VersionFromTarball is the inverse of TarballFilename: the version a
-// tarball file name of package name asks for.
-func VersionFromTarball(name, file string) (version string, ok bool) {
-	rest, found := strings.CutPrefix(file, unscoped(name)+"-")
-	if !found {
-		return "", false
-	}
-	version, found = strings.CutSuffix(rest, ".tgz")
-	return version, found && version != ""
-}
-
 func unscoped(name string) string {
 	if i := strings.LastIndex(name, "/"); i >= 0 {
 		return name[i+1:]
