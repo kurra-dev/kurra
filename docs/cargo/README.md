@@ -514,6 +514,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | — Not covered | Cargo registries publish nothing to verify a crate against. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | ● Covered | The cksum (SHA-256) in the sparse index. |
 
 ### Hosted registry
 

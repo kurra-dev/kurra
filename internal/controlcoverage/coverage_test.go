@@ -117,6 +117,37 @@ func TestAdapterCapabilitiesMatchTheTable(t *testing.T) {
 	}
 }
 
+// holdsToDigest is whether the cache gateway reads a digest for a from the
+// registry's metadata and holds the fetched bytes to it.
+func holdsToDigest(a registry.Adapter) bool {
+	switch a.(type) {
+	case registry.DigestAdapter, registry.DigestLookupAdapter:
+		return true
+	}
+	return false
+}
+
+// An adapter that publishes digests to the gateway means the table cannot say
+// its ecosystem has no digest check, and an ecosystem the table says has none
+// has no such adapter. The ecosystems whose handler sets the digest on the
+// artifact itself cannot be read off an adapter; each has a mirror test that
+// refuses a mismatch (TestCargoDownload_CksumMismatchIs502AndNotCached and its
+// RubyGems, OCI and Helm counterparts), and a new one is added here only with
+// such a test.
+func TestDigestAdaptersMatchTheTable(t *testing.T) {
+	setByHandler := []string{registries.Cargo, registries.RubyGems, registries.Docker, registries.Helm}
+	for eco, as := range adapters() {
+		held := levelOf(as, holdsToDigest) != controlcoverage.NotCovered
+		listed := controlcoverage.Applies(eco, controlcoverage.DigestCheck)
+		switch {
+		case held && !listed:
+			t.Errorf("%s: an adapter publishes digests to the gateway, but the table says no digest check covers it", eco)
+		case listed && !held && !slices.Contains(setByHandler, eco):
+			t.Errorf("%s: the table says a digest check covers it, but no adapter publishes digests and its handler is not known to set one", eco)
+		}
+	}
+}
+
 // Advisory blocking covers npm through its own advisories and every
 // ecosystem the OSV index holds.
 func TestAdvisoryCoverageIsNPMAndTheOSVIndex(t *testing.T) {

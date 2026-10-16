@@ -559,6 +559,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The Go checksum database. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
+| Digest check | — Not covered | No digest per file: the checksum database signs a hash of the whole module, which is checked after the fetch under the registry signature policy. |
 
 ### Hosted registry
 

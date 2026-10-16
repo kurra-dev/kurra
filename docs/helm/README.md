@@ -443,6 +443,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | A chart has no per-artifact license source. |
 | Registry signature | ○ Partial | Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: cosign signatures are checked under the build attestation policy. |
 | Build attestation | ○ Partial | OCI charts only (cosign signature). Classic chart repositories publish no attestation. |
+| Digest check | ○ Partial | Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag. |
 
 ### Hosted registry
 

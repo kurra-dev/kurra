@@ -1004,6 +1004,13 @@ export function usePoliciesMessages() {
               comment:
                 "Column heading: the check of a file against the signed statement of how it was built.",
             });
+          case "digest":
+            return t({
+              id: "policies.coverage-control-digest",
+              message: "Digest check",
+              comment:
+                "Column heading: the check that refuses a file whose bytes do not match the digest its registry publishes.",
+            });
         }
       },
       coverageLevel: (level: CoverageLevel) => {

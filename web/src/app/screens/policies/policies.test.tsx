@@ -983,6 +983,7 @@ describe("Policies (control coverage)", () => {
         "License policy",
         "Registry signature",
         "Build attestation",
+        "Digest check",
       ]),
     );
     // One row per ecosystem, besides the header.
@@ -997,10 +998,10 @@ describe("Policies (control coverage)", () => {
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
     // npm has every control. Terraform has name reputation, the minimum age and the
-    // registry signature, and none of the other three.
+    // registry signature, and none of the other four.
     expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Not covered");
     const terraformCells = cellsOf(rowOf("Terraform"));
-    expect(terraformCells.join(" ").match(/Not covered/g)).toHaveLength(3);
+    expect(terraformCells.join(" ").match(/Not covered/g)).toHaveLength(4);
     expect(
       terraformCells.join(" ").match(/Covered(?! in part)(?!\w)/g),
     ).toHaveLength(3);

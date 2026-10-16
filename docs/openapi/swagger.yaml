@@ -1154,6 +1154,7 @@ definitions:
         - license
         - registry_signature
         - build_attestation
+        - digest
         type: string
       detail:
         description: Detail says how the control covers the ecosystem, or why it does
@@ -17067,7 +17068,8 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm'
+      - description: 'Ecosystem: docker or helm; docker-published or helm-published
+          for an image or chart pushed to a hosted registry'
         in: query
         name: ecosystem
         required: true
@@ -17115,7 +17117,8 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm'
+      - description: 'Ecosystem: docker or helm; docker-published or helm-published
+          for an image or chart pushed to a hosted registry'
         in: query
         name: ecosystem
         required: true
@@ -17167,7 +17170,8 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm'
+      - description: 'Ecosystem: docker or helm; docker-published or helm-published
+          for an image or chart pushed to a hosted registry'
         in: query
         name: ecosystem
         required: true

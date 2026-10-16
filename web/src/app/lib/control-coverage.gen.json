@@ -34,6 +34,12 @@
           "name": "Build attestation",
           "level": "covered",
           "detail": "Sigstore build provenance, for packages from the public registry."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "The dist.integrity (SHA-512, or SHA-256) in the package's metadata."
         }
       ]
     },
@@ -71,6 +77,12 @@
           "name": "Build attestation",
           "level": "covered",
           "detail": "PEP 740 attestation, for packages from the public registry."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "The SHA-256 of each file in the project's simple index, and of each .metadata file."
         }
       ]
     },
@@ -108,6 +120,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "partial",
+          "detail": "A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for."
         }
       ]
     },
@@ -145,6 +163,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one."
         }
       ]
     },
@@ -182,6 +206,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "not_covered",
+          "detail": "No digest per file: the checksum database signs a hash of the whole module, which is checked after the fetch under the registry signature policy."
         }
       ]
     },
@@ -219,6 +249,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "The cksum (SHA-256) in the sparse index."
         }
       ]
     },
@@ -257,6 +293,12 @@
           "name": "Build attestation",
           "level": "covered",
           "detail": "Sigstore attestation, for packages from the public registry."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "The SHA-256 of each file in the compact index."
         }
       ]
     },
@@ -295,6 +337,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "not_covered",
+          "detail": "The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to."
         }
       ]
     },
@@ -335,6 +383,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "not_covered",
+          "detail": "A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest."
         }
       ]
     },
@@ -375,6 +429,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "A by-hash path carries its hash. A .deb is held to the SHA-256 in the Packages index that the Release file lists, for a suite the mirror has served a Release for."
         }
       ]
     },
@@ -415,6 +475,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists."
         }
       ]
     },
@@ -455,6 +521,12 @@
           "name": "Build attestation",
           "level": "not_covered",
           "detail": "The registry publishes no build attestations."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "not_covered",
+          "detail": "APKINDEX lists a SHA-1 of each package's control segment, which is not used to hold the file. The package signature is checked after the fetch under the registry signature policy."
         }
       ]
     },
@@ -495,6 +567,12 @@
           "name": "Build attestation",
           "level": "covered",
           "detail": "Cosign signature."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "partial",
+          "detail": "A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held."
         }
       ]
     },
@@ -535,6 +613,12 @@
           "name": "Build attestation",
           "level": "partial",
           "detail": "OCI charts only (cosign signature). Classic chart repositories publish no attestation."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "partial",
+          "detail": "Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."
         }
       ]
     }

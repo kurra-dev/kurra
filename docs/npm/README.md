@@ -662,6 +662,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | ● Covered | The registry's signature over the package metadata. |
 | Build attestation | ● Covered | Sigstore build provenance, for packages from the public registry. |
+| Digest check | ● Covered | The dist.integrity (SHA-512, or SHA-256) in the package's metadata. |
 
 ### Hosted registry
 

@@ -428,6 +428,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | — Not covered | An image has no per-artifact license source. |
 | Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
 | Build attestation | ● Covered | Cosign signature. |
+| Digest check | ○ Partial | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held. |
 
 ### Hosted registry
 

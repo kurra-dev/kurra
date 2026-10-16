@@ -15437,6 +15437,12 @@ msgstr ""
 msgid "policies.coverage-control-build-attestation"
 msgstr ""
 
+#. Column heading: the check that refuses a file whose bytes do not match the digest its registry publishes.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-control-digest"
+msgstr ""
+
 #. Column heading: the check that refuses packages by license.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts

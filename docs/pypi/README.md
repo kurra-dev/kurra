@@ -621,6 +621,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | License policy | ● Covered |  |
 | Registry signature | — Not covered | PyPI publishes build attestations, not signatures. |
 | Build attestation | ● Covered | PEP 740 attestation, for packages from the public registry. |
+| Digest check | ● Covered | The SHA-256 of each file in the project's simple index, and of each .metadata file. |
 
 ### Hosted registry
 

@@ -4,7 +4,7 @@ import "github.com/kurra-dev/kurra/internal/registries"
 
 // Cell is one control's coverage of one ecosystem, as the API sends it.
 type Cell struct {
-	Control string `json:"control" enums:"reputation,minimum_age,advisory,license,registry_signature,build_attestation"`
+	Control string `json:"control" enums:"reputation,minimum_age,advisory,license,registry_signature,build_attestation,digest"`
 	Name    string `json:"name"`
 	Level   string `json:"level" enums:"covered,partial,not_covered"`
 	// Detail says how the control covers the ecosystem, or why it does not.

@@ -623,7 +623,7 @@ export interface components {
         };
         ControlCoverageEntry: {
             /** @enum {string} */
-            control: "reputation" | "minimum_age" | "advisory" | "license" | "registry_signature" | "build_attestation";
+            control: "reputation" | "minimum_age" | "advisory" | "license" | "registry_signature" | "build_attestation" | "digest";
             /** @description Detail says how the control covers the ecosystem, or why it does not. */
             detail?: string;
             /** @enum {string} */
