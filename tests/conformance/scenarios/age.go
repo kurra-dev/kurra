@@ -88,7 +88,7 @@ func ageScenarios() []*engine.Scenario {
 			Category:    "age",
 			Profile:     "enterprise",
 			Needs:       needsAge,
-			Description: "When the newest version is too new, the package's listing omits it and the client resolves the newest version that is old enough.",
+			Description: "When the newest version is too new, the package's listing still names it, marked where the format allows, and the client resolves the newest version that is old enough.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureMultiVersion)
 				older, newer := ref.At(ref.Releases[0]), ref.At(ref.Releases[1])
@@ -105,8 +105,13 @@ func ageScenarios() []*engine.Scenario {
 
 				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, listing, 200)
-				engine.RequireBodyNotContains(c.T, listing, `"2.0.0"`)
+				engine.RequireBodyContains(c.T, listing, `"2.0.0"`)
 				engine.RequireBodyContains(c.T, listing, `"1.0.0"`)
+				if c.Spec.Ecosystem == "npm" {
+					// npm marks the version deprecated with the reason, which keeps a range
+					// on an old enough release while an exact pin reaches the refusal.
+					engine.RequireBodyContains(c.T, listing, `"deprecated":"Access is denied`)
+				}
 			},
 		},
 		{

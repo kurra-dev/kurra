@@ -101,10 +101,11 @@ type Stack struct {
 	containers []testcontainers.Container
 	clientN    int
 
-	kurra   testcontainers.Container
-	fixture testcontainers.Container
-	canary  testcontainers.Container
-	storage testcontainers.Container
+	kurra    testcontainers.Container
+	postgres testcontainers.Container
+	fixture  testcontainers.Container
+	canary   testcontainers.Container
+	storage  testcontainers.Container
 
 	// KurraURL is kurra's address from the host; InternalURL is the one
 	// clients use.
@@ -237,7 +238,7 @@ func (s *Stack) start(ctx context.Context) error {
 	}
 
 	err = parallel(
-		func() error { _, err := s.startPostgres(ctx); return err },
+		func() (err error) { s.postgres, err = s.startPostgres(ctx); return },
 		func() error { _, err := s.startRustFS(ctx); return err },
 		func() (err error) { s.fixture, err = s.startFixture(ctx, fixtureImage, upstreamLeaf); return },
 		func() (err error) { s.canary, err = s.startCanary(ctx, fixtureImage, canaryLeaf); return },
@@ -490,6 +491,20 @@ func (s *Stack) provision(ctx context.Context) error {
 	s.api.token = admin
 	if s.TenantID, err = s.api.tenantID(ctx); err != nil {
 		return err
+	}
+	// A new tenant may hold one mirror and each cell creates its own; 0 lifts
+	// the tenant's own limit.
+	code, out, err := s.postgres.Exec(ctx, []string{"psql", "-U", "kurra", "-d", "kurra", "-v", "ON_ERROR_STOP=1",
+		"-c", "UPDATE tenants SET max_upstreams = 0"})
+	if err == nil {
+		var msg bytes.Buffer
+		_, _ = msg.ReadFrom(out)
+		if code != 0 {
+			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(msg.String()))
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("lift the tenant's mirror limit: %w", err)
 	}
 	return s.api.configureBucket(ctx, s.TenantID, bucketRequest{
 		Bucket:         "kurra-conformance",
