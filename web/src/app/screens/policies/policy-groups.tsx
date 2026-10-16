@@ -48,6 +48,7 @@ import {
   isSeverity,
   overridesOf,
   settingId,
+  uncoveredOverrides,
 } from "./policy-model";
 import type { SettingsMap } from "../../lib/types-policies";
 
@@ -73,6 +74,17 @@ const overridesLabels = (m: PoliciesMessages, reason: string) => ({
   reason,
 });
 
+/** `help`, and a note naming what `stored` holds for an ecosystem the policy does not cover (the rows never offer one). */
+const withUncoveredNote = (
+  help: string,
+  stored: unknown,
+  covered: readonly string[],
+  m: PoliciesMessages,
+): string => {
+  const names = uncoveredOverrides(stored, covered);
+  return names.length ? `${help} ${m.uncoveredOverridesNote(names)}` : help;
+};
+
 const modeOverridesText = (
   v: SettingValue,
   ecosystems: readonly string[],
@@ -94,11 +106,13 @@ const patternsText = (v: SettingValue, none: string): string => {
 
 /**
  * The upstream verification and build attestation groups. At tenant level `org` is the organization's map: a mode is
- * never less strict than its own, and the organization's patterns show in the lists it supplies.
+ * never less strict than its own, and the organization's patterns show in the lists it supplies. `stored` is the map
+ * being edited.
  */
 function verificationGroups(
   states: States,
   org: SettingsMap | null,
+  stored: SettingsMap,
   m: PoliciesMessages,
 ): SettingGroup[] {
   const K = VERIFICATION_KEYS;
@@ -146,7 +160,7 @@ function verificationGroups(
     return defineSetting({
       id,
       label,
-      help,
+      help: withUncoveredNote(help, stored[key], ecosystems, m),
       state: states[id]!,
       format: (v) => modeOverridesText(v, ecosystems, m),
       control: modeOverridesControl({
@@ -266,6 +280,7 @@ function verificationGroups(
 export function tenantGroups(
   states: States,
   org: SettingsMap,
+  own: SettingsMap,
   withSources: boolean,
   withMinAge: boolean,
   withVerification: boolean,
@@ -349,7 +364,12 @@ export function tenantGroups(
         defineSetting({
           id: MIN_AGE_IDS.overrides,
           label: m.minAgeOverridesLabel,
-          help: m.minAgeOverridesHelp,
+          help: withUncoveredNote(
+            m.minAgeOverridesHelp,
+            own[MIN_AGE_KEYS.overrides],
+            MIN_AGE_ECOSYSTEMS,
+            m,
+          ),
           state: states[MIN_AGE_IDS.overrides]!,
           format: (v) => overridesText(v, m),
           control: overridesControl({
@@ -387,7 +407,7 @@ export function tenantGroups(
       ],
     });
   }
-  if (withVerification) groups.push(...verificationGroups(states, org, m));
+  if (withVerification) groups.push(...verificationGroups(states, org, own, m));
   groups.push({
     id: "eco",
     title: m.groupEcosystems,
@@ -405,6 +425,7 @@ export function tenantGroups(
 
 export function organizationGroups(
   states: States,
+  org: SettingsMap,
   withSources: boolean,
   withMinAge: boolean,
   withVerification: boolean,
@@ -447,7 +468,12 @@ export function organizationGroups(
         defineSetting({
           id: MIN_AGE_IDS.overrides,
           label: m.minAgeOverridesLabel,
-          help: m.minAgeOverridesHelp,
+          help: withUncoveredNote(
+            m.minAgeOverridesHelp,
+            org[MIN_AGE_KEYS.overrides],
+            MIN_AGE_ECOSYSTEMS,
+            m,
+          ),
           state: states[MIN_AGE_IDS.overrides]!,
           format: (v) => overridesText(v, m),
           control: overridesControl({
@@ -485,7 +511,8 @@ export function organizationGroups(
       ],
     });
   }
-  if (withVerification) groups.push(...verificationGroups(states, null, m));
+  if (withVerification)
+    groups.push(...verificationGroups(states, null, org, m));
   groups.push({
     id: "eco",
     title: m.groupEcosystems,

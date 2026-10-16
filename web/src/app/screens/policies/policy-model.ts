@@ -7,7 +7,7 @@ import type {
   SettingValue,
 } from "@/components/settings-inheritance";
 
-import { coveredBy } from "../../lib/control-coverage";
+import { COVERAGE_ECOSYSTEMS, coveredBy } from "../../lib/control-coverage";
 import type { SettingsMap, TenantWithSettings } from "../../lib/types-policies";
 import {
   VERIFICATION_OWNED_KEYS,
@@ -139,6 +139,32 @@ export function overridesOf(v: unknown): Record<string, number> {
     if (n > 0) out[e] = n;
   }
   return out;
+}
+
+/**
+ * The ecosystems a stored per-ecosystem setting (a number of days, or a mode) names that its control does not cover. The
+ * server keeps such an entry and it does nothing there; the rows above never offer one, so the page has to name it.
+ * Entries that would change nothing anyway (0 days, mode off) are not listed. Known ecosystems come in the server's order.
+ */
+export function uncoveredOverrides(
+  v: unknown,
+  covered: readonly string[],
+): string[] {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return [];
+  const order = (e: string) => {
+    const i = COVERAGE_ECOSYSTEMS.indexOf(e);
+    return i < 0 ? COVERAGE_ECOSYSTEMS.length : i;
+  };
+  return Object.entries(v as Record<string, unknown>)
+    .filter(
+      ([e, n]) =>
+        !covered.includes(e) &&
+        (typeof n === "number"
+          ? n > 0
+          : typeof n === "string" && n !== "" && n !== "off"),
+    )
+    .map(([e]) => e)
+    .sort((a, b) => order(a) - order(b) || a.localeCompare(b));
 }
 
 /** The row value for a set of overrides: canonical JSON, so equal sets compare equal. */

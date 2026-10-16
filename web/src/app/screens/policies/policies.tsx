@@ -136,6 +136,7 @@ export function Policies({
       level === "organization"
         ? organizationGroups(
             states,
+            org,
             withSources,
             withMinAge,
             withVerification,
@@ -144,6 +145,7 @@ export function Policies({
         : tenantGroups(
             states,
             org,
+            own,
             withSources,
             withMinAge,
             withVerification,

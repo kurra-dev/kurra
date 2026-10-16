@@ -179,6 +179,13 @@ export function usePoliciesMessages() {
           "Sets a longer wait for one ecosystem. An ecosystem uses the larger of its own days and the minimum age.",
         comment: "Help text under the per-ecosystem minimum age list.",
       }),
+      uncoveredOverridesNote: (ecosystems: readonly string[]) =>
+        t({
+          id: "policies.uncovered-overrides-note",
+          message: `Also stored for ${{ names: and.format(ecosystems.map(ecosystemName)) }}, which this policy does not cover, so it does nothing there. Saving a change to this list removes it.`,
+          comment:
+            "Added to the help text of a per-ecosystem list that holds an entry for an ecosystem the policy does not apply to. The placeholder is a list of ecosystem names; the names are product names and stay as written.",
+        }),
       minAgeOverridesNone: t({
         id: "policies.min-age-overrides-none",
         message: "None",

@@ -7,6 +7,7 @@ import {
   orgStates,
   resetTenantSetting,
   tenantStates,
+  uncoveredOverrides,
   weakens,
 } from "./policy-model";
 import {
@@ -389,6 +390,22 @@ describe("organization writes", () => {
         ),
       ]),
     ).toEqual({ [K.sigOverrides]: { npm: "require", go: "warn" } });
+  });
+
+  it("drop a stored mode for an ecosystem the policy does not cover when the list is saved", () => {
+    // PyPI publishes attestations, not signatures, so a signature mode for it does nothing.
+    const org = { [K.sigOverrides]: { pypi: "require", go: "warn" } };
+    expect(
+      uncoveredOverrides(org[K.sigOverrides], SIGNATURE_ECOSYSTEMS),
+    ).toEqual(["pypi"]);
+    expect(
+      applyOrgChanges(org, [
+        change(
+          I.sigOverrides,
+          encodeModes({ go: "require" }, SIGNATURE_ECOSYSTEMS),
+        ),
+      ]),
+    ).toEqual({ [K.sigOverrides]: { go: "require" } });
   });
 });
 

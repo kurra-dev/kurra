@@ -16171,6 +16171,12 @@ msgstr "No minimum"
 msgid "policies.tenant-chip"
 msgstr "Tenant {name}"
 
+#. Added to the help text of a per-ecosystem list that holds an entry for an ecosystem the policy does not apply to. The placeholder is a list of ecosystem names; the names are product names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.uncovered-overrides-note"
+msgstr "Also stored for {names}, which this policy does not cover, so it does nothing there. Saving a change to this list removes it."
+
 #. Name of the locked feature, followed by the plan that includes it.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
