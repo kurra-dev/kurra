@@ -1023,6 +1023,38 @@ describe("Policies (control coverage)", () => {
     const sig = row("Stricter for an ecosystem");
     expect(sig.textContent).toMatch(/does nothing for .*PyPI/);
   });
+
+  it("names a stored setting for an ecosystem its policy does not cover", async () => {
+    // Docker has no publish time and PyPI no signature, so neither entry does anything. The page's rows never offer
+    // them, so the help text is where they show.
+    stubApi({
+      tenantSettings: {
+        min_age_overrides: { pypi: 10, docker: 9 },
+        signature_policy_overrides: { pypi: "require" },
+      },
+    });
+    renderPolicies();
+    await screen.findByRole("heading", {
+      name: "Which ecosystems each control covers",
+    });
+    expect(row("Longer wait per ecosystem").textContent).toMatch(
+      /Also stored for Docker, which this policy does not cover, so it does nothing there\./,
+    );
+    expect(row("Stricter for an ecosystem").textContent).toMatch(
+      /Also stored for PyPI, which this policy does not cover/,
+    );
+  });
+
+  it("says nothing when every stored entry is for a covered ecosystem", async () => {
+    stubApi({ tenantSettings: { min_age_overrides: { pypi: 10 } } });
+    renderPolicies();
+    await screen.findByRole("heading", {
+      name: "Which ecosystems each control covers",
+    });
+    expect(row("Longer wait per ecosystem").textContent).not.toMatch(
+      /Also stored/,
+    );
+  });
 });
 
 describe("Policies (pseudo-locale)", () => {

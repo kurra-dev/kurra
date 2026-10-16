@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MIN_AGE_ECOSYSTEMS,
   MIN_AGE_IDS,
   OWNED_KEYS,
   applyOrgChanges,
@@ -15,6 +16,7 @@ import {
   resetTenantSetting,
   settingId,
   tenantStates,
+  uncoveredOverrides,
   weakens,
 } from "./policy-model";
 
@@ -356,6 +358,35 @@ describe("minimum release age", () => {
         { id: MIN_AGE_IDS.overrides, value: encodeOverrides({}) },
       ]),
     ).toEqual({ ok: true, value: { keep: 1 } });
+  });
+
+  it("names a stored entry for an ecosystem the age policy does not cover, and a save of the list drops it", () => {
+    const own = { min_age_overrides: { pypi: 10, terraform: 5, docker: 9 } };
+    // Terraform is covered, Docker is not; an entry that would change nothing is not named.
+    expect(
+      uncoveredOverrides(own.min_age_overrides, MIN_AGE_ECOSYSTEMS),
+    ).toEqual(["docker"]);
+    expect(
+      uncoveredOverrides({ docker: 0, helm: 3, cobol: 2 }, MIN_AGE_ECOSYSTEMS),
+    ).toEqual(["cobol"]);
+    expect(uncoveredOverrides(undefined, MIN_AGE_ECOSYSTEMS)).toEqual([]);
+    // The page edits the covered ecosystems only, so writing the list is what removes the entry.
+    expect(
+      apply(own, {}, [
+        {
+          id: MIN_AGE_IDS.overrides,
+          value: encodeOverrides({ pypi: 12, terraform: 5 }),
+        },
+      ]),
+    ).toEqual({
+      ok: true,
+      value: { min_age_overrides: { pypi: 12, terraform: 5 } },
+    });
+    // A change to another row leaves the stored list as it was.
+    expect(apply(own, {}, [{ id: MIN_AGE_IDS.days, value: 3 }])).toEqual({
+      ok: true,
+      value: { ...own, min_age_days: 3 },
+    });
   });
 
   it("refuses an ecosystem below its floor, the larger of the base days and the organization's override", () => {

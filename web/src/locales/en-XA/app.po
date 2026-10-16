@@ -16169,6 +16169,12 @@ msgstr ""
 msgid "policies.tenant-chip"
 msgstr ""
 
+#. Added to the help text of a per-ecosystem list that holds an entry for an ecosystem the policy does not apply to. The placeholder is a list of ecosystem names; the names are product names and stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.uncovered-overrides-note"
+msgstr ""
+
 #. Name of the locked feature, followed by the plan that includes it.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
