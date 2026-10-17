@@ -5,6 +5,7 @@ package helm
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -56,11 +57,13 @@ func (Adapter) Authorization(token string) string {
 // Supports implements engine.Adapter. The classic repository is the shape
 // driven here: its index states when a chart was created and the chart's
 // digest, and charts are pulled as dependencies, which a lock file records.
-// OCI charts and provenance files are other shapes of the same ecosystem.
+// OCI charts and provenance files are other shapes of the same ecosystem. A
+// chart is published and removed with the repository's ChartMuseum routes,
+// which the client container drives with curl.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAuth, engine.CapFallsBack, engine.CapIntegrity, engine.CapLockfile, engine.CapNameJudgedOnFiles,
-		engine.CapReleaseTime, engine.CapTyposquat:
+		engine.CapPublish, engine.CapReleaseTime, engine.CapTyposquat, engine.CapUnpublish:
 		return true
 	}
 	return false
@@ -69,10 +72,14 @@ func (Adapter) Supports(c engine.Capability) bool {
 // resource is the requests made for one chart version. Helm reads the index,
 // then the chart at the path kurra's index rewrote its URL to.
 func resource(name, version string) engine.Resource {
+	artifact := fmt.Sprintf("/charts/%s/%s-%s.tgz", name, name, version)
 	return engine.Resource{
 		Metadata:         "/index.yaml",
-		Artifact:         fmt.Sprintf("/charts/%s/%s-%s.tgz", name, name, version),
+		Artifact:         artifact,
 		UpstreamArtifact: fmt.Sprintf("/charts/%s-%s.tgz", name, version),
+		// The index answers for every chart and is served whatever it holds, so
+		// a chart that is absent or refused shows at its archive.
+		Entry: artifact,
 	}
 }
 
@@ -89,6 +96,13 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 	}
 	single := func(base string) engine.Ref { return ref(base + "-" + tag) }
 	switch f {
+	case engine.FixturePublished:
+		r := single("conf-pub")
+		// A hosted classic repository takes a chart on the ChartMuseum route and
+		// serves it as a mirror serves one.
+		r.Resources[0].Publish, r.Resources[0].PublishMethod, r.Resources[0].PublishStatus = "/api/charts", http.MethodPost, http.StatusCreated
+		r.Marker = "conformance-published:" + r.Name + "@1.0.0"
+		return r, true
 	case engine.FixtureLookalike:
 		return ref("ingress-nginxx"), true
 	case engine.FixtureNearLookalike:
@@ -210,8 +224,33 @@ printf '%%b' %[2]q | while IFS='|' read -r n v; do [ -n "$n" ] || continue; grep
 helm dependency update`, appDir, deps.String(), addRepo)
 }
 
+// upload packages a chart that holds marker in its description and uploads it
+// to the repository. curl fails on any status above 399, so a refusal fails
+// the command.
+func upload(name, version, marker string) string {
+	return fmt.Sprintf(`set -e
+dir=/work/upload && rm -rf "$dir" && mkdir -p "$dir/%[1]s" && cd "$dir"
+printf 'apiVersion: v2\nname: %[1]s\nversion: %[2]s\ndescription: %%s\n' %[3]q > %[1]s/Chart.yaml
+helm package %[1]s >/dev/null
+curl -sS --fail-with-body --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_REPO_TOKEN" -F chart=@%[1]s-%[2]s.tgz "$KURRA_REPO_URL/api/charts"`, name, version, marker)
+}
+
+// remove takes a chart version out of the repository.
+func remove(name, version string) string {
+	return fmt.Sprintf(`curl -sS --fail-with-body --max-time 60 --cacert "$SSL_CERT_FILE" -X DELETE -H "Authorization: Bearer $KURRA_REPO_TOKEN" "$KURRA_REPO_URL/api/charts/%s/%s"`, name, version)
+}
+
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
+	switch op {
+	case engine.OpPublish, engine.OpUnpublish:
+		s := specs(ref.Spec)[0]
+		script := upload(s.name, s.version, ref.Marker)
+		if op == engine.OpUnpublish {
+			script = remove(s.name, s.version)
+		}
+		return engine.Command{Argv: []string{"sh", "-c", script}, Timeout: 2 * time.Minute}
+	}
 	if op == engine.OpCI {
 		return engine.Command{Argv: []string{"sh", "-c", fmt.Sprintf("set -e\ncd %s\nrm -rf charts\n%s\nhelm dependency build", appDir, addRepo)}, Timeout: 5 * time.Minute}
 	}

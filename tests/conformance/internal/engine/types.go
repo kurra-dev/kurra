@@ -267,6 +267,18 @@ type Resource struct {
 	// URLs is the document that names the download URLs a hosted registry
 	// serves, when it is not Metadata (Cargo keeps them in config.json).
 	URLs string
+	// Entry is the path that answers for this package alone, when Metadata is a
+	// listing of the whole repository that is served whatever it holds (a chart
+	// repository's index.yaml). A package that is absent or refused shows there.
+	Entry string
+}
+
+// EntryPath is the path whose answer shows whether the package is there.
+func (r Resource) EntryPath() string {
+	if r.Entry != "" {
+		return r.Entry
+	}
+	return r.Metadata
 }
 
 // UpstreamPath is where the artifact is at the upstream.
