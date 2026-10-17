@@ -93,6 +93,7 @@ type rpmHandler struct {
 	templates []RPMPackage
 	tag       func() string
 	licenses  func() map[string]string
+	indexSig  func() string
 
 	mu    sync.Mutex
 	built map[string]*rpmBuilt
@@ -104,6 +105,7 @@ type rpmHandler struct {
 func (h *rpmHandler) bindConfig(get func() Config) {
 	h.tag = func() string { return get().Tag }
 	h.licenses = func() map[string]string { return get().Licenses }
+	h.indexSig = func() string { return get().IndexSignature }
 }
 
 type rpmBuilt struct {
@@ -151,6 +153,30 @@ func (h *rpmHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "repodata/repomd.xml":
 		repomd, _ := h.repodata()
 		h.serve(w, repomd, "application/xml")
+	case path == "repodata/repomd.xml.asc":
+		// Signed only when a scenario asks: an unsigned repository is the
+		// default, so a package that carries no signature stays unsigned.
+		mode := ""
+		if h.indexSig != nil {
+			mode = h.indexSig()
+		}
+		if mode == "" {
+			http.NotFound(w, r)
+			return
+		}
+		good, _ := aptEntities()
+		repomd, _ := h.repodata()
+		if mode == IndexBad {
+			// A signature by the registered key over a different document: the
+			// repomd.xml served is not what was signed.
+			repomd = append(append([]byte{}, repomd...), "<!-- tampered -->\n"...)
+		}
+		var sig bytes.Buffer
+		if err := openpgp.ArmoredDetachSign(&sig, good, bytes.NewReader(repomd), nil); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		h.serve(w, sig.Bytes(), "application/pgp-signature")
 	case strings.HasPrefix(path, "repodata/") && strings.HasSuffix(path, "-primary.xml.gz"):
 		repomd, primary := h.repodata()
 		_ = repomd

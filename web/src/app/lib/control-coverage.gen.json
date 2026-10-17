@@ -468,7 +468,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signature on each package, against keys registered on the mirror."
+          "detail": "The signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror."
         },
         {
           "control": "build_attestation",
@@ -514,7 +514,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signature on each package, against keys registered on the mirror."
+          "detail": "The signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror."
         },
         {
           "control": "build_attestation",

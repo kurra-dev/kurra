@@ -536,10 +536,11 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
   `primary` lists for it. SHA-256 and SHA-512 are held; a package listed with
   SHA-1 or MD5, a package the listing does not name, and a `primary` file that
   is not the one `repomd.xml` lists (a repository caught mid-sync) are cached
-  as before. `repomd.xml`'s own signature is not judged for this (it is the
-  package's verification, which needs the mirror's keys). Metadata that cannot
-  be read when the package is asked for is a 502. The metadata is read once for
-  a burst of packages and kept for ten minutes.
+  as before. `repomd.xml`'s own signature is not judged for this: it is judged
+  with the package's verification, which needs the mirror's keys (see
+  [upstream verification](../gateway/controls.md#upstream-verification-signature-and-attestation)).
+  Metadata that cannot be read when the package is asked for is a 502. The
+  metadata is read once for a burst of packages and kept for ten minutes.
 - **Repodata is regenerated whole** from the ready packages on each
   upload: the cost grows with the registry. Per-package fragments and a
   debounced job are the follow-up for very large registries.
@@ -567,7 +568,7 @@ Generated from `internal/controlcoverage`. Change that table, not this text.
 | Minimum release age | ● Covered | The file time in the repository's primary metadata. A new security update is refused like any other new version. |
 | Advisory blocking | ● Covered |  |
 | License policy | ● Covered | The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as "GPLv2+", which is not evaluated. |
-| Registry signature | ● Covered | The signature on each package, against keys registered on the mirror. |
+| Registry signature | ● Covered | The signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror. |
 | Build attestation | — Not covered | The registry publishes no build attestations. |
 | Digest check | ● Covered | A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists. |
 

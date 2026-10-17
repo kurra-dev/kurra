@@ -47,7 +47,17 @@ type Config struct {
 	// Tag is the tag of the scenario in progress, for a protocol that must
 	// list the scenario's package names before they are asked for.
 	Tag string `json:"tag,omitempty"`
+	// IndexSignature is how the repository signs its package index: IndexGood
+	// (the key the registry is given) or IndexBad (another key). Empty is the
+	// protocol's own default, which is signed for apk and unsigned for rpm.
+	IndexSignature string `json:"index_signature,omitempty"`
 }
+
+// Values of Config.IndexSignature.
+const (
+	IndexGood = "good"
+	IndexBad  = "bad"
+)
 
 type configBinder interface{ bindConfig(func() Config) }
 

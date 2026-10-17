@@ -63,9 +63,9 @@ func (Adapter) OSVEcosystem() string { return stack.RPMOSVRelease }
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapIntegrity,
-		engine.CapLicense, engine.CapLicenseFromFile, engine.CapLiveIndex, engine.CapNameJudgedOnFiles,
-		engine.CapNoRevalidation, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapRepeatsLookups, engine.CapSignedPackage,
-		engine.CapUnsignedPackage:
+		engine.CapIndexSignature, engine.CapIndexVouches, engine.CapLicense, engine.CapLicenseFromFile, engine.CapLiveIndex,
+		engine.CapNameJudgedOnFiles, engine.CapNoRevalidation, engine.CapRegistrySignature, engine.CapReleaseTime,
+		engine.CapRepeatsLookups, engine.CapSignedPackage, engine.CapUnsignedPackage:
 		return true
 	}
 	return false
@@ -92,7 +92,7 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		}
 	}
 	switch f {
-	case engine.FixtureSimple:
+	case engine.FixtureSimple, engine.FixtureIndexSigned:
 		return ref("conf-simple", v1), true
 	case engine.FixtureSigned:
 		return ref("conf-signed", v1), true
@@ -145,7 +145,7 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 // PrepareFixture implements engine.FixturePreparer: a package signed with the
 // repository key is verified against the key the registry is given.
 func (Adapter) PrepareFixture(c *engine.Ctx, f engine.Fixture) {
-	if f != engine.FixtureSigned && f != engine.FixtureBadSignature {
+	if f != engine.FixtureSigned && f != engine.FixtureBadSignature && f != engine.FixtureIndexSigned {
 		return
 	}
 	c.Once("rpm-signing-key", func() {

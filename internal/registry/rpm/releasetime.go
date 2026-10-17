@@ -63,6 +63,13 @@ type primaryRecord struct {
 type primaryIndex struct {
 	packages    map[string]primaryRecord
 	matchesList bool
+	// listsChecksum is whether repomd.xml states a checksum for the primary
+	// file at all, so matchesList is a comparison and not a lack of one.
+	listsChecksum bool
+	// repomd is the repomd.xml read, and sig its detached signature, read the
+	// first time a package is verified: only that check needs it.
+	repomd []byte
+	sig    *repomdSig
 }
 
 // primaryMemo remembers a repository's primary metadata, by upstream and
@@ -106,7 +113,7 @@ func (a *Adapter) primaryRecords(ctx context.Context, cred *registry.Credential,
 		}
 		defer func() { _ = plain.Close() }()
 
-		idx := primaryIndex{packages: map[string]primaryRecord{}}
+		idx := primaryIndex{packages: map[string]primaryRecord{}, repomd: repomd.Body, listsChecksum: listed.alg != 0, sig: &repomdSig{}}
 		err = ParsePrimary(plain, func(p PrimaryPackage) {
 			at := p.FileTime
 			if at <= 0 {

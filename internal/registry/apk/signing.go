@@ -25,8 +25,8 @@ import (
 var _ registry.ContentVerifier = (*Adapter)(nil)
 
 // VerifiesContent implements registry.ContentVerifier: the packages carry a
-// signature, the index (signed separately and relayed for the client) does not
-// get a record here.
+// signature. The signed index is relayed for the client and gets no record of
+// its own; a package is judged against it too (see judgeIndex).
 func (a *Adapter) VerifiesContent(art registry.Artifact) bool {
 	return strings.HasSuffix(strings.ToLower(art.Path), ".apk")
 }
@@ -35,7 +35,7 @@ func (a *Adapter) VerifiesContent(art registry.Artifact) bool {
 func (a *Adapter) VerificationScheme() string { return registry.SchemeSignature }
 
 // VerifyContent implements registry.ContentVerifier.
-func (a *Adapter) VerifyContent(ctx context.Context, _ registry.Artifact, content registry.ContentFile) registry.Verification {
+func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeSignature}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason
@@ -99,6 +99,12 @@ func (a *Adapter) VerifyContent(ctx context.Context, _ registry.Artifact, conten
 	}
 	if !bytes.Equal(h.Sum(nil), mustHex(pkg.Info.DataHash)) {
 		return fail(registry.VerificationInvalid, "the package's files differ from the hash its signature covers")
+	}
+
+	// A signed package can still be one the repository does not list: an older
+	// or foreign build under a name the repository serves.
+	if outcome, reason := a.judgeIndex(ctx, art, content, keys, pkg); outcome == indexRefutes {
+		return fail(registry.VerificationInvalid, reason)
 	}
 
 	v.State, v.KeyID = registry.VerificationVerified, sig.KeyName
