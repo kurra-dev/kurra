@@ -179,7 +179,7 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
 		License:           covered("The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant."),
-		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
+		RegistrySignature: covered("The signature on each package, and on the APKINDEX that lists it" + byMirrorKeys),
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.RPM: {
@@ -188,7 +188,7 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        covered("The file time in the repository's primary metadata. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
 		License:           covered("The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is not evaluated."),
-		RegistrySignature: covered("The signature on each package" + byMirrorKeys),
+		RegistrySignature: covered("The signature on each package, and on the repomd.xml that lists it" + byMirrorKeys),
 		BuildAttestation:  notCovered(noAttestations),
 	},
 	registries.Docker: {

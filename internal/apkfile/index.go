@@ -97,8 +97,27 @@ func indexLimits() limits {
 	}}
 }
 
-// ParseIndex reads an APKINDEX.tar.gz.
-func ParseIndex(r io.Reader) (*Index, error) {
+// IndexSegments is an APKINDEX.tar.gz split into its signature and its content
+// segment, with the entries of the index left unparsed.
+type IndexSegments struct {
+	// Signature is nil for an unsigned index.
+	Signature *Signature
+	// ContentRaw is the exact compressed bytes of the content segment, which
+	// the signature covers.
+	ContentRaw []byte
+	// Text is the APKINDEX file of the content segment; Description is its
+	// DESCRIPTION file, empty if it has none.
+	Text        []byte
+	Description string
+}
+
+// SignedBytes returns the bytes the index signature covers.
+func (s *IndexSegments) SignedBytes() []byte { return s.ContentRaw }
+
+// ReadIndexSegments reads the structure of an APKINDEX.tar.gz without judging
+// its entries, so it serves an index a mirror relays as well as one kurra
+// writes: a real repository's index holds entries ParseIndexText refuses.
+func ReadIndexSegments(r io.Reader) (*IndexSegments, error) {
 	sr := newSegReader(r)
 	seg, err := sr.next(indexLimits())
 	if err == io.EOF {
@@ -132,16 +151,30 @@ func ParseIndex(r io.Reader) (*Index, error) {
 	if !ok {
 		return nil, invalid("no APKINDEX in the index")
 	}
-	entries, err := ParseIndexText(text)
+	desc, _ := seg.file("DESCRIPTION")
+	return &IndexSegments{
+		Signature:   sig,
+		ContentRaw:  seg.raw,
+		Text:        text,
+		Description: strings.TrimRight(string(desc), "\n"),
+	}, nil
+}
+
+// ParseIndex reads an APKINDEX.tar.gz.
+func ParseIndex(r io.Reader) (*Index, error) {
+	segs, err := ReadIndexSegments(r)
 	if err != nil {
 		return nil, err
 	}
-	desc, _ := seg.file("DESCRIPTION")
+	entries, err := ParseIndexText(segs.Text)
+	if err != nil {
+		return nil, err
+	}
 	return &Index{
 		Entries:     entries,
-		Description: strings.TrimRight(string(desc), "\n"),
-		Signature:   sig,
-		ContentRaw:  seg.raw,
+		Description: segs.Description,
+		Signature:   segs.Signature,
+		ContentRaw:  segs.ContentRaw,
 	}, nil
 }
 

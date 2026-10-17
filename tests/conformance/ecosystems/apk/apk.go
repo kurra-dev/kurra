@@ -60,7 +60,7 @@ func (Adapter) OSVEcosystem() string { return "Alpine:" + branch }
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapFallsBack,
-		engine.CapLicense, engine.CapLicenseFromFile, engine.CapLiveIndex, engine.CapNameJudgedOnFiles,
+		engine.CapIndexSignature, engine.CapLicense, engine.CapLicenseFromFile, engine.CapLiveIndex, engine.CapNameJudgedOnFiles,
 		engine.CapNoRevalidation, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage,
 		engine.CapUnsignedPackage:
 		return true

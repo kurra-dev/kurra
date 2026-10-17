@@ -20,7 +20,8 @@ import (
 var _ registry.ContentVerifier = (*Adapter)(nil)
 
 // VerifiesContent implements registry.ContentVerifier: the packages carry a
-// signature, the repodata does not.
+// signature. repomd.xml is relayed for the client and gets no record of its own;
+// a package is judged against it too (see judgeIndex).
 func (a *Adapter) VerifiesContent(art registry.Artifact) bool {
 	return strings.HasSuffix(strings.ToLower(art.Path), ".rpm")
 }
@@ -29,7 +30,7 @@ func (a *Adapter) VerifiesContent(art registry.Artifact) bool {
 func (a *Adapter) VerificationScheme() string { return registry.SchemeSignature }
 
 // VerifyContent implements registry.ContentVerifier.
-func (a *Adapter) VerifyContent(ctx context.Context, _ registry.Artifact, content registry.ContentFile) registry.Verification {
+func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeSignature}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason
@@ -62,16 +63,17 @@ func (a *Adapter) VerifyContent(ctx context.Context, _ registry.Artifact, conten
 		return fail(registry.VerificationInvalid, "the file is not a valid rpm package")
 	}
 	if len(pkg.Signatures) == 0 {
-		return fail(registry.VerificationUnsigned, "the package is not signed")
+		return a.withIndex(ctx, art, content, keys, fail(registry.VerificationUnsigned, "the package is not signed"), true)
 	}
 
 	signedBy, err := rpmheader.VerifyWithKeys(keys, f, st.Size(), pkg)
 	switch {
 	case errors.Is(err, signingkeys.ErrUnknownSign):
-		return fail(registry.VerificationUnverifiable, "the package is signed by a key that is not registered on this mirror")
+		return a.withIndex(ctx, art, content, keys,
+			fail(registry.VerificationUnverifiable, "the package is signed by a key that is not registered on this mirror"), true)
 	case err != nil:
 		return fail(registry.VerificationInvalid, err.Error())
 	}
 	v.State, v.KeyID = registry.VerificationVerified, signedBy
-	return v
+	return a.withIndex(ctx, art, content, keys, v, true)
 }

@@ -161,15 +161,18 @@ func APK(templates []APKPackage) http.Handler {
 type apkHandler struct {
 	templates []APKPackage
 	licenses  func() map[string]string
+	indexSig  func() string
 
 	mu    sync.Mutex
 	built map[string]*apkBuilt
 	start time.Time
 }
 
-// bindConfig lets the handler declare the licenses a scenario sets.
+// bindConfig lets the handler declare the licenses a scenario sets and sign
+// its index as the scenario says.
 func (h *apkHandler) bindConfig(get func() Config) {
 	h.licenses = func() map[string]string { return get().Licenses }
+	h.indexSig = func() string { return get().IndexSignature }
 }
 
 type apkBuilt struct {
@@ -223,7 +226,11 @@ func (h *apkHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		key = other
 	}
 	if segs[3] == "APKINDEX.tar.gz" {
-		h.serveIndex(w, tag, key, good)
+		indexKey := good
+		if h.indexSig != nil && h.indexSig() == IndexBad {
+			indexKey = other
+		}
+		h.serveIndex(w, tag, key, indexKey)
 		return
 	}
 	if !strings.HasSuffix(segs[3], ".apk") {

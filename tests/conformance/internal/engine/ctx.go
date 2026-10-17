@@ -154,6 +154,14 @@ func (c *Ctx) Licenses(byName map[string]string) {
 	c.pushUpstream()
 }
 
+// IndexSignature makes the repository sign its package index as mode says
+// (fixture.IndexGood or fixture.IndexBad).
+func (c *Ctx) IndexSignature(mode string) {
+	c.T.Helper()
+	c.upstream.IndexSignature = mode
+	c.pushUpstream()
+}
+
 // BreakAdvisorySource makes the place advisories are looked up fail, until
 // the scenario ends: the registry's advisory endpoint, or kurra's OSV
 // database.

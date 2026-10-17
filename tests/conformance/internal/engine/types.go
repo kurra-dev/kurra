@@ -64,6 +64,9 @@ const (
 	FixtureSigned Fixture = "signed"
 	// FixtureBadSignature carries a signature that does not verify.
 	FixtureBadSignature Fixture = "bad-signature"
+	// FixtureIndexSigned carries no signature of its own, in a repository whose
+	// signed index lists it (see CapIndexVouches).
+	FixtureIndexSigned Fixture = "index-signed"
 	// FixtureMissing does not exist upstream.
 	FixtureMissing Fixture = "missing"
 	// FixtureFresh is a package version published about an hour ago.
@@ -130,6 +133,13 @@ const (
 	// file itself, so the file is fetched before a license policy can refuse
 	// it, and a policy only reaches files read while it was set.
 	CapLicenseFromFile Capability = "license-from-file"
+	// CapIndexSignature means the registry signs the package index and kurra
+	// checks it, so a package of an index that does not match its signature is
+	// refused whatever its own signature says.
+	CapIndexSignature Capability = "index-signature"
+	// CapIndexVouches means a verified index also stands for a package that
+	// carries no signature of its own.
+	CapIndexVouches Capability = "index-vouches"
 	// CapUnsignedPackage means the fixture can serve a package nothing signs
 	// and a client installs; a protocol that requires a signature has none.
 	CapUnsignedPackage Capability = "unsigned-package"

@@ -403,12 +403,20 @@ the signature policy, and a file the adapter does judge but has nothing to check
 | NuGet | the repository's signature on the package |
 | Maven | the `.asc` beside each file, against keys registered on the mirror |
 | apt | the signed `Release` file, the indexes it lists, and the package's SHA-256 in them, against keys registered on the mirror |
-| apk, RPM | the signature on each package, against keys registered on the mirror |
+| apk | the signature on each package, and the signature on the `APKINDEX` that lists it, against keys registered on the mirror |
+| RPM | the signature on each package, and the signature on the `repomd.xml` that lists it, against keys registered on the mirror |
 | Terraform | a provider archive's SHA-256 against the version's `SHA256SUMS`, whose detached signature is checked against HashiCorp's pinned key for the `hashicorp` namespace and the key the registry's download metadata names for any other. A module archive: nothing to check |
 | Helm (classic) | the chart's `.prov` provenance file, a clear-signed statement of the chart's SHA-256, against keys registered on the mirror. A repository with no `.prov` leaves the chart `unsigned` |
 | Docker, Helm (OCI) | the cosign signature, under the build attestation policy |
 | Cargo | nothing: crates.io signs nothing. The `cksum` in the sparse index holds the file to a digest (see [integrity](#integrity)) |
 | Composer | nothing: Packagist publishes no signature or attestation, and `dist.shasum` is empty for its GitHub archives |
+
+For apk and RPM the repository's signed index counts too. An index that does not match its signature, or a package that
+is not the one the verified index lists, makes the package `invalid`. An index that is unsigned, signed by a key the
+mirror does not hold, or unreadable, or that does not list the package, leaves the package's own result alone, as most
+repositories sign their packages and not their index. A verified `repomd.xml` also vouches for an RPM that carries no
+signature of its own, by the SHA-256 or SHA-512 that `primary.xml` lists for it. An `APKINDEX` lists only a SHA-1 of the
+package's control segment, so it can count against an apk and never for one.
 
 Terraform's check is also made before a provider archive is stored, whatever the policy says: a provider that does not
 match its signed checksums is never cached. For classic Helm the policy decides what a missing provenance file means:

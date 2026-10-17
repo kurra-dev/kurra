@@ -4,6 +4,7 @@ import (
 	"net/url"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
+	"github.com/kurra-dev/kurra/tests/conformance/internal/fixture"
 )
 
 var needsSignature = []engine.Capability{engine.CapRegistrySignature}
@@ -125,6 +126,52 @@ func signatureScenarios() []*engine.Scenario {
 					want = 502 // refused whatever the policy
 				}
 				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Artifact}), want)
+			},
+		},
+		{
+			Name:        "signature-require-refuses-a-package-of-an-index-that-fails-its-signature",
+			Category:    "signature",
+			Profile:     "enterprise-public",
+			Needs:       []engine.Capability{engine.CapRegistrySignature, engine.CapSignedPackage, engine.CapIndexSignature},
+			Description: "With the policy set to require, a package whose own signature verifies is refused when the index that lists it does not match its signature.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSigned)
+				c.IndexSignature(fixture.IndexBad)
+				c.Settings(signaturePolicy("require"))
+
+				require451(c, artifactResource(ref), "signature")
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Absent)
+				requireBlockedEntry(c, ref.Name, "signature", "active")
+			},
+		},
+		{
+			Name:        "signature-warn-serves-a-package-of-an-index-that-fails-its-signature",
+			Category:    "signature",
+			Profile:     "enterprise-public",
+			Needs:       []engine.Capability{engine.CapRegistrySignature, engine.CapSignedPackage, engine.CapIndexSignature},
+			Description: "With the policy set to warn, a package of an index that does not match its signature is still served. The file is asked for directly: a client may refuse such an index itself.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSigned)
+				c.IndexSignature(fixture.IndexBad)
+				c.Settings(signaturePolicy("warn"))
+
+				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Artifact}), 200)
+			},
+		},
+		{
+			Name:        "signature-require-accepts-a-package-a-verified-index-lists",
+			Category:    "signature",
+			Profile:     "enterprise-public",
+			Needs:       []engine.Capability{engine.CapRegistrySignature, engine.CapUnsignedPackage, engine.CapIndexVouches},
+			Description: "With the policy set to require, a package that carries no signature installs when the index that lists it verifies and holds its checksum.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureIndexSigned)
+				c.IndexSignature(fixture.IndexGood)
+				c.Settings(signaturePolicy("require"))
+
+				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Intact)
 			},
 		},
 		{
