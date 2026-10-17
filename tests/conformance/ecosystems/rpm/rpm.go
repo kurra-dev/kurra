@@ -4,6 +4,7 @@ package rpm
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -59,23 +60,25 @@ func (Adapter) Authorization(token string) string {
 // release, which the repository's mirrors declare.
 func (Adapter) OSVEcosystem() string { return stack.RPMOSVRelease }
 
-// Supports implements engine.Adapter.
+// Supports implements engine.Adapter. dnf has no command to publish: a package
+// reaches a hosted registry through the admin API, which the client container
+// drives with curl.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapIntegrity,
 		engine.CapIndexSignature, engine.CapIndexVouches, engine.CapLicense, engine.CapLicenseFromFile, engine.CapLiveIndex,
-		engine.CapNameJudgedOnFiles, engine.CapNoRevalidation, engine.CapRegistrySignature, engine.CapReleaseTime,
-		engine.CapRepeatsLookups, engine.CapSignedPackage, engine.CapUnsignedPackage:
+		engine.CapNameJudgedOnFiles, engine.CapNoRevalidation, engine.CapPublish, engine.CapRegistrySignature, engine.CapReleaseTime,
+		engine.CapRepeatsLookups, engine.CapSignedPackage, engine.CapUnpublish, engine.CapUnsignedPackage:
 		return true
 	}
 	return false
 }
 
 func resource(name, version string) engine.Resource {
-	return engine.Resource{
-		Metadata: "/repodata/repomd.xml",
-		Artifact: fmt.Sprintf("/Packages/%s-%s.noarch.rpm", name, version),
-	}
+	file := fmt.Sprintf("/Packages/%s-%s.noarch.rpm", name, version)
+	// repomd.xml is served whatever the repository holds, so a package that is
+	// absent or refused shows at its file.
+	return engine.Resource{Metadata: "/repodata/repomd.xml", Artifact: file, Entry: file}
 }
 
 // Fixture implements engine.Adapter.
@@ -92,6 +95,14 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		}
 	}
 	switch f {
+	case engine.FixturePublished:
+		r := ref("conf-pub", v1)
+		// A hosted registry takes the package on the admin API and serves it as
+		// a mirror does.
+		r.Resources[0].Publish, r.Resources[0].PublishAdmin = "/api/v1/tenants/{tenant}/registries/{registry}/rpm-packages", true
+		r.Resources[0].PublishMethod, r.Resources[0].PublishStatus = "POST", http.StatusCreated
+		r.Marker = "conformance-published:" + r.Name + "@" + v1
+		return r, true
 	case engine.FixtureSimple, engine.FixtureIndexSigned:
 		return ref("conf-simple", v1), true
 	case engine.FixtureSigned:
@@ -162,6 +173,7 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 		Env: map[string]string{
 			"KURRA_RPM_URL": env.RegistryURL, "KURRA_RPM_USER": engine.BasicUser, "KURRA_RPM_PASSWORD": env.Token,
 			"KURRA_CA": env.CAPath, "NO_COLOR": "1",
+			"KURRA_RPM_API": env.AdminURL + "/registries/" + env.RegistryID + "/rpm-packages", "KURRA_TOKEN": env.Token,
 		},
 	}
 }
@@ -189,9 +201,43 @@ const repoFile = `printf '[kurra]\nname=kurra\nbaseurl=%s\nenabled=1\ngpgcheck=0
 if [ -n "$KURRA_RPM_PASSWORD" ]; then printf 'username=%s\npassword=%s\n' "$KURRA_RPM_USER" "$KURRA_RPM_PASSWORD" >> /etc/yum.repos.d/kurra.repo; fi
 `
 
+// upload sends the package, which the harness builds because the client holds
+// no tool to make one, to the registry with the admin API. curl fails on any
+// status above 399, so a refusal fails the command; it prints the status it was
+// answered.
+func upload(ref engine.Ref) string {
+	name, version := nameVersion(ref)
+	file := fmt.Sprintf("%s-%s.noarch.rpm", name, version)
+	return fmt.Sprintf(`set -e
+d=/work/upload && rm -rf "$d" && mkdir -p "$d" && cd "$d"
+echo %[1]s | base64 -d > %[2]s
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$KURRA_CA" -H "Authorization: Bearer $KURRA_TOKEN" -F rpm=@%[2]s "$KURRA_RPM_API"`,
+		base64.StdEncoding.EncodeToString(fixture.RPMPublishedPackage(name, version, ref.Marker)), file)
+}
+
+// remove takes a package out of the registry with the admin API.
+func remove(ref engine.Ref) string {
+	name, version := nameVersion(ref)
+	ver, rel, _ := strings.Cut(version, "-")
+	return fmt.Sprintf(`curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$KURRA_CA" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -d '{"name":%[1]q,"version":%[2]q,"release":%[3]q,"arch":"noarch"}' "$KURRA_RPM_API/remove"`, name, ver, rel)
+}
+
+// nameVersion is the package a spec names, split into its name and its
+// version-release.
+func nameVersion(ref engine.Ref) (name, version string) {
+	name, version, _ = strings.Cut(strings.Split(ref.Spec, ",")[0], "@")
+	return name, version
+}
+
 // Command implements engine.Adapter. The caches are cleared first, so each run
 // asks the registry for the metadata again.
-func (Adapter) Command(_ engine.Op, ref engine.Ref) engine.Command {
+func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
+	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", upload(ref)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		return engine.Command{Argv: []string{"sh", "-c", remove(ref)}, Timeout: 2 * time.Minute}
+	}
 	base := `"$KURRA_RPM_URL"`
 	if ref.Fixture == engine.FixtureMissing {
 		base = `"${KURRA_RPM_URL}nosuite/"`

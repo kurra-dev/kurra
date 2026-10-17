@@ -310,17 +310,27 @@ func rpmGzip(b []byte) []byte {
 
 // rpmBuild builds a noarch package whose only file is the marker.
 func rpmBuild(t RPMPackage, name, version, license string, built time.Time, fileAt int64) *rpmBuilt {
+	return rpmBuildMarked(t, name, version, license, built, fileAt, RPMMarker(name, version))
+}
+
+// RPMPublishedPackage builds an unsigned noarch package of name at version
+// whose file holds marker, for a scenario to upload to a hosted registry.
+func RPMPublishedPackage(name, version, marker string) []byte {
+	return rpmBuildMarked(RPMPackage{}, name, version, "MIT", time.Unix(1577836800, 0), 0, marker).file
+}
+
+func rpmBuildMarked(t RPMPackage, name, version, license string, built time.Time, fileAt int64, markerText string) *rpmBuilt {
 	ver, rel := rpmVR(version)
 	r, err := rpmpack.NewRPM(rpmpack.RPMMetaData{
-		Name: name, Version: ver, Release: rel, Arch: "noarch", Summary: RPMMarker(name, version),
-		Description: RPMMarker(name, version), Licence: license, BuildTime: built, BuildHost: "conformance",
+		Name: name, Version: ver, Release: rel, Arch: "noarch", Summary: markerText,
+		Description: markerText, Licence: license, BuildTime: built, BuildHost: "conformance",
 		Compressor: "gzip",
 	})
 	if err != nil {
 		panic(err)
 	}
 	dir := "/opt/conformance/" + name
-	marker := []byte(RPMMarker(name, version))
+	marker := []byte(markerText)
 	total := len(marker)
 	r.AddFile(rpmpack.RPMFile{Name: dir + "/marker.txt", Body: marker, Mode: 0o100644, Owner: "root", Group: "root", MTime: uint32(built.Unix())}) //nolint:gosec // test times
 	if t.Size > 0 {
