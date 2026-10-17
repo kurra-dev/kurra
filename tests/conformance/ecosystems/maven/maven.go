@@ -73,9 +73,9 @@ func (Adapter) ReservationPattern(name string) string {
 // extensions, which needs no plugin from a repository.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
-	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapFallsBack,
-		engine.CapIntegrity, engine.CapLicense, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature, engine.CapUnsignedPackage,
-		engine.CapReleaseTime, engine.CapTyposquat:
+	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapFallsBack,
+		engine.CapIntegrity, engine.CapLicense, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature,
+		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat:
 		return true
 	}
 	return false
@@ -129,6 +129,10 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref("org.apache.commons:commons-lang3-ui"), true
 	case engine.FixtureSimple:
 		return single("simple"), true
+	case engine.FixtureSigned:
+		return single("signed"), true
+	case engine.FixtureBadSignature:
+		return single("badsig"), true
 	case engine.FixtureLarge:
 		return ref("conf-b-" + tag + ":large"), true
 	case engine.FixtureBadIntegrity:
@@ -187,6 +191,19 @@ func artifactOf(name string) string {
 
 // Fixture implements engine.Adapter.
 func (a Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) { return a.fixtures(f, tag) }
+
+// PrepareFixture implements engine.FixturePreparer: files signed with the
+// repository key verify against the key the registry is given.
+func (Adapter) PrepareFixture(c *engine.Ctx, f engine.Fixture) {
+	if f != engine.FixtureSigned && f != engine.FixtureBadSignature {
+		return
+	}
+	c.Once("maven-signing-key", func() {
+		c.Admin("POST", "/registries/"+c.Registry.ID+"/signing-keys", map[string]any{
+			"key_type": "openpgp", "label": "conformance", "public_key": fixture.MavenPublicKey(),
+		}, nil)
+	})
+}
 
 // PublicFixture implements engine.PublicFixturer: the paths are the same
 // against the public host.
