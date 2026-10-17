@@ -4,6 +4,7 @@ package apk
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
@@ -56,13 +57,15 @@ func (Adapter) Authorization(token string) string {
 // branch, which the repository path names.
 func (Adapter) OSVEcosystem() string { return "Alpine:" + branch }
 
-// Supports implements engine.Adapter.
+// Supports implements engine.Adapter. apk has no command to publish: a package
+// reaches a hosted registry through the admin API, which the client container
+// drives with curl.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapFallsBack,
 		engine.CapIndexSignature, engine.CapLicense, engine.CapLicenseFromFile, engine.CapLiveIndex, engine.CapNameJudgedOnFiles,
-		engine.CapNoRevalidation, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage,
-		engine.CapUnsignedPackage:
+		engine.CapNoRevalidation, engine.CapPublish, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage,
+		engine.CapUnpublish, engine.CapUnsignedPackage:
 		return true
 	}
 	return false
@@ -70,7 +73,10 @@ func (Adapter) Supports(c engine.Capability) bool {
 
 func resource(repo, name, version string) engine.Resource {
 	dir := fmt.Sprintf("/%s/%s/%s/", branch, repo, fixture.APKArch)
-	return engine.Resource{Metadata: dir + "APKINDEX.tar.gz", Artifact: dir + name + "-" + version + ".apk"}
+	file := dir + name + "-" + version + ".apk"
+	// The index is served whatever the repository holds, so a package that is
+	// absent or refused shows at its file.
+	return engine.Resource{Metadata: dir + "APKINDEX.tar.gz", Artifact: file, Entry: file}
 }
 
 // Fixture implements engine.Adapter.
@@ -95,6 +101,21 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		}
 	}
 	switch f {
+	case engine.FixturePublished:
+		// A hosted registry has the repository main, takes the package on the
+		// admin API and serves it as a mirror does.
+		name := "conf-pub-" + tag
+		r := engine.Ref{
+			Fixture:   f,
+			Name:      name,
+			Version:   "1.0-r0",
+			Spec:      name + "@1.0-r0",
+			Resources: []engine.Resource{resource("main", name, "1.0-r0")},
+			Marker:    "conformance-published:" + name + "@1.0-r0",
+		}
+		r.Resources[0].Publish, r.Resources[0].PublishAdmin = "/api/v1/tenants/{tenant}/registries/{registry}/apk-packages", true
+		r.Resources[0].PublishMethod, r.Resources[0].PublishStatus = "POST", http.StatusCreated
+		return r, true
 	case engine.FixtureSimple, engine.FixtureSigned, engine.FixtureBadSignature:
 		return ref("conf-simple", "1.0-r0"), true
 	case engine.FixtureLarge:
@@ -163,7 +184,10 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 	}
 	return engine.ClientSetup{
 		Workdir: "/work",
-		Env:     map[string]string{"KURRA_APK_URL": base, "SSL_CERT_FILE": env.CAPath, "NO_COLOR": "1"},
+		Env: map[string]string{
+			"KURRA_APK_URL": base, "SSL_CERT_FILE": env.CAPath, "NO_COLOR": "1",
+			"KURRA_APK_API": env.AdminURL + "/registries/" + env.RegistryID + "/apk-packages", "KURRA_TOKEN": env.Token,
+		},
 		Files: []engine.File{
 			{Path: "/etc/apk/arch", Content: []byte(fixture.APKArch + "\n")},
 			{Path: "/etc/apk/keys/" + fixture.APKKeyName, Content: []byte(fixture.APKPublicKey())},
@@ -176,6 +200,9 @@ var tagOfName = regexp.MustCompile(`-(t[a-z0-9]+)$`)
 // repositoryOf is the repository a ref's packages are in: the scenario's tag,
 // signed as the fixture says.
 func repositoryOf(ref engine.Ref) string {
+	if ref.Fixture == engine.FixturePublished {
+		return "main" // the repository a hosted registry has
+	}
 	m := tagOfName.FindStringSubmatch(ref.Name)
 	if m == nil {
 		return ""
@@ -210,8 +237,40 @@ rm -rf /var/cache/apk/*
 apk add --no-cache --allow-untrusted --no-progress %[3]s`, branch, repositoryOf(ref), strings.Join(packages(ref.Spec), " "))
 }
 
+// nameVersion is the package a spec names, split into its name and version.
+func nameVersion(ref engine.Ref) (name, version string) {
+	name, version, _ = strings.Cut(packages(ref.Spec)[0], "=")
+	return name, version
+}
+
+// upload sends the package, which the harness builds because the client holds no
+// tools to make one, to the registry with the admin API. curl fails on any
+// status above 399, so a refusal fails the command; it prints the status it was
+// answered.
+func upload(ref engine.Ref) string {
+	name, version := nameVersion(ref)
+	pkg := fixture.APKPublishedPackage(name, version, ref.Marker)
+	return fmt.Sprintf(`set -e
+d=/work/upload && rm -rf "$d" && mkdir -p "$d" && cd "$d"
+echo %[1]s | base64 -d > %[2]s-%[3]s.apk
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_TOKEN" -F branch=%[4]s -F apk=@%[2]s-%[3]s.apk "$KURRA_APK_API"`,
+		base64.StdEncoding.EncodeToString(pkg), name, version, branch)
+}
+
+// remove takes a package out of the registry with the admin API.
+func remove(ref engine.Ref) string {
+	name, version := nameVersion(ref)
+	return fmt.Sprintf(`curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -d '{"name":%[1]q,"version":%[2]q}' "$KURRA_APK_API/remove"`, name, version)
+}
+
 // Command implements engine.Adapter.
-func (Adapter) Command(_ engine.Op, ref engine.Ref) engine.Command {
+func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
+	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", upload(ref)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		return engine.Command{Argv: []string{"sh", "-c", remove(ref)}, Timeout: 2 * time.Minute}
+	}
 	return engine.Command{Argv: []string{"sh", "-c", install(ref)}, Timeout: 5 * time.Minute}
 }
 
