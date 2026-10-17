@@ -313,7 +313,8 @@ written only in the file ([license checking](#license-checking-in-detail)).
 A version a gate refuses (a blocked artifact, or a version inside the minimum release age) is marked in a listing only
 where the format has a marker that carries the reason and that the ecosystem's resolver reads. A marker without the
 reason is not used: a client that asks for exactly that version would be turned away without being told why. "Checked"
-means the real client was run against a listing with the marker.
+means the real client was run against the listing, by hand or by the conformance suite
+(`min-age-too-new-latest-version`, which fails if the client or the refusal behaves differently).
 
 | Ecosystem | Marker | What the resolver does |
 | --- | --- | --- |
@@ -322,10 +323,10 @@ means the real client was run against a listing with the marker.
 | Cargo | `yanked: true` exists but has no reason, so it is not used | checked (cargo 1.99): a yanked version is skipped for a requirement that allows another, but a `=` pin on it stops at resolution with "version is yanked" and never reaches the download, so the reason is lost. Unmarked, the client picks the version, then the download is refused with the reason |
 | NuGet | none: `listed` is in the registration, which restore never reads | checked (dotnet 8.0): picks the version, then the download is refused |
 | RubyGems | none: only dropping the version from `info/<gem>` changes resolution; a yank marker in `versions` is ignored | checked (Bundler 2.5): picks the version, then the download is refused |
-| Composer | none: a version entry has no marker, and `abandoned` is a warning for the package | picks the version, then the download is refused |
-| Go | none: `@v/list` names versions only, and a retraction is a directive in the module's own `go.mod` | picks the version, then the download is refused |
-| Maven | none: `maven-metadata.xml` names versions only | picks the version, then the download is refused |
-| Terraform, Helm, apt, Alpine, RPM | none is used: the listings are the upstream's signed or protocol documents, or a marker would carry no reason | not checked with the real clients; the download is refused with the reason |
+| Composer | none: a version entry has no marker, and `abandoned` is a warning for the package | checked (Composer 2): picks the version, then the download is refused |
+| Go | none: `@v/list` names versions only, and a retraction is a directive in the module's own `go.mod` | checked (go 1.27): picks the version, then the download is refused |
+| Maven | none: `maven-metadata.xml` names versions only | checked (Maven 3.10): picks the version, then the download is refused |
+| Terraform, Helm, apt, Alpine, RPM | none is used: the listings are the upstream's signed or protocol documents, or a marker would carry no reason | checked (Terraform 1.16, Helm 4.3, apt-get 3.0, apk 3, dnf 5): picks the newest version, then the download is refused with the reason |
 
 Where nothing is marked the failure happens at download, and the client prints what
 [the message in a refusal](#the-message-in-a-refusal) describes for its ecosystem. Dropping a version from a listing
