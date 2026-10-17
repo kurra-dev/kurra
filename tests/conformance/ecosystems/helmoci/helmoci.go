@@ -74,11 +74,15 @@ func (Adapter) Authorization(token string) string {
 func (Adapter) ReservationPattern(name string) string { return path.Base(name) }
 
 // Supports implements engine.Adapter. A chart is a manifest and a layer, which
-// the client checks against the digest the manifest states.
+// the client checks against the digest the manifest states. Its cosign
+// signature is judged under the build attestation policy; one that verifies
+// needs Sigstore's certificate authority, so only a chart without a signature
+// and a chart whose signature does not verify are served.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
-	case engine.CapAuth, engine.CapAuthChallenge, engine.CapFallsBack, engine.CapIntegrity, engine.CapNameJudgedOnFiles,
-		engine.CapRedirectDelivery, engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUpstreamRefusalAs403:
+	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapFallsBack,
+		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapRedirectDelivery, engine.CapTokenChallenge,
+		engine.CapTyposquat, engine.CapUpstreamRefusalAs403:
 		return true
 	}
 	return false
@@ -123,6 +127,8 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref("conf-b-" + tag + "/hlarge"), true
 	case engine.FixtureBadIntegrity:
 		return ref(ns + "/hinvalid-integrity"), true
+	case engine.FixtureBadAttestation:
+		return ref(ns + "/hbadsig"), true
 	case engine.FixtureTransitive:
 		// Charts stand alone; a chart and the one it goes with are pulled
 		// together.
@@ -175,7 +181,19 @@ func (c chart) file() string {
 	return fmt.Sprintf("%s/%s-%s.tgz", outDir, path.Base(c.repo), c.version)
 }
 
+// resolve is the shell that sets $digest to the one a chart's version names,
+// by asking for its manifest.
+func (c chart) resolve(host string) string {
+	return fmt.Sprintf(`digest=$(curl -fsS --cacert "$SSL_CERT_FILE" ${KURRA_OCI_TOKEN:+-u conformance:$KURRA_OCI_TOKEN} -D - -o /dev/null `+
+		`-H 'Accept: application/vnd.oci.image.manifest.v1+json' https://%s/v2/%s/manifests/%s | tr -d '\r' | `+
+		`awk 'tolower($1)=="docker-content-digest:"{print $2}')`+"\n", host, c.repo, c.version)
+}
+
 // pull logs in when there is a token, then pulls each chart at its version.
+// Through kurra a chart is pulled by the digest its version names, as a client
+// that pins what it pulls does: a signature is only looked for on a manifest
+// fetched by digest. That names the archive after the digest, so it is saved
+// aside and renamed to the chart's version.
 func pull(host string, cs []chart, authenticated bool) string {
 	var b strings.Builder
 	b.WriteString("set -e\nmkdir -p " + workdir + "/home/config " + outDir + " && cd " + outDir + "\n")
@@ -183,7 +201,12 @@ func pull(host string, cs []chart, authenticated bool) string {
 		fmt.Fprintf(&b, "[ -z \"$KURRA_OCI_TOKEN\" ] || helm registry login %s --username conformance --password \"$KURRA_OCI_TOKEN\" --ca-file \"$SSL_CERT_FILE\" >/dev/null\n", host)
 	}
 	for _, c := range cs {
-		fmt.Fprintf(&b, "helm pull oci://%s/%s --version %s --destination %s --ca-file \"$SSL_CERT_FILE\"\n", host, c.repo, c.version, outDir)
+		if !authenticated {
+			fmt.Fprintf(&b, "helm pull oci://%s/%s --version %s --destination %s --ca-file \"$SSL_CERT_FILE\"\n", host, c.repo, c.version, outDir)
+			continue
+		}
+		b.WriteString(c.resolve(host))
+		fmt.Fprintf(&b, "rm -rf %[1]s/.pulled && mkdir %[1]s/.pulled\nhelm pull oci://%[2]s/%[3]s@$digest --destination %[1]s/.pulled --ca-file \"$SSL_CERT_FILE\"\nmv %[1]s/.pulled/*.tgz %[4]s\n", outDir, host, c.repo, c.file())
 	}
 	return b.String()
 }
