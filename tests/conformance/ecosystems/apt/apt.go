@@ -4,6 +4,7 @@ package apt
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -57,11 +58,13 @@ func (Adapter) Authorization(token string) string {
 
 // Supports implements engine.Adapter. A package is signed through its suite's
 // Release, which the client verifies against a key; an unsigned suite is one
-// the client is told to trust.
+// the client is told to trust. apt has no command to publish: a .deb reaches a
+// hosted registry through the admin API, which the client container drives with
+// curl.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
-	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapIntegrity, engine.CapLiveIndex, engine.CapNameJudgedOnFiles, engine.CapRedirectDelivery,
-		engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage, engine.CapUnsignedPackage:
+	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapIntegrity, engine.CapLiveIndex, engine.CapNameJudgedOnFiles, engine.CapPublish, engine.CapRedirectDelivery,
+		engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage, engine.CapUnpublish, engine.CapUnsignedPackage:
 		return true
 	}
 	return false
@@ -76,7 +79,9 @@ func (Adapter) OSVEcosystem() string { return stack.AptOSVRelease }
 func resource(suite, name, version string) engine.Resource {
 	// The index lists the versions; the Release only points at it.
 	pool := fmt.Sprintf("/pool/main/%s/%s/%s_%s_all.deb", string(name[0]), name, name, version)
-	return engine.Resource{Metadata: fmt.Sprintf("/dists/%s/main/binary-amd64/Packages.gz", suite), Artifact: pool}
+	// The index is served whatever the repository holds, so a package that is
+	// absent or refused shows at its file.
+	return engine.Resource{Metadata: fmt.Sprintf("/dists/%s/main/binary-amd64/Packages.gz", suite), Artifact: pool, Entry: pool}
 }
 
 func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
@@ -100,6 +105,16 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		}
 	}
 	switch f {
+	case engine.FixturePublished:
+		r := ref("conf-pub", "1.0-1")
+		// A hosted registry takes the .deb on the admin API, into the suite the
+		// scenario's tag names, and keeps its pool without a component directory.
+		pool := fmt.Sprintf("/pool/%s/%s/%s_1.0-1_all.deb", string(r.Name[0]), r.Name, r.Name)
+		r.Resources[0].Artifact, r.Resources[0].Entry = pool, pool
+		r.Resources[0].Publish, r.Resources[0].PublishAdmin = "/api/v1/tenants/{tenant}/registries/{registry}/apt-packages", true
+		r.Resources[0].PublishMethod, r.Resources[0].PublishStatus = "POST", http.StatusCreated
+		r.Marker = "conformance-published:" + r.Name + "@1.0-1"
+		return r, true
 	case engine.FixtureSimple, engine.FixtureSigned, engine.FixtureBadSignature:
 		return ref("conf-simple", "1.0-1"), true
 	case engine.FixtureLarge:
@@ -180,8 +195,11 @@ Acquire::Languages "none";
 	}
 	return engine.ClientSetup{
 		Workdir: "/work",
-		Env:     map[string]string{"KURRA_APT_URL": env.RegistryURL, "DEBIAN_FRONTEND": "noninteractive", "NO_COLOR": "1"},
-		Files:   files,
+		Env: map[string]string{
+			"KURRA_APT_URL": env.RegistryURL, "DEBIAN_FRONTEND": "noninteractive", "NO_COLOR": "1",
+			"KURRA_APT_API": env.AdminURL + "/registries/" + env.RegistryID + "/apt-packages", "KURRA_TOKEN": env.Token, "KURRA_CA": env.CAPath,
+		},
+		Files: files,
 	}
 }
 
@@ -246,8 +264,35 @@ apt-get update -q
 apt-get install -y -q %[5]s`, suite, trust(suite), uri, sourcesTo, strings.Join(args, " "))
 }
 
+// upload builds a package that holds marker where the probe looks, with dpkg-deb,
+// and uploads it into the ref's suite with the admin API. curl fails on any
+// status above 399, so a refusal fails the command; it prints the status it was
+// answered.
+func upload(ref engine.Ref) string {
+	p := parseSpec(ref.Spec)[0]
+	return fmt.Sprintf(`set -e
+d=/work/upload && rm -rf "$d" && mkdir -p "$d/pkg/DEBIAN" "$d/pkg/opt/conformance/%[1]s" && cd "$d"
+printf 'Package: %[1]s\nVersion: %[2]s\nArchitecture: all\nMaintainer: Conformance <conformance@example.test>\nDescription: conformance fixture\n' > pkg/DEBIAN/control
+printf '%%s' %[3]q > pkg/opt/conformance/%[1]s/marker.txt
+dpkg-deb --build --root-owner-group pkg %[1]s_%[2]s_all.deb >/dev/null
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$KURRA_CA" -H "Authorization: Bearer $KURRA_TOKEN" -F suite=%[4]s -F component=main -F deb=@%[1]s_%[2]s_all.deb "$KURRA_APT_API"`,
+		p.name, p.version, ref.Marker, suiteOf(ref))
+}
+
+// remove takes a package out of the registry with the admin API.
+func remove(ref engine.Ref) string {
+	p := parseSpec(ref.Spec)[0]
+	return fmt.Sprintf(`curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$KURRA_CA" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -d '{"name":%[1]q,"version":%[2]q,"arch":"all"}' "$KURRA_APT_API/remove"`, p.name, p.version)
+}
+
 // Command implements engine.Adapter.
-func (Adapter) Command(_ engine.Op, ref engine.Ref) engine.Command {
+func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
+	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", upload(ref)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		return engine.Command{Argv: []string{"sh", "-c", remove(ref)}, Timeout: 2 * time.Minute}
+	}
 	return engine.Command{Argv: []string{"sh", "-c", install(ref, "$KURRA_APT_URL")}, Timeout: 5 * time.Minute}
 }
 
