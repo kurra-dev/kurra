@@ -41,12 +41,12 @@ func settingsScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				_, perm := c.Adapter.Mirror()
-				other, err := c.Stack.CreateMirror(c.Ctx, ecosystem(c), "other-"+c.Tag(), "")
+				other, err := c.Stack.CreateMirror(c.Ctx, ecosystem(c), "other-"+c.Tag(), c.UpstreamURL())
 				if err != nil {
 					c.T.Errorf("create second registry: %v", err)
 					c.T.FailNow()
 				}
-				otherURL := "https://" + stack.KurraHost + ":" + stack.KurraPort + c.Adapter.Prefix(other.Slug) + artifactResource(ref).Metadata
+				otherURL := c.URLFor(other.Slug, artifactResource(ref).Metadata)
 
 				own := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata})
 				engine.RequireHTTPStatus(c.T, own, 200)
@@ -73,7 +73,13 @@ func settingsScenarios() []*engine.Scenario {
 			Description: "A token that lacks the ecosystem's pull permission is refused with 403, not 401.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
-				wrong, err := c.Stack.CreateToken(c.Ctx, "wrong-permission", stack.TokenSpec{Permissions: []string{perm.PyPIPull}})
+				// Some other ecosystem's pull permission: not this one's.
+				_, mine := c.Adapter.Mirror()
+				other := perm.PyPIPull
+				if other == mine {
+					other = perm.NPMPull
+				}
+				wrong, err := c.Stack.CreateToken(c.Ctx, "wrong-permission", stack.TokenSpec{Permissions: []string{other}})
 				if err != nil {
 					c.T.Errorf("create token: %v", err)
 					c.T.FailNow()
@@ -148,18 +154,22 @@ func settingsScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				res := artifactResource(ref)
-				c.Fault(fixture.Rule{Path: res.Artifact, Fault: "status:429", Delay: 120 * time.Second})
+				c.Fault(fixture.Rule{Path: res.UpstreamPath(), Fault: "status:429", Delay: 120 * time.Second})
 
+				want := 429
+				if c.Adapter.Supports(engine.CapThrottleAs503) {
+					want = 503
+				}
 				first := c.HTTP(engine.HTTPRequest{Path: res.Artifact, Body: true})
-				engine.RequireHTTPStatus(c.T, first, 429)
+				engine.RequireHTTPStatus(c.T, first, want)
 				if first.HTTP.Header("Retry-After") == "" {
-					c.T.Errorf("429 without Retry-After:\n%s", first.Describe())
+					c.T.Errorf("%d without Retry-After:\n%s", want, first.Describe())
 					c.T.FailNow()
 				}
 				engine.RequireUpstreamRequest(c.T, first, upstreamArtifact(res))
 
 				again := c.HTTP(engine.HTTPRequest{Path: res.Artifact})
-				engine.RequireHTTPStatus(c.T, again, 429)
+				engine.RequireHTTPStatus(c.T, again, want)
 				engine.RequireNoUpstreamRequest(c.T, again, upstreamArtifact(res))
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 			},
@@ -216,7 +226,7 @@ func settingsScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureLarge)
 				res := artifactResource(ref)
-				c.Fault(fixture.Rule{Path: res.Artifact, Fault: "slow", Delay: 3 * time.Second})
+				c.Fault(fixture.Rule{Path: res.UpstreamPath(), Fault: "slow", Delay: 3 * time.Second})
 
 				run := c.RunMany(4, engine.OpInstall, engine.FixtureLarge)
 				engine.RequireSuccess(c.T, run)
@@ -242,7 +252,9 @@ func settingsScenarios() []*engine.Scenario {
 				anonymous := c.RunRef(engine.OpInstall, ref)
 				engine.RequireFailure(c.T, anonymous)
 				engine.RequireNoProxyRequest(c.T, anonymous, meta(c, artifactResource(ref)).Status(200))
-				engine.RequireUpstreamRequest(c.T, anonymous, upstreamMeta(artifactResource(ref)).Status(401))
+				// The refusal comes on whichever request the client's first fetch
+				// makes: the package's metadata, or the registry's configuration.
+				engine.RequireUpstreamRequest(c.T, anonymous, trace.GET("/**").Status(401))
 
 				credID := upstreamCredential(c, secret)
 				c.PatchRegistry(map[string]any{"upstream_credential_id": credID})

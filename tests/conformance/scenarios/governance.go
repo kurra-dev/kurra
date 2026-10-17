@@ -17,7 +17,7 @@ func governanceScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				res := artifactResource(ref)
-				setGovernance(c, governanceEntry{Name: ref.Name, Version: "1.0.0", Decision: "block", Reason: "conformance block"})
+				setGovernance(c, governanceEntry{Name: ref.Name, Version: ref.Version, Decision: "block", Reason: "conformance block"})
 
 				run := require451(c, res, "blocked by kurra policy")
 				engine.RequireNoUpstreamRequest(c.T, run, upstreamArtifact(res))
@@ -30,12 +30,13 @@ func governanceScenarios() []*engine.Scenario {
 			Name:     "governance-block-keeps-the-version-listed",
 			Category: "governance",
 			Profile:  "enterprise",
+			Needs:    needsAge, // a package that has versions to list
 			Description: "Blocking a package's newest version: the client to resolve it is refused, " +
 				"and the package's listing still names the version, so the refusal and its reason are what a client sees.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureMultiVersion)
 				newer := ref.At(ref.Releases[1])
-				setGovernance(c, governanceEntry{Name: ref.Name, Version: "2.0.0", Decision: "block"})
+				setGovernance(c, governanceEntry{Name: ref.Name, Version: ref.Releases[1].Version, Decision: "block"})
 
 				first := c.RunRef(engine.OpInstall, ref)
 				engine.RequireFailure(c.T, first)
@@ -43,8 +44,9 @@ func governanceScenarios() []*engine.Scenario {
 
 				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, listing, 200)
-				engine.RequireBodyContains(c.T, listing, `"2.0.0"`)
-				engine.RequireBodyContains(c.T, listing, `"1.0.0"`)
+				for _, rel := range ref.Releases {
+					engine.RequireBodyContains(c.T, listing, rel.Version)
+				}
 				if c.Spec.Ecosystem == "npm" {
 					// npm marks the version deprecated with the refusal, which keeps ranges
 					// on an allowed release while an exact pin reaches the download.
@@ -56,6 +58,7 @@ func governanceScenarios() []*engine.Scenario {
 			Name:        "governance-block-all-versions",
 			Category:    "governance",
 			Profile:     "enterprise",
+			Needs:       needsAge, // a package that has versions to refuse
 			Description: "A block with no version refuses every version of the package.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureMultiVersion)
@@ -73,11 +76,11 @@ func governanceScenarios() []*engine.Scenario {
 			Description: "Clearing a block on one version takes effect at once: the version that was refused installs.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
-				setGovernance(c, governanceEntry{Name: ref.Name, Version: "1.0.0", Decision: "block"})
+				setGovernance(c, governanceEntry{Name: ref.Name, Version: ref.Version, Decision: "block"})
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 				requireBlockedEntry(c, ref.Name, "governance", "active")
 
-				clearGovernance(c, ref.Name, "1.0.0")
+				clearGovernance(c, ref.Name, ref.Version)
 				c.FreshClient()
 				run := c.RunRef(engine.OpInstall, ref)
 				engine.RequireSuccess(c.T, run)
@@ -120,7 +123,13 @@ func governanceScenarios() []*engine.Scenario {
 				ref := warm(c, engine.FixtureSimple)
 				setGovernance(c, governanceEntry{Name: ref.Name, Decision: "block"})
 				run := require451(c, artifactResource(ref), "")
-				engine.RequireNoUpstreamRequest(c.T, run)
+				if c.Adapter.Supports(engine.CapVersionFromMetadata) {
+					// The version is read from the metadata, which may be revalidated;
+					// the file itself must not be fetched again.
+					engine.RequireNoUpstreamRequest(c.T, run, upstreamArtifact(artifactResource(ref)))
+				} else {
+					engine.RequireNoUpstreamRequest(c.T, run)
+				}
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 			},
 		},
@@ -144,6 +153,7 @@ func governanceScenarios() []*engine.Scenario {
 			Name:        "governance-block-expires",
 			Category:    "governance",
 			Profile:     "enterprise",
+			Needs:       needsAge, // an exception to the minimum release age
 			Serial:      true,
 			Description: "An exception with an expiry stops applying once it has passed.",
 			Run: func(c *engine.Ctx) {
@@ -151,7 +161,8 @@ func governanceScenarios() []*engine.Scenario {
 				res := artifactResource(ref)
 				c.Settings(minAge)
 
-				until := time.Now().Add(6 * time.Second).UTC().Format(time.RFC3339)
+				// Long enough for the slowest client to finish its install.
+				until := time.Now().Add(20 * time.Second).UTC().Format(time.RFC3339)
 				c.Admin("POST", "/artifacts/governance", map[string]any{
 					"ecosystem": ecosystem(c), "name": ref.Name, "decision": "allow", "scope": "min_age",
 					"reason": "short-lived exception", "expires_at": until,
@@ -163,7 +174,7 @@ func governanceScenarios() []*engine.Scenario {
 
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 
-				c.Sleep(8 * time.Second)
+				c.Sleep(22 * time.Second)
 				require451(c, res, "7 days")
 			},
 		},

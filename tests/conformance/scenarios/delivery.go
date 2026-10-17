@@ -84,6 +84,7 @@ func deliveryScenarios() []*engine.Scenario {
 			Name:        "delivery-redirect-offline",
 			Category:    "delivery",
 			Needs:       needsRedirect,
+			Unless:      []engine.Capability{engine.CapLiveIndex},
 			Description: "A redirected artifact still installs when the upstream is unreachable.",
 			Run: func(c *engine.Ctx) {
 				redirectRegistry(c)
@@ -133,10 +134,12 @@ func deliveryScenarios() []*engine.Scenario {
 					c.T.FailNow()
 				}
 
-				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Method: "HEAD", Path: res.Artifact}), 200)
-				packument := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
-				engine.RequireHTTPStatus(c.T, packument, 200)
-				engine.RequireBodyContains(c.T, packument, `"dist"`)
+				if c.Adapter.Supports(engine.CapHeadArtifact) {
+					engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Method: "HEAD", Path: res.Artifact}), 200)
+				}
+				listing := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
+				engine.RequireHTTPStatus(c.T, listing, 200)
+				engine.RequireBodyContains(c.T, listing, ref.Version)
 			},
 		},
 		{

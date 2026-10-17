@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -26,6 +27,13 @@ type Scope struct {
 
 	logOffset int
 	cleanups  []func(context.Context) error
+}
+
+// FixtureHostForTag is the fixture host name of the scope a tag ("t3") names,
+// for an adapter that must spell the host in the paths it expects.
+func FixtureHostForTag(tag string) string {
+	n, _ := strconv.Atoi(strings.TrimPrefix(tag, "t"))
+	return fixtureHost(n % fixtureHosts)
 }
 
 // FixtureURL is the upstream URL a mirror for this scope uses.

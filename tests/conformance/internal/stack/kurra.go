@@ -187,13 +187,18 @@ func (a *api) configureBucket(ctx context.Context, tenant string, b bucketReques
 
 func (a *api) createMirror(ctx context.Context, tenant, ecosystem, slug, upstream string) (Registry, error) {
 	var r Registry
-	err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/registries", map[string]any{
+	body := map[string]any{
 		"ecosystem":    ecosystem,
 		"kind":         "mirror",
 		"slug":         slug,
 		"display_name": slug,
 		"upstream_url": upstream,
-	}, &r)
+	}
+	if release := distroRelease[ecosystem]; release != "" {
+		// Advisories apply to a distro mirror's release only.
+		body["settings"] = map[string]any{"osv_release": release}
+	}
+	err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/registries", body, &r)
 	return r, err
 }
 

@@ -2,7 +2,7 @@
 
 Does a real package-manager CLI, configured to use kurra, behave correctly,
 reliably and securely? This suite answers that by running the actual client
-(npm today) in an ephemeral container on a network where kurra is the only
+(npm and Cargo today) in an ephemeral container on a network where kurra is the only
 thing it can reach, then checking both what the client did and what crossed
 the wire, under the kurra settings that change what a client sees.
 
@@ -259,13 +259,23 @@ variables (`Env`). Cells sharing a profile share stacks.
    command for each `Op`, a `Probe` that prints `absent|intact|partial`, the
    real hostnames the canary should impersonate (`DirectHosts`), the kurra
    ecosystem id and pull permission (`Mirror`), and `Fixture(f, tag)` mapping
-   each logical fixture to packages whose names carry `tag`.
-2. Add the protocol's fixture handler in `internal/fixture/` (see `npm.go`)
-   and select it with the fixture binary's `-mode`.
+   each logical fixture to packages whose names carry `tag`. `FixtureMode`
+   names the fixture protocol, and `Supports` lists the capabilities the
+   ecosystem has: a scenario that needs one the adapter lacks is skipped.
+   A client whose official image lacks something scenarios run in it (curl)
+   sets `ClientSpec.Build` to a directory under `images/` with a Dockerfile.
+   An adapter whose registry reads the token from `Authorization` in another
+   form than `Bearer <token>` implements `engine.HTTPAuthorizer`.
+2. Add the protocol's fixture handler in `internal/fixture/` (see `npm.go`,
+   `cargo.go`) and select it with the fixture binary's `-mode`.
 3. Register the adapter in `ecosystems/all.go`.
 4. `go test ./...` here, then `make test-conformance E=<name>`.
 
-Nothing in `internal/engine` or `scenarios/` names an ecosystem.
+Nothing in `internal/engine` or `scenarios/` names an ecosystem. Where kurra
+answers differently by design, a scenario asks for a capability and checks the
+documented behaviour instead of skipping (for example `CapUpstreamRefusalStatus`
+for an upstream's 401 or 403, `CapAuthChallenge` for a client that asks for the
+registry's configuration before it sends a token).
 
 ## CI
 
@@ -322,7 +332,7 @@ machine-readably.
 ```
 cmd/conformance   CLI (list, test)
 cmd/fixture       fixture upstream / canary / storage proxy binary
-ecosystems/       adapters (npm)
+ecosystems/       adapters (npm, cargo)
 scenarios/        reusable scenarios, by category
 internal/engine   scenarios, matrix, runner, stack pool, sessions, assertions
 internal/stack    kurra + postgres + rustfs + fixture + canary + storage proxy

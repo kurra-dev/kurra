@@ -27,6 +27,9 @@ type Run struct {
 	Observed
 
 	prefix string
+	// challenges is whether the client asks every URL twice, the first time
+	// without credentials, so a 401 from kurra is its challenge, not an answer.
+	challenges bool
 }
 
 // Describe renders the run for failure messages.
@@ -94,6 +97,7 @@ type Ctx struct {
 	runs          []*Run
 	upstream      fixture.Config
 	outside       []string
+	once          map[string]bool
 }
 
 // Tag is the scenario's unique package-name suffix.
@@ -124,11 +128,55 @@ func (c *Ctx) WatchOutsideUpstream(secrets ...string) {
 	c.pushUpstream()
 }
 
-// Advisories makes the fixture report advisories for package names.
+// Advisories makes advisories known for package names: the fixture reports
+// them where the ecosystem's registry does, and kurra's OSV database holds
+// them where the ecosystem takes its advisories from there.
 func (c *Ctx) Advisories(byName map[string][]fixture.Advisory) {
 	c.T.Helper()
+	if src, ok := c.Adapter.(OSVSourced); ok {
+		eco, _ := c.Adapter.Mirror()
+		if err := c.Stack.SeedAdvisories(c.Ctx, eco, src.OSVEcosystem(), byName); err != nil {
+			c.T.Errorf("seed advisories: %v", err)
+			c.T.FailNow()
+		}
+		return
+	}
 	c.upstream.Advisories = byName
 	c.pushUpstream()
+}
+
+// Licenses makes packages declare SPDX licenses, by name: in the registry's
+// own metadata where kurra reads them there, and in deps.dev's where it reads
+// them from that.
+func (c *Ctx) Licenses(byName map[string]string) {
+	c.T.Helper()
+	c.upstream.Licenses = byName
+	c.pushUpstream()
+}
+
+// BreakAdvisorySource makes the place advisories are looked up fail, until
+// the scenario ends: the registry's advisory endpoint, or kurra's OSV
+// database.
+func (c *Ctx) BreakAdvisorySource() {
+	c.T.Helper()
+	if _, ok := c.Adapter.(OSVSourced); ok {
+		if err := c.Stack.BreakAdvisoryDatabase(c.Ctx); err != nil {
+			c.T.Errorf("%v", err)
+			c.T.FailNow()
+		}
+		return
+	}
+	c.Fault(fixture.Rule{Path: "/-/npm/v1/security/advisories/bulk", Fault: "status:503"})
+}
+
+// UpstreamURL is the URL a mirror of this scenario's fixture upstream is
+// created with: the fixture's base, or the document under it the ecosystem's
+// mirrors are pointed at.
+func (c *Ctx) UpstreamURL() string {
+	if u, ok := c.Adapter.(UpstreamURLer); ok {
+		return u.UpstreamURL(c.Scope.FixtureURL())
+	}
+	return ""
 }
 
 func (c *Ctx) pushUpstream() {
@@ -167,11 +215,29 @@ func (c *Ctx) Path(rel string) string { return c.Adapter.Prefix(c.Registry.Slug)
 func (c *Ctx) Fixture(f Fixture) Ref {
 	c.T.Helper()
 	ref, ok := c.Adapter.Fixture(f, c.Scope.Tag)
+	if p, isPublic := c.Adapter.(PublicFixturer); isPublic && c.Stack.Profile().PublicUpstream {
+		ref, ok = p.PublicFixture(f, c.Scope.Tag)
+	}
 	if !ok {
 		c.T.Errorf("adapter %s has no fixture %q", c.Adapter.Name(), f)
 		c.T.FailNow()
 	}
+	if p, ok := c.Adapter.(FixturePreparer); ok {
+		c.Once("fixture:"+string(f), func() { p.PrepareFixture(c, f) })
+	}
 	return ref
+}
+
+// Once runs fn the first time it is called with key in the scenario.
+func (c *Ctx) Once(key string, fn func()) {
+	if c.once[key] {
+		return
+	}
+	if c.once == nil {
+		c.once = map[string]bool{}
+	}
+	c.once[key] = true
+	fn()
 }
 
 // Anonymous makes subsequent clients present no token.
@@ -190,8 +256,29 @@ func (c *Ctx) currentToken() string {
 	return c.Token.Plaintext
 }
 
+// URLFor is the client-facing URL of rel on the registry with slug, which need
+// not be the scenario's own.
+func (c *Ctx) URLFor(slug, rel string) string {
+	if h, ok := c.Adapter.(HostAddressed); ok && h.HostAddressed() {
+		return "https://" + slug + "." + stack.RegistryBaseDomain + ":" + stack.RegistryPort + rel
+	}
+	return "https://" + stack.KurraHost + ":" + stack.KurraPort + c.Adapter.Prefix(slug) + rel
+}
+
+// registryHostname is the name a client resolves to reach the registry, when
+// the adapter's registries are addressed by hostname; empty otherwise.
+func (c *Ctx) registryHostname() string {
+	if h, ok := c.Adapter.(HostAddressed); ok && h.HostAddressed() {
+		return c.Registry.Slug + "." + stack.RegistryBaseDomain
+	}
+	return ""
+}
+
 func (c *Ctx) clientEnv() ClientEnv {
 	host := stack.KurraHost + ":" + stack.KurraPort
+	if name := c.registryHostname(); name != "" {
+		host = name + ":" + stack.RegistryPort
+	}
 	caPath := stack.CAPath
 	if c.untrustedCA != nil {
 		caPath = untrustedPath
@@ -214,7 +301,11 @@ func (c *Ctx) Client() *Session {
 		if c.untrustedCA != nil {
 			setup.Files = append(setup.Files, File{Path: untrustedPath, Content: c.untrustedCA})
 		}
-		s, err := newSession(c.Ctx, c.Stack, c.Spec, setup)
+		var hosts []string
+		if name := c.registryHostname(); name != "" {
+			hosts = append(hosts, name)
+		}
+		s, err := newSession(c.Ctx, c.Stack, c.Spec, setup, hosts)
 		if err != nil {
 			c.T.Errorf("start %s client: %v", c.Spec.ID(), err)
 			c.T.FailNow()
@@ -332,7 +423,11 @@ func (c *Ctx) RunMany(n int, op Op, f Fixture) *Run {
 	ref := c.Fixture(f)
 	sessions := make([]*Session, n)
 	for i := range sessions {
-		s, err := newSession(c.Ctx, c.Stack, c.Spec, c.Adapter.Setup(c.clientEnv()))
+		var hosts []string
+		if name := c.registryHostname(); name != "" {
+			hosts = append(hosts, name)
+		}
+		s, err := newSession(c.Ctx, c.Stack, c.Spec, c.Adapter.Setup(c.clientEnv()), hosts)
 		if err != nil {
 			c.T.Errorf("start %s client %d: %v", c.Spec.ID(), i+1, err)
 			c.T.FailNow()
@@ -361,7 +456,7 @@ func (c *Ctx) RunMany(n int, op Op, f Fixture) *Run {
 		c.T.FailNow()
 	}
 
-	r := &Run{Op: op, Ref: ref, Exec: execs[0], Execs: execs, prefix: c.Adapter.Prefix(c.Registry.Slug)}
+	r := &Run{Op: op, Ref: ref, Exec: execs[0], Execs: execs, prefix: c.Adapter.Prefix(c.Registry.Slug), challenges: c.Adapter.Supports(CapAuthChallenge)}
 	for _, e := range execs {
 		if e.ExitCode != 0 {
 			r.Exec = e
@@ -406,7 +501,7 @@ func (c *Ctx) exec(op Op, ref Ref, do func(*Ctx, *Session) (ExecResult, *HTTPRes
 		c.T.Errorf("sync trace: %v", err)
 		c.T.FailNow()
 	}
-	r := &Run{Op: op, Ref: ref, Exec: res, HTTP: httpRes, prefix: c.Adapter.Prefix(c.Registry.Slug)}
+	r := &Run{Op: op, Ref: ref, Exec: res, HTTP: httpRes, prefix: c.Adapter.Prefix(c.Registry.Slug), challenges: c.Adapter.Supports(CapAuthChallenge)}
 	r.Proxy = c.Stack.Trace.Since(mark, trace.SourceProxy)
 	r.Upstream = c.Stack.Trace.Since(mark, trace.SourceUpstream)
 	r.Canary = c.Stack.Trace.Since(mark, trace.SourceCanary)

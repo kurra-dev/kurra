@@ -667,13 +667,13 @@ func terraformMirrorArchiveHandler(deps Deps, kind string) gin.HandlerFunc {
 			terraformError(c, http.StatusBadGateway, "mirror has no upstream")
 			return
 		}
-		// A provider zip not cached yet is verified against its SHA256SUMS,
-		// which needs the registry's provider service. A hit needs no upstream.
-		if kind == tfregistry.MirrorProviderZip {
-			if cached, err := deps.Gateway.ExistsDirect(c.Request.Context(), principal, art); err == nil && !cached {
-				if adapter, ok = terraformMirrorServices(c, deps, principal, reg, adapter); !ok {
-					return
-				}
+		// A file not cached yet needs the registry's services: a provider zip is
+		// verified against its SHA256SUMS, and the minimum release age reads a
+		// version's publish time from the version's document, whichever file of
+		// the version is asked for. A hit needs no upstream.
+		if cached, err := deps.Gateway.ExistsDirect(c.Request.Context(), principal, art); err == nil && !cached {
+			if adapter, ok = terraformMirrorServices(c, deps, principal, reg, adapter); !ok {
+				return
 			}
 		}
 		if c.Request.Method == http.MethodHead {

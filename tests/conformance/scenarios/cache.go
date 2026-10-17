@@ -65,6 +65,7 @@ func cacheScenarios() []*engine.Scenario {
 			Name:        "offline-cache",
 			Category:    "cache",
 			Description: "With the upstream unreachable, a cached package still installs.",
+			Unless:      []engine.Capability{engine.CapLiveIndex},
 			Run: func(c *engine.Ctx) {
 				ref := warm(c, engine.FixtureSimple)
 				c.DenyUpstream()
@@ -81,14 +82,22 @@ func cacheScenarios() []*engine.Scenario {
 			Category:    "cache",
 			Description: "kurra revalidates package metadata with the upstream using its ETag, and still answers the client with the full document.",
 			Run: func(c *engine.Ctx) {
-				res := artifactResource(c.Fixture(engine.FixtureSimple))
+				ref := c.Fixture(engine.FixtureSimple)
+				res := live(artifactResource(ref))
 				first := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, first, 200)
 				engine.RequireUpstreamRequest(c.T, first, upstreamMeta(res).Status(200))
+				if c.Adapter.Supports(engine.CapNoRevalidation) {
+					// Every read is the upstream's current document.
+					again := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
+					engine.RequireHTTPStatus(c.T, again, 200)
+					engine.RequireBodyContains(c.T, again, ref.Version)
+					return
+				}
 
 				second := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, second, 200)
-				engine.RequireBodyContains(c.T, second, `"versions"`)
+				engine.RequireBodyContains(c.T, second, ref.Version)
 				engine.RequireUpstreamRequest(c.T, second, upstreamMeta(res).Status(304))
 				sent := trace.Find(second.Upstream, upstreamMeta(res))
 				if len(sent) == 0 || sent[0].Headers["If-None-Match"] == "" {
@@ -102,7 +111,8 @@ func cacheScenarios() []*engine.Scenario {
 			Category:    "cache",
 			Description: "A client's own conditional request for package metadata is answered with the document, not an unexplained empty 304.",
 			Run: func(c *engine.Ctx) {
-				res := artifactResource(c.Fixture(engine.FixtureSimple))
+				ref := c.Fixture(engine.FixtureSimple)
+				res := live(artifactResource(ref))
 				first := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, first, 200)
 
@@ -114,7 +124,7 @@ func cacheScenarios() []*engine.Scenario {
 				again := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true, Headers: headers})
 				switch again.HTTP.Status {
 				case 200:
-					engine.RequireBodyContains(c.T, again, `"versions"`)
+					engine.RequireBodyContains(c.T, again, ref.Version)
 				case 304:
 					if etag == "" {
 						c.T.Errorf("kurra answered 304 to a validator it never issued:\n%s", again.Describe())
@@ -127,19 +137,24 @@ func cacheScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "packument-urls-point-at-the-proxy",
+			Name:        "download-urls-point-at-the-proxy",
 			Category:    "cache",
-			Description: "The download URLs in package metadata name the proxy, never the upstream, so a client cannot be sent around it.",
+			Description: "The download URLs a registry announces name the proxy, never the upstream, so a client cannot be sent around it.",
+			Needs:       []engine.Capability{engine.CapMetadataURLs},
 			Run: func(c *engine.Ctx) {
 				res := artifactResource(c.Fixture(engine.FixtureTransitive))
 				listing := c.HTTP(engine.HTTPRequest{
-					Path: res.Metadata, Body: true,
+					Path: res.URLDocument(), Body: true,
 					Headers: map[string]string{"Accept": "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*"},
 				})
 				engine.RequireHTTPStatus(c.T, listing, 200)
 				engine.RequireBodyContains(c.T, listing, proxyBase(c))
-				engine.RequireBodyNotContains(c.T, listing, c.Scope.FixtureHost)
-				engine.RequireBodyNotContains(c.T, listing, "registry.npmjs.org")
+				// A URL to the upstream would send the client around the proxy; a
+				// file's origin spelled in the path of a proxy URL does not.
+				engine.RequireBodyNotContains(c.T, listing, "://"+c.Scope.FixtureHost)
+				for _, host := range c.Adapter.DirectHosts() {
+					engine.RequireBodyNotContains(c.T, listing, "://"+host)
+				}
 			},
 		},
 		{
@@ -148,7 +163,7 @@ func cacheScenarios() []*engine.Scenario {
 			Description: "When the upstream fails, previously fetched metadata is served stale rather than failing the client.",
 			Run: func(c *engine.Ctx) {
 				ref := warm(c, engine.FixtureSimple)
-				res := artifactResource(ref)
+				res := live(artifactResource(ref))
 				c.Fault(fixture.Rule{Path: res.Metadata, Fault: "status:503"})
 
 				run := c.Run(engine.OpInstall, engine.FixtureSimple)
@@ -163,10 +178,16 @@ func cacheScenarios() []*engine.Scenario {
 			Description: "A package the upstream no longer has (404) is not served from the metadata cache.",
 			Run: func(c *engine.Ctx) {
 				ref := warm(c, engine.FixtureSimple)
-				res := artifactResource(ref)
+				res := live(artifactResource(ref))
 				c.Fault(fixture.Rule{Path: res.Metadata, Fault: "status:404"})
 
 				run := c.Run(engine.OpInstall, engine.FixtureSimple)
+				if c.Adapter.Supports(engine.CapImmutableVersions) {
+					// A pinned version is not looked up again, so the cached copy
+					// stands whatever the upstream says of the listing.
+					engine.RequireSuccess(c.T, run)
+					return
+				}
 				engine.RequireFailure(c.T, run)
 				engine.RequireNoProxyRequest(c.T, run, meta(c, res).Status(200))
 				engine.RequirePresence(c.T, c, ref, engine.Absent)

@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -110,6 +111,20 @@ func treeSpecs(pathspecs []string) []string {
 		out = append(out, "HEAD:"+strings.TrimSuffix(p, "/"))
 	}
 	return out
+}
+
+// EnsureClientImage builds image from tests/conformance/images/<dir>, unless
+// it is already current. A client image is built when the official one lacks
+// something the scenarios run in it, such as curl.
+func EnsureClientImage(ctx context.Context, image, dir string) error {
+	root, err := repoRoot(ctx)
+	if err != nil {
+		return err
+	}
+	confDir := filepath.Join(root, "tests", "conformance")
+	imageDir := filepath.Join("images", dir)
+	return ensureImage(ctx, image, filepath.Join(confDir, imageDir), filepath.Join(confDir, imageDir, "Dockerfile"),
+		func(ctx context.Context) (string, error) { return repoRev(ctx, confDir, imageDir) })
 }
 
 // networkDisconnect detaches container from network.

@@ -57,6 +57,13 @@ const (
 	FixtureLarge Fixture = "large"
 	// FixtureBadIntegrity advertises a digest that does not match its bytes.
 	FixtureBadIntegrity Fixture = "bad-integrity"
+	// FixtureBadAttestation publishes a build attestation that does not
+	// verify.
+	FixtureBadAttestation Fixture = "bad-attestation"
+	// FixtureSigned carries a signature that verifies.
+	FixtureSigned Fixture = "signed"
+	// FixtureBadSignature carries a signature that does not verify.
+	FixtureBadSignature Fixture = "bad-signature"
 	// FixtureMissing does not exist upstream.
 	FixtureMissing Fixture = "missing"
 	// FixtureFresh is a package version published about an hour ago.
@@ -91,6 +98,71 @@ const (
 	CapScoped Capability = "scoped"
 	// CapLockfile means the client writes and honours a lockfile.
 	CapLockfile Capability = "lockfile"
+	// CapDenialAsNotFound means a mirror answers a name a hosted registry
+	// reserves with 404, the only status the client takes as "not in this
+	// source", instead of 403.
+	CapDenialAsNotFound Capability = "denial-as-not-found"
+	// CapSignedPackage means the fixture can serve a package whose signature
+	// verifies (FixtureSigned).
+	CapSignedPackage Capability = "signed-package"
+	// CapNameJudgedOnFiles means a package's name is judged (its reputation, a
+	// reservation) when a file is asked for, and a listing that names the
+	// package is served, with a reserved name left out.
+	CapNameJudgedOnFiles Capability = "name-judged-on-files"
+	// CapVerifiesBeforeStoring means kurra checks a file's signature before it
+	// stores it, whatever the signature policy, and answers 502 when the check
+	// fails.
+	CapVerifiesBeforeStoring Capability = "verifies-before-storing"
+	// CapTokenChallenge means the client answers a 401 challenge at a token
+	// endpoint, not by repeating the request.
+	CapTokenChallenge Capability = "token-challenge"
+	// CapUpstreamRefusalAs403 means kurra answers an upstream's 401 or 403 with
+	// its own 403, naming the credential, rather than a 502.
+	CapUpstreamRefusalAs403 Capability = "upstream-refusal-as-403"
+	// CapNoRevalidation means kurra fetches a package's live-proxied metadata
+	// afresh each time rather than revalidating it with the upstream.
+	CapNoRevalidation Capability = "no-revalidation"
+	// CapLiveIndex means the listing a client resolves names from is the
+	// upstream's, fetched live and never kept, so no install works while the
+	// upstream is unreachable.
+	CapLiveIndex Capability = "live-index"
+	// CapLicenseFromFile means a package's license is read from the package
+	// file itself, so the file is fetched before a license policy can refuse
+	// it, and a policy only reaches files read while it was set.
+	CapLicenseFromFile Capability = "license-from-file"
+	// CapUnsignedPackage means the fixture can serve a package nothing signs
+	// and a client installs; a protocol that requires a signature has none.
+	CapUnsignedPackage Capability = "unsigned-package"
+	// CapBadSignature means the fixture can serve a package whose signature
+	// does not verify (FixtureBadSignature).
+	CapBadSignature Capability = "bad-signature"
+	// CapExactReservations means a reservation names one exact package, is
+	// refused when a mirror's upstream serves that name, and takes an
+	// override. Elsewhere a reservation covers a prefix or a vendor.
+	CapExactReservations Capability = "exact-reservations"
+	// CapAttestation means the build attestation policy governs the
+	// ecosystem's mirrors.
+	CapAttestation Capability = "attestation"
+	// CapBadAttestation means the fixture can publish an attestation that
+	// does not verify (FixtureBadAttestation).
+	CapBadAttestation Capability = "bad-attestation"
+	// CapRegistrySignature means the registry signature policy governs the
+	// ecosystem's mirrors.
+	CapRegistrySignature Capability = "registry-signature"
+	// CapLicense means kurra can read a package's license for the ecosystem,
+	// from the registry's metadata or deps.dev, so a license policy applies.
+	CapLicense Capability = "license"
+	// CapHeadArtifact means kurra answers a HEAD request for an artifact.
+	CapHeadArtifact Capability = "head-artifact"
+	// CapLockfileURLs means the lockfile records where artifacts were
+	// downloaded from.
+	CapLockfileURLs Capability = "lockfile-urls"
+	// CapLockfileRepoint means a lockfile can be rewritten to name the public
+	// registry (OpRepointLockfile) and the client still installs.
+	CapLockfileRepoint Capability = "lockfile-repoint"
+	// CapUnpublish means a published version can be removed so it no longer
+	// installs (OpUnpublish).
+	CapUnpublish Capability = "unpublish"
 	// CapIntegrity means the client verifies a published digest.
 	CapIntegrity Capability = "integrity"
 	// CapView means the client can read metadata without installing.
@@ -113,6 +185,43 @@ const (
 	// CapTyposquat means the lookalike fixtures exist for the ecosystem's
 	// package-name space.
 	CapTyposquat Capability = "typosquat"
+	// CapListingMarker means a package's listing can mark a version kurra
+	// refuses, with the reason, and the client prefers another version.
+	CapListingMarker Capability = "listing-marker"
+	// CapAuthChallenge means the client first asks the registry for its
+	// configuration without a token and is answered 401 before it sends one.
+	CapAuthChallenge Capability = "auth-challenge"
+	// CapRetries429 means the client retries a request that was answered 429.
+	CapRetries429 Capability = "retries-429"
+	// CapFallsBack means that when a lookup fails the client does not repeat
+	// the request: it tries a different endpoint, or gives up.
+	CapFallsBack Capability = "falls-back"
+	// CapRepeatsLookups means the client asks for a module that does not
+	// exist more than once while it works out where the module path ends.
+	CapRepeatsLookups Capability = "repeats-lookups"
+	// CapImmutableVersions means a pinned version's files never change once
+	// published, so kurra serves them from its cache without asking the
+	// upstream again.
+	CapImmutableVersions Capability = "immutable-versions"
+	// CapThrottleAs503 means kurra answers a download its upstream rate-limited
+	// with 503 and Retry-After, which the client retries, rather than 429.
+	CapThrottleAs503 Capability = "throttle-as-503"
+	// CapVersionFromMetadata means a download's version is learned from the
+	// package's metadata, which kurra may revalidate with the upstream before it
+	// applies a rule that names a version.
+	CapVersionFromMetadata Capability = "version-from-metadata"
+	// CapUpstreamRefusalStatus means kurra answers an upstream's 401 or 403
+	// with a client error the client does not retry, rather than a 502.
+	CapUpstreamRefusalStatus Capability = "upstream-refusal-status"
+	// CapValidatesMetadata means kurra refuses to pass on package metadata
+	// that does not parse, instead of leaving it to the client.
+	CapValidatesMetadata Capability = "validates-metadata"
+	// CapMetadataURLs means a package's metadata lists the URLs its
+	// artifacts download from, which kurra rewrites to its own.
+	CapMetadataURLs Capability = "metadata-urls"
+	// CapAdvisory means the fixture can report advisories for the
+	// ecosystem's packages (the advisory scenarios configure them).
+	CapAdvisory Capability = "advisory"
 	// CapRedirectDelivery means artifact downloads can be redirected to the
 	// storage medium and the client follows the redirect.
 	CapRedirectDelivery Capability = "redirect-delivery"
@@ -122,7 +231,44 @@ const (
 // the registry's path prefix.
 type Resource struct {
 	Metadata string
+	// Listing is the live-proxied document that names a package's versions,
+	// when it is not the Metadata a client asks for first (Go reads a
+	// version's .info before it reads the list).
+	Listing  string
 	Artifact string
+	// Manifest is the file the policies about a version judge when it is not
+	// the Artifact: the manifest of an image whose layer is the artifact.
+	Manifest string
+	// UpstreamArtifact is the artifact's path at the upstream when it is not
+	// the path the client asks the proxy for.
+	UpstreamArtifact string
+	// Publish is the path a publish of this package is sent to and
+	// PublishStatus the status that answers it; both are set only for the
+	// published fixture.
+	Publish       string
+	PublishStatus int
+	// PublishMethod is the HTTP method of a publish; empty is PUT.
+	PublishMethod string
+	// URLs is the document that names the download URLs a hosted registry
+	// serves, when it is not Metadata (Cargo keeps them in config.json).
+	URLs string
+}
+
+// UpstreamPath is where the artifact is at the upstream.
+func (r Resource) UpstreamPath() string {
+	if r.UpstreamArtifact != "" {
+		return r.UpstreamArtifact
+	}
+	return r.Artifact
+}
+
+// URLDocument is the path of the document that names where artifacts are
+// downloaded from.
+func (r Resource) URLDocument() string {
+	if r.URLs != "" {
+		return r.URLs
+	}
+	return r.Metadata
 }
 
 // Ref is a concrete package an adapter resolved a Fixture to.
@@ -130,6 +276,9 @@ type Ref struct {
 	Fixture Fixture
 	// Name is the package name, unique to the scenario.
 	Name string
+	// Version is the version Spec installs, as the catalog records it; empty
+	// when Spec names none.
+	Version string
 	// Spec is what the client is asked to install, e.g. "conf-simple@1.0.0".
 	Spec string
 	// Resources are every package fetched when Spec is installed,
@@ -160,6 +309,7 @@ func (r Ref) At(rel Release) Ref {
 		meta = r.Resources[0].Metadata
 	}
 	r.Spec = r.Name + "@" + rel.Version
+	r.Version = rel.Version
 	r.Marker = rel.Marker
 	r.Resources = []Resource{{Metadata: meta, Artifact: rel.Artifact}}
 	r.Releases = nil
@@ -172,6 +322,10 @@ type ClientSpec struct {
 	Client    string
 	Version   string
 	Image     string
+	// Build, when set, names a directory under images/ whose Dockerfile
+	// builds Image from the official image, adding what scenarios run in the
+	// client (such as curl).
+	Build string
 }
 
 // ID is a stable identifier such as "npm/11".
@@ -251,6 +405,9 @@ type Adapter interface {
 	Mirror() (ecosystem, pullPermission string)
 	// Prefix is the proxy path prefix of a registry, e.g. "/npm/<slug>".
 	Prefix(slug string) string
+	// FixtureMode names the upstream protocol the fixture speaks for this
+	// ecosystem (the fixture binary's -mode).
+	FixtureMode() string
 	// DirectHosts are the real registry hostnames the canary impersonates; a
 	// request to any of them means the client bypassed the proxy.
 	DirectHosts() []string
@@ -271,6 +428,71 @@ type Adapter interface {
 	// ProjectFiles lists the files a project accumulates that carry its
 	// resolution between clients, such as a manifest and a lockfile.
 	ProjectFiles() []string
+}
+
+// HTTPAuthorizer is implemented by an adapter whose registry reads the token
+// from the Authorization header in a form other than "Bearer <token>"; it
+// returns the header's value for the raw requests scenarios make.
+type HTTPAuthorizer interface {
+	Authorization(token string) string
+}
+
+// FixturePreparer is implemented by an adapter whose fixture needs something
+// of the scenario's registry first, such as a signing key registered on it.
+// PrepareFixture runs the first time a scenario asks for the fixture; c.Once
+// runs a step once for the whole scenario.
+type FixturePreparer interface {
+	PrepareFixture(c *Ctx, f Fixture)
+}
+
+// ArtifactResolver is implemented by an adapter whose artifact URLs carry a
+// token issued in a download answer, so the path a Resource names ends in a
+// "*" standing for it. ResolveArtifact asks for the answer and returns the
+// path to request.
+type ArtifactResolver interface {
+	ResolveArtifact(c *Ctx, pattern string) (string, error)
+}
+
+// HostAddressed is implemented by an adapter whose registries are addressed
+// by hostname (<slug>.<base domain>), as Terraform's and OCI's are, rather
+// than by a path under kurra's own host. Its Prefix is empty.
+type HostAddressed interface {
+	HostAddressed() bool
+}
+
+// ReservationNamer is implemented by an adapter whose registry reserves
+// something other than a whole package name (a vendor, say); it returns the
+// reservation pattern that covers the named package.
+type ReservationNamer interface {
+	ReservationPattern(name string) string
+}
+
+// OSVSourced is implemented by an adapter whose ecosystem's advisories kurra
+// reads from its OSV database, not from the registry; it returns OSV's name
+// for the ecosystem ("crates.io", "NuGet").
+type OSVSourced interface {
+	OSVEcosystem() string
+}
+
+// UpstreamURLer is implemented by an adapter whose mirrors are not pointed at
+// the fixture's base URL but at a document under it, such as NuGet's service
+// index.
+type UpstreamURLer interface {
+	UpstreamURL(fixtureURL string) string
+}
+
+// PublicFixturer is implemented by an adapter whose fixture paths depend on
+// the upstream being the public hostname, such as PyPI's file paths, which
+// carry the origin of the file.
+type PublicFixturer interface {
+	PublicFixture(f Fixture, tag string) (Ref, bool)
+}
+
+// PublicHoster is implemented by an adapter whose registry has a public
+// hostname kurra treats specially (and so runs checks reserved for the real
+// public registry against); only npm has one.
+type PublicHoster interface {
+	PublicHost() string
 }
 
 // Observed is what a Run saw on the wire.

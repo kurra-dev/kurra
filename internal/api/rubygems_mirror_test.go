@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -426,6 +427,21 @@ func TestRubyGemsMirror_UnknownGemIs404(t *testing.T) {
 		if rec := env.get(path); rec.Code != http.StatusNotFound {
 			t.Fatalf("GET %s: status = %d, want 404", path, rec.Code)
 		}
+	}
+}
+
+// A gem refused by name costs the upstream nothing: its checksum is not
+// looked up first.
+func TestRubyGemsMirror_RefusedGemIsNotLookedUpUpstream(t *testing.T) {
+	env := newRubyGemsMirrorEnv(t)
+	env.deps.Gateway.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"one edit from a popular package"}}}
+
+	rec := env.get("/rubygems/mirror-a/gems/foo-1.0.0.gem")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+	if got := env.a.hits.Load(); got != 0 {
+		t.Fatalf("the upstream was asked %d time(s) for a refused gem", got)
 	}
 }
 

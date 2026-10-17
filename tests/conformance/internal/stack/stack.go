@@ -47,6 +47,10 @@ const (
 	PublicNPMHost = "registry.npmjs.org"
 	// CAPath is where clients find the CA certificate.
 	CAPath = "/etc/conformance/ca.pem"
+	// RegistryBaseDomain and RegistryPort are where kurra serves the registries
+	// that are addressed by hostname (<slug>.RegistryBaseDomain).
+	RegistryBaseDomain = "reg.conf.test"
+	RegistryPort       = "8443"
 
 	labelKey = "kurra-conformance"
 
@@ -134,6 +138,11 @@ type Stack struct {
 	// settingsDirty is set when a scope changed tenant settings, so the
 	// next scope resets them.
 	settingsDirty bool
+
+	// owner acts as an organization owner; see orgOwner.
+	ownerMu   sync.Mutex
+	owner     *api
+	ownerUser string
 }
 
 // Profile returns the stack's profile.
@@ -165,7 +174,7 @@ func Start(ctx context.Context, opts Options) (*Stack, error) {
 	if opts.Profile.PublicUpstream {
 		var hosts []string
 		for _, h := range opts.CanaryHosts {
-			if h != PublicNPMHost {
+			if h != opts.Profile.PublicHostName() {
 				hosts = append(hosts, h)
 			}
 		}
@@ -218,10 +227,14 @@ func (s *Stack) start(ctx context.Context) error {
 		l, err = s.CA.Issue(cn, names...)
 		return l
 	}
-	kurraLeaf := issue("kurra", KurraHost, "localhost", "127.0.0.1")
+	kurraNames := []string{KurraHost, "localhost", "127.0.0.1"}
+	if s.opts.Profile.HostRegistries {
+		kurraNames = append(kurraNames, "*."+RegistryBaseDomain)
+	}
+	kurraLeaf := issue("kurra", kurraNames...)
 	canaryLeaf := issue("canary", s.opts.CanaryHosts...)
 	storageLeaf := issue("storage", StorageHost)
-	upstreamLeaf := issue("upstream", PublicNPMHost)
+	upstreamLeaf := issue("upstream", s.opts.Profile.PublicHostName(), fixture.DepsDevHost)
 	if err != nil {
 		return err
 	}
@@ -318,11 +331,12 @@ func (s *Stack) startRustFS(ctx context.Context) (testcontainers.Container, erro
 	if err != nil {
 		return c, err
 	}
-	// One-shot bucket creation.
+	// One-shot bucket creation: the suite's tenant's, and a second tenant's.
+	mb := "aws --endpoint-url http://rustfs:9000 --region us-east-1 s3 mb s3://"
 	_, err = s.run(ctx, "mkbucket", testcontainers.ContainerRequest{
 		Image:      awsCLIImage,
-		Entrypoint: []string{"aws"},
-		Cmd:        []string{"--endpoint-url", "http://rustfs:9000", "s3", "mb", "s3://kurra-conformance", "--region", "us-east-1"},
+		Entrypoint: []string{"sh", "-c"},
+		Cmd:        []string{mb + conformanceBucket.Bucket + " && " + mb + otherBucket.Bucket},
 		Env:        map[string]string{"AWS_ACCESS_KEY_ID": "kurra", "AWS_SECRET_ACCESS_KEY": "kurra123"},
 		Networks:   []string{s.backendNet},
 		WaitingFor: wait.ForExit().WithExitTimeout(60 * time.Second),
@@ -351,16 +365,20 @@ func (s *Stack) control(ctx context.Context, c testcontainers.Container) (*fixtu
 // scope slot, it answers to the public npm hostname on the upstream network
 // (over TLS), so a mirror can be pointed at "the real registry".
 func (s *Stack) startFixture(ctx context.Context, image string, leaf *pki.Leaf) (testcontainers.Container, error) {
-	aliases := []string{"fixture"}
+	aliases := []string{"fixture", fixture.DepsDevHost}
 	if s.opts.Profile.PublicUpstream {
-		aliases = append(aliases, PublicNPMHost)
+		aliases = append(aliases, s.opts.Profile.PublicHostName())
 	}
 	for i := range fixtureHosts {
 		aliases = append(aliases, fixtureHost(i))
 	}
+	mode := s.opts.Profile.Fixture
+	if mode == "" {
+		mode = "npm"
+	}
 	c, err := s.run(ctx, "fixture", testcontainers.ContainerRequest{
 		Image:          image,
-		Cmd:            []string{"-mode", "npm", "-listen", ":8080", "-listen-tls", ":443", "-tls-cert", "/tls/cert.pem", "-tls-key", "/tls/key.pem"},
+		Cmd:            []string{"-mode", mode, "-listen", ":8080", "-listen-tls", ":443", "-tls-cert", "/tls/cert.pem", "-tls-key", "/tls/key.pem"},
 		ExposedPorts:   []string{"8080/tcp"},
 		Files:          tlsFiles(leaf),
 		Networks:       []string{s.controlNet, s.upstreamNet},
@@ -445,6 +463,12 @@ func (s *Stack) startKurra(ctx context.Context, image string, leaf *pki.Leaf, li
 		files = append(files, testcontainers.ContainerFile{Reader: bytes.NewReader(license), ContainerFilePath: "/dev-license/license", FileMode: 0o644})
 		env["KURRA_LICENSE_FILE"] = "/dev-license/license"
 	}
+	if s.opts.Profile.HostRegistries {
+		env["KURRA_REGISTRY_BASE_DOMAIN"] = RegistryBaseDomain
+		env["KURRA_REGISTRY_LISTEN_ADDR"] = ":" + RegistryPort
+		env["KURRA_REGISTRY_TLS_CERT_FILE"] = "/certs/cert.pem"
+		env["KURRA_REGISTRY_TLS_KEY_FILE"] = "/certs/key.pem"
+	}
 	for k, v := range s.opts.Profile.Env {
 		env[k] = v
 	}
@@ -494,29 +518,15 @@ func (s *Stack) provision(ctx context.Context) error {
 	}
 	// A new tenant may hold one mirror and each cell creates its own; 0 lifts
 	// the tenant's own limit.
-	code, out, err := s.postgres.Exec(ctx, []string{"psql", "-U", "kurra", "-d", "kurra", "-v", "ON_ERROR_STOP=1",
-		"-c", "UPDATE tenants SET max_upstreams = 0"})
-	if err == nil {
-		var msg bytes.Buffer
-		_, _ = msg.ReadFrom(out)
-		if code != 0 {
-			err = fmt.Errorf("exit %d: %s", code, strings.TrimSpace(msg.String()))
-		}
-	}
-	if err != nil {
+	if err := s.sql(ctx, "UPDATE tenants SET max_upstreams = 0"); err != nil {
 		return fmt.Errorf("lift the tenant's mirror limit: %w", err)
 	}
-	return s.api.configureBucket(ctx, s.TenantID, bucketRequest{
-		Bucket:         "kurra-conformance",
-		Region:         "us-east-1",
-		AuthMode:       "static",
-		Endpoint:       "http://rustfs:9000",
-		PublicEndpoint: "https://" + StorageHost,
-		ForcePathStyle: true,
-		AccessKeyID:    "kurra",
-		SecretKey:      "kurra123",
-	})
+	return s.api.configureBucket(ctx, s.TenantID, conformanceBucket)
 }
+
+// KurraClientIP is kurra's address on the client network, which the names of
+// the registries addressed by hostname resolve to.
+func (s *Stack) KurraClientIP() string { return s.kurraClientIP }
 
 // ClientFile is a file placed in a client container before it starts.
 type ClientFile struct {
@@ -528,12 +538,19 @@ type ClientFile struct {
 // NewClient starts an ephemeral client container that idles until commands
 // are exec'd into it. It joins only the client network, and gets the CA
 // certificate at CAPath. The returned id is for `docker exec`.
-func (s *Stack) NewClient(ctx context.Context, image string, env map[string]string, files []ClientFile) (id string, closeFn func(context.Context), err error) {
+//
+// hosts are names the client resolves to kurra, for the registries addressed
+// by hostname.
+func (s *Stack) NewClient(ctx context.Context, image string, env map[string]string, files []ClientFile, hosts []string) (id string, closeFn func(context.Context), err error) {
 	s.mu.Lock()
 	s.clientN++
 	name := fmt.Sprintf("client-%d", s.clientN)
 	s.mu.Unlock()
 
+	var extra []string
+	for _, h := range hosts {
+		extra = append(extra, h+":"+s.kurraClientIP)
+	}
 	cf := []testcontainers.ContainerFile{{Reader: bytes.NewReader(s.CA.PEM), ContainerFilePath: CAPath, FileMode: 0o644}}
 	for _, f := range files {
 		mode := f.Mode
@@ -548,6 +565,7 @@ func (s *Stack) NewClient(ctx context.Context, image string, env map[string]stri
 		Env:        env,
 		Files:      cf,
 		Networks:   []string{s.ClientNetwork},
+		ExtraHosts: extra, //nolint:staticcheck // the replacement is a type testcontainers does not export
 	})
 	if err != nil {
 		return "", nil, err

@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/tests/conformance/internal/stack"
 )
 
 // HTTPRequest is a raw request made from inside the client container, for
@@ -50,6 +52,14 @@ func (h *HTTPResult) Header(name string) string { return h.Headers[strings.ToLow
 // client's CA, so TLS is validated as for a package manager.
 func (c *Ctx) HTTP(req HTTPRequest) *Run {
 	c.T.Helper()
+	if r, ok := c.Adapter.(ArtifactResolver); ok && strings.HasSuffix(req.Path, "*") {
+		path, err := r.ResolveArtifact(c, req.Path)
+		if err != nil {
+			c.T.Errorf("resolve %s: %v", req.Path, err)
+			c.T.FailNow()
+		}
+		req.Path = path
+	}
 	argv, url := c.curlArgv(req)
 	if req.Body {
 		argv = append(argv, "-i")
@@ -82,11 +92,23 @@ func (c *Ctx) curlArgv(req HTTPRequest) (argv []string, url string) {
 		url = env.RegistryURL[:len(env.RegistryURL)-1] + req.Path
 	}
 	argv = []string{"curl", "-sS", "--max-time", "60", "--cacert", c.clientEnv().CAPath, "-X", req.Method}
+	// The name of a registry other than the client's own is not one the client
+	// container was given.
+	if rest, ok := strings.CutPrefix(url, "https://"); ok {
+		host, _, _ := strings.Cut(rest, "/")
+		if name, _, _ := strings.Cut(host, ":"); strings.HasSuffix(name, "."+stack.RegistryBaseDomain) {
+			argv = append(argv, "--resolve", host+":"+c.Stack.KurraClientIP())
+		}
+	}
 	if req.Follow {
 		argv = append(argv, "-L")
 	}
 	if tok := c.currentToken(); tok != "" && !req.Anonymous && (req.URL == "" || req.SendToken) {
-		argv = append(argv, "-H", "Authorization: Bearer "+tok)
+		auth := "Bearer " + tok
+		if a, ok := c.Adapter.(HTTPAuthorizer); ok {
+			auth = a.Authorization(tok)
+		}
+		argv = append(argv, "-H", "Authorization: "+auth)
 	}
 	for k, v := range req.Headers {
 		argv = append(argv, "-H", k+": "+v)

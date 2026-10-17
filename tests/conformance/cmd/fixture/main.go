@@ -24,6 +24,36 @@ func main() {
 	switch *mode {
 	case "npm":
 		srv = fixture.NewServer(fixture.NPM(fixture.NPMDefaultPackages()))
+	case "cargo":
+		srv = fixture.NewServer(fixture.Cargo(fixture.CargoDefaultPackages()))
+	case "nuget":
+		srv = fixture.NewServer(fixture.NuGet(fixture.NuGetDefaultPackages()))
+	case "pypi":
+		srv = fixture.NewServer(fixture.PyPI(fixture.PyPIDefaultPackages()))
+	case "composer":
+		srv = fixture.NewServer(fixture.Composer(fixture.ComposerDefaultPackages()))
+	case "terraform":
+		h, err := fixture.Terraform(fixture.TerraformDefaultProviders(), fixture.TerraformDefaultModules())
+		if err != nil {
+			log.Fatalf("terraform fixture: %v", err)
+		}
+		srv = fixture.NewServer(h)
+	case "rpm":
+		srv = fixture.NewServer(fixture.RPM(fixture.RPMDefaultPackages()))
+	case "apk":
+		srv = fixture.NewServer(fixture.APK(fixture.APKDefaultPackages()))
+	case "apt":
+		srv = fixture.NewServer(fixture.APT(fixture.APTDefaultPackages()))
+	case "oci":
+		srv = fixture.NewServer(fixture.OCI(fixture.OCIDefaultImages()))
+	case "helm":
+		srv = fixture.NewServer(fixture.Helm(fixture.HelmDefaultCharts()))
+	case "maven":
+		srv = fixture.NewServer(fixture.Maven(fixture.MavenDefaultArtifacts()))
+	case "go":
+		srv = fixture.NewServer(fixture.GoMod(fixture.GoDefaultModules()))
+	case "rubygems":
+		srv = fixture.NewServer(fixture.RubyGems(fixture.GemDefaultPackages()))
 	case "canary":
 		srv = fixture.NewCanary()
 	case "storage":

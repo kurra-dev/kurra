@@ -15,14 +15,44 @@ import (
 // meta matches a GET of a resource's metadata through the proxy.
 func meta(c *engine.Ctx, r engine.Resource) trace.Matcher { return trace.GET(c.Path(r.Metadata)) }
 
-// artifact matches a GET of a resource's artifact through the proxy.
-func artifact(c *engine.Ctx, r engine.Resource) trace.Matcher { return trace.GET(c.Path(r.Artifact)) }
+// artifact matches a request for a resource's artifact through the proxy. A
+// client may ask with HEAD first, which fills the cache as a GET does.
+func artifact(c *engine.Ctx, r engine.Resource) trace.Matcher { return trace.Req(c.Path(r.Artifact)) }
+
+// judged is the path a package's name is judged on: its listing, or for a
+// registry that applies a name's reputation and reservation to the files and
+// leaves the name out of the listing, the file.
+func judged(c *engine.Ctx, r engine.Resource) string {
+	if c.Adapter.Supports(engine.CapNameJudgedOnFiles) {
+		return r.Artifact
+	}
+	return r.Metadata
+}
+
+// policed is r narrowed to the file the policies about a version (governance,
+// minimum age, signature, attestation) judge, where that is not its artifact:
+// an image's manifest, while its layer is what is cached and redirected.
+func policed(r engine.Resource) engine.Resource {
+	if r.Manifest != "" {
+		r.Artifact, r.UpstreamArtifact = r.Manifest, ""
+	}
+	return r
+}
+
+// live is r narrowed to its live-proxied listing, where it has one apart from
+// the metadata a client reads first.
+func live(r engine.Resource) engine.Resource {
+	if r.Listing != "" {
+		r.Metadata = r.Listing
+	}
+	return r
+}
 
 // upstreamMeta matches a GET of a resource's metadata at the upstream.
 func upstreamMeta(r engine.Resource) trace.Matcher { return trace.GET(r.Metadata) }
 
 // upstreamArtifact matches a GET of a resource's artifact at the upstream.
-func upstreamArtifact(r engine.Resource) trace.Matcher { return trace.GET(r.Artifact) }
+func upstreamArtifact(r engine.Resource) trace.Matcher { return trace.GET(r.UpstreamPath()) }
 
 // requireFetched requires every resource of ref to have been requested from
 // the proxy, and (when upstream is true) from the upstream as well.
@@ -162,7 +192,7 @@ func requireBlockedEntry(c *engine.Ctx, name, gate, status string) blockedEntry 
 // refuse it as unavailable for legal/policy reasons, returning the run.
 func require451(c *engine.Ctx, res engine.Resource, wantInBody string) *engine.Run {
 	c.T.Helper()
-	run := c.HTTP(engine.HTTPRequest{Path: res.Artifact, Body: true})
+	run := c.HTTP(engine.HTTPRequest{Path: policed(res).Artifact, Body: true})
 	engine.RequireHTTPStatus(c.T, run, 451)
 	if wantInBody != "" {
 		engine.RequireBodyContains(c.T, run, wantInBody)

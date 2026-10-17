@@ -1,6 +1,8 @@
 package scenarios
 
 import (
+	"strings"
+
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/trace"
 )
@@ -15,7 +17,29 @@ func securityScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				run := c.Run(engine.OpInstall, engine.FixtureSimple)
 				engine.RequireSuccess(c.T, run)
-				engine.RequireNoProxyRequest(c.T, run, trace.Req("/**").Status(401))
+				if c.Adapter.Supports(engine.CapAuthChallenge) {
+					// The client sends its token only once challenged, so a 401 is
+					// expected, and each one must have been answered with the token.
+					for _, e := range run.Proxy {
+						if e.Status != 401 {
+							continue
+						}
+						answered := false
+						for _, f := range run.Proxy {
+							ok := f.Status >= 200 && f.Status < 300
+							// A token endpoint, where the client trades its credentials
+							// for the token it then presents, answers the challenge too.
+							tokenAnswer := c.Adapter.Supports(engine.CapTokenChallenge) && strings.HasSuffix(f.Path, "/token")
+							answered = answered || (ok && (f.Path == e.Path || tokenAnswer))
+						}
+						if !answered {
+							c.T.Errorf("the client never answered the challenge on %s:\n%s", e.Path, run.Describe())
+							c.T.FailNow()
+						}
+					}
+				} else {
+					engine.RequireNoProxyRequest(c.T, run, trace.Req("/**").Status(401))
+				}
 				engine.RequireNoCredentialLeak(c.T, c)
 			},
 		},
@@ -79,7 +103,10 @@ func securityScenarios() []*engine.Scenario {
 				}
 				run := c.Run(engine.OpInstall, engine.FixtureSimple)
 				engine.RequireFailure(c.T, run)
-				engine.RequireNoProxyRequest(c.T, run, trace.Req("/**").Status(200))
+				// Not the discovery document some registries serve to anyone.
+				res := artifactResource(run.Ref)
+				engine.RequireNoProxyRequest(c.T, run, meta(c, res).Status(200))
+				engine.RequireNoProxyRequest(c.T, run, artifact(c, res).Status(200))
 			},
 		},
 		{

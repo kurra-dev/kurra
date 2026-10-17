@@ -4,9 +4,13 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	crand "crypto/rand"
 	"crypto/sha1" //nolint:gosec // npm's legacy shasum field
 	"crypto/sha256"
 	"crypto/sha512"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -49,6 +53,13 @@ type NPMPackage struct {
 	NoTime bool
 	// Size adds a deterministic incompressible payload of that many bytes.
 	Size int
+	// Signed has the registry sign the version's metadata, as the public
+	// registry does. BadSignature signs a different message, so the signature
+	// does not verify. A package with neither is unsigned.
+	Signed, BadSignature bool
+	// BadAttestation publishes build provenance, at the attestations API, that
+	// cannot be verified. Most packages publish none.
+	BadAttestation bool
 }
 
 func (p NPMPackage) versions() []NPMVersion {
@@ -81,6 +92,9 @@ func NPMDefaultPackages() []NPMPackage {
 		}},
 		{Name: "conf-large", Version: "1.0.0", Age: aged, Size: 3 << 20},
 		{Name: "conf-invalid-integrity", Version: "1.0.0", Age: aged, BadIntegrity: true},
+		{Name: "conf-signed", Version: "1.0.0", Age: aged, Signed: true},
+		{Name: "conf-bad-signature", Version: "1.0.0", Age: aged, BadSignature: true},
+		{Name: "conf-bad-attestation", Version: "1.0.0", Age: aged, BadAttestation: true},
 		{Name: "conf-fresh", Version: "1.0.0", Age: time.Hour},
 		{Name: "conf-aged", Version: "1.0.0", Age: 3 * day},
 		{Name: "conf-notime", Version: "1.0.0", NoTime: true},
@@ -95,9 +109,10 @@ func NPMDefaultPackages() []NPMPackage {
 // for the typosquat-detection scenarios. They are served as ordinary old
 // packages.
 func NPMLookalikeNames() []string {
-	// lodahs: one edit from lodash (blocked). reactjs: two edits from react
-	// (warned). chalk-ui: only shares a prefix with chalk (clean).
-	return []string{"lodahs", "reactjs", "chalk-ui"}
+	// lodahs: one edit from lodash (blocked). typescrpts: two edits from
+	// typescript, a name long enough to allow two (warned). chalk-ui: only
+	// shares a prefix with chalk (clean).
+	return []string{"lodahs", "typescrpts", "chalk-ui"}
 }
 
 func init() {
@@ -129,22 +144,38 @@ func NPM(templates []NPMPackage) http.Handler {
 	for _, p := range templates {
 		byName[p.Name] = p
 	}
-	return &npmHandler{templates: byName, built: map[string]*builtPackage{}}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), crand.Reader)
+	if err != nil {
+		panic(err) // no entropy: nothing useful can run
+	}
+	spki, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	id := sha256.Sum256(spki)
+	return &npmHandler{
+		templates: byName, built: map[string]*builtPackage{}, key: key, spki: spki,
+		keyID: "SHA256:" + base64.RawStdEncoding.EncodeToString(id[:]),
+	}
 }
 
 type npmHandler struct {
 	templates map[string]NPMPackage
 
+	// key is the registry's signing key, published at /-/npm/v1/keys.
+	key   *ecdsa.PrivateKey
+	spki  []byte
+	keyID string
+
 	mu    sync.Mutex
 	built map[string]*builtPackage
 
 	advisories func() map[string][]Advisory
+	licenses   func() map[string]string
 }
 
-// bindConfig lets the handler answer the advisories endpoint from the
-// server's live configuration.
+// bindConfig lets the handler answer the advisories endpoint, and declare the
+// licenses a scenario sets, from the server's live configuration.
 func (h *npmHandler) bindConfig(get func() Config) {
 	h.advisories = func() map[string][]Advisory { return get().Advisories }
+	h.licenses = func() map[string]string { return get().Licenses }
 }
 
 // lookup builds (once) the package called name, or reports false.
@@ -189,6 +220,14 @@ func (h *npmHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{})
 		return
 	}
+	if path == "-/npm/v1/keys" {
+		h.keys(w, r)
+		return
+	}
+	if spec, ok := strings.CutPrefix(path, "-/npm/v1/attestations/"); ok {
+		h.attestations(w, r, spec)
+		return
+	}
 	if name, file, ok := strings.Cut(path, "/-/"); ok {
 		h.tarball(w, name, file)
 		return
@@ -200,6 +239,17 @@ func (h *npmHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	b, ok := h.lookup(name)
 	if !ok {
+		// A single version's manifest: /<name>/<version>.
+		if i := strings.LastIndex(name, "/"); i > 0 {
+			if b, ok := h.lookup(name[:i]); ok {
+				for _, v := range b.versions {
+					if v.Version == name[i+1:] {
+						writeJSON(w, h.versionDoc(baseURL(r), b, v))
+						return
+					}
+				}
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"error":"Not found"}`))
@@ -208,34 +258,92 @@ func (h *npmHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.packument(w, r, b)
 }
 
-func (h *npmHandler) packument(w http.ResponseWriter, r *http.Request, b *builtPackage) {
-	base := "http://" + r.Host
-	if r.TLS != nil {
-		base = "https://" + r.Host
+// attestations serves the attestations API for "<name>@<version>": nothing for
+// most, and for a package that publishes a bad attestation, SLSA provenance
+// whose bundle cannot be verified.
+func (h *npmHandler) attestations(w http.ResponseWriter, r *http.Request, spec string) {
+	spec, err := url.PathUnescape(spec)
+	i := strings.LastIndex(spec, "@")
+	if err != nil || i <= 0 {
+		http.NotFound(w, r)
+		return
 	}
+	b, ok := h.lookup(spec[:i])
+	if !ok || !b.pkg.BadAttestation {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, map[string]any{"attestations": []map[string]any{{
+		"predicateType": "https://slsa.dev/provenance/v1",
+		"bundle": map[string]any{
+			"mediaType":            "application/vnd.dev.sigstore.bundle+json;version=0.2",
+			"verificationMaterial": map[string]any{"x509CertificateChain": map[string]any{"certificates": []map[string]string{{"rawBytes": "AAAA"}}}},
+			"dsseEnvelope":         map[string]any{"payload": "AAAA", "payloadType": "application/vnd.in-toto+json", "signatures": []map[string]string{{"sig": "AAAA"}}},
+		},
+	}}})
+}
+
+func baseURL(r *http.Request) string {
+	if r.TLS != nil {
+		return "https://" + r.Host
+	}
+	return "http://" + r.Host
+}
+
+// versionDoc is the manifest of one version, as the packument and the
+// single-version route both give it.
+func (h *npmHandler) versionDoc(base string, b *builtPackage, v builtVersion) map[string]any {
+	p := b.pkg
+	integrity := v.integrity
+	if p.BadIntegrity {
+		sum := sha512.Sum512([]byte("not the tarball"))
+		integrity = "sha512-" + base64.StdEncoding.EncodeToString(sum[:])
+	}
+	doc := map[string]any{
+		"name":    p.Name,
+		"version": v.Version,
+		"dist": map[string]any{
+			"tarball":   fmt.Sprintf("%s/%s/-/%s", base, p.Name, tarballName(p.Name, v.Version)),
+			"integrity": integrity,
+			"shasum":    v.shasum,
+		},
+	}
+	if len(v.Deps) > 0 {
+		doc["dependencies"] = v.Deps
+	}
+	if h.licenses != nil {
+		if license, ok := h.licenses()[p.Name]; ok {
+			doc["license"] = license
+		}
+	}
+	if p.Signed || p.BadSignature {
+		message := p.Name + "@" + v.Version + ":" + integrity
+		if p.BadSignature {
+			message = "a message the registry never signed"
+		}
+		digest := sha256.Sum256([]byte(message))
+		sig, _ := ecdsa.SignASN1(crand.Reader, h.key, digest[:])
+		doc["dist"].(map[string]any)["signatures"] = []map[string]string{{"keyid": h.keyID, "sig": base64.StdEncoding.EncodeToString(sig)}}
+	}
+	return doc
+}
+
+// keys is the registry's signing key document.
+func (h *npmHandler) keys(w http.ResponseWriter, r *http.Request) {
+	writeJSONWithETag(w, r, map[string]any{"keys": []map[string]any{{
+		"expires": nil, "keyid": h.keyID, "keytype": "ecdsa-sha2-nistp256", "scheme": "ecdsa-sha2-nistp256",
+		"key": base64.StdEncoding.EncodeToString(h.spki),
+	}}})
+}
+
+func (h *npmHandler) packument(w http.ResponseWriter, r *http.Request, b *builtPackage) {
+	base := baseURL(r)
 	p := b.pkg
 	versions := map[string]any{}
 	times := map[string]string{"created": b.created.Format(time.RFC3339Nano), "modified": b.created.Format(time.RFC3339Nano)}
 	var latest string
 	for _, v := range b.versions {
-		integrity := v.integrity
-		if p.BadIntegrity {
-			sum := sha512.Sum512([]byte("not the tarball"))
-			integrity = "sha512-" + base64.StdEncoding.EncodeToString(sum[:])
-		}
-		doc := map[string]any{
-			"name":    p.Name,
-			"version": v.Version,
-			"dist": map[string]any{
-				"tarball":   fmt.Sprintf("%s/%s/-/%s", base, p.Name, tarballName(p.Name, v.Version)),
-				"integrity": integrity,
-				"shasum":    v.shasum,
-			},
-		}
-		if len(v.Deps) > 0 {
-			doc["dependencies"] = v.Deps
-		}
-		versions[v.Version] = doc
+		versions[v.Version] = h.versionDoc(base, b, v)
 		times[v.Version] = b.created.Add(-v.Age).Format(time.RFC3339Nano)
 		latest = v.Version
 	}

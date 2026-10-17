@@ -1,0 +1,352 @@
+package fixture
+
+import (
+	"archive/tar"
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
+	"hash/crc32"
+	"math/big"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+)
+
+// OCITag is the one tag every fixture image has.
+const OCITag = "1.0.0"
+
+// OCIImage is a deterministic image served by the OCI fixture, a registry that
+// speaks the distribution spec.
+type OCIImage struct {
+	Repo string
+	// Size adds a deterministic payload of that many bytes to the layer.
+	Size int
+	// BadBlob serves the layer with other bytes than its digest names.
+	BadBlob bool
+	// BadSignature publishes a cosign signature for the image whose
+	// certificate does not come from Sigstore.
+	BadSignature bool
+}
+
+// OCIMarker is the content of marker.txt in an image's layer; tests read it
+// back from the pulled image to prove the right bytes were fetched.
+func OCIMarker(repo string) string { return "conformance:" + repo + ":" + OCITag }
+
+// OCIDefaultImages is the standard image set the Docker scenarios use. An
+// image under a namespace ending in "-t<tag>" is an independent copy.
+func OCIDefaultImages() []OCIImage {
+	var lookalikes []OCIImage
+	for _, repo := range OCILookalikes() {
+		lookalikes = append(lookalikes, OCIImage{Repo: repo})
+	}
+	return append(lookalikes, []OCIImage{
+		{Repo: "conf/simple"},
+		{Repo: "conf/other"},
+		{Repo: "conf-b/large", Size: 3 << 20},
+		{Repo: "conf/invalid-integrity", BadBlob: true},
+		{Repo: "conf/badsig", BadSignature: true},
+	}...)
+}
+
+// OCILookalikes are untagged repository names close to well-known images, for
+// the typosquat-detection scenarios.
+func OCILookalikes() []string { return []string{"postgress", "postgresss", "postgres-ui"} }
+
+// OCIBuilt is an image's content.
+type OCIBuilt struct {
+	Image          OCIImage
+	Config, Layer  []byte
+	Manifest       []byte
+	ConfigDigest   string
+	LayerDigest    string
+	ManifestDigest string
+	// Signature is the cosign signature image, when the image has one.
+	Signature        []byte
+	SignatureTag     string
+	SignaturePayload []byte
+	PayloadDigest    string
+}
+
+func ociDigest(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// OCIBuild builds an image.
+func OCIBuild(img OCIImage) OCIBuilt {
+	var raw bytes.Buffer
+	tw := tar.NewWriter(&raw)
+	add := func(name, content string) {
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content)), ModTime: time.Unix(1577836800, 0)})
+		_, _ = tw.Write([]byte(content))
+	}
+	add("marker.txt", OCIMarker(img.Repo))
+	if img.Size > 0 {
+		add("payload.dat", payload(img.Repo, img.Size))
+	}
+	_ = tw.Close()
+
+	b := OCIBuilt{Image: img, Layer: gzipStored(raw.Bytes())}
+	b.LayerDigest = ociDigest(b.Layer)
+	cfg := map[string]any{
+		"architecture": "amd64", "os": "linux", "config": map[string]any{},
+		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{ociDigest(raw.Bytes())}},
+	}
+	b.Config, _ = json.Marshal(cfg)
+	b.ConfigDigest = ociDigest(b.Config)
+	b.Manifest = ociManifest(b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer))
+	b.ManifestDigest = ociDigest(b.Manifest)
+	if img.BadSignature {
+		b.buildSignature()
+	}
+	return b
+}
+
+// gzipStored wraps data in a gzip stream of stored blocks. The test and the
+// fixture are built by different Go releases, whose compressors give
+// different bytes and so different digests; this container is the same
+// bytes for both.
+func gzipStored(data []byte) []byte {
+	var out bytes.Buffer
+	out.Write([]byte{0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff})
+	for off := 0; ; {
+		n := min(len(data)-off, 0xffff)
+		final := byte(0)
+		if off+n == len(data) {
+			final = 1
+		}
+		out.WriteByte(final)
+		out.Write([]byte{byte(n), byte(n >> 8), ^byte(n), ^byte(n >> 8)})
+		out.Write(data[off : off+n])
+		off += n
+		if final == 1 {
+			break
+		}
+	}
+	var trailer [8]byte
+	binary.LittleEndian.PutUint32(trailer[:4], crc32.ChecksumIEEE(data))
+	binary.LittleEndian.PutUint32(trailer[4:], uint32(len(data)))
+	out.Write(trailer[:])
+	return out.Bytes()
+}
+
+func ociManifest(configDigest string, configSize int, layerDigest string, layerSize int) []byte {
+	m := map[string]any{
+		"schemaVersion": 2,
+		"mediaType":     "application/vnd.oci.image.manifest.v1+json",
+		"config":        map[string]any{"mediaType": "application/vnd.oci.image.config.v1+json", "digest": configDigest, "size": configSize},
+		"layers":        []any{map[string]any{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": layerDigest, "size": layerSize}},
+	}
+	out, _ := json.Marshal(m)
+	return out
+}
+
+// buildSignature gives the image a cosign signature in the form cosign
+// publishes it, with a certificate no Sigstore root vouches for.
+func (b *OCIBuilt) buildSignature() {
+	payload, _ := json.Marshal(map[string]any{
+		"critical": map[string]any{
+			"identity": map[string]string{"docker-reference": b.Image.Repo},
+			"image":    map[string]string{"docker-manifest-digest": b.ManifestDigest},
+			"type":     "cosign container image signature",
+		},
+		"optional": nil,
+	})
+	b.SignaturePayload = payload
+	b.PayloadDigest = ociDigest(payload)
+	sig := make([]byte, 64)
+	_, _ = rand.Read(sig)
+	b.SignatureTag = strings.Replace(b.ManifestDigest, ":", "-", 1) + ".sig"
+	empty := []byte("{}")
+	m := map[string]any{
+		"schemaVersion": 2,
+		"mediaType":     "application/vnd.oci.image.manifest.v1+json",
+		"config":        map[string]any{"mediaType": "application/vnd.oci.image.config.v1+json", "digest": ociDigest(empty), "size": len(empty)},
+		"layers": []any{map[string]any{
+			"mediaType": "application/vnd.dev.cosign.simplesigning.v1+json", "digest": b.PayloadDigest, "size": len(payload),
+			"annotations": map[string]string{
+				"dev.cosignproject.cosign/signature": base64.StdEncoding.EncodeToString(sig),
+				"dev.sigstore.cosign/certificate":    selfSignedPEM(),
+			},
+		}},
+	}
+	b.Signature, _ = json.Marshal(m)
+}
+
+// selfSignedPEM is a certificate that is not from Fulcio.
+func selfSignedPEM() string {
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "not-fulcio"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageCodeSigning},
+	}
+	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// OCIBuiltFor is the image the default set serves under repo, a template's
+// name or a scenario's copy of it.
+func OCIBuiltFor(repo string) (OCIBuilt, bool) {
+	for _, tmpl := range OCIDefaultImages() {
+		if tmpl.Repo == repo {
+			return OCIBuild(tmpl), true
+		}
+		if ns, rest, cut := strings.Cut(repo, "/"); cut {
+			if m := tagSuffix.FindStringSubmatch(ns); m != nil && tmpl.Repo == m[1]+"/"+rest {
+				tmpl.Repo = repo
+				return OCIBuild(tmpl), true
+			}
+		}
+	}
+	return OCIBuilt{}, false
+}
+
+// OCI returns a handler speaking the OCI distribution spec for templates.
+func OCI(templates []OCIImage) http.Handler {
+	byRepo := map[string]OCIImage{}
+	for _, t := range templates {
+		byRepo[t.Repo] = t
+	}
+	return &ociHandler{templates: byRepo, built: map[string]*OCIBuilt{}}
+}
+
+type ociHandler struct {
+	templates map[string]OCIImage
+
+	mu    sync.Mutex
+	built map[string]*OCIBuilt
+}
+
+func (h *ociHandler) lookup(repo string) (*OCIBuilt, bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if b, ok := h.built[repo]; ok {
+		return b, true
+	}
+	tmpl, ok := h.templates[repo]
+	if !ok {
+		if ns, rest, cut := strings.Cut(repo, "/"); cut {
+			if m := tagSuffix.FindStringSubmatch(ns); m != nil {
+				tmpl, ok = h.templates[m[1]+"/"+rest]
+			}
+		}
+	}
+	if !ok {
+		return nil, false
+	}
+	tmpl.Repo = repo
+	b := OCIBuild(tmpl)
+	h.built[repo] = &b
+	return &b, true
+}
+
+func (h *ociHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		ociError(w, http.StatusMethodNotAllowed, "UNSUPPORTED", "method not allowed")
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/v2/")
+	if r.URL.Path == "/v2/" || r.URL.Path == "/v2" {
+		w.Header().Set("Docker-Distribution-API-Version", "registry/2.0")
+		_, _ = w.Write([]byte("{}"))
+		return
+	}
+	switch {
+	case strings.Contains(path, "/manifests/"):
+		repo, ref, _ := strings.Cut(path, "/manifests/")
+		h.manifest(w, r, repo, ref)
+	case strings.Contains(path, "/blobs/"):
+		repo, digest, _ := strings.Cut(path, "/blobs/")
+		h.blob(w, r, repo, digest)
+	case strings.HasSuffix(path, "/tags/list"):
+		repo := strings.TrimSuffix(path, "/tags/list")
+		b, ok := h.lookup(repo)
+		if !ok {
+			ociError(w, http.StatusNotFound, "NAME_UNKNOWN", "repository name not known to registry")
+			return
+		}
+		tags := []string{OCITag}
+		if b.Signature != nil {
+			tags = append(tags, b.SignatureTag)
+		}
+		writeJSONWithETag(w, r, map[string]any{"name": repo, "tags": tags})
+	default:
+		ociError(w, http.StatusNotFound, "NAME_UNKNOWN", "not found")
+	}
+}
+
+func (h *ociHandler) manifest(w http.ResponseWriter, r *http.Request, repo, ref string) {
+	b, ok := h.lookup(repo)
+	if !ok {
+		ociError(w, http.StatusNotFound, "NAME_UNKNOWN", "repository name not known to registry")
+		return
+	}
+	var body []byte
+	switch {
+	case ref == OCITag || ref == "latest" || ref == b.ManifestDigest:
+		body = b.Manifest
+	case b.Signature != nil && (ref == b.SignatureTag || ref == ociDigest(b.Signature)):
+		body = b.Signature
+	default:
+		ociError(w, http.StatusNotFound, "MANIFEST_UNKNOWN", "manifest unknown")
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+	w.Header().Set("Docker-Content-Digest", ociDigest(body))
+	etag := `"` + ociDigest(body) + `"`
+	w.Header().Set("ETag", etag)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+	_, _ = w.Write(body)
+}
+
+func (h *ociHandler) blob(w http.ResponseWriter, r *http.Request, repo, digest string) {
+	b, ok := h.lookup(repo)
+	if !ok {
+		ociError(w, http.StatusNotFound, "NAME_UNKNOWN", "repository name not known to registry")
+		return
+	}
+	var body []byte
+	switch digest {
+	case b.ConfigDigest:
+		body = b.Config
+	case b.LayerDigest:
+		body = b.Layer
+		if b.Image.BadBlob {
+			body = append([]byte(nil), body...)
+			body[len(body)-1] ^= 0xff
+		}
+	case b.PayloadDigest:
+		body = b.SignaturePayload
+	case ociDigest([]byte("{}")):
+		body = []byte("{}")
+	default:
+		ociError(w, http.StatusNotFound, "BLOB_UNKNOWN", "blob unknown to registry")
+		return
+	}
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Docker-Content-Digest", digest)
+	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+	_, _ = w.Write(body)
+}
+
+func ociError(w http.ResponseWriter, status int, code, msg string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"errors": []map[string]string{{"code": code, "message": msg}}})
+}
