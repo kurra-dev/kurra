@@ -296,6 +296,30 @@ func writeMaven(w http.ResponseWriter, _ *http.Request, body []byte, modified ti
 	_, _ = w.Write(body)
 }
 
+// MavenDeployFile is one file a deploy PUTs, at its path below the repository
+// root.
+type MavenDeployFile struct {
+	Path string
+	Body []byte
+}
+
+// MavenDeployment returns the files a deploy of group:artifact at version
+// PUTs, in the order that commits it last: the jar, the POM, their signatures
+// when sig says to sign them, and the artifact's maven-metadata.xml.
+func MavenDeployment(group, artifact, version string, sig MavenSignature) []MavenDeployFile {
+	b := buildMaven(MavenArtifact{Group: group, Artifact: artifact, Version: version, Sig: sig}, group, "", nil)
+	v := b.versions[0]
+	dir := strings.ReplaceAll(group, ".", "/") + "/" + artifact
+	base := dir + "/" + version + "/" + artifact + "-" + version
+	files := []MavenDeployFile{{base + ".jar", v.jar}, {base + ".pom", v.pom}}
+	if sig != MavenUnsigned {
+		files = append(files,
+			MavenDeployFile{base + ".jar.asc", mavenSignature(v.jar, sig)},
+			MavenDeployFile{base + ".pom.asc", mavenSignature(v.pom, sig)})
+	}
+	return append(files, MavenDeployFile{dir + "/maven-metadata.xml", mavenMetadata(b)})
+}
+
 // mavenSignature is the armored detached signature of content.
 func mavenSignature(content []byte, sig MavenSignature) []byte {
 	good, _ := aptEntities()

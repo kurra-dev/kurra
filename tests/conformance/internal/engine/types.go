@@ -81,6 +81,12 @@ const (
 	// FixturePublished is a package that exists nowhere until a scenario
 	// publishes it (OpPublish) to a hosted registry.
 	FixturePublished Fixture = "published"
+	// FixturePublishedSigned is a FixturePublished whose publish carries a
+	// signature by the key HostedSigner gives.
+	FixturePublishedSigned Fixture = "published-signed"
+	// FixturePublishedBadSignature is a FixturePublished whose publish carries
+	// a signature by that key over other bytes than the file's.
+	FixturePublishedBadSignature Fixture = "published-bad-signature"
 	// FixtureLookalike has a name one edit from a very popular package.
 	// Unlike every other fixture its name is not scenario-specific.
 	FixtureLookalike Fixture = "lookalike"
@@ -116,6 +122,10 @@ const (
 	// stores it, whatever the signature policy, and answers 502 when the check
 	// fails.
 	CapVerifiesBeforeStoring Capability = "verifies-before-storing"
+	// CapHostedSignature means a signature published beside a file is checked
+	// against the keys registered on the hosted registry when the version is
+	// committed, not when the file arrives.
+	CapHostedSignature Capability = "hosted-signature"
 	// CapTokenChallenge means the client answers a 401 challenge at a token
 	// endpoint, not by repeating the request.
 	CapTokenChallenge Capability = "token-challenge"
@@ -504,6 +514,13 @@ type FixturePreparer interface {
 // registry, with its id.
 type HostedPreparer interface {
 	PrepareHosted(c *Ctx, registryID string)
+}
+
+// HostedSigner is implemented by an adapter that can publish a signed package
+// to a hosted registry: HostedSigningKey is the armored OpenPGP public key the
+// registry is given to check the signatures against.
+type HostedSigner interface {
+	HostedSigningKey() string
 }
 
 // ArtifactResolver is implemented by an adapter whose artifact URLs carry a
