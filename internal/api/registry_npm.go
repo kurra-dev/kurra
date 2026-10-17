@@ -33,9 +33,9 @@ type npmAdminRequest struct {
 	// Version is one version in any spelling of the release ("1.0.0",
 	// "v1.0.0" and "1.0.0+build" are one). Remove and purge act on the whole
 	// package when it is empty; restore requires it.
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 	// Reason is recorded on the removal's tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name NpmAdminRequest
 
 // npmAdminTarget resolves the registry of an npm admin call and binds the

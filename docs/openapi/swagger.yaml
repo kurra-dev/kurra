@@ -79,8 +79,6 @@ definitions:
           (PKIX or PKCS#1). Private key material is refused.
         type: string
     required:
-    - key_type
-    - label
     - public_key
     type: object
   AddUpstreamAllowlistEntryRequest:
@@ -245,7 +243,6 @@ definitions:
         type: string
     required:
     - name
-    - reason
     - version
     type: object
   ApkAdminResult:
@@ -292,10 +289,7 @@ definitions:
         type: string
     required:
     - arch
-    - architectures
-    - branch
     - name
-    - repositories
     - version
     type: object
   AptAdminRequest:
@@ -316,7 +310,6 @@ definitions:
     required:
     - arch
     - name
-    - reason
     - version
     type: object
   AptAdminResult:
@@ -494,11 +487,8 @@ definitions:
         type: string
     required:
     - action
-    - decision
     - ecosystem
     - name
-    - reason
-    - version
     type: object
   ArtifactGovernanceBatchRequest:
     properties:
@@ -1038,8 +1028,6 @@ definitions:
           lowercase vendor/name. Empty marks the package abandoned with no
           replacement.
         type: string
-    required:
-    - replacement
     type: object
   ComposerAbandonResponse:
     properties:
@@ -1069,8 +1057,6 @@ definitions:
         type: string
     required:
     - package
-    - reason
-    - version
     type: object
   ComposerAdminResult:
     properties:
@@ -1298,15 +1284,9 @@ definitions:
           registry.
         type: string
     required:
-    - display_name
     - ecosystem
     - kind
-    - retention_days
-    - settings
     - slug
-    - strict_mode
-    - upstream_credential_id
-    - upstream_url
     type: object
   CreateServicePrincipalRequest:
     properties:
@@ -1392,20 +1372,7 @@ definitions:
       saml_sp_entity_id:
         type: string
     required:
-    - default_role
-    - default_tenant_id
-    - enabled
-    - name
-    - oidc_client_id
-    - oidc_client_secret
-    - oidc_issuer
-    - oidc_scopes
     - protocol
-    - saml_idp_cert_pem
-    - saml_idp_entity_id
-    - saml_idp_metadata_xml
-    - saml_idp_sso_url
-    - saml_sp_entity_id
     type: object
   CreateSsoMappingRulesRequest:
     properties:
@@ -1429,7 +1396,6 @@ definitions:
         type: string
     required:
     - attribute
-    - match
     - targets
     - value
     type: object
@@ -1448,7 +1414,6 @@ definitions:
         type: string
     required:
     - name
-    - slug
     type: object
   CreateTenantUserRequest:
     properties:
@@ -1476,11 +1441,9 @@ definitions:
       username:
         type: string
     required:
-    - description
     - name
     - scheme
     - secret
-    - username
     type: object
   CreateWorkloadIdentityTrustPolicyRequest:
     properties:
@@ -1525,14 +1488,10 @@ definitions:
         description: TenantID must be the caller's current tenant.
         type: string
     required:
-    - environment
     - permissions
     - provider
-    - ref
     - registry_scope
     - repository
-    - repository_id
-    - repository_owner_id
     - service_principal_id
     - tenant_id
     type: object
@@ -1727,7 +1686,6 @@ definitions:
       repository:
         type: string
     required:
-    - digest
     - repository
     type: object
   DockerImageRemoveRequest:
@@ -1745,8 +1703,6 @@ definitions:
         description: Repository is the repository name, such as "team/app".
         type: string
     required:
-    - reason
-    - reference
     - repository
     type: object
   DockerImageRestoreRequest:
@@ -1890,8 +1846,6 @@ definitions:
         type: string
     required:
     - module
-    - reason
-    - version
     type: object
   GoModuleAdminResult:
     properties:
@@ -2048,7 +2002,6 @@ definitions:
         type: string
     required:
     - name
-    - reason
     - version
     type: object
   HelmChartVersion:
@@ -2514,8 +2467,6 @@ definitions:
         type: string
     required:
     - name
-    - reason
-    - version
     type: object
   NpmAdminResult:
     properties:
@@ -2561,8 +2512,6 @@ definitions:
         type: string
     required:
     - package
-    - reason
-    - version
     type: object
   NuGetAdminResult:
     properties:
@@ -2617,7 +2566,6 @@ definitions:
           type: string
         type: array
     required:
-    - message
     - reasons
     type: object
   NuGetDeprecationResponse:
@@ -3021,8 +2969,6 @@ definitions:
         description: 'Attributes is a sample login: attribute name to the values it
           holds.'
         type: object
-    required:
-    - attributes
     type: object
   ProvenanceBuilder:
     properties:
@@ -3156,8 +3102,6 @@ definitions:
       reason:
         description: Reason is shown to clients next to the yanked release (PEP 592).
         type: string
-    required:
-    - reason
     type: object
   PyPIYankResponse:
     properties:
@@ -3199,9 +3143,7 @@ definitions:
         type: string
     required:
     - arch
-    - epoch
     - name
-    - reason
     - release
     - version
     type: object
@@ -3914,8 +3856,6 @@ definitions:
     - decision
     - ecosystem
     - name
-    - reason
-    - version
     type: object
   SetBucketRequest:
     properties:
@@ -4554,9 +4494,7 @@ definitions:
     required:
     - name
     - namespace
-    - reason
     - system
-    - version
     type: object
   TerraformProviderAdminRequest:
     properties:
@@ -4576,9 +4514,7 @@ definitions:
         type: string
     required:
     - namespace
-    - reason
     - type
-    - version
     type: object
   TestWorkloadIdentityTrustPolicyRequest:
     properties:
@@ -4600,13 +4536,7 @@ definitions:
       repository_owner_id:
         type: string
     required:
-    - environment
-    - policy_id
     - provider
-    - ref
-    - repository
-    - repository_id
-    - repository_owner_id
     type: object
   TestWorkloadIdentityTrustPolicyResponse:
     properties:
@@ -4727,13 +4657,6 @@ definitions:
       upstream_url:
         description: UpstreamURL changes a mirror's upstream.
         type: string
-    required:
-    - display_name
-    - retention_days
-    - settings
-    - strict_mode
-    - upstream_credential_id
-    - upstream_url
     type: object
   UpdateServicePrincipalRequest:
     properties:
@@ -4778,19 +4701,6 @@ definitions:
         type: string
       saml_sp_entity_id:
         type: string
-    required:
-    - default_role
-    - default_tenant_id
-    - enabled
-    - name
-    - oidc_client_id
-    - oidc_issuer
-    - oidc_scopes
-    - saml_idp_cert_pem
-    - saml_idp_entity_id
-    - saml_idp_metadata_xml
-    - saml_idp_sso_url
-    - saml_sp_entity_id
     type: object
   UpdateTenantRequest:
     properties:
@@ -4811,12 +4721,6 @@ definitions:
         type: string
       username:
         type: string
-    required:
-    - description
-    - name
-    - scheme
-    - secret
-    - username
     type: object
   UpdateWorkloadIdentityTrustPolicyRequest:
     properties:
@@ -4851,16 +4755,6 @@ definitions:
           checked as on create (the policy's tenant is the caller's current one)
           when any of them changes.
         type: string
-    required:
-    - environment
-    - permissions
-    - ref
-    - registry_ids
-    - registry_scope
-    - repository
-    - repository_id
-    - repository_owner_id
-    - service_principal_id
     type: object
   UpstreamAllowlistEntry:
     properties:

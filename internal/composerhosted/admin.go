@@ -39,9 +39,9 @@ type adminRequest struct {
 	// Version is one version in any spelling of it ("1.0.0", "v1.0.0" and
 	// "1.0.0.0" are one release). Remove and purge act on the whole package
 	// when it is empty; restore requires it.
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 	// Reason is recorded on a release's removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name ComposerAdminRequest
 
 // registerAdminRoutes registers the admin-API endpoints that remove, restore

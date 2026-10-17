@@ -17,20 +17,20 @@ import (
 
 type createUpstreamCredentialRequest struct {
 	Name        string `json:"name"`
-	Description string `json:"description"`
+	Description string `json:"description,omitempty"`
 	Scheme      string `json:"scheme"` // "basic" | "bearer" | "raw"
-	Username    string `json:"username"`
+	Username    string `json:"username,omitempty"`
 	Secret      string `json:"secret"`
 } //@name CreateUpstreamCredentialRequest
 
 // updateUpstreamCredentialRequest changes only the fields present. The
 // secret is write-only, so a rotation is a PATCH that carries a new one.
 type updateUpstreamCredentialRequest struct {
-	Name        *string `json:"name"`
-	Description *string `json:"description"`
-	Scheme      *string `json:"scheme"`
-	Username    *string `json:"username"`
-	Secret      *string `json:"secret"`
+	Name        *string `json:"name,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Scheme      *string `json:"scheme,omitempty"`
+	Username    *string `json:"username,omitempty"`
+	Secret      *string `json:"secret,omitempty"`
 } //@name UpdateUpstreamCredentialRequest
 
 // writeUpstreamCredentialError maps the store's sentinel errors to the

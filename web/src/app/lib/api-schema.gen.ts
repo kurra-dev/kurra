@@ -41,13 +41,13 @@ export interface components {
              * @description KeyType is "openpgp" (the default) or "rsa".
              * @enum {string}
              */
-            key_type: "openpgp" | "rsa";
+            key_type?: "openpgp" | "rsa";
             /**
              * @description Label is a free-form name for the key(s), for example "release".
              *     For an rsa key it is the key name an apk signature refers to, for
              *     example "alpine-devel@lists.alpinelinux.org-4a6a0840".
              */
-            label: string;
+            label?: string;
             /**
              * @description PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
              *     form base64-encoded; for key_type rsa, one RSA public key as PEM
@@ -132,7 +132,7 @@ export interface components {
             /** @description Name is the package name. */
             name: string;
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Version is the pkgver as written, revision included; spelling variants
              *     of one version name the same package.
@@ -158,11 +158,11 @@ export interface components {
              * @description Architectures narrow a noarch package to some of the registry's
              *     architectures; default all of them.
              */
-            architectures: string[];
-            branch: string;
+            architectures?: string[];
+            branch?: string;
             name: string;
             /** @description Repositories are the repository names; default main. */
-            repositories: string[];
+            repositories?: string[];
             version: string;
         };
         AptAdminRequest: {
@@ -170,7 +170,7 @@ export interface components {
             /** @description Name is the package name. */
             name: string;
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Version is the Version field of the package as written, with its epoch
              *     if it has one; spelling variants of one version name the same package.
@@ -283,11 +283,11 @@ export interface components {
             /** @description "set" or "clear" */
             action: string;
             /** @description set only */
-            decision: string;
+            decision?: string;
             ecosystem: string;
             name: string;
-            reason: string;
-            version: string;
+            reason?: string;
+            version?: string;
         };
         ArtifactGovernanceBatchRequest: {
             entries: components["schemas"]["ArtifactGovernanceBatchEntry"][];
@@ -567,7 +567,7 @@ export interface components {
              *     lowercase vendor/name. Empty marks the package abandoned with no
              *     replacement.
              */
-            replacement: string;
+            replacement?: string;
         };
         ComposerAbandonResponse: {
             abandoned: boolean;
@@ -578,13 +578,13 @@ export interface components {
             /** @description Package is the "vendor/name" of the package, lowercase. */
             package: string;
             /** @description Reason is recorded on a release's removal tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Version is one version in any spelling of it ("1.0.0", "v1.0.0" and
              *     "1.0.0.0" are one release). Remove and purge act on the whole package
              *     when it is empty; restore requires it.
              */
-            version: string;
+            version?: string;
         };
         ComposerAdminResult: {
             package: string;
@@ -680,7 +680,7 @@ export interface components {
         };
         CreateRegistryRequest: {
             /** @description defaults to the slug */
-            display_name: string;
+            display_name?: string;
             ecosystem: string;
             /** @description "mirror" | "hosted" */
             kind: string;
@@ -688,7 +688,7 @@ export interface components {
              * @description RetentionDays is how long the registry stays restorable after it is
              *     removed (1 to 3650, default 30).
              */
-            retention_days: number;
+            retention_days?: number;
             /**
              * @description Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
              *     registry accepts "attestations": "ignore", "accept" (the default) or
@@ -726,7 +726,7 @@ export interface components {
              *     delivery_capability and delivery on the response say what applies.
              *     Changes are audited.
              */
-            settings: {
+            settings?: {
                 [key: string]: unknown;
             };
             slug: string;
@@ -734,11 +734,11 @@ export interface components {
              * @description StrictMode is for hosted registries only. On (the default): only
              *     names a reservation of the registry covers can be published.
              */
-            strict_mode: boolean;
+            strict_mode?: boolean;
             /** @description UpstreamCredentialID names an upstream credential of this tenant. */
-            upstream_credential_id: string;
+            upstream_credential_id?: string;
             /** @description UpstreamURL is required for a mirror and not allowed for a hosted registry. */
-            upstream_url: string;
+            upstream_url?: string;
         };
         CreateServicePrincipalRequest: {
             description?: string;
@@ -767,32 +767,32 @@ export interface components {
             registry_scope: components["schemas"]["github_com_kurra-dev_kurra_internal_auth.RegistryScope"];
         };
         CreateSsoConnectionRequest: {
-            default_role: string;
+            default_role?: string;
             /**
              * @description DefaultTenantID and DefaultRole are the default mapping, granted when
              *     no rule matches. Send both, or both empty to clear it (then no match
              *     means no access).
              */
-            default_tenant_id: string;
-            enabled: boolean;
-            name: string;
-            oidc_client_id: string;
+            default_tenant_id?: string;
+            enabled?: boolean;
+            name?: string;
+            oidc_client_id?: string;
             /** @description OIDCClientSecret is write-only, required for oidc. */
-            oidc_client_secret: string;
-            oidc_issuer: string;
-            oidc_scopes: string[];
+            oidc_client_secret?: string;
+            oidc_issuer?: string;
+            oidc_scopes?: string[];
             protocol: string;
-            saml_idp_cert_pem: string;
-            saml_idp_entity_id: string;
-            saml_idp_metadata_xml: string;
-            saml_idp_sso_url: string;
-            saml_sp_entity_id: string;
+            saml_idp_cert_pem?: string;
+            saml_idp_entity_id?: string;
+            saml_idp_metadata_xml?: string;
+            saml_idp_sso_url?: string;
+            saml_sp_entity_id?: string;
         };
         CreateSsoMappingRulesRequest: {
             /** @description Attribute is the OIDC claim or SAML attribute to read, such as groups. */
             attribute: string;
             /** @description Match is "exact" (the default). */
-            match: string;
+            match?: string;
             /**
              * @description Targets are the (tenant, role) pairs the value grants; one rule is
              *     stored per target.
@@ -810,7 +810,7 @@ export interface components {
             grant_creator?: string;
             name: string;
             /** @description Slug is optional: omitted, the server derives it from the name. */
-            slug: string;
+            slug?: string;
         };
         CreateTenantUserRequest: {
             email: string;
@@ -821,22 +821,22 @@ export interface components {
             role?: string;
         };
         CreateUpstreamCredentialRequest: {
-            description: string;
+            description?: string;
             name: string;
             /** @description "basic" | "bearer" | "raw" */
             scheme: string;
             secret: string;
-            username: string;
+            username?: string;
         };
         CreateWorkloadIdentityTrustPolicyRequest: {
-            environment: string;
+            environment?: string;
             /**
              * @description Permissions every minted token holds: registry permissions only,
              *     each held by the caller and granted by the service principal's role.
              */
             permissions: string[];
             provider: string;
-            ref: string;
+            ref?: string;
             registry_ids?: string[];
             /**
              * @description RegistryScope is "all" (every registry of the tenant, including later
@@ -848,8 +848,8 @@ export interface components {
              * @description Optional immutable-id binding (GitHub Actions only); numeric ids.
              *     Left empty, an exact-repository policy records them on first use.
              */
-            repository_id: string;
-            repository_owner_id: string;
+            repository_id?: string;
+            repository_owner_id?: string;
             /**
              * @description ServicePrincipalID owns every token the policy mints; a service
              *     principal of tenant_id.
@@ -942,18 +942,18 @@ export interface components {
              * @description Digest is the digest of one removed manifest. Every removed manifest of
              *     the repository is purged when it is empty.
              */
-            digest: string;
+            digest?: string;
             repository: string;
         };
         DockerImageRemoveRequest: {
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Reference is a manifest digest or a tag of the repository. The manifest
              *     it names is removed with every tag that points at it. Every live
              *     manifest of the repository is removed when it is empty.
              */
-            reference: string;
+            reference?: string;
             /** @description Repository is the repository name, such as "team/app". */
             repository: string;
         };
@@ -1040,13 +1040,13 @@ export interface components {
              */
             module: string;
             /** @description Reason is recorded on the removal's tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Version is one version in any spelling of the release ("v1.0.0" and
              *     "v1.0.0+meta" are one). Remove and purge act on the whole module when it
              *     is empty; restore requires it.
              */
-            version: string;
+            version?: string;
         };
         GoModuleAdminResult: {
             module: string;
@@ -1123,7 +1123,7 @@ export interface components {
         HelmChartRequest: {
             name: string;
             /** @description Reason is recorded on the removal tombstone (removal only). */
-            reason: string;
+            reason?: string;
             version: string;
         };
         HelmChartVersion: {
@@ -1482,13 +1482,13 @@ export interface components {
             /** @description Name is the package name, scoped names included ("@scope/name"). */
             name: string;
             /** @description Reason is recorded on the removal's tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Version is one version in any spelling of the release ("1.0.0",
              *     "v1.0.0" and "1.0.0+build" are one). Remove and purge act on the whole
              *     package when it is empty; restore requires it.
              */
-            version: string;
+            version?: string;
         };
         NpmAdminResult: {
             /** @description DistTags are the package's dist-tags after a removal or restore. */
@@ -1511,13 +1511,13 @@ export interface components {
             /** @description Package is the package id, in any case. */
             package: string;
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             /**
              * @description Version is one version in any spelling of it ("1.0", "1.0.0" and
              *     "1.0.0+build" are one version). Remove and purge act on the whole
              *     package when it is empty; restore requires it.
              */
-            version: string;
+            version?: string;
         };
         NuGetAdminResult: {
             /** @description Package is the package id as the request named it. */
@@ -1540,7 +1540,7 @@ export interface components {
             /** @description AlternatePackage names the package to use instead. */
             alternate_package?: components["schemas"]["NuGetDeprecationAlternate"];
             /** @description Message is free text shown with the deprecation. */
-            message: string;
+            message?: string;
             /** @description Reasons are one or more of Legacy, CriticalBugs and Other. */
             reasons: ("Legacy" | "CriticalBugs" | "Other")[];
         };
@@ -1715,7 +1715,7 @@ export interface components {
         };
         PreviewSsoMappingRequest: {
             /** @description Attributes is a sample login: attribute name to the values it holds. */
-            attributes: {
+            attributes?: {
                 [key: string]: string[];
             };
         };
@@ -1791,7 +1791,7 @@ export interface components {
         };
         PyPIYankRequest: {
             /** @description Reason is shown to clients next to the yanked release (PEP 592). */
-            reason: string;
+            reason?: string;
         };
         PyPIYankResponse: {
             name: string;
@@ -2048,11 +2048,11 @@ export interface components {
              *     the file name, so the package is found by name, version, release and
              *     architecture, and the call is refused when its stored epoch differs.
              */
-            epoch: number;
+            epoch?: number;
             /** @description Name is the package name (case matters). */
             name: string;
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             release: string;
             /**
              * @description Version and Release are matched in their canonical form: "1.02" and
@@ -2227,7 +2227,7 @@ export interface components {
             /** @description ExpiresAt ends the override; it must be in the future. */
             expires_at?: string;
             name: string;
-            reason: string;
+            reason?: string;
             /**
              * @description Scope limits an allow (an exception) to one gate: all (default),
              *     advisory, license, min_age (minimum release age) or reputation
@@ -2236,7 +2236,7 @@ export interface components {
              */
             scope?: "all" | "advisory" | "license" | "min_age" | "reputation" | "signature" | "attestation";
             /** @description "" = every version */
-            version: string;
+            version?: string;
         };
         SetBucketRequest: {
             /** @description AuthModeStatic */
@@ -2530,7 +2530,7 @@ export interface components {
             name: string;
             namespace: string;
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             /** @description System is the module's target provider, such as "aws". */
             system: string;
             /**
@@ -2538,12 +2538,12 @@ export interface components {
              *     metadata are ignored). Remove and purge act on the whole module when it
              *     is empty; restore requires it.
              */
-            version: string;
+            version?: string;
         };
         TerraformProviderAdminRequest: {
             namespace: string;
             /** @description Reason is recorded on the removal tombstone. */
-            reason: string;
+            reason?: string;
             /** @description Type is the provider's type, such as "aws". */
             type: string;
             /**
@@ -2551,20 +2551,20 @@ export interface components {
              *     every platform it holds. Remove and purge act on the whole provider when
              *     it is empty; restore requires it.
              */
-            version: string;
+            version?: string;
         };
         TestWorkloadIdentityTrustPolicyRequest: {
-            environment: string;
+            environment?: string;
             /**
              * @description PolicyID, when set, narrows results to that policy; the winner is still
              *     the one an exchange would pick among all of them.
              */
-            policy_id: string;
+            policy_id?: string;
             provider: string;
-            ref: string;
-            repository: string;
-            repository_id: string;
-            repository_owner_id: string;
+            ref?: string;
+            repository?: string;
+            repository_id?: string;
+            repository_owner_id?: string;
         };
         TestWorkloadIdentityTrustPolicyResponse: {
             /** @description Matched is true when an exchange with these claims would find a policy. */
@@ -2605,11 +2605,11 @@ export interface components {
             name: string;
         };
         UpdateRegistryRequest: {
-            display_name: string;
+            display_name?: string;
             /** @description RetentionDays changes the restore window (1 to 3650). */
-            retention_days: number;
+            retention_days?: number;
             /** @description Settings replaces the settings object; see createRegistryRequest. */
-            settings: {
+            settings?: {
                 [key: string]: unknown;
             };
             /**
@@ -2617,14 +2617,14 @@ export interface components {
              *     the default: only names a reservation of the registry covers can be
              *     published. Needs a license that includes hosted registries.
              */
-            strict_mode: boolean;
+            strict_mode?: boolean;
             /**
              * @description UpstreamCredentialID changes the credential reference; an empty
              *     string detaches it.
              */
-            upstream_credential_id: string;
+            upstream_credential_id?: string;
             /** @description UpstreamURL changes a mirror's upstream. */
-            upstream_url: string;
+            upstream_url?: string;
         };
         UpdateServicePrincipalRequest: {
             description?: string;
@@ -2633,55 +2633,55 @@ export interface components {
             role?: string;
         };
         UpdateSsoConnectionRequest: {
-            default_role: string;
+            default_role?: string;
             /**
              * @description DefaultTenantID and DefaultRole are the default mapping, granted when
              *     no rule matches. Send both, or both empty to clear it (then no match
              *     means no access).
              */
-            default_tenant_id: string;
-            enabled: boolean;
-            name: string;
-            oidc_client_id: string;
-            oidc_issuer: string;
-            oidc_scopes: string[];
-            saml_idp_cert_pem: string;
-            saml_idp_entity_id: string;
-            saml_idp_metadata_xml: string;
-            saml_idp_sso_url: string;
-            saml_sp_entity_id: string;
+            default_tenant_id?: string;
+            enabled?: boolean;
+            name?: string;
+            oidc_client_id?: string;
+            oidc_issuer?: string;
+            oidc_scopes?: string[];
+            saml_idp_cert_pem?: string;
+            saml_idp_entity_id?: string;
+            saml_idp_metadata_xml?: string;
+            saml_idp_sso_url?: string;
+            saml_sp_entity_id?: string;
         };
         UpdateTenantRequest: {
             name: string;
         };
         UpdateUpstreamCredentialRequest: {
-            description: string;
-            name: string;
-            scheme: string;
-            secret: string;
-            username: string;
+            description?: string;
+            name?: string;
+            scheme?: string;
+            secret?: string;
+            username?: string;
         };
         UpdateWorkloadIdentityTrustPolicyRequest: {
-            environment: string;
-            permissions: string[];
-            ref: string;
-            registry_ids: string[];
-            registry_scope: components["schemas"]["github_com_kurra-dev_kurra_internal_auth.RegistryScope"];
-            repository: string;
+            environment?: string;
+            permissions?: string[];
+            ref?: string;
+            registry_ids?: string[];
+            registry_scope?: components["schemas"]["github_com_kurra-dev_kurra_internal_auth.RegistryScope"];
+            repository?: string;
             /**
              * @description RepositoryID and RepositoryOwnerID: "" unbinds. When the repository
              *     changes and these are not sent, any binding is dropped (the ids belong
              *     to the old repository) and an exact-repository policy records new ones
              *     on first use.
              */
-            repository_id: string;
-            repository_owner_id: string;
+            repository_id?: string;
+            repository_owner_id?: string;
             /**
              * @description ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are
              *     checked as on create (the policy's tenant is the caller's current one)
              *     when any of them changes.
              */
-            service_principal_id: string;
+            service_principal_id?: string;
         };
         UpstreamAllowlistEntry: {
             cidr: string;

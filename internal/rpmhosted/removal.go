@@ -45,14 +45,14 @@ type adminRequest struct {
 	// Epoch is the package's epoch; 0 when left out. The epoch is not part of
 	// the file name, so the package is found by name, version, release and
 	// architecture, and the call is refused when its stored epoch differs.
-	Epoch int `json:"epoch"`
+	Epoch int `json:"epoch,omitempty"`
 	// Version and Release are matched in their canonical form: "1.02" and
 	// "1.2" are one version.
 	Version string `json:"version"`
 	Release string `json:"release"`
 	Arch    string `json:"arch"`
 	// Reason is recorded on the removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name RPMAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove,

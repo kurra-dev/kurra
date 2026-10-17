@@ -51,7 +51,7 @@ type adminRequest struct {
 	Version string `json:"version"`
 	Arch    string `json:"arch"`
 	// Reason is recorded on the removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name AptAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove,

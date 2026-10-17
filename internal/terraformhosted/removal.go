@@ -44,9 +44,9 @@ type ModuleAdminRequest struct {
 	// Version is one version in any spelling of it (a leading "v" and build
 	// metadata are ignored). Remove and purge act on the whole module when it
 	// is empty; restore requires it.
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 	// Reason is recorded on the removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name TerraformModuleAdminRequest
 
 // ProviderAdminRequest is the body of the provider removal, restore and purge
@@ -58,9 +58,9 @@ type ProviderAdminRequest struct {
 	// Version is one version in any spelling of it. A version is removed with
 	// every platform it holds. Remove and purge act on the whole provider when
 	// it is empty; restore requires it.
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 	// Reason is recorded on the removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name TerraformProviderAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove, restore

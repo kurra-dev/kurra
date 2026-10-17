@@ -50,7 +50,7 @@ type adminRequest struct {
 	// of one version name the same package.
 	Version string `json:"version"`
 	// Reason is recorded on the removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name ApkAdminRequest
 
 // membershipRequest is the body of the calls that list a package in more
@@ -61,12 +61,12 @@ type membershipRequest struct {
 	// Arch is the architecture of the package: noarch, or the one it is built
 	// for.
 	Arch   string `json:"arch"`
-	Branch string `json:"branch"`
+	Branch string `json:"branch,omitempty"`
 	// Repositories are the repository names; default main.
-	Repositories []string `json:"repositories"`
+	Repositories []string `json:"repositories,omitempty"`
 	// Architectures narrow a noarch package to some of the registry's
 	// architectures; default all of them.
-	Architectures []string `json:"architectures"`
+	Architectures []string `json:"architectures,omitempty"`
 } //@name ApkMembershipRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove,

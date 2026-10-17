@@ -91,7 +91,7 @@ type ChartRequest struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	// Reason is recorded on the removal tombstone (removal only).
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name HelmChartRequest
 
 // RegisterRoutes registers the admin-API endpoints of hosted Helm registries:
