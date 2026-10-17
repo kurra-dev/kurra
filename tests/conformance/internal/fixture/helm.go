@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -12,7 +13,28 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp/clearsign"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 )
+
+// HelmSignature says whether a chart has a provenance file and how it holds up.
+type HelmSignature string
+
+const (
+	// HelmUnsigned publishes no .prov.
+	HelmUnsigned HelmSignature = ""
+	// HelmSigned publishes a .prov signed by the key the registry is given,
+	// stating the chart's digest.
+	HelmSigned HelmSignature = "signed"
+	// HelmBadSignature publishes a .prov signed by that key that states the
+	// digest of other bytes than the chart's.
+	HelmBadSignature HelmSignature = "badsig"
+)
+
+// HelmPublicKey is the armored public key a signed chart verifies against: the
+// same key the apt fixture signs with.
+func HelmPublicKey() string { return APTPublicKey() }
 
 // HelmVersion is one published version of a chart.
 type HelmVersion struct {
@@ -40,6 +62,8 @@ type HelmChart struct {
 	Size int
 	// NoArchive lists the chart in the index and serves no archive for it.
 	NoArchive bool
+	// Sig is the chart's provenance file.
+	Sig HelmSignature
 }
 
 func (c HelmChart) versions() []HelmVersion {
@@ -62,6 +86,8 @@ func HelmDefaultCharts() []HelmChart {
 	}
 	return append(lookalikes, []HelmChart{
 		{Name: "conf-simple", Version: "1.0.0", Age: aged},
+		{Name: "conf-signed", Version: "1.0.0", Age: aged, Sig: HelmSigned},
+		{Name: "conf-badsig", Version: "1.0.0", Age: aged, Sig: HelmBadSignature},
 		{Name: "conf-large", Version: "1.0.0", Age: aged, Size: 3 << 20},
 		{Name: "conf-invalid-integrity", Version: "1.0.0", Age: aged, BadDigest: true},
 		{Name: "conf-fresh", Version: "1.0.0", Age: time.Hour},
@@ -145,7 +171,9 @@ func (h *helmHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case path == "index.yaml":
 		h.index(w, r)
 	case strings.HasPrefix(path, "charts/") && strings.HasSuffix(path, ".tgz"):
-		h.chart(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "charts/"), ".tgz"))
+		h.chart(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "charts/"), ".tgz"), false)
+	case strings.HasPrefix(path, "charts/") && strings.HasSuffix(path, ".tgz.prov"):
+		h.chart(w, r, strings.TrimSuffix(strings.TrimPrefix(path, "charts/"), ".tgz.prov"), true)
 	default:
 		http.NotFound(w, r)
 	}
@@ -202,8 +230,9 @@ func (h *helmHandler) index(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// chart serves charts/<name>-<version>.tgz.
-func (h *helmHandler) chart(w http.ResponseWriter, r *http.Request, file string) {
+// chart serves charts/<name>-<version>.tgz, or with prov its provenance file
+// .tgz.prov, which a chart without a signature does not have.
+func (h *helmHandler) chart(w http.ResponseWriter, r *http.Request, file string, prov bool) {
 	for i := len(file) - 1; i > 0; i-- {
 		if file[i] != '-' {
 			continue
@@ -213,15 +242,44 @@ func (h *helmHandler) chart(w http.ResponseWriter, r *http.Request, file string)
 			continue
 		}
 		for _, v := range b.versions {
-			if v.Version == file[i+1:] && !b.chart.NoArchive {
-				w.Header().Set("Content-Type", "application/gzip")
-				w.Header().Set("Content-Length", fmt.Sprint(len(v.archive)))
-				_, _ = w.Write(v.archive)
-				return
+			if v.Version != file[i+1:] || b.chart.NoArchive {
+				continue
 			}
+			body, contentType := v.archive, "application/gzip"
+			if prov {
+				if b.chart.Sig == HelmUnsigned {
+					break
+				}
+				body, contentType = helmProvenance(b.chart, v), "text/plain"
+			}
+			w.Header().Set("Content-Type", contentType)
+			w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+			_, _ = w.Write(body)
+			return
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// helmProvenance is the chart version's provenance file: its metadata and the
+// digest of its archive, clear-signed. A bad signature states the digest of
+// other bytes, which the signature itself still covers.
+func helmProvenance(c HelmChart, v builtHelmVersion) []byte {
+	sum := sha256.Sum256(v.archive)
+	if c.Sig == HelmBadSignature {
+		sum = sha256.Sum256([]byte("not the chart"))
+	}
+	text := fmt.Sprintf("apiVersion: v2\ndescription: %s\nname: %s\ntype: application\nversion: %s\n\n...\nfiles:\n  %s-%s.tgz: sha256:%s\n",
+		HelmMarker(c.Name, v.Version), c.Name, v.Version, c.Name, v.Version, hex.EncodeToString(sum[:]))
+	good, _ := aptEntities()
+	var out bytes.Buffer
+	w, err := clearsign.Encode(&out, good.PrivateKey, &packet.Config{DefaultHash: crypto.SHA256})
+	if err != nil {
+		panic(err)
+	}
+	_, _ = w.Write([]byte(text))
+	_ = w.Close()
+	return out.Bytes()
 }
 
 func buildHelm(tmpl HelmChart) *builtHelmChart {

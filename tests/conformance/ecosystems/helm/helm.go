@@ -57,13 +57,15 @@ func (Adapter) Authorization(token string) string {
 // Supports implements engine.Adapter. The classic repository is the shape
 // driven here: its index states when a chart was created and the chart's
 // digest, and charts are pulled as dependencies, which a lock file records.
-// OCI charts and provenance files are other shapes of the same ecosystem. A
-// chart is published and removed with the repository's ChartMuseum routes,
-// which the client container drives with curl.
+// OCI charts are another shape of the same ecosystem. A chart is signed by the
+// provenance file beside it, which the mirror checks against the keys it holds;
+// a chart with none is unsigned. A chart is published and removed with the
+// repository's ChartMuseum routes, which the client container drives with curl.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
-	case engine.CapAuth, engine.CapFallsBack, engine.CapIntegrity, engine.CapLockfile, engine.CapNameJudgedOnFiles,
-		engine.CapPublish, engine.CapReleaseTime, engine.CapTyposquat, engine.CapUnpublish:
+	case engine.CapAuth, engine.CapBadSignature, engine.CapFallsBack, engine.CapIntegrity, engine.CapLockfile, engine.CapNameJudgedOnFiles,
+		engine.CapPublish, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage, engine.CapTyposquat,
+		engine.CapUnpublish, engine.CapUnsignedPackage:
 		return true
 	}
 	return false
@@ -111,6 +113,10 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref("ingress-nginx-ui"), true
 	case engine.FixtureSimple:
 		return single("conf-simple"), true
+	case engine.FixtureSigned:
+		return single("conf-signed"), true
+	case engine.FixtureBadSignature:
+		return single("conf-badsig"), true
 	case engine.FixtureLarge:
 		return single("conf-large"), true
 	case engine.FixtureBadIntegrity:
@@ -164,6 +170,20 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 
 // Fixture implements engine.Adapter.
 func (a Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) { return a.fixtures(f, tag) }
+
+// PrepareFixture implements engine.FixturePreparer: a chart whose provenance is
+// signed with the repository key is verified against the key the registry is
+// given.
+func (Adapter) PrepareFixture(c *engine.Ctx, f engine.Fixture) {
+	if f != engine.FixtureSigned && f != engine.FixtureBadSignature {
+		return
+	}
+	c.Once("helm-signing-key", func() {
+		c.Admin("POST", "/registries/"+c.Registry.ID+"/signing-keys", map[string]any{
+			"key_type": "openpgp", "label": "conformance", "public_key": fixture.HelmPublicKey(),
+		}, nil)
+	})
+}
 
 // Setup implements engine.Adapter.
 func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
