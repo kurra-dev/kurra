@@ -18,6 +18,7 @@ import (
 	"hash/crc32"
 	"math/big"
 	"net/http"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -37,6 +38,9 @@ type OCIImage struct {
 	// BadSignature publishes a cosign signature for the image whose
 	// certificate does not come from Sigstore.
 	BadSignature bool
+	// Chart serves a Helm chart: the layer is the chart archive, named by the
+	// last element of Repo, under Helm's media types.
+	Chart bool
 }
 
 // OCIMarker is the content of marker.txt in an image's layer; tests read it
@@ -50,13 +54,37 @@ func OCIDefaultImages() []OCIImage {
 	for _, repo := range OCILookalikes() {
 		lookalikes = append(lookalikes, OCIImage{Repo: repo})
 	}
-	return append(lookalikes, []OCIImage{
+	images := append(lookalikes, []OCIImage{
 		{Repo: "conf/simple"},
 		{Repo: "conf/other"},
 		{Repo: "conf-b/large", Size: 3 << 20},
 		{Repo: "conf/invalid-integrity", BadBlob: true},
 		{Repo: "conf/badsig", BadSignature: true},
 	}...)
+	return append(images, ociDefaultCharts()...)
+}
+
+// ociDefaultCharts are Helm charts kept as OCI artifacts, for the Helm
+// scenarios that run against an OCI registry. The chart is named by the last
+// element of its repository.
+func ociDefaultCharts() []OCIImage {
+	var out []OCIImage
+	for _, name := range OCIChartLookalikes() {
+		out = append(out, OCIImage{Repo: name, Chart: true})
+	}
+	return append(out, []OCIImage{
+		{Repo: "conf/hsimple", Chart: true},
+		{Repo: "conf/hother", Chart: true},
+		{Repo: "conf-b/hlarge", Chart: true, Size: 3 << 20},
+		{Repo: "conf/hinvalid-integrity", Chart: true, BadBlob: true},
+		{Repo: "conf/hbadsig", Chart: true, BadSignature: true},
+	}...)
+}
+
+// OCIChartLookalikes are untagged chart names close to well-known charts, for
+// the typosquat-detection scenarios.
+func OCIChartLookalikes() []string {
+	return []string{"ingress-nginxx", "ingress-nginxxx", "ingress-nginx-ui"}
 }
 
 // OCILookalikes are untagged repository names close to well-known images, for
@@ -94,21 +122,36 @@ func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content)), ModTime: time.Unix(1577836800, 0)})
 		_, _ = tw.Write([]byte(content))
 	}
-	add("marker.txt", marker)
-	if img.Size > 0 {
-		add("payload.dat", payload(img.Repo, img.Size))
+	configType, layerType := "application/vnd.oci.image.config.v1+json", "application/vnd.oci.image.layer.v1.tar+gzip"
+	var cfg map[string]any
+	if img.Chart {
+		name := path.Base(img.Repo)
+		add(name+"/Chart.yaml", fmt.Sprintf("apiVersion: v2\nname: %s\nversion: %s\ndescription: %s\ntype: application\n", name, OCITag, marker))
+		add(name+"/values.yaml", "replicas: 1\n")
+		if img.Size > 0 {
+			add(name+"/files/payload.dat", payload(img.Repo, img.Size))
+		}
+		configType, layerType = "application/vnd.cncf.helm.config.v1+json", "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
+		cfg = map[string]any{"apiVersion": "v2", "name": name, "version": OCITag, "description": marker, "type": "application"}
+	} else {
+		add("marker.txt", marker)
+		if img.Size > 0 {
+			add("payload.dat", payload(img.Repo, img.Size))
+		}
 	}
 	_ = tw.Close()
 
 	b := OCIBuilt{Image: img, Layer: gzipStored(raw.Bytes())}
 	b.LayerDigest = ociDigest(b.Layer)
-	cfg := map[string]any{
-		"architecture": "amd64", "os": "linux", "config": map[string]any{},
-		"rootfs": map[string]any{"type": "layers", "diff_ids": []string{ociDigest(raw.Bytes())}},
+	if cfg == nil {
+		cfg = map[string]any{
+			"architecture": "amd64", "os": "linux", "config": map[string]any{},
+			"rootfs": map[string]any{"type": "layers", "diff_ids": []string{ociDigest(raw.Bytes())}},
+		}
 	}
 	b.Config, _ = json.Marshal(cfg)
 	b.ConfigDigest = ociDigest(b.Config)
-	b.Manifest = ociManifest(b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer))
+	b.Manifest = ociManifest(configType, layerType, b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer))
 	b.ManifestDigest = ociDigest(b.Manifest)
 	if img.BadSignature {
 		b.buildSignature()
@@ -144,12 +187,12 @@ func gzipStored(data []byte) []byte {
 	return out.Bytes()
 }
 
-func ociManifest(configDigest string, configSize int, layerDigest string, layerSize int) []byte {
+func ociManifest(configType, layerType, configDigest string, configSize int, layerDigest string, layerSize int) []byte {
 	m := map[string]any{
 		"schemaVersion": 2,
 		"mediaType":     "application/vnd.oci.image.manifest.v1+json",
-		"config":        map[string]any{"mediaType": "application/vnd.oci.image.config.v1+json", "digest": configDigest, "size": configSize},
-		"layers":        []any{map[string]any{"mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": layerDigest, "size": layerSize}},
+		"config":        map[string]any{"mediaType": configType, "digest": configDigest, "size": configSize},
+		"layers":        []any{map[string]any{"mediaType": layerType, "digest": layerDigest, "size": layerSize}},
 	}
 	out, _ := json.Marshal(m)
 	return out

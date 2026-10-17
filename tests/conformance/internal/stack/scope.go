@@ -253,12 +253,12 @@ func (s *Stack) ApplySettings(ctx context.Context, settings map[string]any) erro
 
 // CreateMirror creates a mirror registry for ecosystem pointing at upstream
 // (default: the scope's own fixture host) and returns it. It is removed when
-// the scope ends.
-func (s *Stack) CreateMirror(ctx context.Context, ecosystem, slug, upstream string) (Registry, error) {
+// the scope ends. settings are those the registry is created with.
+func (s *Stack) CreateMirror(ctx context.Context, ecosystem, slug, upstream string, settings map[string]any) (Registry, error) {
 	if upstream == "" {
 		upstream = s.scope.FixtureURL()
 	}
-	r, err := s.api.createMirror(ctx, s.TenantID, ecosystem, slug, upstream)
+	r, err := s.api.createMirror(ctx, s.TenantID, ecosystem, slug, upstream, settings)
 	if err != nil {
 		return r, err
 	}

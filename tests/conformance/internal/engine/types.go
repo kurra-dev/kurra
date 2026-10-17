@@ -476,6 +476,20 @@ type HTTPAuthorizer interface {
 	Authorization(token string) string
 }
 
+// MirrorSettings is implemented by an adapter whose mirrors are created with
+// settings of their own, such as the OCI view of a Helm registry.
+type MirrorSettings interface {
+	MirrorSettings() map[string]any
+}
+
+// MirrorSettingsOf returns the settings a's mirrors are created with, or nil.
+func MirrorSettingsOf(a Adapter) map[string]any {
+	if m, ok := a.(MirrorSettings); ok {
+		return m.MirrorSettings()
+	}
+	return nil
+}
+
 // FixturePreparer is implemented by an adapter whose fixture needs something
 // of the scenario's registry first, such as a signing key registered on it.
 // PrepareFixture runs the first time a scenario asks for the fixture; c.Once

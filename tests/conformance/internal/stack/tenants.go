@@ -222,11 +222,11 @@ func (s *Stack) emptyBucket(ctx context.Context, bucket string) error {
 
 // CreateMirror creates a mirror in the other tenant (default upstream: the
 // scope's fixture). It goes with the tenant.
-func (t *OtherTenant) CreateMirror(ctx context.Context, s *Stack, ecosystem, slug, upstream string) (Registry, error) {
+func (t *OtherTenant) CreateMirror(ctx context.Context, s *Stack, ecosystem, slug, upstream string, settings map[string]any) (Registry, error) {
 	if upstream == "" {
 		upstream = s.scope.FixtureURL()
 	}
-	return t.api.createMirror(ctx, t.ID, ecosystem, slug, upstream)
+	return t.api.createMirror(ctx, t.ID, ecosystem, slug, upstream, settings)
 }
 
 // CreateToken mints a token in the other tenant. It goes with the tenant.

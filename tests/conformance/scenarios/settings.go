@@ -41,7 +41,7 @@ func settingsScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				_, perm := c.Adapter.Mirror()
-				other, err := c.Stack.CreateMirror(c.Ctx, ecosystem(c), "other-"+c.Tag(), c.UpstreamURL())
+				other, err := c.Stack.CreateMirror(c.Ctx, ecosystem(c), "other-"+c.Tag(), c.UpstreamURL(), engine.MirrorSettingsOf(c.Adapter))
 				if err != nil {
 					c.T.Errorf("create second registry: %v", err)
 					c.T.FailNow()
