@@ -2,8 +2,6 @@ package scenarios
 
 import (
 	"context"
-	"fmt"
-	"time"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 )
@@ -18,18 +16,6 @@ func licensePolicy(c *engine.Ctx, mode string, expressions ...string) {
 	c.Cleanup(func(ctx context.Context) error {
 		_, err := c.Stack.Admin(ctx, "DELETE", "/license-policy", nil, nil)
 		return err
-	})
-}
-
-// decisionFreshness is how long kurra may keep serving the decision it cached
-// for an artifact, which is how long a policy change can take to apply.
-const decisionFreshness = 45 * time.Second
-
-// eventuallyStatus waits until a download of res is answered want.
-func eventuallyStatus(c *engine.Ctx, res engine.Resource, want int) {
-	c.T.Helper()
-	eventuallyWithin(c, decisionFreshness, fmt.Sprintf("a download answered %d", want), func() bool {
-		return c.HTTP(engine.HTTPRequest{Path: res.Artifact}).HTTP.Status == want
 	})
 }
 
@@ -109,7 +95,7 @@ func licenseScenarios() []*engine.Scenario {
 			Category:    "license",
 			Profile:     "enterprise-public",
 			Needs:       needsLicense,
-			Description: "A policy set after a package was cached stops it being served, once the decision kurra cached for it has aged out.",
+			Description: "A policy set after a package was cached stops it being served at once.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				c.Licenses(map[string]string{ref.Name: "GPL-3.0-only"})
@@ -120,9 +106,8 @@ func licenseScenarios() []*engine.Scenario {
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 
 				licensePolicy(c, "deny", "GPL-3.0-only")
-				eventuallyStatus(c, artifactResource(ref), 451)
-				c.FreshClient()
 				require451(c, artifactResource(ref), "GPL-3.0-only")
+				c.FreshClient()
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 			},
 		},
@@ -149,7 +134,7 @@ func licenseScenarios() []*engine.Scenario {
 			Category:    "license",
 			Profile:     "enterprise-public",
 			Needs:       needsLicense,
-			Description: "Removing the policy lets a package it refused through, once the decision kurra cached for it has aged out.",
+			Description: "Removing the policy lets a package it refused through at once.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				c.Licenses(map[string]string{ref.Name: "GPL-3.0-only"})
@@ -157,7 +142,7 @@ func licenseScenarios() []*engine.Scenario {
 				require451(c, artifactResource(ref), "GPL-3.0-only")
 
 				c.Admin("DELETE", "/license-policy", nil, nil)
-				eventuallyStatus(c, artifactResource(ref), 200)
+				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Artifact}), 200)
 				c.FreshClient()
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 			},
