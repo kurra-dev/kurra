@@ -169,7 +169,7 @@ func publishScenarios() []*engine.Scenario {
 				}
 				anonymous := c.HTTP(req)
 				engine.RequireHTTPStatus(c.T, anonymous, http.StatusUnauthorized)
-				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Metadata}), http.StatusNotFound)
+				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.EntryPath()}), http.StatusNotFound)
 			},
 		},
 		{
@@ -237,7 +237,7 @@ func publishScenarios() []*engine.Scenario {
 				engine.RequirePresence(c.T, c, pub, engine.Intact)
 
 				t.back(c)
-				mirror := c.HTTP(engine.HTTPRequest{Path: artifactResource(public).Metadata})
+				mirror := c.HTTP(engine.HTTPRequest{Path: artifactResource(public).EntryPath()})
 				engine.RequireHTTPStatus(c.T, mirror, deniedStatus(c))
 				engine.RequireNoUpstreamRequest(c.T, mirror)
 			},
