@@ -20,7 +20,7 @@ type AbandonRequest struct {
 	// Replacement is the package Composer tells users to use instead, as a
 	// lowercase vendor/name. Empty marks the package abandoned with no
 	// replacement.
-	Replacement string `json:"replacement"`
+	Replacement string `json:"replacement,omitempty"`
 } //@name ComposerAbandonRequest
 
 // AbandonResponse is the package's flag after an abandon or its removal.

@@ -23181,8 +23181,6 @@
         "AddSigningKeyRequest": {
             "type": "object",
             "required": [
-                "key_type",
-                "label",
                 "public_key"
             ],
             "properties": {
@@ -23403,7 +23401,6 @@
             "type": "object",
             "required": [
                 "name",
-                "reason",
                 "version"
             ],
             "properties": {
@@ -23446,10 +23443,7 @@
             "type": "object",
             "required": [
                 "arch",
-                "architectures",
-                "branch",
                 "name",
-                "repositories",
                 "version"
             ],
             "properties": {
@@ -23487,7 +23481,6 @@
             "required": [
                 "arch",
                 "name",
-                "reason",
                 "version"
             ],
             "properties": {
@@ -23693,11 +23686,8 @@
             "type": "object",
             "required": [
                 "action",
-                "decision",
                 "ecosystem",
-                "name",
-                "reason",
-                "version"
+                "name"
             ],
             "properties": {
                 "action": {
@@ -24388,9 +24378,6 @@
         },
         "ComposerAbandonRequest": {
             "type": "object",
-            "required": [
-                "replacement"
-            ],
             "properties": {
                 "replacement": {
                     "description": "Replacement is the package Composer tells users to use instead, as a\nlowercase vendor/name. Empty marks the package abandoned with no\nreplacement.",
@@ -24419,9 +24406,7 @@
         "ComposerAdminRequest": {
             "type": "object",
             "required": [
-                "package",
-                "reason",
-                "version"
+                "package"
             ],
             "properties": {
                 "package": {
@@ -24634,15 +24619,9 @@
         "CreateRegistryRequest": {
             "type": "object",
             "required": [
-                "display_name",
                 "ecosystem",
                 "kind",
-                "retention_days",
-                "settings",
-                "slug",
-                "strict_mode",
-                "upstream_credential_id",
-                "upstream_url"
+                "slug"
             ],
             "properties": {
                 "display_name": {
@@ -24745,20 +24724,7 @@
         "CreateSsoConnectionRequest": {
             "type": "object",
             "required": [
-                "default_role",
-                "default_tenant_id",
-                "enabled",
-                "name",
-                "oidc_client_id",
-                "oidc_client_secret",
-                "oidc_issuer",
-                "oidc_scopes",
-                "protocol",
-                "saml_idp_cert_pem",
-                "saml_idp_entity_id",
-                "saml_idp_metadata_xml",
-                "saml_idp_sso_url",
-                "saml_sp_entity_id"
+                "protocol"
             ],
             "properties": {
                 "default_role": {
@@ -24814,7 +24780,6 @@
             "type": "object",
             "required": [
                 "attribute",
-                "match",
                 "targets",
                 "value"
             ],
@@ -24843,8 +24808,7 @@
         "CreateTenantRequest": {
             "type": "object",
             "required": [
-                "name",
-                "slug"
+                "name"
             ],
             "properties": {
                 "grant_creator": {
@@ -24878,11 +24842,9 @@
         "CreateUpstreamCredentialRequest": {
             "type": "object",
             "required": [
-                "description",
                 "name",
                 "scheme",
-                "secret",
-                "username"
+                "secret"
             ],
             "properties": {
                 "description": {
@@ -24906,14 +24868,10 @@
         "CreateWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
             "required": [
-                "environment",
                 "permissions",
                 "provider",
-                "ref",
                 "registry_scope",
                 "repository",
-                "repository_id",
-                "repository_owner_id",
                 "service_principal_id",
                 "tenant_id"
             ],
@@ -25206,7 +25164,6 @@
         "DockerImagePurgeRequest": {
             "type": "object",
             "required": [
-                "digest",
                 "repository"
             ],
             "properties": {
@@ -25222,8 +25179,6 @@
         "DockerImageRemoveRequest": {
             "type": "object",
             "required": [
-                "reason",
-                "reference",
                 "repository"
             ],
             "properties": {
@@ -25403,9 +25358,7 @@
         "GoModuleAdminRequest": {
             "type": "object",
             "required": [
-                "module",
-                "reason",
-                "version"
+                "module"
             ],
             "properties": {
                 "module": {
@@ -25614,7 +25567,6 @@
             "type": "object",
             "required": [
                 "name",
-                "reason",
                 "version"
             ],
             "properties": {
@@ -26201,9 +26153,7 @@
         "NpmAdminRequest": {
             "type": "object",
             "required": [
-                "name",
-                "reason",
-                "version"
+                "name"
             ],
             "properties": {
                 "name": {
@@ -26259,9 +26209,7 @@
         "NuGetAdminRequest": {
             "type": "object",
             "required": [
-                "package",
-                "reason",
-                "version"
+                "package"
             ],
             "properties": {
                 "package": {
@@ -26327,7 +26275,6 @@
         "NuGetDeprecationRequest": {
             "type": "object",
             "required": [
-                "message",
                 "reasons"
             ],
             "properties": {
@@ -26889,9 +26836,6 @@
         },
         "PreviewSsoMappingRequest": {
             "type": "object",
-            "required": [
-                "attributes"
-            ],
             "properties": {
                 "attributes": {
                     "description": "Attributes is a sample login: attribute name to the values it holds.",
@@ -27080,9 +27024,6 @@
         },
         "PyPIYankRequest": {
             "type": "object",
-            "required": [
-                "reason"
-            ],
             "properties": {
                 "reason": {
                     "description": "Reason is shown to clients next to the yanked release (PEP 592).",
@@ -27116,9 +27057,7 @@
             "type": "object",
             "required": [
                 "arch",
-                "epoch",
                 "name",
-                "reason",
                 "release",
                 "version"
             ],
@@ -27939,9 +27878,7 @@
             "required": [
                 "decision",
                 "ecosystem",
-                "name",
-                "reason",
-                "version"
+                "name"
             ],
             "properties": {
                 "accepted_advisory_ids": {
@@ -28819,9 +28756,7 @@
             "required": [
                 "name",
                 "namespace",
-                "reason",
-                "system",
-                "version"
+                "system"
             ],
             "properties": {
                 "name": {
@@ -28848,9 +28783,7 @@
             "type": "object",
             "required": [
                 "namespace",
-                "reason",
-                "type",
-                "version"
+                "type"
             ],
             "properties": {
                 "namespace": {
@@ -28873,13 +28806,7 @@
         "TestWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
             "required": [
-                "environment",
-                "policy_id",
-                "provider",
-                "ref",
-                "repository",
-                "repository_id",
-                "repository_owner_id"
+                "provider"
             ],
             "properties": {
                 "environment": {
@@ -29037,14 +28964,6 @@
         },
         "UpdateRegistryRequest": {
             "type": "object",
-            "required": [
-                "display_name",
-                "retention_days",
-                "settings",
-                "strict_mode",
-                "upstream_credential_id",
-                "upstream_url"
-            ],
             "properties": {
                 "display_name": {
                     "type": "string"
@@ -29091,20 +29010,6 @@
         },
         "UpdateSsoConnectionRequest": {
             "type": "object",
-            "required": [
-                "default_role",
-                "default_tenant_id",
-                "enabled",
-                "name",
-                "oidc_client_id",
-                "oidc_issuer",
-                "oidc_scopes",
-                "saml_idp_cert_pem",
-                "saml_idp_entity_id",
-                "saml_idp_metadata_xml",
-                "saml_idp_sso_url",
-                "saml_sp_entity_id"
-            ],
             "properties": {
                 "default_role": {
                     "type": "string"
@@ -29161,13 +29066,6 @@
         },
         "UpdateUpstreamCredentialRequest": {
             "type": "object",
-            "required": [
-                "description",
-                "name",
-                "scheme",
-                "secret",
-                "username"
-            ],
             "properties": {
                 "description": {
                     "type": "string"
@@ -29188,17 +29086,6 @@
         },
         "UpdateWorkloadIdentityTrustPolicyRequest": {
             "type": "object",
-            "required": [
-                "environment",
-                "permissions",
-                "ref",
-                "registry_ids",
-                "registry_scope",
-                "repository",
-                "repository_id",
-                "repository_owner_id",
-                "service_principal_id"
-            ],
             "properties": {
                 "environment": {
                     "type": "string"

@@ -43,9 +43,9 @@ type RemoveRequest struct {
 	// Reference is a manifest digest or a tag of the repository. The manifest
 	// it names is removed with every tag that points at it. Every live
 	// manifest of the repository is removed when it is empty.
-	Reference string `json:"reference"`
+	Reference string `json:"reference,omitempty"`
 	// Reason is recorded on the removal tombstone.
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name DockerImageRemoveRequest
 
 // RestoreRequest is the body of the image restore call.
@@ -60,7 +60,7 @@ type PurgeRequest struct {
 	Repository string `json:"repository"`
 	// Digest is the digest of one removed manifest. Every removed manifest of
 	// the repository is purged when it is empty.
-	Digest string `json:"digest"`
+	Digest string `json:"digest,omitempty"`
 } //@name DockerImagePurgeRequest
 
 // RegisterRoutes registers the admin-API endpoints that remove, restore and

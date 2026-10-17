@@ -132,7 +132,7 @@ func (e *Handler) deleteReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 // YankRequest is the optional body of a yank.
 type YankRequest struct {
 	// Reason is shown to clients next to the yanked release (PEP 592).
-	Reason string `json:"reason"`
+	Reason string `json:"reason,omitempty"`
 } //@name PyPIYankRequest
 
 // YankResponse is the release after a yank or unyank.

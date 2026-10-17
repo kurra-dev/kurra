@@ -77,7 +77,7 @@ type DeprecationRequest struct {
 	// Reasons are one or more of Legacy, CriticalBugs and Other.
 	Reasons []string `json:"reasons" enums:"Legacy,CriticalBugs,Other"`
 	// Message is free text shown with the deprecation.
-	Message string `json:"message"`
+	Message string `json:"message,omitempty"`
 	// AlternatePackage names the package to use instead.
 	AlternatePackage *DeprecationAlternate `json:"alternate_package,omitempty"`
 } //@name NuGetDeprecationRequest

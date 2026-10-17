@@ -35,9 +35,9 @@ type addSigningKeyRequest struct {
 	// Label is a free-form name for the key(s), for example "release".
 	// For an rsa key it is the key name an apk signature refers to, for
 	// example "alpine-devel@lists.alpinelinux.org-4a6a0840".
-	Label string `json:"label"`
+	Label string `json:"label,omitempty"`
 	// KeyType is "openpgp" (the default) or "rsa".
-	KeyType string `json:"key_type" enums:"openpgp,rsa"`
+	KeyType string `json:"key_type,omitempty" enums:"openpgp,rsa"`
 	// PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
 	// form base64-encoded; for key_type rsa, one RSA public key as PEM
 	// (PKIX or PKCS#1). Private key material is refused.

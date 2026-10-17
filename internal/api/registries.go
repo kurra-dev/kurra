@@ -37,7 +37,7 @@ type createRegistryRequest struct {
 	Ecosystem   string `json:"ecosystem"`
 	Kind        string `json:"kind"` // "mirror" | "hosted"
 	Slug        string `json:"slug"`
-	DisplayName string `json:"display_name"` // defaults to the slug
+	DisplayName string `json:"display_name,omitempty"` // defaults to the slug
 	// Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
 	// registry accepts "attestations": "ignore", "accept" (the default) or
 	// "require-valid", and "attestation_publishers", a list of patterns ("*"
@@ -73,36 +73,36 @@ type createRegistryRequest struct {
 	// Helm), and is used only when the tenant's storage can presign;
 	// delivery_capability and delivery on the response say what applies.
 	// Changes are audited.
-	Settings map[string]any `json:"settings"`
+	Settings map[string]any `json:"settings,omitempty"`
 	// UpstreamURL is required for a mirror and not allowed for a hosted registry.
-	UpstreamURL string `json:"upstream_url"`
+	UpstreamURL string `json:"upstream_url,omitempty"`
 	// UpstreamCredentialID names an upstream credential of this tenant.
-	UpstreamCredentialID string `json:"upstream_credential_id"`
+	UpstreamCredentialID string `json:"upstream_credential_id,omitempty"`
 	// RetentionDays is how long the registry stays restorable after it is
 	// removed (1 to 3650, default 30).
-	RetentionDays *int `json:"retention_days"`
+	RetentionDays *int `json:"retention_days,omitempty"`
 	// StrictMode is for hosted registries only. On (the default): only
 	// names a reservation of the registry covers can be published.
-	StrictMode *bool `json:"strict_mode"`
+	StrictMode *bool `json:"strict_mode,omitempty"`
 } //@name CreateRegistryRequest
 
 // updateRegistryRequest changes only the fields present. Slug, ecosystem,
 // kind and addressing are immutable; sending any of them is a 422.
 type updateRegistryRequest struct {
-	DisplayName *string `json:"display_name"`
+	DisplayName *string `json:"display_name,omitempty"`
 	// Settings replaces the settings object; see createRegistryRequest.
-	Settings map[string]any `json:"settings"`
+	Settings map[string]any `json:"settings,omitempty"`
 	// UpstreamURL changes a mirror's upstream.
-	UpstreamURL *string `json:"upstream_url"`
+	UpstreamURL *string `json:"upstream_url,omitempty"`
 	// UpstreamCredentialID changes the credential reference; an empty
 	// string detaches it.
-	UpstreamCredentialID *string `json:"upstream_credential_id"`
+	UpstreamCredentialID *string `json:"upstream_credential_id,omitempty"`
 	// RetentionDays changes the restore window (1 to 3650).
-	RetentionDays *int `json:"retention_days"`
+	RetentionDays *int `json:"retention_days,omitempty"`
 	// StrictMode turns strict mode on or off for a hosted registry. On is
 	// the default: only names a reservation of the registry covers can be
 	// published. Needs a license that includes hosted registries.
-	StrictMode *bool `json:"strict_mode"`
+	StrictMode *bool `json:"strict_mode,omitempty"`
 } //@name UpdateRegistryRequest
 
 func validationFailure(c *gin.Context, field, message string) {

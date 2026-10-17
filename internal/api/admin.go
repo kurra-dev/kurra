@@ -64,7 +64,7 @@ func ValidateRoleName(ctx context.Context, rbacStore rbac.Store, tenantID, roleN
 type createTenantRequest struct {
 	Name string `json:"name"`
 	// Slug is optional: omitted, the server derives it from the name.
-	Slug string `json:"slug"`
+	Slug string `json:"slug,omitempty"`
 	// GrantCreator optionally adds the caller to the new tenant with this
 	// system role. The caller may only grant a role whose permissions they
 	// hold, and the grant counts against the organization's seat limit.
