@@ -203,6 +203,7 @@ func publishScenarios() []*engine.Scenario {
 			Category:    "publish",
 			Profile:     "enterprise",
 			Needs:       needsPublish,
+			Unless:      []engine.Capability{engine.CapMutableVersions},
 			Description: "A version cannot be published twice: the second attempt, with different content, is refused and the original stays.",
 			Run: func(c *engine.Ctx) {
 				original := published(c, "")
@@ -229,9 +230,9 @@ func publishScenarios() []*engine.Scenario {
 				pub := published(c, "")
 				public := c.Fixture(engine.FixtureSimple)
 				// The published package takes the public package's name.
-				pub.Name, pub.Spec = public.Name, public.Name+"@"+public.Version
+				pub.Name, pub.Spec = public.Name, public.Spec
 				pub.Resources = public.Resources
-				pub.Marker = "conformance-published:" + public.Name + "@" + public.Version
+				pub.Marker = "conformance-published:" + public.Spec
 
 				t := toHosted(c, public.Name, true)
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpPublish, pub))

@@ -84,14 +84,17 @@ func ociDigest(b []byte) string {
 }
 
 // OCIBuild builds an image.
-func OCIBuild(img OCIImage) OCIBuilt {
+func OCIBuild(img OCIImage) OCIBuilt { return OCIBuildMarked(img, OCIMarker(img.Repo)) }
+
+// OCIBuildMarked builds an image whose layer holds marker.
+func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 	var raw bytes.Buffer
 	tw := tar.NewWriter(&raw)
 	add := func(name, content string) {
 		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(content)), ModTime: time.Unix(1577836800, 0)})
 		_, _ = tw.Write([]byte(content))
 	}
-	add("marker.txt", OCIMarker(img.Repo))
+	add("marker.txt", marker)
 	if img.Size > 0 {
 		add("payload.dat", payload(img.Repo, img.Size))
 	}
