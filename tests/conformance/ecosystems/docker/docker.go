@@ -5,6 +5,7 @@ package docker
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -69,12 +70,13 @@ func (Adapter) ReservationPattern(name string) string {
 // Supports implements engine.Adapter. Images are pulled by the digest their
 // tag resolves to, which is how a signature is looked up. A signature that
 // verifies needs Sigstore's certificate authority, so only an image without
-// one and an image whose signature does not verify are served.
+// one and an image whose signature does not verify are served. An image is
+// pushed and its tag deleted with skopeo; a tag can be pushed again.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapFallsBack,
-		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapRedirectDelivery, engine.CapTokenChallenge, engine.CapTyposquat,
-		engine.CapUpstreamRefusalAs403:
+		engine.CapIntegrity, engine.CapMutableVersions, engine.CapNameJudgedOnFiles, engine.CapPublish, engine.CapRedirectDelivery,
+		engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUnpublish, engine.CapUpstreamRefusalAs403:
 		return true
 	}
 	return false
@@ -106,6 +108,15 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 	}
 	ns := "conf-" + tag
 	switch f {
+	case engine.FixturePublished:
+		repo := ns + "-pub/lib"
+		r := ref(repo)
+		// A client pushes an image to a hosted registry; the last request of the
+		// push is the manifest by tag. The image is not one the fixture
+		// registry serves, so its layer is asked for by the manifest's tag.
+		r.Resources[0].Publish, r.Resources[0].PublishMethod, r.Resources[0].PublishStatus = r.Resources[0].Metadata, http.MethodPut, http.StatusCreated
+		r.Marker = "conformance-published:" + repo + ":" + fixture.OCITag
+		return r, true
 	case engine.FixtureLookalike:
 		return ref("postgress"), true
 	case engine.FixtureNearLookalike:
@@ -196,8 +207,28 @@ skopeo copy %[2]s docker://%[3]s@$digest oci:%[5]s:%[4]s
 	return b.String()
 }
 
+// push copies an image whose layer holds marker to the registry. The harness
+// builds the image as an OCI layout and the container unpacks it, so no
+// container runtime is needed to make one.
+func push(repo, tag, marker string) string {
+	layout := fixture.OCILayout(fixture.OCIBuildMarked(fixture.OCIImage{Repo: repo}, marker), tag)
+	return fmt.Sprintf(`set -e
+dir=/work/push && rm -rf "$dir" && mkdir -p "$dir" && cd "$dir"
+echo %[1]s | base64 -d | tar -xz
+skopeo copy --dest-creds "conformance:$KURRA_OCI_TOKEN" oci:"$dir":%[2]s docker://"$KURRA_OCI_HOST"/%[3]s:%[2]s`,
+		base64.StdEncoding.EncodeToString(layout), tag, repo)
+}
+
 // Command implements engine.Adapter.
-func (Adapter) Command(_ engine.Op, ref engine.Ref) engine.Command {
+func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
+	im := images(ref.Spec)[0]
+	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", push(im.repo, im.tag, ref.Marker)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		script := fmt.Sprintf(`skopeo delete --creds "conformance:$KURRA_OCI_TOKEN" docker://"$KURRA_OCI_HOST"/%s:%s`, im.repo, im.tag)
+		return engine.Command{Argv: []string{"sh", "-c", script}, Timeout: 2 * time.Minute}
+	}
 	return engine.Command{Argv: []string{"sh", "-c", pull("$KURRA_OCI_HOST", images(ref.Spec), true)}, Timeout: 5 * time.Minute}
 }
 

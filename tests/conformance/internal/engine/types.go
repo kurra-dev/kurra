@@ -213,6 +213,9 @@ const (
 	// published, so kurra serves them from its cache without asking the
 	// upstream again.
 	CapImmutableVersions Capability = "immutable-versions"
+	// CapMutableVersions means a version label (an image tag) can be pointed at
+	// new content, so publishing it again with other content is not refused.
+	CapMutableVersions Capability = "mutable-versions"
 	// CapThrottleAs503 means kurra answers a download its upstream rate-limited
 	// with 503 and Retry-After, which the client retries, rather than 429.
 	CapThrottleAs503 Capability = "throttle-as-503"
