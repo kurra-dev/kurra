@@ -14,7 +14,26 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ProtonMail/go-crypto/openpgp"
 )
+
+// MavenSignature is how the files of a Maven artifact are signed.
+type MavenSignature string
+
+const (
+	// MavenUnsigned publishes no .asc.
+	MavenUnsigned MavenSignature = ""
+	// MavenSigned publishes an .asc by the key the registry is given.
+	MavenSigned MavenSignature = "signed"
+	// MavenBadSignature publishes an .asc by that key over other bytes than
+	// the file's, so it does not verify.
+	MavenBadSignature MavenSignature = "badsig"
+)
+
+// MavenPublicKey is the armored public key signed artifacts verify against: the
+// same key the apt fixture signs with.
+func MavenPublicKey() string { return APTPublicKey() }
 
 // MavenVersion is one released version of an artifact.
 type MavenVersion struct {
@@ -41,6 +60,8 @@ type MavenArtifact struct {
 	NoLastModified bool
 	// Size adds a deterministic payload of that many bytes to the jar.
 	Size int
+	// Sig signs the POM and the jar.
+	Sig MavenSignature
 }
 
 func (a MavenArtifact) versions() []MavenVersion {
@@ -67,6 +88,8 @@ func MavenDefaultArtifacts() []MavenArtifact {
 	}
 	return append(lookalikes, []MavenArtifact{
 		{Group: "conf", Artifact: "simple", Version: "1.0.0", Age: aged},
+		{Group: "conf", Artifact: "signed", Version: "1.0.0", Age: aged, Sig: MavenSigned},
+		{Group: "conf", Artifact: "badsig", Version: "1.0.0", Age: aged, Sig: MavenBadSignature},
 		{Group: "conf", Artifact: "transitive", Version: "1.0.0", Age: aged, Requires: []string{"conf:simple"}},
 		// Under a group of its own: a reservation covers a whole group, and the
 		// reservation scenarios need an artifact it leaves alone.
@@ -201,6 +224,16 @@ func (h *mavenHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			body = v.pom
 		case artifact + "-" + version + ".jar":
 			body = v.jar
+		case artifact + "-" + version + ".pom.asc", artifact + "-" + version + ".jar.asc":
+			if b.artifact.Sig == MavenUnsigned {
+				http.NotFound(w, r)
+				return
+			}
+			signed := v.pom
+			if strings.HasSuffix(base, ".jar.asc") {
+				signed = v.jar
+			}
+			body = mavenSignature(signed, b.artifact.Sig)
 		default:
 			http.NotFound(w, r)
 			return
@@ -261,6 +294,20 @@ func writeMaven(w http.ResponseWriter, _ *http.Request, body []byte, modified ti
 	}
 	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
 	_, _ = w.Write(body)
+}
+
+// mavenSignature is the armored detached signature of content.
+func mavenSignature(content []byte, sig MavenSignature) []byte {
+	good, _ := aptEntities()
+	signed := content
+	if sig == MavenBadSignature {
+		signed = append(append([]byte{}, content...), "tampered"...)
+	}
+	var out bytes.Buffer
+	if err := openpgp.ArmoredDetachSign(&out, good, bytes.NewReader(signed), nil); err != nil {
+		panic(err)
+	}
+	return out.Bytes()
 }
 
 func mavenMetadata(b *builtMavenArtifact) []byte {
