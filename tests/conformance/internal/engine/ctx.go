@@ -218,6 +218,15 @@ func (c *Ctx) StorageFault(rules ...fixture.Rule) {
 // Path prefixes a registry-relative path with the registry's proxy prefix.
 func (c *Ctx) Path(rel string) string { return c.Adapter.Prefix(c.Registry.Slug) + rel }
 
+// PublishPath is the path a publish of res is sent to: under the registry's
+// proxy prefix, or on the admin API when the package is uploaded there.
+func (c *Ctx) PublishPath(res Resource) string {
+	if !res.PublishAdmin {
+		return c.Path(res.Publish)
+	}
+	return strings.NewReplacer("{tenant}", c.Stack.TenantID, "{registry}", c.Registry.ID).Replace(res.Publish)
+}
+
 // Fixture resolves a logical fixture, failing the scenario if the adapter
 // lacks it.
 func (c *Ctx) Fixture(f Fixture) Ref {
@@ -298,6 +307,8 @@ func (c *Ctx) clientEnv() ClientEnv {
 		Token:       c.currentToken(),
 		AuthStyle:   c.authStyle,
 		CAPath:      caPath,
+		AdminURL:    "https://" + stack.KurraHost + ":" + stack.KurraPort + "/api/v1/tenants/" + c.Stack.TenantID,
+		RegistryID:  c.Registry.ID,
 	}
 }
 

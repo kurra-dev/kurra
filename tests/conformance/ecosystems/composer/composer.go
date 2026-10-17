@@ -4,6 +4,7 @@ package composer
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -57,14 +58,14 @@ func (Adapter) Authorization(token string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(engine.BasicUser+":"+token))
 }
 
-// Supports implements engine.Adapter. Packages reach a hosted Composer
-// registry through the admin API, not a Composer command, so publish is not
-// driven here.
+// Supports implements engine.Adapter. Composer has no command to publish: a
+// package reaches a hosted registry through the admin API, which the client
+// container drives with curl.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapLicense,
-		engine.CapLockfile, engine.CapLockfileURLs, engine.CapMetadataURLs, engine.CapRedirectDelivery,
-		engine.CapReleaseTime, engine.CapThrottleAs503, engine.CapTyposquat, engine.CapVersionFromMetadata:
+		engine.CapLockfile, engine.CapLockfileURLs, engine.CapMetadataURLs, engine.CapPublish, engine.CapRedirectDelivery,
+		engine.CapReleaseTime, engine.CapThrottleAs503, engine.CapTyposquat, engine.CapUnpublish, engine.CapVersionFromMetadata:
 		return true
 	}
 	return false
@@ -116,6 +117,17 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 	vendor := "conf-" + tag
 	single := func(base string) engine.Ref { return ref(vendor + "/" + base) }
 	switch f {
+	case engine.FixturePublished:
+		name := "conf-pub-" + tag + "/lib"
+		r := ref(name)
+		// A hosted registry serves the upload from files/, under a reference
+		// that names it, and takes the upload on the admin API.
+		res := &r.Resources[0]
+		res.Artifact = "/files/" + name + "/1.0.0/*.zip"
+		res.Publish, res.PublishAdmin = "/api/v1/tenants/{tenant}/registries/{registry}/composer-packages", true
+		res.PublishMethod, res.PublishStatus = "POST", http.StatusCreated
+		r.Marker = "conformance-published:" + name + "@1.0.0"
+		return r, true
 	case engine.FixtureLookalike:
 		return ref("symfony/consol"), true
 	case engine.FixtureNearLookalike:
@@ -183,6 +195,8 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 		"NO_COLOR":                 "1",
 		"KURRA_COMPOSER_REPO":      repo,
 		"KURRA_COMPOSER_CAFILE":    env.CAPath,
+		"KURRA_COMPOSER_API":       env.AdminURL + "/registries/" + env.RegistryID + "/composer-packages",
+		"KURRA_TOKEN":              env.Token,
 	}
 	if env.Token != "" {
 		basic := map[string]string{"username": engine.BasicUser, "password": env.Token}
@@ -214,10 +228,31 @@ mkdir -p %[1]s && cd %[1]s
 composer require --no-progress --no-audit %[4]q`, workdir, repo, cafile, spec)
 }
 
+// upload makes a package that holds marker and uploads it to the registry with
+// the admin API. curl fails on any status above 399, so a refusal fails the
+// command.
+func upload(name, version, marker string) string {
+	return fmt.Sprintf(`set -e
+dir=/work/upload && rm -rf "$dir" && mkdir -p "$dir/pkg/src" && cd "$dir/pkg"
+printf '{"name":%[1]q,"description":"conformance","type":"library","license":"MIT"}\n' > composer.json
+printf '%%s' %[2]q > src/MARKER
+zip -qr ../pkg.zip composer.json src
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$KURRA_COMPOSER_CAFILE" -H "Authorization: Bearer $KURRA_TOKEN" -F version=%[3]s -F zip=@../pkg.zip "$KURRA_COMPOSER_API"`, name, marker, version)
+}
+
+// remove takes a version of a package out of the registry with the admin API.
+func remove(name, version string) string {
+	return fmt.Sprintf(`curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$KURRA_COMPOSER_CAFILE" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -d '{"package":%[1]q,"version":%[2]q}' "$KURRA_COMPOSER_API/remove"`, name, version)
+}
+
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	name, version := splitSpec(ref.Spec)
 	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", upload(name, version, ref.Marker)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		return engine.Command{Argv: []string{"sh", "-c", remove(name, version)}, Timeout: 2 * time.Minute}
 	case engine.OpCI:
 		return engine.Command{Argv: []string{"sh", "-c", fmt.Sprintf("set -e; cd %s; rm -rf vendor; composer install --no-progress", workdir)}, Timeout: 5 * time.Minute}
 	default:
