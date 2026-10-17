@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/docker"
 	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/gomod"
 	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/helm"
+	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/helmoci"
 	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/maven"
 	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/npm"
 	"github.com/kurra-dev/kurra/tests/conformance/ecosystems/nuget"
@@ -21,5 +22,5 @@ import (
 
 // All returns the registered adapters.
 func All() []engine.Adapter {
-	return []engine.Adapter{npm.Adapter{}, cargo.Adapter{}, nuget.Adapter{}, pypi.Adapter{}, rubygems.Adapter{}, composer.Adapter{}, gomod.Adapter{}, maven.Adapter{}, terraform.Adapter{}, helm.Adapter{}, docker.Adapter{}, apt.Adapter{}, apk.Adapter{}, rpm.Adapter{}}
+	return []engine.Adapter{npm.Adapter{}, cargo.Adapter{}, nuget.Adapter{}, pypi.Adapter{}, rubygems.Adapter{}, composer.Adapter{}, gomod.Adapter{}, maven.Adapter{}, terraform.Adapter{}, helm.Adapter{}, helmoci.Adapter{}, docker.Adapter{}, apt.Adapter{}, apk.Adapter{}, rpm.Adapter{}}
 }

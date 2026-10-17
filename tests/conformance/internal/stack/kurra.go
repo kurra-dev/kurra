@@ -185,7 +185,9 @@ func (a *api) configureBucket(ctx context.Context, tenant string, b bucketReques
 	return nil
 }
 
-func (a *api) createMirror(ctx context.Context, tenant, ecosystem, slug, upstream string) (Registry, error) {
+// createMirror creates a mirror. settings are the ones its adapter needs it
+// created with, such as the OCI view of a Helm registry.
+func (a *api) createMirror(ctx context.Context, tenant, ecosystem, slug, upstream string, settings map[string]any) (Registry, error) {
 	var r Registry
 	body := map[string]any{
 		"ecosystem":    ecosystem,
@@ -194,9 +196,16 @@ func (a *api) createMirror(ctx context.Context, tenant, ecosystem, slug, upstrea
 		"display_name": slug,
 		"upstream_url": upstream,
 	}
+	all := map[string]any{}
 	if release := distroRelease[ecosystem]; release != "" {
 		// Advisories apply to a distro mirror's release only.
-		body["settings"] = map[string]any{"osv_release": release}
+		all["osv_release"] = release
+	}
+	for k, v := range settings {
+		all[k] = v
+	}
+	if len(all) > 0 {
+		body["settings"] = all
 	}
 	err := a.do(ctx, http.MethodPost, "/api/v1/tenants/"+tenant+"/registries", body, &r)
 	return r, err

@@ -592,9 +592,25 @@ func (c *Ctx) RequireSettingsRefused(settings map[string]any, want int) {
 	}
 }
 
-// PatchRegistry updates the scenario's registry.
+// PatchRegistry updates the scenario's registry. A patch of its settings
+// replaces them all, so the ones the adapter's mirrors are created with are kept.
 func (c *Ctx) PatchRegistry(body map[string]any) {
 	c.T.Helper()
+	if settings, ok := body["settings"].(map[string]any); ok {
+		kept := map[string]any{}
+		for k, v := range MirrorSettingsOf(c.Adapter) {
+			kept[k] = v
+		}
+		for k, v := range settings {
+			kept[k] = v
+		}
+		patched := map[string]any{}
+		for k, v := range body {
+			patched[k] = v
+		}
+		patched["settings"] = kept
+		body = patched
+	}
 	if _, err := c.Stack.Admin(c.Ctx, "PATCH", "/registries/"+c.Registry.ID, body, nil); err != nil {
 		c.T.Errorf("patch registry %v: %v", body, err)
 		c.T.FailNow()

@@ -60,7 +60,7 @@ func tenancyScenarios() []*engine.Scenario {
 				if _, ok := c.Adapter.(engine.HostAddressed); ok {
 					slug = "other-" + c.Tag()
 				}
-				reg, err := tenant.CreateMirror(c.Ctx, c.Stack, eco, slug, c.UpstreamURL())
+				reg, err := tenant.CreateMirror(c.Ctx, c.Stack, eco, slug, c.UpstreamURL(), engine.MirrorSettingsOf(c.Adapter))
 				if err != nil {
 					c.T.Errorf("create the second tenant's mirror: %v", err)
 					c.T.FailNow()

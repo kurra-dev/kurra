@@ -270,7 +270,7 @@ func (r *Runner) newCtx(ctx context.Context, t T, st *stack.Stack, scope *stack.
 	case hasURL:
 		upstream = u.UpstreamURL(scope.FixtureURL())
 	}
-	reg, err := st.CreateMirror(ctx, eco, "conf-"+scope.Tag, upstream)
+	reg, err := st.CreateMirror(ctx, eco, "conf-"+scope.Tag, upstream, MirrorSettingsOf(a))
 	if err != nil {
 		t.Errorf("create mirror: %v", err)
 		t.FailNow()
