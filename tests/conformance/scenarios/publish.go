@@ -26,6 +26,9 @@ type publishTarget struct {
 func toHosted(c *engine.Ctx, name string, override bool) publishTarget {
 	c.T.Helper()
 	t := publishTarget{Hosted: newHosted(c), Mirror: c.Registry, MirrorToken: c.Token}
+	if p, ok := c.Adapter.(engine.HostedPreparer); ok {
+		p.PrepareHosted(c, t.Hosted.ID)
+	}
 	if name != "" {
 		if status, id := reserve(c, t.Hosted.ID, name, override); id == "" {
 			c.T.Errorf("reserve %s = %d", name, status)

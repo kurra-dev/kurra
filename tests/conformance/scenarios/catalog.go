@@ -27,10 +27,17 @@ type catalogVersion struct {
 // whose name contains name.
 func catalogPackages(c *engine.Ctx, name string) []catalogRow {
 	c.T.Helper()
+	return catalogPackagesOf(c, ecosystem(c), name)
+}
+
+// catalogPackagesOf is catalogPackages for the ecosystem the catalog files the
+// package under, when it is not the registry's.
+func catalogPackagesOf(c *engine.Ctx, eco, name string) []catalogRow {
+	c.T.Helper()
 	var out struct {
 		Data []catalogRow `json:"data"`
 	}
-	c.Admin("GET", "/artifacts?"+url.Values{"ecosystem": {ecosystem(c)}, "name": {name}, "limit": {"50"}}.Encode(), nil, &out)
+	c.Admin("GET", "/artifacts?"+url.Values{"ecosystem": {eco}, "name": {name}, "limit": {"50"}}.Encode(), nil, &out)
 	return out.Data
 }
 
@@ -170,14 +177,15 @@ func catalogScenarios() []*engine.Scenario {
 				toHosted(c, ref.Name, false)
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpPublish, ref))
 
-				eventually(c, ref.Name+" in the catalog as hosted", func() bool {
-					rows := catalogPackages(c, ref.Name)
+				name, eco := orDefault(ref.HostedName, ref.Name), orDefault(ref.HostedEcosystem, ecosystem(c))
+				eventually(c, name+" in the catalog as hosted", func() bool {
+					rows := catalogPackagesOf(c, eco, name)
 					return len(rows) == 1 && rows[0].Hosted
 				})
 				var mirrors struct {
 					Data []catalogRow `json:"data"`
 				}
-				c.Admin("GET", "/artifacts?"+url.Values{"ecosystem": {ecosystem(c)}, "name": {ref.Name}, "mirror": {"true"}}.Encode(), nil, &mirrors)
+				c.Admin("GET", "/artifacts?"+url.Values{"ecosystem": {eco}, "name": {name}, "mirror": {"true"}}.Encode(), nil, &mirrors)
 				if len(mirrors.Data) != 0 {
 					c.T.Errorf("a mirror-only listing includes a hosted package: %+v", mirrors.Data)
 					c.T.FailNow()

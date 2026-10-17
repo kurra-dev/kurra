@@ -2,6 +2,7 @@
 package terraform
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -65,15 +66,15 @@ func address(name string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(name, "providers/"), "modules/")
 }
 
-// Supports implements engine.Adapter. Modules and providers reach a hosted
-// Terraform registry through the admin API, not a terraform command, so
-// publish is not driven here. Neither registry protocol has a flag for a
-// version, advisories or licenses.
+// Supports implements engine.Adapter. Terraform has no command to publish:
+// modules and providers reach a hosted registry through the admin API, which
+// the client container drives with curl. The scenarios publish providers.
+// Neither registry protocol has a flag for a version, advisories or licenses.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAuth, engine.CapBadSignature, engine.CapFallsBack, engine.CapIntegrity, engine.CapLockfile,
-		engine.CapNoRevalidation, engine.CapRedirectDelivery, engine.CapRegistrySignature, engine.CapReleaseTime,
-		engine.CapSignedPackage, engine.CapTyposquat, engine.CapVerifiesBeforeStoring:
+		engine.CapNoRevalidation, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature, engine.CapReleaseTime,
+		engine.CapSignedPackage, engine.CapTyposquat, engine.CapUnpublish, engine.CapVerifiesBeforeStoring:
 		return true
 	}
 	return false
@@ -187,6 +188,19 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		}
 	}
 	switch f {
+	case engine.FixturePublished:
+		r := prov("conf-pub-" + tag + "/lib")
+		// A mirror's catalog names a provider providers/namespace/type under
+		// terraform; a hosted registry's names it namespace/type under an
+		// ecosystem of its own.
+		r.HostedName, r.HostedEcosystem = "conf-pub-"+tag+"/lib", "terraform-providers-published"
+		// A hosted registry takes the provider on the admin API and serves it
+		// as a mirror does.
+		res := &r.Resources[0]
+		res.Publish, res.PublishAdmin = "/api/v1/tenants/{tenant}/registries/{registry}/terraform-providers", true
+		res.PublishMethod, res.PublishStatus = "POST", http.StatusCreated
+		r.Marker = "conformance-published:conf-pub-" + tag + "/lib@1.0.0"
+		return r, true
 	case engine.FixtureLookalike:
 		return prov("hashicorpp/azurerm"), true
 	case engine.FixtureNearLookalike:
@@ -248,6 +262,14 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 // Fixture implements engine.Adapter.
 func (a Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) { return a.fixtures(f, tag) }
 
+// PrepareHosted implements engine.HostedPreparer: a hosted registry takes a
+// provider only when its SHA256SUMS verifies against a key the registry holds.
+func (Adapter) PrepareHosted(c *engine.Ctx, registryID string) {
+	c.Admin("POST", "/registries/"+registryID+"/signing-keys", map[string]any{
+		"key_type": "openpgp", "label": "conformance", "public_key": fixture.TFPublishKey(),
+	}, nil)
+}
+
 // Setup implements engine.Adapter.
 func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 	vars := map[string]string{
@@ -259,6 +281,8 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 		"SSL_CERT_FILE":       env.CAPath,
 		"NO_COLOR":            "1",
 		"KURRA_TF_HOST":       env.Host,
+		"KURRA_TF_API":        env.AdminURL + "/registries/" + env.RegistryID + "/terraform-providers",
+		"KURRA_TOKEN":         env.Token,
 		"TF_PLUGIN_CACHE_DIR": "",
 	}
 	delete(vars, "TF_PLUGIN_CACHE_DIR")
@@ -306,9 +330,39 @@ mv .requirements.new .requirements
 } > main.tf`, appDir, name+"|"+version, name)
 }
 
+// upload builds the provider name at version, with marker in its binary and its
+// SHA256SUMS signed, and uploads it with the admin API. The files are made here
+// and sent as text, because the client container holds no key to sign with.
+// curl fails on any status above 399, so a refusal fails the command; it prints
+// the status it was answered.
+func upload(name, version, marker string) string {
+	ns, typ, _ := strings.Cut(name, "/")
+	p := fixture.NewTFPublishedProvider(typ, version, marker)
+	b64 := base64.StdEncoding.EncodeToString
+	return fmt.Sprintf(`set -e
+dir=/work/upload && rm -rf "$dir" && mkdir -p "$dir" && cd "$dir"
+echo %[1]s | base64 -d > %[2]s
+echo %[3]s | base64 -d > SHA256SUMS
+echo %[4]s | base64 -d > SHA256SUMS.sig
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_TOKEN" -F namespace=%[5]s -F type=%[6]s -F version=%[7]s -F shasums=@SHA256SUMS -F shasums_sig=@SHA256SUMS.sig -F package=@%[2]s "$KURRA_TF_API"`,
+		b64(p.Zip), p.ZipName, b64(p.Shasums), b64(p.Signature), ns, typ, version)
+}
+
+// remove takes a provider version out of the registry with the admin API.
+func remove(name, version string) string {
+	ns, typ, _ := strings.Cut(name, "/")
+	return fmt.Sprintf(`curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -d '{"namespace":%[1]q,"type":%[2]q,"version":%[3]q}' "$KURRA_TF_API/remove"`, ns, typ, version)
+}
+
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	name, version := splitSpec(ref.Spec)
+	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", upload(name, version, ref.Marker)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		return engine.Command{Argv: []string{"sh", "-c", remove(name, version)}, Timeout: 2 * time.Minute}
+	}
 	if op == engine.OpCI {
 		return engine.Command{Argv: []string{"sh", "-c", fmt.Sprintf("set -e; cd %s; rm -rf .terraform; terraform init -input=false -lockfile=readonly", appDir)}, Timeout: 5 * time.Minute}
 	}
