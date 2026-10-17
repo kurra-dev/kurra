@@ -26,8 +26,26 @@ type Profile struct {
 	// canary does not claim that hostname in such a stack: kurra shares the
 	// client network with it and would otherwise resolve to the canary.
 	PublicUpstream bool
+	// PublicHost is the hostname of that public registry; empty is npm's.
+	PublicHost string
+	// Fixture is the upstream protocol the fixture speaks (the fixture
+	// binary's -mode); empty is npm. The runner sets it from the adapter.
+	Fixture string
+	// HostRegistries makes kurra serve registries addressed by hostname
+	// (<slug>.RegistryBaseDomain), which Terraform and OCI clients need. The
+	// runner sets it for an adapter whose registries are.
+	HostRegistries bool
 	// Env overrides or adds kurra environment variables.
 	Env map[string]string
+}
+
+// PublicHostName is the hostname the stack answers for as the public registry
+// when PublicUpstream is set.
+func (p Profile) PublicHostName() string {
+	if p.PublicHost != "" {
+		return p.PublicHost
+	}
+	return PublicNPMHost
 }
 
 // Profiles are the named profiles scenarios may use.
@@ -56,7 +74,8 @@ func ProfileByName(name string) (Profile, bool) {
 // licence grants.
 const licenseFeatures = "sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection," +
 	"private_registry,hosted_registry,distributed_runtime,advisory_block,osv_proactive_sync," +
-	"private_network_allowlist,audit_export,workload_identity,minimum_age,registry_signatures"
+	"private_network_allowlist,audit_export,workload_identity,minimum_age,registry_signatures,license_compliance," +
+	"slsa_provenance"
 
 const (
 	enterpriseImage = "kurra-conformance-ee:dev"

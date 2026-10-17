@@ -264,6 +264,9 @@ func composerServeDistByReference(c *gin.Context, deps Deps, adapter *composerre
 	art := composerMirrorArtifact(reg, "dists/"+name+"/"+ref+"."+typ)
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	art.Name = name // after the storage key, which is fixed without it
+	if !composerDistNameGates(c, deps, principal, art) {
+		return
+	}
 	adapter.Resolve = func(ctx context.Context, _ registry.Artifact) (string, error) {
 		for _, suffix := range []string{"", "~dev"} {
 			doc := composerMirrorArtifact(reg, "p2/"+name+suffix+".json")
@@ -324,6 +327,9 @@ func composerServeDistByToken(c *gin.Context, deps Deps, adapter *composerregist
 	art := composerMirrorArtifact(reg, upstreamURL)
 	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
 	art.Name = name // after the storage key, which is fixed without it
+	if !composerDistNameGates(c, deps, principal, art) {
+		return
+	}
 	composerSetDistVersion(c, deps, principal, reg, adapter, &art, name, func(dist map[string]any) bool {
 		u, _ := dist["url"].(string)
 		return u == upstreamURL
@@ -334,13 +340,17 @@ func composerServeDistByToken(c *gin.Context, deps Deps, adapter *composerregist
 // composerSetDistVersion names a dist's package and version on art, as the
 // provider document lists them, so the advisory gate and the catalog can act
 // on a download that carries only a commit reference. The storage key is
-// already fixed and does not change. Only done when a gate is configured; a
-// lookup that fails leaves the version empty and the download unchecked.
+// already fixed and does not change. With no gate configured it is done only
+// for a dist not yet cached, which is when the catalog records it, so a cached
+// dist is served without asking the repository; a lookup that fails leaves the
+// version empty and the download unchecked.
 func composerSetDistVersion(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *composerregistry.Adapter, art *registry.Artifact, name string, match func(dist map[string]any) bool) {
-	if deps.Gateway.Blocklist == nil {
-		return
-	}
 	ctx := c.Request.Context()
+	if deps.Gateway.Blocklist == nil {
+		if cached, err := deps.Gateway.ExistsDirect(ctx, principal, *art); err != nil || cached {
+			return
+		}
+	}
 	for _, suffix := range []string{"", "~dev"} {
 		doc := composerMirrorArtifact(reg, "p2/"+name+suffix+".json")
 		res, err := deps.Gateway.FetchMetadataLiveStale(ctx, principal, doc, adapter)
@@ -359,15 +369,19 @@ func composerSetDistVersion(c *gin.Context, deps Deps, principal auth.Principal,
 	}
 }
 
+// composerDistNameGates runs the controls that need only the package's name,
+// before the provider document is read for the version: a package refused by
+// its name must not cost the upstream a request.
+func composerDistNameGates(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
+	return checkEcosystemEnabled(c, deps, principal, art) && checkReputationGate(c, deps, principal, art)
+}
+
 // composerServeDist fetches a dist through the cache and streams it. The
 // registry's credential reaches only the repository's own origin (see
 // composerregistry.Adapter.FetchWithCredential). A rate-limited upstream is a
 // 503 with Retry-After, which Composer retries.
 func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art registry.Artifact, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
-	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
-		return
-	}
 	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, deps, principal, art, adapter) {
 		return
 	}

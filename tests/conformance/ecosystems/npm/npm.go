@@ -4,6 +4,7 @@ package npm
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -37,6 +38,12 @@ func (Adapter) Mirror() (string, string) { return "npm", perm.NPMPull }
 // Prefix implements engine.Adapter.
 func (Adapter) Prefix(slug string) string { return "/npm/" + slug }
 
+// FixtureMode implements engine.Adapter.
+func (Adapter) FixtureMode() string { return "npm" }
+
+// PublicHost implements engine.PublicHoster.
+func (Adapter) PublicHost() string { return "registry.npmjs.org" }
+
 // DirectHosts implements engine.Adapter.
 func (Adapter) DirectHosts() []string {
 	return []string{"registry.npmjs.org", "registry.yarnpkg.com"}
@@ -47,7 +54,7 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAuth, engine.CapScoped, engine.CapIntegrity, engine.CapView, engine.CapReleaseTime,
 		engine.CapRedirectDelivery, engine.CapTyposquat, engine.CapLockfile, engine.CapAuthBasic,
-		engine.CapAudit, engine.CapPing, engine.CapPublish:
+		engine.CapAudit, engine.CapAdvisory, engine.CapAttestation, engine.CapBadAttestation, engine.CapRetries429, engine.CapMetadataURLs, engine.CapValidatesMetadata, engine.CapUpstreamRefusalStatus, engine.CapListingMarker, engine.CapLockfileURLs, engine.CapLockfileRepoint, engine.CapUnpublish, engine.CapHeadArtifact, engine.CapLicense, engine.CapRegistrySignature, engine.CapExactReservations, engine.CapBadSignature, engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapPing, engine.CapPublish:
 		return true
 	}
 	return false
@@ -69,6 +76,7 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return engine.Ref{
 			Fixture:   f,
 			Name:      n,
+			Version:   "1.0.0",
 			Spec:      n + "@1.0.0",
 			Resources: []engine.Resource{resource(n, "1.0.0")},
 			Marker:    strings.TrimSpace(fixture.NPMMarker(n, "1.0.0")),
@@ -78,6 +86,7 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return engine.Ref{
 			Fixture:   f,
 			Name:      n,
+			Version:   "1.0.0",
 			Spec:      n + "@1.0.0",
 			Resources: []engine.Resource{resource(n, "1.0.0")},
 			Marker:    strings.TrimSpace(fixture.NPMMarker(n, "1.0.0")),
@@ -86,17 +95,20 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 	switch f {
 	case engine.FixturePublished:
 		n := name("conf-pub")
+		res := resource(n, "1.0.0")
+		res.Publish, res.PublishStatus = "/"+n, http.StatusCreated
 		return engine.Ref{
 			Fixture:   f,
 			Name:      n,
+			Version:   "1.0.0",
 			Spec:      n + "@1.0.0",
-			Resources: []engine.Resource{resource(n, "1.0.0")},
+			Resources: []engine.Resource{res},
 			Marker:    "conformance-published:" + n + "@1.0.0",
 		}, true
 	case engine.FixtureLookalike:
 		return fixed("lodahs"), true
 	case engine.FixtureNearLookalike:
-		return fixed("reactjs"), true
+		return fixed("typescrpts"), true
 	case engine.FixtureUnrelatedName:
 		return fixed("chalk-ui"), true
 	case engine.FixtureSimple:
@@ -107,6 +119,12 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return single("conf-large"), true
 	case engine.FixtureBadIntegrity:
 		return single("conf-invalid-integrity"), true
+	case engine.FixtureSigned:
+		return single("conf-signed"), true
+	case engine.FixtureBadSignature:
+		return single("conf-bad-signature"), true
+	case engine.FixtureBadAttestation:
+		return single("conf-bad-attestation"), true
 	case engine.FixtureFresh:
 		return single("conf-fresh"), true
 	case engine.FixtureAged:
@@ -139,6 +157,7 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return engine.Ref{
 			Fixture:   f,
 			Name:      n,
+			Version:   "1.0.0",
 			Spec:      n + "@1.0.0",
 			Resources: []engine.Resource{{Metadata: "/" + n}},
 		}, true

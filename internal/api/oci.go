@@ -19,7 +19,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
@@ -515,6 +514,9 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 	}
 	rc, hit := d.Body, d.Hit
 	defer func() { _ = rc.Close() }()
+	if !head {
+		setArtifactCacheStatus(c, hit)
+	}
 
 	served := false
 	var n int64
@@ -649,6 +651,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID stri
 		c.Header("Content-Type", mt)
 	}
 	c.Header("Docker-Content-Digest", parsed.Ref)
+	setArtifactCacheStatus(c, hit)
 	ociWriteBody(c, http.StatusOK, "", body)
 
 	// Response already written — see postResponseContext's doc for why
@@ -805,18 +808,12 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	// at this whole-name grain anyway, which is also the grain Blocklist.Check
 	// resolves to for the digest-addressed path. handleFetchError gives this
 	// the identical 451 response a blocked digest-addressed fetch gets.
+	// The gateway's own check also indexes the refusal, so a tag pull that is
+	// turned away shows in the blocked-artifacts index like a digest pull.
 	ctx := c.Request.Context()
-	if deps.Blocklist != nil {
-		verdict, err := deps.Blocklist.Check(ctx, principal, art)
-		if err != nil {
-			// Same "degrade to allow" posture as cache.checkBlocklist's own
-			// doc: a governance-store hiccup must never turn into "every
-			// tag pull fails."
-			slog.WarnContext(ctx, "governance check failed, allowing", "ecosystem", ecosystem, "name", repo, "err", err)
-		} else if verdict.Decision != policy.Allow {
-			handleFetchError(c, deps, art, &cache.ErrArtifactBlocked{Artifact: art, Verdict: verdict})
-			return
-		}
+	if err := deps.Gateway.CheckBlocklist(ctx, principal, art); err != nil {
+		handleFetchError(c, deps, art, err)
+		return
 	}
 
 	res, err := deps.Gateway.FetchMetadataLiveThrottled(c.Request.Context(), principal, art, adapter)

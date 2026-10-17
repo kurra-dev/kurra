@@ -1145,6 +1145,8 @@ func TestOCIProxyGetAuthenticated_BlocklistDeniesBeforeReachingUpstream(t *testi
 
 	deps, upstreams, _ := newOCITestDeps(t)
 	deps.Blocklist = &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by an admin"}}}
+	// Production sets the gateway's blocklist to the same checker.
+	deps.Gateway.Blocklist = deps.Blocklist
 	upstreams.byHostname["mirror.test"] = ociTestUpstream{
 		TenantID: "t1", Ecosystem: "docker", UpstreamHost: strings.TrimPrefix(upstreamSrv.URL, "http://"),
 	}

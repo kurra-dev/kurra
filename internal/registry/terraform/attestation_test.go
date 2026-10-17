@@ -102,11 +102,17 @@ func newTFTestServer(t *testing.T, namespace, typ, version string, signingKeyASC
 		// file itself is shared.
 		platform := r.URL.Path[len(fmt.Sprintf("/v1/providers/%s/%s/%s/download/", namespace, typ, version)):]
 		filename := fmt.Sprintf("terraform-provider-%s_%s_%s.zip", typ, version, filenameSuffix(platform))
+		loc := func(p string) string {
+			if tfRelativeURLs {
+				return p
+			}
+			return srv.URL + p
+		}
 		doc := map[string]any{
 			"filename":              filename,
-			"download_url":          srv.URL + "/zip",
-			"shasums_url":           srv.URL + "/shasums",
-			"shasums_signature_url": srv.URL + "/sig",
+			"download_url":          loc("/zip"),
+			"shasums_url":           loc("/shasums"),
+			"shasums_signature_url": loc("/sig"),
 		}
 		if signingKeyASCII != "" {
 			doc["signing_keys"] = map[string]any{
@@ -117,6 +123,36 @@ func newTFTestServer(t *testing.T, namespace, typ, version string, signingKeyASC
 	})
 
 	return &tfTestServer{Server: srv, hits: hits}
+}
+
+// tfRelativeURLs makes the test server name its files relative to the
+// download document, as a registry may.
+var tfRelativeURLs bool
+
+// A registry that names the SHA256SUMS and its signature relative to the
+// download document is verified like one that names them in full.
+func TestFetchVerifiedProviderArchive_RelativeShasumsURLs(t *testing.T) {
+	tfRelativeURLs = true
+	t.Cleanup(func() { tfRelativeURLs = false })
+
+	signer := newTestEntity(t)
+	zip := []byte("fake provider zip contents")
+	filename := "terraform-provider-widget_1.0.0_linux_amd64.zip"
+	var sums bytes.Buffer
+	fmt.Fprintf(&sums, "%s  %s\n", sha256Hex(zip), filename)
+	srv := newTFTestServer(t, "acme", "widget", "1.0.0", armoredPublicKey(t, signer), zip, sums.Bytes(), detachSign(t, signer, sums.Bytes()))
+	defer srv.Close()
+
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers", Attestations: &fakeRecorder{}}
+	art := registry.Artifact{Ecosystem: "terraform", Name: "providers/acme/widget", Version: "1.0.0", Platform: "linux_amd64", Path: srv.URL + "/zip"}
+	rc, err := a.Fetch(registry.WithTenantID(context.Background(), "tenant-1"), art)
+	if err != nil {
+		t.Fatalf("Fetch: %v", err)
+	}
+	defer rc.Close()
+	if got, _ := io.ReadAll(rc); !bytes.Equal(got, zip) {
+		t.Fatalf("Fetch body = %q, want %q", got, zip)
+	}
 }
 
 // filenameSuffix turns platform's "os/arch" URL path segments into the

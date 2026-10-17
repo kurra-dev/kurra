@@ -29,6 +29,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -250,6 +251,19 @@ func (a *Adapter) fetchProviderDownloadMeta(ctx context.Context, metaURL string,
 	}
 	if meta.Filename == "" || meta.ShasumsURL == "" || meta.ShasumsSignatureURL == "" {
 		return meta, errors.New("download metadata missing filename/shasums_url/shasums_signature_url")
+	}
+	// The registry may name them relative to the document, as it may name the
+	// download itself.
+	base, err := url.Parse(metaURL)
+	if err != nil {
+		return meta, fmt.Errorf("metadata url: %w", err)
+	}
+	for _, field := range []*string{&meta.ShasumsURL, &meta.ShasumsSignatureURL} {
+		ref, err := base.Parse(*field)
+		if err != nil {
+			return meta, fmt.Errorf("download metadata url %q: %w", *field, err)
+		}
+		*field = ref.String()
 	}
 	return meta, nil
 }

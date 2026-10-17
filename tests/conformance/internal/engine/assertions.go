@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/trace"
@@ -195,7 +196,7 @@ func RequireRequestCount(t T, r *Run, m trace.Matcher, n int) {
 // thing more than once: it treated the answer as transient.
 func RequireRetried(t T, r *Run, m trace.Matcher) {
 	t.Helper()
-	if got := trace.Find(r.Proxy, m); len(got) < 2 {
+	if got := answered(r, trace.Find(r.Proxy, m)); len(got) < 2 {
 		fail(t, r, "the client retries "+m.String(), fmt.Sprintf("%d request(s):\n%s", len(got), trace.Format(got)))
 	}
 }
@@ -204,9 +205,25 @@ func RequireRetried(t T, r *Run, m trace.Matcher) {
 // took the answer as final.
 func RequireNotRetried(t T, r *Run, m trace.Matcher) {
 	t.Helper()
-	if got := trace.Find(r.Proxy, m); len(got) != 1 {
+	if got := answered(r, trace.Find(r.Proxy, m)); len(got) != 1 {
 		fail(t, r, "the client asks once for "+m.String(), fmt.Sprintf("%d request(s):\n%s", len(got), trace.Format(got)))
 	}
+}
+
+// answered leaves out the requests kurra answered 401 to a client that sends
+// its credentials only after being challenged: it asks for every URL twice,
+// and that is not a retry.
+func answered(r *Run, events []trace.Event) []trace.Event {
+	if !r.challenges {
+		return events
+	}
+	var out []trace.Event
+	for _, e := range events {
+		if e.Status != http.StatusUnauthorized {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // RequireUpstreamCount requires exactly n upstream requests matching m.

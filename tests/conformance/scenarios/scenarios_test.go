@@ -12,7 +12,7 @@ func TestAllScenariosAreWellFormed(t *testing.T) {
 		"install": true, "cache": true, "failures": true, "auth": true, "security": true,
 		"delivery": true, "age": true, "governance": true, "advisory": true,
 		"reputation": true, "reservations": true, "settings": true,
-		"lockfile": true, "audit": true, "publish": true,
+		"lockfile": true, "audit": true, "publish": true, "catalog": true, "license": true, "signature": true, "attestation": true, "tenancy": true,
 	}
 	seen := map[string]bool{}
 	for _, s := range All() {
@@ -107,7 +107,7 @@ func TestCapabilityNeedsAreKnown(t *testing.T) {
 		engine.CapAuth: true, engine.CapScoped: true, engine.CapLockfile: true,
 		engine.CapIntegrity: true, engine.CapView: true, engine.CapReleaseTime: true,
 		engine.CapRedirectDelivery: true, engine.CapTyposquat: true,
-		engine.CapAuthBasic: true, engine.CapAudit: true, engine.CapPing: true, engine.CapPublish: true,
+		engine.CapAuthBasic: true, engine.CapAudit: true, engine.CapAdvisory: true, engine.CapMetadataURLs: true, engine.CapValidatesMetadata: true, engine.CapUpstreamRefusalStatus: true, engine.CapAuthChallenge: true, engine.CapListingMarker: true, engine.CapLockfileURLs: true, engine.CapLockfileRepoint: true, engine.CapUnpublish: true, engine.CapHeadArtifact: true, engine.CapLicense: true, engine.CapRegistrySignature: true, engine.CapExactReservations: true, engine.CapAttestation: true, engine.CapRetries429: true, engine.CapBadAttestation: true, engine.CapBadSignature: true, engine.CapSignedPackage: true, engine.CapDenialAsNotFound: true, engine.CapPing: true, engine.CapPublish: true, engine.CapFallsBack: true, engine.CapThrottleAs503: true, engine.CapRepeatsLookups: true, engine.CapUnsignedPackage: true, engine.CapVerifiesBeforeStoring: true, engine.CapNoRevalidation: true, engine.CapNameJudgedOnFiles: true, engine.CapTokenChallenge: true, engine.CapUpstreamRefusalAs403: true, engine.CapImmutableVersions: true, engine.CapVersionFromMetadata: true,
 	}
 	for _, s := range All() {
 		for _, n := range s.Needs {

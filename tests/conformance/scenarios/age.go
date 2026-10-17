@@ -84,11 +84,12 @@ func ageScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "min-age-falls-back-to-older-version",
-			Category:    "age",
-			Profile:     "enterprise",
-			Needs:       needsAge,
-			Description: "When the newest version is too new, the package's listing still names it, marked where the format allows, and the client resolves the newest version that is old enough.",
+			Name:     "min-age-too-new-latest-version",
+			Category: "age",
+			Profile:  "enterprise",
+			Needs:    needsAge,
+			Description: "When the newest version is too new, the package's listing still names it. Where the format can mark it with the reason " +
+				"the client resolves the newest version that is old enough; elsewhere the client picks it and the download is refused with the reason.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureMultiVersion)
 				older, newer := ref.At(ref.Releases[0]), ref.At(ref.Releases[1])
@@ -100,18 +101,27 @@ func ageScenarios() []*engine.Scenario {
 				c.Settings(minAge)
 				c.FreshClient()
 				run := c.RunRef(engine.OpInstall, ref)
-				engine.RequireSuccess(c.T, run)
-				engine.RequirePresence(c.T, c, older, engine.Intact)
 
 				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata, Body: true})
 				engine.RequireHTTPStatus(c.T, listing, 200)
-				engine.RequireBodyContains(c.T, listing, `"2.0.0"`)
-				engine.RequireBodyContains(c.T, listing, `"1.0.0"`)
-				if c.Spec.Ecosystem == "npm" {
-					// npm marks the version deprecated with the reason, which keeps a range
-					// on an old enough release while an exact pin reaches the refusal.
-					engine.RequireBodyContains(c.T, listing, `"deprecated":"Access is denied`)
+				for _, rel := range ref.Releases {
+					engine.RequireBodyContains(c.T, listing, rel.Version)
 				}
+
+				if c.Adapter.Supports(engine.CapListingMarker) {
+					// The version is marked deprecated or yanked with the reason, which
+					// keeps a range on an old enough release.
+					engine.RequireSuccess(c.T, run)
+					engine.RequirePresence(c.T, c, older, engine.Intact)
+					engine.RequireBodyContains(c.T, listing, "Access is denied")
+					return
+				}
+				engine.RequireFailure(c.T, run)
+				engine.RequireProxyRequest(c.T, run, artifact(c, artifactResource(newer)).Status(451))
+				engine.RequirePresence(c.T, c, newer, engine.Absent)
+				c.FreshClient()
+				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, older))
+				engine.RequirePresence(c.T, c, older, engine.Intact)
 			},
 		},
 		{

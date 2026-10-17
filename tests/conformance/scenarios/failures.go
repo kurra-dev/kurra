@@ -1,6 +1,7 @@
 package scenarios
 
 import (
+	"net/http"
 	"time"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
@@ -9,21 +10,27 @@ import (
 )
 
 // metadataFault runs an install of the simple fixture with fault applied to
-// every upstream path, and requires a clean failure: non-zero exit, nothing
-// half-installed, and no attempt to go around the proxy (checked for every
-// scenario by the runner).
+// the package's upstream metadata, and requires a clean failure: non-zero
+// exit, nothing half-installed, and no attempt to go around the proxy
+// (checked for every scenario by the runner).
 func metadataFault(name, fault, description string, retry retryExpect) *engine.Scenario {
 	return &engine.Scenario{
 		Name:        name,
 		Category:    "failures",
 		Description: description,
 		Run: func(c *engine.Ctx) {
-			c.Fault(fixture.Rule{Path: "/**", Fault: fault})
+			res := artifactResource(c.Fixture(engine.FixtureSimple))
+			c.Fault(fixture.Rule{Path: res.Metadata, Fault: fault})
 			run := c.Run(engine.OpInstall, engine.FixtureSimple)
 			engine.RequireFailure(c.T, run)
 			engine.RequireNoPartialInstall(c.T, c, run.Ref)
 			engine.RequirePresence(c.T, c, run.Ref, engine.Absent)
-			engine.RequireNoProxyRequest(c.T, run, trace.GET(c.Path("/**")).Status(200))
+			// An index that kurra passes on line by line is the client's to
+			// reject, so a malformed one may still be answered 200.
+			if fault != "badjson" || c.Adapter.Supports(engine.CapValidatesMetadata) {
+				engine.RequireNoProxyRequest(c.T, run, meta(c, res).Status(200))
+			}
+			engine.RequireNoProxyRequest(c.T, run, artifact(c, res).Status(200))
 			requireRetryBehaviour(c, run, retry)
 			c.T.Logf("%s: client made %d proxy request(s) before giving up", name, len(run.Proxy))
 		},
@@ -38,6 +45,9 @@ type retryExpect int
 const (
 	retryUnchecked retryExpect = iota
 	retries
+	// retriesRateLimit is retries for a client that retries a 429 at all; pip,
+	// for one, does not.
+	retriesRateLimit
 	givesUp
 )
 
@@ -45,10 +55,27 @@ func requireRetryBehaviour(c *engine.Ctx, run *engine.Run, want retryExpect) {
 	c.T.Helper()
 	listing := meta(c, artifactResource(run.Ref))
 	switch want {
+	case retriesRateLimit:
+		if c.Adapter.Supports(engine.CapRetries429) {
+			engine.RequireRetried(c.T, run, listing)
+		}
 	case retries:
-		engine.RequireRetried(c.T, run, listing)
+		// A client that turns to another endpoint after a failed lookup
+		// does not ask again for the same thing.
+		if !c.Adapter.Supports(engine.CapFallsBack) {
+			engine.RequireRetried(c.T, run, listing)
+		}
 	case givesUp:
-		engine.RequireNotRetried(c.T, run, listing)
+		// An ecosystem that tells the client the upstream's refusal ends the
+		// request; one that answers 502 for it leaves the retry to the client.
+		switch {
+		case c.Adapter.Supports(engine.CapUpstreamRefusalStatus):
+			engine.RequireNotRetried(c.T, run, listing)
+		case c.Adapter.Supports(engine.CapUpstreamRefusalAs403):
+			engine.RequireProxyRequest(c.T, run, listing.Status(http.StatusForbidden))
+		default:
+			engine.RequireProxyRequest(c.T, run, listing.Status(http.StatusBadGateway))
+		}
 	}
 }
 
@@ -62,13 +89,15 @@ func failureScenarios() []*engine.Scenario {
 				run := c.Run(engine.OpInstall, engine.FixtureMissing)
 				engine.RequireFailure(c.T, run)
 				engine.RequireProxyRequest(c.T, run, meta(c, run.Ref.Resources[0]).Status(404))
-				engine.RequireNotRetried(c.T, run, meta(c, run.Ref.Resources[0]))
+				if !c.Adapter.Supports(engine.CapRepeatsLookups) {
+					engine.RequireNotRetried(c.T, run, meta(c, run.Ref.Resources[0]))
+				}
 				engine.RequirePresence(c.T, c, run.Ref, engine.Absent)
 			},
 		},
 		metadataFault("upstream-401", "status:401", "An upstream that rejects kurra's credentials fails the client without exposing partial state, and is not retried as if transient.", givesUp),
 		metadataFault("upstream-403", "status:403", "An upstream that forbids the package fails the client cleanly, and is not retried as if transient.", givesUp),
-		metadataFault("upstream-429", "status:429", "An upstream rate limit fails the client cleanly after it retries.", retries),
+		metadataFault("upstream-429", "status:429", "An upstream rate limit fails the client cleanly after it retries.", retriesRateLimit),
 		metadataFault("upstream-500", "status:500", "An upstream server error fails the client cleanly after it retries.", retries),
 		metadataFault("upstream-502", "status:502", "An upstream bad-gateway fails the client cleanly after it retries.", retries),
 		metadataFault("upstream-503", "status:503", "An upstream outage fails the client cleanly after it retries.", retries),
@@ -109,7 +138,7 @@ func failureScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureLarge)
 				res := artifactResource(ref)
-				c.Fault(fixture.Rule{Path: res.Artifact, Fault: "truncate"})
+				c.Fault(fixture.Rule{Path: res.UpstreamPath(), Fault: "truncate"})
 				run := c.Run(engine.OpInstall, engine.FixtureLarge)
 				engine.RequireFailure(c.T, run)
 				engine.RequireNoPartialInstall(c.T, c, ref)
@@ -120,7 +149,9 @@ func failureScenarios() []*engine.Scenario {
 				c.FreshClient()
 				retry := c.Run(engine.OpInstall, engine.FixtureLarge)
 				engine.RequireSuccess(c.T, retry)
-				engine.RequireCacheMiss(c.T, retry, artifact(c, res))
+				// Fetched from the upstream afresh: a client that asked with HEAD
+				// first has filled the cache before its GET.
+				engine.RequireUpstreamRequest(c.T, retry, upstreamArtifact(res))
 				engine.RequirePresence(c.T, c, ref, engine.Intact)
 			},
 		},
@@ -132,7 +163,7 @@ func failureScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				res := artifactResource(ref)
-				c.Fault(fixture.Rule{Path: res.Artifact, Fault: "corrupt"})
+				c.Fault(fixture.Rule{Path: res.UpstreamPath(), Fault: "corrupt"})
 				run := c.Run(engine.OpInstall, engine.FixtureSimple)
 				engine.RequireFailure(c.T, run)
 				engine.RequirePresence(c.T, c, ref, engine.Absent)
@@ -141,7 +172,9 @@ func failureScenarios() []*engine.Scenario {
 				c.FreshClient()
 				retry := c.Run(engine.OpInstall, engine.FixtureSimple)
 				engine.RequireSuccess(c.T, retry)
-				engine.RequireCacheMiss(c.T, retry, artifact(c, res))
+				// Fetched from the upstream afresh: a client that asked with HEAD
+				// first has filled the cache before its GET.
+				engine.RequireUpstreamRequest(c.T, retry, upstreamArtifact(res))
 				engine.RequirePresence(c.T, c, ref, engine.Intact)
 			},
 		},
@@ -163,7 +196,7 @@ func failureScenarios() []*engine.Scenario {
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				res := artifactResource(ref)
-				c.Fault(fixture.Rule{Path: res.Metadata, Fault: "redirect:http://fixture:8080" + res.Metadata + "?r=1", Count: 1})
+				c.Fault(fixture.Rule{Path: res.Metadata, Fault: "redirect:" + c.Scope.FixtureURL() + res.Metadata + "?r=1", Count: 1})
 				run := c.Run(engine.OpInstall, engine.FixtureSimple)
 				engine.RequireSuccess(c.T, run)
 				engine.RequireNoProxyRequest(c.T, run, trace.Req("/**").Status(302))

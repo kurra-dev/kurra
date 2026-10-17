@@ -38,12 +38,17 @@ type Session struct {
 }
 
 // newSession starts a client container for spec configured by setup.
-func newSession(ctx context.Context, st *stack.Stack, spec ClientSpec, setup ClientSetup) (*Session, error) {
+func newSession(ctx context.Context, st *stack.Stack, spec ClientSpec, setup ClientSetup, hosts []string) (*Session, error) {
 	files := make([]stack.ClientFile, len(setup.Files))
 	for i, f := range setup.Files {
 		files[i] = stack.ClientFile{Path: f.Path, Content: f.Content, Mode: f.Mode}
 	}
-	id, closeFn, err := st.NewClient(ctx, spec.Image, setup.Env, files)
+	if spec.Build != "" {
+		if err := stack.EnsureClientImage(ctx, spec.Image, spec.Build); err != nil {
+			return nil, err
+		}
+	}
+	id, closeFn, err := st.NewClient(ctx, spec.Image, setup.Env, files, hosts)
 	if err != nil {
 		return nil, err
 	}

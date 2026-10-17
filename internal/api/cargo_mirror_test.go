@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -391,6 +392,21 @@ func TestCargoMirror_UnknownCrateIs404(t *testing.T) {
 	}
 	if env.a.dlHits.Load() != 0 {
 		t.Fatal("the download host was asked for an unknown crate")
+	}
+}
+
+// A crate refused by name costs the upstream nothing: its checksum and
+// download location are not looked up first.
+func TestCargoMirror_RefusedCrateIsNotLookedUpUpstream(t *testing.T) {
+	env := newCargoMirrorEnv(t)
+	env.deps.Gateway.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"one edit from a popular package"}}}
+
+	rec := env.get("/cargo/mirror-a/api/v1/crates/foo/1.0.0/download")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+	if env.a.totalHits() != 0 {
+		t.Fatalf("the upstream was asked %d time(s) for a refused crate", env.a.totalHits())
 	}
 }
 

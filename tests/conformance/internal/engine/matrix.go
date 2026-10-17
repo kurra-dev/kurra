@@ -15,6 +15,9 @@ type Scenario struct {
 	// Needs are capabilities the adapter must support; otherwise the cell
 	// is skipped.
 	Needs []Capability
+	// Unless are capabilities that make the scenario meaningless; an adapter
+	// that supports one skips the cell.
+	Unless []Capability
 	// Serial scenarios run one at a time, after the parallel ones, because
 	// they are sensitive to machine load (timeouts).
 	Serial bool
@@ -84,6 +87,11 @@ func Matrix(adapters []Adapter, scenarios []*Scenario, f Filter) []Cell {
 				}
 				if len(missing) > 0 {
 					cell.Skip = "client lacks capability: " + strings.Join(missing, ", ")
+				}
+				for _, not := range s.Unless {
+					if a.Supports(not) {
+						cell.Skip = "not applicable: the registry has capability " + string(not)
+					}
 				}
 				cells = append(cells, cell)
 			}

@@ -79,7 +79,8 @@ func publishScenarios() []*engine.Scenario {
 
 				pub := c.RunRef(engine.OpPublish, ref)
 				engine.RequireSuccess(c.T, pub)
-				engine.RequireProxyRequest(c.T, pub, trace.Req(c.Path("/"+ref.Name)).Status(http.StatusCreated))
+				res := artifactResource(ref)
+				engine.RequireProxyRequest(c.T, pub, trace.Req(c.Path(res.Publish)).Status(res.PublishStatus))
 				requireOnlyExistenceProbes(c, pub)
 
 				c.FreshClient()
@@ -94,14 +95,14 @@ func publishScenarios() []*engine.Scenario {
 			Name:        "publish-listing-urls-point-at-the-proxy",
 			Category:    "publish",
 			Profile:     "enterprise",
-			Needs:       needsPublish,
+			Needs:       []engine.Capability{engine.CapPublish, engine.CapMetadataURLs},
 			Description: "The metadata of a published package names download URLs on the proxy.",
 			Run: func(c *engine.Ctx) {
 				ref := published(c, "")
 				toHosted(c, ref.Name, false)
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpPublish, ref))
 
-				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata, Body: true})
+				listing := c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).URLDocument(), Body: true})
 				engine.RequireHTTPStatus(c.T, listing, 200)
 				engine.RequireBodyContains(c.T, listing, proxyBase(c))
 			},
@@ -138,16 +139,14 @@ func publishScenarios() []*engine.Scenario {
 			Category:    "publish",
 			Profile:     "enterprise",
 			Needs:       []engine.Capability{engine.CapPublish, engine.CapAuth},
-			Description: "A publish with no credentials is refused with 401 and creates nothing. (npm itself will not send one, so this is a raw request.)",
+			Description: "A publish with no credentials is refused with 401 and creates nothing. (The clients will not send one, so this is a raw request.)",
 			Run: func(c *engine.Ctx) {
 				ref := published(c, "")
 				toHosted(c, ref.Name, false)
 				res := artifactResource(ref)
 
-				anonymous := c.HTTP(engine.HTTPRequest{
-					Method: "PUT", Path: res.Metadata, Anonymous: true,
-					Data: `{"name":"` + ref.Name + `","versions":{},"_attachments":{}}`,
-				})
+				method := orDefault(res.PublishMethod, "PUT")
+				anonymous := c.HTTP(engine.HTTPRequest{Method: method, Path: res.Publish, Anonymous: true, Data: `{}`})
 				engine.RequireHTTPStatus(c.T, anonymous, http.StatusUnauthorized)
 				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Metadata}), http.StatusNotFound)
 			},
@@ -218,7 +217,7 @@ func publishScenarios() []*engine.Scenario {
 
 				t.back(c)
 				mirror := c.HTTP(engine.HTTPRequest{Path: artifactResource(public).Metadata})
-				engine.RequireHTTPStatus(c.T, mirror, http.StatusForbidden)
+				engine.RequireHTTPStatus(c.T, mirror, deniedStatus(c))
 				engine.RequireNoUpstreamRequest(c.T, mirror)
 			},
 		},
@@ -226,7 +225,7 @@ func publishScenarios() []*engine.Scenario {
 			Name:        "unpublish",
 			Category:    "publish",
 			Profile:     "enterprise",
-			Needs:       needsPublish,
+			Needs:       []engine.Capability{engine.CapPublish, engine.CapUnpublish},
 			Description: "An unpublished version can no longer be installed.",
 			Run: func(c *engine.Ctx) {
 				ref := published(c, "")

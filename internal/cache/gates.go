@@ -29,6 +29,14 @@ func (g *Gateway) checkNameGates(ctx context.Context, principal auth.Principal, 
 	return g.checkAge(ctx, principal, art, adapter)
 }
 
+// CheckNameGates runs the controls that need only an artifact's name and
+// version, for a serving path that must learn something from the upstream
+// before it can call Deliver and wants a refused artifact to cost nothing
+// there.
+func (g *Gateway) CheckNameGates(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+	return g.checkNameGates(ctx, principal, art, adapter)
+}
+
 // checkPolicyGates runs the registry signature and build attestation policies
 // from the records kept for the file stored at key (or, with key empty, from a
 // live check).

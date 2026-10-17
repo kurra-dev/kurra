@@ -156,6 +156,7 @@ func (s stubAdapter) Name() string                      { return s.name }
 func (s stubAdapter) Clients() []ClientSpec             { return s.cl }
 func (stubAdapter) Mirror() (string, string)            { return "x", "x:pull" }
 func (stubAdapter) Prefix(slug string) string           { return "/x/" + slug }
+func (stubAdapter) FixtureMode() string                 { return "x" }
 func (stubAdapter) DirectHosts() []string               { return nil }
 func (s stubAdapter) Supports(c Capability) bool        { return s.caps[c] }
 func (stubAdapter) Fixture(Fixture, string) (Ref, bool) { return Ref{}, false }

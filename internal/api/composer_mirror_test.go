@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -377,6 +378,21 @@ func TestComposerMirror_DistReferenceLookup(t *testing.T) {
 	}
 	if env.a.distHits.Load() != before {
 		t.Fatal("an unknown reference fetched a dist")
+	}
+}
+
+// A package refused by name costs the upstream nothing: its provider document
+// is not read to find the version first.
+func TestComposerMirror_RefusedPackageIsNotLookedUpUpstream(t *testing.T) {
+	env := newComposerMirrorEnv(t)
+	env.deps.Gateway.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"one edit from a popular package"}}}
+
+	rec := env.get("/composer/mirror-a/dists/psr/log/ref100.zip")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+	if got := env.a.hits.Load(); got != 0 {
+		t.Fatalf("the upstream was asked %d time(s) for a refused package", got)
 	}
 }
 

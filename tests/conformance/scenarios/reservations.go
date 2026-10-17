@@ -3,10 +3,20 @@ package scenarios
 import (
 	"context"
 	"net/http"
+	"net/url"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/stack"
 )
+
+// deniedStatus is what a mirror answers for a name a hosted registry reserves:
+// 403, or 404 where the client takes only that as "not in this source".
+func deniedStatus(c *engine.Ctx) int {
+	if c.Adapter.Supports(engine.CapDenialAsNotFound) {
+		return http.StatusNotFound
+	}
+	return http.StatusForbidden
+}
 
 // hostedRegistry creates a hosted registry in the scenario's tenant, removed
 // when the scenario ends. A hosted registry is what owns reserved names.
@@ -35,6 +45,20 @@ func reserve(c *engine.Ctx, hostedID, pattern string, override bool) (int, strin
 	var out struct {
 		ID string `json:"id"`
 	}
+	name := pattern
+	if namer, ok := c.Adapter.(engine.ReservationNamer); ok {
+		pattern = namer.ReservationPattern(name)
+	}
+	if override && !c.Adapter.Supports(engine.CapExactReservations) {
+		// A reservation here covers a prefix or a vendor, so it takes no
+		// override of its own; the name's acknowledgement is recorded apart.
+		override = false
+		c.Admin("PUT", "/shadow-overrides", map[string]any{"ecosystem": ecosystem(c), "name": name}, nil)
+		c.Cleanup(func(ctx context.Context) error {
+			_, err := c.Stack.Admin(ctx, "DELETE", "/shadow-overrides?"+url.Values{"ecosystem": {ecosystem(c)}, "name": {name}}.Encode(), nil, nil)
+			return err
+		})
+	}
 	status, err := c.AdminStatus("POST", "/registries/"+hostedID+"/reservations",
 		map[string]any{"pattern": pattern, "shadow_public_override": override}, &out)
 	if err != nil {
@@ -55,6 +79,7 @@ func reservationScenarios() []*engine.Scenario {
 			Name:        "reservation-not-allowed-over-served-name",
 			Category:    "reservations",
 			Profile:     "enterprise",
+			Needs:       []engine.Capability{engine.CapExactReservations},
 			Description: "Reserving a name the mirror's upstream already serves is refused, so a reservation cannot silently break installs; an explicit override is needed.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
@@ -93,11 +118,11 @@ func reservationScenarios() []*engine.Scenario {
 					c.T.FailNow()
 				}
 
-				listing := c.HTTP(engine.HTTPRequest{Path: res.Metadata, Body: true})
-				engine.RequireHTTPStatus(c.T, listing, 403)
+				listing := c.HTTP(engine.HTTPRequest{Path: judged(c, res), Body: true})
+				engine.RequireHTTPStatus(c.T, listing, deniedStatus(c))
 				engine.RequireBodyContains(c.T, listing, "reserved")
 				engine.RequireNoUpstreamRequest(c.T, listing, upstreamArtifact(res))
-				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Artifact}), 403)
+				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Artifact}), deniedStatus(c))
 
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 				c.FreshClient()
@@ -117,7 +142,7 @@ func reservationScenarios() []*engine.Scenario {
 					c.T.Errorf("reserve = %d", status)
 					c.T.FailNow()
 				}
-				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Artifact}), 403)
+				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Artifact}), deniedStatus(c))
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 			},
 		},
@@ -158,7 +183,7 @@ func reservationScenarios() []*engine.Scenario {
 					c.T.FailNow()
 				}
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
-				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: artifactResource(ref).Metadata}), 403)
+				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: judged(c, artifactResource(ref))}), deniedStatus(c))
 			},
 		},
 	}

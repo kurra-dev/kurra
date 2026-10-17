@@ -489,6 +489,12 @@ func serveCargoMirrorDownload(c *gin.Context, deps Deps, reg registries.Registry
 	}
 	// A hit is served as-is; a storage error surfaces in the fetch.
 	if cached, err := deps.Gateway.ExistsDirect(ctx, principal, art); err == nil && !cached {
+		// Learning the checksum and download location reads the upstream;
+		// a crate that is refused by name or age must not cost that.
+		if !checkReputationGate(c, deps, principal, art) ||
+			!handleFetchError(c, deps, art, deps.Gateway.CheckNameGates(ctx, principal, art, adapter), http.StatusNotFound, http.StatusGone) {
+			return
+		}
 		cksum, dl, ok := cargoMirrorDownloadSource(c, deps, principal, reg, adapter, crate, version)
 		if !ok {
 			return

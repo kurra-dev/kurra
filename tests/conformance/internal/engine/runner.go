@@ -169,6 +169,20 @@ func (r *Runner) RunCell(ctx context.Context, cell Cell) Result {
 		res.Status, res.Message = StatusFail, fmt.Sprintf("scenario names unknown stack profile %q", cell.Scenario.Profile)
 		return res
 	}
+	profile.Fixture = cell.Adapter.FixtureMode()
+	if profile.PublicUpstream {
+		// Only an ecosystem with a public hostname kurra treats specially
+		// needs the stack that answers for it.
+		if h, ok := cell.Adapter.(PublicHoster); !ok || h.PublicHost() == "" {
+			profile, _ = stack.ProfileByName("enterprise")
+			profile.Fixture = cell.Adapter.FixtureMode()
+		} else {
+			profile.PublicHost = h.PublicHost()
+		}
+	}
+	if h, ok := cell.Adapter.(HostAddressed); ok && h.HostAddressed() {
+		profile.HostRegistries = true
+	}
 	if cell.Skip == "" {
 		if avail, why := stack.Available(ctx, profile); !avail {
 			cell.Skip = "profile " + profile.Name + " unavailable: " + why
@@ -250,8 +264,11 @@ func (r *Runner) newCtx(ctx context.Context, t T, st *stack.Stack, scope *stack.
 	a := cell.Adapter
 	eco, perm := a.Mirror()
 	upstream := ""
-	if st.Profile().PublicUpstream {
-		upstream = "https://" + stack.PublicNPMHost
+	switch u, hasURL := a.(UpstreamURLer); {
+	case st.Profile().PublicUpstream:
+		upstream = "https://" + st.Profile().PublicHostName()
+	case hasURL:
+		upstream = u.UpstreamURL(scope.FixtureURL())
 	}
 	reg, err := st.CreateMirror(ctx, eco, "conf-"+scope.Tag, upstream)
 	if err != nil {
@@ -268,6 +285,9 @@ func (r *Runner) newCtx(ctx context.Context, t T, st *stack.Stack, scope *stack.
 	}
 	c := &Ctx{T: t, Ctx: ctx, Stack: st, Scope: scope, Adapter: a, Spec: cell.Client, Registry: reg, Token: tok}
 	c.Watch(tokenForms(tok.Plaintext)...)
+	// Tell the upstream which copy of its packages this scenario uses.
+	c.upstream.Tag = scope.Tag
+	c.pushUpstream()
 
 	if _, done := r.versionsOK.Load(cell.Client.ID()); !done {
 		v := c.Client().Exec(ctx, a.Version())

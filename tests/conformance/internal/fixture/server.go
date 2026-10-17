@@ -40,6 +40,13 @@ type Config struct {
 	// Advisories are reported by npm's bulk advisory endpoint, by package
 	// name.
 	Advisories map[string][]Advisory `json:"advisories,omitempty"`
+	// Licenses are the SPDX licenses packages declare, by package name: in
+	// the registry's own metadata where kurra reads it there, and from the
+	// stand-in for deps.dev elsewhere.
+	Licenses map[string]string `json:"licenses,omitempty"`
+	// Tag is the tag of the scenario in progress, for a protocol that must
+	// list the scenario's package names before they are asked for.
+	Tag string `json:"tag,omitempty"`
 }
 
 type configBinder interface{ bindConfig(func() Config) }
@@ -65,7 +72,7 @@ func newServer(source trace.Source, protocol http.Handler) *Server {
 
 // NewServer returns an upstream serving protocol.
 func NewServer(protocol http.Handler) *Server {
-	return newServer(trace.SourceUpstream, protocol)
+	return newServer(trace.SourceUpstream, withDepsDev(protocol))
 }
 
 // NewCanary returns a server that logs and refuses every request: it stands

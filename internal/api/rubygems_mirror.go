@@ -495,6 +495,16 @@ func serveRubyGemsMirrorGem(c *gin.Context, deps Deps, filename string) {
 			art.Name = name
 		}
 	default:
+		// Learning the checksum reads the upstream; a gem refused by its name
+		// must not cost that. With several possible names the real one is not
+		// known until the upstream answers.
+		if len(names) == 1 {
+			named := art
+			named.Name = names[0]
+			if !checkReputationGate(c, deps, principal, named) {
+				return
+			}
+		}
 		name, checksum, ok := rubygemsMirrorChecksum(c, deps, principal, reg, adapter, names, filename)
 		if !ok {
 			return

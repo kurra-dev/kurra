@@ -35,6 +35,7 @@ func advisoryScenario(name, description string, severity string, settings map[st
 		Name:        name,
 		Category:    "advisory",
 		Profile:     "enterprise-public",
+		Needs:       []engine.Capability{engine.CapAdvisory},
 		Description: description,
 		Run: func(c *engine.Ctx) {
 			ref := c.Fixture(engine.FixtureSimple)
@@ -159,7 +160,7 @@ func advisoryScenarios() []*engine.Scenario {
 			"If the advisory source is down, the install proceeds by default.",
 			"critical", advisoryPolicy(nil),
 			func(c *engine.Ctx, ref engine.Ref) {
-				c.Fault(fixture.Rule{Path: "/-/npm/v1/security/advisories/bulk", Fault: "status:503"})
+				c.BreakAdvisorySource()
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Intact)
 			}),
@@ -167,7 +168,7 @@ func advisoryScenarios() []*engine.Scenario {
 			"With advisory_fail_closed, an unreachable advisory source blocks the install.",
 			"critical", advisoryPolicy(map[string]any{"advisory_fail_closed": true}),
 			func(c *engine.Ctx, ref engine.Ref) {
-				c.Fault(fixture.Rule{Path: "/-/npm/v1/security/advisories/bulk", Fault: "status:503"})
+				c.BreakAdvisorySource()
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Absent)
 			}),

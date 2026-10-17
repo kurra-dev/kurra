@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -37,7 +38,7 @@ func newPool(opts RunOptions) *pool {
 }
 
 func poolKey(p stack.Profile, hosts []string) string {
-	return p.Name + "|" + strings.Join(hosts, ",")
+	return fmt.Sprintf("%s|%s|%s|%t|%s", p.Name, p.Fixture, p.PublicHost, p.HostRegistries, strings.Join(hosts, ","))
 }
 
 // acquire lends a stack for profile, starting one if there is room.
