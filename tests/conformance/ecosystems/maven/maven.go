@@ -75,7 +75,7 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapFallsBack,
 		engine.CapIntegrity, engine.CapLicense, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature,
-		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat:
+		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat, engine.CapHostedSignature:
 		return true
 	}
 	return false
@@ -120,6 +120,13 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		// Deploying PUTs the jar among other files; the jar is the one named.
 		r.Resources[0].Publish, r.Resources[0].PublishStatus = r.Resources[0].Artifact, http.StatusCreated
 		r.Marker = "conformance-published:" + name + "@1.0.0"
+		return r, true
+	case engine.FixturePublishedSigned, engine.FixturePublishedBadSignature:
+		// The files are made here, so their signatures can be; the jar is the
+		// one named.
+		name := "conf-pubsig-" + tag + ":lib"
+		r := ref(name)
+		r.Resources[0].Publish, r.Resources[0].PublishStatus = r.Resources[0].Artifact, http.StatusCreated
 		return r, true
 	case engine.FixtureLookalike:
 		return ref("org.apache.commonss:commons-lang3"), true
@@ -234,6 +241,7 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 			"MAVEN_OPTS":         opts,
 			"KURRA_CA":           env.CAPath,
 			"KURRA_REGISTRY_URL": registry,
+			"KURRA_TOKEN":        env.Token,
 			"NO_COLOR":           "1",
 		},
 		Files: []engine.File{{Path: workdir + "/home/.m2/settings.xml", Content: []byte(settings), Mode: 0o600}},
@@ -298,9 +306,36 @@ mvn -B -ntp -s %[3]s/home/.m2/settings.xml %[6]s -Dfile=lib.jar -DgroupId=%[7]s 
 		trust, repo, workdir, artifact, ref.Marker, deployPlugin, group, artifact, version)
 }
 
+// HostedSigningKey implements engine.HostedSigner: the key the files
+// FixturePublishedSigned deploys are signed with.
+func (Adapter) HostedSigningKey() string { return fixture.MavenPublicKey() }
+
+// deploy PUTs the files of a deployment made here, the way Maven does: each
+// file in turn, the artifact's maven-metadata.xml last, which commits the
+// version. curl fails on any status above 399, so a refusal fails the command;
+// it prints the status each PUT was answered.
+func deploy(ref engine.Ref) string {
+	name, version := splitSpec(ref.Spec)
+	group, artifact, _ := strings.Cut(name, ":")
+	sig := fixture.MavenSigned
+	if ref.Fixture == engine.FixturePublishedBadSignature {
+		sig = fixture.MavenBadSignature
+	}
+	var b strings.Builder
+	b.WriteString("set -e\ncd " + workdir + "\n")
+	for _, f := range fixture.MavenDeployment(group, artifact, version, sig) {
+		fmt.Fprintf(&b, "echo %s | base64 -d > deploy.bin\n", base64.StdEncoding.EncodeToString(f.Body))
+		fmt.Fprintf(&b, "curl -sS --fail-with-body -w '\\nHTTP %%{http_code}\\n' --max-time 60 --cacert \"$KURRA_CA\" ${KURRA_TOKEN:+-u %s:$KURRA_TOKEN} -X PUT -T deploy.bin \"$KURRA_REGISTRY_URL/%s\"\n", engine.BasicUser, f.Path)
+	}
+	return b.String()
+}
+
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	if op == engine.OpPublish {
+		if ref.Fixture == engine.FixturePublishedSigned || ref.Fixture == engine.FixturePublishedBadSignature {
+			return engine.Command{Argv: []string{"sh", "-c", deploy(ref)}, Timeout: 5 * time.Minute}
+		}
 		return engine.Command{Argv: []string{"sh", "-c", publish(ref)}, Timeout: 5 * time.Minute}
 	}
 	name, version := splitSpec(ref.Spec)

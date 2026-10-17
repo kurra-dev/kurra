@@ -22,6 +22,7 @@ func All() []*engine.Scenario {
 	all = append(all, lockfileScenarios()...)
 	all = append(all, auditScenarios()...)
 	all = append(all, publishScenarios()...)
+	all = append(all, publishSignatureScenarios()...)
 	all = append(all, catalogScenarios()...)
 	all = append(all, licenseScenarios()...)
 	all = append(all, signatureScenarios()...)
