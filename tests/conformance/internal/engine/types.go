@@ -303,6 +303,10 @@ type Ref struct {
 	Fixture Fixture
 	// Name is the package name, unique to the scenario.
 	Name string
+	// HostedName and HostedEcosystem are the name and ecosystem the catalog
+	// gives the package once it is published to a hosted registry, when they
+	// are not Name and the mirror's ecosystem.
+	HostedName, HostedEcosystem string
 	// Version is the version Spec installs, as the catalog records it; empty
 	// when Spec names none.
 	Version string
@@ -475,6 +479,14 @@ type HTTPAuthorizer interface {
 // runs a step once for the whole scenario.
 type FixturePreparer interface {
 	PrepareFixture(c *Ctx, f Fixture)
+}
+
+// HostedPreparer is implemented by an adapter whose hosted registry needs
+// something before a package is uploaded to it, such as the key the upload is
+// verified against. PrepareHosted runs when a scenario creates the hosted
+// registry, with its id.
+type HostedPreparer interface {
+	PrepareHosted(c *Ctx, registryID string)
 }
 
 // ArtifactResolver is implemented by an adapter whose artifact URLs carry a
