@@ -4,6 +4,7 @@ package gomod
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -72,15 +73,15 @@ func (Adapter) ReservationPattern(name string) string {
 	return name
 }
 
-// Supports implements engine.Adapter. Modules reach a hosted Go registry
-// through the admin API, not a go command, so publish is not driven here. The
-// checksum database is pinned to Google's key, so only a module it cannot
-// vouch for is testable.
+// Supports implements engine.Adapter. The go command has no command to
+// publish: a module reaches a hosted Go registry through the admin API, which
+// the client container drives with curl. The checksum database is pinned to
+// Google's key, so only a module it cannot vouch for is testable.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapFallsBack, engine.CapImmutableVersions,
-		engine.CapLicense, engine.CapLockfile, engine.CapRedirectDelivery, engine.CapRegistrySignature, engine.CapUnsignedPackage,
-		engine.CapReleaseTime, engine.CapRepeatsLookups, engine.CapTyposquat:
+		engine.CapLicense, engine.CapLockfile, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature,
+		engine.CapUnpublish, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapRepeatsLookups, engine.CapTyposquat:
 		return true
 	}
 	return false
@@ -111,6 +112,16 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 	group := "example.com/conf-" + tag
 	single := func(name string) engine.Ref { return ref(group + "/" + name) }
 	switch f {
+	case engine.FixturePublished:
+		path := "example.com/conf-pub-" + tag + "/lib"
+		r := ref(path)
+		// A hosted registry takes the module on the admin API and serves it
+		// under the same paths as a mirror.
+		res := &r.Resources[0]
+		res.Publish, res.PublishAdmin = "/api/v1/tenants/{tenant}/registries/{registry}/go-modules", true
+		res.PublishMethod, res.PublishStatus = "POST", http.StatusCreated
+		r.Marker = "conformance-published:" + path + "@v1.0.0"
+		return r, true
 	case engine.FixtureLookalike:
 		return ref("github.com/gin-gonnic/gin"), true
 	case engine.FixtureNearLookalike:
@@ -182,6 +193,8 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 		"GOPROXY":       strings.TrimSuffix(env.RegistryURL, "/"),
 		"SSL_CERT_FILE": env.CAPath,
 		"NO_COLOR":      "1",
+		"KURRA_GO_API":  env.AdminURL + "/registries/" + env.RegistryID + "/go-modules",
+		"KURRA_TOKEN":   env.Token,
 	}
 	var files []engine.File
 	if env.Token != "" {
@@ -204,10 +217,33 @@ func splitSpec(spec string) (path, version string) {
 	return spec, "latest"
 }
 
+// upload makes the source archive of a module that holds marker, with every
+// file under path@version/ as the go command expects, and uploads it to the
+// registry with the admin API. curl fails on any status above 399, so a
+// refusal fails the command; it prints the status it was answered.
+func upload(path, version, marker string) string {
+	top, _, _ := strings.Cut(path, "/")
+	return fmt.Sprintf(`set -e
+dir=/work/upload && rm -rf "$dir" && mkdir -p "$dir/%[1]s@%[2]s" && cd "$dir"
+printf 'module %[1]s\n\ngo 1.21\n' > "%[1]s@%[2]s/go.mod"
+printf 'package lib\n\n// %%s\n' %[3]q > "%[1]s@%[2]s/marker.go"
+zip -qrD mod.zip %[4]s
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_TOKEN" -F module=%[1]s -F version=%[2]s -F zip=@mod.zip "$KURRA_GO_API"`, path, version, marker, top)
+}
+
+// remove takes a version of a module out of the registry with the admin API.
+func remove(path, version string) string {
+	return fmt.Sprintf(`curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$SSL_CERT_FILE" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -d '{"module":%[1]q,"version":%[2]q}' "$KURRA_GO_API/remove"`, path, version)
+}
+
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	path, version := splitSpec(ref.Spec)
 	switch op {
+	case engine.OpPublish:
+		return engine.Command{Argv: []string{"sh", "-c", upload(path, version, ref.Marker)}, Timeout: 2 * time.Minute}
+	case engine.OpUnpublish:
+		return engine.Command{Argv: []string{"sh", "-c", remove(path, version)}, Timeout: 2 * time.Minute}
 	case engine.OpCI:
 		return engine.Command{Argv: []string{"sh", "-c", fmt.Sprintf("set -e; cd %s; chmod -R u+w %s 2>/dev/null || true; rm -rf %s; go mod download all", appDir, gopath, gopath)}, Timeout: 5 * time.Minute}
 	default:

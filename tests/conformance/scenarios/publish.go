@@ -226,9 +226,9 @@ func publishScenarios() []*engine.Scenario {
 				pub := published(c, "")
 				public := c.Fixture(engine.FixtureSimple)
 				// The published package takes the public package's name.
-				pub.Name, pub.Spec = public.Name, public.Name+"@1.0.0"
+				pub.Name, pub.Spec = public.Name, public.Name+"@"+public.Version
 				pub.Resources = public.Resources
-				pub.Marker = "conformance-published:" + public.Name + "@1.0.0"
+				pub.Marker = "conformance-published:" + public.Name + "@" + public.Version
 
 				t := toHosted(c, public.Name, true)
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpPublish, pub))
