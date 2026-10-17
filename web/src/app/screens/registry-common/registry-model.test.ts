@@ -218,12 +218,22 @@ describe("settings", () => {
       "Debian:11",
       "Debian:12",
       "Debian:13",
+      "Ubuntu:20.04:LTS",
+      "Ubuntu:22.04:LTS",
+      "Ubuntu:24.04:LTS",
+      "Ubuntu:Pro:18.04:LTS",
+      "Ubuntu:Pro:20.04:LTS",
+      "Ubuntu:Pro:22.04:LTS",
+      "Ubuntu:Pro:24.04:LTS",
     ]);
     expect(apt.unset).toBe("none");
     expect(apt.default).toBe("none");
     expect(apt.options.find((o) => o.value === "Debian:12")?.label).toBe(
       "Debian 12",
     );
+    expect(
+      apt.options.find((o) => o.value === "Ubuntu:Pro:18.04:LTS")?.label,
+    ).toBe("Ubuntu Pro 18.04 LTS");
 
     const [rpm] = settingFields("rpm", "mirror", {});
     if (rpm?.type !== "select") throw new Error("expected a select");
@@ -235,7 +245,15 @@ describe("settings", () => {
       "AlmaLinux:8",
       "AlmaLinux:9",
       "AlmaLinux:10",
+      "openSUSE:Leap 15.6",
+      "openSUSE:Leap 16.0",
+      "openSUSE:Tumbleweed",
+      "SUSE:Linux Enterprise Module for Basesystem 15 SP6",
+      "SUSE:Linux Enterprise Module for Basesystem 15 SP7",
     ]);
+    expect(
+      rpm.options.find((o) => o.value === "openSUSE:Leap 15.6")?.label,
+    ).toBe("openSUSE Leap 15.6");
   });
 
   it("keeps a release the server holds that the list does not offer", () => {

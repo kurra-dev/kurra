@@ -22,6 +22,14 @@ func TestNormalizeEcosystem(t *testing.T) {
 		{"Debian:11", "Debian", "11", "apt"},
 		{"Rocky Linux:9", "Rocky Linux", "9", "rpm"},
 		{"AlmaLinux:8", "AlmaLinux", "8", "rpm"},
+		{"Ubuntu:22.04:LTS", "Ubuntu", "22.04:LTS", "apt"},
+		{"Ubuntu:Pro:18.04:LTS", "Ubuntu", "Pro:18.04:LTS", "apt"},
+		{"Ubuntu:25.10", "Ubuntu", "25.10", "apt"},
+		{"SUSE:Linux Enterprise Server 15 SP5-LTSS", "SUSE", "Linux Enterprise Server 15 SP5-LTSS", "rpm"},
+		{"SUSE:SLFO:1.2", "SUSE", "SLFO:1.2", "rpm"},
+		{"openSUSE:Leap 15.6", "openSUSE", "Leap 15.6", "rpm"},
+		{"openSUSE:Tumbleweed", "openSUSE", "Tumbleweed", "rpm"},
+		{"Red Hat:enterprise_linux:9::appstream", "Red Hat", "enterprise_linux:9::appstream", ""}, // unmapped, see osvToKurra
 		{"Hex", "Hex", "", ""}, // no kurra adapter, no colon suffix either
 	}
 
@@ -33,6 +41,29 @@ func TestNormalizeEcosystem(t *testing.T) {
 					tt.raw, base, release, kurra, tt.wantBase, tt.wantRelease, tt.wantKurra)
 			}
 		})
+	}
+}
+
+func TestOSVFamilies(t *testing.T) {
+	for kurra, want := range map[string][]string{
+		"apt": {"Debian", "Ubuntu"},
+		"rpm": {"AlmaLinux", "Rocky Linux", "SUSE", "openSUSE"},
+		"apk": {"Alpine"},
+		"npm": {"npm"},
+	} {
+		got := OSVFamilies(kurra)
+		if len(got) != len(want) {
+			t.Errorf("OSVFamilies(%q) = %v, want %v", kurra, got, want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("OSVFamilies(%q) = %v, want %v", kurra, got, want)
+			}
+		}
+	}
+	if got := OSVFamilies("docker"); len(got) != 0 {
+		t.Errorf("OSVFamilies(docker) = %v, want none", got)
 	}
 }
 

@@ -230,7 +230,18 @@ export function settingFields(
 /* eslint-disable lingui/no-unlocalized-strings -- distribution names and release numbers, which are product names */
 /** The releases offered for the advisory release setting, as OSV writes them (internal/registries/settings.go). */
 const OSV_RELEASES = {
-  apt: ["Debian:11", "Debian:12", "Debian:13"],
+  apt: [
+    "Debian:11",
+    "Debian:12",
+    "Debian:13",
+    "Ubuntu:20.04:LTS",
+    "Ubuntu:22.04:LTS",
+    "Ubuntu:24.04:LTS",
+    "Ubuntu:Pro:18.04:LTS",
+    "Ubuntu:Pro:20.04:LTS",
+    "Ubuntu:Pro:22.04:LTS",
+    "Ubuntu:Pro:24.04:LTS",
+  ],
   rpm: [
     "Rocky Linux:8",
     "Rocky Linux:9",
@@ -238,6 +249,11 @@ const OSV_RELEASES = {
     "AlmaLinux:8",
     "AlmaLinux:9",
     "AlmaLinux:10",
+    "openSUSE:Leap 15.6",
+    "openSUSE:Leap 16.0",
+    "openSUSE:Tumbleweed",
+    "SUSE:Linux Enterprise Module for Basesystem 15 SP6",
+    "SUSE:Linux Enterprise Module for Basesystem 15 SP7",
   ],
 } as const;
 /* eslint-enable lingui/no-unlocalized-strings */
@@ -281,7 +297,7 @@ function osvReleaseField(
         }),
       },
       // The label is the release's own name: a distribution and a number, not text to translate.
-      ...offered.map((value) => ({ value, label: value.replace(":", " ") })),
+      ...offered.map((value) => ({ value, label: value.replaceAll(":", " ") })),
     ],
     default: "none",
     unset: "none",
