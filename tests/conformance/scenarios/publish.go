@@ -1,6 +1,7 @@
 package scenarios
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
@@ -57,6 +58,23 @@ func requireOnlyExistenceProbes(c *engine.Ctx, run *engine.Run) {
 	}
 }
 
+// requirePublishAnswered requires the publish of res to have been answered
+// want. A client's publish is seen at the proxy. An upload to the admin API is
+// not, so the command that makes it prints the status it was answered.
+// anyPath accepts the answer on any path of the proxy, for a refusal that is
+// not made on the publish path itself.
+func requirePublishAnswered(c *engine.Ctx, run *engine.Run, res engine.Resource, want int, anyPath bool) {
+	c.T.Helper()
+	switch {
+	case res.PublishAdmin:
+		engine.RequireOutputContains(c.T, run, fmt.Sprintf("HTTP %d", want))
+	case anyPath:
+		engine.RequireProxyRequest(c.T, run, trace.Req("/**").Status(want))
+	default:
+		engine.RequireProxyRequest(c.T, run, trace.Req(c.PublishPath(res)).Status(want))
+	}
+}
+
 // published returns the Ref of the package the scenario publishes, with the
 // marker its content carries.
 func published(c *engine.Ctx, suffix string) engine.Ref {
@@ -80,7 +98,7 @@ func publishScenarios() []*engine.Scenario {
 				pub := c.RunRef(engine.OpPublish, ref)
 				engine.RequireSuccess(c.T, pub)
 				res := artifactResource(ref)
-				engine.RequireProxyRequest(c.T, pub, trace.Req(c.Path(res.Publish)).Status(res.PublishStatus))
+				requirePublishAnswered(c, pub, res, res.PublishStatus, false)
 				requireOnlyExistenceProbes(c, pub)
 
 				c.FreshClient()
@@ -128,7 +146,7 @@ func publishScenarios() []*engine.Scenario {
 
 				pub := c.RunRef(engine.OpPublish, ref)
 				engine.RequireFailure(c.T, pub)
-				engine.RequireProxyRequest(c.T, pub, trace.Req("/**").Status(http.StatusForbidden))
+				requirePublishAnswered(c, pub, artifactResource(ref), http.StatusForbidden, true)
 
 				c.UseRegistry(t.Hosted, t.Token)
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
@@ -145,8 +163,11 @@ func publishScenarios() []*engine.Scenario {
 				toHosted(c, ref.Name, false)
 				res := artifactResource(ref)
 
-				method := orDefault(res.PublishMethod, "PUT")
-				anonymous := c.HTTP(engine.HTTPRequest{Method: method, Path: res.Publish, Anonymous: true, Data: `{}`})
+				req := engine.HTTPRequest{Method: orDefault(res.PublishMethod, "PUT"), Path: res.Publish, Anonymous: true, Data: `{}`}
+				if res.PublishAdmin {
+					req.Path, req.URL = "", "https://"+stack.KurraHost+":"+stack.KurraPort+c.PublishPath(res)
+				}
+				anonymous := c.HTTP(req)
 				engine.RequireHTTPStatus(c.T, anonymous, http.StatusUnauthorized)
 				engine.RequireHTTPStatus(c.T, c.HTTP(engine.HTTPRequest{Path: res.Metadata}), http.StatusNotFound)
 			},

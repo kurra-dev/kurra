@@ -259,6 +259,11 @@ type Resource struct {
 	PublishStatus int
 	// PublishMethod is the HTTP method of a publish; empty is PUT.
 	PublishMethod string
+	// PublishAdmin means Publish is a path on the admin API rather than under
+	// the registry's prefix, as for a registry whose packages are uploaded and
+	// not published by a client. {tenant} and {registry} in it stand for their
+	// ids.
+	PublishAdmin bool
 	// URLs is the document that names the download URLs a hosted registry
 	// serves, when it is not Metadata (Cargo keeps them in config.json).
 	URLs string
@@ -368,6 +373,11 @@ type ClientEnv struct {
 	// default) or one of the Basic forms.
 	AuthStyle AuthStyle
 	CAPath    string
+	// AdminURL is the admin API of the client's tenant, without a trailing
+	// slash, and RegistryID the registry the client is pointed at: what a
+	// package is uploaded with where a client has no command to publish one.
+	AdminURL   string
+	RegistryID string
 }
 
 // BasicUser is the user name Basic auth styles send; kurra takes the
