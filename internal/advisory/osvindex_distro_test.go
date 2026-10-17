@@ -71,3 +71,32 @@ func TestOSVIndexer_IndexesADistroBySourcePackageAndRelease(t *testing.T) {
 		t.Error("a package no mirror has a release for must not be written")
 	}
 }
+
+func TestOSVIndexer_AnUndecidedRecordIsNotACleanResult(t *testing.T) {
+	ctx := context.Background()
+	reader := &distroReader{versions: []catalog.DistroVersion{
+		{Name: "x", Version: "1.0-1", SourceName: "x", Releases: []string{"Ubuntu:22.04:LTS"}},
+	}}
+	osvStore := &fakeOSV{
+		states: map[string]osv.SyncState{"Ubuntu": {Enabled: true, LastFullSyncAt: time.Now()}},
+		affecting: map[string][]osv.AffectedRecord{"apt/x": {{
+			VulnerabilityID: "UBUNTU-CVE-2024-0001",
+			Affected: osv.Affected{
+				Package: osv.Package{Ecosystem: "Ubuntu:22.04:LTS", Name: "x"},
+				Ranges:  []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "x:1.1"}}}},
+			},
+		}}},
+	}
+	store := newFakeStore()
+	if err := store.Set(ctx, "apt", "x", "1.0-1", []byte(`[{"id":"earlier"}]`), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+
+	x := &advisory.OSVIndexer{Reader: reader, OSV: osvStore, Store: store}
+	if err := x.Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if _, ok, _ := store.Get(ctx, "apt", "x", "1.0-1"); !ok {
+		t.Error("a record that could not be evaluated cleared the stored result")
+	}
+}

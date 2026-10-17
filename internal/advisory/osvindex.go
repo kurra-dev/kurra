@@ -330,12 +330,16 @@ func (x *OSVIndexer) indexDistroVersion(ctx context.Context, ecosystem string, v
 
 	var matched []osvAdvisory
 	seen := map[string]bool{}
+	undecided := false
 	for _, release := range releases {
 		for _, rec := range recs {
 			if seen[rec.VulnerabilityID] {
 				continue
 			}
-			if affected, ok := AffectsDistro(ecosystem, release, v.Version, rec.Affected); ok && affected {
+			affected, ok := AffectsDistro(ecosystem, release, v.Version, rec.Affected)
+			if !ok {
+				undecided = true
+			} else if affected {
 				seen[rec.VulnerabilityID] = true
 				matched = append(matched, advisoryFromOSV(rec))
 			}
@@ -345,6 +349,11 @@ func (x *OSVIndexer) indexDistroVersion(ctx context.Context, ecosystem string, v
 	now := time.Now
 	if x.Now != nil {
 		now = x.Now
+	}
+	if len(matched) == 0 && undecided {
+		// A record that could not be evaluated is not a clean result: leave
+		// what is stored as it is.
+		return
 	}
 	if len(matched) == 0 {
 		if err := x.Store.Delete(ctx, ecosystem, v.Name, []string{v.Version}); err != nil {

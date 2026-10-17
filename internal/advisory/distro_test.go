@@ -102,3 +102,28 @@ func TestReleases_AcrossMirrorsAndBranches(t *testing.T) {
 		t.Errorf("apk releases = %v, want the two stable branches", got)
 	}
 }
+
+// SUSE-SU-2024:0030-1 names no epoch, as no SUSE record does, so a package
+// carrying one is judged on its version and release alone.
+func TestAffectsDistro_AnAdvisoryWithoutAnEpochIgnoresThePackagesEpoch(t *testing.T) {
+	const release = "openSUSE:Leap 15.5"
+	aff := osv.Affected{
+		Package: osv.Package{Ecosystem: release, Name: "libcryptopp"},
+		Ranges:  []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "8.6.0-150400.3.3.1"}}}},
+	}
+	if got, ok := AffectsDistro("rpm", release, "1:8.6.0-150400.3.2.1", aff); !got || !ok {
+		t.Errorf("older package with an epoch: got (%v, %v), want affected", got, ok)
+	}
+	if got, ok := AffectsDistro("rpm", release, "1:8.6.0-150400.3.3.1", aff); got || !ok {
+		t.Errorf("fixed package with an epoch: got (%v, %v), want not affected", got, ok)
+	}
+
+	// A Rocky advisory states its epoch, so the package's is compared.
+	rocky := osv.Affected{
+		Package: osv.Package{Ecosystem: "Rocky Linux:9", Name: "openssl"},
+		Ranges:  []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "1:3.0.7-16.el9_2"}}}},
+	}
+	if got, ok := AffectsDistro("rpm", "Rocky Linux:9", "0:3.0.7-99.el9_2", rocky); !got || !ok {
+		t.Errorf("an epoch below the advisory's: got (%v, %v), want affected", got, ok)
+	}
+}

@@ -472,7 +472,10 @@ func RPMSigning(settings map[string]any) string {
 	return SigningNone
 }
 
-var rpmOSVRelease = regexp.MustCompile(`^(Rocky Linux|AlmaLinux):[0-9]{1,2}$`)
+// A SUSE or openSUSE release is a product, written as OSV writes it
+// ("SUSE:Linux Enterprise Module for Basesystem 15 SP5", "openSUSE:Leap 15.6").
+// A package is matched against the entry for exactly that product.
+var rpmOSVRelease = regexp.MustCompile(`^((Rocky Linux|AlmaLinux):[0-9]{1,2}|SUSE:[A-Za-z0-9][A-Za-z0-9 ._,:/()+-]{0,120}|openSUSE:[A-Za-z0-9][A-Za-z0-9 .]{0,60})$`)
 
 func validateRPMSettings(kind Kind, settings map[string]any) error {
 	for key, value := range settings {
@@ -481,7 +484,7 @@ func validateRPMSettings(kind Kind, settings map[string]any) error {
 				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
 			}
 			if s, ok := value.(string); !ok || !rpmOSVRelease.MatchString(s) {
-				return &SettingsError{Key: key, Message: "must be a Rocky Linux or AlmaLinux release such as Rocky Linux:9"}
+				return &SettingsError{Key: key, Message: "must be a Rocky Linux, AlmaLinux, SUSE or openSUSE release such as Rocky Linux:9 or openSUSE:Leap 15.6"}
 			}
 			continue
 		}
@@ -572,7 +575,10 @@ func AptOriginLabel(reg Registry) (origin, label string) {
 // advisories for that release only; without it they are not checked.
 const SettingOSVRelease = "osv_release"
 
-var aptOSVRelease = regexp.MustCompile(`^Debian:[0-9]{1,2}$`)
+// An Ubuntu release is written as OSV writes it: "Ubuntu:22.04:LTS", and
+// "Ubuntu:Pro:22.04:LTS" for the Ubuntu Pro (ESM) pockets, a release of their
+// own.
+var aptOSVRelease = regexp.MustCompile(`^(Debian:[0-9]{1,2}|Ubuntu:(Pro:)?[0-9]{2}\.[0-9]{2}(:LTS)?)$`)
 
 // OSVRelease is the OSV release in settings, "" when unset.
 func OSVRelease(settings map[string]any) string {
@@ -587,7 +593,7 @@ func validateAptSettings(kind Kind, settings map[string]any) error {
 				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
 			}
 			if s, ok := value.(string); !ok || !aptOSVRelease.MatchString(s) {
-				return &SettingsError{Key: key, Message: "must be a Debian release such as Debian:12"}
+				return &SettingsError{Key: key, Message: "must be a Debian or Ubuntu release such as Debian:12 or Ubuntu:22.04:LTS"}
 			}
 			continue
 		}

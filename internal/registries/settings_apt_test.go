@@ -35,7 +35,11 @@ func TestValidateSettings_Apt(t *testing.T) {
 		{"mirror with none", registries.KindMirror, nil, true},
 		{"setting on a mirror", registries.KindMirror, map[string]any{"origin": "x"}, false},
 		{"osv release on a mirror", registries.KindMirror, map[string]any{"osv_release": "Debian:12"}, true},
-		{"osv release must be a Debian release", registries.KindMirror, map[string]any{"osv_release": "Alpine:v3.20"}, false},
+		{"osv release for Ubuntu", registries.KindMirror, map[string]any{"osv_release": "Ubuntu:22.04:LTS"}, true},
+		{"osv release for an interim Ubuntu", registries.KindMirror, map[string]any{"osv_release": "Ubuntu:25.10"}, true},
+		{"osv release for Ubuntu Pro", registries.KindMirror, map[string]any{"osv_release": "Ubuntu:Pro:18.04:LTS"}, true},
+		{"osv release for an Ubuntu codename", registries.KindMirror, map[string]any{"osv_release": "Ubuntu:jammy"}, false},
+		{"osv release must be a Debian or Ubuntu release", registries.KindMirror, map[string]any{"osv_release": "Alpine:v3.20"}, false},
 		{"osv release must be text", registries.KindMirror, map[string]any{"osv_release": 12}, false},
 		{"osv release on a hosted registry", registries.KindHosted, map[string]any{"osv_release": "Debian:12"}, false},
 	}

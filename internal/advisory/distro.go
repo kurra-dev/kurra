@@ -60,11 +60,34 @@ func VerdictVersion(ecosystem, version string) string {
 // exactly. One without may simply not have been shown its epoch (a pull sees
 // the file name), so it is compared with epochs dropped from the advisory too:
 // it is never ahead of or behind a fix on an epoch it could not have seen.
+//
+// An rpm advisory that names no epoch at all (SUSE's never do) says nothing
+// about it, so the package's own epoch is dropped too: left in, a package with
+// an epoch would be newer than every fix and never read as vulnerable.
 func AffectsDistro(ecosystem, release, version string, aff osv.Affected) (affected bool, ok bool) {
-	if (ecosystem == "apt" || ecosystem == "rpm") && !HasEpoch(version) {
+	switch {
+	case ecosystem != "apt" && ecosystem != "rpm":
+	case !HasEpoch(version):
 		aff = osv.StripEpochs(aff)
+	case ecosystem == "rpm" && !namesEpoch(aff):
+		version = VerdictVersion(ecosystem, version)
 	}
 	return osv.AffectsIn(ecosystem, release, version, aff)
+}
+
+// namesEpoch reports whether aff gives an epoch on any version it names.
+func namesEpoch(aff osv.Affected) bool {
+	if slices.ContainsFunc(aff.Versions, HasEpoch) {
+		return true
+	}
+	for _, r := range aff.Ranges {
+		for _, ev := range r.Events {
+			if slices.ContainsFunc([]string{ev.Introduced, ev.Fixed, ev.LastAffected, ev.Limit}, HasEpoch) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var alpineBranch = regexp.MustCompile(`^v[0-9]{1,4}\.[0-9]{1,4}$`)
