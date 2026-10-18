@@ -104,6 +104,7 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			Email:                    me.Email,
 			Login:                    login,
 			IsAdditionalOrganization: true,
+			NotAfter:                 principal.SessionExpiresAt,
 		})
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": token})
 	}

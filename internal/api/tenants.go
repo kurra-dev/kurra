@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tenantpurge"
 )
@@ -597,6 +598,16 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// RestoreTenant revokes the sessions in the database; ones held
+		// elsewhere are ended by user once the tenant is back.
+		var members []string
+		if deps.Sessions != nil && !session.InTable(deps.Sessions) {
+			var err error
+			if members, err = store.DeletedTenantMemberIDs(ctx, orgID, tenantID); err != nil {
+				WriteInternalError(c, err, "deleted tenant members")
+				return
+			}
+		}
 		tenant, err := store.RestoreTenant(ctx, orgID, tenantID)
 		switch {
 		case errors.Is(err, tenancy.ErrNotFound):
@@ -608,6 +619,12 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		case err != nil:
 			WriteInternalError(c, err, "restore tenant")
 			return
+		}
+		for _, userID := range members {
+			if err := deps.Sessions.RevokeAllForUserInTenant(ctx, userID, tenantID); err != nil {
+				WriteInternalError(c, err, "revoke restored tenant's sessions")
+				return
+			}
 		}
 
 		if creatorRole != "" && !grantCreatorAccess(c, deps, orgID, tenantID, creatorRole) {

@@ -53,7 +53,7 @@ func (g *gate) checkProvenance(ctx context.Context, p ociregistry.ManifestPush, 
 	if err != nil {
 		return rec, err
 	}
-	v := helmrepo.CheckProvenance(keys, body, []string{helmrepo.ChartFile(md.Name, md.Version)}, "registry", chartSHA256(ctx, p, chart.Digest))
+	v := helmrepo.CheckProvenance(keys, body, []string{helmrepo.ChartFile(md.Name, md.Version)}, md.Name, md.Version, "registry", chartSHA256(ctx, p, chart.Digest))
 	if v.State != signature.StateVerified {
 		return rec, invalidManifest("the provenance file is not accepted: %s", v.Reason)
 	}

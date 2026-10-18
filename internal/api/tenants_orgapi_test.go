@@ -22,17 +22,19 @@ import (
 // a record of created/removed tenants on top of the member-store fake.
 type fakeOrgTenantTenancy struct {
 	*fakeMemberTenancy
-	created      []tenancy.Tenant
-	deleted      []string
-	discarded    []string // tenants deleted outright
-	purging      []string // tenants whose purge began
-	purged       []string // tenants whose purge finished
-	slugTaken    bool
-	removed      map[string]tenancy.Tenant // soft-deleted tenants
-	restoreErr   error
-	listFilter   tenancy.OrgTenantListFilter
-	listedTotal  int
-	listedTenant []tenancy.OrgTenant
+	created   []tenancy.Tenant
+	deleted   []string
+	discarded []string // tenants deleted outright
+	purging   []string // tenants whose purge began
+	purged    []string // tenants whose purge finished
+	slugTaken bool
+	removed   map[string]tenancy.Tenant // soft-deleted tenants
+	// removedMembers are the user ids holding memberships in a removed tenant.
+	removedMembers map[string][]string
+	restoreErr     error
+	listFilter     tenancy.OrgTenantListFilter
+	listedTotal    int
+	listedTenant   []tenancy.OrgTenant
 }
 
 func newFakeOrgTenantTenancy(users ...tenancy.User) *fakeOrgTenantTenancy {
@@ -104,6 +106,10 @@ func (f *fakeOrgTenantTenancy) FinishTenantPurge(_ context.Context, _, id string
 func (f *fakeOrgTenantTenancy) DiscardTenant(_ context.Context, _, id string) error {
 	f.discarded = append(f.discarded, id)
 	return nil
+}
+
+func (f *fakeOrgTenantTenancy) DeletedTenantMemberIDs(_ context.Context, _, id string) ([]string, error) {
+	return f.removedMembers[id], nil
 }
 
 func (f *fakeOrgTenantTenancy) RestoreTenant(_ context.Context, _, id string) (tenancy.Tenant, error) {

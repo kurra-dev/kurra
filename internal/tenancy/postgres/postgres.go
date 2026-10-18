@@ -337,9 +337,14 @@ func (s *Store) GetUser(ctx context.Context, id string) (tenancy.User, error) {
 	return row.toDomain(), nil
 }
 
+// GetUserByEmail matches email the way AddMember does, ignoring case and
+// taking the oldest row, so a check made on the user this returns is about
+// the same user a join by that email then reuses.
 func (s *Store) GetUserByEmail(ctx context.Context, organizationID, email string) (tenancy.User, error) {
 	row := new(dbUser)
-	err := s.db.NewSelect().Model(row).Where("organization_id = ? AND email = ?", organizationID, email).Scan(ctx)
+	err := s.db.NewSelect().Model(row).
+		Where("organization_id = ? AND lower(email) = lower(?)", organizationID, email).
+		OrderExpr("created_at ASC").Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return tenancy.User{}, tenancy.ErrNotFound
 	}

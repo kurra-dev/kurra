@@ -72,6 +72,11 @@ func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent 
 // tenant without a holder of the system admin role.
 var ErrLastAdmin = errors.New("tenancy: change would leave the tenant without an admin")
 
+// TokenRevoker revokes every API token a user created, in every tenant.
+type TokenRevoker interface {
+	RevokeTokensOfUser(ctx context.Context, userID string) (int, error)
+}
+
 // ErrLastOrgTenant is returned when a removal would take the last live tenant
 // membership of a user who holds an organization role.
 var ErrLastOrgTenant = errors.New("tenancy: removal would leave an organization member without a tenant")

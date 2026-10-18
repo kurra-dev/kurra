@@ -174,6 +174,19 @@ func (s *Store) RestoreTenant(ctx context.Context, organizationID, id string) (t
 	return out, nil
 }
 
+func (s *Store) DeletedTenantMemberIDs(ctx context.Context, organizationID, id string) ([]string, error) {
+	var ids []string
+	err := s.db.NewRaw(`SELECT m.user_id FROM memberships m JOIN tenants t ON t.id = m.tenant_id
+WHERE t.id = ? AND t.organization_id = ? AND t.deleted_at IS NOT NULL`, id, organizationID).Scan(ctx, &ids)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if isInvalidUUID(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return ids, nil
+}
+
 func (s *Store) GetDeletedTenantBySlug(ctx context.Context, organizationID, slug string) (tenancy.Tenant, error) {
 	row := new(dbTenant)
 	err := s.db.NewSelect().Model(row).

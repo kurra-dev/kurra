@@ -111,7 +111,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		if err := checkSHA512(art, h512.Sum(nil)); err != nil {
 			return err
 		}
-		sig, judged, err := g.verifySignature(ctx, principal, art, adapter, spool)
+		sig, judged, err := g.verifySignature(ctx, principal, art, adapter, spool, &fileDigests{sha1: h1.Sum(nil), sha256: h256.Sum(nil), sha512: h512.Sum(nil)})
 		if err != nil {
 			return err
 		}

@@ -86,7 +86,7 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	}
 
 	names := []string{path.Base(strings.TrimSuffix(chartURL, ".prov")), ChartFile(art.Name, art.Version)}
-	return CheckProvenance(keys, prov, names, "mirror", func() (string, error) {
+	return CheckProvenance(keys, prov, names, art.Name, art.Version, "mirror", func() (string, error) {
 		f, err := os.Open(content.Path)
 		if err != nil {
 			return "", err
@@ -108,7 +108,11 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 // result is Verified with the signer's fingerprint, Invalid when the file does
 // not hold up, or Unverifiable when its key is not among keys or the archive
 // cannot be read.
-func CheckProvenance(keys []signingkeys.Key, prov []byte, names []string, place string, chartSHA256 func() (string, error)) registry.Verification {
+//
+// chartName and chartVersion are the chart being judged: the metadata the
+// provenance file signs must name them, so a signed file of one chart or
+// release cannot vouch for it under another name or version.
+func CheckProvenance(keys []signingkeys.Key, prov []byte, names []string, chartName, chartVersion, place string, chartSHA256 func() (string, error)) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeSignature}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason
@@ -123,6 +127,9 @@ func CheckProvenance(keys []signingkeys.Key, prov []byte, names []string, place 
 		return fail(registry.VerificationInvalid, "the provenance file's signature does not verify")
 	}
 
+	if name, version, err := provenanceChart(text); err != nil || name != chartName || version != chartVersion {
+		return fail(registry.VerificationInvalid, "the provenance file is signed for another chart or version")
+	}
 	files, err := provenanceDigests(text)
 	if err != nil {
 		return fail(registry.VerificationInvalid, "the provenance file states no chart digest")
@@ -174,6 +181,26 @@ func (a *Adapter) fetchProvenance(ctx context.Context, art registry.Artifact, ta
 // the chart's metadata, a line of three dots, then "files:" mapping archive
 // names to "sha256:<hex>". It returns the digests as lower-case hex by file
 // name.
+// provenanceChart is the chart name and version the metadata section of a
+// provenance file's signed text states.
+func provenanceChart(text []byte) (name, version string, err error) {
+	head, _, found := bytes.Cut(text, []byte("\n...\n"))
+	if !found {
+		return "", "", errors.New("helmrepo: no metadata section")
+	}
+	var doc struct {
+		Name    string `yaml:"name"`
+		Version string `yaml:"version"`
+	}
+	if err := yaml.Unmarshal(head, &doc); err != nil {
+		return "", "", fmt.Errorf("helmrepo: metadata section: %w", err)
+	}
+	if doc.Name == "" || doc.Version == "" {
+		return "", "", errors.New("helmrepo: metadata section names no chart")
+	}
+	return doc.Name, doc.Version, nil
+}
+
 func provenanceDigests(text []byte) (map[string]string, error) {
 	_, rest, found := bytes.Cut(text, []byte("\n...\n"))
 	if !found {

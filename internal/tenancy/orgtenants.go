@@ -57,6 +57,10 @@ type OrgTenantStore interface {
 	// access until it is granted again. Returns ErrNotFound when the tenant
 	// is not removed and ErrPurging when its purge has started.
 	RestoreTenant(ctx context.Context, organizationID, id string) (Tenant, error)
+	// DeletedTenantMemberIDs lists the users holding a membership in the
+	// removed tenant id of organizationID: the ones RestoreTenant drops, whose
+	// sessions held outside the database must be ended too.
+	DeletedTenantMemberIDs(ctx context.Context, organizationID, id string) ([]string, error)
 	// GetDeletedTenantBySlug returns the removed tenant of organizationID that
 	// holds slug, or ErrNotFound when none does.
 	GetDeletedTenantBySlug(ctx context.Context, organizationID, slug string) (Tenant, error)
