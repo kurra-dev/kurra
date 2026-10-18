@@ -97,8 +97,7 @@ never reused: image references in manifests and lock files carry it.
   and are not checked at push. A signature is pushed as a separate manifest
   after the image, so a push cannot judge the image by it, and which identity
   to trust is the consumer's decision: verify with `cosign verify` when pulling.
-  Mirrors do verify keyless cosign signatures, under the build attestation
-  policy.
+  Mirrors do check cosign signatures (see Mirror registries).
 - **Audit and usage**: a manifest push is audited (`hosted.publish`) with the
   repository and tag or digest, a manifest or blob delete as `hosted.delete`,
   an administrator's restore and purge as `hosted.restore` and `hosted.purge`,
@@ -315,6 +314,26 @@ credential budget or a setting.
   (`/v2/<repo>/referrers/<digest>`, optional `artifactType`) are proxied; an
   upstream `404` is passed on as it is so the client falls back to the
   referrers tag schema, and kurra never makes up an index.
+- **Signatures.** An image has two records, both read from its cosign signature
+  image (the manifest tagged `sha256-<digest>.sig`) and kept with the cached
+  manifest, so a pull never waits on the upstream to be judged.
+  - **Registry signature**: a signature made with a cosign key pair, checked
+    against the public keys registered on the mirror (`POST
+    /api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys` with
+    `key_type` `cosign` and the `cosign.pub` as `public_key`: ECDSA P-256 or RSA
+    of 2048 bits or more). The signature policy (`signature_policy`) judges it. A
+    signature does not name its key, so an image signed by a key the mirror
+    does not hold is `unverifiable`, not `invalid`; `invalid` is a payload that
+    names another image or does not match its digest. An image with no
+    signature is `unsigned`, and a mirror with no cosign key registered records
+    every image `unverifiable`, which `require` refuses. A multi-platform image
+    is signed at its index, and the manifests the index lists inherit it.
+  - **Build attestation**: a keyless signature (a Sigstore certificate naming
+    the builder), judged under the build attestation policy. An image signed
+    only with a key has none: it is `unsigned` here.
+
+  Notation signatures, and signatures attached as referrers or in cosign's
+  bundle format, are not checked yet.
 - **Last good copy.** A tag-addressed manifest, a tag listing and a referrers
   listing are fetched conditionally and the last good answer is kept in memory.
   When the upstream is down, times out or answers `429`/`5xx`, that copy is
@@ -431,7 +450,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Minimum release age | — Not offered |  | The registry protocol states no push time, and an image's created time is written by whoever built it. |
 | Advisory blocking | ✕ Gap |  | Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached. |
 | License policy | — Not offered |  | An image has no per-artifact license source. |
-| Registry signature | ✕ Gap |  | The registry protocol has no registry signature. Images can be signed by their publisher with Notation or a cosign key, which kurra does not check; keyless cosign signatures are judged under the build attestation policy. |
+| Registry signature | ○ Partial, the rest a gap | Keys you register | The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. Notation signatures, and signatures attached to an image as OCI referrers or in cosign's bundle format, are not checked yet. Keyless cosign signatures are judged under the build attestation policy. |
 | Build attestation | ● Covered |  | Keyless cosign signature. Key-based and bundle-format signatures, referrer-attached signatures, Notation signatures and BuildKit's in-toto attestations are not checked. |
 | Digest check | ○ Partial |  | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held. |
 

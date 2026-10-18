@@ -96,6 +96,16 @@ func levelOf(as []registry.Adapter, has func(registry.Adapter) bool) controlcove
 	return controlcoverage.Partial
 }
 
+// formsNotYetChecked are the controls an adapter does check, for one form of
+// what the ecosystem offers, while other forms are not checked yet, so the table
+// says covered in part where the adapters, which cannot tell forms apart, say
+// covered. Each entry goes when its issue is done.
+var formsNotYetChecked = map[string]string{
+	// An image's cosign key signature is checked; Notation and signatures
+	// attached as OCI referrers or in the bundle format are not.
+	"docker/" + string(controlcoverage.RegistrySignature): "docker registry signature",
+}
+
 // The adapters decide who a control covers, and the table must say so: a
 // change to an adapter that is not followed by a change to the table fails
 // here.
@@ -110,7 +120,11 @@ func TestAdapterCapabilitiesMatchTheTable(t *testing.T) {
 	} {
 		for eco, as := range adapters() {
 			want := levelOf(as, tc.has)
-			if got := controlcoverage.For(eco, tc.control).Level; got != want {
+			got := controlcoverage.For(eco, tc.control).Level
+			if _, partial := formsNotYetChecked[eco+"/"+string(tc.control)]; partial && want == controlcoverage.Covered && got == controlcoverage.Partial {
+				continue
+			}
+			if got != want {
 				t.Errorf("%s %s: the table says %q, the adapters say %q", eco, tc.control, got, want)
 			}
 		}
@@ -351,16 +365,16 @@ func TestSnapshotCarriesTheCause(t *testing.T) {
 			continue
 		}
 		for _, c := range row.Controls {
-			if c.Control == string(controlcoverage.RegistrySignature) {
+			if c.Control == string(controlcoverage.Advisory) {
 				found = true
 				if c.Level != string(controlcoverage.NotCovered) || c.Cause != string(controlcoverage.KurraLacks) {
-					t.Errorf("docker registry signature = %s/%s, want not_covered/kurra", c.Level, c.Cause)
+					t.Errorf("docker advisory blocking = %s/%s, want not_covered/kurra", c.Level, c.Cause)
 				}
 			}
 		}
 	}
 	if !found {
-		t.Fatal("the snapshot has no docker registry signature")
+		t.Fatal("the snapshot has no docker advisory blocking")
 	}
 }
 

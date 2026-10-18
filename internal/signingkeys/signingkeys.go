@@ -1,4 +1,4 @@
-// Package signingkeys holds the public OpenPGP and RSA keys a tenant
+// Package signingkeys holds the public OpenPGP, RSA and cosign keys a tenant
 // registers on a registry, and verifies signatures against them. On a hosted
 // registry they verify what is uploaded to it; on a mirror, what its upstream
 // publishes. kurra only verifies: it never stores private keys and never
@@ -12,10 +12,11 @@ import (
 )
 
 // Key types. OpenPGP keys sign apt and Terraform metadata; RSA keys sign
-// Alpine apk indexes.
+// Alpine apk indexes; cosign keys sign container images.
 const (
 	KeyTypeOpenPGP = "openpgp"
 	KeyTypeRSA     = "rsa"
+	KeyTypeCosign  = "cosign"
 )
 
 // Key is a registered public key. PublicKey is the armored public key and

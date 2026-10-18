@@ -70,59 +70,25 @@ func (a *Adapter) verifyCosign(ctx context.Context, art registry.Artifact, conte
 		return v
 	}
 
-	// A signature image is not itself signed.
-	if raw, err := os.ReadFile(content.Path); err == nil {
-		var m signatureManifest
-		if json.Unmarshal(raw, &m) == nil && isSignatureManifest(m) {
-			return fail(registry.VerificationNotApplicable, "")
-		}
+	if isSignatureImage(content.Path) {
+		return fail(registry.VerificationNotApplicable, "")
 	}
-
 	digest := strings.TrimPrefix(art.Path, "manifests/")
-	hexDigest := strings.TrimPrefix(digest, "sha256:")
 
 	// A manifest listed by an index whose signature was verified is vouched for
 	// by it, without asking the registry again.
 	if a.Lineage != nil && art.RegistryID != "" {
-		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, digest); err == nil && ok {
+		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageAttestation, digest); err == nil && ok {
 			v.State, v.KeyID = registry.VerificationVerified, signer
 			return v
 		}
 	}
-	sigArt := art
-	sigArt.Path = "manifests/sha256-" + hexDigest + ".sig"
 
-	var cred *registry.Credential
-	if content.Credential != nil {
-		var err error
-		if cred, err = content.Credential(ctx); err != nil {
-			return fail(registry.VerificationUnverifiable, "the upstream credential could not be used to look for a signature")
-		}
+	img, early := a.fetchSignatureImage(ctx, art, content, registry.SchemeAttestation)
+	if early != nil {
+		return *early
 	}
-
-	// Most images carry no signature, and asking with HEAD answers that
-	// without spending a pull on a registry that meters them.
-	head, err := a.requestResponse(ctx, http.MethodHead, sigArt, cred, nil)
-	if err != nil {
-		return fail(registry.VerificationUnverifiable, "the registry could not be asked for this image's signature")
-	}
-	_ = head.Body.Close()
-	switch head.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound:
-		return fail(registry.VerificationUnsigned, "no cosign signature is published for this image")
-	default:
-		return fail(registry.VerificationUnverifiable, fmt.Sprintf("the registry answered %d when asked for this image's signature", head.StatusCode))
-	}
-
-	body, err := a.readLimited(ctx, sigArt, cred, maxManifestBytes)
-	if err != nil {
-		return fail(registry.VerificationUnverifiable, "the image's signature could not be fetched")
-	}
-	var sm signatureManifest
-	if err := json.Unmarshal(body, &sm); err != nil {
-		return fail(registry.VerificationInvalid, "the image's signature manifest is malformed")
-	}
+	sm, cred := img.sm, img.cred
 
 	var keyless, failure error
 	var noCertificate bool
@@ -163,23 +129,86 @@ func (a *Adapter) verifyCosign(ctx context.Context, art registry.Artifact, conte
 			continue
 		}
 		v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
-		a.noteChildren(ctx, art, digest, v.KeyID, content.Path)
+		a.noteChildren(ctx, art, digest, LineageAttestation, v.KeyID, content.Path)
 		return v
 	}
 	switch {
 	case failure != nil:
 		return fail(registry.VerificationInvalid, "the image's signature does not verify")
 	case keyless == nil && noCertificate:
-		return fail(registry.VerificationUnverifiable, "the signature carries no certificate, and no key is registered to check it with")
+		return fail(registry.VerificationUnsigned, "the image is signed with a key, which names no builder: a key-based signature is judged as its registry signature")
 	case keyless == nil:
 		return fail(registry.VerificationUnverifiable, "the image's signature manifest has no cosign signature payload")
 	}
 	return fail(registry.VerificationUnsigned, "no cosign signature is published for this image")
 }
 
+// isSignatureImage reports whether the manifest at path is itself a signature
+// or attestation image, which carries nothing to sign.
+func isSignatureImage(path string) bool {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var m signatureManifest
+	return json.Unmarshal(raw, &m) == nil && isSignatureManifest(m)
+}
+
+// signatureImage is the cosign signature image of one manifest, and the
+// upstream credential it was fetched with, for its payload blobs.
+type signatureImage struct {
+	sm   signatureManifest
+	cred *registry.Credential
+}
+
+// fetchSignatureImage reads the signature image published for the manifest at
+// art.Path: the manifest tagged sha256-<digest>.sig. When there is none to read
+// it returns the verdict instead, under scheme: unsigned when the registry has
+// none, unverifiable when it could not be asked, invalid when it is malformed.
+func (a *Adapter) fetchSignatureImage(ctx context.Context, art registry.Artifact, content registry.ContentFile, scheme string) (signatureImage, *registry.Verification) {
+	early := func(state registry.VerificationState, reason string) (signatureImage, *registry.Verification) {
+		return signatureImage{}, &registry.Verification{Scheme: scheme, State: state, Reason: reason}
+	}
+	sigArt := art
+	sigArt.Path = "manifests/sha256-" + strings.TrimPrefix(strings.TrimPrefix(art.Path, "manifests/"), "sha256:") + ".sig"
+
+	var cred *registry.Credential
+	if content.Credential != nil {
+		var err error
+		if cred, err = content.Credential(ctx); err != nil {
+			return early(registry.VerificationUnverifiable, "the upstream credential could not be used to look for a signature")
+		}
+	}
+
+	// Most images carry no signature, and asking with HEAD answers that
+	// without spending a pull on a registry that meters them.
+	head, err := a.requestResponse(ctx, http.MethodHead, sigArt, cred, nil)
+	if err != nil {
+		return early(registry.VerificationUnverifiable, "the registry could not be asked for this image's signature")
+	}
+	_ = head.Body.Close()
+	switch head.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return early(registry.VerificationUnsigned, "no cosign signature is published for this image")
+	default:
+		return early(registry.VerificationUnverifiable, fmt.Sprintf("the registry answered %d when asked for this image's signature", head.StatusCode))
+	}
+
+	body, err := a.readLimited(ctx, sigArt, cred, maxManifestBytes)
+	if err != nil {
+		return early(registry.VerificationUnverifiable, "the image's signature could not be fetched")
+	}
+	var sm signatureManifest
+	if err := json.Unmarshal(body, &sm); err != nil {
+		return early(registry.VerificationInvalid, "the image's signature manifest is malformed")
+	}
+	return signatureImage{sm: sm, cred: cred}, nil
+}
+
 // noteChildren remembers the manifests a verified index lists, best-effort: a
 // manifest whose parent is not remembered is simply judged on its own.
-func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, digest, signer, manifestPath string) {
+func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, digest string, kind LineageKind, signer, manifestPath string) {
 	if a.Lineage == nil || art.RegistryID == "" {
 		return
 	}
@@ -204,7 +233,7 @@ func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, diges
 	if len(children) == 0 {
 		return
 	}
-	if err := a.Lineage.NoteChildren(ctx, art.RegistryID, art.Name, digest, signer, children); err != nil {
+	if err := a.Lineage.NoteChildren(ctx, art.RegistryID, art.Name, kind, digest, signer, children); err != nil {
 		slog.WarnContext(ctx, "could not remember the manifests of a signed index", "repo", art.Name, "digest", digest, "err", err)
 	}
 }

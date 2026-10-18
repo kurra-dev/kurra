@@ -20,6 +20,7 @@ const maxSigningKeyLabelLen = 200
 // published list of its own (npm, NuGet and Go publish theirs).
 var mirrorKeyEcosystems = map[string]bool{
 	registries.Apt: true, registries.RPM: true, registries.Apk: true, registries.Maven: true, registries.Helm: true,
+	registries.Docker: true,
 }
 
 // signingKeysApply reports whether reg can hold signing keys: a hosted
@@ -29,22 +30,41 @@ func signingKeysApply(reg registries.Registry) bool {
 	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[reg.Ecosystem]
 }
 
+// cosignKeysApply reports whether reg is a mirror whose images or charts are
+// signed with cosign: a docker mirror, or a helm mirror addressed by hostname,
+// which is an OCI registry.
+func cosignKeysApply(reg registries.Registry) bool {
+	if reg.Kind != registries.KindMirror {
+		return false
+	}
+	switch reg.Ecosystem {
+	case registries.Docker:
+		return true
+	case registries.Helm:
+		mode, _ := registries.AddressingFor(reg.Ecosystem, reg.Settings)
+		return mode == registries.AddressingHostname
+	}
+	return false
+}
+
 // apkFirstKeyWarning is said when the key registered is a hosted apk
 // registry's first: until then a package is accepted unchecked.
 const apkFirstKeyWarning = "this is the registry's first RSA signing key, which turns signature checking on: from now on every package uploaded must carry a signature one of the registered keys verifies, and an upload that carries none is refused with 422"
 
-const signingKeysScopeMessage = "signing keys apply to hosted registries and to apt, rpm, apk, maven and helm mirrors; this registry's upstream publishes its own keys or signs nothing"
+const signingKeysScopeMessage = "signing keys apply to hosted registries and to apt, rpm, apk, maven, helm and docker mirrors; this registry's upstream publishes its own keys or signs nothing"
 
 type addSigningKeyRequest struct {
 	// Label is a free-form name for the key(s), for example "release".
 	// For an rsa key it is the key name an apk signature refers to, for
 	// example "alpine-devel@lists.alpinelinux.org-4a6a0840".
 	Label string `json:"label,omitempty"`
-	// KeyType is "openpgp" (the default) or "rsa".
-	KeyType string `json:"key_type,omitempty" enums:"openpgp,rsa"`
+	// KeyType is "openpgp" (the default), "rsa" or "cosign".
+	KeyType string `json:"key_type,omitempty" enums:"openpgp,rsa,cosign"`
 	// PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
 	// form base64-encoded; for key_type rsa, one RSA public key as PEM
-	// (PKIX or PKCS#1). Private key material is refused.
+	// (PKIX or PKCS#1); for key_type cosign, one ECDSA P-256 or RSA public
+	// key as PEM (PKIX), the cosign.pub of a key pair. Private key material
+	// is refused.
 	PublicKey string `json:"public_key"`
 } //@name AddSigningKeyRequest
 
@@ -88,12 +108,12 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 	recordRegistryAudit(c, deps, action, reg, " signing_key_id="+k.ID+" fingerprint="+k.Fingerprint)
 }
 
-// addSigningKeyHandler registers public keys on a hosted registry, or on a mirror of apt, rpm, apk, maven or helm.
+// addSigningKeyHandler registers public keys on a hosted registry, or on a mirror of apt, rpm, apk, maven, helm or docker.
 //
 // @Summary		Register signing keys on a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys
 // @Description	verify what is uploaded to it, and a license that includes hosted registries is required; on
-// @Description	an apt, rpm, apk, maven or helm mirror they verify what its upstream publishes, and no license is
+// @Description	an apt, rpm, apk, maven, helm or docker mirror they verify what its upstream publishes, and no license is
 // @Description	required. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
 // @Description	form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
 // @Description	signatures against these keys and never holds private keys: a keyring containing private key
@@ -102,6 +122,9 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 // @Description	registered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.
 // @Description	With `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048
 // @Description	bits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.
+// @Description	With `key_type` `cosign`, `public_key` is one ECDSA P-256 or RSA (2048 bits or more) public key
+// @Description	as PEM (PKIX), the cosign.pub of a key pair, used to check the key-based cosign signatures of
+// @Description	images on a docker mirror or an OCI helm mirror; it is stored as PKIX.
 // @Description	On a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,
 // @Description	and from then on every upload must carry a signature one of the keys verifies. The response then carries a
 // @Description	`warnings` entry saying so.
@@ -156,6 +179,17 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "key_type", "rsa keys apply to apk registries only")
 			return
 		}
+		// A container image is signed with a cosign key. A docker mirror checks
+		// nothing else, and a helm mirror takes one only for the charts of an OCI
+		// registry; a classic chart repository has no image signature.
+		if req.KeyType == signingkeys.KeyTypeCosign && !cosignKeysApply(reg) {
+			validationFailure(c, "key_type", "cosign keys apply to docker mirrors and to helm mirrors of an OCI registry only")
+			return
+		}
+		if reg.Kind == registries.KindMirror && reg.Ecosystem == registries.Docker && req.KeyType != signingkeys.KeyTypeCosign {
+			validationFailure(c, "key_type", "docker mirrors take cosign keys only: set key_type to cosign")
+			return
+		}
 		var parsed []signingkeys.ParsedKey
 		switch req.KeyType {
 		case "", signingkeys.KeyTypeOpenPGP:
@@ -174,8 +208,17 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			if pk, err = signingkeys.ParseRSA([]byte(strings.TrimSpace(req.PublicKey))); err == nil {
 				parsed = []signingkeys.ParsedKey{pk}
 			}
+		case signingkeys.KeyTypeCosign:
+			if strings.TrimSpace(req.PublicKey) == "" {
+				validationFailure(c, "public_key", "is required: a PEM encoded ECDSA P-256 or RSA public key")
+				return
+			}
+			var pk signingkeys.ParsedKey
+			if pk, err = signingkeys.ParseCosign([]byte(strings.TrimSpace(req.PublicKey))); err == nil {
+				parsed = []signingkeys.ParsedKey{pk}
+			}
 		default:
-			validationFailure(c, "key_type", "must be openpgp or rsa")
+			validationFailure(c, "key_type", "must be openpgp, rsa or cosign")
 			return
 		}
 		if err != nil {

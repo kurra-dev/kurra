@@ -44,6 +44,13 @@ type OCIImage struct {
 	// own Sigstore (sigstoretest), which verifies against the trust root an
 	// organization is given for it and against no other.
 	Signed bool
+	// KeySigned publishes a cosign signature made with a key pair, the one
+	// whose public key CosignPublicKey is: no certificate, and a signature a
+	// mirror verifies once it is given that key.
+	KeySigned bool
+	// WrongKey publishes a cosign signature made with a key pair a mirror is
+	// never given, so no registered key verifies it.
+	WrongKey bool
 	// Chart serves a Helm chart: the layer is the chart archive, named by the
 	// last element of Repo, under Helm's media types.
 	Chart bool
@@ -70,6 +77,8 @@ func OCIDefaultImages() []OCIImage {
 		{Repo: "conf/invalid-integrity", BadBlob: true},
 		{Repo: "conf/badsig", BadSignature: true},
 		{Repo: "conf/signed", Signed: true},
+		{Repo: "conf/keysigned", KeySigned: true},
+		{Repo: "conf/wrongkey", WrongKey: true},
 	}...)
 	return append(images, ociDefaultCharts()...)
 }
@@ -176,7 +185,7 @@ func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 	}
 	b.Manifest = ociManifest(configType, layerType, b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer), extra...)
 	b.ManifestDigest = ociDigest(b.Manifest)
-	if img.BadSignature || img.Signed {
+	if img.BadSignature || img.Signed || img.KeySigned || img.WrongKey {
 		b.buildSignature()
 	}
 	return b
@@ -237,7 +246,18 @@ func (b *OCIBuilt) buildSignature() {
 	b.PayloadDigest = ociDigest(payload)
 	b.SignatureTag = strings.Replace(b.ManifestDigest, ":", "-", 1) + ".sig"
 	annotations := map[string]string{}
-	if b.Image.Signed {
+	switch {
+	case b.Image.KeySigned || b.Image.WrongKey:
+		// A signature made with a key pair carries no certificate.
+		good, other := cosignKeys()
+		key := good
+		if b.Image.WrongKey {
+			key = other
+		}
+		annotations = map[string]string{
+			"dev.cosignproject.cosign/signature": base64.StdEncoding.EncodeToString(cosignSign(key, payload)),
+		}
+	case b.Image.Signed:
 		trusted, _, err := sigstoretest.Shared()
 		if err != nil {
 			panic(err)
@@ -251,7 +271,7 @@ func (b *OCIBuilt) buildSignature() {
 			"dev.sigstore.cosign/certificate":    cs.Certificate,
 			"dev.sigstore.cosign/bundle":         cs.Bundle,
 		}
-	} else {
+	default:
 		sig := make([]byte, 64)
 		_, _ = rand.Read(sig)
 		annotations = map[string]string{

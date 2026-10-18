@@ -180,6 +180,9 @@ func (g *Gateway) SignatureStatus(ctx context.Context, principal auth.Principal,
 	if err != nil {
 		return SignatureStatus{}, true, err
 	}
+	if found && staleAttestationRecord(rec, schemeFor(adapter, art)) {
+		rec, found = signature.Record{}, false
+	}
 	st = SignatureStatus{Scheme: schemeFor(adapter, art), Record: rec, Recorded: found}
 	if found && rec.Scheme != "" {
 		st.Scheme = rec.Scheme
@@ -239,7 +242,22 @@ func (l *signatureLookup) Stored(ctx context.Context) (signature.Record, bool, e
 	if l.key == "" {
 		return signature.Record{}, false, nil
 	}
-	return l.g.Signatures.Stored(ctx, l.principal.TenantID, l.key)
+	rec, found, err := l.g.Signatures.Stored(ctx, l.principal.TenantID, l.key)
+	if found && staleAttestationRecord(rec, schemeFor(l.adapter, l.art)) {
+		return signature.Record{}, false, err
+	}
+	return rec, found, err
+}
+
+// staleAttestationRecord reports whether rec, kept in the slot of a file's
+// registry signature, is a build attestation instead: the record an OCI
+// manifest kept there before its registry signature became that record and its
+// keyless cosign signature a second one. It says nothing about the registry
+// signature, and the policy checker reads a record's state without its scheme,
+// so it must not stand in for it: a manifest cached then, signed keylessly,
+// would otherwise pass a policy that requires a registry signature.
+func staleAttestationRecord(rec signature.Record, scheme string) bool {
+	return rec.Scheme == registry.SchemeAttestation && scheme != registry.SchemeAttestation
 }
 
 func (l *signatureLookup) Verify(ctx context.Context) signature.Record {

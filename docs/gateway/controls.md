@@ -64,7 +64,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | apt | — | ● | ● | — | ● | — | ● |
 | rpm | — | ● | ● | ● | ● | — | ● |
 | apk | — | ● | ● | ● | ● | — | ✕ |
-| docker | ● | — | ✕ | — | ✕ | ● | ○ |
+| docker | ● | — | ✕ | — | ○ | ● | ○ |
 | helm | ● | ○ | ✕ | — | ● | ○ | ○ |
 
 | Mark | Ecosystem offers it | kurra uses it | Meaning |
