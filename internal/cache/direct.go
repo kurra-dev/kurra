@@ -77,20 +77,55 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
 	}()
 
+	// Every check below is verified at EOF: a failure surfaces as the final
+	// read's error, so the client's delivery is aborted (see streamFetched)
+	// and the background Put aborts (Close passes the error to the pipe), so
+	// nothing is cached.
 	t := &teeReadCloser{upstream: upstream, pw: pw}
-	if art.ExpectedSHA256 == "" && art.ExpectedSHA512 == "" {
-		t.tee = io.TeeReader(upstream, pw)
-	} else {
-		// Verified at EOF: a mismatch surfaces as the final read's error, so
-		// the background Put aborts (Close passes it to the pipe) and
-		// nothing is cached.
+	writers := []io.Writer{pw}
+	var checks []func() error
+
+	if art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "" {
 		h256, h512 := sha256.New(), sha512.New()
-		t.tee = io.TeeReader(upstream, io.MultiWriter(pw, h256, h512))
-		t.verify = func() error {
+		writers = append(writers, h256, h512)
+		checks = append(checks, func() error {
 			if err := checkSHA256(art, h256.Sum(nil)); err != nil {
 				return err
 			}
 			return checkSHA512(art, h512.Sum(nil))
+		})
+	}
+
+	// A content verifier (the Go checksum database) produces the one verdict
+	// populate calls definitive and refuses before it promotes a cached copy.
+	// Direct mode streams straight through, so without spooling the bytes and
+	// running the same check at EOF that refusal would be skipped entirely and
+	// a module the checksum database refutes would be served and cached. See
+	// the 2026-10-18 security audit Finding 6.
+	if _, ok := contentVerifierFor(adapter, art); ok && g.Signatures != nil {
+		if spool := g.newSpoolFor(adapter, art); spool != nil {
+			t.spool = spool
+			writers = append(writers, spool)
+			checks = append(checks, func() error {
+				_, _, err := g.verifySignature(ctx, principal, art, adapter, spool)
+				return err
+			})
+		}
+	}
+
+	if len(writers) == 1 {
+		t.tee = io.TeeReader(upstream, pw)
+	} else {
+		t.tee = io.TeeReader(upstream, io.MultiWriter(writers...))
+	}
+	if len(checks) > 0 {
+		t.verify = func() error {
+			for _, check := range checks {
+				if err := check(); err != nil {
+					return err
+				}
+			}
+			return nil
 		}
 	}
 	return t, nil
@@ -107,7 +142,8 @@ type teeReadCloser struct {
 	upstream io.Closer
 	pw       *io.PipeWriter
 	doneErr  error
-	verify   func() error // optional end-of-stream integrity check
+	verify   func() error  // optional end-of-stream integrity check
+	spool    *contentSpool // optional temp copy a content verifier reads at EOF
 }
 
 func (t *teeReadCloser) Read(p []byte) (int, error) {
@@ -124,6 +160,9 @@ func (t *teeReadCloser) Read(p []byte) (int, error) {
 }
 
 func (t *teeReadCloser) Close() error {
+	if t.spool != nil {
+		t.spool.Close()
+	}
 	upstreamErr := t.upstream.Close()
 
 	var pipeErr error

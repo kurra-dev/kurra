@@ -13,6 +13,27 @@ import (
 // unknownSettingsHeader lists the keys of a write that kurra does not define.
 const unknownSettingsHeader = "X-Kurra-Unknown-Settings"
 
+// validateTenantOrgOnlySettings refuses a tenant settings write that carries a
+// key only an organization may set (settings.IsOrgOnly). Such a key decides
+// whether an organization-level floor is met, so a tenant writing it would
+// defeat the floor; EffectiveSettings also strips it from the tenant layer, but
+// this gives the tenant admin a clear 422 instead of a silently-ignored write.
+// Runs only in the tenant settings handler — the org handler accepts these.
+// See the 2026-10-18 security audit Finding 2.
+func validateTenantOrgOnlySettings(c *gin.Context, set map[string]any) bool {
+	var details []FieldError
+	for k := range set {
+		if settings.IsOrgOnly(k) {
+			details = append(details, FieldError{Field: k, Message: "can be set only at the organization level"})
+		}
+	}
+	if len(details) > 0 {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "these settings can be set only at the organization level", details...)
+		return false
+	}
+	return true
+}
+
 // validateSettingsSchema refuses a settings write whose values have the wrong
 // type or fall outside a setting's allowed values, and whose keys look like
 // misspellings of known ones: each would be stored and never read. A key that is

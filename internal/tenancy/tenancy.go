@@ -573,6 +573,15 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 
 	effective := make(map[string]any, len(tenant.Settings)+len(organization.Settings))
 	maps.Copy(effective, tenant.Settings)
+	// An org-only key is never honoured from the tenant layer: its value
+	// decides whether an organization floor passes, so a tenant setting it
+	// would defeat the floor. The organization's own value, if any, is applied
+	// by the loop below. See the 2026-10-18 security audit Finding 2.
+	for k := range effective {
+		if settings.IsOrgOnly(k) {
+			delete(effective, k)
+		}
+	}
 	for k, v := range organization.Settings {
 		if severityFloorKeys[k] {
 			effective[k] = floorMergeSeverity(v, effective[k])

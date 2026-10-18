@@ -286,9 +286,14 @@ func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, diges
 // isSignatureManifest reports whether a manifest is itself a signature or
 // attestation image (a cosign or Notation one), which carries nothing to sign.
 func isSignatureManifest(m signatureManifest) bool {
-	if strings.Contains(m.ArtifactType, "sigstore") || strings.Contains(m.ArtifactType, "cosign") || m.ArtifactType == notationArtifactType {
-		return true
-	}
+	// The decision rests on the presence of a signature/attestation *layer* —
+	// the payload a genuine cosign, sigstore, in-toto or Notation manifest
+	// always carries — and deliberately NOT on artifactType, which the
+	// publisher sets freely. An ordinary image that merely declares
+	// artifactType: "...cosign..." carries no such layer, so it is judged on
+	// its merits (Unsigned) rather than waved through as "nothing to verify",
+	// which would otherwise pass a signature_policy=require. See
+	// the 2026-10-18 security audit Finding 3.
 	for _, l := range m.Layers {
 		if strings.HasPrefix(l.MediaType, "application/vnd.dev.cosign") || strings.HasPrefix(l.MediaType, "application/vnd.dev.sigstore") || l.MediaType == "application/vnd.in-toto+json" ||
 			l.MediaType == notationverify.MediaTypeJWS || l.MediaType == notationverify.MediaTypeCOSE {

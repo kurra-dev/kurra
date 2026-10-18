@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -549,6 +550,13 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		n, copyErr = io.Copy(c.Writer, rc)
 		if copyErr != nil {
 			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", ecosystem, "name", parsed.Repo, "err", copyErr)
+			// See streamFetched: an integrity mismatch that surfaces mid-copy
+			// (direct fetch mode) is caught too late to change the status, so
+			// the connection is aborted rather than completing a response that
+			// carries bytes which failed their digest check.
+			if errors.Is(copyErr, cache.ErrIntegrity) {
+				panic(http.ErrAbortHandler)
+			}
 		}
 	}
 

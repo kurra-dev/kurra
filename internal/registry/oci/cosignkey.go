@@ -63,9 +63,12 @@ func (a *Adapter) verifyCosignKeyLegacy(ctx context.Context, art registry.Artifa
 
 	digest := strings.TrimPrefix(art.Path, "manifests/")
 	// A manifest listed by an index whose key-based signature was verified is
-	// vouched for by it.
+	// vouched for by it — but only while the key that signed the index is still
+	// registered. A revoked key must stop vouching for the children it once
+	// covered, not keep them Verified on every later fill. See
+	// the 2026-10-18 security audit Finding 7.
 	if a.Lineage != nil && art.RegistryID != "" {
-		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageSignature, digest); err == nil && ok {
+		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageSignature, digest); err == nil && ok && signerIsActive(signer, keys) {
 			v.State, v.KeyID = registry.VerificationVerified, signer
 			return v
 		}
