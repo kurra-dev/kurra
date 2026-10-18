@@ -29,6 +29,10 @@ func signingKeysApply(reg registries.Registry) bool {
 	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[reg.Ecosystem]
 }
 
+// apkFirstKeyWarning is said when the key registered is a hosted apk
+// registry's first: until then a package is accepted unchecked.
+const apkFirstKeyWarning = "this is the registry's first RSA signing key, which turns signature checking on: from now on every package uploaded must carry a signature one of the registered keys verifies, and an upload that carries none is refused with 422"
+
 const signingKeysScopeMessage = "signing keys apply to hosted registries and to apt, rpm, apk, maven and helm mirrors; this registry's upstream publishes its own keys or signs nothing"
 
 type addSigningKeyRequest struct {
@@ -98,6 +102,9 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 // @Description	registered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.
 // @Description	With `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048
 // @Description	bits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.
+// @Description	On a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,
+// @Description	and from then on every upload must carry a signature one of the keys verifies. The response then carries a
+// @Description	`warnings` entry saying so.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -105,7 +112,7 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			registry_id	path	string					true	"Registry ID"
 // @Param			body		body	addSigningKeyRequest	true	"Public key"
-// @Success		201	{object}	object{data=[]signingkeys.Key}
+// @Success		201	{object}	object{data=[]signingkeys.Key,warnings=[]string}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
@@ -180,6 +187,15 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 		if reg.Kind == registries.KindHosted && !requireHostedLicense(c, deps) {
 			return
 		}
+		turnsOnChecking := false
+		if isApk && reg.Kind == registries.KindHosted {
+			existing, err := deps.SigningKeys.List(ctx, tenantID, reg.ID)
+			if err != nil {
+				WriteInternalError(c, err, "list signing keys")
+				return
+			}
+			turnsOnChecking = len(signingkeys.RSAKeys(existing)) == 0
+		}
 		keys, err := deps.SigningKeys.Add(ctx, tenantID, reg.ID, req.Label, PrincipalFrom(c).UserID, parsed)
 		if err != nil {
 			writeSigningKeyError(c, err, "add signing key")
@@ -188,7 +204,11 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 		for _, k := range keys {
 			recordSigningKeyAudit(c, deps, audit.ActionSigningKeyAdd, reg, k)
 		}
-		c.JSON(http.StatusCreated, gin.H{"data": keys})
+		resp := gin.H{"data": keys}
+		if turnsOnChecking {
+			resp["warnings"] = []string{apkFirstKeyWarning}
+		}
+		c.JSON(http.StatusCreated, resp)
 	}
 }
 

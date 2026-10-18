@@ -92,7 +92,10 @@ multipart form with the file in `apk` and a `branch`, permission
 - **Package signatures.** With no RSA signing key registered on the registry a
   package's signature is not checked. With any registered, the package must
   carry a signature segment (what `abuild` writes) that one of them verifies,
-  or the upload is a 422. The key that signed it is recorded.
+  or the upload is a 422. The key that signed it is recorded. The first key is
+  therefore what turns checking on, and registering it returns a `warnings`
+  entry saying so: a workflow that uploads unsigned packages stops working
+  from that point, until it signs them.
 - **Indexes.** kurra generates every `APKINDEX.tar.gz` from the stored
   packages, never from anything a tenant sends. Each stanza is the one stored
   with its package, and its `C:` checksum is the SHA-1 of the package's

@@ -15941,6 +15941,9 @@ paths:
         registered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.
         With `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048
         bits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.
+        On a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,
+        and from then on every upload must carry a signature one of the keys verifies. The response then carries a
+        `warnings` entry saying so.
       parameters:
       - description: Tenant ID
         in: path
@@ -15968,6 +15971,10 @@ paths:
               data:
                 items:
                   $ref: '#/definitions/RegistrySigningKey'
+                type: array
+              warnings:
+                items:
+                  type: string
                 type: array
             type: object
         "400":
