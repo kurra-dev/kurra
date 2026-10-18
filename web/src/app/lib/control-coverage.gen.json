@@ -27,12 +27,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The registry's signature over the package metadata."
+          "detail": "Registry signature: the registry's signature over the package metadata. npm has no publisher signature on a tarball."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
+          "needs": [
+            "public_upstream"
+          ],
           "detail": "Sigstore build provenance, for packages from the public registry."
         },
         {
@@ -70,12 +73,16 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "PyPI publishes build attestations, not signatures."
+          "cause": "ecosystem",
+          "detail": "PyPI signs nothing. It stopped accepting publisher PGP signatures in 2023 (old .asc files are still served), and signed repository metadata (PEP 458) is not deployed. It publishes build attestations instead."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
+          "needs": [
+            "public_upstream"
+          ],
           "detail": "PEP 740 attestation, for packages from the public registry."
         },
         {
@@ -113,13 +120,17 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The OpenPGP signature beside each file, against keys registered on the mirror."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Package signature: the OpenPGP signature beside each file, against keys registered on the mirror. Maven Central does not sign its metadata."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "The registry publishes no build attestations."
+          "cause": "kurra",
+          "detail": "Maven Central accepts a Sigstore bundle (.sigstore.json) beside a file and serves it where the publisher added one (optional, since January 2025). A mirror does not verify them yet; a hosted registry does."
         },
         {
           "control": "digest",
@@ -156,13 +167,14 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The repository signature on each package."
+          "detail": "Registry signature: the repository signature on each package. A package can also carry its author's signature: it must hold, but no author certificate is trusted, so only the repository vouches."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "The registry publishes no build attestations."
+          "cause": "ecosystem",
+          "detail": "NuGet's protocol carries no build attestation with a package."
         },
         {
           "control": "digest",
@@ -199,18 +211,20 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The Go checksum database."
+          "detail": "Registry signature: the Go checksum database, a signed transparency log of module hashes. Go modules have no publisher signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry publishes no build attestations."
         },
         {
           "control": "digest",
           "name": "Digest check",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "No digest per file: the checksum database signs a hash of the whole module, which is checked after the fetch under the registry signature policy."
         }
       ]
@@ -242,13 +256,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "Cargo registries publish nothing to verify a crate against."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "The registry publishes no build attestations."
+          "cause": "ecosystem",
+          "detail": "crates.io publishes no build attestations: its trusted publishing design leaves provenance verification out of scope."
         },
         {
           "control": "digest",
@@ -286,12 +302,16 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "RubyGems publishes build attestations, not signatures."
+          "cause": "kurra",
+          "detail": "Package signature: a gem can carry its author's signature (gem cert), which kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
+          "needs": [
+            "public_upstream"
+          ],
           "detail": "Sigstore attestation, for packages from the public registry."
         },
         {
@@ -330,18 +350,21 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "Packagist publishes nothing to verify a package against."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry publishes no build attestations."
         },
         {
           "control": "digest",
           "name": "Digest check",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to."
         }
       ]
@@ -364,30 +387,34 @@
           "control": "advisory",
           "name": "Advisory blocking",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built."
         },
         {
           "control": "license",
           "name": "License policy",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "A provider or module has no per-artifact license source."
         },
         {
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "Provider archives, against their signed SHA256SUMS. Modules publish nothing to check."
+          "detail": "Package signature: provider archives, against their signed SHA256SUMS. The checksums are signed by the key HashiCorp's registry pins for its own namespace, and by the key the upstream's response embeds for any other. Modules publish nothing to check, and the registry's response is not itself signed."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry publishes no build attestations."
         },
         {
           "control": "digest",
           "name": "Digest check",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest."
         }
       ]
@@ -399,6 +426,7 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
         },
         {
@@ -416,18 +444,23 @@
           "control": "license",
           "name": "License policy",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "A Debian control file has no license field; the license is free text in the package's copyright file."
         },
         {
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signed Release file and the package indexes it lists, against keys registered on the mirror."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Registry signature: the signed Release file and the package indexes it lists, against keys registered on the mirror. A .deb carries no signature that apt's repository protocol checks; debsig exists outside it, and archives do not use it."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry publishes no build attestations."
         },
         {
@@ -445,6 +478,7 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
         },
         {
@@ -468,12 +502,16 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Registry and package signature: the signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry publishes no build attestations."
         },
         {
@@ -491,6 +529,7 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
         },
         {
@@ -514,19 +553,24 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Registry and package signature: the signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry publishes no build attestations."
         },
         {
           "control": "digest",
           "name": "Digest check",
           "level": "not_covered",
-          "detail": "APKINDEX lists a SHA-1 of each package's control segment, which is not used to hold the file. The package signature is checked after the fetch under the registry signature policy."
+          "cause": "kurra",
+          "detail": "APKINDEX lists a SHA-1 of each package's control segment, which kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."
         }
       ]
     },
@@ -542,31 +586,35 @@
           "control": "minimum_age",
           "name": "Minimum release age",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "The registry protocol states no push time, and an image's created time is written by whoever built it."
         },
         {
           "control": "advisory",
           "name": "Advisory blocking",
           "level": "not_covered",
+          "cause": "kurra",
           "detail": "Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
         },
         {
           "control": "license",
           "name": "License policy",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "An image has no per-artifact license source."
         },
         {
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Cosign signatures are checked under the build attestation policy."
+          "cause": "kurra",
+          "detail": "The registry protocol has no registry signature. Images can be signed by their publisher with Notation or a cosign key, which kurra does not check; keyless cosign signatures are judged under the build attestation policy."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
-          "detail": "Cosign signature."
+          "detail": "Keyless cosign signature. Key-based and bundle-format signatures, referrer-attached signatures, Notation signatures and BuildKit's in-toto attestations are not checked."
         },
         {
           "control": "digest",
@@ -588,31 +636,39 @@
           "control": "minimum_age",
           "name": "Minimum release age",
           "level": "partial",
+          "cause": "ecosystem",
           "detail": "Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."
         },
         {
           "control": "advisory",
           "name": "Advisory blocking",
           "level": "not_covered",
+          "cause": "kurra",
           "detail": "Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."
         },
         {
           "control": "license",
           "name": "License policy",
           "level": "not_covered",
+          "cause": "ecosystem",
           "detail": "A chart has no per-artifact license source."
         },
         {
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "partial",
-          "detail": "Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: cosign signatures are checked under the build attestation policy."
+          "cause": "kurra",
+          "needs": [
+            "keys"
+          ],
+          "detail": "Package signature. Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: keyless cosign signatures are checked under the build attestation policy, but the provenance layer `helm push` uploads with a signed chart is not read. A classic index.yaml is not signed."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "detail": "OCI charts only (cosign signature). Classic chart repositories publish no attestation."
+          "cause": "ecosystem",
+          "detail": "OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation."
         },
         {
           "control": "digest",
@@ -631,12 +687,16 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Nothing is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "An npm publish carries no publisher signature to check."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
+          "needs": [
+            "enterprise"
+          ],
           "detail": "The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
@@ -648,12 +708,16 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "PyPI publishes build attestations, not signatures."
+          "cause": "ecosystem",
+          "detail": "PyPI has no publisher signature: it removed PGP signatures in 2023. An upload's attestations are judged under build attestation."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
+          "needs": [
+            "enterprise"
+          ],
           "detail": "The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
@@ -665,12 +729,18 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Package signature: the OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. With no key registered a signature is stored unverified."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
+          "needs": [
+            "enterprise"
+          ],
           "detail": "The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
@@ -682,13 +752,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Nothing is checked when a package is published."
+          "cause": "kurra",
+          "detail": "A .nupkg can carry its author's signature, which a hosted registry does not check."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A NuGet push carries no build attestation."
         }
       ]
     },
@@ -699,13 +771,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Nothing is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A Go module carries no publisher signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A Go module carries no build attestation."
         }
       ]
     },
@@ -716,13 +790,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Nothing is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A crate is published without a signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A crate is published without an attestation."
         }
       ]
     },
@@ -733,13 +809,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Nothing is checked when a package is published."
+          "cause": "kurra",
+          "detail": "A gem can carry its author's signature (gem cert), which a hosted registry does not check."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "kurra",
+          "detail": "`gem push --attestation` sends Sigstore bundles with a gem; a hosted registry does not verify them."
         }
       ]
     },
@@ -750,13 +828,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Nothing is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A Composer package carries no signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A Composer package carries no build attestation."
         }
       ]
     },
@@ -767,13 +847,18 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "partial",
-          "detail": "Provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check."
+          "cause": "ecosystem",
+          "needs": [
+            "keys"
+          ],
+          "detail": "Package signature: provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A provider or module carries no build attestation."
         }
       ]
     },
@@ -784,13 +869,18 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "partial",
-          "detail": "The signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package."
+          "cause": "ecosystem",
+          "needs": [
+            "keys"
+          ],
+          "detail": "Registry signature: the signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package: apt's repository protocol has no per-package signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "A Debian package carries no build attestation."
         }
       ]
     },
@@ -801,13 +891,17 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Registry and package signature: the signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "An rpm package carries no build attestation."
         }
       ]
     },
@@ -818,13 +912,17 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "detail": "The signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies), and the signature on the index."
+          "needs": [
+            "keys"
+          ],
+          "detail": "Registry and package signature: the signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies; registering the first key says so), and the signature on the index."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "ecosystem",
+          "detail": "An apk package carries no build attestation."
         }
       ]
     },
@@ -835,13 +933,15 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "not_covered",
-          "detail": "Cosign signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it."
+          "cause": "kurra",
+          "detail": "Cosign and Notation signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "kurra",
+          "detail": "BuildKit's in-toto attestations and cosign attestations are pushed as manifests with the image and are not judged, for the same reason."
         }
       ]
     },
@@ -852,13 +952,18 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "partial",
-          "detail": "A chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it."
+          "cause": "kurra",
+          "needs": [
+            "keys"
+          ],
+          "detail": "Package signature: a chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "not_covered",
-          "detail": "No build attestation is checked when a package is published."
+          "cause": "kurra",
+          "detail": "A chart in an OCI registry can carry a cosign signature, which a push does not judge: that is left to whoever pulls it. A classic chart repository carries no attestation."
         }
       ]
     }

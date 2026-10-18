@@ -176,6 +176,7 @@ func TestTableIsComplete(t *testing.T) {
 			default:
 				t.Errorf("%s %s has no coverage", eco, c)
 			}
+			requireCause(t, eco+" "+string(c), e)
 		}
 	}
 	if controlcoverage.Known("cobol") || controlcoverage.Applies("cobol", controlcoverage.Advisory) {
@@ -200,6 +201,7 @@ func TestHostedTableIsComplete(t *testing.T) {
 			if e.Detail == "" {
 				t.Errorf("%s %s: say what a hosted registry checks, or why not", eco, c)
 			}
+			requireCause(t, "hosted "+eco+" "+string(c), e)
 		}
 	}
 	for _, c := range controlcoverage.HostedControls {
@@ -210,6 +212,155 @@ func TestHostedTableIsComplete(t *testing.T) {
 	doc := controlcoverage.Snapshot()
 	if len(doc.Hosted) != len(registries.Ecosystems) || len(doc.Hosted[0].Controls) != len(controlcoverage.HostedControls) {
 		t.Errorf("the snapshot has %d hosted rows of %d controls", len(doc.Hosted), len(doc.Hosted[0].Controls))
+	}
+}
+
+// requireCause holds an entry to the rule on causes: a control that does not run
+// says whose limit that is, a covered one has no limit to name, and a partial
+// one may name the cause of the part that is not covered.
+func requireCause(t *testing.T, what string, e controlcoverage.Entry) {
+	t.Helper()
+	switch e.Cause {
+	case controlcoverage.EcosystemLacks, controlcoverage.KurraLacks:
+		if e.Level == controlcoverage.Covered {
+			t.Errorf("%s is covered but names a cause (%s): a covered entry has no limit; say what is unchecked in its detail", what, e.Cause)
+		}
+	case "":
+		if e.Level == controlcoverage.NotCovered {
+			t.Errorf("%s is not covered and does not say whether the ecosystem lacks the mechanism or kurra does not use it", what)
+		}
+	default:
+		t.Errorf("%s has the unknown cause %q", what, e.Cause)
+	}
+}
+
+// Needs describe what a control that runs depends on, so an entry that does not
+// run has none, and each is one the legend explains.
+func TestNeedsAreOnlyOnEntriesThatRun(t *testing.T) {
+	known := map[controlcoverage.Need]bool{
+		controlcoverage.NeedsKeys: true, controlcoverage.NeedsPublicUpstream: true, controlcoverage.NeedsEnterprise: true,
+	}
+	check := func(what string, e controlcoverage.Entry) {
+		if len(e.Needs) > 0 && e.Level == controlcoverage.NotCovered {
+			t.Errorf("%s does not run but lists needs %v", what, e.Needs)
+		}
+		for _, n := range e.Needs {
+			if !known[n] || n.Name() == string(n) {
+				t.Errorf("%s needs %q, which the legend does not explain", what, n)
+			}
+		}
+	}
+	for _, eco := range registries.Ecosystems {
+		for _, c := range controlcoverage.Controls {
+			check(eco+" "+string(c), controlcoverage.For(eco, c))
+		}
+		for _, c := range controlcoverage.HostedControls {
+			check("hosted "+eco+" "+string(c), controlcoverage.ForHosted(eco, c))
+		}
+	}
+}
+
+// What a check needs was read from each ecosystem's page and the verifiers: the
+// attestations of the three ecosystems that publish them exist only on the
+// public registry, a signature is judged against keys the tenant registers where
+// the upstream publishes none, and a hosted registry's attestation check is part
+// of the enterprise build.
+func TestNeedsOfSignatureAndAttestationEntries(t *testing.T) {
+	for _, tc := range []struct {
+		hosted    bool
+		ecosystem string
+		control   controlcoverage.Control
+		want      []controlcoverage.Need
+	}{
+		{false, registries.NPM, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
+		{false, registries.PyPI, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
+		{false, registries.RubyGems, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
+		{false, registries.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, registries.Apt, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, registries.RPM, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, registries.Apk, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, registries.Docker, controlcoverage.BuildAttestation, nil},
+		{false, registries.NPM, controlcoverage.RegistrySignature, nil},
+		{true, registries.NPM, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
+		{true, registries.PyPI, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
+		{true, registries.Maven, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
+		{true, registries.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{true, registries.Terraform, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+	} {
+		got := controlcoverage.For(tc.ecosystem, tc.control)
+		if tc.hosted {
+			got = controlcoverage.ForHosted(tc.ecosystem, tc.control)
+		}
+		if !slices.Equal(got.Needs, tc.want) {
+			t.Errorf("hosted=%v %s %s: needs %v, want %v", tc.hosted, tc.ecosystem, tc.control, got.Needs, tc.want)
+		}
+	}
+}
+
+// The ecosystem's own documentation settles whether it offers a mechanism, so
+// the cause of each of these was checked against it and is held here. An
+// ecosystem that gains a mechanism, or a kurra that gains the check, changes
+// the entry and this list together.
+func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
+	const eco, kurra = controlcoverage.EcosystemLacks, controlcoverage.KurraLacks
+	for _, tc := range []struct {
+		hosted    bool
+		ecosystem string
+		control   controlcoverage.Control
+		want      controlcoverage.Cause
+		why       string
+	}{
+		{false, registries.PyPI, controlcoverage.RegistrySignature, eco, "PyPI removed publisher PGP signatures in 2023 and has not deployed signed metadata (PEP 458)"},
+		{false, registries.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem can carry its author's signature, which kurra does not check"},
+		{false, registries.Maven, controlcoverage.BuildAttestation, kurra, "Maven Central serves .sigstore.json bundles, which a mirror does not verify"},
+		{false, registries.NuGet, controlcoverage.BuildAttestation, eco, "NuGet's protocol carries no build attestation"},
+		{false, registries.Cargo, controlcoverage.BuildAttestation, eco, "crates.io publishes no attestation"},
+		{false, registries.Composer, controlcoverage.RegistrySignature, eco, "Packagist publishes nothing to verify"},
+		{false, registries.Go, controlcoverage.BuildAttestation, eco, "the module system has no attestation"},
+		{false, registries.Terraform, controlcoverage.BuildAttestation, eco, "the provider and module protocols carry none"},
+		{false, registries.Apt, controlcoverage.BuildAttestation, eco, "apt has no attestation"},
+		{false, registries.Docker, controlcoverage.RegistrySignature, kurra, "Notation and cosign key signatures exist and are not checked"},
+		{false, registries.Helm, controlcoverage.RegistrySignature, kurra, "the OCI provenance layer is not read"},
+		{false, registries.Helm, controlcoverage.BuildAttestation, eco, "a classic chart repository publishes no attestation"},
+		{true, registries.NPM, controlcoverage.RegistrySignature, eco, "an npm publish carries no publisher signature"},
+		{true, registries.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem's author signature is not checked at publish"},
+		{true, registries.RubyGems, controlcoverage.BuildAttestation, kurra, "gem push --attestation sends bundles a hosted registry does not verify"},
+		{true, registries.NuGet, controlcoverage.RegistrySignature, kurra, "a .nupkg's author signature is not checked at publish"},
+		{true, registries.Docker, controlcoverage.BuildAttestation, kurra, "attestations pushed with an image are not judged"},
+		{true, registries.Cargo, controlcoverage.RegistrySignature, eco, "a crate is published without a signature"},
+	} {
+		got := controlcoverage.For(tc.ecosystem, tc.control)
+		where := "mirror"
+		if tc.hosted {
+			got = controlcoverage.ForHosted(tc.ecosystem, tc.control)
+			where = "hosted"
+		}
+		if got.Cause != tc.want {
+			t.Errorf("%s %s %s: cause %q, want %q (%s)", where, tc.ecosystem, tc.control, got.Cause, tc.want, tc.why)
+		}
+	}
+}
+
+// The snapshot the API sends carries the cause, so a client can tell a gap from
+// a mechanism that does not exist.
+func TestSnapshotCarriesTheCause(t *testing.T) {
+	doc := controlcoverage.Snapshot()
+	var found bool
+	for _, row := range doc.Data {
+		if row.Ecosystem != registries.Maven {
+			continue
+		}
+		for _, c := range row.Controls {
+			if c.Control == string(controlcoverage.BuildAttestation) {
+				found = true
+				if c.Level != string(controlcoverage.NotCovered) || c.Cause != string(controlcoverage.KurraLacks) {
+					t.Errorf("maven build attestation = %s/%s, want not_covered/kurra", c.Level, c.Cause)
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the snapshot has no maven build attestation")
 	}
 }
 

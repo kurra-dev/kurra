@@ -654,22 +654,26 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | ● Covered |  |
-| Advisory blocking | ● Covered |  |
-| License policy | ● Covered |  |
-| Registry signature | ● Covered | The registry's signature over the package metadata. |
-| Build attestation | ● Covered | Sigstore build provenance, for packages from the public registry. |
-| Digest check | ● Covered | The dist.integrity (SHA-512, or SHA-256) in the package's metadata. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | ● Covered |  |  |
+| Advisory blocking | ● Covered |  |  |
+| License policy | ● Covered |  |  |
+| Registry signature | ● Covered |  | Registry signature: the registry's signature over the package metadata. npm has no publisher signature on a tarball. |
+| Build attestation | ● Covered | Public upstream | Sigstore build provenance, for packages from the public registry. |
+| Digest check | ● Covered |  | The dist.integrity (SHA-512, or SHA-256) in the package's metadata. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | — Not covered | Nothing is checked when a package is published. |
-| Build attestation | ○ Partial | The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | — Not offered |  | An npm publish carries no publisher signature to check. |
+| Build attestation | ○ Partial | Enterprise | The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

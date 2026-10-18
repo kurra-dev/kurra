@@ -10,9 +10,11 @@ import { EMPTY_VALUE } from "@/hooks";
 import {
   COVERAGE_CONTROLS,
   COVERAGE_ECOSYSTEMS,
+  causeOf,
   coverageOf,
   detailOf,
   type ControlId,
+  type CoverageCause,
   type CoverageLevel,
 } from "../../lib/control-coverage";
 import type { PoliciesMessages } from "./policies.messages";
@@ -26,9 +28,35 @@ interface Row {
  * holds one pill, and this one holds six cells). Covered in part adds "In part" beside it; not covered is the empty value.
  * The words for assistive technology are always there.
  */
-function Cell({ level, t }: { level: CoverageLevel; t: PoliciesMessages }) {
-  const words = <span className="sr-only">{t.coverageLevel(level)}</span>;
+function Cell({
+  level,
+  cause,
+  t,
+}: {
+  level: CoverageLevel;
+  cause: CoverageCause | undefined;
+  t: PoliciesMessages;
+}) {
   if (level === "not_covered") {
+    const words = (
+      <span className="sr-only">{t.coverageNotCovered(cause)}</span>
+    );
+    // A gap is the ecosystem offering what kurra does not use: it is marked, where nothing to use is an empty value.
+    if (cause === "kurra") {
+      return (
+        <span className="inline-flex items-center gap-1">
+          <VerdictIcon
+            verdict="quarantined"
+            size={16}
+            className="text-verdict-quarantine"
+          />
+          <span aria-hidden="true" className="text-small text-fg-muted">
+            {t.coverageGap}
+          </span>
+          {words}
+        </span>
+      );
+    }
     return (
       <span className="text-fg-muted">
         <span aria-hidden="true">{EMPTY_VALUE}</span>
@@ -36,6 +64,7 @@ function Cell({ level, t }: { level: CoverageLevel; t: PoliciesMessages }) {
       </span>
     );
   }
+  const words = <span className="sr-only">{t.coverageLevel(level)}</span>;
   return (
     <span className="inline-flex items-center gap-1">
       <VerdictIcon verdict="allowed" size={16} className="text-verdict-allow" />
@@ -64,17 +93,29 @@ function columns(t: PoliciesMessages): readonly TableColumn<Row>[] {
       id: control,
       header: t.coverageControl(control),
       priority: 1,
-      cell: (r) => <Cell level={coverageOf(r.id, control)} t={t} />,
+      cell: (r) => (
+        <Cell
+          level={coverageOf(r.id, control)}
+          cause={causeOf(r.id, control)}
+          t={t}
+        />
+      ),
     })),
   ];
 }
 
-/** The cells that cover only part of an ecosystem, with the server's explanation of which part. */
+/**
+ * The cells that cover only part of an ecosystem, and the gaps, with the server's explanation of which part, or of what
+ * the ecosystem offers that kurra does not use. A cell with nothing to use is explained by its dash.
+ */
 function partialNotes(t: PoliciesMessages) {
   const notes: { key: string; text: string }[] = [];
   for (const eco of COVERAGE_ECOSYSTEMS) {
     for (const control of COVERAGE_CONTROLS) {
-      if (coverageOf(eco, control) !== "partial") continue;
+      const isGap =
+        coverageOf(eco, control) === "not_covered" &&
+        causeOf(eco, control) === "kurra";
+      if (coverageOf(eco, control) !== "partial" && !isGap) continue;
       notes.push({
         key: `${eco}.${control}`,
         text: t.coveragePartialNote(

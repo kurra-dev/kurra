@@ -423,22 +423,26 @@ kurra. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | — Not covered | The registry protocol states no push time, and an image's created time is written by whoever built it. |
-| Advisory blocking | — Not covered | Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached. |
-| License policy | — Not covered | An image has no per-artifact license source. |
-| Registry signature | — Not covered | Cosign signatures are checked under the build attestation policy. |
-| Build attestation | ● Covered | Cosign signature. |
-| Digest check | ○ Partial | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | — Not offered |  | The registry protocol states no push time, and an image's created time is written by whoever built it. |
+| Advisory blocking | ✕ Gap |  | Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached. |
+| License policy | — Not offered |  | An image has no per-artifact license source. |
+| Registry signature | ✕ Gap |  | The registry protocol has no registry signature. Images can be signed by their publisher with Notation or a cosign key, which kurra does not check; keyless cosign signatures are judged under the build attestation policy. |
+| Build attestation | ● Covered |  | Keyless cosign signature. Key-based and bundle-format signatures, referrer-attached signatures, Notation signatures and BuildKit's in-toto attestations are not checked. |
+| Digest check | ○ Partial |  | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | — Not covered | Cosign signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ✕ Gap |  | Cosign and Notation signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it. |
+| Build attestation | ✕ Gap |  | BuildKit's in-toto attestations and cosign attestations are pushed as manifests with the image and are not judged, for the same reason. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

@@ -472,22 +472,26 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | ● Covered |  |
-| Advisory blocking | ● Covered |  |
-| License policy | ● Covered | From the public registry's licenses, normalized to SPDX by deps.dev. |
-| Registry signature | — Not covered | RubyGems publishes build attestations, not signatures. |
-| Build attestation | ● Covered | Sigstore attestation, for packages from the public registry. |
-| Digest check | ● Covered | The SHA-256 of each file in the compact index. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | ● Covered |  |  |
+| Advisory blocking | ● Covered |  |  |
+| License policy | ● Covered |  | From the public registry's licenses, normalized to SPDX by deps.dev. |
+| Registry signature | ✕ Gap |  | Package signature: a gem can carry its author's signature (gem cert), which kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature. |
+| Build attestation | ● Covered | Public upstream | Sigstore attestation, for packages from the public registry. |
+| Digest check | ● Covered |  | The SHA-256 of each file in the compact index. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | — Not covered | Nothing is checked when a package is published. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ✕ Gap |  | A gem can carry its author's signature (gem cert), which a hosted registry does not check. |
+| Build attestation | ✕ Gap |  | `gem push --attestation` sends Sigstore bundles with a gem; a hosted registry does not verify them. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

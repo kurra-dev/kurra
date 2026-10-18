@@ -582,22 +582,26 @@ changed in the bucket is refused. Redirected bytes are metered as
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | — Not covered | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
-| Minimum release age | ● Covered | The Last-Modified of the package file in the repository. A new security update is refused like any other new version. |
-| Advisory blocking | ● Covered |  |
-| License policy | — Not covered | A Debian control file has no license field; the license is free text in the package's copyright file. |
-| Registry signature | ● Covered | The signed Release file and the package indexes it lists, against keys registered on the mirror. |
-| Build attestation | — Not covered | The registry publishes no build attestations. |
-| Digest check | ● Covered | A by-hash path carries its hash. A .deb is held to the SHA-256 in the Packages index that the Release file lists, for a suite the mirror has served a Release for. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | — Not offered |  | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
+| Minimum release age | ● Covered |  | The Last-Modified of the package file in the repository. A new security update is refused like any other new version. |
+| Advisory blocking | ● Covered |  |  |
+| License policy | — Not offered |  | A Debian control file has no license field; the license is free text in the package's copyright file. |
+| Registry signature | ● Covered | Keys you register | Registry signature: the signed Release file and the package indexes it lists, against keys registered on the mirror. A .deb carries no signature that apt's repository protocol checks; debsig exists outside it, and archives do not use it. |
+| Build attestation | — Not offered |  | The registry publishes no build attestations. |
+| Digest check | ● Covered |  | A by-hash path carries its hash. A .deb is held to the SHA-256 in the Packages index that the Release file lists, for a suite the mirror has served a Release for. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | ○ Partial | The signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ○ Partial, the rest not offered | Keys you register | Registry signature: the signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package: apt's repository protocol has no per-package signature. |
+| Build attestation | — Not offered |  | A Debian package carries no build attestation. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

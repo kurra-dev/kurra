@@ -998,13 +998,36 @@ describe("Policies (control coverage)", () => {
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
     // npm has every control. Terraform has name reputation, the minimum age and the
-    // registry signature, and none of the other four.
-    expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Not covered");
+    // registry signature, and none of the other four, none of which the ecosystem offers.
+    expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Not offered");
+    expect(cellsOf(rowOf("npm")).join(" ")).not.toContain("Gap");
     const terraformCells = cellsOf(rowOf("Terraform"));
-    expect(terraformCells.join(" ").match(/Not covered/g)).toHaveLength(4);
+    expect(terraformCells.join(" ").match(/Not offered/g)).toHaveLength(4);
+    expect(terraformCells.join(" ")).not.toContain("Gap");
     expect(
       terraformCells.join(" ").match(/Covered(?! in part)(?!\w)/g),
     ).toHaveLength(3);
+  });
+
+  it("tells a gap from a mechanism the ecosystem does not have", async () => {
+    const table = await coverageTable();
+    const rowOf = (name: string) =>
+      within(table)
+        .getAllByRole("row")
+        .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
+
+    // Maven Central serves Sigstore bundles that a mirror does not verify: a gap. NuGet's
+    // protocol carries no build attestation: nothing to use.
+    expect(cellsOf(rowOf("Maven")).join(" ")).toContain(
+      "Gap: the ecosystem has this and kurra does not use it",
+    );
+    expect(cellsOf(rowOf("NuGet")).join(" ")).toContain(
+      "Not offered: the ecosystem has no such mechanism",
+    );
+    // A gap is explained under the table with the server's own words.
+    expect(
+      screen.getByText(/Maven Central accepts a Sigstore bundle/),
+    ).toBeTruthy();
   });
 
   it("explains an ecosystem that is covered only in part", async () => {
