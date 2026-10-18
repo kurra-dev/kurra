@@ -30,10 +30,10 @@ func signingKeysApply(reg registries.Registry) bool {
 	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[reg.Ecosystem]
 }
 
-// cosignKeysApply reports whether reg is a mirror whose images or charts are
-// signed with cosign: a docker mirror, or a helm mirror addressed by hostname,
-// which is an OCI registry.
-func cosignKeysApply(reg registries.Registry) bool {
+// imageKeysApply reports whether reg is a mirror whose images or charts are
+// signed with cosign or Notation: a docker mirror, or a helm mirror addressed by
+// hostname, which is an OCI registry.
+func imageKeysApply(reg registries.Registry) bool {
 	if reg.Kind != registries.KindMirror {
 		return false
 	}
@@ -58,13 +58,13 @@ type addSigningKeyRequest struct {
 	// For an rsa key it is the key name an apk signature refers to, for
 	// example "alpine-devel@lists.alpinelinux.org-4a6a0840".
 	Label string `json:"label,omitempty"`
-	// KeyType is "openpgp" (the default), "rsa" or "cosign".
-	KeyType string `json:"key_type,omitempty" enums:"openpgp,rsa,cosign"`
+	// KeyType is "openpgp" (the default), "rsa", "cosign" or "notation".
+	KeyType string `json:"key_type,omitempty" enums:"openpgp,rsa,cosign,notation"`
 	// PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
 	// form base64-encoded; for key_type rsa, one RSA public key as PEM
 	// (PKIX or PKCS#1); for key_type cosign, one ECDSA P-256 or RSA public
-	// key as PEM (PKIX), the cosign.pub of a key pair. Private key material
-	// is refused.
+	// key as PEM (PKIX), the cosign.pub of a key pair; for key_type notation,
+	// one or more X.509 certificates as PEM. Private key material is refused.
 	PublicKey string `json:"public_key"`
 } //@name AddSigningKeyRequest
 
@@ -125,6 +125,11 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 // @Description	With `key_type` `cosign`, `public_key` is one ECDSA P-256 or RSA (2048 bits or more) public key
 // @Description	as PEM (PKIX), the cosign.pub of a key pair, used to check the key-based cosign signatures of
 // @Description	images on a docker mirror or an OCI helm mirror; it is stored as PKIX.
+// @Description	With `key_type` `notation`, `public_key` is one or more X.509 certificates as PEM, all registered or
+// @Description	none, which a Notation signature of an image on a docker mirror or an OCI helm mirror must be trusted
+// @Description	from: it is trusted when its certificate chain contains one of them. Each may be a CA, an intermediate
+// @Description	or a signing certificate. A certificate that has expired, an RSA key below 2048 bits, a curve other than
+// @Description	P-256, P-384 and P-521, or private key material is refused with 422. Revocation is not checked.
 // @Description	On a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,
 // @Description	and from then on every upload must carry a signature one of the keys verifies. The response then carries a
 // @Description	`warnings` entry saying so.
@@ -179,15 +184,17 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "key_type", "rsa keys apply to apk registries only")
 			return
 		}
-		// A container image is signed with a cosign key. A docker mirror checks
-		// nothing else, and a helm mirror takes one only for the charts of an OCI
-		// registry; a classic chart repository has no image signature.
-		if req.KeyType == signingkeys.KeyTypeCosign && !cosignKeysApply(reg) {
-			validationFailure(c, "key_type", "cosign keys apply to docker mirrors and to helm mirrors of an OCI registry only")
+		// A container image is signed with a cosign key or a Notation certificate.
+		// A docker mirror checks nothing else, and a helm mirror takes them only
+		// for the charts of an OCI registry; a classic chart repository has no
+		// image signature.
+		isImageKey := req.KeyType == signingkeys.KeyTypeCosign || req.KeyType == signingkeys.KeyTypeNotation
+		if isImageKey && !imageKeysApply(reg) {
+			validationFailure(c, "key_type", "cosign keys and notation certificates apply to docker mirrors and to helm mirrors of an OCI registry only")
 			return
 		}
-		if reg.Kind == registries.KindMirror && reg.Ecosystem == registries.Docker && req.KeyType != signingkeys.KeyTypeCosign {
-			validationFailure(c, "key_type", "docker mirrors take cosign keys only: set key_type to cosign")
+		if reg.Kind == registries.KindMirror && reg.Ecosystem == registries.Docker && !isImageKey {
+			validationFailure(c, "key_type", "docker mirrors take cosign keys and notation certificates only: set key_type to cosign or notation")
 			return
 		}
 		var parsed []signingkeys.ParsedKey
@@ -217,8 +224,14 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			if pk, err = signingkeys.ParseCosign([]byte(strings.TrimSpace(req.PublicKey))); err == nil {
 				parsed = []signingkeys.ParsedKey{pk}
 			}
+		case signingkeys.KeyTypeNotation:
+			if strings.TrimSpace(req.PublicKey) == "" {
+				validationFailure(c, "public_key", "is required: one or more PEM encoded X.509 certificates")
+				return
+			}
+			parsed, err = signingkeys.ParseNotation([]byte(strings.TrimSpace(req.PublicKey)))
 		default:
-			validationFailure(c, "key_type", "must be openpgp, rsa or cosign")
+			validationFailure(c, "key_type", "must be openpgp, rsa, cosign or notation")
 			return
 		}
 		if err != nil {

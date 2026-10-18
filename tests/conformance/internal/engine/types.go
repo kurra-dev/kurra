@@ -80,6 +80,13 @@ const (
 	// verifies against the trust root an organization sets, and against
 	// Sigstore's public instance it does not.
 	FixtureBundleAttested Fixture = "bundle-attested"
+	// FixtureNotationSigned carries a Notation signature, attached as an OCI
+	// referrer and made by a signer whose CA the registry is given (see
+	// CapNotationSignature).
+	FixtureNotationSigned Fixture = "notation-signed"
+	// FixtureNotationOther carries a Notation signature by a signer whose CA the
+	// registry is never given.
+	FixtureNotationOther Fixture = "notation-other"
 	// FixtureIndexSigned carries no signature of its own, in a repository whose
 	// signed index lists it (see CapIndexVouches).
 	FixtureIndexSigned Fixture = "index-signed"
@@ -204,6 +211,10 @@ const (
 	// image as an OCI referrer, in cosign's bundle format
 	// (FixtureBundleSigned, FixtureBundleWrongKey, FixtureBundleAttested).
 	CapReferrerSignature Capability = "referrer-signature"
+	// CapNotationSignature means the mirror checks a Notation signature attached
+	// to an image as an OCI referrer against the certificates registered on it
+	// (FixtureNotationSigned, FixtureNotationOther).
+	CapNotationSignature Capability = "notation-signature"
 	// CapLicense means kurra can read a package's license for the ecosystem,
 	// from the registry's metadata or deps.dev, so a license policy applies.
 	CapLicense Capability = "license"

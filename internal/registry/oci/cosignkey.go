@@ -30,7 +30,7 @@ import (
 //
 // The signature is read from the signature image tagged sha256-<digest>.sig,
 // and failing that from a signature bundle published as a referrer.
-func (a *Adapter) verifyCosignKey(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
+func (a *Adapter) verifyCosignKey(ctx context.Context, art registry.Artifact, content registry.ContentFile, all []signingkeys.Key) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeSignature}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason
@@ -39,13 +39,6 @@ func (a *Adapter) verifyCosignKey(ctx context.Context, art registry.Artifact, co
 
 	if isSignatureImage(content.Path) {
 		return fail(registry.VerificationNotApplicable, "")
-	}
-	if a.Keys == nil {
-		return fail(registry.VerificationNotApplicable, "")
-	}
-	all, err := a.Keys(ctx)
-	if err != nil {
-		return fail(registry.VerificationUnverifiable, "the mirror's signing keys could not be read")
 	}
 	keys := signingkeys.Active(all, signingkeys.KeyTypeCosign)
 	if len(keys) == 0 {

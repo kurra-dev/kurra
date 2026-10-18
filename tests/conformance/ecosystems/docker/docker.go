@@ -70,7 +70,8 @@ func (Adapter) ReservationPattern(name string) string {
 // Supports implements engine.Adapter. Images are pulled by the digest their
 // tag resolves to. An image's registry signature is a cosign signature made
 // with a key registered on the mirror, found as a signature image or, in
-// cosign's bundle format, as an OCI referrer. Its keyless cosign signature is
+// cosign's bundle format, as an OCI referrer, or a Notation signature by a
+// certificate registered on the mirror. Its keyless cosign signature is
 // judged under the build attestation policy; one that verifies is by the
 // suite's own Sigstore, which a mirror trusts only once the organization sets
 // its trust root. An image is pushed and its tag deleted with skopeo; a tag can
@@ -78,7 +79,7 @@ func (Adapter) ReservationPattern(name string) string {
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapBadSignature, engine.CapFallsBack,
-		engine.CapIntegrity, engine.CapMutableVersions, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapPublish,
+		engine.CapIntegrity, engine.CapMutableVersions, engine.CapNameJudgedOnFiles, engine.CapNotationSignature, engine.CapOrgTrustRoot, engine.CapPublish,
 		engine.CapRedirectDelivery, engine.CapReferrerSignature, engine.CapRegistrySignature, engine.CapSignedPackage, engine.CapTokenChallenge,
 		engine.CapTyposquat, engine.CapUnpublish, engine.CapUnsignedPackage, engine.CapUpstreamRefusalAs403:
 		return true
@@ -87,18 +88,23 @@ func (Adapter) Supports(c engine.Capability) bool {
 }
 
 // PrepareFixture implements engine.FixturePreparer: an image signed with the
-// suite's cosign key is verified against the key the mirror is given.
+// suite's cosign key is verified against the key the mirror is given, and one
+// signed with Notation against the certificate it is given.
 func (Adapter) PrepareFixture(c *engine.Ctx, f engine.Fixture) {
 	switch f {
 	case engine.FixtureSigned, engine.FixtureBadSignature, engine.FixtureBundleSigned, engine.FixtureBundleWrongKey:
-	default:
-		return
+		c.Once("docker-cosign-key", func() {
+			c.Admin("POST", "/registries/"+c.Registry.ID+"/signing-keys", map[string]any{
+				"key_type": "cosign", "label": "conformance", "public_key": fixture.CosignPublicKey(),
+			}, nil)
+		})
+	case engine.FixtureNotationSigned, engine.FixtureNotationOther:
+		c.Once("docker-notation-ca", func() {
+			c.Admin("POST", "/registries/"+c.Registry.ID+"/signing-keys", map[string]any{
+				"key_type": "notation", "label": "conformance", "public_key": fixture.NotationCACertificate(),
+			}, nil)
+		})
 	}
-	c.Once("docker-cosign-key", func() {
-		c.Admin("POST", "/registries/"+c.Registry.ID+"/signing-keys", map[string]any{
-			"key_type": "cosign", "label": "conformance", "public_key": fixture.CosignPublicKey(),
-		}, nil)
-	})
 }
 
 // resource is the requests made for one image: its manifest by tag, which is
@@ -162,6 +168,10 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref(ns + "/wrongkeybundle"), true
 	case engine.FixtureBundleAttested:
 		return ref(ns + "/bundlesigned"), true
+	case engine.FixtureNotationSigned:
+		return ref(ns + "/notation"), true
+	case engine.FixtureNotationOther:
+		return ref(ns + "/notationother"), true
 	case engine.FixtureTransitive:
 		// Images stand alone; an image and the one it goes with are pulled
 		// together.

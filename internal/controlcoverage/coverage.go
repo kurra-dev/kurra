@@ -282,8 +282,8 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        ecosystemLacks(noPushTime),
 		Advisory:          kurraLacks(noImageAdvisories),
 		License:           ecosystemLacks("An image has no per-artifact license source."),
-		RegistrySignature: partialKurra("The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. Notation signatures are not checked yet. Keyless cosign signatures are judged under the build attestation policy.").with(NeedsKeys),
-		BuildAttestation:  covered("Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. Notation signatures and BuildKit's in-toto attestations are not checked."),
+		RegistrySignature: covered("The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy.").with(NeedsKeys),
+		BuildAttestation:  covered("Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. BuildKit's in-toto attestations are not checked."),
 	},
 	registries.Helm: {
 		DigestCheck:       partial("Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."),

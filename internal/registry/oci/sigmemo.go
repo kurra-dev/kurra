@@ -23,10 +23,12 @@ type sigMemo struct {
 // sigEntry is what is known about one manifest's signatures. Its lock is held
 // while a read is made, so two callers of one manifest make it once.
 type sigEntry struct {
-	mu      sync.Mutex
-	at      time.Time
-	image   *imageLookup
-	bundles *bundleLookup
+	mu       sync.Mutex
+	at       time.Time
+	image    *imageLookup
+	refs     *refLookup
+	bundles  *bundleLookup
+	notation *notationLookup
 }
 
 // entry returns the entry for key, a fresh one when there is none or it has

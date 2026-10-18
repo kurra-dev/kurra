@@ -61,6 +61,13 @@ type OCIImage struct {
 	KeyBundleSigned bool
 	// WrongKeyBundle publishes a bundle made with a key no mirror is given.
 	WrongKeyBundle bool
+	// NotationSigned publishes a Notation signature attached as an OCI referrer,
+	// made by the signer whose CA is NotationCACertificate, which a mirror trusts
+	// once it is given that certificate.
+	NotationSigned bool
+	// NotationOther publishes a Notation signature by a signer whose CA no mirror
+	// is given.
+	NotationOther bool
 	// Chart serves a Helm chart: the layer is the chart archive, named by the
 	// last element of Repo, under Helm's media types.
 	Chart bool
@@ -92,6 +99,8 @@ func OCIDefaultImages() []OCIImage {
 		{Repo: "conf/bundlesigned", BundleSigned: true},
 		{Repo: "conf/keybundle", KeyBundleSigned: true},
 		{Repo: "conf/wrongkeybundle", WrongKeyBundle: true},
+		{Repo: "conf/notation", NotationSigned: true},
+		{Repo: "conf/notationother", NotationOther: true},
 	}...)
 	return append(images, ociDefaultCharts()...)
 }
@@ -148,6 +157,12 @@ type OCIBuilt struct {
 	BundleDigest         string
 	BundleManifest       []byte
 	BundleManifestDigest string
+	// Notation is the Notation signature envelope, attached as a referrer whose
+	// manifest is NotationManifest, when the image has one.
+	Notation               []byte
+	NotationDigest         string
+	NotationManifest       []byte
+	NotationManifestDigest string
 }
 
 func ociDigest(b []byte) string {
@@ -209,6 +224,9 @@ func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 	}
 	if img.BundleSigned || img.KeyBundleSigned || img.WrongKeyBundle {
 		b.buildBundle()
+	}
+	if img.NotationSigned || img.NotationOther {
+		b.buildNotation()
 	}
 	return b
 }
@@ -355,6 +373,29 @@ func (b *OCIBuilt) buildBundle() {
 	b.BundleManifestDigest = ociDigest(b.BundleManifest)
 }
 
+// buildNotation gives the image a Notation signature as `notation sign`
+// publishes it: a JWS envelope over a payload naming the image's manifest,
+// attached as a referrer whose artifact type is Notation's.
+func (b *OCIBuilt) buildNotation() {
+	const (
+		sigType  = "application/vnd.cncf.notary.signature"
+		jwsType  = "application/jose+json"
+		manifest = "application/vnd.oci.image.manifest.v1+json"
+	)
+	b.Notation = notationEnvelope(b.Image.NotationSigned, b.ManifestDigest, len(b.Manifest))
+	b.NotationDigest = ociDigest(b.Notation)
+	empty := []byte("{}")
+	b.NotationManifest, _ = json.Marshal(map[string]any{
+		"schemaVersion": 2,
+		"mediaType":     manifest,
+		"artifactType":  sigType,
+		"config":        map[string]any{"mediaType": "application/vnd.oci.empty.v1+json", "digest": ociDigest(empty), "size": len(empty)},
+		"layers":        []any{map[string]any{"mediaType": jwsType, "digest": b.NotationDigest, "size": len(b.Notation)}},
+		"subject":       map[string]any{"mediaType": manifest, "digest": b.ManifestDigest, "size": len(b.Manifest)},
+	})
+	b.NotationManifestDigest = ociDigest(b.NotationManifest)
+}
+
 // selfSignedPEM is a certificate that is not from Fulcio.
 func selfSignedPEM() string {
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -475,6 +516,8 @@ func (h *ociHandler) manifest(w http.ResponseWriter, r *http.Request, repo, ref 
 		body = b.Signature
 	case b.BundleManifest != nil && ref == b.BundleManifestDigest:
 		body = b.BundleManifest
+	case b.NotationManifest != nil && ref == b.NotationManifestDigest:
+		body = b.NotationManifest
 	default:
 		ociError(w, http.StatusNotFound, "MANIFEST_UNKNOWN", "manifest unknown")
 		return
@@ -491,9 +534,10 @@ func (h *ociHandler) manifest(w http.ResponseWriter, r *http.Request, repo, ref 
 	_, _ = w.Write(body)
 }
 
-// referrers answers the referrers API: what refers to the image with digest. A
-// signature bundle does, for an image that has one; every other answer is an
-// empty list, as a registry that has the API gives.
+// referrers answers the referrers API: what refers to the image with digest,
+// of the artifact type asked for when one is. A signature bundle and a Notation
+// signature do, for an image that has one; every other answer is an empty list,
+// as a registry that has the API gives.
 func (h *ociHandler) referrers(w http.ResponseWriter, r *http.Request, repo, digest string) {
 	b, ok := h.lookup(repo)
 	if !ok {
@@ -501,14 +545,19 @@ func (h *ociHandler) referrers(w http.ResponseWriter, r *http.Request, repo, dig
 		return
 	}
 	manifests := []any{}
-	if b.BundleManifest != nil && digest == b.ManifestDigest {
+	add := func(manifest []byte, manifestDigest, artifactType string) {
+		if manifest == nil || digest != b.ManifestDigest || (r.URL.Query().Get("artifactType") != "" && r.URL.Query().Get("artifactType") != artifactType) {
+			return
+		}
 		manifests = append(manifests, map[string]any{
 			"mediaType":    "application/vnd.oci.image.manifest.v1+json",
-			"digest":       b.BundleManifestDigest,
-			"size":         len(b.BundleManifest),
-			"artifactType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+			"digest":       manifestDigest,
+			"size":         len(manifest),
+			"artifactType": artifactType,
 		})
 	}
+	add(b.BundleManifest, b.BundleManifestDigest, "application/vnd.dev.sigstore.bundle.v0.3+json")
+	add(b.NotationManifest, b.NotationManifestDigest, "application/vnd.cncf.notary.signature")
 	body, _ := json.Marshal(map[string]any{
 		"schemaVersion": 2,
 		"mediaType":     "application/vnd.oci.image.index.v1+json",
@@ -543,6 +592,8 @@ func (h *ociHandler) blob(w http.ResponseWriter, r *http.Request, repo, digest s
 		body = b.Prov
 	case b.BundleDigest:
 		body = b.Bundle
+	case b.NotationDigest:
+		body = b.Notation
 	case ociDigest([]byte("{}")):
 		body = []byte("{}")
 	default:

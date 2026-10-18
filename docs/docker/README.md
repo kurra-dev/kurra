@@ -315,8 +315,8 @@ credential budget or a setting.
   upstream `404` is passed on as it is so the client falls back to the
   referrers tag schema, and kurra never makes up an index.
 - **Signatures.** An image has two records, kept with the cached manifest so a
-  pull never waits on the upstream to be judged. Both are read from its cosign
-  signature: the signature image (the manifest tagged `sha256-<digest>.sig`),
+  pull never waits on the upstream to be judged. The cosign records are read
+  from its cosign signature: the signature image (the manifest tagged `sha256-<digest>.sig`),
   and failing that a signature in cosign's bundle format, attached to the image
   as an OCI referrer. The bundle is a DSSE envelope of an in-toto statement about
   the image's digest, of the type `https://sigstore.dev/cosign/sign/v1`, found
@@ -338,11 +338,29 @@ credential budget or a setting.
     signature is `unsigned`, and a mirror with no cosign key registered records
     every image `unverifiable`, which `require` refuses. A multi-platform image
     is signed at its index, and the manifests the index lists inherit it.
+  - **Registry signature, Notation**: a Notation signature attached to the
+    image as an OCI referrer (artifact type
+    `application/vnd.cncf.notary.signature`, a JWS or COSE envelope), trusted
+    when its certificate chain contains a certificate registered on the mirror
+    (`key_type` `notation` and one or more PEM certificates as `public_key`:
+    a CA, an intermediate or the signing certificate itself, RSA of 2048 bits
+    or more or ECDSA P-256, P-384 or P-521, not yet expired). Registered
+    certificates apply to every repository of the mirror. The signature is
+    held to the image it names, to its own expiry and to the validity of the
+    chain's certificates (at the signing time, for the signing authority
+    scheme) and is `invalid` if it fails any of them; one by a certificate the
+    mirror does not hold is `unverifiable`. An image signed either way is
+    `verified`. At most 16 Notation signatures of an image are read, each at
+    most 1 MiB.
   - **Build attestation**: a keyless signature (a Sigstore certificate naming
     the builder), judged under the build attestation policy. An image signed
     only with a key has none: it is `unsigned` here.
 
-  Notation signatures are not checked yet.
+  Revocation of a Notation signing certificate (CRL or OCSP) and timestamp
+  countersignatures are not checked: a verified Notation signature says so in
+  its reason. A certificate is only as current as the registered copy, so
+  revoke it on the mirror (`POST .../signing-keys/{key_id}/revoke`) to stop
+  trusting a compromised one.
 - **Last good copy.** A tag-addressed manifest, a tag listing and a referrers
   listing are fetched conditionally and the last good answer is kept in memory.
   When the upstream is down, times out or answers `429`/`5xx`, that copy is
@@ -459,8 +477,8 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Minimum release age | — Not offered |  | The registry protocol states no push time, and an image's created time is written by whoever built it. |
 | Advisory blocking | ✕ Gap |  | Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached. |
 | License policy | — Not offered |  | An image has no per-artifact license source. |
-| Registry signature | ○ Partial, the rest a gap | Keys you register | The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. Notation signatures are not checked yet. Keyless cosign signatures are judged under the build attestation policy. |
-| Build attestation | ● Covered |  | Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. Notation signatures and BuildKit's in-toto attestations are not checked. |
+| Registry signature | ● Covered | Keys you register | The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy. |
+| Build attestation | ● Covered |  | Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. BuildKit's in-toto attestations are not checked. |
 | Digest check | ○ Partial |  | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held. |
 
 ### Hosted registry

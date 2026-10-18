@@ -63,49 +63,81 @@ type bundleInfo struct {
 	subject string
 }
 
+// refLookup is what refers to a manifest, as far as a mirror reads it: the
+// referrers a registry lists of the kinds of signature it knows, and the
+// credential they were listed with, for reading them. err is set when the
+// registry could not be asked, which says nothing about whether there are any.
+type refLookup struct {
+	descriptors []referrerDescriptor
+	cred        *registry.Credential
+	err         error
+}
+
+// referrerLookup lists what refers to the manifest at art.Path, once for the
+// forms of signature that look for it.
+func (a *Adapter) referrerLookup(ctx context.Context, art registry.Artifact, content registry.ContentFile) refLookup {
+	e := a.memo.entry(art.RegistryID+"|"+art.Name+"|"+art.Path, time.Now())
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.refs != nil {
+		return *e.refs
+	}
+	l := a.readReferrers(ctx, art, content)
+	if l.err == nil {
+		e.refs = &l
+	}
+	return l
+}
+
+func (a *Adapter) readReferrers(ctx context.Context, art registry.Artifact, content registry.ContentFile) refLookup {
+	var cred *registry.Credential
+	if content.Credential != nil {
+		var err error
+		if cred, err = content.Credential(ctx); err != nil {
+			return refLookup{err: fmt.Errorf("the upstream credential could not be used to look for signatures attached to this image")}
+		}
+	}
+	digest := strings.TrimPrefix(art.Path, "manifests/")
+	descriptors, err := a.referrersOf(ctx, repoOf(art), digest, cred, bundleArtifactType, notationArtifactType)
+	if err != nil {
+		return refLookup{err: err}
+	}
+	return refLookup{descriptors: descriptors, cred: cred}
+}
+
+// repoOf names paths of the repository art is in.
+func repoOf(art registry.Artifact) func(string) registry.Artifact {
+	return func(path string) registry.Artifact {
+		return registry.Artifact{Ecosystem: art.Ecosystem, Name: art.Name, Path: path}
+	}
+}
+
 // bundleLookup finds the signature bundles published for the manifest at
 // art.Path, reading them once for the records that look for them.
 func (a *Adapter) bundleLookup(ctx context.Context, art registry.Artifact, content registry.ContentFile) bundleLookup {
 	e := a.memo.entry(art.RegistryID+"|"+art.Name+"|"+art.Path, time.Now())
 	e.mu.Lock()
-	defer e.mu.Unlock()
 	if e.bundles != nil {
+		defer e.mu.Unlock()
 		return *e.bundles
 	}
-	l := a.readBundles(ctx, art, content)
-	if l.err == nil {
-		e.bundles = &l
-	}
-	return l
-}
+	e.mu.Unlock()
 
-func (a *Adapter) readBundles(ctx context.Context, art registry.Artifact, content registry.ContentFile) bundleLookup {
-	var cred *registry.Credential
-	if content.Credential != nil {
-		var err error
-		if cred, err = content.Credential(ctx); err != nil {
-			return bundleLookup{err: fmt.Errorf("the upstream credential could not be used to look for signature bundles")}
-		}
+	refs := a.referrerLookup(ctx, art, content)
+	if refs.err != nil {
+		return bundleLookup{err: refs.err}
 	}
 	digest := strings.TrimPrefix(art.Path, "manifests/")
-	repo := func(path string) registry.Artifact {
-		return registry.Artifact{Ecosystem: art.Ecosystem, Name: art.Name, Path: path}
-	}
-
-	descriptors, err := a.referrersOf(ctx, repo, digest, cred)
-	if err != nil {
-		return bundleLookup{err: err}
-	}
 	var out []bundleInfo
 	considered := 0
-	for _, d := range descriptors {
+	for _, d := range refs.descriptors {
 		if !strings.HasPrefix(d.ArtifactType, bundleArtifactPrefix) || !digestRef.MatchString(d.Digest) {
 			continue
 		}
 		if considered++; considered > maxBundleReferrers {
 			break
 		}
-		raw, err := a.bundleOf(ctx, repo, d.Digest, digest, cred)
+		_, raw, err := a.referrerLayer(ctx, repoOf(art), d.Digest, digest, refs.cred, func(t string) bool { return strings.HasPrefix(t, bundleArtifactPrefix) }, maxBundleBytes)
 		if err != nil {
 			return bundleLookup{err: err}
 		}
@@ -116,7 +148,11 @@ func (a *Adapter) readBundles(ctx context.Context, art registry.Artifact, conten
 			out = append(out, info)
 		}
 	}
-	return bundleLookup{bundles: out}
+	l := bundleLookup{bundles: out}
+	e.mu.Lock()
+	e.bundles = &l
+	e.mu.Unlock()
+	return l
 }
 
 // referrerDescriptor is an entry of a referrers answer.
@@ -126,13 +162,15 @@ type referrerDescriptor struct {
 	ArtifactType string `json:"artifactType"`
 }
 
-// referrersOf lists what refers to digest: the referrers API, else the index
-// tagged sha256-<hex>. A registry with neither has none.
-func (a *Adapter) referrersOf(ctx context.Context, repo func(string) registry.Artifact, digest string, cred *registry.Credential) ([]referrerDescriptor, error) {
+// referrersOf lists what refers to digest of the artifact types given: the
+// referrers API, once for each type, else the index tagged sha256-<hex> that
+// lists them all. A registry with neither has none.
+func (a *Adapter) referrersOf(ctx context.Context, repo func(string) registry.Artifact, digest string, cred *registry.Credential, artifactTypes ...string) ([]referrerDescriptor, error) {
+	const asking = "the registry could not be asked what refers to this image"
 	list := func(path string) (descriptors []referrerDescriptor, status int, err error) {
 		resp, err := a.requestResponse(ctx, http.MethodGet, repo(path), cred, http.Header{"Accept": {acceptIndex}})
 		if err != nil {
-			return nil, 0, fmt.Errorf("the registry could not be asked for this image's signature bundles")
+			return nil, 0, errors.New(asking)
 		}
 		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != http.StatusOK {
@@ -140,68 +178,84 @@ func (a *Adapter) referrersOf(ctx context.Context, repo func(string) registry.Ar
 		}
 		body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, maxListingBytes)
 		if err != nil {
-			return nil, 0, fmt.Errorf("the registry's answer about this image's signature bundles could not be read")
+			return nil, 0, errors.New("the registry's answer about what refers to this image could not be read")
 		}
 		var idx struct {
 			Manifests []referrerDescriptor `json:"manifests"`
 		}
 		if err := json.Unmarshal(body, &idx); err != nil {
-			return nil, 0, fmt.Errorf("the registry's answer about this image's signature bundles is malformed")
+			return nil, 0, errors.New("the registry's answer about what refers to this image is malformed")
 		}
 		return idx.Manifests, http.StatusOK, nil
 	}
-
-	descriptors, status, err := list("referrers/" + digest + "?artifactType=" + url.QueryEscape(bundleArtifactType))
-	if err != nil {
-		return nil, err
-	}
-	switch status {
-	case http.StatusOK:
-		return descriptors, nil
-	case http.StatusNotFound:
-	default:
-		return nil, fmt.Errorf("the registry answered %d when asked for this image's signature bundles", status)
+	answered := func(status int) error {
+		return fmt.Errorf("the registry answered %d when asked what refers to this image", status)
 	}
 
-	// No referrers API: the tag other clients keep the list under. Most images
-	// have none, and a HEAD answers that without a pull, as it does for the
-	// signature image.
-	tag := "manifests/" + strings.Replace(digest, ":", "-", 1)
-	head, err := a.requestResponse(ctx, http.MethodHead, repo(tag), cred, http.Header{"Accept": {acceptIndex}})
-	if err != nil {
-		return nil, fmt.Errorf("the registry could not be asked for this image's signature bundles")
+	// With the API, each type is asked for on its own, so a long list of other
+	// referrers (SBOMs, attestations) cannot push a signature off the first page.
+	// A 404 for the first says the registry has no API, and the others are not
+	// asked for.
+	var out []referrerDescriptor
+	for i, at := range artifactTypes {
+		descriptors, status, err := list("referrers/" + digest + "?artifactType=" + url.QueryEscape(at))
+		if err != nil {
+			return nil, err
+		}
+		switch status {
+		case http.StatusOK:
+			out = append(out, descriptors...)
+			continue
+		case http.StatusNotFound:
+			if i > 0 {
+				continue
+			}
+		default:
+			return nil, answered(status)
+		}
+
+		// No referrers API: the tag other clients keep the list under. Most images
+		// have none, and a HEAD answers that without a pull, as it does for the
+		// signature image.
+		tag := "manifests/" + strings.Replace(digest, ":", "-", 1)
+		head, err := a.requestResponse(ctx, http.MethodHead, repo(tag), cred, http.Header{"Accept": {acceptIndex}})
+		if err != nil {
+			return nil, errors.New(asking)
+		}
+		_ = head.Body.Close()
+		switch head.StatusCode {
+		case http.StatusOK:
+		case http.StatusNotFound:
+			return nil, nil
+		default:
+			return nil, answered(head.StatusCode)
+		}
+		descriptors, status, err = list(tag)
+		if err != nil {
+			return nil, err
+		}
+		switch status {
+		case http.StatusOK:
+			return descriptors, nil
+		case http.StatusNotFound:
+			return nil, nil
+		}
+		return nil, answered(status)
 	}
-	_ = head.Body.Close()
-	switch head.StatusCode {
-	case http.StatusOK:
-	case http.StatusNotFound:
-		return nil, nil
-	default:
-		return nil, fmt.Errorf("the registry answered %d when asked for this image's signature bundles", head.StatusCode)
-	}
-	descriptors, status, err = list(tag)
-	if err != nil {
-		return nil, err
-	}
-	switch status {
-	case http.StatusOK:
-		return descriptors, nil
-	case http.StatusNotFound:
-		return nil, nil
-	}
-	return nil, fmt.Errorf("the registry answered %d when asked for this image's signature bundles", status)
+	return out, nil
 }
 
-// bundleOf reads the bundle of a referrer manifest, held to its digest and to
-// the image it names as its subject. nil means this referrer is not a bundle of
-// this image.
-func (a *Adapter) bundleOf(ctx context.Context, repo func(string) registry.Artifact, manifestDigest, imageDigest string, cred *registry.Credential) ([]byte, error) {
+// referrerLayer reads the layer of a referrer manifest that want accepts, at most
+// limit bytes: the signature a referrer carries. The manifest and the layer are
+// held to their digests, and the manifest to the image it names as its subject.
+// A nil answer means this referrer carries no such signature of this image.
+func (a *Adapter) referrerLayer(ctx context.Context, repo func(string) registry.Artifact, manifestDigest, imageDigest string, cred *registry.Credential, want func(mediaType string) bool, limit int64) (mediaType string, raw []byte, err error) {
 	body, err := a.readLimited(ctx, repo("manifests/"+manifestDigest), cred, maxManifestBytes)
 	if err != nil {
-		return nil, fmt.Errorf("a signature bundle's manifest could not be fetched")
+		return "", nil, errors.New("the manifest of a signature attached to this image could not be fetched")
 	}
 	if sum := sha256.Sum256(body); "sha256:"+hex.EncodeToString(sum[:]) != manifestDigest {
-		return nil, nil
+		return "", nil, nil
 	}
 	var m struct {
 		Subject struct {
@@ -214,25 +268,25 @@ func (a *Adapter) bundleOf(ctx context.Context, repo func(string) registry.Artif
 		} `json:"layers"`
 	}
 	if json.Unmarshal(body, &m) != nil || m.Subject.Digest != imageDigest {
-		return nil, nil
+		return "", nil, nil
 	}
 	for _, l := range m.Layers {
-		if !strings.HasPrefix(l.MediaType, bundleArtifactPrefix) || !digestRef.MatchString(l.Digest) {
+		if !want(l.MediaType) || !digestRef.MatchString(l.Digest) {
 			continue
 		}
-		if l.Size > maxBundleBytes {
-			return nil, nil
+		if l.Size > limit {
+			return "", nil, nil
 		}
-		raw, err := a.readLimited(ctx, repo("blobs/"+l.Digest), cred, maxBundleBytes)
+		raw, err := a.readLimited(ctx, repo("blobs/"+l.Digest), cred, limit)
 		if err != nil {
-			return nil, fmt.Errorf("a signature bundle could not be fetched")
+			return "", nil, errors.New("a signature attached to this image could not be fetched")
 		}
 		if sum := sha256.Sum256(raw); "sha256:"+hex.EncodeToString(sum[:]) != l.Digest {
-			return nil, nil
+			return "", nil, nil
 		}
-		return raw, nil
+		return l.MediaType, raw, nil
 	}
-	return nil, nil
+	return "", nil, nil
 }
 
 // classifyBundle says what kind of cosign signature raw is: a DSSE envelope of

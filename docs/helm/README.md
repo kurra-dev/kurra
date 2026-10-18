@@ -389,7 +389,9 @@ helm install web upstream/web
   cosign key, as an image is: that signature is checked against the cosign keys
   registered on the mirror (`key_type` `cosign`, see the Docker registry's
   [mirror signatures](../docker/README.md#mirror-registries)), and the chart's
-  registry signature is the better of the two forms. A key of a type the chart
+  registry signature is the better of the forms. A Notation signature attached
+  to the chart is checked against the Notation certificates registered on the
+  mirror (`key_type` `notation`), as for an image. A key of a type the chart
   is not signed with does not count against it: a mirror with only OpenPGP keys
   reads an unsigned chart as `unsigned`. The chart's keyless cosign signature is
   a second record, judged under the build attestation policy.

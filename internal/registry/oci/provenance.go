@@ -51,35 +51,61 @@ func (a *Adapter) isHelm() bool { return a.ecosystem == "helm" }
 func (a *Adapter) VerificationScheme() string { return registry.SchemeSignature }
 
 // What a form of signature says when the mirror holds no key of the type it is
-// checked with. A chart has two forms, so one of them having no key is not a
-// verdict on the chart when the other can judge it.
+// checked with. A manifest has several forms (a cosign key, a Notation
+// certificate and, for a chart, an OpenPGP key for its provenance file), so one
+// of them having no key is not a verdict when another can judge it.
 const (
 	reasonNoOpenPGPKeys = "no OpenPGP signing keys are registered on this mirror, so a provenance file cannot be checked"
 	reasonNoCosignKeys  = "no cosign keys are registered on this mirror, so a key-based signature cannot be checked"
-	reasonNoKeysAtAll   = "no signing keys are registered on this mirror, so a chart's signature cannot be checked: a provenance file needs an OpenPGP key and a cosign signature a cosign key"
+	reasonNoKeysAtAll   = "no signing keys are registered on this mirror, so a signature cannot be checked: a cosign signature needs a cosign key, a Notation signature a certificate, and a chart's provenance file an OpenPGP key"
 )
 
+// abstains reports whether v says only that the mirror has no key of the type
+// its form is checked with.
+func abstains(v registry.Verification) bool {
+	if v.State != registry.VerificationUnverifiable {
+		return false
+	}
+	return v.Reason == reasonNoOpenPGPKeys || v.Reason == reasonNoCosignKeys || v.Reason == reasonNoNotationCerts
+}
+
 // VerifyContent implements registry.ContentVerifier. content is the manifest.
-// For a chart the result is the best of what each form of signature says, so a
-// chart signed either way is verified; a form the mirror has no key for abstains
-// unless the other has none either.
+// The result is the best of what each form of signature says, so a manifest
+// signed in any of them is verified; a form the mirror has no key for abstains
+// unless every one has none.
 func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
-	keyed := a.verifyCosignKey(ctx, art, content)
-	if !a.isHelm() {
-		return keyed
+	none := registry.Verification{Scheme: registry.SchemeSignature, State: registry.VerificationNotApplicable}
+	if a.Keys == nil {
+		return none
 	}
-	prov := a.verifyProvenance(ctx, art, content)
-	noPGP := prov.State == registry.VerificationUnverifiable && prov.Reason == reasonNoOpenPGPKeys
-	noCosign := keyed.State == registry.VerificationUnverifiable && keyed.Reason == reasonNoCosignKeys
-	switch {
-	case noPGP && noCosign:
-		return registry.Verification{Scheme: registry.SchemeSignature, State: registry.VerificationUnverifiable, Reason: reasonNoKeysAtAll}
-	case noPGP:
-		return keyed
-	case noCosign:
-		return prov
+	all, err := a.Keys(ctx)
+	if err != nil {
+		none.State, none.Reason = registry.VerificationUnverifiable, "the mirror's signing keys could not be read"
+		return none
 	}
-	return bestOf(prov, keyed)
+	forms := []func() registry.Verification{
+		func() registry.Verification { return a.verifyCosignKey(ctx, art, content, all) },
+		func() registry.Verification { return a.verifyNotation(ctx, art, content, all) },
+	}
+	if a.isHelm() {
+		forms = append(forms, func() registry.Verification { return a.verifyProvenance(ctx, art, content, all) })
+	}
+	// A form that verified settles it, so the others are not asked.
+	var judged []registry.Verification
+	for _, form := range forms {
+		f := form()
+		if f.State == registry.VerificationVerified {
+			return f
+		}
+		if !abstains(f) {
+			judged = append(judged, f)
+		}
+	}
+	if len(judged) == 0 {
+		none.State, none.Reason = registry.VerificationUnverifiable, reasonNoKeysAtAll
+		return none
+	}
+	return bestOf(judged...)
 }
 
 // bestOf is the verification that says the most: a form that verified, else one
@@ -136,7 +162,7 @@ type chartManifest struct {
 // OpenPGP keys registered on the mirror, because a registry publishes no key of
 // its own. A chart with no provenance layer is unsigned; a manifest that is not
 // a chart has nothing to judge.
-func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
+func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, content registry.ContentFile, all []signingkeys.Key) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeSignature}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason
@@ -164,13 +190,6 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 		return fail(registry.VerificationNotApplicable, "")
 	}
 
-	if a.Keys == nil {
-		return fail(registry.VerificationNotApplicable, "")
-	}
-	all, err := a.Keys(ctx)
-	if err != nil {
-		return fail(registry.VerificationUnverifiable, "the mirror's signing keys could not be read")
-	}
 	keys := signingkeys.Active(all, signingkeys.KeyTypeOpenPGP)
 	if len(keys) == 0 {
 		return fail(registry.VerificationUnverifiable, reasonNoOpenPGPKeys)
