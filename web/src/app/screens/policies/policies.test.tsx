@@ -1018,9 +1018,9 @@ describe("Policies (control coverage)", () => {
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
-    // Maven Central serves Sigstore bundles that a mirror does not verify: a gap. NuGet's
-    // protocol carries no build attestation: nothing to use.
-    expect(cellsOf(rowOf("Maven")).join(" ")).toContain(
+    // A Docker image can be signed with Notation or a cosign key, which a mirror does not
+    // check: a gap. NuGet's protocol carries no build attestation: nothing to use.
+    expect(cellsOf(rowOf("Docker")).join(" ")).toContain(
       "Gap: the ecosystem has this and kurra does not use it",
     );
     expect(cellsOf(rowOf("NuGet")).join(" ")).toContain(
@@ -1028,7 +1028,7 @@ describe("Policies (control coverage)", () => {
     );
     // A gap is explained under the table with the server's own words.
     expect(
-      screen.getByText(/Maven Central accepts a Sigstore bundle/),
+      screen.getByText(/Images can be signed by their publisher with Notation/),
     ).toBeTruthy();
   });
 

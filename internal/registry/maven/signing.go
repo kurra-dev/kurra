@@ -93,7 +93,13 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 
 // fetchSignature gets art's .asc. found is false when the upstream has none.
 func (a *Adapter) fetchSignature(ctx context.Context, art registry.Artifact, cred *registry.Credential) (sig []byte, found bool, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Path+".asc"), nil)
+	return a.fetchSidecar(ctx, art, ".asc", maxSignatureBytes, cred)
+}
+
+// fetchSidecar gets the file published beside art with suffix, at most limit
+// bytes. found is false when the upstream has none.
+func (a *Adapter) fetchSidecar(ctx context.Context, art registry.Artifact, suffix string, limit int64, cred *registry.Credential) (sig []byte, found bool, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Path+suffix), nil)
 	if err != nil {
 		return nil, false, err
 	}
@@ -112,7 +118,7 @@ func (a *Adapter) fetchSignature(ctx context.Context, art registry.Artifact, cre
 	default:
 		return nil, false, registry.NewErrUpstreamStatus(art, resp)
 	}
-	sig, err = registry.ReadAllBounded(resp.Body, resp.ContentLength, maxSignatureBytes)
+	sig, err = registry.ReadAllBounded(resp.Body, resp.ContentLength, limit)
 	if err != nil {
 		return nil, false, err
 	}
