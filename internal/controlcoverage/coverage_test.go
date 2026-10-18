@@ -312,7 +312,7 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 	}{
 		{false, registries.PyPI, controlcoverage.RegistrySignature, eco, "PyPI removed publisher PGP signatures in 2023 and has not deployed signed metadata (PEP 458)"},
 		{false, registries.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem can carry its author's signature, which kurra does not check"},
-		{false, registries.Maven, controlcoverage.BuildAttestation, kurra, "Maven Central serves .sigstore.json bundles, which a mirror does not verify"},
+		{false, registries.Maven, controlcoverage.BuildAttestation, "", "a mirror judges the .sigstore.json bundle beside a file"},
 		{false, registries.NuGet, controlcoverage.BuildAttestation, eco, "NuGet's protocol carries no build attestation"},
 		{false, registries.Cargo, controlcoverage.BuildAttestation, eco, "crates.io publishes no attestation"},
 		{false, registries.Composer, controlcoverage.RegistrySignature, eco, "Packagist publishes nothing to verify"},
@@ -347,20 +347,20 @@ func TestSnapshotCarriesTheCause(t *testing.T) {
 	doc := controlcoverage.Snapshot()
 	var found bool
 	for _, row := range doc.Data {
-		if row.Ecosystem != registries.Maven {
+		if row.Ecosystem != registries.Docker {
 			continue
 		}
 		for _, c := range row.Controls {
-			if c.Control == string(controlcoverage.BuildAttestation) {
+			if c.Control == string(controlcoverage.RegistrySignature) {
 				found = true
 				if c.Level != string(controlcoverage.NotCovered) || c.Cause != string(controlcoverage.KurraLacks) {
-					t.Errorf("maven build attestation = %s/%s, want not_covered/kurra", c.Level, c.Cause)
+					t.Errorf("docker registry signature = %s/%s, want not_covered/kurra", c.Level, c.Cause)
 				}
 			}
 		}
 	}
 	if !found {
-		t.Fatal("the snapshot has no maven build attestation")
+		t.Fatal("the snapshot has no docker registry signature")
 	}
 }
 

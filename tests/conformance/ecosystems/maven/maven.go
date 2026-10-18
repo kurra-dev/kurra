@@ -78,7 +78,8 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapFallsBack,
 		engine.CapIntegrity, engine.CapLicense, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature,
-		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat, engine.CapHostedSignature, engine.CapHostedAttestation:
+		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat, engine.CapHostedSignature, engine.CapHostedAttestation,
+		engine.CapAttestation, engine.CapBadAttestation, engine.CapOrgTrustRoot:
 		return true
 	}
 	return false
@@ -144,6 +145,10 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return single("signed"), true
 	case engine.FixtureBadSignature:
 		return single("badsig"), true
+	case engine.FixtureAttested:
+		return single("attested"), true
+	case engine.FixtureBadAttestation:
+		return single("badattest"), true
 	case engine.FixtureLarge:
 		return ref("conf-b-" + tag + ":large"), true
 	case engine.FixtureBadIntegrity:

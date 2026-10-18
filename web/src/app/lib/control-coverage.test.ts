@@ -73,9 +73,9 @@ describe("control coverage snapshot", () => {
         if (level === "covered") expect(cause).toBeUndefined();
       }
     }
-    // Maven Central serves Sigstore bundles that a mirror does not verify: a gap. NuGet's protocol carries none: nothing
-    // to use.
-    expect(causeOf("maven", "build_attestation")).toBe("kurra");
+    // A Docker image can be signed with Notation or a cosign key, which a mirror does not check: a gap. NuGet's protocol
+    // carries no attestation: nothing to use.
+    expect(causeOf("docker", "registry_signature")).toBe("kurra");
     expect(causeOf("nuget", "build_attestation")).toBe("ecosystem");
   });
 

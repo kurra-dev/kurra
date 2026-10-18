@@ -681,7 +681,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Advisory blocking | ● Covered |  |  |
 | License policy | ● Covered |  |  |
 | Registry signature | ● Covered | Keys you register | Package signature: the OpenPGP signature beside each file, against keys registered on the mirror. Maven Central does not sign its metadata. |
-| Build attestation | ✕ Gap |  | Maven Central accepts a Sigstore bundle (.sigstore.json) beside a file and serves it where the publisher added one (optional, since January 2025). A mirror does not verify them yet; a hosted registry does. |
+| Build attestation | ● Covered |  | The Sigstore bundle (.sigstore.json) beside a file, where the publisher deployed one; Maven Central serves them, optionally, since January 2025. A file with no bundle is recorded as unsigned. |
 | Digest check | ○ Partial |  | A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for. |
 
 ### Hosted registry

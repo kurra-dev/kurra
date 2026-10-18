@@ -238,7 +238,7 @@ var table = map[string]map[Control]Entry{
 		Advisory:          covered(""),
 		License:           covered(""),
 		RegistrySignature: covered("Package signature: the OpenPGP signature beside each file" + byMirrorKeys + " Maven Central does not sign its metadata.").with(NeedsKeys),
-		BuildAttestation:  kurraLacks("Maven Central accepts a Sigstore bundle (.sigstore.json) beside a file and serves it where the publisher added one (optional, since January 2025). A mirror does not verify them yet; a hosted registry does."),
+		BuildAttestation:  covered("The Sigstore bundle (.sigstore.json) beside a file, where the publisher deployed one; Maven Central serves them, optionally, since January 2025. A file with no bundle is recorded as unsigned."),
 	},
 	registries.NuGet: {
 		DigestCheck:       covered("The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one."),

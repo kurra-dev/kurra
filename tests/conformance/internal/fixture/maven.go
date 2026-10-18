@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
+
+	"github.com/kurra-dev/kurra/tests/conformance/internal/sigstoretest"
 )
 
 // MavenSignature is how the files of a Maven artifact are signed.
@@ -29,6 +31,21 @@ const (
 	// MavenBadSignature publishes an .asc by that key over other bytes than
 	// the file's, so it does not verify.
 	MavenBadSignature MavenSignature = "badsig"
+)
+
+// MavenAttestation is whose Sigstore bundle, if any, is published beside the
+// files of a Maven artifact (<file>.sigstore.json).
+type MavenAttestation string
+
+const (
+	// MavenNoAttestation publishes no bundle.
+	MavenNoAttestation MavenAttestation = ""
+	// MavenAttested publishes a bundle made by the suite's own Sigstore, which
+	// verifies only where the organization's trust root names it.
+	MavenAttested MavenAttestation = "attested"
+	// MavenBadAttestation publishes a bundle made by a Sigstore nothing trusts,
+	// so it does not verify anywhere.
+	MavenBadAttestation MavenAttestation = "badattest"
 )
 
 // MavenPublicKey is the armored public key signed artifacts verify against: the
@@ -62,6 +79,8 @@ type MavenArtifact struct {
 	Size int
 	// Sig signs the POM and the jar.
 	Sig MavenSignature
+	// Attestation publishes a Sigstore bundle beside the POM and the jar.
+	Attestation MavenAttestation
 }
 
 func (a MavenArtifact) versions() []MavenVersion {
@@ -90,6 +109,8 @@ func MavenDefaultArtifacts() []MavenArtifact {
 		{Group: "conf", Artifact: "simple", Version: "1.0.0", Age: aged},
 		{Group: "conf", Artifact: "signed", Version: "1.0.0", Age: aged, Sig: MavenSigned},
 		{Group: "conf", Artifact: "badsig", Version: "1.0.0", Age: aged, Sig: MavenBadSignature},
+		{Group: "conf", Artifact: "attested", Version: "1.0.0", Age: aged, Attestation: MavenAttested},
+		{Group: "conf", Artifact: "badattest", Version: "1.0.0", Age: aged, Attestation: MavenBadAttestation},
 		{Group: "conf", Artifact: "transitive", Version: "1.0.0", Age: aged, Requires: []string{"conf:simple"}},
 		// Under a group of its own: a reservation covers a whole group, and the
 		// reservation scenarios need an artifact it leaves alone.
@@ -234,6 +255,21 @@ func (h *mavenHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				signed = v.jar
 			}
 			body = mavenSignature(signed, b.artifact.Sig)
+		case artifact + "-" + version + ".pom.sigstore.json", artifact + "-" + version + ".jar.sigstore.json":
+			if b.artifact.Attestation == MavenNoAttestation {
+				http.NotFound(w, r)
+				return
+			}
+			attested := v.pom
+			if strings.HasSuffix(base, ".jar.sigstore.json") {
+				attested = v.jar
+			}
+			bundle, err := mavenBundle(b.artifact, version, attested)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			body = bundle
 		default:
 			http.NotFound(w, r)
 			return
@@ -318,6 +354,23 @@ func MavenDeployment(group, artifact, version string, sig MavenSignature) []Mave
 			MavenDeployFile{base + ".pom.asc", mavenSignature(v.pom, sig)})
 	}
 	return append(files, MavenDeployFile{dir + "/maven-metadata.xml", mavenMetadata(b)})
+}
+
+// mavenBundle is the Sigstore bundle of file, a content file of a at version,
+// by the authority a's Attestation names.
+func mavenBundle(a MavenArtifact, version string, file []byte) ([]byte, error) {
+	trusted, untrusted, err := sigstoretest.Shared()
+	if err != nil {
+		return nil, err
+	}
+	authority := trusted
+	if a.Attestation == MavenBadAttestation {
+		authority = untrusted
+	}
+	id := sigstoretest.DefaultIdentity
+	sum := sha256.Sum256(file)
+	return authority.Bundle(id, sigstoretest.Statement(
+		fmt.Sprintf("pkg:maven/%s/%s@%s", a.Group, a.Artifact, version), "sha256", hex.EncodeToString(sum[:]), id))
 }
 
 // mavenSignature is the armored detached signature of content.
