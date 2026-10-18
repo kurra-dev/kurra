@@ -20,6 +20,7 @@ type dbReservation struct {
 	PatternNormalized string    `bun:"pattern_normalized,notnull"`
 	CreatedBy         string    `bun:"created_by,notnull"`
 	CreatedAt         time.Time `bun:"created_at,notnull,default:now()"`
+	TenantOnly        bool      `bun:"tenant_only,notnull,default:false"`
 }
 
 func (r dbReservation) toDomain() reservations.Reservation {
@@ -33,6 +34,7 @@ func (r dbReservation) toDomain() reservations.Reservation {
 		NormalizedPattern: r.PatternNormalized,
 		CreatedBy:         r.CreatedBy,
 		CreatedAt:         r.CreatedAt,
+		TenantOnly:        r.TenantOnly,
 	}
 }
 

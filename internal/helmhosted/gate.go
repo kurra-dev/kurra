@@ -26,6 +26,8 @@ type gate struct {
 	// recorded is the push ReserveManifest recorded, for ManifestStored to file
 	// in the catalog once its manifest is stored.
 	recorded *Version
+	// tagged is the push whose tag is moving, recorded now or before.
+	tagged *Version
 }
 
 type descJSON struct {
@@ -245,9 +247,12 @@ func (g *gate) ReserveManifest(ctx context.Context, p ociregistry.ManifestPush) 
 		return nil, denied("version %s of the chart %q is already published with other content, and a published version cannot change", v.Version, v.Name)
 	case errors.Is(err, ErrRepoBound):
 		return nil, denied("the chart %q lives in another repository of this registry; a chart name has one repository", v.Name)
+	case errors.Is(err, ErrVersionRemoved):
+		return nil, denied("version %s of the chart %q was removed from this registry and cannot be published again until an administrator restores it", v.Version, v.Name)
 	case err != nil:
 		return nil, err
 	}
+	g.tagged = v
 	if already {
 		return nil, nil
 	}
@@ -264,8 +269,26 @@ func (g *gate) ReserveManifest(ctx context.Context, p ociregistry.ManifestPush) 
 // ManifestStored files the chart version in the catalog. The push itself was
 // recorded by ReserveManifest, before the tag moved.
 func (g *gate) ManifestStored(ctx context.Context, _ ociregistry.ManifestPush) {
-	v := g.recorded
-	g.recorded = nil
+	v, tagged := g.recorded, g.tagged
+	g.recorded, g.tagged = nil, nil
+	// A removal can tombstone the version between this push's record and its
+	// tag move, which also brings a removed manifest back; the manifest is
+	// removed again so the removal holds.
+	if tagged != nil {
+		removed, err := g.h.cfg.Tombstones.IsTombstoned(ctx, g.reg.TenantID, g.reg.ID, registries.Helm, tagged.Name, tagged.Version)
+		if err != nil {
+			slog.ErrorContext(ctx, "helm push: checking the version tombstone failed", "name", tagged.Name, "version", tagged.Version, "registry_id", g.reg.ID, "err", err)
+		}
+		if removed {
+			scope := ociregistry.Scope{TenantID: g.reg.TenantID, RegistryID: g.reg.ID}
+			removal := ociregistry.Removal{By: ociregistry.ActorFrom(ctx), Reason: "pushed while the version was being removed", Now: time.Now().UTC(), Cleanup: true}
+			if err := g.h.cfg.Meta.RemoveManifest(ctx, scope, tagged.Repo, tagged.ManifestDigest, removal); err != nil && !errors.Is(err, ociregistry.ErrNotFound) {
+				slog.ErrorContext(ctx, "helm push: removing a push of a removed version failed", "name", tagged.Name, "version", tagged.Version, "registry_id", g.reg.ID, "err", err)
+			}
+			g.h.uncatalogChart(ctx, *tagged)
+			return
+		}
+	}
 	if v != nil {
 		g.h.catalogChart(ctx, *v)
 	}
@@ -284,13 +307,14 @@ func (g *gate) ManifestRemoved(ctx context.Context, repo, digest string) {
 		return
 	}
 	g.h.uncatalogChart(ctx, v)
-	if err := g.h.removeOthers(ctx, g.reg, v, ociregistry.ActorFrom(ctx), "removed with a registry DELETE request"); err != nil {
-		slog.ErrorContext(ctx, "helm delete: removing the other manifests of the chart version failed", "name", v.Name, "version", v.Version,
-			"registry_id", g.reg.ID, "err", err)
-	}
+	// Tombstoned before the other pushes are read, as removeVersion does.
 	if _, _, err := g.h.cfg.Tombstones.Add(ctx, g.reg.TenantID, g.reg.ID, registries.Helm, v.Name, v.Version,
 		tombstones.KindRemoved, "removed with a registry DELETE request", ociregistry.ActorFrom(ctx)); err != nil {
 		slog.ErrorContext(ctx, "helm delete: writing the version tombstone failed", "name", v.Name, "version", v.Version,
+			"registry_id", g.reg.ID, "err", err)
+	}
+	if err := g.h.removeOthers(ctx, g.reg, v, ociregistry.ActorFrom(ctx), "removed with a registry DELETE request"); err != nil {
+		slog.ErrorContext(ctx, "helm delete: removing the other manifests of the chart version failed", "name", v.Name, "version", v.Version,
 			"registry_id", g.reg.ID, "err", err)
 	}
 }

@@ -58,6 +58,27 @@ func TestEffectiveSettings_NonFloorKey_OrganizationAlwaysOverrides(t *testing.T)
 	}
 }
 
+// An organization's fetch_mode is not undone by a tenant's per-ecosystem
+// overrides, which would otherwise win over it.
+func TestEffectiveSettings_OrgFetchModeDropsTenantOverrides(t *testing.T) {
+	tenantOverrides := map[string]any{"fetch_mode_overrides": map[string]any{"npm": "direct"}}
+	effective := effectiveSettingsFor(t, tenantOverrides, map[string]any{"fetch_mode": "cache_first"})
+	if _, ok := effective["fetch_mode_overrides"]; ok || effective["fetch_mode"] != "cache_first" {
+		t.Fatalf("effective = %v, want the organization's fetch_mode and no tenant overrides", effective)
+	}
+
+	orgOverrides := map[string]any{"fetch_mode": "cache_first", "fetch_mode_overrides": map[string]any{"go": "direct"}}
+	effective = effectiveSettingsFor(t, tenantOverrides, orgOverrides)
+	if got, _ := effective["fetch_mode_overrides"].(map[string]any); len(got) != 1 || got["go"] != "direct" {
+		t.Fatalf("overrides = %v, want only the organization's own", effective["fetch_mode_overrides"])
+	}
+
+	effective = effectiveSettingsFor(t, tenantOverrides, map[string]any{})
+	if got, _ := effective["fetch_mode_overrides"].(map[string]any); got["npm"] != "direct" {
+		t.Fatalf("without an organization fetch_mode the tenant's overrides apply, got %v", effective)
+	}
+}
+
 func TestEffectiveSettings_NonFloorKey_TenantOnlyKeepsTenantValue(t *testing.T) {
 	effective := effectiveSettingsFor(t,
 		map[string]any{"disabled_ecosystems": []string{"cargo"}},

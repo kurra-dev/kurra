@@ -50,6 +50,7 @@ type dbAffectedPackage struct {
 	OSVEcosystem      string          `bun:"osv_ecosystem,notnull"`
 	KurraEcosystem    *string         `bun:"kurra_ecosystem"`
 	PackageName       string          `bun:"package_name,notnull"`
+	LookupName        string          `bun:"lookup_name,notnull"`
 	Purl              string          `bun:"purl"`
 	Ranges            json.RawMessage `bun:"ranges,notnull"`
 	Versions          []string        `bun:"versions,array,notnull"`
@@ -183,6 +184,7 @@ func (s *Store) Upsert(ctx context.Context, v osv.Vulnerability) error {
 			OSVEcosystem:      a.Package.Ecosystem,
 			KurraEcosystem:    kurraPtr,
 			PackageName:       a.Package.Name,
+			LookupName:        osv.LookupName(kurraEco, a.Package.Name),
 			Purl:              a.Package.Purl,
 			Ranges:            ranges,
 			Versions:          nonNilStrings(a.Versions),
@@ -258,7 +260,7 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 			ap.versions, ap.ecosystem_specific, ap.database_specific`).
 		Join("JOIN osv_vulnerabilities AS v ON v.id = ap.vulnerability_id").
 		Where("ap.kurra_ecosystem = ?", kurraEcosystem).
-		Where("ap.package_name = ?", packageName).
+		Where("ap.lookup_name = ?", osv.LookupName(kurraEcosystem, packageName)).
 		Where("v.withdrawn_at IS NULL").
 		Scan(ctx, &rows)
 	if err != nil {

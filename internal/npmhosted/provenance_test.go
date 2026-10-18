@@ -22,6 +22,7 @@ type ingestCall struct {
 	tenantID, ecosystem, name, digest string
 	evidence                          []byte
 	publishers                        []string
+	subjectName                       string
 }
 
 // fakeProvenanceIngester records what a publish hands to the provenance
@@ -33,10 +34,10 @@ type fakeProvenanceIngester struct {
 	unverified bool
 }
 
-func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (bool, error) {
+func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest, subjectName string, evidence []byte, publishers []string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers})
+	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers, subjectName})
 	return !f.unverified && f.err == nil, f.err
 }
 
@@ -112,7 +113,8 @@ func TestNpmPublish_ProvenanceBundle_HandedToIngester(t *testing.T) {
 		t.Fatalf("ingester calls = %d, want 1", len(ing.calls))
 	}
 	call := ing.calls[0]
-	if call.tenantID != "t1" || call.ecosystem != "npm-published" || call.name != "sigstore" || call.digest != sigstoreTarballSHA512 {
+	if call.tenantID != "t1" || call.ecosystem != "npm-published" || call.name != "sigstore" || call.digest != sigstoreTarballSHA512 ||
+		call.subjectName != "pkg:npm/sigstore@5.0.0" {
 		t.Fatalf("unexpected ingest call: %+v", call)
 	}
 	bundle, _ := os.ReadFile("testdata/sigstore-5.0.0-slsa-bundle.json")

@@ -555,7 +555,8 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 			// the connection is aborted rather than completing a response that
 			// carries bytes which failed their digest check.
 			if errors.Is(copyErr, cache.ErrIntegrity) {
-				panic(http.ErrAbortHandler)
+				abortConnection(c)
+				return
 			}
 		}
 	}

@@ -93,6 +93,13 @@ func (f *fakeSwitchSessionStore) RevokeAllForUserExcept(ctx context.Context, use
 
 var _ session.Store = (*fakeSwitchSessionStore)(nil)
 
+// staticProfiles is a ProfileResolver that finds a profile for the listed users.
+type staticProfiles map[string]bool
+
+func (p staticProfiles) ResolveProfile(_ context.Context, userID string) (Profile, bool, error) {
+	return Profile{}, p[userID], nil
+}
+
 func newSwitchRequest(targetTenantID, cookie string, bearer bool) (*gin.Context, *httptest.ResponseRecorder) {
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -140,6 +147,21 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 		deps, sessions := newDeps()
 		// No GitHub identity for u1: e.g. an SSO-asserted or admin-typed email.
 		deps.GitHubAuth = &githubauth.Handler{Store: &fakeGithubIdentityStore{}}
+		c, rec := newSwitchRequest("t3", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.created) != 0 {
+			t.Fatalf("sessions created = %+v, want none", sessions.created)
+		}
+	})
+
+	t.Run("refuses a cross-org switch when an IdP also signs in as the caller", func(t *testing.T) {
+		deps, sessions := newDeps()
+		deps.SSOProfile = staticProfiles{"u1": true}
 		c, rec := newSwitchRequest("t3", "current-session", false)
 
 		createTenantSessionHandler(deps)(c)

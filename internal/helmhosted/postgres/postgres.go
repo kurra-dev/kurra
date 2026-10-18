@@ -15,9 +15,11 @@ import (
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/helmhosted"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/signature"
+	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
 // Store implements helmhosted.Store against a *bun.DB opened with
@@ -94,13 +96,26 @@ func (st *Store) ChartRepo(ctx context.Context, tenantID, registryID, name strin
 
 func (st *Store) Versions(ctx context.Context, tenantID, registryID, name, versionKey string) ([]helmhosted.Version, error) {
 	var rows []versionRow
-	err := st.db.NewRaw(`SELECT `+versionColumns+` FROM helm_chart_versions hv
+	err := st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// Under Record's lock, so a removal that tombstoned the version and
+		// then reads its pushes sees every push Record let through.
+		if err := lockVersion(ctx, tx, registryID, name, versionKey); err != nil {
+			return err
+		}
+		return tx.NewRaw(`SELECT `+versionColumns+` FROM helm_chart_versions hv
 		WHERE hv.tenant_id = ? AND hv.registry_id = ? AND hv.chart_name = ? AND hv.version_key = ?
 		ORDER BY hv.pushed_at DESC, hv.manifest_digest`, tenantID, registryID, name, versionKey).Scan(ctx, &rows)
+	})
 	if err != nil {
 		return nil, err
 	}
 	return versions(rows)
+}
+
+func lockVersion(ctx context.Context, tx bun.Tx, registryID, name, versionKey string) error {
+	_, err := tx.NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
+		registryID+"\x00"+name+"\x00"+versionKey).Exec(ctx)
+	return err
 }
 
 func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
@@ -110,10 +125,18 @@ func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
 	}
 	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// Two pushes of one chart version are serialised, so the content
-		// check below sees the other's row.
-		if _, err := tx.NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
-			v.RegistryID+"\x00"+v.Name+"\x00"+v.VersionKey).Exec(ctx); err != nil {
+		// check below sees the other's row, and so is a removal's read of
+		// the version's pushes, so a push either sees its tombstone here or
+		// is seen by it.
+		if err := lockVersion(ctx, tx, v.RegistryID, v.Name, v.VersionKey); err != nil {
 			return err
+		}
+		removed, err := tombstonespg.IsTombstoned(ctx, tx, v.TenantID, v.RegistryID, registries.Helm, v.Name, v.Version)
+		if err != nil {
+			return err
+		}
+		if removed {
+			return helmhosted.ErrVersionRemoved
 		}
 		if _, err := tx.NewRaw(`INSERT INTO helm_chart_repos (tenant_id, registry_id, chart_name, repo) VALUES (?, ?, ?, ?)
 			ON CONFLICT (registry_id, chart_name) DO NOTHING`, v.TenantID, v.RegistryID, v.Name, v.Repo).Exec(ctx); err != nil {
@@ -140,7 +163,7 @@ func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
 		if !v.Signature.VerifiedAt.IsZero() {
 			verifiedAt = v.Signature.VerifiedAt
 		}
-		_, err := tx.NewRaw(`INSERT INTO helm_chart_versions
+		_, err = tx.NewRaw(`INSERT INTO helm_chart_versions
 			(tenant_id, registry_id, chart_name, version, version_key, repo, tag, manifest_digest, chart_digest, chart_size, prov_digest,
 			 sig_state, sig_key_id, sig_reason, sig_verified_at, metadata)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb)
@@ -155,8 +178,7 @@ func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
 
 func (st *Store) Forget(ctx context.Context, v helmhosted.Version) error {
 	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if _, err := tx.NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
-			v.RegistryID+"\x00"+v.Name+"\x00"+v.VersionKey).Exec(ctx); err != nil {
+		if err := lockVersion(ctx, tx, v.RegistryID, v.Name, v.VersionKey); err != nil {
 			return err
 		}
 		if _, err := tx.NewRaw(`DELETE FROM helm_chart_versions

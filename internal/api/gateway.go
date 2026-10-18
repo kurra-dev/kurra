@@ -104,7 +104,8 @@ func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art regi
 		// the connection; cache-first catches the same mismatch before the
 		// first byte and takes the 502 path in handleGatewayError instead.
 		if errors.Is(copyErr, cache.ErrIntegrity) {
-			panic(http.ErrAbortHandler)
+			abortConnection(c)
+			return
 		}
 	}
 

@@ -812,6 +812,11 @@ type Deps struct {
 	// fields, same as a resolver that found nothing.
 	Profile ProfileResolver
 
+	// SSOProfile resolves a user's SSO identity, if any. A user who has one
+	// never matches a user of another organization by email: the IdP that
+	// asserted it belongs to the organization's owner. nil means no SSO.
+	SSOProfile ProfileResolver
+
 	// PermissionResolver resolves a principal's role to its permission
 	// set at token-verification time — see PermissionResolver's doc. nil
 	// (no resolver wired —
@@ -872,7 +877,7 @@ func NewRouter(deps Deps) http.Handler {
 	// to be queued before any handler starts writing a body) — gin's
 	// c.Next() cascade makes both hold given this order.
 	engine.Use(SecurityHeaders(httpsBase(deps)))
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), AbortConnection(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
 
 	engine.GET("/healthz", handleHealth)
 

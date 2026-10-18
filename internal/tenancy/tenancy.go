@@ -576,11 +576,18 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 	// An org-only key is never honoured from the tenant layer: its value
 	// decides whether an organization floor passes, so a tenant setting it
 	// would defeat the floor. The organization's own value, if any, is applied
-	// by the loop below. See the 2026-10-18 security audit Finding 2.
+	// by the loop below.
 	for k := range effective {
 		if settings.IsOrgOnly(k) {
 			delete(effective, k)
 		}
+	}
+	// An organization's fetch_mode is a policy for all of its tenants, and a
+	// tenant's per-ecosystem overrides would otherwise beat it, since an
+	// override wins over the default it refines. The organization's own
+	// overrides, if any, are applied by the loop below.
+	if _, pinned := organization.Settings[settings.KeyFetchMode]; pinned {
+		delete(effective, settings.KeyFetchModeOverrides)
 	}
 	for k, v := range organization.Settings {
 		if severityFloorKeys[k] {

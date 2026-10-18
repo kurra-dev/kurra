@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -133,6 +134,12 @@ func NormalizePlatform(platform string) string {
 // as "1.0" and "1.0.0", share it. The platform is part of the key because
 // name-1.0 and name-1.0-java are separate gems.
 func ParseVersion(version, platform string) (key string, err error) {
+	// Checked as given, not trimmed: the version and platform are stored and
+	// written into the compact index as they are, where a line break would
+	// split the registry's one versions document.
+	if strings.ContainsFunc(version+platform, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return "", fmt.Errorf("%w: the version and platform may not contain spaces or control characters", tombstones.ErrInvalidVersion)
+	}
 	return tombstones.CanonicalVersion(registries.RubyGems, TombstoneVersion(version, platform))
 }
 

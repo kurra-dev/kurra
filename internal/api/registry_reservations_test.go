@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // fakeReservationStore is an in-memory reservations.Store with the real
@@ -31,6 +33,14 @@ func newFakeReservationStore(regs registries.Store, orgOf map[string]string) *fa
 }
 
 func (f *fakeReservationStore) Add(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
+	return f.add(ctx, tenantID, registryID, pattern, createdBy, false)
+}
+
+func (f *fakeReservationStore) AddForTenant(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
+	return f.add(ctx, tenantID, registryID, pattern, createdBy, true)
+}
+
+func (f *fakeReservationStore) add(ctx context.Context, tenantID, registryID, pattern, createdBy string, tenantOnly bool) (reservations.Reservation, error) {
 	reg, err := f.regs.GetAny(ctx, tenantID, registryID)
 	if err != nil {
 		return reservations.Reservation{}, reservations.ErrNotFound
@@ -49,6 +59,9 @@ func (f *fakeReservationStore) Add(ctx context.Context, tenantID, registryID, pa
 	defer f.mu.Unlock()
 	org := f.orgOf[tenantID]
 	for _, e := range f.rows {
+		if e.TenantOnly && e.TenantID != tenantID {
+			continue
+		}
 		if e.OrganizationID == org && e.Ecosystem == reg.Ecosystem &&
 			reservations.Overlaps(reg.Ecosystem, normalized, e.NormalizedPattern) {
 			return reservations.Reservation{}, &reservations.ConflictError{With: e}
@@ -58,7 +71,7 @@ func (f *fakeReservationStore) Add(ctx context.Context, tenantID, registryID, pa
 	r := reservations.Reservation{
 		ID: fmt.Sprintf("res-%d", f.nextID), RegistryID: registryID, TenantID: tenantID, OrganizationID: org,
 		Ecosystem: reg.Ecosystem, Pattern: pattern, NormalizedPattern: normalized, CreatedBy: createdBy,
-		CreatedAt: time.Now(),
+		CreatedAt: time.Now(), TenantOnly: tenantOnly,
 	}
 	f.rows = append(f.rows, r)
 	return r, nil
@@ -96,7 +109,7 @@ func (f *fakeReservationStore) ListForOrgOf(_ context.Context, tenantID, ecosyst
 	defer f.mu.Unlock()
 	var out []reservations.Reservation
 	for _, r := range f.rows {
-		if r.OrganizationID == f.orgOf[tenantID] && r.Ecosystem == ecosystem {
+		if r.OrganizationID == f.orgOf[tenantID] && r.Ecosystem == ecosystem && (!r.TenantOnly || r.TenantID == tenantID) {
 			out = append(out, r)
 		}
 	}
@@ -241,11 +254,24 @@ func TestReservations_TenantIsolation(t *testing.T) {
 	}
 }
 
+// withOrgOwner makes userID an owner of org, so its reservations are
+// organization-wide.
+func withOrgOwner(userID, org string) func(*Deps) {
+	return func(d *Deps) {
+		om := newFakeOrgMemberships()
+		om.m[userID+"/"+org] = tenancy.OrgRoleOwner
+		d.PermissionResolver = NewPermissionResolver(rbactest.NewStore(), nil, WithOrgMemberships(om))
+	}
+}
+
 func TestReservations_OverlapAndOrganisationIsolation(t *testing.T) {
-	e := newRegistryEnv(t)
+	e := newRegistryEnv(t, withOrgOwner("u-admin", "o1"))
 	t1a := e.mustCreate(t, hostedBody("maven", "a"))
 	t1b := e.mustCreate(t, hostedBody("maven", "b"))
 	first := e.mustReserve(t, "t1", "tok-admin", t1a.ID, "com.acme")
+	if first.TenantOnly {
+		t.Fatal("an organization owner's reservation is tenant-only")
+	}
 
 	// Same tenant, another registry: the conflict names what it overlaps.
 	rec := e.do(http.MethodPost, resPath("t1", t1b.ID), "tok-admin", map[string]any{"pattern": "com.acme.billing"})
@@ -280,6 +306,24 @@ func TestReservations_OverlapAndOrganisationIsolation(t *testing.T) {
 	if strings.Contains(rec.Body.String(), first.ID) {
 		t.Fatalf("another organization's reservation listed: %s", rec.Body.String())
 	}
+}
+
+// A tenant admin without organization authority reserves for its own tenant
+// only: a sibling tenant of the organization can reserve the same names, and
+// its mirrors are not refused them.
+func TestReservations_TenantAdminReservesForItsOwnTenantOnly(t *testing.T) {
+	e := newRegistryEnv(t)
+	t1reg := e.mustCreate(t, hostedBody("go", "a"))
+	r := e.mustReserve(t, "t1", "tok-admin", t1reg.ID, "github.com")
+	if !r.TenantOnly {
+		t.Fatalf("a tenant admin's reservation binds the whole organization: %+v", r)
+	}
+	denied, err := e.rs.ListForOrgOf(t.Context(), "t2", "go")
+	if err != nil || len(denied) != 0 {
+		t.Fatalf("t2's mirrors are bound by t1's tenant-only reservation: %v %v", denied, err)
+	}
+	t2reg := e.createFor(t, "t2", "tok-admin-t2", hostedBody("go", "c"))
+	e.mustReserve(t, "t2", "tok-admin-t2", t2reg.ID, "github.com")
 }
 
 // createFor creates a registry in an arbitrary tenant.

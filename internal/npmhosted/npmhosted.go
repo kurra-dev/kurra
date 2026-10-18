@@ -34,14 +34,16 @@ import (
 const npmPublishedEcosystem = "npm-published"
 
 // ProvenanceIngester verifies and records a build-provenance bundle for a
-// published artifact. digest is "<algorithm>:<hex>" of the stored bytes.
-// verified is false when the bundle is malformed or its signature,
+// published artifact. digest is "<algorithm>:<hex>" of the stored bytes, and
+// subjectName the name the bundle must give them ("pkg:npm/<name>@<version>"),
+// so a bundle for one release cannot be replayed for another. verified is
+// false when the bundle is malformed or its signature,
 // certificate chain or subject do not check out, or when publishers is not
 // empty and the signer matches none of its patterns, and the outcome is
 // recorded either way; an error means the verification could not be carried
 // out. Without publishers only the bundle itself is checked, not who signed it.
 type ProvenanceIngester interface {
-	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (verified bool, err error)
+	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest, subjectName string, evidence []byte, publishers []string) (verified bool, err error)
 }
 
 // requireVerifierMessage is the refusal of every publish to a registry that

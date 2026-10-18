@@ -477,13 +477,14 @@ func (w *writeCall) publish(payload putDocument) {
 	// does not verify publishes nothing; otherwise it is verified once the
 	// tarball is stored and never blocks the publish.
 	provenanceDigest := "sha512:" + hex.EncodeToString(sum512[:])
+	provenanceSubject := "pkg:npm/" + name + "@" + versionStr
 	publishers := registries.AttestationPublishers(reg.Settings)
 	if policy == registries.AttestationsRequireValid {
 		if !haveProvenance {
 			w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "This registry requires verified provenance, and the publish carried none. Publish with --provenance.")
 			return
 		}
-		verified, err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, provenanceDigest, []byte(provenanceData), publishers)
+		verified, err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, provenanceDigest, provenanceSubject, []byte(provenanceData), publishers)
 		if err != nil {
 			slog.WarnContext(ctx, "npm publish: provenance verification failed to run", "name", name, "version", versionStr, "err", err)
 			w.fail(http.StatusBadGateway, hosted.OutcomeFailed, "The provenance could not be verified right now. Retry shortly.")
@@ -551,7 +552,7 @@ func (w *writeCall) publish(payload putDocument) {
 	// `data` as a plain JSON.stringify(...) string, confirmed against the
 	// real libnpmpublish source, not assumed.
 	if haveProvenance && policy == registries.AttestationsAccept && e.Provenance != nil {
-		verified, err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, provenanceDigest, []byte(provenanceData), publishers)
+		verified, err := e.Provenance.IngestProvenance(ctx, w.principal.TenantID, npmPublishedEcosystem, name, provenanceDigest, provenanceSubject, []byte(provenanceData), publishers)
 		switch {
 		case err != nil:
 			slog.WarnContext(ctx, "npm publish: provenance ingestion failed", "name", name, "version", versionStr, "err", err)

@@ -163,6 +163,9 @@ type Extensions struct {
 	// ProfileResolvers are chained after the GitHub one.
 	ProfileResolvers []api.ProfileResolver
 
+	// SSOProfile resolves a user's SSO identity; see api.Deps.SSOProfile.
+	SSOProfile api.ProfileResolver
+
 	// Routes are mounted on the admin group after the open-source routes.
 	Routes []RouteFunc
 

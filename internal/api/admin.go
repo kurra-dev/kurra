@@ -485,6 +485,9 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "user lookup")
 			return
 		}
+		if refuseOrgMemberLockout(c, deps, userID, tenantID) {
+			return
+		}
 
 		if err := deps.Tenancy.RemoveMembership(ctx, userID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")

@@ -451,7 +451,7 @@ func (e *Handler) ingestSigstore(ctx context.Context, principal auth.Principal, 
 		return
 	}
 	name := p.GroupID + ":" + p.ArtifactID
-	verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence, registries.AttestationPublishers(reg.Settings))
+	verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, "", evidence, registries.AttestationPublishers(reg.Settings))
 	switch {
 	case err != nil:
 		slog.WarnContext(ctx, "maven deploy: provenance ingestion failed", "name", name, "err", err)

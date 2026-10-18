@@ -254,7 +254,7 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 		if policy == registries.AttestationsRequireValid {
 			// Before anything is written: a bundle that does not verify
 			// publishes nothing.
-			ok, err := atts.verify(ctx, e.Provenance, reg.TenantID, normalizedName, up.sha256, registries.AttestationPublishers(reg.Settings))
+			ok, err := atts.verify(ctx, e.Provenance, reg.TenantID, normalizedName, up.filename, up.sha256, registries.AttestationPublishers(reg.Settings))
 			if err != nil {
 				return &uploadRejected{status: http.StatusBadGateway, message: "The attestations could not be verified right now. Retry shortly."}
 			}
@@ -331,7 +331,7 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 	// durably stored, and never block the upload either way. Require-valid
 	// already verified them before anything was written.
 	if atts != nil && policy == registries.AttestationsAccept && e.Provenance != nil {
-		atts.verifyQuietly(c.Request.Context(), e.Provenance, reg.TenantID, normalizedName, up.sha256, registries.AttestationPublishers(reg.Settings))
+		atts.verifyQuietly(c.Request.Context(), e.Provenance, reg.TenantID, normalizedName, up.filename, up.sha256, registries.AttestationPublishers(reg.Settings))
 	}
 	c.String(http.StatusOK, "")
 }

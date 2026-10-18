@@ -567,6 +567,39 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 		}
 	})
 
+	t.Run("an organization owner's last tenant needs org_memberships:write", func(t *testing.T) {
+		newDeps := func(otherTenant bool) Deps {
+			ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
+			ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}, "t2": {ID: "t2", OrganizationID: "org1"}}
+			ft.member(uidBob, "t1", "reader")
+			if otherTenant {
+				ft.member(uidBob, "t2", "reader")
+			}
+			om := newFakeOrgMemberships()
+			om.m[uidBob+"/org1"] = tenancy.OrgRoleOwner
+			return Deps{Tenancy: ft, RBAC: store, OrgMemberships: om}
+		}
+
+		c, rec := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		removeTenantUserHandler(newDeps(false))(c)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "org_memberships:write") {
+			t.Fatalf("removing an owner's only tenant: status = %d (%s), want 403", rec.Code, rec.Body)
+		}
+
+		c, _ = memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		removeTenantUserHandler(newDeps(true))(c)
+		if c.Writer.Status() != http.StatusNoContent {
+			t.Fatalf("removing an owner who keeps another tenant: status = %d, want 204", c.Writer.Status())
+		}
+
+		owner := withOrgRolePermissions(admin, tenancy.OrgRoleOwner)
+		c, _ = memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, owner, gin.Params{{Key: "user_id", Value: uidBob}})
+		removeTenantUserHandler(newDeps(false))(c)
+		if c.Writer.Status() != http.StatusNoContent {
+			t.Fatalf("an organization owner removing another: status = %d, want 204", c.Writer.Status())
+		}
+	})
+
 	t.Run("cannot remove yourself", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}}
