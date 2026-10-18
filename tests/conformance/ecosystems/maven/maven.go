@@ -2,7 +2,9 @@
 package maven
 
 import (
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/fixture"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/perm"
+	"github.com/kurra-dev/kurra/tests/conformance/internal/sigstoretest"
 )
 
 // Adapter is the Maven ecosystem adapter.
@@ -75,7 +78,7 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadSignature, engine.CapFallsBack,
 		engine.CapIntegrity, engine.CapLicense, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature,
-		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat, engine.CapHostedSignature:
+		engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapTyposquat, engine.CapHostedSignature, engine.CapHostedAttestation:
 		return true
 	}
 	return false
@@ -121,9 +124,10 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		r.Resources[0].Publish, r.Resources[0].PublishStatus = r.Resources[0].Artifact, http.StatusCreated
 		r.Marker = "conformance-published:" + name + "@1.0.0"
 		return r, true
-	case engine.FixturePublishedSigned, engine.FixturePublishedBadSignature:
-		// The files are made here, so their signatures can be; the jar is the
-		// one named.
+	case engine.FixturePublishedSigned, engine.FixturePublishedBadSignature,
+		engine.FixturePublishedAttested, engine.FixturePublishedBadAttestation:
+		// The files are made here, so their signatures and attestations can be;
+		// the jar is the one named.
 		name := "conf-pubsig-" + tag + ":lib"
 		r := ref(name)
 		r.Resources[0].Publish, r.Resources[0].PublishStatus = r.Resources[0].Artifact, http.StatusCreated
@@ -310,20 +314,67 @@ mvn -B -ntp -s %[3]s/home/.m2/settings.xml %[6]s -Dfile=lib.jar -DgroupId=%[7]s 
 // FixturePublishedSigned deploys are signed with.
 func (Adapter) HostedSigningKey() string { return fixture.MavenPublicKey() }
 
+// deployedHere is whether a publish of ref is PUT from files made here, not
+// built by mvn: a signature or a build attestation has to be made over bytes
+// the harness knows.
+func deployedHere(ref engine.Ref) bool {
+	switch ref.Fixture {
+	case engine.FixturePublishedSigned, engine.FixturePublishedBadSignature,
+		engine.FixturePublishedAttested, engine.FixturePublishedBadAttestation:
+		return true
+	}
+	return false
+}
+
+// deploymentFiles are the files a publish of ref PUTs. A build attestation is
+// a file's Sigstore bundle, sent beside it as Maven Central's signing
+// convention does, before the metadata that commits the version.
+func deploymentFiles(ref engine.Ref) ([]fixture.MavenDeployFile, error) {
+	name, version := splitSpec(ref.Spec)
+	group, artifact, _ := strings.Cut(name, ":")
+	switch ref.Fixture {
+	case engine.FixturePublishedAttested, engine.FixturePublishedBadAttestation:
+		trusted, untrusted, err := sigstoretest.Shared()
+		if err != nil {
+			return nil, err
+		}
+		authority := trusted
+		if ref.Fixture == engine.FixturePublishedBadAttestation {
+			authority = untrusted
+		}
+		// Every content file has a bundle of its own, the POM as well as the jar.
+		files := fixture.MavenDeployment(group, artifact, version, fixture.MavenUnsigned)
+		last := len(files) - 1
+		out := append([]fixture.MavenDeployFile{}, files[:last]...)
+		id := sigstoretest.DefaultIdentity
+		for _, f := range files[:last] {
+			sum := sha256.Sum256(f.Body)
+			bundle, err := authority.Bundle(id, sigstoretest.Statement(
+				fmt.Sprintf("pkg:maven/%s/%s@%s", group, artifact, version), "sha256", hex.EncodeToString(sum[:]), id))
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, fixture.MavenDeployFile{Path: f.Path + ".sigstore.json", Body: bundle})
+		}
+		return append(out, files[last]), nil
+	case engine.FixturePublishedBadSignature:
+		return fixture.MavenDeployment(group, artifact, version, fixture.MavenBadSignature), nil
+	}
+	return fixture.MavenDeployment(group, artifact, version, fixture.MavenSigned), nil
+}
+
 // deploy PUTs the files of a deployment made here, the way Maven does: each
 // file in turn, the artifact's maven-metadata.xml last, which commits the
 // version. curl fails on any status above 399, so a refusal fails the command;
 // it prints the status each PUT was answered.
 func deploy(ref engine.Ref) string {
-	name, version := splitSpec(ref.Spec)
-	group, artifact, _ := strings.Cut(name, ":")
-	sig := fixture.MavenSigned
-	if ref.Fixture == engine.FixturePublishedBadSignature {
-		sig = fixture.MavenBadSignature
+	files, err := deploymentFiles(ref)
+	if err != nil {
+		return "echo " + strconv.Quote(err.Error()) + " >&2; exit 1"
 	}
 	var b strings.Builder
 	b.WriteString("set -e\ncd " + workdir + "\n")
-	for _, f := range fixture.MavenDeployment(group, artifact, version, sig) {
+	for _, f := range files {
 		fmt.Fprintf(&b, "echo %s | base64 -d > deploy.bin\n", base64.StdEncoding.EncodeToString(f.Body))
 		fmt.Fprintf(&b, "curl -sS --fail-with-body -w '\\nHTTP %%{http_code}\\n' --max-time 60 --cacert \"$KURRA_CA\" ${KURRA_TOKEN:+-u %s:$KURRA_TOKEN} -X PUT -T deploy.bin \"$KURRA_REGISTRY_URL/%s\"\n", engine.BasicUser, f.Path)
 	}
@@ -333,7 +384,7 @@ func deploy(ref engine.Ref) string {
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	if op == engine.OpPublish {
-		if ref.Fixture == engine.FixturePublishedSigned || ref.Fixture == engine.FixturePublishedBadSignature {
+		if deployedHere(ref) {
 			return engine.Command{Argv: []string{"sh", "-c", deploy(ref)}, Timeout: 5 * time.Minute}
 		}
 		return engine.Command{Argv: []string{"sh", "-c", publish(ref)}, Timeout: 5 * time.Minute}

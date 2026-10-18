@@ -73,6 +73,23 @@ func (p NPMPackage) versions() []NPMVersion {
 // read it back from node_modules to prove the right bytes were installed.
 func NPMMarker(name, version string) string { return "conformance:" + name + "@" + version + "\n" }
 
+// NPMPublication is a package the harness builds to publish, rather than have
+// npm build it: the tarball with the registry's usual marker, and the digests a
+// publish document and a build attestation name it by.
+type NPMPublication struct {
+	Tarball   []byte
+	SHA512Hex string
+	Integrity string
+	Shasum    string
+}
+
+// NewNPMPublication builds the tarball of name at version.
+func NewNPMPublication(name, version string) NPMPublication {
+	v := buildVersion(NPMPackage{Name: name}, NPMVersion{Version: version})
+	sum := sha512.Sum512(v.tarball)
+	return NPMPublication{Tarball: v.tarball, SHA512Hex: hex.EncodeToString(sum[:]), Integrity: v.integrity, Shasum: v.shasum}
+}
+
 const (
 	day  = 24 * time.Hour
 	aged = 400 * day
