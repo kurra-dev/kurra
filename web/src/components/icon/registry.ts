@@ -24,6 +24,7 @@ import {
   Eye,
   EyeOff,
   Funnel,
+  Globe,
   GripVertical,
   Info,
   KeyRound,
@@ -79,6 +80,7 @@ export type UiIconName =
   | "eye"
   | "eye-off"
   | "filter"
+  | "globe"
   | "grip"
   | "info"
   | "key"
@@ -155,6 +157,10 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   eye: { component: Eye, meaning: "reveal a hidden value" },
   "eye-off": { component: EyeOff, meaning: "hide a revealed value" },
   filter: { component: Funnel, meaning: "filter a list" },
+  globe: {
+    component: Globe,
+    meaning: "a public registry, or the public internet",
+  },
   grip: { component: GripVertical, meaning: "drag handle" },
   info: { component: Info, meaning: "neutral information" },
   key: { component: KeyRound, meaning: "credential or key" },

@@ -15515,6 +15515,24 @@ msgstr ""
 msgid "policies.coverage-level-partial"
 msgstr ""
 
+#. Words for assistive technology in a cell of the control coverage table: the check needs an enterprise build.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-need-enterprise-explained"
+msgstr ""
+
+#. Legend line beside a key glyph under the control coverage table, and words for assistive technology in a cell: the check compares against public keys the tenant registers on the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-need-keys-explained"
+msgstr ""
+
+#. Legend line beside a globe glyph under the control coverage table, and words for assistive technology in a cell: the evidence is published only by the ecosystem's public registry.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-need-public-upstream-explained"
+msgstr ""
+
 #. Words for assistive technology in a cell of the control coverage table: the control does not run, because the ecosystem has no mechanism for it.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
