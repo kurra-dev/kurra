@@ -117,11 +117,13 @@ func (d *ChecksumDB) Verify(modulePath, version string, mod bool, contentPath st
 		got, err = dirhash.HashZip(contentPath, dirhash.Hash1)
 	}
 	if err != nil {
-		v.State, v.Reason = registry.VerificationInvalid, "the file is not a valid module archive, so it has no hash to compare"
+		// The database has a hash for this version, so an archive that cannot be
+		// hashed is not the one it hashed.
+		v.State, v.Reason, v.Definitive = registry.VerificationInvalid, "the file is not a valid module archive, so it has no hash to compare", true
 		return v
 	}
 	if got != recorded {
-		v.State, v.Reason = registry.VerificationInvalid, "the file's hash does not match the Go checksum database"
+		v.State, v.Reason, v.Definitive = registry.VerificationInvalid, "the file's hash does not match the Go checksum database", true
 		return v
 	}
 	v.State = registry.VerificationVerified

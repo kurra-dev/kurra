@@ -76,25 +76,32 @@ func signedBy(adapter registry.Adapter, art registry.Artifact) (registry.Signatu
 
 // verifySignature judges art against what its upstream publishes, for the
 // record kept with the file: signed metadata where the adapter has it, else
-// the file's own bytes (spool, the copy made as it was fetched). It never
-// refuses: ok is false when nothing applies (no recorder, or an adapter with
-// nothing to check against).
-func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool) {
+// the file's own bytes (spool, the copy made as it was fetched). It records
+// rather than refuses, so the tenant's policy judges the record, except for a
+// verdict the verifier calls definitive (the Go checksum database naming
+// another hash), which is refused as an ErrContentMismatch. ok is false when
+// nothing applies (no recorder, or an adapter with nothing to check against).
+func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool, error) {
 	if g.Signatures == nil {
-		return signature.Record{}, false
+		return signature.Record{}, false, nil
 	}
 	var rec signature.Record
+	var refusal error
 	if _, _, covered := signedBy(adapter, art); covered {
 		rec = g.Signatures.Verify(ctx, signatureScope(principal, art), newSignatureSource(g, principal, art, adapter))
 	} else if cv, ok := contentVerifierFor(adapter, art); ok {
-		rec = g.judgeContent(ctx, principal, cv, art, adapter, spool)
+		var v registry.Verification
+		rec, v = g.judgeContentVerdict(ctx, principal, cv, art, adapter, spool)
+		if v.Definitive && v.State == registry.VerificationInvalid {
+			refusal = &ErrContentMismatch{Artifact: art, Scheme: v.Scheme, Reason: v.Reason}
+		}
 	} else {
-		return signature.Record{}, false
+		return signature.Record{}, false, nil
 	}
 	if !rec.Passes() {
 		slog.WarnContext(ctx, "upstream verification failed", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "scheme", rec.Scheme, "state", rec.State, "reason", rec.Reason)
 	}
-	return rec, true
+	return rec, true, refusal
 }
 
 // saveSignature keeps rec with the cached file, best-effort: a record that
@@ -266,7 +273,7 @@ func (l *signatureLookup) Verify(ctx context.Context) signature.Record {
 		// Judged on the file's own bytes, read back from storage.
 		rec = l.g.verifyStoredContent(ctx, l.principal, l.art, l.adapter, l.key, cv)
 	} else {
-		rec, _ = l.g.verifySignature(ctx, l.principal, l.art, l.adapter, nil)
+		rec, _, _ = l.g.verifySignature(ctx, l.principal, l.art, l.adapter, nil)
 	}
 	if l.key != "" {
 		l.g.saveSignature(ctx, l.principal, l.key, rec)

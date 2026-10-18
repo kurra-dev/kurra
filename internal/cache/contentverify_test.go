@@ -17,12 +17,14 @@ import (
 // own bytes are checked against.
 type contentAdapter struct {
 	*fakeAdapter
-	covers  bool
-	state   registry.VerificationState
-	calls   int
-	seen    []byte
-	seenAt  string
-	reasons string
+	covers bool
+	state  registry.VerificationState
+	// definitive makes an invalid verdict one that refuses on its own.
+	definitive bool
+	calls      int
+	seen       []byte
+	seenAt     string
+	reasons    string
 }
 
 func newContentAdapter(body string, state registry.VerificationState) *contentAdapter {
@@ -36,7 +38,7 @@ func (a *contentAdapter) VerifyContent(_ context.Context, _ registry.Artifact, c
 	a.calls++
 	a.seenAt = content.Path
 	a.seen, _ = os.ReadFile(content.Path)
-	v := registry.Verification{State: a.state, Scheme: registry.SchemeChecksumDatabase, KeyID: "sum.test"}
+	v := registry.Verification{State: a.state, Scheme: registry.SchemeChecksumDatabase, KeyID: "sum.test", Definitive: a.definitive}
 	if a.state != registry.VerificationVerified {
 		v.Reason = "the file's hash does not match the checksum database"
 	}
@@ -104,6 +106,46 @@ func TestContentVerify_AFailingFileIsRecordedAndStillServedWithoutAPolicy(t *tes
 	}
 	if rec, _ := f.stored(t); rec.State != signature.StateInvalid || rec.Reason == "" {
 		t.Fatalf("record = %+v", rec)
+	}
+}
+
+// A verdict the verifier calls definitive refuses on its own, as a digest
+// mismatch does: a 502-class integrity error, nothing stored, no record, and no
+// temp copy left behind.
+func TestContentVerify_ADefinitiveMismatchRefusesWithoutAPolicy(t *testing.T) {
+	f := contentFile(t, registry.VerificationInvalid)
+	f.adapter.definitive = true
+
+	err := f.fetch(t)
+	var mismatch *ErrContentMismatch
+	if !errors.As(err, &mismatch) || !errors.Is(err, ErrIntegrity) || mismatch.Reason == "" || mismatch.Scheme != registry.SchemeChecksumDatabase {
+		t.Fatalf("want ErrContentMismatch that is an ErrIntegrity, got %v", err)
+	}
+	store, _ := f.gw.storageFor(context.Background(), f.principal.TenantID)
+	if exists, _ := store.Exists(context.Background(), storageKey(f.principal, f.art)); exists {
+		t.Fatal("refused file left in storage")
+	}
+	if rec, ok := f.stored(t); ok {
+		t.Fatalf("a record was kept for a refused file: %+v", rec)
+	}
+	if _, err := os.Stat(f.adapter.seenAt); !os.IsNotExist(err) {
+		t.Fatalf("the temp copy was left behind after a refusal: %v", err)
+	}
+	// The next pull asks the upstream again rather than finding a cached copy.
+	if err := f.fetch(t); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("second pull: %v", err)
+	}
+}
+
+// Only an invalid verdict can be definitive: one that could not judge, or that
+// verified, never refuses.
+func TestContentVerify_DefinitiveOnlyRefusesAnInvalidVerdict(t *testing.T) {
+	for _, state := range []registry.VerificationState{registry.VerificationVerified, registry.VerificationUnverifiable} {
+		f := contentFile(t, state)
+		f.adapter.definitive = true
+		if err := f.fetch(t); err != nil {
+			t.Fatalf("%s: %v", state, err)
+		}
 	}
 }
 

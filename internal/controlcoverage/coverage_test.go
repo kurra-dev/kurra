@@ -143,9 +143,11 @@ func holdsToDigest(a registry.Adapter) bool {
 // artifact itself cannot be read off an adapter; each has a mirror test that
 // refuses a mismatch (TestCargoDownload_CksumMismatchIs502AndNotCached and its
 // RubyGems, OCI and Helm counterparts), and a new one is added here only with
-// such a test.
+// such a test. Go is held to the checksum database's hash rather than a digest
+// its upstream publishes, and refuses a mismatch in its own way
+// (TestMirror_RefusesAModuleTheChecksumDatabaseNamesAnotherHashFor).
 func TestDigestAdaptersMatchTheTable(t *testing.T) {
-	setByHandler := []string{registries.Cargo, registries.RubyGems, registries.Docker, registries.Helm}
+	setByHandler := []string{registries.Cargo, registries.RubyGems, registries.Docker, registries.Helm, registries.Go}
 	for eco, as := range adapters() {
 		held := levelOf(as, holdsToDigest) != controlcoverage.NotCovered
 		listed := controlcoverage.Applies(eco, controlcoverage.DigestCheck)

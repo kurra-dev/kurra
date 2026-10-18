@@ -294,7 +294,12 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		slog.ErrorContext(c.Request.Context(), "artifact refused: bytes do not match the protocol checksum",
 			"ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID, "err", err)
 		recordHealthFailure(c, deps, PrincipalFrom(c), art)
-		writeRefusal(c, art, http.StatusBadGateway, integrityMessage(art))
+		message := integrityMessage(art)
+		var mismatch *cache.ErrContentMismatch
+		if errors.As(err, &mismatch) {
+			message = contentMismatchMessage(art, mismatch.Reason)
+		}
+		writeRefusal(c, art, http.StatusBadGateway, message)
 		return false
 	}
 	if errors.Is(err, cache.ErrCredentialUnavailable) {

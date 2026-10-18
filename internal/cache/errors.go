@@ -64,6 +64,22 @@ func (e *ErrIntegrityMismatch) Error() string {
 
 func (e *ErrIntegrityMismatch) Is(target error) bool { return target == ErrIntegrity }
 
+// ErrContentMismatch is an ErrIntegrity for a file that an authority other than
+// the upstream's own metadata shows is not what it should be (the Go checksum
+// database, for a module): its verdict was definitive, so the file is refused
+// whatever the tenant's policy says. Nothing is left in storage.
+type ErrContentMismatch struct {
+	Artifact registry.Artifact
+	Scheme   string
+	Reason   string
+}
+
+func (e *ErrContentMismatch) Error() string {
+	return fmt.Sprintf("cache: artifact %s: %s", e.Artifact.CacheKey(), e.Reason)
+}
+
+func (e *ErrContentMismatch) Is(target error) bool { return target == ErrIntegrity }
+
 // checkSHA256 compares got (raw hash) with art.ExpectedSHA256; "" always passes.
 func checkSHA256(art registry.Artifact, got []byte) error {
 	if art.ExpectedSHA256 == "" {

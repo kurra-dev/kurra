@@ -260,13 +260,21 @@ func (s *contentSpool) Close() {
 
 // judgeContent has cv judge the spooled file and returns the record to keep.
 func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) signature.Record {
+	rec, _ := g.judgeContentVerdict(ctx, principal, cv, art, adapter, spool)
+	return rec
+}
+
+// judgeContentVerdict is judgeContent, and the verification the record was made
+// from, for a caller that refuses a definitive one.
+func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, registry.Verification) {
 	path, ok := spool.ready()
 	if !ok {
-		return g.Signatures.Judge(registry.Verification{
+		v := registry.Verification{
 			State:  registry.VerificationUnverifiable,
 			Scheme: cv.VerificationScheme(),
 			Reason: "the file could not be read back to check it",
-		})
+		}
+		return g.Signatures.Judge(v), v
 	}
 	ctx, cancel := context.WithTimeout(g.withOrgTrustRoot(ctx, principal), contentVerifyTimeout)
 	defer cancel()
@@ -282,7 +290,7 @@ func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv
 	if v.Scheme == "" {
 		v.Scheme = cv.VerificationScheme()
 	}
-	return g.Signatures.Judge(v)
+	return g.Signatures.Judge(v), v
 }
 
 // verifyStoredContent judges a file already cached, by reading it back. It is

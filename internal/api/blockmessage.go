@@ -72,6 +72,13 @@ func integrityMessage(art registry.Artifact) string {
 	return "Access is denied: " + refusalSubject(art) + " failed kurra's integrity check: the bytes the upstream sent do not match the digest it published, so nothing was cached."
 }
 
+// contentMismatchMessage is the message for a file that an authority other than
+// the upstream's metadata (the Go checksum database) shows is not the one it
+// vouches for. Nothing was cached.
+func contentMismatchMessage(art registry.Artifact, reason string) string {
+	return "Access is denied: " + refusalSubject(art) + " failed kurra's integrity check: " + reason + ", so nothing was cached."
+}
+
 // governanceUnavailableMessage is the message for a request refused because
 // the check that decides whether it is allowed could not run, and the tenant
 // asked to refuse in that case.

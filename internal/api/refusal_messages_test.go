@@ -66,6 +66,12 @@ func TestHandleFetchError_EveryRefusalCarriesAMessage(t *testing.T) {
 			[]string{"left-pad 1.3.0", "failed kurra's integrity check", "nothing was cached"}, false,
 		},
 		{
+			"definitive checksum database mismatch",
+			&cache.ErrContentMismatch{Artifact: art, Scheme: registry.SchemeChecksumDatabase, Reason: "the file's hash does not match the Go checksum database"},
+			http.StatusBadGateway,
+			[]string{"left-pad 1.3.0", "failed kurra's integrity check", "does not match the Go checksum database", "nothing was cached"}, false,
+		},
+		{
 			"governance check unavailable",
 			&cache.ErrBlocklistUnavailable{Artifact: art},
 			http.StatusServiceUnavailable,

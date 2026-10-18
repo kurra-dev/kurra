@@ -448,6 +448,17 @@ Any other name, or a request outside the protocol, is a `404`. A lookup of a
 refused module path is a `403`. A hosted registry answers `404` to every
 checksum database request, so the client asks the next proxy or the database.
 
+A mirror of the public proxy also checks what it fetches itself. A cold `.zip` or
+`.mod` is compared with the hash the checksum database records for it, and a file
+the database names another hash for (or a `.zip` that cannot be hashed at all) is
+refused with a `502` before anything is stored, whatever the tenant's policies. This
+is the same answer as a mismatch with a digest the upstream published. A module the
+database has no hash for, or one it cannot be asked about, is cached and recorded as
+`unverifiable`. A mirror of a private upstream is not checked, because asking the
+public database would send the module names to a third party; `.info` has no hash in
+the database and is not checked. A file cached before this check existed is not
+checked again when it is served.
+
 ## Delivery mode
 
 A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how module
@@ -561,7 +572,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | License policy | ● Covered |  |  |
 | Registry signature | ● Covered |  | Registry signature: the Go checksum database, a signed transparency log of module hashes. Go modules have no publisher signature. |
 | Build attestation | — Not offered |  | The registry publishes no build attestations. |
-| Digest check | — Not offered |  | No digest per file: the checksum database signs a hash of the whole module, which is checked after the fetch under the registry signature policy. |
+| Digest check | ○ Partial |  | The upstream publishes no digest per file. A module's zip and go.mod are held to the hash the Go checksum database records for them, and a mismatch is refused before the file is stored, whatever the tenant's policies. A module the database has no hash for, a mirror of a private upstream (not asked, so as not to send module names to a third party) and the .info file are not held. |
 
 ### Hosted registry
 
