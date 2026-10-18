@@ -1,4 +1,4 @@
-import { VerdictIcon } from "@/components/icon";
+import { Icon, VerdictIcon } from "@/components/icon";
 import {
   SectionHeader,
   SectionHeaderDescription,
@@ -11,12 +11,16 @@ import {
   COVERAGE_CONTROLS,
   COVERAGE_ECOSYSTEMS,
   causeOf,
+  coverageNeedsShown,
   coverageOf,
   detailOf,
+  needsOf,
   type ControlId,
   type CoverageCause,
   type CoverageLevel,
+  type CoverageNeed,
 } from "../../lib/control-coverage";
+import { NEED_GLYPH } from "./coverage-need-glyph";
 import type { PoliciesMessages } from "./policies.messages";
 
 interface Row {
@@ -25,16 +29,19 @@ interface Row {
 
 /**
  * A covered cell is the tick the advisories page uses for an allowed decision (the verdict glyph, not the pill: a row
- * holds one pill, and this one holds six cells). Covered in part adds "In part" beside it; not covered is the empty value.
+ * holds one pill, and this one holds six cells). Covered in part adds "In part" beside it. What a check needs is a glyph
+ * under the tick, one line each, explained in the legend under the table; not covered is the empty value, or a marked gap.
  * The words for assistive technology are always there.
  */
 function Cell({
   level,
   cause,
+  needs,
   t,
 }: {
   level: CoverageLevel;
   cause: CoverageCause | undefined;
+  needs: readonly CoverageNeed[];
   t: PoliciesMessages;
 }) {
   if (level === "not_covered") {
@@ -66,13 +73,28 @@ function Cell({
   }
   const words = <span className="sr-only">{t.coverageLevel(level)}</span>;
   return (
-    <span className="inline-flex items-center gap-1">
-      <VerdictIcon verdict="allowed" size={16} className="text-verdict-allow" />
-      {level === "partial" ? (
-        <span aria-hidden="true" className="text-small text-fg-muted">
-          {t.coverageInPart}
-        </span>
-      ) : null}
+    <span className="inline-flex flex-col items-start gap-1">
+      <span className="inline-flex items-center gap-1">
+        <VerdictIcon
+          verdict="allowed"
+          size={16}
+          className="text-verdict-allow"
+        />
+        {level === "partial" ? (
+          <span aria-hidden="true" className="text-small text-fg-muted">
+            {t.coverageInPart}
+          </span>
+        ) : null}
+      </span>
+      {needs.map((need) => {
+        const glyph = NEED_GLYPH[need];
+        return glyph ? (
+          <span key={need}>
+            <Icon name={glyph} size={16} className="text-fg-muted" />
+            <span className="sr-only">{t.coverageNeedExplained(need)}</span>
+          </span>
+        ) : null;
+      })}
       {words}
     </span>
   );
@@ -97,6 +119,7 @@ function columns(t: PoliciesMessages): readonly TableColumn<Row>[] {
         <Cell
           level={coverageOf(r.id, control)}
           cause={causeOf(r.id, control)}
+          needs={needsOf(r.id, control)}
           t={t}
         />
       ),
@@ -135,6 +158,8 @@ function partialNotes(t: PoliciesMessages) {
  */
 export function ControlCoverageTable({ t }: { t: PoliciesMessages }) {
   const notes = partialNotes(t);
+  // Only the needs some cell shows are explained: a need the table never lists has nothing to explain.
+  const needs = coverageNeedsShown();
   return (
     <section aria-labelledby="policies-coverage-heading" className="grid gap-3">
       <SectionHeader>
@@ -152,6 +177,19 @@ export function ControlCoverageTable({ t }: { t: PoliciesMessages }) {
         rows={rows}
         getRowLabel={(r) => t.ecosystemName(r.id)}
       />
+      {needs.length > 0 ? (
+        <ul className="text-small text-fg-muted grid list-none gap-1 ps-0">
+          {needs.map((need) => {
+            const glyph = NEED_GLYPH[need];
+            return glyph ? (
+              <li key={need} className="flex items-center gap-2">
+                <Icon name={glyph} size={16} />
+                <span>{t.coverageNeedExplained(need)}</span>
+              </li>
+            ) : null;
+          })}
+        </ul>
+      ) : null}
       {notes.length > 0 ? (
         <ul className="text-small text-fg-muted grid gap-1">
           {notes.map((n) => (

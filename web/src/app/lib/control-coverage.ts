@@ -23,12 +23,25 @@ export type CoverageLevel = "covered" | "partial" | "not_covered";
  */
 export type CoverageCause = "ecosystem" | "kurra";
 
+/**
+ * What a control that runs depends on besides the ecosystem offering it: public keys the tenant registers on the registry
+ * ("keys"), a public upstream registry ("public_upstream"), or the enterprise build ("enterprise").
+ */
+export type CoverageNeed = "keys" | "public_upstream" | "enterprise";
+
+const NEEDS: readonly CoverageNeed[] = [
+  "keys",
+  "public_upstream",
+  "enterprise",
+];
+
 interface Row {
   ecosystem: string;
   controls: {
     control: string;
     level: string;
     cause?: string;
+    needs?: string[];
     detail?: string;
   }[];
 }
@@ -69,6 +82,27 @@ export function causeOf(
     ?.controls.find((c) => c.control === control)?.cause;
   return cause === "ecosystem" || cause === "kurra" ? cause : undefined;
 }
+
+/** What `control` needs before it runs for `ecosystem`, in the server's order; empty when it needs nothing, or does not run. */
+export function needsOf(
+  ecosystem: string,
+  control: ControlId,
+): readonly CoverageNeed[] {
+  const needs = rows
+    .find((r) => r.ecosystem === ecosystem)
+    ?.controls.find((c) => c.control === control)?.needs;
+  return (needs ?? []).filter((n): n is CoverageNeed =>
+    NEEDS.includes(n as CoverageNeed),
+  );
+}
+
+/** Every need some cell of the table lists, in a fixed order: the ones a legend has to explain. */
+export const coverageNeedsShown = (): readonly CoverageNeed[] =>
+  NEEDS.filter((n) =>
+    COVERAGE_ECOSYSTEMS.some((e) =>
+      COVERAGE_CONTROLS.some((c) => needsOf(e, c).includes(n)),
+    ),
+  );
 
 /**
  * How the server says `control` covers `ecosystem`, or why it does not. English text from the server, like an API error's

@@ -14,6 +14,7 @@ import {
   type ControlId,
   type CoverageCause,
   type CoverageLevel,
+  type CoverageNeed,
 } from "../../lib/control-coverage";
 import { NO_FLOOR } from "./policy-model";
 
@@ -1078,6 +1079,33 @@ export function usePoliciesMessages() {
         comment:
           "Short label beside the warning mark in a cell of the control coverage table: the ecosystem offers this and kurra does not use it.",
       }),
+      coverageNeedExplained: (need: CoverageNeed) => {
+        switch (need) {
+          case "keys":
+            return t({
+              id: "policies.coverage-need-keys-explained",
+              message:
+                "Needs public keys registered on the registry. Nothing is judged until they are.",
+              comment:
+                "Legend line beside a key glyph under the control coverage table, and words for assistive technology in a cell: the check compares against public keys the tenant registers on the registry.",
+            });
+          case "public_upstream":
+            return t({
+              id: "policies.coverage-need-public-upstream-explained",
+              message:
+                "Runs only when the upstream is the ecosystem's public registry.",
+              comment:
+                "Legend line beside a globe glyph under the control coverage table, and words for assistive technology in a cell: the evidence is published only by the ecosystem's public registry.",
+            });
+          case "enterprise":
+            return t({
+              id: "policies.coverage-need-enterprise-explained",
+              message: "Part of the enterprise build.",
+              comment:
+                "Words for assistive technology in a cell of the control coverage table: the check needs an enterprise build.",
+            });
+        }
+      },
       coverageInPart: t({
         id: "policies.coverage-in-part",
         message: "In part",

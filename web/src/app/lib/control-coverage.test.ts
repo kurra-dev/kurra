@@ -4,9 +4,11 @@ import {
   COVERAGE_CONTROLS,
   COVERAGE_ECOSYSTEMS,
   causeOf,
+  coverageNeedsShown,
   coverageOf,
   coveredBy,
   detailOf,
+  needsOf,
   notCoveredBy,
 } from "./control-coverage";
 
@@ -77,9 +79,28 @@ describe("control coverage snapshot", () => {
     expect(causeOf("nuget", "build_attestation")).toBe("ecosystem");
   });
 
-  it("treats an ecosystem or a control it does not know as not covered, with no cause", () => {
+  it("says what a check needs, only for a check that runs", () => {
+    // Attestations come from the public registry; a signature is judged against keys the tenant registers.
+    expect(needsOf("npm", "build_attestation")).toEqual(["public_upstream"]);
+    expect(needsOf("maven", "registry_signature")).toEqual(["keys"]);
+    expect(needsOf("npm", "registry_signature")).toEqual([]);
+    for (const eco of COVERAGE_ECOSYSTEMS) {
+      for (const control of COVERAGE_CONTROLS) {
+        if (coverageOf(eco, control) === "not_covered")
+          expect(needsOf(eco, control)).toEqual([]);
+      }
+    }
+  });
+
+  it("lists, for a legend, only the needs some cell of the table shows", () => {
+    // The table is the mirrors': keys and public upstream appear, and the enterprise build's check is a hosted one.
+    expect(coverageNeedsShown()).toEqual(["keys", "public_upstream"]);
+  });
+
+  it("treats an ecosystem or a control it does not know as not covered, with no cause or needs", () => {
     expect(coverageOf("cobol", "minimum_age")).toBe("not_covered");
     expect(detailOf("cobol", "minimum_age")).toBe("");
     expect(causeOf("cobol", "minimum_age")).toBeUndefined();
+    expect(needsOf("cobol", "minimum_age")).toEqual([]);
   });
 });

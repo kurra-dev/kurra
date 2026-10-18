@@ -7,8 +7,10 @@ import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
+import { coverageNeedsShown } from "../../lib/control-coverage";
 import type { Me } from "../../lib/types";
 import type { SettingsMap } from "../../lib/types-policies";
+import { NEED_GLYPH } from "./coverage-need-glyph";
 import { Policies } from "./policies";
 import type { PoliciesSearch } from "./policies-state";
 
@@ -1028,6 +1030,66 @@ describe("Policies (control coverage)", () => {
     expect(
       screen.getByText(/Maven Central accepts a Sigstore bundle/),
     ).toBeTruthy();
+  });
+
+  it("shows what a check needs as a glyph under its tick, and explains each glyph once", async () => {
+    const table = await coverageTable();
+    const rowOf = (name: string) =>
+      within(table)
+        .getAllByRole("row")
+        .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
+    const glyphs = (row: HTMLElement) =>
+      Array.from(row.querySelectorAll('svg[data-slot="icon"]')).map(
+        (s) => s.getAttribute("class") ?? "",
+      );
+
+    // Maven's signature is judged against keys the tenant registers (a key); npm's attestation exists only on the public
+    // registry (a globe); Terraform's checks need nothing.
+    expect(glyphs(rowOf("Maven")).some((c) => c.includes("lucide-key"))).toBe(
+      true,
+    );
+    expect(glyphs(rowOf("npm")).some((c) => c.includes("lucide-globe"))).toBe(
+      true,
+    );
+    const terraform = glyphs(rowOf("Terraform")).join(" ");
+    expect(terraform).not.toContain("lucide-key");
+    expect(terraform).not.toContain("lucide-globe");
+
+    // A glyph is not a word: no label stands in for it, and the sentence for assistive technology is in the cell.
+    const maven = cellsOf(rowOf("Maven")).join(" ");
+    expect(maven).not.toMatch(/\bKeys\b/);
+    expect(maven).toContain("Needs public keys registered on the registry");
+
+    // A need is its own line in a column under the tick, so "In part" and a need never run together into one phrase.
+    expect(
+      rowOf("Helm").querySelector(
+        '[class*="flex-col"] > span > svg[class*="lucide-key"]',
+      ),
+    ).not.toBeNull();
+
+    // The legend gives each glyph its meaning, for the needs the table shows and not the one it never lists (the enterprise
+    // build is a need of hosted checks).
+    const legend = screen
+      .getAllByRole("listitem")
+      .filter((li) => li.querySelector('svg[data-slot="icon"]') !== null);
+    const keyLine = legend.find((li) =>
+      li.textContent?.startsWith("Needs public keys registered"),
+    );
+    const globeLine = legend.find((li) =>
+      li.textContent?.startsWith("Runs only when the upstream"),
+    );
+    expect(keyLine?.querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-key",
+    );
+    expect(globeLine?.querySelector("svg")?.getAttribute("class")).toContain(
+      "lucide-globe",
+    );
+    expect(screen.queryByText(/^Part of the enterprise build/)).toBeNull();
+  });
+
+  it("has a glyph for every need the table shows", () => {
+    for (const need of coverageNeedsShown())
+      expect(NEED_GLYPH[need]).toBeDefined();
   });
 
   it("explains an ecosystem that is covered only in part", async () => {
