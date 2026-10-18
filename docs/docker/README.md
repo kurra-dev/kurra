@@ -64,8 +64,11 @@ never reused: image references in manifests and lock files carry it.
   A sha256 digest-addressed fetch is hashed against the requested digest before
   it is stored or served, and a tag-addressed manifest is hashed against the
   `Docker-Content-Digest` the upstream sent: a mismatch is `502`
-  `DIGEST_INVALID` and nothing is cached or served. Two mirrors of one upstream
-  never share cache entries. A mirror takes no pushes: every push or delete
+  `DIGEST_INVALID` and nothing is cached or served. A tag-addressed manifest is
+  also judged by the registry signature and build attestation policies, by the
+  digest it resolves to, before it is relayed, as a pull of that digest is: a
+  client that pulls by tag never asks for the manifest by digest. Two mirrors of
+  one upstream never share cache entries. A mirror takes no pushes: every push or delete
   answers `405` `UNSUPPORTED`. The details are under
   [Mirror registries](#mirror-registries).
 - **Login per host**: `docker login <registry host>` works, because the
