@@ -3,7 +3,23 @@ package oci
 import (
 	"context"
 	"sync"
+
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
+
+// signerIsActive reports whether a lineage record's stored signer (a key
+// fingerprint) is still one of the registry's currently-active keys. A lineage
+// entry outlives the key that made it, so it must be re-checked against the
+// live key set on every fill; a revoked key vouches for nothing. See
+// the 2026-10-18 security audit Finding 7.
+func signerIsActive(signer string, keys []signingkeys.Key) bool {
+	for _, k := range keys {
+		if k.Fingerprint == signer {
+			return true
+		}
+	}
+	return false
+}
 
 // Lineage remembers which manifests a verified index lists, so a manifest with
 // no signature of its own can inherit the verification of the signed index that
@@ -32,9 +48,15 @@ const (
 	// LineageAttestation is a keyless cosign signature, judged as the build
 	// attestation.
 	LineageAttestation LineageKind = "attestation"
-	// LineageSignature is a signature made with a registered key, judged as the
-	// registry signature.
+	// LineageSignature is a key-based cosign signature, judged as the registry
+	// signature.
 	LineageSignature LineageKind = "signature"
+	// LineageNotation is a Notation signature. It is kept apart from
+	// LineageSignature so a Notation check never inherits a cosign-vouched
+	// child and vice versa — the two schemes have independent key sets, and a
+	// key revoked under one must not keep vouching through the other. See
+	// the 2026-10-18 security audit Finding 7.
+	LineageNotation LineageKind = "notation"
 )
 
 // maxIndexChildren bounds how many entries of one index are remembered.

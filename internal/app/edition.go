@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
@@ -96,6 +97,13 @@ type Core struct {
 	// checkers, blocklist and SBOM trigger are assigned from Extensions.
 	Gateway    *cache.Gateway
 	NPMAdapter *npm.Adapter
+
+	// UpstreamHTTPClient is the one shared client whose transport applies the
+	// private-network dial/redirect guard (see run.go and
+	// registry.NewUpstreamHTTPClient). Edition extensions that make their own
+	// upstream fetches — the SBOM worker, for one — must use it rather than
+	// http.DefaultClient, or they fetch outside the SSRF guard.
+	UpstreamHTTPClient *http.Client
 
 	Catalog      catalog.Reader
 	Tenancy      tenancy.Store

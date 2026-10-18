@@ -57,6 +57,16 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "an unattributed token can't create an organization")
 			return
 		}
+		// Onboarding is a browser flow: the token it mints is redeemed for a
+		// full-role session cookie, so a bearer token must not reach it. A
+		// leaked low-scope API token (a CI pull token, a terraform login
+		// token) that could mint one here would escape its own permission
+		// subset and registry scope — see createTenantSessionHandler for the
+		// same refusal, and the 2026-10-18 security audit Finding 1.
+		if _, ok := bearerToken(c.Request); ok {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "creating an organization requires a browser session, not a bearer token")
+			return
+		}
 		if deps.GitHubAuth == nil || !deps.GitHubAuth.Config.AllowSignup {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "creating an organization is not enabled on this deployment")
 			return

@@ -1213,6 +1213,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		}
 		if !validateMinAgeSettings(c, deps, tenantID, req.Settings) || !validateSignatureSettings(c, deps, tenantID, req.Settings) ||
 			!validateSessionLifetimeSettings(c, deps, req.Settings) ||
+			!validateTenantOrgOnlySettings(c, req.Settings) ||
 			!validateSettingsSchema(c, req.Settings) {
 			return
 		}

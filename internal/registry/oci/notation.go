@@ -110,10 +110,13 @@ func (a *Adapter) verifyNotation(ctx context.Context, art registry.Artifact, con
 	}
 
 	digest := strings.TrimPrefix(art.Path, "manifests/")
-	// A manifest listed by an index whose signature was verified is vouched for
-	// by it, as for a cosign signature.
+	// A manifest listed by an index whose Notation signature was verified is
+	// vouched for by it, as for a cosign signature — but only while the
+	// Notation certificate that signed the index is still registered, and only
+	// through a Notation-kind lineage entry so a cosign-vouched child is never
+	// accepted here. See the 2026-10-18 security audit Finding 7.
 	if a.Lineage != nil && art.RegistryID != "" {
-		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageSignature, digest); err == nil && ok {
+		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageNotation, digest); err == nil && ok && signerIsActive(signer, from) {
 			v.State, v.KeyID = registry.VerificationVerified, signer
 			return v
 		}
@@ -138,7 +141,7 @@ func (a *Adapter) verifyNotation(ctx context.Context, art registry.Artifact, con
 		switch {
 		case err == nil:
 			v.State, v.KeyID, v.Reason = registry.VerificationVerified, from[res.Trusted].Fingerprint, reasonNotationRevocation
-			a.noteChildren(ctx, art, digest, LineageSignature, v.KeyID, content.Path)
+			a.noteChildren(ctx, art, digest, LineageNotation, v.KeyID, content.Path)
 			return v
 		case errors.Is(err, notationverify.ErrUntrusted):
 			untrusted = true

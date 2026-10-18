@@ -94,6 +94,19 @@ type Definition struct {
 	Doc  string
 }
 
+// orgOnly are settings an organization sets for all its tenants and a tenant
+// may not set for itself. Their value decides whether an organization-level
+// floor is met (the trust root a required attestation/signature policy is
+// verified against), so letting a tenant write its own would let the tenant
+// defeat the floor. See the 2026-10-18 security audit Finding 2.
+var orgOnly = map[string]bool{
+	KeyProvenanceTrustRoot: true,
+}
+
+// IsOrgOnly reports whether key may be set only at the organization level, not
+// by a tenant for itself.
+func IsOrgOnly(key string) bool { return orgOnly[key] }
+
 var definitions = []Definition{
 	{KeyAdvisoryBlockEnabled, KindBool, nil, "Block packages with a known advisory at or above the severity threshold."},
 	{KeyAdvisoryBlockSeverity, KindEnum, []string{"low", "moderate", "high", "critical"}, "Lowest advisory severity that blocks; an organization's value is a floor for its tenants."},

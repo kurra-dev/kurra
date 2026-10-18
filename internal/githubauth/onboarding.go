@@ -524,6 +524,26 @@ func getOnboardingSigningKey() []byte {
 	return onboardingSigningKey
 }
 
+// Token types are stamped into the signed payload under "typ" and required on
+// parse. The onboarding token and the select-organization token share one HMAC
+// key and one encoding, and the onboarding payload is a superset of the
+// select-organization one, so without a type tag an onboarding token parses
+// cleanly as a select-organization token (and the reverse): minting one and
+// spending it as the other let a leaked low-scope API token become a full-role
+// session. See the 2026-10-18 security audit Finding 1.
+const (
+	tokenTypeOnboarding = "onboarding"
+	tokenTypeSelectOrg  = "select_org"
+)
+
+// requireTokenType fails unless vals carries the expected "typ".
+func requireTokenType(vals url.Values, want string) error {
+	if vals.Get("typ") != want {
+		return errors.New("githubauth: token is not valid for this action")
+	}
+	return nil
+}
+
 func signOnboardingPayload(payload string) []byte {
 	mac := hmac.New(sha256.New, getOnboardingSigningKey())
 	mac.Write([]byte(payload))
@@ -544,6 +564,7 @@ func SignOnboardingToken(t OnboardingToken) string {
 		isAdditional = "1"
 	}
 	payload := url.Values{
+		"typ": {tokenTypeOnboarding},
 		"sub": {t.Subject},
 		"em":  {t.Email},
 		"lg":  {t.Login},
@@ -567,6 +588,9 @@ func SignOnboardingToken(t OnboardingToken) string {
 func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
 	vals, err := decodeSignedPayload(s)
 	if err != nil {
+		return OnboardingToken{}, err
+	}
+	if err := requireTokenType(vals, tokenTypeOnboarding); err != nil {
 		return OnboardingToken{}, err
 	}
 	expiresAt, err := parseExpiry(vals)
@@ -599,6 +623,9 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 	if err != nil {
 		return OnboardingToken{}, err
 	}
+	if err := requireTokenType(vals, tokenTypeOnboarding); err != nil {
+		return OnboardingToken{}, err
+	}
 	expiresAt, err := parseExpiry(vals)
 	if err != nil {
 		return OnboardingToken{}, err
@@ -623,6 +650,7 @@ func SignSelectOrganizationToken(t SelectOrganizationToken) string {
 	t.ExpiresAt = time.Now().Add(onboardingTokenTTL)
 
 	payload := url.Values{
+		"typ": {tokenTypeSelectOrg},
 		"sub": {t.Subject},
 		"em":  {t.Email},
 		"lg":  {t.Login},
@@ -642,6 +670,9 @@ func SignSelectOrganizationToken(t SelectOrganizationToken) string {
 func PeekSelectOrganizationToken(s string) (SelectOrganizationToken, error) {
 	vals, err := decodeSignedPayload(s)
 	if err != nil {
+		return SelectOrganizationToken{}, err
+	}
+	if err := requireTokenType(vals, tokenTypeSelectOrg); err != nil {
 		return SelectOrganizationToken{}, err
 	}
 	expiresAt, err := parseExpiry(vals)

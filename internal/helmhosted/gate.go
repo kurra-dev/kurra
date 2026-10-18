@@ -80,6 +80,20 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 		return invalidManifest("the manifest is not valid JSON")
 	}
 	if m.Subject != nil {
+		// A referrer (a signature, SBOM or other artifact attached to a
+		// chart) is pushed by digest and carries no chart of its own, so the
+		// chart rules below do not apply and the engine stores it as-is. But a
+		// subject manifest pushed under a TAG is instead occupying a chart
+		// version tag while skipping every rule below — chart binding, the
+		// version tombstone, immutability and provenance — which lets a
+		// helm:publish token overwrite or resurrect a chart version that
+		// index.yaml never lists and admin removal cannot take down. Refuse
+		// it: a referrer belongs at a digest. See
+		// the 2026-10-18 security audit Finding 4.
+		if p.Tag != "" {
+			return refuse(http.StatusBadRequest, ociregistry.CodeManifestInvalid,
+				"a manifest with a subject is a referrer and must be pushed by digest, not under the tag %q", p.Tag)
+		}
 		return nil
 	}
 	if m.Config == nil || m.Config.MediaType != MediaTypeConfig {
