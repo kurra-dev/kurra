@@ -1254,6 +1254,12 @@ func Run(version string, ed Edition) {
 				slog.ErrorContext(ctx, "seed default registries for new tenant", "tenant_id", tenantID, "error", err)
 			}
 		}
+		if ext.SSOProfile != nil {
+			githubAuth.SSOLinked = func(ctx context.Context, userID string) (bool, error) {
+				_, linked, err := ext.SSOProfile.ResolveProfile(ctx, userID)
+				return linked, err
+			}
+		}
 	}
 
 	// The static-credential dev-only login endpoint (Playwright e2e) is

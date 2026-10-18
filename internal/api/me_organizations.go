@@ -79,8 +79,20 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// A user an IdP also signs in as carries no GitHub identity into the
+		// new organization: its owner would pass canMatchAcrossOrgs and reach
+		// the same person's accounts in other organizations.
+		ssoLinked := false
+		if deps.SSOProfile != nil {
+			_, linked, err := deps.SSOProfile.ResolveProfile(ctx, principal.UserID)
+			if err != nil {
+				WriteInternalError(c, err, "current user sso lookup")
+				return
+			}
+			ssoLinked = linked
+		}
 		var login, subject string
-		if deps.GitHubAuth != nil {
+		if deps.GitHubAuth != nil && !ssoLinked {
 			if identity, err := deps.GitHubAuth.Store.GetIdentityByUserID(ctx, principal.UserID); err == nil {
 				login = identity.ExternalLogin
 				subject = identity.ExternalSubject

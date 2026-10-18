@@ -81,6 +81,14 @@ type NpmHosted interface {
 	HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error)
 }
 
+// HostedFileChecker is implemented by a hosted ecosystem whose catalog rows
+// can outlive what it serves (a removed, staged or policy-refused file). The
+// console download presigns a hosted file only when HostedFileServed says the
+// registry reg serves the file rec names now, whatever is still in storage.
+type HostedFileChecker interface {
+	HostedFileServed(ctx context.Context, reg registries.Registry, rec catalog.Record) (bool, error)
+}
+
 // MavenHosted serves the Maven registries of kind hosted — see
 // Deps.MavenHosted's doc. ServeFile answers a GET or HEAD of the repository
 // path (relative to the registry, validated as a path but not yet as a layout

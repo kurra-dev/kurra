@@ -539,7 +539,13 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		return
 	}
 	if !hit {
-		if body, buffered := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc); buffered {
+		body, buffered, err := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc)
+		if err != nil {
+			slog.WarnContext(ctx, "oci config blob refused", "ecosystem", ecosystem, "name", parsed.Repo, "err", err)
+			c.Status(http.StatusBadGateway)
+			return
+		}
+		if buffered {
 			c.Data(http.StatusOK, "", body)
 			n = int64(len(body))
 			served = true

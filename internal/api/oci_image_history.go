@@ -17,10 +17,15 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
+	"strings"
 
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 )
 
@@ -95,24 +100,34 @@ func parseOCIImageHistory(body []byte) (entries []ociimage.HistoryEntry, ok bool
 // usual — this is always best-effort bookkeeping piggybacked on a real
 // pull, never something that should change how the blob itself gets
 // served.
-func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool) {
+//
+// err is set once rc has been read from: a read error, or bytes that are not
+// the config its manifest named (size or sha256 digest). The caller answers
+// it without serving anything.
+func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool, err error) {
 	if deps.OCIImages == nil {
-		return nil, false
+		return nil, false, nil
 	}
 
 	sizeBytes, configMediaType, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, upstreamID, ecosystem, repo, digest)
 	if err != nil {
 		slog.WarnContext(ctx, "oci config digest lookup failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
-		return nil, false
+		return nil, false, nil
 	}
 	if !ok || sizeBytes <= 0 || sizeBytes > ociMaxConfigBytesForHistory {
-		return nil, false
+		return nil, false, nil
 	}
 
-	body, err = io.ReadAll(io.LimitReader(rc, ociMaxConfigBytesForHistory))
+	// Read one byte past the recorded size: a body that is not exactly the
+	// config the manifest named never reaches its digest check (that runs at
+	// EOF), so it is checked here before anything is served or recorded.
+	body, err = io.ReadAll(io.LimitReader(rc, sizeBytes+1))
 	if err != nil {
 		slog.WarnContext(ctx, "oci config blob read failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
-		return nil, false
+		return nil, false, err
+	}
+	if !configBlobMatches(body, sizeBytes, digest) {
+		return nil, false, fmt.Errorf("%w: config blob %s is not the bytes its manifest names", cache.ErrIntegrity, digest)
 	}
 
 	if configMediaType == ociimage.HelmConfigMediaType {
@@ -126,5 +141,19 @@ func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upst
 			slog.WarnContext(ctx, "record oci image history failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
 		}
 	}
-	return body, true
+	return body, true, nil
+}
+
+// configBlobMatches reports whether body is size bytes long and, for a sha256
+// digest, hashes to it.
+func configBlobMatches(body []byte, size int64, digest string) bool {
+	if int64(len(body)) != size {
+		return false
+	}
+	want, ok := strings.CutPrefix(digest, "sha256:")
+	if !ok {
+		return true
+	}
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:]) == want
 }

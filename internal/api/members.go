@@ -538,13 +538,24 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 		}
 	}
 
-	res, err := ms.RemoveMember(ctx, tenantID, userID)
+	// refuseOrgMemberLockout read the memberships before the removal; the
+	// store re-counts them under its lock, so concurrent removals from
+	// several tenants can't strand an organization member either.
+	remove := ms.RemoveMember
+	if !HasPermission(PrincipalFrom(c), rbac.PermissionOrgMembershipsWrite) {
+		remove = ms.RemoveMemberKeepingOrgRoles
+	}
+	res, err := remove(ctx, tenantID, userID)
 	switch {
 	case errors.Is(err, tenancy.ErrNotFound):
 		WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 		return
 	case errors.Is(err, tenancy.ErrLastAdmin):
 		writeLastAdmin(c, "remove")
+		return
+	case errors.Is(err, tenancy.ErrLastOrgTenant):
+		WriteError(c, http.StatusForbidden, CodeForbidden,
+			"this member holds an organization role and this is their only tenant; removing them needs the org_memberships:write permission")
 		return
 	case err != nil:
 		WriteInternalError(c, err, "remove member")

@@ -26,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
@@ -768,6 +769,9 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		version, path = rec.Version, rec.Path
+		if !hostedFileServed(c, deps, tenantID, rec) {
+			return
+		}
 
 		// The catalogued storage key is the object's real key: a mirror's
 		// key carries its registry, which the ecosystem/name/path alone
@@ -825,6 +829,73 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			ExpiresAt: p.ExpiresAt,
 		})
 	}
+}
+
+// hostedFileServed reports whether the hosted registry behind rec serves the
+// file now, writing a 404 when it does not: a removed, staged or
+// policy-refused file keeps its catalog row and its bytes, but the console
+// must not hand out what the registry itself refuses. Mirror rows pass; so do
+// Docker and Helm rows, whose catalog follows their tags. An ecosystem with
+// no HostedFileChecker gets no download.
+func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Record) bool {
+	ecosystem, hosted := catalog.SplitEcosystem(rec.Ecosystem)
+	if !hosted || ecosystem == registries.Docker || ecosystem == registries.Helm {
+		return true
+	}
+	ctx := c.Request.Context()
+	checker := hostedFileChecker(deps, ecosystem)
+	registryID, _, _ := strings.Cut(rec.StorageKey, "/")
+	if checker == nil || registryID == "" {
+		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+		return false
+	}
+	reg, err := deps.Registries.GetAny(ctx, tenantID, registryID)
+	if err != nil || reg.Kind != registries.KindHosted || reg.Ecosystem != ecosystem {
+		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+		return false
+	}
+	served, err := checker.HostedFileServed(ctx, reg, rec)
+	if err != nil {
+		WriteInternalError(c, err, "hosted file lookup")
+		return false
+	}
+	if !served {
+		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+		return false
+	}
+	return true
+}
+
+// hostedFileChecker is the HostedFileChecker of ecosystem's hosted registries,
+// or nil.
+func hostedFileChecker(deps Deps, ecosystem string) HostedFileChecker {
+	var ext any
+	switch ecosystem {
+	case registries.NPM:
+		ext = deps.NpmHosted
+	case registries.PyPI:
+		ext = deps.PyPIHosted
+	case registries.Maven:
+		ext = deps.MavenHosted
+	case registries.NuGet:
+		ext = deps.NuGetHosted
+	case registries.Cargo:
+		ext = deps.CargoHosted
+	case registries.RubyGems:
+		ext = deps.RubyGemsHosted
+	case registries.Go:
+		ext = deps.GoModuleHosted
+	case registries.Composer:
+		ext = deps.ComposerHosted
+	case registries.RPM:
+		ext = deps.RPMHosted
+	case registries.Apt:
+		ext = deps.AptHosted
+	case registries.Apk:
+		ext = deps.ApkHosted
+	}
+	checker, _ := ext.(HostedFileChecker)
+	return checker
 }
 
 // lookupCatalogRecord finds the cached artifact a lookup or download names.

@@ -3029,7 +3029,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`.\nChanging the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.",
+                "description": "Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`; changing `oidc_issuer` or `oidc_client_id` drops it until it is set again.\nChanging the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.",
                 "consumes": [
                     "application/json"
                 ],
@@ -12897,7 +12897,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Works whatever the\nlicense state and the registry's state, so a removed registry's names can be\nreleased. Removing a reservation does not delete anything already published; the\never-hosted record keeps blocking mirrors for names that were published.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`, and `org_settings:write`\nfor an organization-wide reservation. Works whatever the\nlicense state and the registry's state, so a removed registry's names can be\nreleased. Removing a reservation does not delete anything already published; the\never-hosted record keeps blocking mirrors for names that were published.",
                 "produces": [
                     "application/json"
                 ],
@@ -12933,7 +12933,7 @@
                         "description": "No Content"
                     },
                     "403": {
-                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "description": "forbidden: tenant mismatch, insufficient permission, or an organization-wide reservation without org_settings:write",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -15253,7 +15253,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: custom roles not licensed; permission_escalation: adds permissions the caller does not hold (keys in details)",
+                        "description": "forbidden: custom roles not licensed; permission_escalation: adds permissions the caller does not hold, or renames a role holding one (keys in details)",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

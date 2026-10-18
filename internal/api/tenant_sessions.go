@@ -265,6 +265,16 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 			slog.WarnContext(ctx, "resolving effective settings for switched session lifetimes failed — using configured defaults",
 				"tenant_id", targetTenantID, "error", err)
 		}
+		// A switch hands over the sign-in, not a new one: the new session
+		// ends when the old one would have.
+		if !current.SessionExpiresAt.IsZero() {
+			remaining := time.Until(current.SessionExpiresAt)
+			if remaining <= 0 {
+				WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "invalid or expired session")
+				return
+			}
+			maxLifetime = min(maxLifetime, remaining)
+		}
 
 		plaintext, sess, err := deps.Sessions.Create(ctx, targetUserID, targetTenantID,
 			c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)

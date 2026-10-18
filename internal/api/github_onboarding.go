@@ -123,7 +123,7 @@ func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 		case errors.Is(err, githubauth.ErrInviteNotFound):
 			WriteError(c, http.StatusNotFound, CodeNotFound, "no such pending invite")
 			return
-		case errors.Is(err, githubauth.ErrEmailRequired):
+		case errors.Is(err, githubauth.ErrEmailRequired), errors.Is(err, githubauth.ErrEmailClaimed):
 			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
 			return
 		case errors.As(err, &seatErr):

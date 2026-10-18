@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/goccy/go-yaml"
+	yamlv3 "gopkg.in/yaml.v3"
 
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -109,7 +110,70 @@ func metadataOf(raw map[string]any) (Metadata, error) {
 	if md.Name == "" || md.Version == "" {
 		return Metadata{}, errors.New("helmhosted: the chart metadata has no name or no version")
 	}
+	if err := indexable(raw); err != nil {
+		return Metadata{}, err
+	}
 	return md, nil
+}
+
+// indexable refuses chart metadata that, written into the registry's classic
+// index.yaml, would not read back: one chart must not make the index
+// unparseable for every chart of the registry.
+func indexable(raw map[string]any) error {
+	if err := plainText(raw); err != nil {
+		return err
+	}
+	out, err := yaml.Marshal(map[string]any{"entries": map[string]any{"c": []any{raw}}})
+	if err != nil {
+		return fmt.Errorf("helmhosted: the chart metadata cannot be indexed: %w", err)
+	}
+	var back struct {
+		Entries map[string][]map[string]any `yaml:"entries"`
+	}
+	if err := yamlv3.Unmarshal(out, &back); err != nil || len(back.Entries["c"]) != 1 {
+		return errors.New("helmhosted: the chart metadata does not survive the index")
+	}
+	return nil
+}
+
+// plainText refuses control characters, and line breaks in keys, anywhere in
+// v; a value may hold a line feed.
+func plainText(v any) error {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			if strings.ContainsAny(k, "\n") || badRunes(k) {
+				return fmt.Errorf("helmhosted: the chart metadata key %q has a control character", k)
+			}
+			if err := plainText(e); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, e := range t {
+			if err := plainText(e); err != nil {
+				return err
+			}
+		}
+	case string:
+		if badRunes(t) {
+			return errors.New("helmhosted: the chart metadata has a control character")
+		}
+	}
+	return nil
+}
+
+// badRunes reports a control character other than tab and line feed, or a
+// Unicode line or paragraph separator.
+func badRunes(s string) bool {
+	for _, r := range s {
+		switch {
+		case r == '\t' || r == '\n':
+		case r < 0x20, r >= 0x7f && r <= 0x9f, r == 0x2028, r == 0x2029, r == 0xfeff:
+			return true
+		}
+	}
+	return false
 }
 
 // ValidChartName reports whether name can be a chart name of a hosted

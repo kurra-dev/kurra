@@ -32,8 +32,9 @@ type fakeSwitchSessionStore struct {
 }
 
 type createdSession struct {
-	UserID   string
-	TenantID string
+	UserID      string
+	TenantID    string
+	MaxLifetime time.Duration
 }
 
 func newFakeSwitchSessionStore() *fakeSwitchSessionStore {
@@ -49,7 +50,7 @@ func (f *fakeSwitchSessionStore) seed(plaintext string, principal auth.Principal
 func (f *fakeSwitchSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
 	f.nextID++
 	plaintext := fmt.Sprintf("sess-%d", f.nextID)
-	f.created = append(f.created, createdSession{UserID: userID, TenantID: tenantID})
+	f.created = append(f.created, createdSession{UserID: userID, TenantID: tenantID, MaxLifetime: maxLifetime})
 	sess := session.Session{ID: plaintext, UserID: userID, TenantID: tenantID, ExpiresAt: time.Now().Add(maxLifetime)}
 	f.sessions[plaintext] = auth.Principal{UserID: userID, TenantID: tenantID}
 	return plaintext, sess, nil
@@ -156,6 +157,22 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 		}
 		if len(sessions.created) != 0 {
 			t.Fatalf("sessions created = %+v, want none", sessions.created)
+		}
+	})
+
+	t.Run("a switched session ends when the session it replaces would have", func(t *testing.T) {
+		deps, sessions := newDeps()
+		deps.SessionMaxLifetime = 30 * 24 * time.Hour
+		sessions.seed("current-session", auth.Principal{UserID: "u1", TenantID: "t1", OrganizationID: "org1", SessionExpiresAt: time.Now().Add(time.Minute)})
+		c, rec := newSwitchRequest("t1", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.created) != 1 || sessions.created[0].MaxLifetime > time.Minute {
+			t.Fatalf("created = %+v, want one session of at most the minute left", sessions.created)
 		}
 	})
 

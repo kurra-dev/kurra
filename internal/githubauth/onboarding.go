@@ -394,6 +394,11 @@ func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID stri
 	if user.Email == "" {
 		return UserInvite{}, ErrEmailRequired
 	}
+	if offer.Tenant.OrganizationID != user.OrganizationID {
+		if err := h.refuseSSOLinkedEmail(ctx, offer.Tenant.OrganizationID, user.Email); err != nil {
+			return UserInvite{}, err
+		}
+	}
 	// The invite already holds its seat, so joining is not seat-checked.
 	target, err := h.joinTenant(ctx, offer.Tenant, user.Email, offer.Invite.Role, false)
 	if err != nil {
