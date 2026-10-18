@@ -17,6 +17,8 @@ var (
 	// ErrVersionConflict means the chart version already exists with other
 	// content.
 	ErrVersionConflict = errors.New("helmhosted: the chart version exists with other content")
+	// ErrVersionRemoved means the chart version is tombstoned.
+	ErrVersionRemoved = errors.New("helmhosted: the chart version was removed")
 )
 
 // Version is one accepted push of a chart version: the manifest that carried
@@ -53,12 +55,14 @@ type Version struct {
 type Store interface {
 	// ChartRepo returns the repository the chart name is bound to.
 	ChartRepo(ctx context.Context, tenantID, registryID, name string) (repo string, bound bool, err error)
-	// Versions returns the pushes of a chart version, newest first.
+	// Versions returns the pushes of a chart version, newest first. It reads
+	// them after any Record of the version in progress has finished.
 	Versions(ctx context.Context, tenantID, registryID, name, versionKey string) ([]Version, error)
 	// Record stores an accepted push. The first push of a chart name binds
 	// the name to the repository (ErrRepoBound if it is bound to another);
-	// a version that exists with another chart digest is ErrVersionConflict.
-	// Recording the same push again changes nothing.
+	// a version that exists with another chart digest is ErrVersionConflict,
+	// and a tombstoned version ErrVersionRemoved. Recording the same push
+	// again changes nothing.
 	Record(ctx context.Context, v Version) error
 	// Forget removes the push Record stored for v, and the binding of its
 	// chart name to a repository when no version of the name is left. For

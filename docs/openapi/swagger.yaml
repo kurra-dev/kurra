@@ -3555,6 +3555,12 @@ definitions:
         type: string
       tenant_id:
         type: string
+      tenant_only:
+        description: |-
+          TenantOnly is set on a reservation that binds only its own tenant's
+          mirrors: one made without organization authority. Otherwise every
+          mirror of the organization refuses the names it covers.
+        type: boolean
     required:
     - created_at
     - created_by
@@ -3564,6 +3570,7 @@ definitions:
     - pattern
     - registry_id
     - tenant_id
+    - tenant_only
     type: object
   ReservationResult:
     properties:
@@ -3586,6 +3593,12 @@ definitions:
         type: string
       tenant_id:
         type: string
+      tenant_only:
+        description: |-
+          TenantOnly is set on a reservation that binds only its own tenant's
+          mirrors: one made without organization authority. Otherwise every
+          mirror of the organization refuses the names it covers.
+        type: boolean
       warnings:
         items:
           $ref: '#/definitions/GuardrailWarning'
@@ -3599,6 +3612,7 @@ definitions:
     - pattern
     - registry_id
     - tenant_id
+    - tenant_only
     type: object
   RestoreTenantRequest:
     properties:
@@ -15071,9 +15085,12 @@ paths:
       - application/json
       description: |-
         Requires the `registries:admin` permission on `tenant_id` and a license that includes
-        hosted registries. Reservations are unique across the organization: a pattern that
-        overlaps another reservation of the same ecosystem, in any registry of any tenant of
-        the organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and
+        hosted registries. A reservation made by a caller holding `org_settings:write` is
+        organization-wide: every mirror of every tenant of the organization refuses what it
+        covers. Anyone else's is `tenant_only`: it binds only this tenant's mirrors and is
+        ignored by the other tenants. A pattern that overlaps another reservation of the same
+        ecosystem binding this tenant, organization-wide or this tenant's own, is a 409 (for
+        example `@acme` and `@acme/foo`, or `com.acme` and
         `com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
         conflicting reservation only when it belongs to this tenant. Only hosted registries
         have reservations. A pattern that covers a package another hosted registry of the

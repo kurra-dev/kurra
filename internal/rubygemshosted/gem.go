@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -208,14 +209,27 @@ func parseSpec(metadata []byte) (gemFile, error) {
 	if v.RubyVersion == ">= 0" {
 		v.RubyVersion = ""
 	}
+	if v.RubyVersion != "" && !indexRequirement.MatchString(v.RubyVersion) {
+		return gemFile{}, errors.New("the gem's required Ruby version is not valid")
+	}
 	for _, d := range spec.Deps {
 		if d.Type != ":runtime" {
 			continue
 		}
-		v.Dependencies = append(v.Dependencies, rubygemspackage.Dependency{Name: d.Name, Requirements: requirementText(&d.Requirement)})
+		dep := rubygemspackage.Dependency{Name: d.Name, Requirements: requirementText(&d.Requirement)}
+		// Both are written into the compact index's info document as they
+		// are, so they must keep to its syntax.
+		if rubygemspackage.ValidateName(dep.Name) != nil || !indexRequirement.MatchString(dep.Requirements) {
+			return gemFile{}, fmt.Errorf("the gem has a dependency that is not valid: %q", dep.Name)
+		}
+		v.Dependencies = append(v.Dependencies, dep)
 	}
 	return gemFile{name: spec.Name, version: v}, nil
 }
+
+// indexRequirement is a requirement as the compact index writes it:
+// constraints of an operator and a version, joined with "&".
+var indexRequirement = regexp.MustCompile(`^(?:=|!=|>|<|>=|<=|~>) [0-9A-Za-z.\-]+(?:&(?:=|!=|>|<|>=|<=|~>) [0-9A-Za-z.\-]+)*$`)
 
 // deref follows YAML aliases: Ruby's serializer writes an object it has
 // already written as *id001.

@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -463,6 +464,41 @@ func putTenantUserRoleWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSt
 	c.JSON(http.StatusOK, res.Membership)
 }
 
+// refuseOrgMemberLockout writes a 403 and reports true when removing userID
+// from tenantID would take away the last live tenant membership of someone
+// who holds an organization role, and the caller can't manage organization
+// memberships: without a tenant membership neither their sessions nor their
+// tokens verify, so a tenant role could lock an organization owner out of
+// the organization.
+func refuseOrgMemberLockout(c *gin.Context, deps Deps, userID, tenantID string) bool {
+	principal := PrincipalFrom(c)
+	if deps.OrgMemberships == nil || principal.OrganizationID == "" || HasPermission(principal, rbac.PermissionOrgMembershipsWrite) {
+		return false
+	}
+	ctx := c.Request.Context()
+	held, err := deps.OrgMemberships.GetMembership(ctx, userID, principal.OrganizationID)
+	if errors.Is(err, orgaccess.ErrNotFound) {
+		return false
+	}
+	if err != nil {
+		WriteInternalError(c, err, "organization membership lookup")
+		return true
+	}
+	tenants, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, userID, principal.OrganizationID, tenancy.TenantListFilter{Limit: 2})
+	if err != nil {
+		WriteInternalError(c, err, "tenant memberships lookup")
+		return true
+	}
+	for _, t := range tenants.Records {
+		if t.ID != tenantID {
+			return false
+		}
+	}
+	WriteError(c, http.StatusForbidden, CodeForbidden,
+		fmt.Sprintf("this member is an organization %s and this is their only tenant; removing them needs the org_memberships:write permission", held.Role))
+	return true
+}
+
 // removeTenantUserWithMembers is removeTenantUserHandler on a MemberStore:
 // the removal revokes the member's sessions and tokens in this tenant.
 func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, tenantID string) {
@@ -485,7 +521,7 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 		WriteInternalError(c, err, "membership lookup")
 		return
 	}
-	if refuseEscalation(c, deps, current.RoleID, escalationModifyMessage) {
+	if refuseEscalation(c, deps, current.RoleID, escalationModifyMessage) || refuseOrgMemberLockout(c, deps, userID, tenantID) {
 		return
 	}
 

@@ -286,21 +286,26 @@ func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, diges
 // isSignatureManifest reports whether a manifest is itself a signature or
 // attestation image (a cosign or Notation one), which carries nothing to sign.
 func isSignatureManifest(m signatureManifest) bool {
-	// The decision rests on the presence of a signature/attestation *layer* —
-	// the payload a genuine cosign, sigstore, in-toto or Notation manifest
-	// always carries — and deliberately NOT on artifactType, which the
-	// publisher sets freely. An ordinary image that merely declares
-	// artifactType: "...cosign..." carries no such layer, so it is judged on
-	// its merits (Unsigned) rather than waved through as "nothing to verify",
-	// which would otherwise pass a signature_policy=require. See
-	// the 2026-10-18 security audit Finding 3.
+	// The decision rests on the layers, not on artifactType, which the
+	// publisher sets freely, and *every* layer must be a signature or
+	// attestation payload: an image or chart that adds one such layer next to
+	// its real ones is still an image, and clients unpack only the layer types
+	// they know. Anything else is judged on its merits (Unsigned) rather than
+	// waved through as "nothing to verify", which passes a require policy.
+	if len(m.Layers) == 0 {
+		return false
+	}
 	for _, l := range m.Layers {
-		if strings.HasPrefix(l.MediaType, "application/vnd.dev.cosign") || strings.HasPrefix(l.MediaType, "application/vnd.dev.sigstore") || l.MediaType == "application/vnd.in-toto+json" ||
-			l.MediaType == notationverify.MediaTypeJWS || l.MediaType == notationverify.MediaTypeCOSE {
-			return true
+		if !isSignatureLayer(l.MediaType) {
+			return false
 		}
 	}
-	return false
+	return true
+}
+
+func isSignatureLayer(mediaType string) bool {
+	return strings.HasPrefix(mediaType, "application/vnd.dev.cosign") || strings.HasPrefix(mediaType, "application/vnd.dev.sigstore") ||
+		mediaType == "application/vnd.in-toto+json" || mediaType == notationverify.MediaTypeJWS || mediaType == notationverify.MediaTypeCOSE
 }
 
 // readLimited GETs a manifest or blob of the same repository, bounded.

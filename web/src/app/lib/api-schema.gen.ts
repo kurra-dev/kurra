@@ -2032,6 +2032,12 @@ export interface components {
             pattern: string;
             registry_id: string;
             tenant_id: string;
+            /**
+             * @description TenantOnly is set on a reservation that binds only its own tenant's
+             *     mirrors: one made without organization authority. Otherwise every
+             *     mirror of the organization refuses the names it covers.
+             */
+            tenant_only: boolean;
         };
         ReservationResult: {
             created_at: string;
@@ -2046,6 +2052,12 @@ export interface components {
             pattern: string;
             registry_id: string;
             tenant_id: string;
+            /**
+             * @description TenantOnly is set on a reservation that binds only its own tenant's
+             *     mirrors: one made without organization authority. Otherwise every
+             *     mirror of the organization refuses the names it covers.
+             */
+            tenant_only: boolean;
             warnings?: components["schemas"]["GuardrailWarning"][];
         };
         RestoreTenantRequest: {

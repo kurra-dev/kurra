@@ -1417,8 +1417,9 @@ func Run(version string, ed Edition) {
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 
 		// Constructed above, shared with the edition's audit export.
-		Profile: profileResolver,
-		WebUI:   webUI,
+		Profile:    profileResolver,
+		SSOProfile: ext.SSOProfile,
+		WebUI:      webUI,
 
 		ExtendRoutes: composeExtendRoutes(extendRoutes...),
 

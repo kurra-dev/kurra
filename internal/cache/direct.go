@@ -2,10 +2,14 @@ package cache
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // the catalog records sha1 as clients address it
 	"crypto/sha256"
 	"crypto/sha512"
+	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"io"
+	"sync"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -13,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -51,6 +56,10 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	}
 	upstream = g.withIdleTimeout(upstream)
 
+	// What the stream turned out to be, set by the end-of-stream check and
+	// read by the background write once the stream has ended cleanly.
+	var tail directTail
+
 	pr, pw := io.Pipe()
 	go func() {
 		// Keeps ctx's values (the trace) but not its cancellation, like
@@ -64,7 +73,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		// aborted download never touches key (a late cleanup of it could
 		// otherwise remove a good copy another request has stored since).
 		staged := pendingKey(key)
-		_, putErr := store.Put(putCtx, staged, pr)
+		size, putErr := store.Put(putCtx, staged, pr)
 		if putErr == nil {
 			putErr = g.promote(putCtx, store, staged, key, art.Ecosystem)
 		}
@@ -72,6 +81,8 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 			span.RecordError(putErr)
 			span.SetStatus(codes.Error, putErr.Error())
 			_ = store.Delete(putCtx, staged)
+		} else {
+			g.recordDirect(putCtx, principal, art, key, size, &tail)
 		}
 		span.End()
 		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
@@ -80,55 +91,83 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	// Every check below is verified at EOF: a failure surfaces as the final
 	// read's error, so the client's delivery is aborted (see streamFetched)
 	// and the background Put aborts (Close passes the error to the pipe), so
-	// nothing is cached.
+	// nothing is cached. They are the checks populate makes before it
+	// promotes a file: the expected digest, the definitive content verdict
+	// (the Go checksum database) and the blocklist on what the package's own
+	// file states.
 	t := &teeReadCloser{upstream: upstream, pw: pw}
-	writers := []io.Writer{pw}
-	var checks []func() error
-
-	if art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "" {
-		h256, h512 := sha256.New(), sha512.New()
-		writers = append(writers, h256, h512)
-		checks = append(checks, func() error {
-			if err := checkSHA256(art, h256.Sum(nil)); err != nil {
+	h256, h1, h512 := sha256.New(), sha1.New(), sha512.New() //nolint:gosec // the catalog records sha1 as clients address it // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
+	writers := []io.Writer{pw, h256, h1, h512}
+	spool := g.newSpoolFor(adapter, art)
+	if spool != nil {
+		t.spool = spool
+		writers = append(writers, spool)
+	}
+	t.tee = io.TeeReader(upstream, io.MultiWriter(writers...))
+	t.verify = func() error {
+		if err := checkSHA256(art, h256.Sum(nil)); err != nil {
+			return err
+		}
+		if err := checkSHA512(art, h512.Sum(nil)); err != nil {
+			return err
+		}
+		sig, judged, err := g.verifySignature(ctx, principal, art, adapter, spool)
+		if err != nil {
+			return err
+		}
+		facts := described(ctx, adapter, art, spool)
+		if facts.CatalogSource != "" || facts.CatalogVersion != "" || facts.CatalogLicense != "" || facts.FactsUnreadable {
+			if err := g.checkBlocklist(ctx, principal, facts); err != nil {
 				return err
 			}
-			return checkSHA512(art, h512.Sum(nil))
-		})
-	}
-
-	// A content verifier (the Go checksum database) produces the one verdict
-	// populate calls definitive and refuses before it promotes a cached copy.
-	// Direct mode streams straight through, so without spooling the bytes and
-	// running the same check at EOF that refusal would be skipped entirely and
-	// a module the checksum database refutes would be served and cached. See
-	// the 2026-10-18 security audit Finding 6.
-	if _, ok := contentVerifierFor(adapter, art); ok && g.Signatures != nil {
-		if spool := g.newSpoolFor(adapter, art); spool != nil {
-			t.spool = spool
-			writers = append(writers, spool)
-			checks = append(checks, func() error {
-				_, _, err := g.verifySignature(ctx, principal, art, adapter, spool)
-				return err
-			})
 		}
-	}
-
-	if len(writers) == 1 {
-		t.tee = io.TeeReader(upstream, pw)
-	} else {
-		t.tee = io.TeeReader(upstream, io.MultiWriter(writers...))
-	}
-	if len(checks) > 0 {
-		t.verify = func() error {
-			for _, check := range checks {
-				if err := check(); err != nil {
-					return err
-				}
-			}
-			return nil
-		}
+		tail.set(facts, sig, judged, h256.Sum(nil), h1.Sum(nil), h512.Sum(nil))
+		return nil
 	}
 	return t, nil
+}
+
+// directTail is what fetchDirect's end-of-stream check found, kept for the
+// background write to record once the file is promoted.
+type directTail struct {
+	mu                            sync.Mutex
+	ok                            bool
+	facts                         registry.Artifact
+	sig                           signature.Record
+	judged                        bool
+	sha256Sum, sha1Sum, sha512Sum []byte
+}
+
+func (d *directTail) set(facts registry.Artifact, sig signature.Record, judged bool, s256, s1, s512 []byte) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.ok, d.facts, d.sig, d.judged = true, facts, sig, judged
+	d.sha256Sum, d.sha1Sum, d.sha512Sum = s256, s1, s512
+}
+
+// recordDirect is populate's bookkeeping after a promotion: the catalog row
+// the advisory sweep, license and source-package checks read, the SBOM
+// trigger, and the signature record, which is kept on the catalog row.
+func (g *Gateway) recordDirect(ctx context.Context, principal auth.Principal, art registry.Artifact, key string, size int64, d *directTail) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.ok {
+		return
+	}
+	if g.Jobs != nil && (art.Ecosystem == "docker" || art.Ecosystem == "helm") {
+		g.Jobs.Trigger(ctx, principal, art)
+	}
+	if g.Catalog != nil {
+		sha256Hex := hex.EncodeToString(d.sha256Sum)
+		g.reportDigestChange(ctx, principal, art, key, sha256Hex)
+		sri := "sha512-" + base64.StdEncoding.EncodeToString(d.sha512Sum)
+		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(d.facts), size, sha256Hex, hex.EncodeToString(d.sha1Sum), sri); err != nil {
+			recordBestEffortError(ctx, err)
+		}
+	}
+	if d.judged {
+		g.saveSignature(ctx, principal, key, d.sig)
+	}
 }
 
 // teeReadCloser is fetchDirect's returned io.ReadCloser: reads come from

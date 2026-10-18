@@ -30,6 +30,14 @@ func LockKey(organizationID, ecosystem string) string {
 }
 
 func (s *Store) Add(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
+	return s.add(ctx, tenantID, registryID, pattern, createdBy, false)
+}
+
+func (s *Store) AddForTenant(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
+	return s.add(ctx, tenantID, registryID, pattern, createdBy, true)
+}
+
+func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdBy string, tenantOnly bool) (reservations.Reservation, error) {
 	var out reservations.Reservation
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// FOR SHARE keeps the registry from being removed while the
@@ -69,6 +77,10 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID, pattern, createdB
 			return err
 		}
 		for _, e := range existing {
+			// Another tenant's own reservations bind only that tenant.
+			if e.TenantOnly && e.TenantID != tenantID {
+				continue
+			}
 			if reservations.Overlaps(ecosystem, normalized, e.PatternNormalized) {
 				return &reservations.ConflictError{With: e.toDomain()}
 			}
@@ -76,7 +88,7 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID, pattern, createdB
 
 		row := &dbReservation{
 			RegistryID: registryID, TenantID: tenantID, OrganizationID: orgID, Ecosystem: ecosystem,
-			Pattern: pattern, PatternNormalized: normalized, CreatedBy: createdBy,
+			Pattern: pattern, PatternNormalized: normalized, CreatedBy: createdBy, TenantOnly: tenantOnly,
 		}
 		if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 			if isPgError(err, "23505") {
@@ -131,6 +143,7 @@ func (s *Store) ListForOrgOf(ctx context.Context, tenantID, ecosystem string) ([
 	err := s.db.NewSelect().Model(&rows).
 		Where("organization_id = (SELECT organization_id FROM tenants WHERE id = ?)", tenantID).
 		Where("ecosystem = ?", ecosystem).
+		Where("NOT tenant_only OR tenant_id = ?", tenantID).
 		OrderExpr("created_at, id").Scan(ctx)
 	if err != nil {
 		return nil, err

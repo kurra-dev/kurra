@@ -12808,7 +12808,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id` and a license that includes\nhosted registries. Reservations are unique across the organization: a pattern that\noverlaps another reservation of the same ecosystem, in any registry of any tenant of\nthe organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and\n`com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the\nconflicting reservation only when it belongs to this tenant. Only hosted registries\nhave reservations. A pattern that covers a package another hosted registry of the\norganization already holds is a 409 as well. A reservation of one exact name is\nchecked against the public names the tenant's mirrors serve: when a mirror's upstream has\nthe name the request is a 409 naming the mirror, unless `shadow_public_override` is true\n(which records the override). A scope, a vendor or namespace, or a glob only produces a\n`warnings` entry in the 201 body, as does a name whose upstreams could not be asked.",
+                "description": "Requires the `registries:admin` permission on `tenant_id` and a license that includes\nhosted registries. A reservation made by a caller holding `org_settings:write` is\norganization-wide: every mirror of every tenant of the organization refuses what it\ncovers. Anyone else's is `tenant_only`: it binds only this tenant's mirrors and is\nignored by the other tenants. A pattern that overlaps another reservation of the same\necosystem binding this tenant, organization-wide or this tenant's own, is a 409 (for\nexample `@acme` and `@acme/foo`, or `com.acme` and\n`com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the\nconflicting reservation only when it belongs to this tenant. Only hosted registries\nhave reservations. A pattern that covers a package another hosted registry of the\norganization already holds is a 409 as well. A reservation of one exact name is\nchecked against the public names the tenant's mirrors serve: when a mirror's upstream has\nthe name the request is a 409 naming the mirror, unless `shadow_public_override` is true\n(which records the override). A scope, a vendor or namespace, or a glob only produces a\n`warnings` entry in the 201 body, as does a name whose upstreams could not be asked.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27529,7 +27529,8 @@
                 "normalized_pattern",
                 "pattern",
                 "registry_id",
-                "tenant_id"
+                "tenant_id",
+                "tenant_only"
             ],
             "properties": {
                 "created_at": {
@@ -27556,6 +27557,10 @@
                 },
                 "tenant_id": {
                     "type": "string"
+                },
+                "tenant_only": {
+                    "description": "TenantOnly is set on a reservation that binds only its own tenant's\nmirrors: one made without organization authority. Otherwise every\nmirror of the organization refuses the names it covers.",
+                    "type": "boolean"
                 }
             }
         },
@@ -27569,7 +27574,8 @@
                 "normalized_pattern",
                 "pattern",
                 "registry_id",
-                "tenant_id"
+                "tenant_id",
+                "tenant_only"
             ],
             "properties": {
                 "created_at": {
@@ -27596,6 +27602,10 @@
                 },
                 "tenant_id": {
                     "type": "string"
+                },
+                "tenant_only": {
+                    "description": "TenantOnly is set on a reservation that binds only its own tenant's\nmirrors: one made without organization authority. Otherwise every\nmirror of the organization refuses the names it covers.",
+                    "type": "boolean"
                 },
                 "warnings": {
                     "type": "array",

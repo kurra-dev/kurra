@@ -34,6 +34,14 @@ type fakeReservations struct {
 }
 
 func (f *fakeReservations) Add(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
+	return f.add(ctx, tenantID, registryID, pattern, createdBy, false)
+}
+
+func (f *fakeReservations) AddForTenant(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
+	return f.add(ctx, tenantID, registryID, pattern, createdBy, true)
+}
+
+func (f *fakeReservations) add(ctx context.Context, tenantID, registryID, pattern, createdBy string, tenantOnly bool) (reservations.Reservation, error) {
 	reg, err := f.regs.GetAny(ctx, tenantID, registryID)
 	if err != nil {
 		return reservations.Reservation{}, reservations.ErrNotFound
@@ -48,6 +56,9 @@ func (f *fakeReservations) Add(ctx context.Context, tenantID, registryID, patter
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, e := range f.rows {
+		if e.TenantOnly && e.TenantID != tenantID {
+			continue
+		}
 		if e.Ecosystem == reg.Ecosystem && reservations.Overlaps(reg.Ecosystem, normalized, e.NormalizedPattern) {
 			return reservations.Reservation{}, &reservations.ConflictError{With: e}
 		}
@@ -56,6 +67,7 @@ func (f *fakeReservations) Add(ctx context.Context, tenantID, registryID, patter
 	r := reservations.Reservation{
 		ID: fmt.Sprintf("res-%d", f.nextID), RegistryID: registryID, TenantID: tenantID, OrganizationID: "org-1",
 		Ecosystem: reg.Ecosystem, Pattern: pattern, NormalizedPattern: normalized, CreatedBy: createdBy, CreatedAt: time.Now(),
+		TenantOnly: tenantOnly,
 	}
 	f.rows = append(f.rows, r)
 	return r, nil
@@ -85,12 +97,12 @@ func (f *fakeReservations) Remove(_ context.Context, tenantID, registryID, id st
 	return reservations.Reservation{}, reservations.ErrNotFound
 }
 
-func (f *fakeReservations) ListForOrgOf(_ context.Context, _, ecosystem string) ([]reservations.Reservation, error) {
+func (f *fakeReservations) ListForOrgOf(_ context.Context, tenantID, ecosystem string) ([]reservations.Reservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []reservations.Reservation
 	for _, r := range f.rows {
-		if r.Ecosystem == ecosystem {
+		if r.Ecosystem == ecosystem && (!r.TenantOnly || r.TenantID == tenantID) {
 			out = append(out, r)
 		}
 	}

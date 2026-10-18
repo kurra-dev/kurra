@@ -26,6 +26,14 @@ func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User) (bool, 
 	if me.Email == "" || deps.GitHubAuth == nil {
 		return false, nil
 	}
+	if deps.SSOProfile != nil {
+		// A user an IdP also signs in as can be signed in by whoever runs
+		// that IdP, so its GitHub-verified email no longer proves who is
+		// behind this session.
+		if _, linked, err := deps.SSOProfile.ResolveProfile(ctx, me.ID); err != nil || linked {
+			return false, err
+		}
+	}
 	return deps.GitHubAuth.HasVerifiedEmail(ctx, me.ID)
 }
 

@@ -17,6 +17,7 @@ type ingestCall struct {
 	tenantID, ecosystem, name, digest string
 	evidence                          []byte
 	publishers                        []string
+	subjectName                       string
 }
 
 // fakeProvenanceIngester records what an upload hands to the provenance
@@ -30,10 +31,10 @@ type fakeProvenanceIngester struct {
 	unverified bool
 }
 
-func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (bool, error) {
+func (f *fakeProvenanceIngester) IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest, subjectName string, evidence []byte, publishers []string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers})
+	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers, subjectName})
 	return f.err == nil && !f.unverified, f.err
 }
 
@@ -81,6 +82,9 @@ func TestUpload_PEP740Attestation_HandedToIngester(t *testing.T) {
 	}
 	if want := "sha256:6d67a2b4e7f14d8b31b8b52648866fa717f45a1eb70e83002f4331d07e953717"; call.digest != want {
 		t.Errorf("digest = %q, want %q", call.digest, want)
+	}
+	if want := "pip-25.2-py3-none-any.whl"; call.subjectName != want {
+		t.Errorf("subject name = %q, want the distribution filename %q", call.subjectName, want)
 	}
 	var bundle struct {
 		MediaType string `json:"mediaType"`

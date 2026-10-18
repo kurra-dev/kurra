@@ -12,14 +12,16 @@ import (
 )
 
 // ProvenanceIngester verifies and records a build-provenance bundle for an
-// uploaded artifact. digest is "<algorithm>:<hex>" of the stored bytes.
-// verified is false when the bundle is malformed or its signature,
+// uploaded artifact. digest is "<algorithm>:<hex>" of the stored bytes, and
+// subjectName the distribution filename the attestation must name (PEP 740),
+// so one release's attestation cannot be replayed for another. verified is
+// false when the bundle is malformed or its signature,
 // certificate chain or subject do not check out, or when publishers is not
 // empty and the signer matches none of its patterns; an error means the
 // verification could not be carried out. The outcome is recorded either way.
 // Without publishers only the bundle itself is checked, not who signed it.
 type ProvenanceIngester interface {
-	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (verified bool, err error)
+	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest, subjectName string, evidence []byte, publishers []string) (verified bool, err error)
 }
 
 // pep740Attestation mirrors one entry of PEP 740's `attestations` JSON
@@ -115,14 +117,14 @@ func parseAttestations(raw string) (attestationSet, error) {
 // recorded as its own statement. verified is true only when all of them
 // verify; err is the first failure to carry verification out. publishers are
 // the signers the registry allows, none for any.
-func (s attestationSet) verify(ctx context.Context, ing ProvenanceIngester, tenantID, normalizedName, sha256Hex string, publishers []string) (verified bool, err error) {
+func (s attestationSet) verify(ctx context.Context, ing ProvenanceIngester, tenantID, normalizedName, filename, sha256Hex string, publishers []string) (verified bool, err error) {
 	verified = true
 	for i, a := range s.items {
 		bundle, err := pep740ToSigstoreBundle(a)
 		if err != nil {
 			return false, fmt.Errorf("attestation %d: %w", i, err)
 		}
-		ok, err := ing.IngestProvenance(ctx, tenantID, pypiPublishedEcosystem, normalizedName, "sha256:"+sha256Hex, bundle, publishers)
+		ok, err := ing.IngestProvenance(ctx, tenantID, pypiPublishedEcosystem, normalizedName, "sha256:"+sha256Hex, filename, bundle, publishers)
 		if err != nil {
 			return false, fmt.Errorf("attestation %d: %w", i, err)
 		}
@@ -136,8 +138,8 @@ func (s attestationSet) verify(ctx context.Context, ing ProvenanceIngester, tena
 // verifyQuietly verifies and records the attestations of an accepted upload
 // without letting the outcome affect it: a failed or unverifiable bundle is
 // logged, and the upload stays published.
-func (s attestationSet) verifyQuietly(ctx context.Context, ing ProvenanceIngester, tenantID, normalizedName, sha256Hex string, publishers []string) {
-	ok, err := s.verify(ctx, ing, tenantID, normalizedName, sha256Hex, publishers)
+func (s attestationSet) verifyQuietly(ctx context.Context, ing ProvenanceIngester, tenantID, normalizedName, filename, sha256Hex string, publishers []string) {
+	ok, err := s.verify(ctx, ing, tenantID, normalizedName, filename, sha256Hex, publishers)
 	switch {
 	case err != nil:
 		slog.WarnContext(ctx, "pypi upload: provenance ingestion failed", "name", normalizedName, "err", err)

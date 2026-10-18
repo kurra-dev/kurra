@@ -40,7 +40,7 @@ const ociTokenPath = "/v2/token"
 func NewOCIHostHandler(deps Deps) http.Handler {
 	engine := newEngine(deps)
 	engine.Use(SecurityHeaders(httpsBase(deps)))
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), gin.Recovery(), WithAuditLogger(deps.Audit))
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), AbortConnection(), gin.Recovery(), WithAuditLogger(deps.Audit))
 	engine.Use(ociHostRegistry)
 	engine.Any("/*rest", WithOCIAuth(deps.Tokens, deps.PermissionResolver), ociSameTenant, ociRegistryAccess, ociReadPermission,
 		TenantRateLimit(deps), ociByKind(deps))

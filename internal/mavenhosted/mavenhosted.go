@@ -59,7 +59,8 @@ const (
 const retryAfter = "5"
 
 // ProvenanceIngester verifies and records a Sigstore bundle for a deployed
-// file's digest ("<algorithm>:<hex>"). verified is false when the bundle is
+// file's digest ("<algorithm>:<hex>"). subjectName, when not empty, is the
+// subject name the bundle must give that digest. verified is false when the bundle is
 // malformed or its signature, certificate chain or subject do not check out,
 // or when publishers is not empty and the signer matches none of its patterns,
 // and the outcome is recorded either way; an error means the verification
@@ -67,7 +68,7 @@ const retryAfter = "5"
 // checked, not who signed it. Implementations live outside this package so the
 // open-source build needs no verifier.
 type ProvenanceIngester interface {
-	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (verified bool, err error)
+	IngestProvenance(ctx context.Context, tenantID, ecosystem, name, digest, subjectName string, evidence []byte, publishers []string) (verified bool, err error)
 }
 
 // requireVerifierMessage is the refusal of every deploy to a registry that
@@ -344,6 +345,9 @@ func (e *Handler) serveStored(c *gin.Context, reg registries.Registry, p mavenpa
 		c.String(http.StatusNotFound, "file not found")
 		return
 	}
+	if e.refuseUnverifiedSnapshotFile(c, reg, p, v, f) {
+		return
+	}
 
 	setDigestHeaders(c, f.SHA1, f.MD5, f.ContentDigest, f.SHA512)
 	c.Header("Cache-Control", cacheFiles)
@@ -367,6 +371,40 @@ func (e *Handler) serveStored(c *gin.Context, reg registries.Registry, p mavenpa
 		Failed: func(err error) { e.readFailed(c, p.FilePath, err) },
 		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, name, v.Version, n, redirected) },
 	})
+}
+
+// refuseUnverifiedSnapshotFile answers 403 and reports true for a content file
+// of a ready snapshot, named with the literal -SNAPSHOT, that does not pass the
+// registry's signature or provenance requirement as it is stored now. Those
+// files stay writable after the version is ready, and a replacement or a new
+// one is completed without the promotion check, so the requirement is applied
+// when it is read.
+func (e *Handler) refuseUnverifiedSnapshotFile(c *gin.Context, reg registries.Registry, p mavenpackage.Path, v mavenpackage.Version, f mavenpackage.File) bool {
+	if !v.Snapshot || f.BuildID != "" || f.Kind != mavenpackage.KindContent {
+		return false
+	}
+	if registries.MavenSignaturePolicy(reg.Settings) != registries.SignaturePolicyRequire &&
+		registries.AttestationPolicy(reg.Settings) != registries.AttestationsRequireValid {
+		return false
+	}
+	ctx := c.Request.Context()
+	files := []mavenpackage.File{f}
+	for _, suffix := range []string{signatureSuffix, sigstoreSuffix} {
+		_, counterpart, err := e.Store.GetFile(ctx, reg.TenantID, reg.ID, p.GroupID, p.ArtifactID, p.Version, p.FilePath+suffix)
+		switch {
+		case errors.Is(err, mavenpackage.ErrNotFound):
+		case err != nil:
+			lookupFailed(c, "file "+p.FilePath+suffix, err)
+			return true
+		case counterpart.Served(v) && counterpart.BuildID == "":
+			files = append(files, counterpart)
+		}
+	}
+	if err := promotionCheck(reg)(v, files); err != nil {
+		c.String(http.StatusForbidden, err.Error())
+		return true
+	}
+	return false
 }
 
 // fileClass is the delivery class of a deployed file: POMs and signatures

@@ -19,7 +19,7 @@ import (
 // A manifest fetched by its own digest as an ordinary image (no .sig tag, no
 // referrer subject pointing at another manifest) must not be judged
 // NotApplicable: it must be judged on its merits (Unsigned, since nobody signed
-// it). Regression guard for the 2026-10-18 security audit Finding 3.
+// it).
 func TestVerifyContent_ManifestDeclaringItselfASignatureIsNotNotApplicable(t *testing.T) {
 	manifest := []byte(`{"schemaVersion":2,` +
 		`"artifactType":"application/vnd.dev.cosign.artifact.sig.v1+json",` +

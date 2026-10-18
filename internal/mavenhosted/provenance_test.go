@@ -33,7 +33,7 @@ type fakeIngester struct {
 	unverified bool
 }
 
-func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest string, evidence []byte, publishers []string) (bool, error) {
+func (f *fakeIngester) IngestProvenance(_ context.Context, tenantID, ecosystem, name, digest, _ string, evidence []byte, publishers []string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ingestCall{tenantID, ecosystem, name, digest, evidence, publishers})

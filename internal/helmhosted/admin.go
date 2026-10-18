@@ -226,6 +226,15 @@ func (h *Handler) versionsOf(ctx context.Context, reg registries.Registry, name,
 // errNoSuchVersion if the registry never held the version, and
 // ociregistry.ErrNotFound if all of it is removed already.
 func (h *Handler) removeVersion(ctx context.Context, reg registries.Registry, eng *ociregistry.Engine, name, version, key, by, reason string) ([]string, error) {
+	if _, err := h.versionsOf(ctx, reg, name, key); err != nil {
+		return nil, err
+	}
+	// The tombstone goes first, so a push of the version either is refused
+	// by it or recorded before the pushes are read below (Versions waits for
+	// a Record in progress), and is removed with them.
+	if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, registries.Helm, name, version, tombstones.KindRemoved, reason, by); err != nil {
+		return nil, err
+	}
 	vs, err := h.versionsOf(ctx, reg, name, key)
 	if err != nil {
 		return nil, err
@@ -245,9 +254,6 @@ func (h *Handler) removeVersion(ctx context.Context, reg registries.Registry, en
 		return nil, ociregistry.ErrNotFound
 	}
 	h.uncatalogChart(ctx, vs[0])
-	if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, registries.Helm, name, version, tombstones.KindRemoved, reason, by); err != nil {
-		return removed, err
-	}
 	return removed, nil
 }
 

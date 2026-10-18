@@ -23,6 +23,10 @@ type Reservation struct {
 	NormalizedPattern string    `json:"normalized_pattern"`
 	CreatedBy         string    `json:"created_by"`
 	CreatedAt         time.Time `json:"created_at"`
+	// TenantOnly is set on a reservation that binds only its own tenant's
+	// mirrors: one made without organization authority. Otherwise every
+	// mirror of the organization refuses the names it covers.
+	TenantOnly bool `json:"tenant_only"`
 } //@name Reservation
 
 // ErrNotFound is returned when the reservation (or its registry) does not
@@ -58,11 +62,17 @@ func (e *ConflictError) Unwrap() error { return ErrOverlap }
 type Store interface {
 	// Add reserves pattern on a hosted registry. The pattern is validated
 	// and normalised for the registry's ecosystem (ErrInvalidPattern),
-	// and must not overlap any reservation of the same ecosystem anywhere
-	// in the tenant's organisation, including the same registry's own
-	// (*ConflictError). Concurrent overlapping Adds are serialised: one
-	// wins, the others get ErrOverlap.
+	// and must not overlap any reservation of the same ecosystem that binds
+	// the tenant: the organisation-wide ones and the tenant's own TenantOnly
+	// ones, including the same registry's (*ConflictError). Another tenant's
+	// TenantOnly reservations are ignored. Concurrent overlapping Adds are
+	// serialised: one wins, the others get ErrOverlap. The reservation is
+	// organisation-wide.
 	Add(ctx context.Context, tenantID, registryID, pattern, createdBy string) (Reservation, error)
+
+	// AddForTenant is Add for a TenantOnly reservation, which binds only
+	// the tenant's own mirrors.
+	AddForTenant(ctx context.Context, tenantID, registryID, pattern, createdBy string) (Reservation, error)
 
 	// List returns a registry's reservations, oldest first. ErrNotFound if
 	// the registry is not the tenant's.
@@ -72,9 +82,9 @@ type Store interface {
 	// registry state, so a removed registry's names can be released.
 	Remove(ctx context.Context, tenantID, registryID, id string) (Reservation, error)
 
-	// ListForOrgOf returns every reservation of the ecosystem across the
-	// organisation the tenant belongs to. It feeds the mirror deny
-	// decision.
+	// ListForOrgOf returns the reservations of the ecosystem that bind the
+	// tenant: the organisation-wide ones and the tenant's own TenantOnly
+	// ones. It feeds the mirror deny decision.
 	ListForOrgOf(ctx context.Context, tenantID, ecosystem string) ([]Reservation, error)
 }
 

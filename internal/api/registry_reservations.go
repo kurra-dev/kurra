@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -75,9 +76,12 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 //
 // @Summary		Reserve a name on a hosted registry
 // @Description	Requires the `registries:admin` permission on `tenant_id` and a license that includes
-// @Description	hosted registries. Reservations are unique across the organization: a pattern that
-// @Description	overlaps another reservation of the same ecosystem, in any registry of any tenant of
-// @Description	the organization, is a 409 (for example `@acme` and `@acme/foo`, or `com.acme` and
+// @Description	hosted registries. A reservation made by a caller holding `org_settings:write` is
+// @Description	organization-wide: every mirror of every tenant of the organization refuses what it
+// @Description	covers. Anyone else's is `tenant_only`: it binds only this tenant's mirrors and is
+// @Description	ignored by the other tenants. A pattern that overlaps another reservation of the same
+// @Description	ecosystem binding this tenant, organization-wide or this tenant's own, is a 409 (for
+// @Description	example `@acme` and `@acme/foo`, or `com.acme` and
 // @Description	`com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
 // @Description	conflicting reservation only when it belongs to this tenant. Only hosted registries
 // @Description	have reservations. A pattern that covers a package another hosted registry of the
@@ -150,7 +154,14 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 			}
 			warnings = verdict.Warnings
 		}
-		r, err := deps.Reservations.Add(ctx, tenantID, reg.ID, req.Pattern, PrincipalFrom(c).UserID)
+		// Every mirror of the organization refuses what an organization-wide
+		// reservation covers, so only someone who sets the organization's
+		// policy makes one; anyone else's binds only this tenant's mirrors.
+		add := deps.Reservations.AddForTenant
+		if principal := PrincipalFrom(c); principal.OrganizationID != "" && HasPermission(principal, rbac.PermissionOrgSettingsWrite) {
+			add = deps.Reservations.Add
+		}
+		r, err := add(ctx, tenantID, reg.ID, req.Pattern, PrincipalFrom(c).UserID)
 		if err != nil {
 			writeReservationError(c, tenantID, err, "add reservation")
 			return

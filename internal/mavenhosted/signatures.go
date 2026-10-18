@@ -242,7 +242,7 @@ func (e *Handler) reverifyBundles(ctx context.Context, principal auth.Principal,
 		if err != nil {
 			return err
 		}
-		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, evidence, registries.AttestationPublishers(reg.Settings))
+		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, "", evidence, registries.AttestationPublishers(reg.Settings))
 		if err != nil {
 			return err
 		}
