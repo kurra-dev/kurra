@@ -81,6 +81,13 @@ const (
 	// FixturePublished is a package that exists nowhere until a scenario
 	// publishes it (OpPublish) to a hosted registry.
 	FixturePublished Fixture = "published"
+	// FixturePublishedAttested is a FixturePublished whose publish carries a
+	// build attestation made by the Authority a registry is given as its trust
+	// root, naming the package's own bytes.
+	FixturePublishedAttested Fixture = "published-attested"
+	// FixturePublishedBadAttestation is a FixturePublished whose publish carries
+	// a build attestation made by an Authority no registry trusts.
+	FixturePublishedBadAttestation Fixture = "published-bad-attestation"
 	// FixturePublishedSigned is a FixturePublished whose publish carries a
 	// signature by the key HostedSigner gives.
 	FixturePublishedSigned Fixture = "published-signed"
@@ -126,6 +133,10 @@ const (
 	// against the keys registered on the hosted registry when the version is
 	// committed, not when the file arrives.
 	CapHostedSignature Capability = "hosted-signature"
+	// CapHostedAttestation means a build attestation published with a package
+	// is verified against the organization's trust root, and the registry's
+	// attestations setting decides what one that is bad or missing does.
+	CapHostedAttestation Capability = "hosted-attestation"
 	// CapTokenChallenge means the client answers a 401 challenge at a token
 	// endpoint, not by repeating the request.
 	CapTokenChallenge Capability = "token-challenge"

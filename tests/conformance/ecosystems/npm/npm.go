@@ -3,6 +3,7 @@ package npm
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/tests/conformance/internal/engine"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/fixture"
 	"github.com/kurra-dev/kurra/tests/conformance/internal/perm"
+	"github.com/kurra-dev/kurra/tests/conformance/internal/sigstoretest"
 )
 
 // Adapter is the npm ecosystem adapter.
@@ -54,7 +56,7 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAuth, engine.CapScoped, engine.CapIntegrity, engine.CapView, engine.CapReleaseTime,
 		engine.CapRedirectDelivery, engine.CapTyposquat, engine.CapLockfile, engine.CapAuthBasic,
-		engine.CapAudit, engine.CapAdvisory, engine.CapAttestation, engine.CapBadAttestation, engine.CapRetries429, engine.CapMetadataURLs, engine.CapValidatesMetadata, engine.CapUpstreamRefusalStatus, engine.CapListingMarker, engine.CapLockfileURLs, engine.CapLockfileRepoint, engine.CapUnpublish, engine.CapHeadArtifact, engine.CapLicense, engine.CapRegistrySignature, engine.CapExactReservations, engine.CapBadSignature, engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapPing, engine.CapPublish:
+		engine.CapAudit, engine.CapAdvisory, engine.CapAttestation, engine.CapBadAttestation, engine.CapRetries429, engine.CapMetadataURLs, engine.CapValidatesMetadata, engine.CapUpstreamRefusalStatus, engine.CapListingMarker, engine.CapLockfileURLs, engine.CapLockfileRepoint, engine.CapUnpublish, engine.CapHeadArtifact, engine.CapLicense, engine.CapRegistrySignature, engine.CapExactReservations, engine.CapBadSignature, engine.CapSignedPackage, engine.CapUnsignedPackage, engine.CapPing, engine.CapPublish, engine.CapHostedAttestation:
 		return true
 	}
 	return false
@@ -93,6 +95,20 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		}
 	}
 	switch f {
+	case engine.FixturePublishedAttested, engine.FixturePublishedBadAttestation:
+		// Built here, so the attestation can name its bytes; npm publish
+		// attests only from a build on a CI provider.
+		n := name("conf-att")
+		res := resource(n, "1.0.0")
+		res.Publish, res.PublishStatus = "/"+n, http.StatusCreated
+		return engine.Ref{
+			Fixture:   f,
+			Name:      n,
+			Version:   "1.0.0",
+			Spec:      n + "@1.0.0",
+			Resources: []engine.Resource{res},
+			Marker:    strings.TrimSpace(fixture.NPMMarker(n, "1.0.0")),
+		}, true
 	case engine.FixturePublished:
 		n := name("conf-pub")
 		res := resource(n, "1.0.0")
@@ -191,6 +207,8 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 		Env: map[string]string{
 			"NODE_EXTRA_CA_CERTS": env.CAPath,
 			"NO_COLOR":            "1",
+			"KURRA_REGISTRY_URL":  strings.TrimSuffix(env.RegistryURL, "/"),
+			"KURRA_TOKEN":         env.Token,
 			// Commands run from other directories (a package being
 			// published) must see the same registry and credentials.
 			"npm_config_userconfig": workdir + "/.npmrc",
@@ -202,6 +220,61 @@ func (Adapter) Setup(env engine.ClientEnv) engine.ClientSetup {
 	}
 }
 
+// attestedPublish PUTs the document `npm publish --provenance` sends: the
+// package's version, its tarball, and the build attestation as a second
+// attachment named for it. npm only attests a build that runs on a CI provider,
+// so the document is made here, with the attestation signed by an Authority of
+// the suite's own, and sent with curl, which fails on any status above 399; it
+// prints the status.
+func attestedPublish(ref engine.Ref) (string, error) {
+	trusted, untrusted, err := sigstoretest.Shared()
+	if err != nil {
+		return "", err
+	}
+	authority := trusted
+	if ref.Fixture == engine.FixturePublishedBadAttestation {
+		authority = untrusted
+	}
+	name := packageName(ref.Spec)
+	version := strings.TrimPrefix(ref.Spec, name+"@")
+	pub := fixture.NewNPMPublication(name, version)
+	id := sigstoretest.DefaultIdentity
+	bundle, err := authority.Bundle(id, sigstoretest.Statement("pkg:npm/"+name+"@"+version, "sha512", pub.SHA512Hex, id))
+	if err != nil {
+		return "", err
+	}
+	tgz := name + "-" + version + ".tgz"
+	doc, err := json.Marshal(map[string]any{
+		"_id":       name,
+		"name":      name,
+		"dist-tags": map[string]string{"latest": version},
+		"versions": map[string]any{version: map[string]any{
+			"name": name, "version": version,
+			"dist": map[string]string{"integrity": pub.Integrity, "shasum": pub.Shasum},
+		}},
+		"_attachments": map[string]any{
+			tgz: map[string]any{
+				"content_type": "application/octet-stream",
+				"data":         base64.StdEncoding.EncodeToString(pub.Tarball),
+				"length":       len(pub.Tarball),
+			},
+			name + "-" + version + ".sigstore": map[string]any{
+				"content_type": "application/vnd.dev.sigstore.bundle+json;version=0.1",
+				"data":         string(bundle),
+				"length":       len(bundle),
+			},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf(`set -e
+cd %s
+echo %s | base64 -d > publish.json
+curl -sS --fail-with-body -w '\nHTTP %%{http_code}\n' --max-time 60 --cacert "$NODE_EXTRA_CA_CERTS" -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' -X PUT --data-binary @publish.json "$KURRA_REGISTRY_URL/%s"`,
+		workdir, base64.StdEncoding.EncodeToString(doc), name), nil
+}
+
 // Command implements engine.Adapter.
 func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	switch op {
@@ -210,6 +283,13 @@ func (Adapter) Command(op engine.Op, ref engine.Ref) engine.Command {
 	case engine.OpCI:
 		return engine.Command{Argv: []string{"npm", "ci"}, Timeout: 3 * time.Minute}
 	case engine.OpPublish:
+		if ref.Fixture == engine.FixturePublishedAttested || ref.Fixture == engine.FixturePublishedBadAttestation {
+			script, err := attestedPublish(ref)
+			if err != nil {
+				script = "echo " + fmt.Sprintf("%q", err.Error()) + " >&2; exit 1"
+			}
+			return engine.Command{Argv: []string{"sh", "-c", script}, Timeout: 2 * time.Minute}
+		}
 		// A throwaway package whose MARKER is the Ref's marker, so what was
 		// published can be recognised after it is installed again.
 		name := packageName(ref.Spec)
