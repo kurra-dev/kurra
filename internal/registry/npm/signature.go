@@ -46,7 +46,7 @@ func (a *Adapter) SignedVersion(art registry.Artifact, body []byte) (registry.Si
 		return registry.SignedVersion{}, fmt.Errorf("npm: packument for %s has no version %s", art.Name, version)
 	}
 
-	signed := registry.SignedVersion{Message: []byte(art.Name + "@" + version + ":" + v.Dist.Integrity)}
+	signed := registry.SignedVersion{Message: []byte(art.Name + "@" + version + ":" + v.Dist.Integrity), Integrity: v.Dist.Integrity}
 	if t, err := time.Parse(time.RFC3339, doc.Time[version]); err == nil {
 		signed.PublishedAt = t
 	}

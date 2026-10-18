@@ -44,6 +44,11 @@ type SignedVersion struct {
 	// PublishedAt is the version's publish time when the document states it;
 	// zero otherwise.
 	PublishedAt time.Time
+	// Integrity is the subresource-integrity value ("sha512-<base64>", several
+	// space-separated allowed) the message names for the file. A signature over
+	// it vouches for the stored file only when it names those bytes; empty
+	// when the message names none.
+	Integrity string
 }
 
 // Signature is one signature and the id of the key that made it.

@@ -2,6 +2,9 @@ package cache
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // npm integrity values may be sha1
+	"crypto/sha512"
+	"encoding/base64"
 	"errors"
 	"io"
 	"testing"
@@ -92,18 +95,68 @@ type sigFixture struct {
 // key (or leaves it unsigned when key is nil).
 func signedFile(t *testing.T, sign *testSigner) sigFixture {
 	t.Helper()
+	return signedFileWithIntegrity(t, sign, sriOf("tarball-bytes"))
+}
+
+// sriOf is the sha512 subresource-integrity value of body.
+func sriOf(body string) string {
+	sum := sha512.Sum512([]byte(body))
+	return "sha512-" + base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// signedFileWithIntegrity is signedFile with the registry signing integrity,
+// which need not name the file's bytes.
+func signedFileWithIntegrity(t *testing.T, sign *testSigner, integrity string) sigFixture {
+	t.Helper()
 	adapter := newSignatureAdapter("tarball-bytes")
 	if sign != nil {
-		adapter.signed = sign.sign(t, "pkg@1.0.0:sha512-AAAA")
+		adapter.signed = sign.sign(t, "pkg@1.0.0:"+integrity)
+		adapter.signed.Integrity = integrity
 		adapter.keys = []registry.SigningKey{sign.key}
 	} else {
-		adapter.signed = registry.SignedVersion{Message: []byte("pkg@1.0.0:sha512-AAAA")}
+		adapter.signed = registry.SignedVersion{Message: []byte("pkg@1.0.0:" + integrity), Integrity: integrity}
 		adapter.keys = []registry.SigningKey{}
 		adapter.keysErr = registry.ErrNoSigningKeys
 	}
 	gw, principal, art := ageGateway(adapter.fakeAdapter, memstore.New())
 	gw.Signatures = signature.New(nil)
 	return sigFixture{gw: gw, adapter: adapter, principal: principal, art: art, policy: &enforcing{}}
+}
+
+// A registry signature vouches for the file only through the integrity it
+// signs: one whose integrity names other bytes is recorded invalid, and a
+// policy that requires a signature refuses the file. A sha1 integrity binds
+// the same way.
+func TestGatewayFetch_TheSignedIntegrityMustNameTheStoredBytes(t *testing.T) {
+	sha1Of := func(body string) string {
+		sum := sha1.Sum([]byte(body)) //nolint:gosec // npm integrity values may be sha1
+		return "sha1-" + base64.StdEncoding.EncodeToString(sum[:])
+	}
+	for name, tc := range map[string]struct {
+		integrity string
+		want      signature.State
+	}{
+		"sha512 naming the bytes":   {sriOf("tarball-bytes"), signature.StateVerified},
+		"sha1 naming the bytes":     {sha1Of("tarball-bytes"), signature.StateVerified},
+		"sha512 naming other bytes": {sriOf("other-bytes"), signature.StateInvalid},
+		"sha1 naming other bytes":   {sha1Of("other-bytes"), signature.StateInvalid},
+		"no integrity":              {"", signature.StateInvalid},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := signedFileWithIntegrity(t, newTestSigner(t, "k1"), tc.integrity)
+			_ = f.fetch(t)
+			rec, ok := f.stored(t)
+			if !ok || rec.State != tc.want {
+				t.Fatalf("record = %+v, %v; want %s", rec, ok, tc.want)
+			}
+		})
+	}
+
+	f := signedFileWithIntegrity(t, newTestSigner(t, "k1"), sriOf("other-bytes"))
+	f.gw.Signature = f.policy
+	if err := f.fetch(t); err == nil {
+		t.Fatal("a file whose signed integrity names other bytes was served under a policy requiring a signature")
+	}
 }
 
 func (f sigFixture) fetch(t *testing.T) error {

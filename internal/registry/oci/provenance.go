@@ -148,17 +148,16 @@ func (a *Adapter) VerifyAttestation(ctx context.Context, art registry.Artifact, 
 	return a.verifyCosign(ctx, art, content)
 }
 
+// chartDescriptor is one descriptor of a chart manifest.
+type chartDescriptor struct {
+	MediaType string `json:"mediaType"`
+	Digest    string `json:"digest"`
+}
+
 // chartManifest is the part of a Helm chart's manifest that is read.
 type chartManifest struct {
-	Config struct {
-		MediaType string `json:"mediaType"`
-		Digest    string `json:"digest"`
-	} `json:"config"`
-	Layers []struct {
-		MediaType string `json:"mediaType"`
-		Digest    string `json:"digest"`
-		Size      int64  `json:"size"`
-	} `json:"layers"`
+	Config chartDescriptor   `json:"config"`
+	Layers []chartDescriptor `json:"layers"`
 }
 
 // verifyProvenance judges a chart manifest's provenance layer against the
@@ -177,21 +176,29 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 		return fail(registry.VerificationUnverifiable, "the manifest could not be read to check it")
 	}
 	var m chartManifest
-	if json.Unmarshal(raw, &m) != nil || m.Config.MediaType != helmConfigType {
+	if json.Unmarshal(raw, &m) != nil {
 		return fail(registry.VerificationNotApplicable, "")
 	}
-	var chartDigest, provDigest string
-	for _, l := range m.Layers {
-		switch l.MediaType {
+	// Helm picks a chart's descriptors by media type from the config and the
+	// layers alike, the last of each kind winning, so they are read the same
+	// way here: a manifest is a chart if any descriptor is Helm's.
+	var configDigest, chartDigest, provDigest string
+	for _, d := range append([]chartDescriptor{m.Config}, m.Layers...) {
+		switch d.MediaType {
+		case helmConfigType:
+			configDigest = d.Digest
 		case helmChartType, helmLegacyChartType:
-			chartDigest = l.Digest
+			chartDigest = d.Digest
 		case helmProvType:
-			provDigest = l.Digest
+			provDigest = d.Digest
 		}
 	}
-	// A Helm config marks a chart whatever its layers say: one with no chart
-	// layer kurra knows has nothing a provenance file could vouch for.
-	if chartDigest == "" {
+	if configDigest == "" && chartDigest == "" {
+		return fail(registry.VerificationNotApplicable, "")
+	}
+	// A chart without both a config and a chart descriptor kurra knows has
+	// nothing a provenance file could vouch for.
+	if configDigest == "" || chartDigest == "" {
 		return fail(registry.VerificationUnsigned, "the chart has no chart layer a provenance file can vouch for")
 	}
 
@@ -212,7 +219,7 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 	blob := func(digest string, limit int64) ([]byte, error) {
 		return a.readLimited(ctx, registry.Artifact{Ecosystem: art.Ecosystem, Name: art.Name, Path: "blobs/" + digest}, cred, limit)
 	}
-	config, err := blob(m.Config.Digest, maxHelmConfigBytes)
+	config, err := blob(configDigest, maxHelmConfigBytes)
 	if err != nil {
 		return fail(registry.VerificationUnverifiable, "the chart's metadata could not be fetched to find its provenance file's entry")
 	}
@@ -231,7 +238,7 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 		return fail(registry.VerificationInvalid, "the provenance file does not match its digest")
 	}
 
-	return helmrepo.CheckProvenance(keys, prov, []string{helmrepo.ChartFile(meta.Name, meta.Version)}, "mirror", func() (string, error) {
+	return helmrepo.CheckProvenance(keys, prov, []string{helmrepo.ChartFile(meta.Name, meta.Version)}, meta.Name, meta.Version, "mirror", func() (string, error) {
 		return strings.TrimPrefix(chartDigest, "sha256:"), nil
 	})
 }

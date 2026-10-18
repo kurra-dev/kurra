@@ -8,6 +8,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/pagination"
@@ -772,6 +774,10 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		if !hostedFileServed(c, deps, tenantID, rec) {
 			return
 		}
+		if reason, refused := hostedFileRefused(ctx, deps, principal, rec); refused {
+			c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
+			return
+		}
 
 		// The catalogued storage key is the object's real key: a mirror's
 		// key carries its registry, which the ecosystem/name/path alone
@@ -834,23 +840,41 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 // hostedFileServed reports whether the hosted registry behind rec serves the
 // file now, writing a 404 when it does not: a removed, staged or
 // policy-refused file keeps its catalog row and its bytes, but the console
-// must not hand out what the registry itself refuses. Mirror rows pass; so do
-// Docker and Helm rows, whose catalog follows their tags. An ecosystem with
-// no HostedFileChecker gets no download.
+// must not hand out what the registry itself refuses. A removed registry
+// serves nothing. Otherwise mirror rows pass, and so do Docker and Helm rows,
+// whose catalog follows their tags. An ecosystem with no HostedFileChecker
+// gets no download.
 func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Record) bool {
+	ctx := c.Request.Context()
 	ecosystem, hosted := catalog.SplitEcosystem(rec.Ecosystem)
-	if !hosted || ecosystem == registries.Docker || ecosystem == registries.Helm {
+	if !hosted {
+		// A mirror's cached file is served while the mirror is: a removed
+		// one keeps its rows and bytes until it is purged.
+		if rec.RegistryID != "" && deps.Registries != nil {
+			if _, err := deps.Registries.Get(ctx, tenantID, rec.RegistryID); err != nil {
+				WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+				return false
+			}
+		}
 		return true
 	}
-	ctx := c.Request.Context()
-	checker := hostedFileChecker(deps, ecosystem)
+	// Hosted keys live under their registry's prefix. Get finds live
+	// registries only, so a removed registry's files get no download.
 	registryID, _, _ := strings.Cut(rec.StorageKey, "/")
-	if checker == nil || registryID == "" {
+	if registryID == "" || deps.Registries == nil {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
 		return false
 	}
-	reg, err := deps.Registries.GetAny(ctx, tenantID, registryID)
+	reg, err := deps.Registries.Get(ctx, tenantID, registryID)
 	if err != nil || reg.Kind != registries.KindHosted || reg.Ecosystem != ecosystem {
+		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
+		return false
+	}
+	if ecosystem == registries.Docker || ecosystem == registries.Helm {
+		return true
+	}
+	checker := hostedFileChecker(deps, ecosystem)
+	if checker == nil {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
 		return false
 	}
@@ -864,6 +888,33 @@ func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Re
 		return false
 	}
 	return true
+}
+
+// hostedFileRefused applies to a hosted file what hostedReadAllowed applies to
+// its wire read, under the registry's own ecosystem rather than the catalog's
+// "<ecosystem>-published": the tenant's disabled ecosystems and, for an
+// ecosystem without its own policy, the governance blocklist. The gates the
+// presign runs look rules up under the catalog ecosystem, which none names.
+func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal, rec catalog.Record) (string, bool) {
+	eco, hosted := catalog.SplitEcosystem(rec.Ecosystem)
+	if !hosted || deps.Gateway == nil {
+		return "", false
+	}
+	gw := deps.Gateway
+	if gw.Settings != nil {
+		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, eco) {
+			return "the " + eco + " ecosystem is disabled for this tenant", true
+		}
+	}
+	if eco == registries.Apt || eco == registries.Apk || eco == registries.RPM {
+		return "", false
+	}
+	art := registry.Artifact{Ecosystem: eco, Name: rec.Name, Version: rec.Version, Path: rec.Path}
+	var blocked *cache.ErrArtifactBlocked
+	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
+		return blockedMessage(ctx, nil, art, blocked.Verdict), true
+	}
+	return "", false
 }
 
 // hostedFileChecker is the HostedFileChecker of ecosystem's hosted registries,

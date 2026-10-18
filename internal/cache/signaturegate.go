@@ -1,9 +1,16 @@
 package cache
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha1" //nolint:gosec // npm integrity values may be sha1 // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/base64"
 	"fmt"
+	"io"
 	"log/slog"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -81,14 +88,24 @@ func signedBy(adapter registry.Adapter, art registry.Artifact) (registry.Signatu
 // verdict the verifier calls definitive (the Go checksum database naming
 // another hash), which is refused as an ErrContentMismatch. ok is false when
 // nothing applies (no recorder, or an adapter with nothing to check against).
-func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool, error) {
+//
+// digests are the stored file's, when known: a signature over metadata
+// vouches for the file only when the integrity it signs names those bytes,
+// so a verified signature whose integrity names other bytes is recorded
+// invalid. nil (judging before the bytes are read) skips the binding.
+func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool, digests *fileDigests) (signature.Record, bool, error) {
 	if g.Signatures == nil {
 		return signature.Record{}, false, nil
 	}
 	var rec signature.Record
 	var refusal error
 	if _, _, covered := signedBy(adapter, art); covered {
-		rec = g.Signatures.Verify(ctx, signatureScope(principal, art), newSignatureSource(g, principal, art, adapter))
+		src := newSignatureSource(g, principal, art, adapter)
+		rec = g.Signatures.Verify(ctx, signatureScope(principal, art), src)
+		if rec.State == signature.StateVerified && digests != nil && !digests.namedBy(src.signed.Integrity) {
+			rec = signature.Record{State: signature.StateInvalid, Scheme: rec.Scheme, KeyID: rec.KeyID, VerifiedAt: rec.VerifiedAt,
+				Reason: "the signed integrity does not name the stored file"}
+		}
 	} else if cv, ok := contentVerifierFor(adapter, art); ok {
 		var v registry.Verification
 		rec, v = g.judgeContentVerdict(ctx, principal, cv, art, adapter, spool)
@@ -102,6 +119,61 @@ func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal,
 		slog.WarnContext(ctx, "upstream verification failed", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "scheme", rec.Scheme, "state", rec.State, "reason", rec.Reason)
 	}
 	return rec, true, refusal
+}
+
+// fileDigests are a stored file's digests.
+type fileDigests struct{ sha1, sha256, sha512 []byte }
+
+// digestsOf is the digests of r's bytes.
+func digestsOf(r io.Reader) (*fileDigests, error) {
+	h1, h256, h512 := sha1.New(), sha256.New(), sha512.New() //nolint:gosec // npm integrity may be sha1 // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
+	if _, err := io.Copy(io.MultiWriter(h1, h256, h512), r); err != nil {
+		return nil, err
+	}
+	return &fileDigests{sha1: h1.Sum(nil), sha256: h256.Sum(nil), sha512: h512.Sum(nil)}, nil
+}
+
+// namedBy reports whether sri, one or more space-separated
+// "<algorithm>-<base64>" values, names these digests.
+func (d *fileDigests) namedBy(sri string) bool {
+	for _, v := range strings.Fields(sri) {
+		algo, b64, ok := strings.Cut(v, "-")
+		if !ok {
+			continue
+		}
+		b64, _, _ = strings.Cut(b64, "?")
+		got, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			continue
+		}
+		var want []byte
+		switch algo {
+		case "sha512":
+			want = d.sha512
+		case "sha256":
+			want = d.sha256
+		case "sha1":
+			want = d.sha1
+		}
+		if want != nil && bytes.Equal(got, want) {
+			return true
+		}
+	}
+	return false
+}
+
+// storedDigests is the digests of the object at key in the tenant's storage.
+func (g *Gateway) storedDigests(ctx context.Context, principal auth.Principal, key string) (*fileDigests, error) {
+	store, err := g.TenantStorage(ctx, principal.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	rc, err := store.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rc.Close() }()
+	return digestsOf(rc)
 }
 
 // saveSignature keeps rec with the cached file, best-effort: a record that
@@ -273,7 +345,18 @@ func (l *signatureLookup) Verify(ctx context.Context) signature.Record {
 		// Judged on the file's own bytes, read back from storage.
 		rec = l.g.verifyStoredContent(ctx, l.principal, l.art, l.adapter, l.key, cv)
 	} else {
-		rec, _, _ = l.g.verifySignature(ctx, l.principal, l.art, l.adapter, nil)
+		// Bound to the stored bytes when there are some to read.
+		var digests *fileDigests
+		if l.key != "" {
+			d, err := l.g.storedDigests(ctx, l.principal, l.key)
+			if err != nil {
+				rec = signature.Record{State: signature.StateUnverifiable, Reason: "the cached file could not be read to check its signature", VerifiedAt: time.Now()}
+				l.fresh = &rec
+				return rec
+			}
+			digests = d
+		}
+		rec, _, _ = l.g.verifySignature(ctx, l.principal, l.art, l.adapter, nil, digests)
 	}
 	if l.key != "" {
 		l.g.saveSignature(ctx, l.principal, l.key, rec)
@@ -288,6 +371,8 @@ type adapterSignatureSource struct {
 	principal auth.Principal
 	art       registry.Artifact
 	adapter   registry.Adapter
+	// signed is the last signed version Signed returned.
+	signed registry.SignedVersion
 }
 
 func newSignatureSource(g *Gateway, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) *adapterSignatureSource {
@@ -303,7 +388,11 @@ func (s *adapterSignatureSource) Signed(ctx context.Context) (registry.SignedVer
 	if err != nil {
 		return registry.SignedVersion{}, fmt.Errorf("cache: look up signatures: %w", err)
 	}
-	return sa.SignedVersion(s.art, body)
+	signed, err := sa.SignedVersion(s.art, body)
+	if err == nil {
+		s.signed = signed
+	}
+	return signed, err
 }
 
 // Keys spends the same upstream budget a metadata fetch does: the

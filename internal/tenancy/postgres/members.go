@@ -589,6 +589,22 @@ func countTrue(bs []bool) int {
 	return n
 }
 
+// RevokeTokensOfUser revokes every live API token userID created, in any
+// tenant, and reports how many were still usable.
+func (s *Store) RevokeTokensOfUser(ctx context.Context, userID string) (int, error) {
+	var live []bool
+	err := s.db.NewRaw(`UPDATE api_tokens SET revoked_at = now()
+WHERE created_by = ? AND revoked_at IS NULL
+RETURNING (expires_at IS NULL OR expires_at > now())`, userID).Scan(ctx, &live)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		if isInvalidUUID(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+	return countTrue(live), nil
+}
+
 func (s *Store) RemoveMember(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
 	return s.removeMember(ctx, tenantID, userID, false)
 }

@@ -263,9 +263,31 @@ type Handler struct {
 	SSOLinked func(ctx context.Context, userID string) (bool, error)
 }
 
+// ErrSessionExpired is returned when a session would be minted from one
+// that has already reached its absolute expiry.
+var ErrSessionExpired = errors.New("githubauth: the session this was started from has expired; sign in again")
+
 // ErrEmailClaimed is returned when the organization's user for a GitHub
 // email is one an IdP of that organization signs in as.
 var ErrEmailClaimed = errors.New("githubauth: this email belongs to an account that signs in through the organization's identity provider")
+
+// endPriorAccess revokes userID's sessions and API tokens before a GitHub
+// identity is linked to it. Linking makes the account the GitHub user's, and
+// whoever reached it before (an IdP that asserted the email, or the owner of
+// an organization created from such a session) must not keep a way in.
+func (h *Handler) endPriorAccess(ctx context.Context, userID string) error {
+	if h.Sessions != nil {
+		if err := h.Sessions.RevokeAllForUser(ctx, userID); err != nil {
+			return err
+		}
+	}
+	if r, ok := h.Tenancy.(tenancy.TokenRevoker); ok {
+		if _, err := r.RevokeTokensOfUser(ctx, userID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // refuseSSOLinkedEmail returns ErrEmailClaimed when organizationID's user
 // for email is one an IdP signs in as.
@@ -837,6 +859,9 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 	if err != nil {
 		return "", "", err
 	}
+	if err := h.endPriorAccess(ctx, user.ID); err != nil {
+		return "", "", err
+	}
 	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
 		return "", "", err
 	}
@@ -913,6 +938,9 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 	if err != nil {
 		return "", "", err
 	}
+	if err := h.endPriorAccess(ctx, user.ID); err != nil {
+		return "", "", err
+	}
 	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
 		return "", "", err
 	}
@@ -940,7 +968,7 @@ const postLoginRedirectPath = "/dashboard/"
 // necessarily Config.DefaultTenantID — a self-signup login's tenant is
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
-	if err := h.createSession(c, userID, tenantID, profile); err != nil {
+	if err := h.createSession(c, userID, tenantID, profile, time.Time{}); err != nil {
 		writeLoginInternalError(c, err, "github oauth: creating session failed", redirectPath)
 		return
 	}
@@ -957,7 +985,10 @@ func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profil
 // CompleteSelectOrganization) can create a session too without also
 // getting signIn's HTML-redirect response — those write their own JSON
 // body instead, matching every other POST action in this codebase.
-func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile) error {
+//
+// notAfter, when set, caps the session's absolute lifetime: a session minted
+// from another one ends no later than it.
+func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile, notAfter time.Time) error {
 	ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.create_session", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()
 
@@ -971,6 +1002,13 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 	} else {
 		slog.WarnContext(ctx, "resolving effective settings for session lifetimes failed — using configured defaults",
 			"tenant_id", tenantID, "error", err)
+	}
+	if !notAfter.IsZero() {
+		remaining := time.Until(notAfter)
+		if remaining <= 0 {
+			return ErrSessionExpired
+		}
+		maxLifetime = min(maxLifetime, remaining)
 	}
 
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,

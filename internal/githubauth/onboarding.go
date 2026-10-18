@@ -71,8 +71,13 @@ type OnboardingToken struct {
 	// CompleteOnboarding and githubOnboardingInfoHandler's
 	// has_existing_membership field), not a user_id to reuse.
 	IsAdditionalOrganization bool
-	ExpiresAt                time.Time
-	Nonce                    string
+	// NotAfter, when set, is the absolute expiry of the session the token
+	// was minted from: the session redeeming it creates ends no later, so a
+	// new organization cannot restart a sign-in's lifetime. Zero for a token
+	// minted at GitHub sign-in.
+	NotAfter  time.Time
+	ExpiresAt time.Time
+	Nonce     string
 }
 
 // SelectOrganizationToken carries a returning GitHub identity that has
@@ -417,6 +422,9 @@ func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID stri
 			}
 		}
 		if !linked {
+			if err := h.endPriorAccess(ctx, target.ID); err != nil {
+				return UserInvite{}, err
+			}
 			profile := Profile{Login: identity.ExternalLogin, Name: identity.Name, AvatarURL: identity.AvatarURL}
 			if _, err := h.Store.CreateIdentity(ctx, identity.ExternalSubject, target.ID, offer.Tenant.OrganizationID, profile); err != nil {
 				return UserInvite{}, err
@@ -459,8 +467,8 @@ func (h *Handler) DeclineInviteForUser(ctx context.Context, userID, inviteID str
 // shared final step, exported for internal/api's JSON endpoints to call
 // (see createSession's doc for why signIn's own HTML-redirect shape
 // doesn't fit those callers).
-func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string, profile Profile) error {
-	return h.createSession(c, userID, tenantID, profile)
+func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string, profile Profile, notAfter time.Time) error {
+	return h.createSession(c, userID, tenantID, profile, notAfter)
 }
 
 // CompleteSelectOrganization resolves which of t.Subject's several
@@ -578,8 +586,24 @@ func SignOnboardingToken(t OnboardingToken) string {
 		"eu":  {isAdditional},
 		"x":   {strconv.FormatInt(t.ExpiresAt.Unix(), 10)},
 		"n":   {t.Nonce},
-	}.Encode()
-	return encodeSignedPayload(payload)
+	}
+	if !t.NotAfter.IsZero() {
+		payload.Set("na", strconv.FormatInt(t.NotAfter.Unix(), 10))
+	}
+	return encodeSignedPayload(payload.Encode())
+}
+
+// parseNotAfter reads a token's optional session cutoff.
+func parseNotAfter(vals url.Values) (time.Time, error) {
+	raw := vals.Get("na")
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	sec, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return time.Time{}, errors.New("githubauth: malformed session cutoff")
+	}
+	return time.Unix(sec, 0), nil
 }
 
 // ParseAndConsumeOnboardingToken reverses SignOnboardingToken, rejecting
@@ -602,6 +626,10 @@ func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
 	if err != nil {
 		return OnboardingToken{}, err
 	}
+	notAfter, err := parseNotAfter(vals)
+	if err != nil {
+		return OnboardingToken{}, err
+	}
 	nonce := vals.Get("n")
 	if consumeNonce(&onboardingConsumedMu, onboardingConsumed, nonce, expiresAt) {
 		return OnboardingToken{}, errors.New("githubauth: onboarding token has already been used")
@@ -613,6 +641,7 @@ func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
 		Name:                     vals.Get("nm"),
 		AvatarURL:                vals.Get("av"),
 		IsAdditionalOrganization: vals.Get("eu") != "",
+		NotAfter:                 notAfter,
 		ExpiresAt:                expiresAt,
 		Nonce:                    nonce,
 	}, nil
@@ -635,6 +664,10 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 	if err != nil {
 		return OnboardingToken{}, err
 	}
+	notAfter, err := parseNotAfter(vals)
+	if err != nil {
+		return OnboardingToken{}, err
+	}
 	return OnboardingToken{
 		Subject:                  vals.Get("sub"),
 		Email:                    vals.Get("em"),
@@ -642,6 +675,7 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 		Name:                     vals.Get("nm"),
 		AvatarURL:                vals.Get("av"),
 		IsAdditionalOrganization: vals.Get("eu") != "",
+		NotAfter:                 notAfter,
 		ExpiresAt:                expiresAt,
 		Nonce:                    vals.Get("n"),
 	}, nil

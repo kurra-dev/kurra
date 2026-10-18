@@ -120,20 +120,84 @@ func metadataOf(raw map[string]any) (Metadata, error) {
 // index.yaml, would not read back: one chart must not make the index
 // unparseable for every chart of the registry.
 func indexable(raw map[string]any) error {
+	_, err := indexEntryOf(raw)
+	return err
+}
+
+// chartMetadata is the metadata Helm reads from an index entry, typed as
+// Helm's chart.Metadata types it: a field of another type fails Helm's decode
+// of the whole index.
+type chartMetadata struct {
+	Name         string            `json:"name,omitempty"`
+	Home         string            `json:"home,omitempty"`
+	Sources      []string          `json:"sources,omitempty"`
+	Version      string            `json:"version,omitempty"`
+	Description  string            `json:"description,omitempty"`
+	Keywords     []string          `json:"keywords,omitempty"`
+	Maintainers  []chartMaintainer `json:"maintainers,omitempty"`
+	Icon         string            `json:"icon,omitempty"`
+	APIVersion   string            `json:"apiVersion,omitempty"`
+	Condition    string            `json:"condition,omitempty"`
+	Tags         string            `json:"tags,omitempty"`
+	AppVersion   string            `json:"appVersion,omitempty"`
+	Deprecated   bool              `json:"deprecated,omitempty"`
+	Annotations  map[string]string `json:"annotations,omitempty"`
+	KubeVersion  string            `json:"kubeVersion,omitempty"`
+	Dependencies []chartDependency `json:"dependencies,omitempty"`
+	Type         string            `json:"type,omitempty"`
+}
+
+type chartMaintainer struct {
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+	URL   string `json:"url,omitempty"`
+}
+
+type chartDependency struct {
+	Name         string   `json:"name"`
+	Version      string   `json:"version,omitempty"`
+	Repository   string   `json:"repository"`
+	Condition    string   `json:"condition,omitempty"`
+	Tags         []string `json:"tags,omitempty"`
+	Enabled      bool     `json:"enabled,omitempty"`
+	ImportValues []any    `json:"import-values,omitempty"`
+	Alias        string   `json:"alias,omitempty"`
+}
+
+// indexEntryOf is raw as the classic index lists it: only the fields of
+// chart.Metadata, each typed as Helm types it, so the entry decodes for every
+// Helm client. A known field of the wrong type is an error; an unknown one is
+// left out. The entry must also read back from the index's YAML.
+func indexEntryOf(raw map[string]any) (map[string]any, error) {
 	if err := plainText(raw); err != nil {
-		return err
+		return nil, err
 	}
-	out, err := yaml.Marshal(map[string]any{"entries": map[string]any{"c": []any{raw}}})
+	b, err := json.Marshal(raw)
 	if err != nil {
-		return fmt.Errorf("helmhosted: the chart metadata cannot be indexed: %w", err)
+		return nil, fmt.Errorf("helmhosted: the chart metadata cannot be indexed: %w", err)
+	}
+	var md chartMetadata
+	if err := json.Unmarshal(b, &md); err != nil {
+		return nil, fmt.Errorf("helmhosted: the chart metadata has a field Helm reads as another type: %w", err)
+	}
+	if b, err = json.Marshal(md); err != nil {
+		return nil, fmt.Errorf("helmhosted: the chart metadata cannot be indexed: %w", err)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(b, &entry); err != nil {
+		return nil, fmt.Errorf("helmhosted: the chart metadata cannot be indexed: %w", err)
+	}
+	out, err := yaml.Marshal(map[string]any{"entries": map[string]any{"c": []any{entry}}})
+	if err != nil {
+		return nil, fmt.Errorf("helmhosted: the chart metadata cannot be indexed: %w", err)
 	}
 	var back struct {
 		Entries map[string][]map[string]any `yaml:"entries"`
 	}
 	if err := yamlv3.Unmarshal(out, &back); err != nil || len(back.Entries["c"]) != 1 {
-		return errors.New("helmhosted: the chart metadata does not survive the index")
+		return nil, errors.New("helmhosted: the chart metadata does not survive the index")
 	}
-	return nil
+	return entry, nil
 }
 
 // plainText refuses control characters, and line breaks in keys, anywhere in
