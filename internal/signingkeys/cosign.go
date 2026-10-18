@@ -83,6 +83,24 @@ func parseCosignAt(data []byte, now time.Time) (ParsedKey, error) {
 	}, nil
 }
 
+// CosignPublicKeys returns the public keys of the non-revoked cosign keys in
+// keys, and the registered key each came from, for a verifier that takes keys
+// and not records. A key whose PEM cannot be read is left out.
+func CosignPublicKeys(keys []Key) (pubs []crypto.PublicKey, from []Key) {
+	for _, k := range Active(keys, KeyTypeCosign) {
+		block, _ := pem.Decode([]byte(k.PublicKey))
+		if block == nil {
+			continue
+		}
+		pub, err := x509.ParsePKIXPublicKey(block.Bytes)
+		if err != nil {
+			continue
+		}
+		pubs, from = append(pubs, pub), append(from, k)
+	}
+	return pubs, from
+}
+
 // VerifyCosign checks sig, the raw bytes of a cosign signature, over payload
 // against every non-revoked cosign key and returns the first that verifies. An
 // ECDSA signature is ASN.1 DER over the SHA-256 of payload, an RSA one PKCS#1

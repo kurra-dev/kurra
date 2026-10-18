@@ -6,7 +6,10 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"sync"
 )
 
@@ -42,6 +45,33 @@ func CosignPublicKey() string {
 		panic(err)
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
+}
+
+// cosignKeyBundle is the bundle `cosign sign --key ... --new-bundle-format`
+// writes for statement: a DSSE envelope signed with the key, and a hint of the
+// key where a certificate would be.
+func cosignKeyBundle(key *ecdsa.PrivateKey, statement []byte) []byte {
+	const payloadType = "application/vnd.in-toto+json"
+	// DSSE signs the pre-authentication encoding of the payload, not the payload.
+	pae := fmt.Sprintf("DSSEv1 %d %s %d %s", len(payloadType), payloadType, len(statement), statement)
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		panic(err)
+	}
+	hint := sha256.Sum256(der)
+	out, err := json.Marshal(map[string]any{
+		"mediaType":            "application/vnd.dev.sigstore.bundle.v0.3+json",
+		"verificationMaterial": map[string]any{"publicKey": map[string]string{"hint": base64.StdEncoding.EncodeToString(hint[:])}},
+		"dsseEnvelope": map[string]any{
+			"payload":     base64.StdEncoding.EncodeToString(statement),
+			"payloadType": payloadType,
+			"signatures":  []map[string]string{{"sig": base64.StdEncoding.EncodeToString(cosignSign(key, []byte(pae)))}},
+		},
+	})
+	if err != nil {
+		panic(err)
+	}
+	return out
 }
 
 // cosignSign signs payload as cosign does with a key: ASN.1 DER ECDSA over its

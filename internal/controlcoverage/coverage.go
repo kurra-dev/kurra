@@ -282,8 +282,8 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        ecosystemLacks(noPushTime),
 		Advisory:          kurraLacks(noImageAdvisories),
 		License:           ecosystemLacks("An image has no per-artifact license source."),
-		RegistrySignature: partialKurra("The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. Notation signatures, and signatures attached to an image as OCI referrers or in cosign's bundle format, are not checked yet. Keyless cosign signatures are judged under the build attestation policy.").with(NeedsKeys),
-		BuildAttestation:  covered("Keyless cosign signature. Key-based and bundle-format signatures, referrer-attached signatures, Notation signatures and BuildKit's in-toto attestations are not checked."),
+		RegistrySignature: partialKurra("The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. Notation signatures are not checked yet. Keyless cosign signatures are judged under the build attestation policy.").with(NeedsKeys),
+		BuildAttestation:  covered("Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. Notation signatures and BuildKit's in-toto attestations are not checked."),
 	},
 	registries.Helm: {
 		DigestCheck:       partial("Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."),

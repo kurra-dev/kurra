@@ -1,0 +1,371 @@
+package oci
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
+	"github.com/kurra-dev/kurra/internal/sigstoreverify"
+)
+
+// Newer cosign stores a signature as a Sigstore bundle attached to the image as
+// an OCI 1.1 referrer: a manifest whose artifactType is the bundle media type,
+// whose subject is the image and whose one layer is the bundle. What it signs is
+// an in-toto statement about the image's digest with an empty predicate of the
+// type https://sigstore.dev/cosign/sign/v1, in a DSSE envelope. A keyless
+// signature carries a Fulcio certificate and is the build attestation; one made
+// with a key carries a hint of the key and is judged against the keys registered
+// on the mirror, as the registry signature.
+//
+// A registry that has the referrers API lists them at /v2/<name>/referrers/<digest>;
+// one that does not answers 404, and a client then reads the image index tagged
+// sha256-<hex> that other clients keep up to date.
+
+const (
+	bundleArtifactPrefix = "application/vnd.dev.sigstore.bundle"
+	bundleArtifactType   = "application/vnd.dev.sigstore.bundle.v0.3+json"
+	cosignSignPredicate  = "https://sigstore.dev/cosign/sign/v1"
+
+	// maxBundleReferrers bounds how many referrers of an image are read as
+	// bundles, maxBundleBytes the size of one bundle, and a referrers answer is
+	// read up to maxListingBytes. The first page of an answer is all that is read.
+	maxBundleReferrers = 16
+	maxBundleBytes     = 1 << 20
+
+	acceptIndex = "application/vnd.oci.image.index.v1+json"
+)
+
+// bundleLookup is the signature bundles published for one manifest as referrers.
+// err is set when the registry could not be asked, which says nothing about
+// whether there are any.
+type bundleLookup struct {
+	bundles []bundleInfo
+	err     error
+}
+
+// bundleInfo is one bundle of cosign signature, and which kind it is.
+type bundleInfo struct {
+	raw []byte
+	// keyless is true for a bundle with a certificate, false for one with a key.
+	keyless bool
+	// subject is the sha256 digest of the image the bundle's statement is
+	// about, as sha256:<hex>; empty when the statement names none.
+	subject string
+}
+
+// bundleLookup finds the signature bundles published for the manifest at
+// art.Path, reading them once for the records that look for them.
+func (a *Adapter) bundleLookup(ctx context.Context, art registry.Artifact, content registry.ContentFile) bundleLookup {
+	e := a.memo.entry(art.RegistryID+"|"+art.Name+"|"+art.Path, time.Now())
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.bundles != nil {
+		return *e.bundles
+	}
+	l := a.readBundles(ctx, art, content)
+	if l.err == nil {
+		e.bundles = &l
+	}
+	return l
+}
+
+func (a *Adapter) readBundles(ctx context.Context, art registry.Artifact, content registry.ContentFile) bundleLookup {
+	var cred *registry.Credential
+	if content.Credential != nil {
+		var err error
+		if cred, err = content.Credential(ctx); err != nil {
+			return bundleLookup{err: fmt.Errorf("the upstream credential could not be used to look for signature bundles")}
+		}
+	}
+	digest := strings.TrimPrefix(art.Path, "manifests/")
+	repo := func(path string) registry.Artifact {
+		return registry.Artifact{Ecosystem: art.Ecosystem, Name: art.Name, Path: path}
+	}
+
+	descriptors, err := a.referrersOf(ctx, repo, digest, cred)
+	if err != nil {
+		return bundleLookup{err: err}
+	}
+	var out []bundleInfo
+	considered := 0
+	for _, d := range descriptors {
+		if !strings.HasPrefix(d.ArtifactType, bundleArtifactPrefix) || !digestRef.MatchString(d.Digest) {
+			continue
+		}
+		if considered++; considered > maxBundleReferrers {
+			break
+		}
+		raw, err := a.bundleOf(ctx, repo, d.Digest, digest, cred)
+		if err != nil {
+			return bundleLookup{err: err}
+		}
+		if raw == nil {
+			continue
+		}
+		if info, ok := classifyBundle(raw); ok {
+			out = append(out, info)
+		}
+	}
+	return bundleLookup{bundles: out}
+}
+
+// referrerDescriptor is an entry of a referrers answer.
+type referrerDescriptor struct {
+	MediaType    string `json:"mediaType"`
+	Digest       string `json:"digest"`
+	ArtifactType string `json:"artifactType"`
+}
+
+// referrersOf lists what refers to digest: the referrers API, else the index
+// tagged sha256-<hex>. A registry with neither has none.
+func (a *Adapter) referrersOf(ctx context.Context, repo func(string) registry.Artifact, digest string, cred *registry.Credential) ([]referrerDescriptor, error) {
+	list := func(path string) (descriptors []referrerDescriptor, status int, err error) {
+		resp, err := a.requestResponse(ctx, http.MethodGet, repo(path), cred, http.Header{"Accept": {acceptIndex}})
+		if err != nil {
+			return nil, 0, fmt.Errorf("the registry could not be asked for this image's signature bundles")
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if resp.StatusCode != http.StatusOK {
+			return nil, resp.StatusCode, nil
+		}
+		body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, maxListingBytes)
+		if err != nil {
+			return nil, 0, fmt.Errorf("the registry's answer about this image's signature bundles could not be read")
+		}
+		var idx struct {
+			Manifests []referrerDescriptor `json:"manifests"`
+		}
+		if err := json.Unmarshal(body, &idx); err != nil {
+			return nil, 0, fmt.Errorf("the registry's answer about this image's signature bundles is malformed")
+		}
+		return idx.Manifests, http.StatusOK, nil
+	}
+
+	descriptors, status, err := list("referrers/" + digest + "?artifactType=" + url.QueryEscape(bundleArtifactType))
+	if err != nil {
+		return nil, err
+	}
+	switch status {
+	case http.StatusOK:
+		return descriptors, nil
+	case http.StatusNotFound:
+	default:
+		return nil, fmt.Errorf("the registry answered %d when asked for this image's signature bundles", status)
+	}
+
+	// No referrers API: the tag other clients keep the list under. Most images
+	// have none, and a HEAD answers that without a pull, as it does for the
+	// signature image.
+	tag := "manifests/" + strings.Replace(digest, ":", "-", 1)
+	head, err := a.requestResponse(ctx, http.MethodHead, repo(tag), cred, http.Header{"Accept": {acceptIndex}})
+	if err != nil {
+		return nil, fmt.Errorf("the registry could not be asked for this image's signature bundles")
+	}
+	_ = head.Body.Close()
+	switch head.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, nil
+	default:
+		return nil, fmt.Errorf("the registry answered %d when asked for this image's signature bundles", head.StatusCode)
+	}
+	descriptors, status, err = list(tag)
+	if err != nil {
+		return nil, err
+	}
+	switch status {
+	case http.StatusOK:
+		return descriptors, nil
+	case http.StatusNotFound:
+		return nil, nil
+	}
+	return nil, fmt.Errorf("the registry answered %d when asked for this image's signature bundles", status)
+}
+
+// bundleOf reads the bundle of a referrer manifest, held to its digest and to
+// the image it names as its subject. nil means this referrer is not a bundle of
+// this image.
+func (a *Adapter) bundleOf(ctx context.Context, repo func(string) registry.Artifact, manifestDigest, imageDigest string, cred *registry.Credential) ([]byte, error) {
+	body, err := a.readLimited(ctx, repo("manifests/"+manifestDigest), cred, maxManifestBytes)
+	if err != nil {
+		return nil, fmt.Errorf("a signature bundle's manifest could not be fetched")
+	}
+	if sum := sha256.Sum256(body); "sha256:"+hex.EncodeToString(sum[:]) != manifestDigest {
+		return nil, nil
+	}
+	var m struct {
+		Subject struct {
+			Digest string `json:"digest"`
+		} `json:"subject"`
+		Layers []struct {
+			MediaType string `json:"mediaType"`
+			Digest    string `json:"digest"`
+			Size      int64  `json:"size"`
+		} `json:"layers"`
+	}
+	if json.Unmarshal(body, &m) != nil || m.Subject.Digest != imageDigest {
+		return nil, nil
+	}
+	for _, l := range m.Layers {
+		if !strings.HasPrefix(l.MediaType, bundleArtifactPrefix) || !digestRef.MatchString(l.Digest) {
+			continue
+		}
+		if l.Size > maxBundleBytes {
+			return nil, nil
+		}
+		raw, err := a.readLimited(ctx, repo("blobs/"+l.Digest), cred, maxBundleBytes)
+		if err != nil {
+			return nil, fmt.Errorf("a signature bundle could not be fetched")
+		}
+		if sum := sha256.Sum256(raw); "sha256:"+hex.EncodeToString(sum[:]) != l.Digest {
+			return nil, nil
+		}
+		return raw, nil
+	}
+	return nil, nil
+}
+
+// classifyBundle says what kind of cosign signature raw is: a DSSE envelope of
+// an in-toto statement of the cosign signature type, with a certificate
+// (keyless) or the hint of a key. Any other bundle, an attestation of some
+// other kind or one that is not a statement, is not a signature and is ignored.
+func classifyBundle(raw []byte) (bundleInfo, bool) {
+	var doc struct {
+		VerificationMaterial struct {
+			Certificate          json.RawMessage `json:"certificate"`
+			X509CertificateChain json.RawMessage `json:"x509CertificateChain"`
+			PublicKey            json.RawMessage `json:"publicKey"`
+		} `json:"verificationMaterial"`
+		DSSE struct {
+			Payload     string `json:"payload"`
+			PayloadType string `json:"payloadType"`
+		} `json:"dsseEnvelope"`
+	}
+	if json.Unmarshal(raw, &doc) != nil || doc.DSSE.PayloadType != "application/vnd.in-toto+json" {
+		return bundleInfo{}, false
+	}
+	statement, err := base64.StdEncoding.DecodeString(doc.DSSE.Payload)
+	if err != nil {
+		return bundleInfo{}, false
+	}
+	var st struct {
+		PredicateType string `json:"predicateType"`
+		Subject       []struct {
+			Digest map[string]string `json:"digest"`
+		} `json:"subject"`
+	}
+	if json.Unmarshal(statement, &st) != nil || st.PredicateType != cosignSignPredicate {
+		return bundleInfo{}, false
+	}
+	var subject string
+	for _, s := range st.Subject {
+		if h := s.Digest["sha256"]; h != "" {
+			subject = "sha256:" + h
+			break
+		}
+	}
+	vm := doc.VerificationMaterial
+	switch {
+	case len(vm.Certificate) > 0 || len(vm.X509CertificateChain) > 0:
+		return bundleInfo{raw: raw, keyless: true, subject: subject}, true
+	case len(vm.PublicKey) > 0:
+		return bundleInfo{raw: raw, subject: subject}, true
+	}
+	return bundleInfo{}, false
+}
+
+// verifyBundlesKeyless judges the keyless bundles published for the manifest as
+// its build attestation. NotApplicable means there are none.
+func (a *Adapter) verifyBundlesKeyless(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
+	v := registry.Verification{Scheme: registry.SchemeAttestation, State: registry.VerificationNotApplicable}
+	l := a.bundleLookup(ctx, art, content)
+	if l.err != nil {
+		v.State, v.Reason = registry.VerificationUnverifiable, l.err.Error()
+		return v
+	}
+	digest := strings.TrimPrefix(art.Path, "manifests/")
+	sum, _ := hex.DecodeString(strings.TrimPrefix(digest, "sha256:"))
+	var failed, unjudged bool
+	for _, b := range l.bundles {
+		if !b.keyless {
+			continue
+		}
+		if b.subject != digest {
+			failed = true // it is about another image
+			continue
+		}
+		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b.raw, Algorithm: "sha256", Digest: sum, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
+		switch {
+		case err == nil && id.PredicateType == cosignSignPredicate:
+			v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
+			a.noteChildren(ctx, art, digest, LineageAttestation, v.KeyID, content.Path)
+			return v
+		case err == nil:
+			failed = true
+		case errors.Is(err, sigstoreverify.ErrInvalid):
+			failed = true
+		default:
+			unjudged = true
+		}
+	}
+	switch {
+	case failed:
+		v.State, v.Reason = registry.VerificationInvalid, "the image's signature bundle does not verify"
+	case unjudged:
+		v.State, v.Reason = registry.VerificationUnverifiable, "the image's signature bundle could not be verified"
+	}
+	return v
+}
+
+// verifyBundlesKey judges the key-based bundles published for the manifest
+// against keys, its registry signature. NotApplicable means there are none.
+func (a *Adapter) verifyBundlesKey(ctx context.Context, art registry.Artifact, content registry.ContentFile, keys []signingkeys.Key) registry.Verification {
+	v := registry.Verification{Scheme: registry.SchemeSignature, State: registry.VerificationNotApplicable}
+	l := a.bundleLookup(ctx, art, content)
+	if l.err != nil {
+		v.State, v.Reason = registry.VerificationUnverifiable, l.err.Error()
+		return v
+	}
+	pubs, from := signingkeys.CosignPublicKeys(keys)
+	digest := strings.TrimPrefix(art.Path, "manifests/")
+	sum, _ := hex.DecodeString(strings.TrimPrefix(digest, "sha256:"))
+	var found, unregistered, namesOther bool
+	for _, b := range l.bundles {
+		if b.keyless {
+			continue
+		}
+		found = true
+		if b.subject != digest {
+			namesOther = true // it is about another image
+			continue
+		}
+		res, err := sigstoreverify.VerifyKeyed(b.raw, "sha256", sum, pubs)
+		switch {
+		case err == nil && res.PredicateType == cosignSignPredicate:
+			v.State, v.KeyID = registry.VerificationVerified, from[res.Key].Fingerprint
+			a.noteChildren(ctx, art, digest, LineageSignature, v.KeyID, content.Path)
+			return v
+		default:
+			unregistered = true
+		}
+	}
+	switch {
+	case found && namesOther:
+		v.State, v.Reason = registry.VerificationInvalid, "the image's key-based signature bundle is about another image"
+	case found && unregistered:
+		// A bundle names its key only by a hint, so one that no registered key
+		// verifies was made by another key, or altered.
+		v.State, v.Reason = registry.VerificationUnverifiable, "the image's key-based signature bundle is not by a key registered on this mirror"
+	}
+	return v
+}

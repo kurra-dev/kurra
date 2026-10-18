@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/sigstoreverify"
@@ -62,8 +63,20 @@ type signatureManifest struct {
 }
 
 // verifyCosign judges the keyless cosign signature of the manifest at
-// content.Path: the build attestation of an image or a chart.
+// content.Path: the build attestation of an image or a chart. It is read from
+// the signature image, and failing that from a signature bundle published as a
+// referrer.
 func (a *Adapter) verifyCosign(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
+	legacy := a.verifyCosignLegacy(ctx, art, content)
+	if legacy.State == registry.VerificationVerified || legacy.State == registry.VerificationNotApplicable {
+		return legacy
+	}
+	return bestOf(legacy, a.verifyBundlesKeyless(ctx, art, content))
+}
+
+// verifyCosignLegacy is verifyCosign for the signature image tagged
+// sha256-<digest>.sig.
+func (a *Adapter) verifyCosignLegacy(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeAttestation}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason
@@ -161,13 +174,44 @@ type signatureImage struct {
 	cred *registry.Credential
 }
 
-// fetchSignatureImage reads the signature image published for the manifest at
+// imageLookup is what reading a manifest's signature image found: the image, or
+// when there is none to read, the state to report and why.
+type imageLookup struct {
+	img    signatureImage
+	state  registry.VerificationState
+	reason string
+}
+
+// fetchSignatureImage returns the signature image published for the manifest at
 // art.Path: the manifest tagged sha256-<digest>.sig. When there is none to read
 // it returns the verdict instead, under scheme: unsigned when the registry has
 // none, unverifiable when it could not be asked, invalid when it is malformed.
 func (a *Adapter) fetchSignatureImage(ctx context.Context, art registry.Artifact, content registry.ContentFile, scheme string) (signatureImage, *registry.Verification) {
-	early := func(state registry.VerificationState, reason string) (signatureImage, *registry.Verification) {
-		return signatureImage{}, &registry.Verification{Scheme: scheme, State: state, Reason: reason}
+	l := a.imageLookup(ctx, art, content)
+	if l.state != "" {
+		return signatureImage{}, &registry.Verification{Scheme: scheme, State: l.state, Reason: l.reason}
+	}
+	return l.img, nil
+}
+
+// imageLookup reads the signature image once for the records that look for it.
+func (a *Adapter) imageLookup(ctx context.Context, art registry.Artifact, content registry.ContentFile) imageLookup {
+	e := a.memo.entry(art.RegistryID+"|"+art.Name+"|"+art.Path, time.Now())
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.image != nil {
+		return *e.image
+	}
+	l := a.readSignatureImage(ctx, art, content)
+	if l.state != registry.VerificationUnverifiable {
+		e.image = &l
+	}
+	return l
+}
+
+func (a *Adapter) readSignatureImage(ctx context.Context, art registry.Artifact, content registry.ContentFile) imageLookup {
+	early := func(state registry.VerificationState, reason string) imageLookup {
+		return imageLookup{state: state, reason: reason}
 	}
 	sigArt := art
 	sigArt.Path = "manifests/sha256-" + strings.TrimPrefix(strings.TrimPrefix(art.Path, "manifests/"), "sha256:") + ".sig"
@@ -203,7 +247,7 @@ func (a *Adapter) fetchSignatureImage(ctx context.Context, art registry.Artifact
 	if err := json.Unmarshal(body, &sm); err != nil {
 		return early(registry.VerificationInvalid, "the image's signature manifest is malformed")
 	}
-	return signatureImage{sm: sm, cred: cred}, nil
+	return imageLookup{img: signatureImage{sm: sm, cred: cred}}
 }
 
 // noteChildren remembers the manifests a verified index lists, best-effort: a

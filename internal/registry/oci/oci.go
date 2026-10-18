@@ -54,6 +54,9 @@ type Adapter struct {
 	// chart's provenance file is verified against. Nil means the adapter is
 	// not bound to a registry and checks no provenance file.
 	Keys signingkeys.Provider
+
+	// memo keeps for a moment what was read to find a manifest's signatures.
+	memo sigMemo
 }
 
 // New returns an Adapter for one configured mirror.
