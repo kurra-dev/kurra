@@ -69,17 +69,18 @@ func (Adapter) ReservationPattern(name string) string {
 
 // Supports implements engine.Adapter. Images are pulled by the digest their
 // tag resolves to. An image's registry signature is a cosign signature made
-// with a key registered on the mirror. Its keyless cosign signature is judged
-// under the build attestation policy; one that verifies is by the suite's own
-// Sigstore, which a mirror trusts only once the organization sets its trust
-// root. An image is pushed and its tag deleted with skopeo; a tag can be
-// pushed again.
+// with a key registered on the mirror, found as a signature image or, in
+// cosign's bundle format, as an OCI referrer. Its keyless cosign signature is
+// judged under the build attestation policy; one that verifies is by the
+// suite's own Sigstore, which a mirror trusts only once the organization sets
+// its trust root. An image is pushed and its tag deleted with skopeo; a tag can
+// be pushed again.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapBadSignature, engine.CapFallsBack,
 		engine.CapIntegrity, engine.CapMutableVersions, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapPublish,
-		engine.CapRedirectDelivery, engine.CapRegistrySignature, engine.CapSignedPackage, engine.CapTokenChallenge, engine.CapTyposquat,
-		engine.CapUnpublish, engine.CapUnsignedPackage, engine.CapUpstreamRefusalAs403:
+		engine.CapRedirectDelivery, engine.CapReferrerSignature, engine.CapRegistrySignature, engine.CapSignedPackage, engine.CapTokenChallenge,
+		engine.CapTyposquat, engine.CapUnpublish, engine.CapUnsignedPackage, engine.CapUpstreamRefusalAs403:
 		return true
 	}
 	return false
@@ -88,7 +89,9 @@ func (Adapter) Supports(c engine.Capability) bool {
 // PrepareFixture implements engine.FixturePreparer: an image signed with the
 // suite's cosign key is verified against the key the mirror is given.
 func (Adapter) PrepareFixture(c *engine.Ctx, f engine.Fixture) {
-	if f != engine.FixtureSigned && f != engine.FixtureBadSignature {
+	switch f {
+	case engine.FixtureSigned, engine.FixtureBadSignature, engine.FixtureBundleSigned, engine.FixtureBundleWrongKey:
+	default:
 		return
 	}
 	c.Once("docker-cosign-key", func() {
@@ -153,6 +156,12 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref(ns + "/keysigned"), true
 	case engine.FixtureBadSignature:
 		return ref(ns + "/wrongkey"), true
+	case engine.FixtureBundleSigned:
+		return ref(ns + "/keybundle"), true
+	case engine.FixtureBundleWrongKey:
+		return ref(ns + "/wrongkeybundle"), true
+	case engine.FixtureBundleAttested:
+		return ref(ns + "/bundlesigned"), true
 	case engine.FixtureTransitive:
 		// Images stand alone; an image and the one it goes with are pulled
 		// together.

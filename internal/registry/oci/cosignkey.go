@@ -27,6 +27,9 @@ import (
 // cannot be told from an altered signature), and one whose payload does not
 // hold up is invalid. A keyless signature is not this record's: it is the
 // build attestation.
+//
+// The signature is read from the signature image tagged sha256-<digest>.sig,
+// and failing that from a signature bundle published as a referrer.
 func (a *Adapter) verifyCosignKey(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeSignature}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
@@ -47,6 +50,22 @@ func (a *Adapter) verifyCosignKey(ctx context.Context, art registry.Artifact, co
 	keys := signingkeys.Active(all, signingkeys.KeyTypeCosign)
 	if len(keys) == 0 {
 		return fail(registry.VerificationUnverifiable, reasonNoCosignKeys)
+	}
+
+	legacy := a.verifyCosignKeyLegacy(ctx, art, content, keys)
+	if legacy.State == registry.VerificationVerified {
+		return legacy
+	}
+	return bestOf(legacy, a.verifyBundlesKey(ctx, art, content, keys))
+}
+
+// verifyCosignKeyLegacy is verifyCosignKey for the signature image, against
+// keys, the cosign keys registered on the mirror.
+func (a *Adapter) verifyCosignKeyLegacy(ctx context.Context, art registry.Artifact, content registry.ContentFile, keys []signingkeys.Key) registry.Verification {
+	v := registry.Verification{Scheme: registry.SchemeSignature}
+	fail := func(state registry.VerificationState, reason string) registry.Verification {
+		v.State, v.Reason = state, reason
+		return v
 	}
 
 	digest := strings.TrimPrefix(art.Path, "manifests/")

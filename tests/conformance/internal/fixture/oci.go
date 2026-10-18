@@ -51,6 +51,16 @@ type OCIImage struct {
 	// WrongKey publishes a cosign signature made with a key pair a mirror is
 	// never given, so no registered key verifies it.
 	WrongKey bool
+	// BundleSigned publishes a signature in cosign's bundle format, attached as
+	// an OCI referrer: made keylessly by the suite's own Sigstore, which verifies
+	// against the trust root an organization is given for it and against no
+	// other.
+	BundleSigned bool
+	// KeyBundleSigned publishes a bundle made with the suite's cosign key, which
+	// a mirror verifies once it is given that key.
+	KeyBundleSigned bool
+	// WrongKeyBundle publishes a bundle made with a key no mirror is given.
+	WrongKeyBundle bool
 	// Chart serves a Helm chart: the layer is the chart archive, named by the
 	// last element of Repo, under Helm's media types.
 	Chart bool
@@ -79,6 +89,9 @@ func OCIDefaultImages() []OCIImage {
 		{Repo: "conf/signed", Signed: true},
 		{Repo: "conf/keysigned", KeySigned: true},
 		{Repo: "conf/wrongkey", WrongKey: true},
+		{Repo: "conf/bundlesigned", BundleSigned: true},
+		{Repo: "conf/keybundle", KeyBundleSigned: true},
+		{Repo: "conf/wrongkeybundle", WrongKeyBundle: true},
 	}...)
 	return append(images, ociDefaultCharts()...)
 }
@@ -129,6 +142,12 @@ type OCIBuilt struct {
 	SignatureTag     string
 	SignaturePayload []byte
 	PayloadDigest    string
+	// Bundle is the signature in cosign's bundle format, attached as a referrer
+	// whose manifest is BundleManifest, when the image has one.
+	Bundle               []byte
+	BundleDigest         string
+	BundleManifest       []byte
+	BundleManifestDigest string
 }
 
 func ociDigest(b []byte) string {
@@ -187,6 +206,9 @@ func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 	b.ManifestDigest = ociDigest(b.Manifest)
 	if img.BadSignature || img.Signed || img.KeySigned || img.WrongKey {
 		b.buildSignature()
+	}
+	if img.BundleSigned || img.KeyBundleSigned || img.WrongKeyBundle {
+		b.buildBundle()
 	}
 	return b
 }
@@ -292,6 +314,47 @@ func (b *OCIBuilt) buildSignature() {
 	b.Signature, _ = json.Marshal(m)
 }
 
+// buildBundle gives the image a signature in cosign's bundle format, as
+// `cosign sign --new-bundle-format` publishes it: an in-toto statement about the
+// image's digest with an empty predicate of cosign's signature type, in a DSSE
+// envelope, attached as a referrer whose artifact type is the bundle's media
+// type. A keyless one is made by the suite's own Sigstore, the others with a
+// cosign key.
+func (b *OCIBuilt) buildBundle() {
+	const bundleType = "application/vnd.dev.sigstore.bundle.v0.3+json"
+	statement := []byte(`{"_type":"https://in-toto.io/Statement/v1","subject":[{"digest":{"sha256":"` +
+		strings.TrimPrefix(b.ManifestDigest, "sha256:") + `"}}],"predicateType":"https://sigstore.dev/cosign/sign/v1","predicate":{}}`)
+	var err error
+	switch {
+	case b.Image.BundleSigned:
+		var trusted *sigstoretest.Authority
+		if trusted, _, err = sigstoretest.Shared(); err == nil {
+			b.Bundle, err = trusted.Bundle(sigstoretest.DefaultIdentity, statement)
+		}
+	default:
+		good, other := cosignKeys()
+		key := good
+		if b.Image.WrongKeyBundle {
+			key = other
+		}
+		b.Bundle = cosignKeyBundle(key, statement)
+	}
+	if err != nil {
+		panic(err)
+	}
+	b.BundleDigest = ociDigest(b.Bundle)
+	empty := []byte("{}")
+	b.BundleManifest, _ = json.Marshal(map[string]any{
+		"schemaVersion": 2,
+		"mediaType":     "application/vnd.oci.image.manifest.v1+json",
+		"artifactType":  bundleType,
+		"config":        map[string]any{"mediaType": "application/vnd.oci.empty.v1+json", "digest": ociDigest(empty), "size": len(empty)},
+		"layers":        []any{map[string]any{"mediaType": bundleType, "digest": b.BundleDigest, "size": len(b.Bundle)}},
+		"subject":       map[string]any{"mediaType": "application/vnd.oci.image.manifest.v1+json", "digest": b.ManifestDigest, "size": len(b.Manifest)},
+	})
+	b.BundleManifestDigest = ociDigest(b.BundleManifest)
+}
+
 // selfSignedPEM is a certificate that is not from Fulcio.
 func selfSignedPEM() string {
 	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -378,6 +441,9 @@ func (h *ociHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case strings.Contains(path, "/blobs/"):
 		repo, digest, _ := strings.Cut(path, "/blobs/")
 		h.blob(w, r, repo, digest)
+	case strings.Contains(path, "/referrers/"):
+		repo, digest, _ := strings.Cut(path, "/referrers/")
+		h.referrers(w, r, repo, digest)
 	case strings.HasSuffix(path, "/tags/list"):
 		repo := strings.TrimSuffix(path, "/tags/list")
 		b, ok := h.lookup(repo)
@@ -407,6 +473,8 @@ func (h *ociHandler) manifest(w http.ResponseWriter, r *http.Request, repo, ref 
 		body = b.Manifest
 	case b.Signature != nil && (ref == b.SignatureTag || ref == ociDigest(b.Signature)):
 		body = b.Signature
+	case b.BundleManifest != nil && ref == b.BundleManifestDigest:
+		body = b.BundleManifest
 	default:
 		ociError(w, http.StatusNotFound, "MANIFEST_UNKNOWN", "manifest unknown")
 		return
@@ -421,6 +489,36 @@ func (h *ociHandler) manifest(w http.ResponseWriter, r *http.Request, repo, ref 
 	}
 	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
 	_, _ = w.Write(body)
+}
+
+// referrers answers the referrers API: what refers to the image with digest. A
+// signature bundle does, for an image that has one; every other answer is an
+// empty list, as a registry that has the API gives.
+func (h *ociHandler) referrers(w http.ResponseWriter, r *http.Request, repo, digest string) {
+	b, ok := h.lookup(repo)
+	if !ok {
+		ociError(w, http.StatusNotFound, "NAME_UNKNOWN", "repository name not known to registry")
+		return
+	}
+	manifests := []any{}
+	if b.BundleManifest != nil && digest == b.ManifestDigest {
+		manifests = append(manifests, map[string]any{
+			"mediaType":    "application/vnd.oci.image.manifest.v1+json",
+			"digest":       b.BundleManifestDigest,
+			"size":         len(b.BundleManifest),
+			"artifactType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+		})
+	}
+	body, _ := json.Marshal(map[string]any{
+		"schemaVersion": 2,
+		"mediaType":     "application/vnd.oci.image.index.v1+json",
+		"manifests":     manifests,
+	})
+	w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
+	w.Header().Set("Content-Length", fmt.Sprint(len(body)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(body)
+	}
 }
 
 func (h *ociHandler) blob(w http.ResponseWriter, r *http.Request, repo, digest string) {
@@ -443,6 +541,8 @@ func (h *ociHandler) blob(w http.ResponseWriter, r *http.Request, repo, digest s
 		body = b.SignaturePayload
 	case b.ProvDigest:
 		body = b.Prov
+	case b.BundleDigest:
+		body = b.Bundle
 	case ociDigest([]byte("{}")):
 		body = []byte("{}")
 	default:

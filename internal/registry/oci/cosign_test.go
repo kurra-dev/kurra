@@ -149,15 +149,24 @@ func TestVerifyContent_AlteredSignatureIsInvalid(t *testing.T) {
 	}
 }
 
-func TestVerifyContent_UnsignedImageCostsOneHead(t *testing.T) {
+// An image nobody signed costs no pull: a HEAD for its signature image, a
+// request for its referrers and, where the registry has no referrers API, a HEAD
+// for the tag they are kept under.
+func TestVerifyContent_UnsignedImageCostsNoPull(t *testing.T) {
 	r := newSigRegistry(t)
 	r.sigTag = "something-else.sig"
 	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
 	if v.State != registry.VerificationUnsigned {
 		t.Fatalf("verify = %+v, want unsigned", v)
 	}
-	if saw := r.saw(); len(saw) != 1 || !strings.HasPrefix(saw[0], "HEAD ") {
-		t.Fatalf("requests = %v, want a single HEAD", saw)
+	saw := r.saw()
+	if len(saw) != 3 {
+		t.Fatalf("requests = %v, want three", saw)
+	}
+	for _, req := range saw {
+		if strings.HasPrefix(req, "GET ") && strings.Contains(req, "/manifests/") {
+			t.Fatalf("a manifest was pulled for an unsigned image: %v", saw)
+		}
 	}
 }
 

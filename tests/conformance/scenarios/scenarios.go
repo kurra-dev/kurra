@@ -28,6 +28,7 @@ func All() []*engine.Scenario {
 	all = append(all, licenseScenarios()...)
 	all = append(all, signatureScenarios()...)
 	all = append(all, attestationScenarios()...)
+	all = append(all, bundleScenarios()...)
 	all = append(all, tenancyScenarios()...)
 	return all
 }

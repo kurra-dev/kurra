@@ -68,6 +68,18 @@ const (
 	FixtureSigned Fixture = "signed"
 	// FixtureBadSignature carries a signature that does not verify.
 	FixtureBadSignature Fixture = "bad-signature"
+	// FixtureBundleSigned carries a signature in cosign's bundle format, attached
+	// as an OCI referrer and made with the key the registry is given (see
+	// CapReferrerSignature).
+	FixtureBundleSigned Fixture = "bundle-signed"
+	// FixtureBundleWrongKey carries a bundle made with a key the registry is
+	// never given.
+	FixtureBundleWrongKey Fixture = "bundle-wrong-key"
+	// FixtureBundleAttested carries a keyless signature in cosign's bundle
+	// format, attached as a referrer and made by the suite's own Sigstore: it
+	// verifies against the trust root an organization sets, and against
+	// Sigstore's public instance it does not.
+	FixtureBundleAttested Fixture = "bundle-attested"
 	// FixtureIndexSigned carries no signature of its own, in a repository whose
 	// signed index lists it (see CapIndexVouches).
 	FixtureIndexSigned Fixture = "index-signed"
@@ -188,6 +200,10 @@ const (
 	// CapRegistrySignature means the registry signature policy governs the
 	// ecosystem's mirrors.
 	CapRegistrySignature Capability = "registry-signature"
+	// CapReferrerSignature means the mirror finds a signature attached to an
+	// image as an OCI referrer, in cosign's bundle format
+	// (FixtureBundleSigned, FixtureBundleWrongKey, FixtureBundleAttested).
+	CapReferrerSignature Capability = "referrer-signature"
 	// CapLicense means kurra can read a package's license for the ecosystem,
 	// from the registry's metadata or deps.dev, so a license policy applies.
 	CapLicense Capability = "license"

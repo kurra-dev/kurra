@@ -262,16 +262,28 @@ func TestVerifyContent_APayloadThatIsNotItsDigestIsInvalid(t *testing.T) {
 	}
 }
 
-// An image nobody signed costs one HEAD, as for the keyless check.
-func TestVerifyContent_AnUnsignedImageCostsOneHead(t *testing.T) {
+// An image nobody signed costs no pull, and its registry signature and build
+// attestation, judged one after the other, read what they look for once.
+func TestVerifyContent_AnUnsignedImageCostsNoPullForEitherRecord(t *testing.T) {
 	digest := digestOf(imageManifest)
 	r := newSignatureRegistry(t, digest)
-	v := r.adapter("docker", cosignKeys(t, ecdsaSigner(t))).VerifyContent(context.Background(), imageArtOf("docker", digest), writeManifest(t, imageManifest))
-	if v.State != registry.VerificationUnsigned {
-		t.Fatalf("verify = %+v", v)
+	a := r.adapter("docker", cosignKeys(t, ecdsaSigner(t)))
+	art, file := imageArtOf("docker", digest), writeManifest(t, imageManifest)
+
+	if v := a.VerifyContent(context.Background(), art, file); v.State != registry.VerificationUnsigned {
+		t.Fatalf("registry signature = %+v", v)
 	}
-	if got := r.saw(); len(got) != 1 || !strings.HasPrefix(got[0], "HEAD ") {
-		t.Fatalf("requests = %v", got)
+	if v := a.VerifyAttestation(context.Background(), art, file); v.State != registry.VerificationUnsigned {
+		t.Fatalf("build attestation = %+v", v)
+	}
+	got := r.saw()
+	if len(got) != 3 {
+		t.Fatalf("requests = %v, want the three of one look", got)
+	}
+	for _, req := range got {
+		if strings.HasPrefix(req, "GET ") && strings.Contains(req, "/manifests/") {
+			t.Fatalf("a manifest was pulled for an unsigned image: %v", got)
+		}
 	}
 }
 
