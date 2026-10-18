@@ -373,6 +373,18 @@ file has, and package detail returns it as `registry_signature` with `enforced_a
 `verified` with the key that vouched for it, `unsigned` (the file carries no signature), `invalid`, or `unverifiable`
 (a signature, and no registered key to judge it against). A package published before this was kept reads `not_recorded`.
 
+**With no key registered**, a hosted registry cannot judge a signature, so it stores the file and keeps the signature
+`unverifiable` rather than refusing it. Registering a key is what turns checking on, and the `signature_policy: require`
+of a Maven or Helm registry is what makes a missing or unverified signature a refusal, so a registry that requires
+signatures needs a key first. Two ecosystems differ on purpose:
+
+- **Terraform providers** are refused at upload when no registered key verifies the provider's `SHA256SUMS`. The provider
+  registry protocol has a client install a provider only with a signing key and a signed `SHA256SUMS` from the registry,
+  so a provider stored unverified could never be installed, and refusing says so where it can be fixed.
+- **apk** accepts a package unchecked until the registry's first RSA key is registered. That key turns checking on: from
+  then on every upload must carry a signature a registered key verifies, or it is refused with `422`. Registering the
+  first key says so in a `warnings` entry of the response.
+
 Why the policies stop there:
 
 - What "verified" means differs. On a mirror a third party's key vouched for the file; on a hosted registry a key
@@ -381,7 +393,8 @@ Why the policies stop there:
   Terraform signs a version's checksums.
 - A mirror re-verifies a file without a record against its upstream on the next pull. A hosted registry has no upstream
   to re-verify against, so tightening a policy would refuse the tenant's own already-published packages.
-- What a hosted registry does when no key is registered is a separate decision, and a pull-time gate would encode it.
+- A registry with no key registered judges nothing (see above), so a pull-time gate would measure it against a rule it
+  chose itself.
 
 The per-registry settings are the control: the `signature_policy` (`verify`, `require`) of a hosted Maven registry (for
 `.asc` files) and of a hosted Helm registry (for a chart's `.prov` file), the `attestations` setting
