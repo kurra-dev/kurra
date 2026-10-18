@@ -110,7 +110,7 @@ func myInviteAction(deps Deps, auditAction string, act func(c *gin.Context, user
 		case errors.Is(err, githubauth.ErrInviteNotFound):
 			WriteError(c, http.StatusNotFound, CodeNotFound, "invite not found")
 			return
-		case errors.Is(err, githubauth.ErrEmailRequired):
+		case errors.Is(err, githubauth.ErrEmailRequired), errors.Is(err, githubauth.ErrEmailClaimed):
 			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
 			return
 		case err != nil:

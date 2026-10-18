@@ -380,31 +380,42 @@ func (e *Handler) serveStored(c *gin.Context, reg registries.Registry, p mavenpa
 // one is completed without the promotion check, so the requirement is applied
 // when it is read.
 func (e *Handler) refuseUnverifiedSnapshotFile(c *gin.Context, reg registries.Registry, p mavenpackage.Path, v mavenpackage.Version, f mavenpackage.File) bool {
+	refusal, err := e.snapshotRefusal(c.Request.Context(), reg, p, v, f)
+	switch {
+	case err != nil:
+		lookupFailed(c, "signatures of "+p.FilePath, err)
+		return true
+	case refusal != nil:
+		c.String(http.StatusForbidden, refusal.Error())
+		return true
+	}
+	return false
+}
+
+// snapshotRefusal is why a literal -SNAPSHOT content file of a ready snapshot
+// is refused at read time: it fails the registry's signature or provenance
+// requirement as it is stored now. nil when the file passes or the rule does
+// not apply; err is a failed lookup of its signatures.
+func (e *Handler) snapshotRefusal(ctx context.Context, reg registries.Registry, p mavenpackage.Path, v mavenpackage.Version, f mavenpackage.File) (refusal, err error) {
 	if !v.Snapshot || f.BuildID != "" || f.Kind != mavenpackage.KindContent {
-		return false
+		return nil, nil
 	}
 	if registries.MavenSignaturePolicy(reg.Settings) != registries.SignaturePolicyRequire &&
 		registries.AttestationPolicy(reg.Settings) != registries.AttestationsRequireValid {
-		return false
+		return nil, nil
 	}
-	ctx := c.Request.Context()
 	files := []mavenpackage.File{f}
 	for _, suffix := range []string{signatureSuffix, sigstoreSuffix} {
 		_, counterpart, err := e.Store.GetFile(ctx, reg.TenantID, reg.ID, p.GroupID, p.ArtifactID, p.Version, p.FilePath+suffix)
 		switch {
 		case errors.Is(err, mavenpackage.ErrNotFound):
 		case err != nil:
-			lookupFailed(c, "file "+p.FilePath+suffix, err)
-			return true
+			return nil, err
 		case counterpart.Served(v) && counterpart.BuildID == "":
 			files = append(files, counterpart)
 		}
 	}
-	if err := promotionCheck(reg)(v, files); err != nil {
-		c.String(http.StatusForbidden, err.Error())
-		return true
-	}
-	return false
+	return promotionCheck(reg)(v, files), nil
 }
 
 // fileClass is the delivery class of a deployed file: POMs and signatures

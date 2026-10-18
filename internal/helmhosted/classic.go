@@ -63,6 +63,12 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	}
 	entries := map[string][]map[string]any{}
 	for _, v := range live {
+		// Stored before pushes were held to it: left out rather than
+		// breaking the index for every chart.
+		if err := indexable(v.Metadata); err != nil {
+			slog.WarnContext(ctx, "helm index: leaving out a chart whose metadata cannot be indexed", "registry_id", reg.ID, "chart", v.Name, "version", v.Version, "err", err)
+			continue
+		}
 		// The chart's own metadata (keywords, maintainers, icon and the
 		// rest) first, then what kurra is authoritative for.
 		entry := make(map[string]any, len(v.Metadata)+4)

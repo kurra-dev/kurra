@@ -29,6 +29,9 @@ const (
 	helmConfigType = "application/vnd.cncf.helm.config.v1+json"
 	helmChartType  = "application/vnd.cncf.helm.chart.content.v1.tar+gzip"
 	helmProvType   = "application/vnd.cncf.helm.chart.provenance.v1.prov"
+	// helmLegacyChartType is the chart layer type Helm wrote before 3.8;
+	// Helm still pulls a chart that has it.
+	helmLegacyChartType = "application/tar+gzip"
 )
 
 // maxProvenanceBytes bounds a provenance file, which holds a chart's metadata,
@@ -180,14 +183,16 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 	var chartDigest, provDigest string
 	for _, l := range m.Layers {
 		switch l.MediaType {
-		case helmChartType:
+		case helmChartType, helmLegacyChartType:
 			chartDigest = l.Digest
 		case helmProvType:
 			provDigest = l.Digest
 		}
 	}
+	// A Helm config marks a chart whatever its layers say: one with no chart
+	// layer kurra knows has nothing a provenance file could vouch for.
 	if chartDigest == "" {
-		return fail(registry.VerificationNotApplicable, "")
+		return fail(registry.VerificationUnsigned, "the chart has no chart layer a provenance file can vouch for")
 	}
 
 	keys := signingkeys.Active(all, signingkeys.KeyTypeOpenPGP)

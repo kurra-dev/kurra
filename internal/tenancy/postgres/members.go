@@ -590,6 +590,14 @@ func countTrue(bs []bool) int {
 }
 
 func (s *Store) RemoveMember(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
+	return s.removeMember(ctx, tenantID, userID, false)
+}
+
+func (s *Store) RemoveMemberKeepingOrgRoles(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
+	return s.removeMember(ctx, tenantID, userID, true)
+}
+
+func (s *Store) removeMember(ctx context.Context, tenantID, userID string, keepOrgRoles bool) (tenancy.MemberRemoval, error) {
 	adminID, err := s.adminRoleID(ctx)
 	if err != nil {
 		return tenancy.MemberRemoval{}, err
@@ -597,6 +605,21 @@ func (s *Store) RemoveMember(ctx context.Context, tenantID, userID string) (tena
 
 	var out tenancy.MemberRemoval
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if keepOrgRoles {
+			// Serializes removals of the organization's members, so two
+			// tenants' removals of one user can't each count the other's
+			// membership as remaining.
+			var orgID string
+			if err := tx.NewRaw("SELECT organization_id FROM users WHERE id = ?", userID).Scan(ctx, &orgID); err != nil {
+				if errors.Is(err, sql.ErrNoRows) {
+					return tenancy.ErrNotFound
+				}
+				return err
+			}
+			if err := lockOrgMembers(ctx, tx, orgID); err != nil {
+				return err
+			}
+		}
 		admins, err := lockAdmins(ctx, tx, tenantID, adminID)
 		if err != nil {
 			return err
@@ -642,6 +665,15 @@ RETURNING (expires_at IS NULL OR expires_at > now())`, tenantID, userID).Scan(ct
 		if err := tx.NewRaw(`SELECT count(*) FROM memberships m JOIN tenants t ON t.id = m.tenant_id
 WHERE m.user_id = ? AND t.organization_id = ? AND t.deleted_at IS NULL`, userID, orgID).Scan(ctx, &remaining); err != nil {
 			return err
+		}
+		if remaining == 0 && keepOrgRoles {
+			var held bool
+			if err := tx.NewRaw("SELECT EXISTS (SELECT 1 FROM org_memberships WHERE user_id = ?)", userID).Scan(ctx, &held); err != nil {
+				return err
+			}
+			if held {
+				return tenancy.ErrLastOrgTenant
+			}
 		}
 		if remaining == 0 {
 			deleted, err := deleteUserWithoutOrgRole(ctx, tx, userID)

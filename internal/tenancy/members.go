@@ -72,6 +72,10 @@ func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent 
 // tenant without a holder of the system admin role.
 var ErrLastAdmin = errors.New("tenancy: change would leave the tenant without an admin")
 
+// ErrLastOrgTenant is returned when a removal would take the last live tenant
+// membership of a user who holds an organization role.
+var ErrLastOrgTenant = errors.New("tenancy: removal would leave an organization member without a tenant")
+
 // ErrEmailRequired is returned when a user would be created or matched by an
 // empty email. Users are unique per (organization, email), so an empty one
 // would join every email-less person of the organization into one user.
@@ -256,6 +260,12 @@ type MemberStore interface {
 	// member; ErrLastAdmin as ChangeMemberRole. The user row is deleted
 	// when this was their last membership in the organization.
 	RemoveMember(ctx context.Context, tenantID, userID string) (MemberRemoval, error)
+
+	// RemoveMemberKeepingOrgRoles is RemoveMember, refusing with
+	// ErrLastOrgTenant, inside the same transaction, to take the last live
+	// tenant membership of a user who holds an organization role: without
+	// one, none of their sessions or tokens verify.
+	RemoveMemberKeepingOrgRoles(ctx context.Context, tenantID, userID string) (MemberRemoval, error)
 
 	// CountSeats counts the organization's seats in use: distinct members
 	// across its live tenants, and live (unconsumed, unexpired) invites.

@@ -151,12 +151,13 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		Exec(ctx)
 
 	return auth.Principal{
-		TenantID:       row.TenantID,
-		OrganizationID: organizationID,
-		UserID:         row.UserID,
-		Role:           role,
-		RoleID:         roleID,
-		SessionID:      row.ID,
+		TenantID:         row.TenantID,
+		OrganizationID:   organizationID,
+		UserID:           row.UserID,
+		Role:             role,
+		RoleID:           roleID,
+		SessionID:        row.ID,
+		SessionExpiresAt: row.ExpiresAt,
 	}, nil
 }
 

@@ -59,6 +59,10 @@ type Principal struct {
 	// to exclude it from "log out of my other sessions"
 	// (RevokeAllForUserExcept).
 	SessionID string
+	// SessionExpiresAt is the verified session's absolute expiry, fixed when
+	// it was created; zero for a token. A session minted from this one (a
+	// tenant switch) must not outlive it.
+	SessionExpiresAt time.Time
 	// Permissions is this principal's resolved permission set. nil means
 	// it was never resolved (no rbac permission resolver wired into the
 	// with*Auth path that authenticated this principal); non-nil, even if

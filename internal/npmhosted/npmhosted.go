@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/fileversion"
@@ -230,6 +231,20 @@ func (e *Handler) ServeTarball(c *gin.Context, reg registries.Registry, name, ta
 		Failed: func(err error) { e.tarballFailed(c, name, version, err) },
 		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, name, v.Version, n, redirected) },
 	})
+}
+
+// HostedFileServed reports whether reg serves the tarball rec names: only a
+// ready version's, as ServeTarball serves it.
+func (e *Handler) HostedFileServed(ctx context.Context, reg registries.Registry, rec catalog.Record) (bool, error) {
+	version, ok := fileversion.NPM(rec.Name, rec.Path)
+	if !ok || npmpackage.TarballFilename(rec.Name, version) != rec.Path || rec.StorageKey != npmpackage.TarballKey(reg.ID, rec.Name, version) {
+		return false, nil
+	}
+	_, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, rec.Name, version)
+	if errors.Is(err, npmpackage.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // tarballFailed answers a failed read of a tarball's object: a missing object

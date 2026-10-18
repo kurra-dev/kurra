@@ -43,6 +43,8 @@ type fakeMemberTenancy struct {
 	addParams tenancy.AddMemberParams
 	addErr    error
 
+	removeKeepingOrgRoles bool
+
 	changeUser, changeRole string
 	changeResult           tenancy.RoleChange
 	changeErr              error
@@ -102,6 +104,11 @@ func (f *fakeMemberTenancy) ChangeMemberRole(ctx context.Context, tenantID, user
 func (f *fakeMemberTenancy) RemoveMember(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
 	f.removeUser = userID
 	return f.removeResult, f.removeErr
+}
+
+func (f *fakeMemberTenancy) RemoveMemberKeepingOrgRoles(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
+	f.removeKeepingOrgRoles = true
+	return f.RemoveMember(ctx, tenantID, userID)
 }
 
 func (f *fakeMemberTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {

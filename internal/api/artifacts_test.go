@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -816,6 +817,16 @@ func TestLookupArtifactHandler(t *testing.T) {
 	})
 }
 
+// servedNpm is an NpmHosted whose HostedFileServed answers served.
+type servedNpm struct {
+	NpmHosted
+	served bool
+}
+
+func (s *servedNpm) HostedFileServed(context.Context, registries.Registry, catalog.Record) (bool, error) {
+	return s.served, nil
+}
+
 func TestDownloadArtifactHandler(t *testing.T) {
 	rec := catalog.Record{
 		Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz",
@@ -864,15 +875,29 @@ func TestDownloadArtifactHandler(t *testing.T) {
 	// A file published to a hosted registry is asked for with hosted=true and
 	// needs the same pull permission as the ecosystem's mirrors'.
 	t.Run("a hosted file is downloaded with hosted=true and the ecosystem's pull permission", func(t *testing.T) {
+		regs := newFakeRegistryStore()
+		reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "internal", Ecosystem: registries.NPM, Kind: registries.KindHosted})
+		if err != nil {
+			t.Fatalf("create registry: %v", err)
+		}
+		key := reg.ID + "/npm/left-pad/left-pad-1.3.0.tgz"
 		hostedRec := rec
-		hostedRec.Ecosystem = "npm-published"
+		hostedRec.Ecosystem, hostedRec.StorageKey = "npm-published", key
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm-published/left-pad/1.3.0/left-pad-1.3.0.tgz": hostedRec}}
 		store := storagetest.NewPresignStore()
-		key := "t1/" + registry.Artifact{Ecosystem: "npm-published", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
 		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 			t.Fatalf("seed store: %v", err)
 		}
-		deps := Deps{Catalog: reader, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
+		hosted := &servedNpm{served: true}
+		deps := Deps{Catalog: reader, Registries: regs, NpmHosted: hosted, Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), PresignTTL: time.Minute}
+
+		// A file the registry no longer serves (removed, staged, refused)
+		// keeps its row and bytes but gets no URL.
+		hosted.served = false
+		if w := newRequest(deps, "ecosystem=npm&hosted=true&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"); w.Code != http.StatusNotFound {
+			t.Fatalf("a file the registry does not serve: status = %d, want 404 (body: %s)", w.Code, w.Body.String())
+		}
+		hosted.served = true
 
 		w := newRequest(deps, "ecosystem=npm&hosted=true&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
 		if w.Code != http.StatusOK {

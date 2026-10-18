@@ -249,7 +249,8 @@ func listReservationsHandler(deps Deps) gin.HandlerFunc {
 // removeReservationHandler releases a reserved name.
 //
 // @Summary		Remove a reservation
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Works whatever the
+// @Description	Requires the `registries:admin` permission on `tenant_id`, and `org_settings:write`
+// @Description	for an organization-wide reservation. Works whatever the
 // @Description	license state and the registry's state, so a removed registry's names can be
 // @Description	released. Removing a reservation does not delete anything already published; the
 // @Description	ever-hosted record keeps blocking mirrors for names that were published.
@@ -260,7 +261,7 @@ func listReservationsHandler(deps Deps) gin.HandlerFunc {
 // @Param			registry_id		path	string	true	"Registry ID"
 // @Param			reservation_id	path	string	true	"Reservation ID"
 // @Success		204
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch, insufficient permission, or an organization-wide reservation without org_settings:write"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/reservations/{reservation_id} [delete]
@@ -275,6 +276,21 @@ func removeReservationHandler(deps Deps) gin.HandlerFunc {
 		if err != nil {
 			writeRegistryError(c, err, "get registry")
 			return
+		}
+		// An organization-wide reservation is the organization's policy:
+		// lifting it takes what making it took.
+		if !HasPermission(PrincipalFrom(c), rbac.PermissionOrgSettingsWrite) {
+			existing, err := deps.Reservations.List(ctx, tenantID, reg.ID)
+			if err != nil {
+				writeReservationError(c, tenantID, err, "list reservations")
+				return
+			}
+			for _, r := range existing {
+				if r.ID == c.Param("reservation_id") && !r.TenantOnly {
+					WriteError(c, http.StatusForbidden, CodeForbidden, "removing an organization-wide reservation requires org_settings:write")
+					return
+				}
+			}
 		}
 		r, err := deps.Reservations.Remove(ctx, tenantID, reg.ID, c.Param("reservation_id"))
 		if err != nil {

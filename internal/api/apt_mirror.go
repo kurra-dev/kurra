@@ -286,12 +286,11 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 		if !aptControlAllowed(c, control, denied, failed) {
 			return
 		}
-		// With a deny list, kurra reads each package's control file before
-		// serving it, so the package always streams.
-		serveArtifactWithAdapter(c, deps, art, adapter, registries.RouteMetadata, http.StatusNotFound, http.StatusGone)
-		return
 	}
 
+	// The fetch is its own upstream read, so what it returns is checked again:
+	// an upstream must not answer the peek with one package and the fetch
+	// with another. With a deny list the package always streams.
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound, http.StatusGone) {
 		return
@@ -304,6 +303,12 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 		return
 	}
 	if !aptControlAllowed(c, control, denied, failed) {
+		if !cached {
+			_ = rc.Close()
+			if err := deps.Gateway.DeleteDirect(ctx, principal, art); err != nil {
+				slog.WarnContext(ctx, "apt mirror: removing a refused package from the cache failed", "path", art.Path, "err", err)
+			}
+		}
 		return
 	}
 	streamFetched(c, deps, principal, art, io.MultiReader(&head, rc), hit)

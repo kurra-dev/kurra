@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -18,6 +19,20 @@ const (
 	signatureSuffix = ".asc"
 	sigstoreSuffix  = ".sigstore.json"
 )
+
+// attestedName is the subject name an attestation of the file at layoutPath
+// must give: its file name, so a bundle for one coordinate can't vouch for
+// another. A timestamped snapshot build's name is given as the -SNAPSHOT
+// name the build produced before the deploy stamped it.
+func attestedName(layoutPath string) string {
+	name := path.Base(layoutPath)
+	p, err := mavenpackage.ParsePath(layoutPath)
+	if err != nil || !p.Snapshot || p.BuildTimestamp == "" {
+		return name
+	}
+	stamp := fmt.Sprintf("-%s-%d", p.BuildTimestamp, p.BuildNumber)
+	return strings.Replace(name, stamp, "-SNAPSHOT", 1)
+}
 
 // activeKeys returns the registry's registered signing keys that are not
 // revoked. A registry with none stores signatures without verifying them.
@@ -242,7 +257,7 @@ func (e *Handler) reverifyBundles(ctx context.Context, principal auth.Principal,
 		if err != nil {
 			return err
 		}
-		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, "", evidence, registries.AttestationPublishers(reg.Settings))
+		verified, err := e.Provenance.IngestProvenance(ctx, reg.TenantID, mavenPublishedEcosystem, name, "sha256:"+content.ContentDigest, attestedName(content.Path), evidence, registries.AttestationPublishers(reg.Settings))
 		if err != nil {
 			return err
 		}

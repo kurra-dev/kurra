@@ -256,6 +256,38 @@ type Handler struct {
 	// Entitlement, if set, supplies a license member limit that overrides
 	// the organization's own max_members for seat checks.
 	Entitlement entitlement.Checker
+
+	// SSOLinked, if set, reports whether an organization's IdP also signs in
+	// as userID. A GitHub identity is never linked to such a user: the IdP's
+	// owner chose the email that matched it.
+	SSOLinked func(ctx context.Context, userID string) (bool, error)
+}
+
+// ErrEmailClaimed is returned when the organization's user for a GitHub
+// email is one an IdP of that organization signs in as.
+var ErrEmailClaimed = errors.New("githubauth: this email belongs to an account that signs in through the organization's identity provider")
+
+// refuseSSOLinkedEmail returns ErrEmailClaimed when organizationID's user
+// for email is one an IdP signs in as.
+func (h *Handler) refuseSSOLinkedEmail(ctx context.Context, organizationID, email string) error {
+	if h.SSOLinked == nil || email == "" {
+		return nil
+	}
+	user, err := h.Tenancy.GetUserByEmail(ctx, organizationID, email)
+	if errors.Is(err, tenancy.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	linked, err := h.SSOLinked(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	if linked {
+		return ErrEmailClaimed
+	}
+	return nil
 }
 
 // tracer returns h.Tracer, or a genuine no-op tracer if it was never set
@@ -449,6 +481,11 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				return
 			}
 			c.String(http.StatusForbidden, "%s", ErrEmailRequired.Error())
+			return
+		}
+		if errors.Is(err, ErrEmailClaimed) {
+			span.SetAttributes(attribute.String("githubauth.outcome", "email_claimed"))
+			c.String(http.StatusForbidden, "%s", ErrEmailClaimed.Error())
 			return
 		}
 		var seatErr *tenancy.SeatLimitError
@@ -793,6 +830,9 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 	if err != nil {
 		return "", "", err
 	}
+	if err := h.refuseSSOLinkedEmail(ctx, tenant.OrganizationID, email); err != nil {
+		return "", "", err
+	}
 	user, err := h.joinTenant(ctx, tenant, email, h.Config.DefaultRole, true)
 	if err != nil {
 		return "", "", err
@@ -862,6 +902,9 @@ func (h *Handler) joinTenant(ctx context.Context, tenant tenancy.Tenant, email s
 func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string, profile Profile, invite tenancy.Invite) (userID, tenantID string, err error) {
 	tenant, err := h.Tenancy.GetTenant(ctx, invite.TenantID)
 	if err != nil {
+		return "", "", err
+	}
+	if err := h.refuseSSOLinkedEmail(ctx, tenant.OrganizationID, email); err != nil {
 		return "", "", err
 	}
 	// The invite already holds its seat (counted when it was created), so
