@@ -15467,7 +15467,7 @@ msgstr ""
 msgid "policies.coverage-control-reputation"
 msgstr ""
 
-#. Text under the heading of the control coverage table.
+#. Text under the heading of the control coverage table. It is the legend: a dash means the ecosystem offers no such mechanism, and a gap means it offers one that kurra does not use.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.coverage-description"
@@ -15477,6 +15477,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.coverage-ecosystem"
+msgstr ""
+
+#. Short label beside the warning mark in a cell of the control coverage table: the ecosystem offers this and kurra does not use it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-gap"
 msgstr ""
 
 #. Heading of the table that shows, for every ecosystem, which security controls apply to it.
@@ -15509,7 +15515,25 @@ msgstr ""
 msgid "policies.coverage-level-partial"
 msgstr ""
 
-#. Line under the control coverage table that says what part of an ecosystem a control covers. The placeholders are an ecosystem name, a control name and the server's own explanation.
+#. Words for assistive technology in a cell of the control coverage table: the control does not run, because the ecosystem has no mechanism for it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-not-covered-ecosystem"
+msgstr ""
+
+#. Words for assistive technology in a cell of the control coverage table: the control does not run, and the ecosystem offers a mechanism that kurra does not use.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-not-covered-gap"
+msgstr ""
+
+#. Words for assistive technology in a cell of the control coverage table: the control does not run for this ecosystem, and no cause is given.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.coverage-not-covered-unspecified"
+msgstr ""
+
+#. Line under the control coverage table that says what part of an ecosystem a control covers, or what a gap is: what the ecosystem offers that kurra does not use. The placeholders are an ecosystem name, a control name and the server's own explanation.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.coverage-partial-note"

@@ -544,22 +544,26 @@ bucket. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | ● Covered |  |
-| Advisory blocking | ● Covered |  |
-| License policy | ● Covered | From Packagist's package document, where the license is an SPDX identifier. |
-| Registry signature | — Not covered | Packagist publishes nothing to verify a package against. |
-| Build attestation | — Not covered | The registry publishes no build attestations. |
-| Digest check | — Not covered | The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | ● Covered |  |  |
+| Advisory blocking | ● Covered |  |  |
+| License policy | ● Covered |  | From Packagist's package document, where the license is an SPDX identifier. |
+| Registry signature | — Not offered |  | Packagist publishes nothing to verify a package against. |
+| Build attestation | — Not offered |  | The registry publishes no build attestations. |
+| Digest check | — Not offered |  | The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | — Not covered | Nothing is checked when a package is published. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | — Not offered |  | A Composer package carries no signature. |
+| Build attestation | — Not offered |  | A Composer package carries no build attestation. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

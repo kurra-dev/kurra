@@ -585,22 +585,26 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | ● Covered |  |
-| Advisory blocking | ● Covered |  |
-| License policy | ● Covered |  |
-| Registry signature | ● Covered | The repository signature on each package. |
-| Build attestation | — Not covered | The registry publishes no build attestations. |
-| Digest check | ● Covered | The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | ● Covered |  |  |
+| Advisory blocking | ● Covered |  |  |
+| License policy | ● Covered |  |  |
+| Registry signature | ● Covered |  | Registry signature: the repository signature on each package. A package can also carry its author's signature: it must hold, but no author certificate is trusted, so only the repository vouches. |
+| Build attestation | — Not offered |  | NuGet's protocol carries no build attestation with a package. |
+| Digest check | ● Covered |  | The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | — Not covered | Nothing is checked when a package is published. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ✕ Gap |  | A .nupkg can carry its author's signature, which a hosted registry does not check. |
+| Build attestation | — Not offered |  | A NuGet push carries no build attestation. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

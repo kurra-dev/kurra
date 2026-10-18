@@ -672,22 +672,26 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | ● Covered |  |
-| Advisory blocking | ● Covered |  |
-| License policy | ● Covered |  |
-| Registry signature | ● Covered | The OpenPGP signature beside each file, against keys registered on the mirror. |
-| Build attestation | — Not covered | The registry publishes no build attestations. |
-| Digest check | ○ Partial | A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | ● Covered |  |  |
+| Advisory blocking | ● Covered |  |  |
+| License policy | ● Covered |  |  |
+| Registry signature | ● Covered | Keys you register | Package signature: the OpenPGP signature beside each file, against keys registered on the mirror. Maven Central does not sign its metadata. |
+| Build attestation | ✕ Gap |  | Maven Central accepts a Sigstore bundle (.sigstore.json) beside a file and serves it where the publisher added one (optional, since January 2025). A mirror does not verify them yet; a hosted registry does. |
+| Digest check | ○ Partial |  | A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | ● Covered | The OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. |
-| Build attestation | ○ Partial | The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ● Covered | Keys you register | Package signature: the OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. With no key registered a signature is stored unverified. |
+| Build attestation | ○ Partial | Enterprise | The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

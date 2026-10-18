@@ -12,6 +12,7 @@ import {
   coveredBy,
   notCoveredBy,
   type ControlId,
+  type CoverageCause,
   type CoverageLevel,
 } from "../../lib/control-coverage";
 import { NO_FLOOR } from "./policy-model";
@@ -959,8 +960,9 @@ export function usePoliciesMessages() {
       coverageDescription: t({
         id: "policies.coverage-description",
         message:
-          "A setting for a control does nothing in an ecosystem it does not cover.",
-        comment: "Text under the heading of the control coverage table.",
+          "Each cell shows whether the ecosystem offers a mechanism and whether kurra uses it. A dash means the ecosystem has none. A gap means it has one and kurra does not use it. A setting for a control does nothing in either.",
+        comment:
+          "Text under the heading of the control coverage table. It is the legend: a dash means the ecosystem offers no such mechanism, and a gap means it offers one that kurra does not use.",
       }),
       coverageEcosystem: t({
         id: "policies.coverage-ecosystem",
@@ -1045,6 +1047,37 @@ export function usePoliciesMessages() {
             });
         }
       },
+      coverageNotCovered: (cause: CoverageCause | undefined) => {
+        switch (cause) {
+          case "kurra":
+            return t({
+              id: "policies.coverage-not-covered-gap",
+              message: "Gap: the ecosystem has this and kurra does not use it",
+              comment:
+                "Words for assistive technology in a cell of the control coverage table: the control does not run, and the ecosystem offers a mechanism that kurra does not use.",
+            });
+          case "ecosystem":
+            return t({
+              id: "policies.coverage-not-covered-ecosystem",
+              message: "Not offered: the ecosystem has no such mechanism",
+              comment:
+                "Words for assistive technology in a cell of the control coverage table: the control does not run, because the ecosystem has no mechanism for it.",
+            });
+          default:
+            return t({
+              id: "policies.coverage-not-covered-unspecified",
+              message: "Not covered",
+              comment:
+                "Words for assistive technology in a cell of the control coverage table: the control does not run for this ecosystem, and no cause is given.",
+            });
+        }
+      },
+      coverageGap: t({
+        id: "policies.coverage-gap",
+        message: "Gap",
+        comment:
+          "Short label beside the warning mark in a cell of the control coverage table: the ecosystem offers this and kurra does not use it.",
+      }),
       coverageInPart: t({
         id: "policies.coverage-in-part",
         message: "In part",
@@ -1061,7 +1094,7 @@ export function usePoliciesMessages() {
           id: "policies.coverage-partial-note",
           message: `${{ eco }}, ${{ control }}: ${{ detail }}`,
           comment:
-            "Line under the control coverage table that says what part of an ecosystem a control covers. The placeholders are an ecosystem name, a control name and the server's own explanation.",
+            "Line under the control coverage table that says what part of an ecosystem a control covers, or what a gap is: what the ecosystem offers that kurra does not use. The placeholders are an ecosystem name, a control name and the server's own explanation.",
         }),
     };
   }, [t]);

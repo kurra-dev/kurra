@@ -1132,6 +1132,16 @@ definitions:
     type: object
   ControlCoverageEntry:
     properties:
+      cause:
+        description: |-
+          Cause says why kurra does not use the control: "ecosystem" (the ecosystem
+          has no such mechanism) or "kurra" (it has one and kurra does not use it,
+          a gap). Set when level is not_covered, and when level is partial and one
+          cause explains the part that is not covered.
+        enum:
+        - ecosystem
+        - kurra
+        type: string
       control:
         enum:
         - reputation
@@ -1154,6 +1164,19 @@ definitions:
         type: string
       name:
         type: string
+      needs:
+        description: |-
+          Needs lists what a control that runs depends on besides the ecosystem
+          offering it: "keys" (public keys the tenant registers on the registry),
+          "public_upstream" (only when the upstream is the ecosystem's public
+          registry) and "enterprise" (the check is part of the enterprise build).
+        items:
+          enum:
+          - keys
+          - public_upstream
+          - enterprise
+          type: string
+        type: array
     required:
     - control
     - level

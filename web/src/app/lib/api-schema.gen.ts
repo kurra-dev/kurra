@@ -622,6 +622,14 @@ export interface components {
             ecosystem: string;
         };
         ControlCoverageEntry: {
+            /**
+             * @description Cause says why kurra does not use the control: "ecosystem" (the ecosystem
+             *     has no such mechanism) or "kurra" (it has one and kurra does not use it,
+             *     a gap). Set when level is not_covered, and when level is partial and one
+             *     cause explains the part that is not covered.
+             * @enum {string}
+             */
+            cause?: "ecosystem" | "kurra";
             /** @enum {string} */
             control: "reputation" | "minimum_age" | "advisory" | "license" | "registry_signature" | "build_attestation" | "digest";
             /** @description Detail says how the control covers the ecosystem, or why it does not. */
@@ -629,6 +637,13 @@ export interface components {
             /** @enum {string} */
             level: "covered" | "partial" | "not_covered";
             name: string;
+            /**
+             * @description Needs lists what a control that runs depends on besides the ecosystem
+             *     offering it: "keys" (public keys the tenant registers on the registry),
+             *     "public_upstream" (only when the upstream is the ecosystem's public
+             *     registry) and "enterprise" (the check is part of the enterprise build).
+             */
+            needs?: ("keys" | "public_upstream" | "enterprise")[];
         };
         CreatedTenant: {
             created_at: string;

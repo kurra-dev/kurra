@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   COVERAGE_CONTROLS,
   COVERAGE_ECOSYSTEMS,
+  causeOf,
   coverageOf,
   coveredBy,
   detailOf,
@@ -59,8 +60,26 @@ describe("control coverage snapshot", () => {
     }
   });
 
-  it("treats an ecosystem or a control it does not know as not covered", () => {
+  it("says whose limit it is when a control does not run", () => {
+    for (const eco of COVERAGE_ECOSYSTEMS) {
+      for (const control of COVERAGE_CONTROLS) {
+        const level = coverageOf(eco, control);
+        const cause = causeOf(eco, control);
+        // Not covered names the ecosystem or kurra; covered names no one.
+        if (level === "not_covered")
+          expect(["ecosystem", "kurra"]).toContain(cause);
+        if (level === "covered") expect(cause).toBeUndefined();
+      }
+    }
+    // Maven Central serves Sigstore bundles that a mirror does not verify: a gap. NuGet's protocol carries none: nothing
+    // to use.
+    expect(causeOf("maven", "build_attestation")).toBe("kurra");
+    expect(causeOf("nuget", "build_attestation")).toBe("ecosystem");
+  });
+
+  it("treats an ecosystem or a control it does not know as not covered, with no cause", () => {
     expect(coverageOf("cobol", "minimum_age")).toBe("not_covered");
     expect(detailOf("cobol", "minimum_age")).toBe("");
+    expect(causeOf("cobol", "minimum_age")).toBeUndefined();
   });
 });

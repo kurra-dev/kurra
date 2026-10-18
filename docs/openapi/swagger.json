@@ -24530,6 +24530,14 @@
                 "name"
             ],
             "properties": {
+                "cause": {
+                    "description": "Cause says why kurra does not use the control: \"ecosystem\" (the ecosystem\nhas no such mechanism) or \"kurra\" (it has one and kurra does not use it,\na gap). Set when level is not_covered, and when level is partial and one\ncause explains the part that is not covered.",
+                    "type": "string",
+                    "enum": [
+                        "ecosystem",
+                        "kurra"
+                    ]
+                },
                 "control": {
                     "type": "string",
                     "enum": [
@@ -24556,6 +24564,18 @@
                 },
                 "name": {
                     "type": "string"
+                },
+                "needs": {
+                    "description": "Needs lists what a control that runs depends on besides the ecosystem\noffering it: \"keys\" (public keys the tenant registers on the registry),\n\"public_upstream\" (only when the upstream is the ecosystem's public\nregistry) and \"enterprise\" (the check is part of the enterprise build).",
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "keys",
+                            "public_upstream",
+                            "enterprise"
+                        ]
+                    }
                 }
             }
         },

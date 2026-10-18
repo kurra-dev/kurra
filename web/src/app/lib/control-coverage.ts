@@ -17,9 +17,20 @@ export type ControlId =
 
 export type CoverageLevel = "covered" | "partial" | "not_covered";
 
+/**
+ * Whose limit it is that a control does not run: the ecosystem has no such mechanism ("ecosystem"), or it has one and
+ * kurra does not use it ("kurra", a gap).
+ */
+export type CoverageCause = "ecosystem" | "kurra";
+
 interface Row {
   ecosystem: string;
-  controls: { control: string; level: string; detail?: string }[];
+  controls: {
+    control: string;
+    level: string;
+    cause?: string;
+    detail?: string;
+  }[];
 }
 
 const rows: Row[] = snapshot.data;
@@ -43,6 +54,20 @@ export function coverageOf(
     .find((r) => r.ecosystem === ecosystem)
     ?.controls.find((c) => c.control === control)?.level;
   return level === "covered" || level === "partial" ? level : "not_covered";
+}
+
+/**
+ * Whose limit it is that `control` does not run for `ecosystem`, or does not run everywhere in it. Set on every control
+ * that is not covered; on a partly covered one when a single cause explains the part that is not; undefined otherwise.
+ */
+export function causeOf(
+  ecosystem: string,
+  control: ControlId,
+): CoverageCause | undefined {
+  const cause = rows
+    .find((r) => r.ecosystem === ecosystem)
+    ?.controls.find((c) => c.control === control)?.cause;
+  return cause === "ecosystem" || cause === "kurra" ? cause : undefined;
 }
 
 /**

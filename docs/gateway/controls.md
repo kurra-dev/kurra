@@ -37,32 +37,54 @@ turn and asserts that every one of those paths refuses.
 
 ## Which ecosystems each control covers
 
-A control that covers some ecosystems and not others does nothing in the rest, and a setting for it does nothing there
-either. The console shows the same table next to the settings; `GET /api/v1/control-coverage` returns it with a note on
-each cell, and, under `hosted`, what each ecosystem's hosted registry checks at publish. Each ecosystem's own page
-repeats its row.
+Each cell answers two questions: does the ecosystem offer the mechanism, and does kurra use it. A control kurra does not
+use for an ecosystem does nothing there, and neither does a setting for it. The legend below separates an ecosystem
+with nothing to check from one with something kurra does not check yet.
+
+The console shows the same table next to the settings. `GET /api/v1/control-coverage` returns it with, for each cell, the
+cause (`ecosystem` or `kurra`), what it needs and a note, and, under `hosted`, what each ecosystem's hosted registry
+checks at publish. Each ecosystem's own page repeats its row.
 
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
+
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes. A **hosted** registry is one kurra is the origin of, and kurra checks what is published to it, against keys registered on that registry.
 
 | Ecosystem | Name reputation | Minimum release age | Advisory blocking | License policy | Registry signature | Build attestation | Digest check |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | :-: |
 | npm | ● | ● | ● | ● | ● | ● | ● |
 | pypi | ● | ● | ● | ● | — | ● | ● |
-| maven | ● | ● | ● | ● | ● | — | ○ |
+| maven | ● | ● | ● | ● | ● | ✕ | ○ |
 | nuget | ● | ● | ● | ● | ● | — | ● |
 | go | ● | ● | ● | ● | ● | — | — |
 | cargo | ● | ● | ● | ● | — | — | ● |
-| rubygems | ● | ● | ● | ● | — | ● | ● |
+| rubygems | ● | ● | ● | ● | ✕ | ● | ● |
 | composer | ● | ● | ● | ● | — | — | — |
 | terraform | ● | ● | — | — | ● | — | — |
 | apt | — | ● | ● | — | ● | — | ● |
 | rpm | — | ● | ● | ● | ● | — | ● |
-| apk | — | ● | ● | ● | ● | — | — |
-| docker | ● | — | — | — | — | ● | ○ |
-| helm | ● | ○ | — | — | ○ | ○ | ○ |
+| apk | — | ● | ● | ● | ● | — | ✕ |
+| docker | ● | — | ✕ | — | ✕ | ● | ○ |
+| helm | ● | ○ | ✕ | — | ○ | ○ | ○ |
 
-● covered, ○ covered in part, — not covered. A setting for a control does nothing in an ecosystem it does not cover.
+| Mark | Ecosystem offers it | kurra uses it | Meaning |
+| :-: | :-: | :-: | --- |
+| ● | Yes | Yes | **Covered.** kurra checks it. |
+| ○ | Yes | In part | **Partial.** kurra checks part of it; the detail says which. |
+| ✕ | Yes | No | **Gap.** The ecosystem has the mechanism and kurra does not use it. |
+| — | No | | **Not offered.** The ecosystem has no such mechanism, so there is nothing to check. |
+
+A setting for a control does nothing where the mark is ✕ or —.
+
+Three kinds of evidence are checked. One policy judges the first two, so they share the Registry signature column, and each entry's detail names its kind.
+
+- **Registry signature**: made by whoever runs the registry, over its metadata or its index.
+- **Package signature**: made by the publisher or the distribution, over a package or its checksums.
+- **Build attestation**: a signed statement of how a file was built. The provenance it carries (repository, ref, workflow, run) is covered wherever an attestation is.
+
+An entry can need something first, named in the Needs column of the ecosystem's page: **Keys you register** (public keys the tenant registers on the registry; nothing is judged until one is), **Public upstream** (only when the upstream is the ecosystem's public registry), and **Enterprise** (the check is part of the enterprise build).
+
+A mirror records the result of a signature or attestation check in every build. Refusing a file on it is a policy: the tenant's registry signature and build attestation policies for a mirror (enterprise), a hosted registry's own settings for a hosted one.
 
 ### Hosted registries
 
@@ -73,17 +95,17 @@ A hosted registry checks these when a file is published, against the keys regist
 | npm | — | ○ |
 | pypi | — | ○ |
 | maven | ● | ○ |
-| nuget | — | — |
+| nuget | ✕ | — |
 | go | — | — |
 | cargo | — | — |
-| rubygems | — | — |
+| rubygems | ✕ | ✕ |
 | composer | — | — |
 | terraform | ○ | — |
 | apt | ○ | — |
 | rpm | ● | — |
 | apk | ● | — |
-| docker | — | — |
-| helm | ○ | — |
+| docker | ✕ | ✕ |
+| helm | ○ | ✕ |
 <!-- controlcoverage:end -->
 
 ## Failure posture

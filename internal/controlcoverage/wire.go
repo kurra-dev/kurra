@@ -7,6 +7,16 @@ type Cell struct {
 	Control string `json:"control" enums:"reputation,minimum_age,advisory,license,registry_signature,build_attestation,digest"`
 	Name    string `json:"name"`
 	Level   string `json:"level" enums:"covered,partial,not_covered"`
+	// Cause says why kurra does not use the control: "ecosystem" (the ecosystem
+	// has no such mechanism) or "kurra" (it has one and kurra does not use it,
+	// a gap). Set when level is not_covered, and when level is partial and one
+	// cause explains the part that is not covered.
+	Cause string `json:"cause,omitempty" enums:"ecosystem,kurra"`
+	// Needs lists what a control that runs depends on besides the ecosystem
+	// offering it: "keys" (public keys the tenant registers on the registry),
+	// "public_upstream" (only when the upstream is the ecosystem's public
+	// registry) and "enterprise" (the check is part of the enterprise build).
+	Needs []string `json:"needs,omitempty" enums:"keys,public_upstream,enterprise"`
 	// Detail says how the control covers the ecosystem, or why it does not.
 	Detail string `json:"detail,omitempty"`
 } //@name ControlCoverageEntry
@@ -43,7 +53,11 @@ func rowOf(eco string, controls []Control, entry func(string, Control) Entry) Ro
 	row := Row{Ecosystem: eco, Controls: make([]Cell, 0, len(controls))}
 	for _, c := range controls {
 		e := entry(eco, c)
-		row.Controls = append(row.Controls, Cell{Control: string(c), Name: c.Name(), Level: string(e.Level), Detail: e.Detail})
+		cell := Cell{Control: string(c), Name: c.Name(), Level: string(e.Level), Cause: string(e.Cause), Detail: e.Detail}
+		for _, n := range e.Needs {
+			cell.Needs = append(cell.Needs, string(n))
+		}
+		row.Controls = append(row.Controls, cell)
 	}
 	return row
 }

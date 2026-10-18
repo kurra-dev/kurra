@@ -73,7 +73,10 @@ func TestAdaptersClaimWhatTheCoverageTableSays(t *testing.T) {
 			if mark == "○" {
 				continue
 			}
-			covered := mark != "—"
+			// Covered is the full mark only: a control that does not run is a dash
+			// (the ecosystem has no such mechanism) or a cross (it has one and
+			// kurra does not use it), and neither has scenarios to run.
+			covered := mark == "●"
 			if covered != a.Supports(capability) {
 				t.Errorf("%s: the table marks %q %q but the adapter's support for %s is %v", eco, header[col], mark, capability, a.Supports(capability))
 			}

@@ -634,22 +634,26 @@ oversize uploads that are `413`. See `tests/terraform/README.md`.
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | ● Covered |  |
-| Minimum release age | ● Covered | The public Terraform Registry's publish time. A registry that states none gives an unknown age. |
-| Advisory blocking | — Not covered | OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built. |
-| License policy | — Not covered | A provider or module has no per-artifact license source. |
-| Registry signature | ● Covered | Provider archives, against their signed SHA256SUMS. Modules publish nothing to check. |
-| Build attestation | — Not covered | The registry publishes no build attestations. |
-| Digest check | — Not covered | A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | ● Covered |  |  |
+| Minimum release age | ● Covered |  | The public Terraform Registry's publish time. A registry that states none gives an unknown age. |
+| Advisory blocking | — Not offered |  | OSV has no Terraform ecosystem, so there is no advisory data keyed by provider or module. A provider is a Go binary whose dependencies could be listed and matched; that is not built. |
+| License policy | — Not offered |  | A provider or module has no per-artifact license source. |
+| Registry signature | ● Covered |  | Package signature: provider archives, against their signed SHA256SUMS. The checksums are signed by the key HashiCorp's registry pins for its own namespace, and by the key the upstream's response embeds for any other. Modules publish nothing to check, and the registry's response is not itself signed. |
+| Build attestation | — Not offered |  | The registry publishes no build attestations. |
+| Digest check | — Not offered |  | A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | ○ Partial | Provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ○ Partial, the rest not offered | Keys you register | Package signature: provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check. |
+| Build attestation | — Not offered |  | A provider or module carries no build attestation. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->

@@ -562,22 +562,26 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
 <!-- controlcoverage:begin -->
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Name reputation | — Not covered | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
-| Minimum release age | ● Covered | The file time in the repository's primary metadata. A new security update is refused like any other new version. |
-| Advisory blocking | ● Covered |  |
-| License policy | ● Covered | The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as "GPLv2+", which is not evaluated. |
-| Registry signature | ● Covered | The signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror. |
-| Build attestation | — Not covered | The registry publishes no build attestations. |
-| Digest check | ● Covered | A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists. |
+A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
+
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Name reputation | — Not offered |  | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
+| Minimum release age | ● Covered |  | The file time in the repository's primary metadata. A new security update is refused like any other new version. |
+| Advisory blocking | ● Covered |  |  |
+| License policy | ● Covered |  | The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as "GPLv2+", which is not evaluated. |
+| Registry signature | ● Covered | Keys you register | Registry and package signature: the signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror. |
+| Build attestation | — Not offered |  | The registry publishes no build attestations. |
+| Digest check | ● Covered |  | A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists. |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Detail |
-| --- | --- | --- |
-| Registry signature | ● Covered | The signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with. |
-| Build attestation | — Not covered | No build attestation is checked when a package is published. |
+| Control | Coverage | Needs | Detail |
+| --- | --- | --- | --- |
+| Registry signature | ● Covered | Keys you register | Registry and package signature: the signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with. |
+| Build attestation | — Not offered |  | An rpm package carries no build attestation. |
+
+● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
 <!-- controlcoverage:end -->
