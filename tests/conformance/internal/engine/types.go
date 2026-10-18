@@ -60,6 +60,10 @@ const (
 	// FixtureBadAttestation publishes a build attestation that does not
 	// verify.
 	FixtureBadAttestation Fixture = "bad-attestation"
+	// FixtureAttested publishes a build attestation made by the suite's own
+	// Sigstore: it verifies against the trust root an organization sets with
+	// sigstoretest, and against Sigstore's public instance it does not.
+	FixtureAttested Fixture = "attested"
 	// FixtureSigned carries a signature that verifies.
 	FixtureSigned Fixture = "signed"
 	// FixtureBadSignature carries a signature that does not verify.
@@ -177,6 +181,10 @@ const (
 	// CapBadAttestation means the fixture can publish an attestation that
 	// does not verify (FixtureBadAttestation).
 	CapBadAttestation Capability = "bad-attestation"
+	// CapOrgTrustRoot means the mirror verifies a build attestation against
+	// the trust root the organization sets, as well as Sigstore's public
+	// instance (FixtureAttested).
+	CapOrgTrustRoot Capability = "org-trust-root"
 	// CapRegistrySignature means the registry signature policy governs the
 	// ecosystem's mirrors.
 	CapRegistrySignature Capability = "registry-signature"

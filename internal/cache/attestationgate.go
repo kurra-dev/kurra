@@ -113,7 +113,7 @@ func (l *attestationLookup) Verify(ctx context.Context) signature.Record {
 		return rec
 	}
 	rec := l.g.judgeStored(ctx, l.principal, l.key, registry.SchemeAttestation, func(spool *contentSpool) signature.Record {
-		rec, ok := l.g.verifyAttestation(ctx, l.art, l.adapter, spool)
+		rec, ok := l.g.verifyAttestation(ctx, l.principal, l.art, l.adapter, spool)
 		if !ok {
 			return l.g.Signatures.Judge(registry.Verification{State: registry.VerificationNotApplicable, Scheme: registry.SchemeAttestation})
 		}

@@ -1,6 +1,7 @@
 package sigstoreverify
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -20,6 +21,37 @@ func TestVerify_UnusableTrustRootIsNotAVerdict(t *testing.T) {
 	_, err := Verify(Input{Bundle: []byte("{}"), Algorithm: "sha256", Digest: make([]byte, 32), TrustedRoot: []byte("nope")})
 	if err == nil || errors.Is(err, ErrInvalid) {
 		t.Fatalf("err = %v, want a non-ErrInvalid error", err)
+	}
+}
+
+// A second trust root only ever widens what is trusted: one that cannot be used,
+// or that does not vouch either, leaves the verdict as the first root gave it.
+func TestVerify_AnExtraTrustRootNeverChangesAVerdictItDoesNotRescue(t *testing.T) {
+	for name, extra := range map[string][]byte{
+		"unusable":     []byte("nope"),
+		"public good":  publicGoodTrustedRoot,
+		"none at all":  nil,
+		"empty object": []byte("{}"),
+	} {
+		_, err := Verify(Input{Bundle: []byte("not json"), Algorithm: "sha256", Digest: make([]byte, 32), ExtraTrustedRoot: extra})
+		if !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s extra root: err = %v, want ErrInvalid", name, err)
+		}
+	}
+	// An unusable first root is still not a verdict, whatever the extra one is.
+	_, err := Verify(Input{Bundle: []byte("{}"), Algorithm: "sha256", Digest: make([]byte, 32), TrustedRoot: []byte("nope"), ExtraTrustedRoot: publicGoodTrustedRoot})
+	if err == nil || errors.Is(err, ErrInvalid) {
+		t.Fatalf("err = %v, want a non-ErrInvalid error", err)
+	}
+}
+
+func TestExtraTrustedRootTravelsInTheContext(t *testing.T) {
+	if got := ExtraTrustedRootFrom(context.Background()); got != nil {
+		t.Fatalf("empty context: %q", got)
+	}
+	ctx := WithExtraTrustedRoot(context.Background(), []byte("root"))
+	if got := string(ExtraTrustedRootFrom(ctx)); got != "root" {
+		t.Fatalf("context: %q", got)
 	}
 }
 
