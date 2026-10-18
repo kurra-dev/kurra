@@ -65,8 +65,8 @@ func publishSignatureScenarios() []*engine.Scenario {
 			Profile:  "enterprise",
 			Needs:    needsHostedSignature,
 			// A registry with no key cannot judge a signature, so it keeps it
-			// unverified rather than refusing the version. Whether it should
-			// is an open decision, and this asserts what happens today.
+			// unverified rather than refusing the version. That is the rule;
+			// registering a key is what turns checking on.
 			Description: "With no signing key registered, a deployed signature is stored unverified, even one that would not verify, and the version installs.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixturePublishedBadSignature)
