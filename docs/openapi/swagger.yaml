@@ -61,11 +61,12 @@ definitions:
   AddSigningKeyRequest:
     properties:
       key_type:
-        description: KeyType is "openpgp" (the default), "rsa" or "cosign".
+        description: KeyType is "openpgp" (the default), "rsa", "cosign" or "notation".
         enum:
         - openpgp
         - rsa
         - cosign
+        - notation
         type: string
       label:
         description: |-
@@ -78,8 +79,8 @@ definitions:
           PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
           form base64-encoded; for key_type rsa, one RSA public key as PEM
           (PKIX or PKCS#1); for key_type cosign, one ECDSA P-256 or RSA public
-          key as PEM (PKIX), the cosign.pub of a key pair. Private key material
-          is refused.
+          key as PEM (PKIX), the cosign.pub of a key pair; for key_type notation,
+          one or more X.509 certificates as PEM. Private key material is refused.
         type: string
     required:
     - public_key
@@ -15970,6 +15971,11 @@ paths:
         With `key_type` `cosign`, `public_key` is one ECDSA P-256 or RSA (2048 bits or more) public key
         as PEM (PKIX), the cosign.pub of a key pair, used to check the key-based cosign signatures of
         images on a docker mirror or an OCI helm mirror; it is stored as PKIX.
+        With `key_type` `notation`, `public_key` is one or more X.509 certificates as PEM, all registered or
+        none, which a Notation signature of an image on a docker mirror or an OCI helm mirror must be trusted
+        from: it is trusted when its certificate chain contains one of them. Each may be a CA, an intermediate
+        or a signing certificate. A certificate that has expired, an RSA key below 2048 bits, a curve other than
+        P-256, P-384 and P-521, or private key material is refused with 422. Revocation is not checked.
         On a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,
         and from then on every upload must carry a signature one of the keys verifies. The response then carries a
         `warnings` entry saying so.

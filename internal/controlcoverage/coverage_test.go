@@ -100,11 +100,7 @@ func levelOf(as []registry.Adapter, has func(registry.Adapter) bool) controlcove
 // what the ecosystem offers, while other forms are not checked yet, so the table
 // says covered in part where the adapters, which cannot tell forms apart, say
 // covered. Each entry goes when its issue is done.
-var formsNotYetChecked = map[string]string{
-	// An image's cosign key signature is checked; Notation and signatures
-	// attached as OCI referrers or in the bundle format are not.
-	"docker/" + string(controlcoverage.RegistrySignature): "docker registry signature",
-}
+var formsNotYetChecked = map[string]string{}
 
 // The adapters decide who a control covers, and the table must say so: a
 // change to an adapter that is not followed by a change to the table fails
@@ -333,7 +329,7 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 		{false, registries.Go, controlcoverage.BuildAttestation, eco, "the module system has no attestation"},
 		{false, registries.Terraform, controlcoverage.BuildAttestation, eco, "the provider and module protocols carry none"},
 		{false, registries.Apt, controlcoverage.BuildAttestation, eco, "apt has no attestation"},
-		{false, registries.Docker, controlcoverage.RegistrySignature, kurra, "Notation and cosign key signatures exist and are not checked"},
+		{false, registries.Docker, controlcoverage.RegistrySignature, "", "a mirror checks cosign key signatures and Notation signatures"},
 		{false, registries.Helm, controlcoverage.RegistrySignature, "", "a mirror reads a chart's provenance file, classic or OCI"},
 		{false, registries.Helm, controlcoverage.BuildAttestation, eco, "a classic chart repository publishes no attestation"},
 		{true, registries.NPM, controlcoverage.RegistrySignature, eco, "an npm publish carries no publisher signature"},

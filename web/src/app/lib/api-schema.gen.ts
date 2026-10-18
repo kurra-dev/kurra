@@ -38,10 +38,10 @@ export interface components {
         };
         AddSigningKeyRequest: {
             /**
-             * @description KeyType is "openpgp" (the default), "rsa" or "cosign".
+             * @description KeyType is "openpgp" (the default), "rsa", "cosign" or "notation".
              * @enum {string}
              */
-            key_type?: "openpgp" | "rsa" | "cosign";
+            key_type?: "openpgp" | "rsa" | "cosign" | "notation";
             /**
              * @description Label is a free-form name for the key(s), for example "release".
              *     For an rsa key it is the key name an apk signature refers to, for
@@ -52,8 +52,8 @@ export interface components {
              * @description PublicKey is an OpenPGP public keyring, ASCII-armored or the binary
              *     form base64-encoded; for key_type rsa, one RSA public key as PEM
              *     (PKIX or PKCS#1); for key_type cosign, one ECDSA P-256 or RSA public
-             *     key as PEM (PKIX), the cosign.pub of a key pair. Private key material
-             *     is refused.
+             *     key as PEM (PKIX), the cosign.pub of a key pair; for key_type notation,
+             *     one or more X.509 certificates as PEM. Private key material is refused.
              */
             public_key: string;
         };

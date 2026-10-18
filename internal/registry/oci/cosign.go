@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/notationverify"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/sigstoreverify"
 )
@@ -283,13 +284,14 @@ func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, diges
 }
 
 // isSignatureManifest reports whether a manifest is itself a signature or
-// attestation image, which carries nothing to sign.
+// attestation image (a cosign or Notation one), which carries nothing to sign.
 func isSignatureManifest(m signatureManifest) bool {
-	if strings.Contains(m.ArtifactType, "sigstore") || strings.Contains(m.ArtifactType, "cosign") {
+	if strings.Contains(m.ArtifactType, "sigstore") || strings.Contains(m.ArtifactType, "cosign") || m.ArtifactType == notationArtifactType {
 		return true
 	}
 	for _, l := range m.Layers {
-		if strings.HasPrefix(l.MediaType, "application/vnd.dev.cosign") || strings.HasPrefix(l.MediaType, "application/vnd.dev.sigstore") || l.MediaType == "application/vnd.in-toto+json" {
+		if strings.HasPrefix(l.MediaType, "application/vnd.dev.cosign") || strings.HasPrefix(l.MediaType, "application/vnd.dev.sigstore") || l.MediaType == "application/vnd.in-toto+json" ||
+			l.MediaType == notationverify.MediaTypeJWS || l.MediaType == notationverify.MediaTypeCOSE {
 			return true
 		}
 	}
