@@ -13982,7 +13982,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys\nverify what is uploaded to it, and a license that includes hosted registries is required; on\nan apt, rpm, apk, maven or helm mirror they verify what its upstream publishes, and no license is\nrequired. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; every primary key in it is registered, all or none. kurra only verifies\nsignatures against these keys and never holds private keys: a keyring containing private key\nmaterial, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with\nSHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already\nregistered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.\nWith `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048\nbits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.\nOn a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,\nand from then on every upload must carry a signature one of the keys verifies. The response then carries a\n`warnings` entry saying so.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys\nverify what is uploaded to it, and a license that includes hosted registries is required; on\nan apt, rpm, apk, maven, helm or docker mirror they verify what its upstream publishes, and no license is\nrequired. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; every primary key in it is registered, all or none. kurra only verifies\nsignatures against these keys and never holds private keys: a keyring containing private key\nmaterial, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with\nSHA-1, MD5 or RIPEMD-160 is refused with 422. Only the public key is stored. A fingerprint already\nregistered on the registry (revoked or not) is a 409. Other mirrors publish their own keys or sign nothing, and take none.\nWith `key_type` `rsa`, `public_key` is one RSA public key as PEM (PKIX or PKCS#1), at least 2048\nbits, used for Alpine apk index signatures; it is stored as PKIX and `label` is its key name.\nWith `key_type` `cosign`, `public_key` is one ECDSA P-256 or RSA (2048 bits or more) public key\nas PEM (PKIX), the cosign.pub of a key pair, used to check the key-based cosign signatures of\nimages on a docker mirror or an OCI helm mirror; it is stored as PKIX.\nOn a hosted apk registry the first RSA key turns signature checking on: until then a package is accepted unchecked,\nand from then on every upload must carry a signature one of the keys verifies. The response then carries a\n`warnings` entry saying so.",
                 "consumes": [
                     "application/json"
                 ],
@@ -23191,11 +23191,12 @@
             ],
             "properties": {
                 "key_type": {
-                    "description": "KeyType is \"openpgp\" (the default) or \"rsa\".",
+                    "description": "KeyType is \"openpgp\" (the default), \"rsa\" or \"cosign\".",
                     "type": "string",
                     "enum": [
                         "openpgp",
-                        "rsa"
+                        "rsa",
+                        "cosign"
                     ]
                 },
                 "label": {
@@ -23203,7 +23204,7 @@
                     "type": "string"
                 },
                 "public_key": {
-                    "description": "PublicKey is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; for key_type rsa, one RSA public key as PEM\n(PKIX or PKCS#1). Private key material is refused.",
+                    "description": "PublicKey is an OpenPGP public keyring, ASCII-armored or the binary\nform base64-encoded; for key_type rsa, one RSA public key as PEM\n(PKIX or PKCS#1); for key_type cosign, one ECDSA P-256 or RSA public\nkey as PEM (PKIX), the cosign.pub of a key pair. Private key material\nis refused.",
                     "type": "string"
                 }
             }

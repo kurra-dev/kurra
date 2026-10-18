@@ -1018,8 +1018,8 @@ describe("Policies (control coverage)", () => {
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
-    // A Docker image can be signed with Notation or a cosign key, which a mirror does not
-    // check: a gap. NuGet's protocol carries no build attestation: nothing to use.
+    // An image's contents could be matched against advisories, and kurra does not do it
+    // yet: a gap. NuGet's protocol carries no build attestation: nothing to use.
     expect(cellsOf(rowOf("Docker")).join(" ")).toContain(
       "Gap: the ecosystem has this and kurra does not use it",
     );
@@ -1028,7 +1028,7 @@ describe("Policies (control coverage)", () => {
     );
     // A gap is explained under the table with the server's own words.
     expect(
-      screen.getByText(/Images can be signed by their publisher with Notation/),
+      screen.getByText(/kurra generates an SBOM of each image/),
     ).toBeTruthy();
   });
 

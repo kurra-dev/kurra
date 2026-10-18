@@ -105,7 +105,7 @@ func manifestFile(t *testing.T) registry.ContentFile {
 
 func TestVerifyContent_RealKeylessSignature(t *testing.T) {
 	r := newSigRegistry(t)
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
 	if v.State != registry.VerificationVerified || v.Scheme != registry.SchemeAttestation || v.KeyID == "" {
 		t.Fatalf("verify = %+v", v)
 	}
@@ -117,7 +117,7 @@ func TestVerifyContent_SignatureForADifferentImageIsInvalid(t *testing.T) {
 	other := "sha256:" + strings.Repeat("ab", 32)
 	r := newSigRegistry(t)
 	r.sigTag = "sha256-" + strings.Repeat("ab", 32) + ".sig"
-	v := r.adapter().VerifyContent(context.Background(), imageArt(other), manifestFile(t))
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(other), manifestFile(t))
 	if v.State != registry.VerificationInvalid {
 		t.Fatalf("verify = %+v, want invalid", v)
 	}
@@ -126,7 +126,7 @@ func TestVerifyContent_SignatureForADifferentImageIsInvalid(t *testing.T) {
 func TestVerifyContent_AlteredPayloadIsInvalid(t *testing.T) {
 	r := newSigRegistry(t)
 	r.payload = []byte(strings.Replace(string(r.payload), "gcr.io/distroless/static", "gcr.io/evil/static", 1))
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
 	if v.State != registry.VerificationInvalid {
 		t.Fatalf("verify = %+v, want invalid", v)
 	}
@@ -143,7 +143,7 @@ func TestVerifyContent_AlteredSignatureIsInvalid(t *testing.T) {
 	sig := anno["dev.cosignproject.cosign/signature"].(string)
 	anno["dev.cosignproject.cosign/signature"] = "AAAA" + sig[4:]
 	r.manifest, _ = json.Marshal(m)
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
 	if v.State != registry.VerificationInvalid {
 		t.Fatalf("verify = %+v, want invalid", v)
 	}
@@ -152,7 +152,7 @@ func TestVerifyContent_AlteredSignatureIsInvalid(t *testing.T) {
 func TestVerifyContent_UnsignedImageCostsOneHead(t *testing.T) {
 	r := newSigRegistry(t)
 	r.sigTag = "something-else.sig"
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
 	if v.State != registry.VerificationUnsigned {
 		t.Fatalf("verify = %+v, want unsigned", v)
 	}
@@ -165,7 +165,7 @@ func TestVerifyContent_RegistryErrorIsNotAVerdict(t *testing.T) {
 	for _, code := range []int{http.StatusInternalServerError, http.StatusTooManyRequests, http.StatusForbidden} {
 		r := newSigRegistry(t)
 		r.status = code
-		if v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t)); v.State != registry.VerificationUnverifiable {
+		if v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t)); v.State != registry.VerificationUnverifiable {
 			t.Fatalf("status %d: verify = %+v", code, v)
 		}
 	}
@@ -182,8 +182,10 @@ func TestVerifyContent_SignatureWithoutCertificateIsNotChecked(t *testing.T) {
 	delete(anno, "dev.sigstore.cosign/certificate")
 	delete(anno, "dev.sigstore.cosign/chain")
 	r.manifest, _ = json.Marshal(m)
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
-	if v.State != registry.VerificationUnverifiable || !strings.Contains(v.Reason, "no certificate") {
+	// A key-based signature names no builder, so it is no build attestation. It
+	// is not an unreadable one either: it is judged as the registry signature.
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
+	if v.State != registry.VerificationUnsigned || !strings.Contains(v.Reason, "key") {
 		t.Fatalf("verify = %+v", v)
 	}
 }
@@ -197,7 +199,7 @@ func TestVerifyContent_SignatureWithoutPayloadLayerIsUnreadable(t *testing.T) {
 	}
 	m["layers"].([]any)[0].(map[string]any)["mediaType"] = "application/octet-stream"
 	r.manifest, _ = json.Marshal(m)
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), manifestFile(t))
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), manifestFile(t))
 	if v.State != registry.VerificationUnverifiable || !strings.Contains(v.Reason, "no cosign signature payload") || strings.Contains(v.Reason, "key") {
 		t.Fatalf("verify = %+v", v)
 	}
@@ -206,7 +208,7 @@ func TestVerifyContent_SignatureWithoutPayloadLayerIsUnreadable(t *testing.T) {
 func TestVerifyContent_ASignatureImageIsNotItselfSigned(t *testing.T) {
 	r := newSigRegistry(t)
 	sigManifest := filepath.Join("testdata", "cosign-distroless-static.sig-manifest.json")
-	v := r.adapter().VerifyContent(context.Background(), imageArt(signedDigest), registry.ContentFile{Path: sigManifest})
+	v := r.adapter().VerifyAttestation(context.Background(), imageArt(signedDigest), registry.ContentFile{Path: sigManifest})
 	if v.State != registry.VerificationNotApplicable || len(r.saw()) != 0 {
 		t.Fatalf("verify = %+v, requests = %v", v, r.saw())
 	}
@@ -243,7 +245,7 @@ func TestVerifyContent_AManifestInheritsFromTheSignedIndexThatListsIt(t *testing
 
 	idxArt := imageArt(signedDigest)
 	idxArt.RegistryID = "reg-1"
-	v := a.VerifyContent(ctx, idxArt, indexFile(t, child))
+	v := a.VerifyAttestation(ctx, idxArt, indexFile(t, child))
 	if v.State != registry.VerificationVerified {
 		t.Fatalf("index = %+v", v)
 	}
@@ -256,7 +258,7 @@ func TestVerifyContent_AManifestInheritsFromTheSignedIndexThatListsIt(t *testing
 	r.mu.Unlock()
 	childArt := imageArt(child)
 	childArt.RegistryID = "reg-1"
-	cv := a.VerifyContent(ctx, childArt, manifestFile(t))
+	cv := a.VerifyAttestation(ctx, childArt, manifestFile(t))
 	if cv.State != registry.VerificationVerified || cv.KeyID != signer || len(r.saw()) != 0 {
 		t.Fatalf("child = %+v, requests = %v", cv, r.saw())
 	}
@@ -267,13 +269,13 @@ func TestVerifyContent_AManifestInheritsFromTheSignedIndexThatListsIt(t *testing
 	r.mu.Unlock()
 	otherArt := imageArt(other)
 	otherArt.RegistryID = "reg-1"
-	if ov := a.VerifyContent(ctx, otherArt, manifestFile(t)); ov.State != registry.VerificationUnsigned {
+	if ov := a.VerifyAttestation(ctx, otherArt, manifestFile(t)); ov.State != registry.VerificationUnsigned {
 		t.Fatalf("unlisted manifest = %+v, want unsigned", ov)
 	}
 
 	// Nor does another registry (another tenant's mirror) share it.
 	childArt.RegistryID = "reg-2"
-	if xv := a.VerifyContent(ctx, childArt, manifestFile(t)); xv.State != registry.VerificationUnsigned {
+	if xv := a.VerifyAttestation(ctx, childArt, manifestFile(t)); xv.State != registry.VerificationUnsigned {
 		t.Fatalf("same digest in another registry = %+v, want unsigned", xv)
 	}
 }
@@ -289,12 +291,12 @@ func TestVerifyContent_AnUnverifiedIndexVouchesForNothing(t *testing.T) {
 
 	idxArt := imageArt(signedDigest)
 	idxArt.RegistryID = "reg-1"
-	if v := a.VerifyContent(ctx, idxArt, indexFile(t, child)); v.State != registry.VerificationUnsigned {
+	if v := a.VerifyAttestation(ctx, idxArt, indexFile(t, child)); v.State != registry.VerificationUnsigned {
 		t.Fatalf("index = %+v", v)
 	}
 	childArt := imageArt(child)
 	childArt.RegistryID = "reg-1"
-	if v := a.VerifyContent(ctx, childArt, manifestFile(t)); v.State != registry.VerificationUnsigned {
+	if v := a.VerifyAttestation(ctx, childArt, manifestFile(t)); v.State != registry.VerificationUnsigned {
 		t.Fatalf("child = %+v, want unsigned", v)
 	}
 }

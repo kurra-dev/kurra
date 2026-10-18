@@ -300,26 +300,21 @@ func TestVerifyContent_ANonChartManifestIsNotApplicable(t *testing.T) {
 	}
 }
 
-// A chart has two records: the provenance file is its registry signature, and
-// a cosign signature is its build attestation. An image has one, its cosign
-// signature.
-func TestAChartHasTwoVerificationsAndAnImageOne(t *testing.T) {
-	helm, docker := New("helm", "ghcr.io"), New("docker", "ghcr.io")
+// An image and a chart each have two records: a registry signature (a
+// signature made with a key registered on the mirror) and a build attestation
+// (a keyless cosign signature).
+func TestAManifestHasARegistrySignatureAndABuildAttestation(t *testing.T) {
 	digestPath := "manifests/" + digestOf([]byte("m"))
-	art := func(a *Adapter) registry.Artifact {
-		return registry.Artifact{Ecosystem: a.Name(), Name: "x/y", Path: digestPath}
-	}
-
-	if helm.VerificationScheme() != registry.SchemeSignature || docker.VerificationScheme() != registry.SchemeAttestation {
-		t.Fatalf("schemes: helm %q, docker %q", helm.VerificationScheme(), docker.VerificationScheme())
-	}
-	if !helm.HasAttestations(art(helm)) {
-		t.Error("a chart's cosign signature is not offered as its attestation")
-	}
-	if docker.HasAttestations(art(docker)) {
-		t.Error("an image's cosign signature is offered as a second record beside itself")
-	}
-	if helm.HasAttestations(registry.Artifact{Name: "x/y", Path: "manifests/latest"}) {
-		t.Error("a manifest fetched by tag is offered an attestation")
+	for _, eco := range []string{"helm", "docker"} {
+		a := New(eco, "ghcr.io")
+		if a.VerificationScheme() != registry.SchemeSignature {
+			t.Errorf("%s: the primary record is a %q", eco, a.VerificationScheme())
+		}
+		if !a.HasAttestations(registry.Artifact{Ecosystem: eco, Name: "x/y", Path: digestPath}) {
+			t.Errorf("%s: the keyless signature is not offered as the build attestation", eco)
+		}
+		if a.HasAttestations(registry.Artifact{Ecosystem: eco, Name: "x/y", Path: "manifests/latest"}) {
+			t.Errorf("%s: a manifest fetched by tag is offered an attestation", eco)
+		}
 	}
 }

@@ -13,13 +13,16 @@ import (
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
+// A manifest on an OCI mirror has two records. Its registry signature is a
+// signature made with a key the tenant registered on the mirror: a cosign key
+// for an image or a chart, and for a chart also its provenance layer. Its build
+// attestation is its keyless cosign signature.
+//
 // A Helm chart pushed to an OCI registry is a manifest with a config blob, a
 // chart layer and, when the chart was packaged with --sign, a provenance layer:
 // the same clear-signed .prov file a classic repository publishes beside the
 // chart, stating the chart's SHA-256. The chart layer's digest is that SHA-256,
-// so the file is checked against it without fetching the chart. A mirror of
-// charts therefore has two verifications of one manifest: the provenance file,
-// the registry signature, and the cosign signature, the build attestation.
+// so the file is checked against it without fetching the chart.
 
 // Media types of a Helm chart's manifest.
 const (
@@ -43,28 +46,72 @@ var (
 // isHelm reports whether the adapter serves a mirror of Helm charts.
 func (a *Adapter) isHelm() bool { return a.ecosystem == "helm" }
 
-// VerificationScheme implements registry.ContentVerifier: a chart is judged by
-// its provenance file, an image by its cosign signature.
-func (a *Adapter) VerificationScheme() string {
-	if a.isHelm() {
-		return registry.SchemeSignature
-	}
-	return registry.SchemeAttestation
-}
+// VerificationScheme implements registry.ContentVerifier: the primary record of
+// a manifest is its registry signature.
+func (a *Adapter) VerificationScheme() string { return registry.SchemeSignature }
+
+// What a form of signature says when the mirror holds no key of the type it is
+// checked with. A chart has two forms, so one of them having no key is not a
+// verdict on the chart when the other can judge it.
+const (
+	reasonNoOpenPGPKeys = "no OpenPGP signing keys are registered on this mirror, so a provenance file cannot be checked"
+	reasonNoCosignKeys  = "no cosign keys are registered on this mirror, so a key-based signature cannot be checked"
+	reasonNoKeysAtAll   = "no signing keys are registered on this mirror, so a chart's signature cannot be checked: a provenance file needs an OpenPGP key and a cosign signature a cosign key"
+)
 
 // VerifyContent implements registry.ContentVerifier. content is the manifest.
+// For a chart the result is the best of what each form of signature says, so a
+// chart signed either way is verified; a form the mirror has no key for abstains
+// unless the other has none either.
 func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
-	if a.isHelm() {
-		return a.verifyProvenance(ctx, art, content)
+	keyed := a.verifyCosignKey(ctx, art, content)
+	if !a.isHelm() {
+		return keyed
 	}
-	return a.verifyCosign(ctx, art, content)
+	prov := a.verifyProvenance(ctx, art, content)
+	noPGP := prov.State == registry.VerificationUnverifiable && prov.Reason == reasonNoOpenPGPKeys
+	noCosign := keyed.State == registry.VerificationUnverifiable && keyed.Reason == reasonNoCosignKeys
+	switch {
+	case noPGP && noCosign:
+		return registry.Verification{Scheme: registry.SchemeSignature, State: registry.VerificationUnverifiable, Reason: reasonNoKeysAtAll}
+	case noPGP:
+		return keyed
+	case noCosign:
+		return prov
+	}
+	return bestOf(prov, keyed)
 }
 
-// HasAttestations implements registry.AttestationVerifier: a chart's cosign
-// signature is a second record beside its provenance file. An image's is its
-// only one, so it is judged by VerifyContent.
+// bestOf is the verification that says the most: a form that verified, else one
+// that found a signature that does not hold up, else one that could not judge,
+// else one that found none. A form that does not apply says nothing.
+func bestOf(vs ...registry.Verification) registry.Verification {
+	rank := func(s registry.VerificationState) int {
+		switch s {
+		case registry.VerificationVerified:
+			return 4
+		case registry.VerificationInvalid:
+			return 3
+		case registry.VerificationUnverifiable:
+			return 2
+		case registry.VerificationUnsigned:
+			return 1
+		}
+		return 0
+	}
+	best := vs[0]
+	for _, v := range vs[1:] {
+		if rank(v.State) > rank(best.State) {
+			best = v
+		}
+	}
+	return best
+}
+
+// HasAttestations implements registry.AttestationVerifier: a manifest's keyless
+// cosign signature is a second record beside its registry signature.
 func (a *Adapter) HasAttestations(art registry.Artifact) bool {
-	return a.isHelm() && a.VerifiesContent(art)
+	return a.VerifiesContent(art)
 }
 
 // VerifyAttestation implements registry.AttestationVerifier.
@@ -126,7 +173,7 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 	}
 	keys := signingkeys.Active(all, signingkeys.KeyTypeOpenPGP)
 	if len(keys) == 0 {
-		return fail(registry.VerificationUnverifiable, "no signing keys are registered on this mirror, so its charts cannot be checked")
+		return fail(registry.VerificationUnverifiable, reasonNoOpenPGPKeys)
 	}
 	if provDigest == "" {
 		return fail(registry.VerificationUnsigned, "the publisher attached no provenance file to this chart")

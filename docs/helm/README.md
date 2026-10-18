@@ -385,8 +385,14 @@ helm install web upstream/web
   signature policy judges as it does a classic repository's. A chart with no
   provenance layer is `unsigned`; one whose layer is signed by a key not
   registered on the mirror, or when none is registered, is `unverifiable`; one
-  whose file does not hold up is `invalid`. The chart's keyless cosign signature
-  is a second record, judged under the build attestation policy.
+  whose file does not hold up is `invalid`. A chart can also be signed with a
+  cosign key, as an image is: that signature is checked against the cosign keys
+  registered on the mirror (`key_type` `cosign`, see the Docker registry's
+  [mirror signatures](../docker/README.md#mirror-registries)), and the chart's
+  registry signature is the better of the two forms. A key of a type the chart
+  is not signed with does not count against it: a mirror with only OpenPGP keys
+  reads an unsigned chart as `unsigned`. The chart's keyless cosign signature is
+  a second record, judged under the build attestation policy.
 - **Where the flag shows:** the artifact detail of a cached chart
   (`GET .../artifacts/lookup`, ecosystem `helm`, the chart's `.tgz` path) carries
   an `integrity` object, `digest_verified` with the digest when the bytes were
