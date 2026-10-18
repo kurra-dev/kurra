@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kurra-dev/kurra/tests/conformance/internal/sigstoretest"
 )
 
 // OCITag is the one tag every fixture image has.
@@ -38,6 +40,10 @@ type OCIImage struct {
 	// BadSignature publishes a cosign signature for the image whose
 	// certificate does not come from Sigstore.
 	BadSignature bool
+	// Signed publishes a cosign signature for the image made by the suite's
+	// own Sigstore (sigstoretest), which verifies against the trust root an
+	// organization is given for it and against no other.
+	Signed bool
 	// Chart serves a Helm chart: the layer is the chart archive, named by the
 	// last element of Repo, under Helm's media types.
 	Chart bool
@@ -60,6 +66,7 @@ func OCIDefaultImages() []OCIImage {
 		{Repo: "conf-b/large", Size: 3 << 20},
 		{Repo: "conf/invalid-integrity", BadBlob: true},
 		{Repo: "conf/badsig", BadSignature: true},
+		{Repo: "conf/signed", Signed: true},
 	}...)
 	return append(images, ociDefaultCharts()...)
 }
@@ -78,6 +85,7 @@ func ociDefaultCharts() []OCIImage {
 		{Repo: "conf-b/hlarge", Chart: true, Size: 3 << 20},
 		{Repo: "conf/hinvalid-integrity", Chart: true, BadBlob: true},
 		{Repo: "conf/hbadsig", Chart: true, BadSignature: true},
+		{Repo: "conf/hsigned", Chart: true, Signed: true},
 	}...)
 }
 
@@ -153,7 +161,7 @@ func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 	b.ConfigDigest = ociDigest(b.Config)
 	b.Manifest = ociManifest(configType, layerType, b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer))
 	b.ManifestDigest = ociDigest(b.Manifest)
-	if img.BadSignature {
+	if img.BadSignature || img.Signed {
 		b.buildSignature()
 	}
 	return b
@@ -211,9 +219,30 @@ func (b *OCIBuilt) buildSignature() {
 	})
 	b.SignaturePayload = payload
 	b.PayloadDigest = ociDigest(payload)
-	sig := make([]byte, 64)
-	_, _ = rand.Read(sig)
 	b.SignatureTag = strings.Replace(b.ManifestDigest, ":", "-", 1) + ".sig"
+	annotations := map[string]string{}
+	if b.Image.Signed {
+		trusted, _, err := sigstoretest.Shared()
+		if err != nil {
+			panic(err)
+		}
+		cs, err := trusted.CosignSignature(sigstoretest.DefaultIdentity, payload)
+		if err != nil {
+			panic(err)
+		}
+		annotations = map[string]string{
+			"dev.cosignproject.cosign/signature": cs.Signature,
+			"dev.sigstore.cosign/certificate":    cs.Certificate,
+			"dev.sigstore.cosign/bundle":         cs.Bundle,
+		}
+	} else {
+		sig := make([]byte, 64)
+		_, _ = rand.Read(sig)
+		annotations = map[string]string{
+			"dev.cosignproject.cosign/signature": base64.StdEncoding.EncodeToString(sig),
+			"dev.sigstore.cosign/certificate":    selfSignedPEM(),
+		}
+	}
 	empty := []byte("{}")
 	m := map[string]any{
 		"schemaVersion": 2,
@@ -221,10 +250,7 @@ func (b *OCIBuilt) buildSignature() {
 		"config":        map[string]any{"mediaType": "application/vnd.oci.image.config.v1+json", "digest": ociDigest(empty), "size": len(empty)},
 		"layers": []any{map[string]any{
 			"mediaType": "application/vnd.dev.cosign.simplesigning.v1+json", "digest": b.PayloadDigest, "size": len(payload),
-			"annotations": map[string]string{
-				"dev.cosignproject.cosign/signature": base64.StdEncoding.EncodeToString(sig),
-				"dev.sigstore.cosign/certificate":    selfSignedPEM(),
-			},
+			"annotations": annotations,
 		}},
 	}
 	b.Signature, _ = json.Marshal(m)

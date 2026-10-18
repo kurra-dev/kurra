@@ -91,6 +91,36 @@ func attestationScenarios() []*engine.Scenario {
 			},
 		},
 		{
+			Name:        "attestation-require-accepts-a-signature-the-orgs-trust-root-vouches-for",
+			Category:    "attestation",
+			Profile:     "enterprise",
+			Needs:       []engine.Capability{engine.CapAttestation, engine.CapOrgTrustRoot},
+			Description: "A package whose attestation was made by the Sigstore the organization's trust root names is served under require, besides what Sigstore's public instance vouches for.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureAttested)
+				trustTheSuitesSigstore(c)
+				c.Settings(attestationPolicy("require", ref.Name))
+
+				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Intact)
+			},
+		},
+		{
+			Name:        "attestation-require-refuses-a-signature-no-trust-root-vouches-for",
+			Category:    "attestation",
+			Profile:     "enterprise",
+			Needs:       []engine.Capability{engine.CapAttestation, engine.CapOrgTrustRoot},
+			Description: "The same package, with no trust root set by the organization, has an attestation only a private Sigstore vouches for, which Sigstore's public instance does not, so require refuses it.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureAttested)
+				c.Settings(attestationPolicy("require", ref.Name))
+
+				require451(c, artifactResource(ref), "attestation")
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Absent)
+			},
+		},
+		{
 			Name:        "attestation-require-applies-to-cached-packages",
 			Category:    "attestation",
 			Profile:     "enterprise-public",

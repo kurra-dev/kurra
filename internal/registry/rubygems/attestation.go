@@ -71,7 +71,7 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	}
 
 	for _, b := range bundles {
-		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b, Algorithm: "sha256", Digest: digest})
+		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b, Algorithm: "sha256", Digest: digest, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 		if err != nil {
 			if !errors.Is(err, sigstoreverify.ErrInvalid) {
 				return fail(registry.VerificationUnverifiable, "attestations could not be verified")

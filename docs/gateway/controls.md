@@ -361,6 +361,14 @@ There are two layers, and they are independent.
 - **Client sees** `451`; the refused file never takes its real name on a cold fetch.
 - **Evidence.** Audited, and indexed under gates `signature` and `attestation`.
 
+**Organization trust root.** A Sigstore bundle (npm, PyPI and RubyGems attestations, the cosign signature of a Docker
+image or Helm chart) is checked against Sigstore's public instance. An organization that signs with a Sigstore of its
+own sets `provenance_trust_root` in its settings, and a mirror then also accepts a bundle that root vouches for: a
+bundle verifies if either root vouches for it, so setting one never narrows what the public instance vouches for. A root
+that cannot be used is ignored. The root is read when a file is judged, so it applies to a file judged after it is set;
+a record kept earlier stands until the file is judged again. A hosted registry is stricter about its own packages: it
+checks a bundle against the organization's root alone when one is set.
+
 ### Hosted registries
 
 The signature and attestation policies govern **mirrors only**. A hosted registry is the origin of what it serves, so it

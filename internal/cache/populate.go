@@ -145,7 +145,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// The build attestation is a second record where the adapter also has a
 	// registry signature; where it is the adapter's only verification it is the
 	// record judged above.
-	att, attJudged := g.verifyAttestation(ctx, art, adapter, spool)
+	att, attJudged := g.verifyAttestation(ctx, principal, art, adapter, spool)
 	freshAtt := fresh
 	if attJudged {
 		freshAtt = &att

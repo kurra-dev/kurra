@@ -156,7 +156,7 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 			failure = err
 			continue
 		}
-		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: bundle, Algorithm: "sha256", Digest: sum[:]})
+		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: bundle, Algorithm: "sha256", Digest: sum[:], ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 		if err != nil {
 			if !errors.Is(err, sigstoreverify.ErrInvalid) {
 				return fail(registry.VerificationUnverifiable, "signatures could not be verified")

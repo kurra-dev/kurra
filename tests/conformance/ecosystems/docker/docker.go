@@ -68,15 +68,15 @@ func (Adapter) ReservationPattern(name string) string {
 }
 
 // Supports implements engine.Adapter. Images are pulled by the digest their
-// tag resolves to, which is how a signature is looked up. A signature that
-// verifies needs Sigstore's certificate authority, so only an image without
-// one and an image whose signature does not verify are served. An image is
-// pushed and its tag deleted with skopeo; a tag can be pushed again.
+// tag resolves to. A signature that verifies is one by the suite's own
+// Sigstore, which a mirror trusts only once the organization sets its trust
+// root. An image is pushed and its tag deleted with skopeo; a tag can be
+// pushed again.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapFallsBack,
-		engine.CapIntegrity, engine.CapMutableVersions, engine.CapNameJudgedOnFiles, engine.CapPublish, engine.CapRedirectDelivery,
-		engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUnpublish, engine.CapUpstreamRefusalAs403:
+		engine.CapIntegrity, engine.CapMutableVersions, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapPublish,
+		engine.CapRedirectDelivery, engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUnpublish, engine.CapUpstreamRefusalAs403:
 		return true
 	}
 	return false
@@ -131,6 +131,8 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref(ns + "/invalid-integrity"), true
 	case engine.FixtureBadAttestation:
 		return ref(ns + "/badsig"), true
+	case engine.FixtureAttested:
+		return ref(ns + "/signed"), true
 	case engine.FixtureTransitive:
 		// Images stand alone; an image and the one it goes with are pulled
 		// together.

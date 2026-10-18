@@ -75,14 +75,14 @@ func (Adapter) ReservationPattern(name string) string { return path.Base(name) }
 
 // Supports implements engine.Adapter. A chart is a manifest and a layer, which
 // the client checks against the digest the manifest states. Its cosign
-// signature is judged under the build attestation policy; one that verifies
-// needs Sigstore's certificate authority, so only a chart without a signature
-// and a chart whose signature does not verify are served.
+// signature is judged under the build attestation policy; one that verifies is
+// by the suite's own Sigstore, which a mirror trusts only once the
+// organization sets its trust root.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapFallsBack,
-		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapRedirectDelivery, engine.CapTokenChallenge,
-		engine.CapTyposquat, engine.CapUpstreamRefusalAs403:
+		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapRedirectDelivery,
+		engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUpstreamRefusalAs403:
 		return true
 	}
 	return false
@@ -129,6 +129,8 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref(ns + "/hinvalid-integrity"), true
 	case engine.FixtureBadAttestation:
 		return ref(ns + "/hbadsig"), true
+	case engine.FixtureAttested:
+		return ref(ns + "/hsigned"), true
 	case engine.FixtureTransitive:
 		// Charts stand alone; a chart and the one it goes with are pulled
 		// together.

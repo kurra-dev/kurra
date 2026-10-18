@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"os"
@@ -9,7 +10,9 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/settings"
 	"github.com/kurra-dev/kurra/internal/signature"
+	"github.com/kurra-dev/kurra/internal/sigstoreverify"
 )
 
 const (
@@ -146,13 +149,38 @@ func attestable(adapter registry.Adapter, art registry.Artifact) bool {
 	return ok && av.HasAttestations(art)
 }
 
+// withOrgTrustRoot returns ctx carrying the trust root the tenant's
+// organization configured (provenance_trust_root), for the Sigstore verifiers
+// of the mirrors to accept alongside Sigstore's public instance. A tenant with
+// none, or settings that cannot be read, gets ctx unchanged: the public instance
+// alone, which trusts no more than before.
+func (g *Gateway) withOrgTrustRoot(ctx context.Context, principal auth.Principal) context.Context {
+	if g.Settings == nil {
+		return ctx
+	}
+	eff, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
+	if err != nil {
+		return ctx
+	}
+	raw, ok := eff[settings.KeyProvenanceTrustRoot]
+	if !ok {
+		return ctx
+	}
+	doc, err := json.Marshal(raw)
+	if err != nil {
+		return ctx
+	}
+	return sigstoreverify.WithExtraTrustedRoot(ctx, doc)
+}
+
 // verifyAttestation judges art's build attestation from the spooled file, for
 // the second record kept with it. It never refuses: ok is false when there is
 // nothing to judge.
-func (g *Gateway) verifyAttestation(ctx context.Context, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool) {
+func (g *Gateway) verifyAttestation(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool) {
 	if g.Signatures == nil || !attestable(adapter, art) {
 		return signature.Record{}, false
 	}
+	ctx = g.withOrgTrustRoot(ctx, principal)
 	av := adapter.(registry.AttestationVerifier)
 	path, ready := spool.ready()
 	if !ready {
@@ -234,7 +262,7 @@ func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv
 			Reason: "the file could not be read back to check it",
 		})
 	}
-	ctx, cancel := context.WithTimeout(ctx, contentVerifyTimeout)
+	ctx, cancel := context.WithTimeout(g.withOrgTrustRoot(ctx, principal), contentVerifyTimeout)
 	defer cancel()
 	v := cv.VerifyContent(ctx, art, registry.ContentFile{
 		Path: path,

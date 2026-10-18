@@ -65,13 +65,14 @@ var (
 	sharedErr  error
 )
 
-// Shared returns the process's two Authorities: the one a scenario gives a
-// registry as its trust root, and another no registry trusts. They are made
-// once, since a scenario only needs them to differ.
+// Shared returns the suite's two Authorities: the one a scenario gives a
+// registry as its trust root, and another no registry trusts. They are the same
+// in every process, because the harness that configures a registry and the
+// fixture that signs for it are not one process.
 func Shared() (trusted, untrusted *Authority, err error) {
 	sharedOnce.Do(func() {
-		for i := range shared {
-			if shared[i], sharedErr = New(); sharedErr != nil {
+		for i, seed := range []string{"conformance-trusted", "conformance-untrusted"} {
+			if shared[i], sharedErr = New(seed); sharedErr != nil {
 				return
 			}
 		}
@@ -79,25 +80,31 @@ func Shared() (trusted, untrusted *Authority, err error) {
 	return shared[0], shared[1], sharedErr
 }
 
-// New makes an Authority with keys of its own. Everything it signs is dated an
-// hour back, so a bundle is valid however late it is checked.
-func New() (*Authority, error) {
-	a := &Authority{base: time.Now().Add(-time.Hour).Truncate(time.Second)}
-	rootKey, err := key()
+// signedAt is the date everything an Authority signs is dated from: long past,
+// so a bundle is valid however late it is checked, and fixed, so every process
+// that makes the Authority for a seed makes the same one.
+var signedAt = time.Date(2026, time.September, 1, 0, 0, 0, 0, time.UTC)
+
+// New makes the Authority for seed: its keys follow from the seed, and so does
+// everything a registry is given of it. Two Authorities of one seed are one
+// Sigstore.
+func New(seed string) (*Authority, error) {
+	a := &Authority{base: signedAt}
+	rootKey, err := seededKey(seed, "root")
 	if err != nil {
 		return nil, err
 	}
-	if a.interKey, err = key(); err != nil {
+	if a.interKey, err = seededKey(seed, "intermediate"); err != nil {
 		return nil, err
 	}
-	if a.ctKey, err = key(); err != nil {
+	if a.ctKey, err = seededKey(seed, "ctlog"); err != nil {
 		return nil, err
 	}
-	if a.rekorKey, err = key(); err != nil {
+	if a.rekorKey, err = seededKey(seed, "rekor"); err != nil {
 		return nil, err
 	}
 	rootTmpl := &x509.Certificate{
-		SerialNumber:          serial(),
+		SerialNumber:          seededSerial(seed, "root"),
 		Subject:               pkix.Name{CommonName: "conformance sigstore root"},
 		NotBefore:             a.base.Add(-48 * time.Hour),
 		NotAfter:              a.base.Add(10 * 365 * 24 * time.Hour),
@@ -110,7 +117,7 @@ func New() (*Authority, error) {
 		return nil, err
 	}
 	interTmpl := &x509.Certificate{
-		SerialNumber:          serial(),
+		SerialNumber:          seededSerial(seed, "intermediate"),
 		Subject:               pkix.Name{CommonName: "conformance sigstore intermediate"},
 		NotBefore:             a.base.Add(-48 * time.Hour),
 		NotAfter:              a.base.Add(10 * 365 * 24 * time.Hour),
@@ -126,6 +133,23 @@ func New() (*Authority, error) {
 }
 
 func key() (*ecdsa.PrivateKey, error) { return ecdsa.GenerateKey(elliptic.P256(), rand.Reader) }
+
+// seededKey is the P-256 key that follows from seed and role: the same in every
+// process, which is the whole point, and no secret.
+func seededKey(seed, role string) (*ecdsa.PrivateKey, error) {
+	sum := sha256.Sum256([]byte(seed + "/" + role))
+	n := elliptic.P256().Params().N
+	d := new(big.Int).SetBytes(sum[:])
+	d.Mod(d, new(big.Int).Sub(n, big.NewInt(1)))
+	d.Add(d, big.NewInt(1))
+	return ecdsa.ParseRawPrivateKey(elliptic.P256(), d.FillBytes(make([]byte, 32)))
+}
+
+// seededSerial is the certificate serial that follows from seed and role.
+func seededSerial(seed, role string) *big.Int {
+	sum := sha256.Sum256([]byte(seed + "/serial/" + role))
+	return new(big.Int).SetBytes(sum[:16])
+}
 
 func serial() *big.Int {
 	n, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 100))
@@ -317,6 +341,83 @@ func Statement(name, algorithm, digestHex string, id Identity) []byte {
 	return out
 }
 
+// logEntry has the Rekor log take body as an entry: the log's id, the time it
+// was integrated, and the log's signature over the entry (the signed entry
+// timestamp).
+func (a *Authority) logEntry(body []byte) (rekorID []byte, integrated int64, set []byte, err error) {
+	if rekorID, err = logID(a.rekorKey.Public()); err != nil {
+		return nil, 0, nil, err
+	}
+	integrated = a.base.Add(5 * time.Minute).Unix()
+	payload, err := json.Marshal(map[string]any{
+		"body":           b64(body),
+		"integratedTime": integrated,
+		"logID":          hex.EncodeToString(rekorID),
+		"logIndex":       0,
+	})
+	if err != nil {
+		return nil, 0, nil, err
+	}
+	sum := sha256.Sum256(payload)
+	if set, err = ecdsa.SignASN1(rand.Reader, a.rekorKey, sum[:]); err != nil {
+		return nil, 0, nil, err
+	}
+	return rekorID, integrated, set, nil
+}
+
+// Cosign is a signature in the form cosign publishes on an image's signature
+// manifest, each part as the manifest's layer annotation holds it: the
+// certificate (PEM), the signature (base64), and the transparency-log entry
+// (the "bundle" annotation, JSON).
+type Cosign struct {
+	Certificate, Signature, Bundle string
+}
+
+// CosignSignature signs payload, the simple-signing payload naming an image's
+// digest, as a build with identity id does with `cosign sign`, keyless.
+func (a *Authority) CosignSignature(id Identity, payload []byte) (Cosign, error) {
+	priv, err := key()
+	if err != nil {
+		return Cosign{}, err
+	}
+	leaf, err := a.leaf(id, &priv.PublicKey)
+	if err != nil {
+		return Cosign{}, err
+	}
+	sum := sha256.Sum256(payload)
+	sig, err := ecdsa.SignASN1(rand.Reader, priv, sum[:])
+	if err != nil {
+		return Cosign{}, err
+	}
+	leafPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Raw})
+	// The entry Rekor would store for a signature over a digest.
+	body, err := json.Marshal(map[string]any{
+		"apiVersion": "0.0.1",
+		"kind":       "hashedrekord",
+		"spec": map[string]any{
+			"data":      map[string]any{"hash": map[string]any{"algorithm": "sha256", "value": hex.EncodeToString(sum[:])}},
+			"signature": map[string]any{"content": b64(sig), "publicKey": map[string]any{"content": b64(leafPEM)}},
+		},
+	})
+	if err != nil {
+		return Cosign{}, err
+	}
+	rekorID, integrated, set, err := a.logEntry(body)
+	if err != nil {
+		return Cosign{}, err
+	}
+	bundle, err := json.Marshal(map[string]any{
+		"SignedEntryTimestamp": b64(set),
+		"Payload": map[string]any{
+			"body": b64(body), "integratedTime": integrated, "logIndex": 0, "logID": hex.EncodeToString(rekorID),
+		},
+	})
+	if err != nil {
+		return Cosign{}, err
+	}
+	return Cosign{Certificate: string(leafPEM), Signature: b64(sig), Bundle: string(bundle)}, nil
+}
+
 // Bundle signs statement as a build with identity id and returns the Sigstore
 // bundle that carries the signature, the certificate and a transparency-log
 // entry.
@@ -361,23 +462,7 @@ func (a *Authority) Bundle(id Identity, statement []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	rekorID, err := logID(a.rekorKey.Public())
-	if err != nil {
-		return nil, err
-	}
-	integrated := a.base.Add(5 * time.Minute).Unix()
-	// The signed entry timestamp is the log's signature over this payload.
-	setPayload, err := json.Marshal(map[string]any{
-		"body":           b64(body),
-		"integratedTime": integrated,
-		"logID":          hex.EncodeToString(rekorID),
-		"logIndex":       0,
-	})
-	if err != nil {
-		return nil, err
-	}
-	setSum := sha256.Sum256(setPayload)
-	set, err := ecdsa.SignASN1(rand.Reader, a.rekorKey, setSum[:])
+	rekorID, integrated, set, err := a.logEntry(body)
 	if err != nil {
 		return nil, err
 	}

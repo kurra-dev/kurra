@@ -9,6 +9,7 @@
 package sigstoreverify
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
@@ -51,6 +52,9 @@ type Input struct {
 	// TrustedRoot is a trust root JSON document; nil means Sigstore's public
 	// good instance.
 	TrustedRoot []byte
+	// ExtraTrustedRoot is a second trust root document that also vouches: a
+	// bundle TrustedRoot does not vouch for is tried against it.
+	ExtraTrustedRoot []byte
 }
 
 // Identity is the signer a verified bundle names, read from its Fulcio
@@ -181,12 +185,42 @@ func trustedRoot(raw []byte) (*root.TrustedRoot, error) {
 	return defaultRoot, defaultRootErr
 }
 
+type extraRootKey struct{}
+
+// WithExtraTrustedRoot returns ctx carrying a trust root document that
+// ExtraTrustedRootFrom hands back, for a verifier to set as Input.ExtraTrustedRoot.
+func WithExtraTrustedRoot(ctx context.Context, root []byte) context.Context {
+	return context.WithValue(ctx, extraRootKey{}, root)
+}
+
+// ExtraTrustedRootFrom is the trust root document WithExtraTrustedRoot put in
+// ctx, or nil.
+func ExtraTrustedRootFrom(ctx context.Context) []byte {
+	root, _ := ctx.Value(extraRootKey{}).([]byte)
+	return root
+}
+
 // Verify checks in.Bundle attests in.Digest and returns the signer. A bundle
 // that does not vouch for the artifact is an error wrapping ErrInvalid. Any
 // other error means verification could not run (an unusable trust root), which
 // says nothing about the bundle.
+//
+// A bundle that the root in in.TrustedRoot does not vouch for is tried against
+// in.ExtraTrustedRoot, if set, so a second root widens what is trusted without
+// narrowing it. An extra root that cannot be used is ignored.
 func Verify(in Input) (Identity, error) {
-	tr, err := trustedRoot(in.TrustedRoot)
+	id, err := verifyAgainst(in, in.TrustedRoot)
+	if err == nil || !errors.Is(err, ErrInvalid) || len(in.ExtraTrustedRoot) == 0 {
+		return id, err
+	}
+	if extra, extraErr := verifyAgainst(in, in.ExtraTrustedRoot); extraErr == nil {
+		return extra, nil
+	}
+	return Identity{}, err
+}
+
+func verifyAgainst(in Input, rootJSON []byte) (Identity, error) {
+	tr, err := trustedRoot(rootJSON)
 	if err != nil {
 		return Identity{}, fmt.Errorf("sigstoreverify: trust root: %w", err)
 	}
