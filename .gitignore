@@ -29,3 +29,8 @@ tests/conformance/conformance-artifacts/
 # Bootstrap admin token (secret) and vite temp config bundles
 bootstrap-admin-token
 vite.config.ts.timestamp-*
+
+# Local-only Go workspace file (scopes gopls to this module; see go.work's
+# own comment). Developer-local, never committed.
+go.work
+go.work.sum
