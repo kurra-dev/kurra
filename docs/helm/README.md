@@ -377,6 +377,16 @@ helm install web upstream/web
   does not make a mirror refuse them: only explicit reservations do. A denied
   classic chart is therefore *not found* to `helm install`, and a direct download
   of it is `403`; `helm pull oci://` reports the `403`.
+- **Provenance of an OCI chart.** A chart pushed with its `.prov` file (packaged
+  with `helm package --sign`) carries it as a provenance layer. A mirror checks
+  that layer, once the chart's manifest is fetched by digest or resolved from a
+  tag, against the OpenPGP keys registered on the mirror and the digest of the
+  chart layer, and keeps the result as the chart's registry signature, which the
+  signature policy judges as it does a classic repository's. A chart with no
+  provenance layer is `unsigned`; one whose layer is signed by a key not
+  registered on the mirror, or when none is registered, is `unverifiable`; one
+  whose file does not hold up is `invalid`. The chart's keyless cosign signature
+  is a second record, judged under the build attestation policy.
 - **Where the flag shows:** the artifact detail of a cached chart
   (`GET .../artifacts/lookup`, ecosystem `helm`, the chart's `.tgz` path) carries
   an `integrity` object, `digest_verified` with the digest when the bytes were
@@ -443,7 +453,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Minimum release age | ○ Partial, the rest not offered |  | Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time. |
 | Advisory blocking | ✕ Gap |  | Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories. |
 | License policy | — Not offered |  | A chart has no per-artifact license source. |
-| Registry signature | ○ Partial, the rest a gap | Keys you register | Package signature. Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: keyless cosign signatures are checked under the build attestation policy, but the provenance layer `helm push` uploads with a signed chart is not read. A classic index.yaml is not signed. |
+| Registry signature | ● Covered | Keys you register | Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy. |
 | Build attestation | ○ Partial, the rest not offered |  | OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation. |
 | Digest check | ○ Partial |  | Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag. |
 

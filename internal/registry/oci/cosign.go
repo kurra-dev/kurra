@@ -50,9 +50,6 @@ func (a *Adapter) VerifiesContent(art registry.Artifact) bool {
 	return strings.HasPrefix(art.Path, "manifests/") && digestRef.MatchString(strings.TrimPrefix(art.Path, "manifests/"))
 }
 
-// VerificationScheme implements registry.ContentVerifier.
-func (a *Adapter) VerificationScheme() string { return registry.SchemeAttestation }
-
 // signatureManifest is the part of a signature image's manifest that is read.
 type signatureManifest struct {
 	ArtifactType string `json:"artifactType"`
@@ -64,8 +61,9 @@ type signatureManifest struct {
 	} `json:"layers"`
 }
 
-// VerifyContent implements registry.ContentVerifier. content is the manifest.
-func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
+// verifyCosign judges the keyless cosign signature of the manifest at
+// content.Path: the build attestation of an image or a chart.
+func (a *Adapter) verifyCosign(ctx context.Context, art registry.Artifact, content registry.ContentFile) registry.Verification {
 	v := registry.Verification{Scheme: registry.SchemeAttestation}
 	fail := func(state registry.VerificationState, reason string) registry.Verification {
 		v.State, v.Reason = state, reason

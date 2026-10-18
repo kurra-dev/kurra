@@ -47,6 +47,9 @@ type OCIImage struct {
 	// Chart serves a Helm chart: the layer is the chart archive, named by the
 	// last element of Repo, under Helm's media types.
 	Chart bool
+	// Prov gives a chart a provenance layer, the .prov file `helm push` uploads
+	// beside a chart packaged with --sign, signed by the key a registry is given.
+	Prov HelmSignature
 }
 
 // OCIMarker is the content of marker.txt in an image's layer; tests read it
@@ -86,6 +89,8 @@ func ociDefaultCharts() []OCIImage {
 		{Repo: "conf/hinvalid-integrity", Chart: true, BadBlob: true},
 		{Repo: "conf/hbadsig", Chart: true, BadSignature: true},
 		{Repo: "conf/hsigned", Chart: true, Signed: true},
+		{Repo: "conf/hprov", Chart: true, Prov: HelmSigned},
+		{Repo: "conf/hbadprov", Chart: true, Prov: HelmBadSignature},
 	}...)
 }
 
@@ -101,8 +106,11 @@ func OCILookalikes() []string { return []string{"postgress", "postgresss", "post
 
 // OCIBuilt is an image's content.
 type OCIBuilt struct {
-	Image          OCIImage
-	Config, Layer  []byte
+	Image         OCIImage
+	Config, Layer []byte
+	// Prov is a chart's provenance file, when it has one.
+	Prov           []byte
+	ProvDigest     string
 	Manifest       []byte
 	ConfigDigest   string
 	LayerDigest    string
@@ -159,7 +167,14 @@ func OCIBuildMarked(img OCIImage, marker string) OCIBuilt {
 	}
 	b.Config, _ = json.Marshal(cfg)
 	b.ConfigDigest = ociDigest(b.Config)
-	b.Manifest = ociManifest(configType, layerType, b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer))
+	var extra []any
+	if img.Chart && img.Prov != HelmUnsigned {
+		name := path.Base(img.Repo)
+		b.Prov = provenanceFile(name, OCITag, marker, b.Layer, img.Prov == HelmBadSignature)
+		b.ProvDigest = ociDigest(b.Prov)
+		extra = append(extra, map[string]any{"mediaType": "application/vnd.cncf.helm.chart.provenance.v1.prov", "digest": b.ProvDigest, "size": len(b.Prov)})
+	}
+	b.Manifest = ociManifest(configType, layerType, b.ConfigDigest, len(b.Config), b.LayerDigest, len(b.Layer), extra...)
 	b.ManifestDigest = ociDigest(b.Manifest)
 	if img.BadSignature || img.Signed {
 		b.buildSignature()
@@ -195,12 +210,13 @@ func gzipStored(data []byte) []byte {
 	return out.Bytes()
 }
 
-func ociManifest(configType, layerType, configDigest string, configSize int, layerDigest string, layerSize int) []byte {
+// ociManifest is a manifest of one layer, and the extra layers after it.
+func ociManifest(configType, layerType, configDigest string, configSize int, layerDigest string, layerSize int, extra ...any) []byte {
 	m := map[string]any{
 		"schemaVersion": 2,
 		"mediaType":     "application/vnd.oci.image.manifest.v1+json",
 		"config":        map[string]any{"mediaType": configType, "digest": configDigest, "size": configSize},
-		"layers":        []any{map[string]any{"mediaType": layerType, "digest": layerDigest, "size": layerSize}},
+		"layers":        append([]any{map[string]any{"mediaType": layerType, "digest": layerDigest, "size": layerSize}}, extra...),
 	}
 	out, _ := json.Marshal(m)
 	return out
@@ -405,6 +421,8 @@ func (h *ociHandler) blob(w http.ResponseWriter, r *http.Request, repo, digest s
 		}
 	case b.PayloadDigest:
 		body = b.SignaturePayload
+	case b.ProvDigest:
+		body = b.Prov
 	case ociDigest([]byte("{}")):
 		body = []byte("{}")
 	default:

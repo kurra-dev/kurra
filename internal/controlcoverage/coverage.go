@@ -291,7 +291,7 @@ var table = map[string]map[Control]Entry{
 		MinimumAge:        partialEcosystem("Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."),
 		Advisory:          kurraLacks("Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."),
 		License:           ecosystemLacks("A chart has no per-artifact license source."),
-		RegistrySignature: partialKurra("Package signature. Classic repositories: the provenance (.prov) file, against keys registered on the mirror. OCI charts: keyless cosign signatures are checked under the build attestation policy, but the provenance layer `helm push` uploads with a signed chart is not read. A classic index.yaml is not signed.").with(NeedsKeys),
+		RegistrySignature: covered("Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy.").with(NeedsKeys),
 		BuildAttestation:  partialEcosystem("OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation."),
 	},
 	registries.Terraform: {

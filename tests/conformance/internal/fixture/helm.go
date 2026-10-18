@@ -265,15 +265,30 @@ func (h *helmHandler) chart(w http.ResponseWriter, r *http.Request, file string,
 // digest of its archive, clear-signed. A bad signature states the digest of
 // other bytes, which the signature itself still covers.
 func helmProvenance(c HelmChart, v builtHelmVersion) []byte {
-	sum := sha256.Sum256(v.archive)
-	if c.Sig == HelmBadSignature {
+	return provenanceFile(c.Name, v.Version, HelmMarker(c.Name, v.Version), v.archive, c.Sig == HelmBadSignature)
+}
+
+// provenanceFile is the clear-signed provenance file of the chart name at
+// version, whose archive is archive and whose description is description. A bad
+// one states the digest of other bytes.
+func provenanceFile(name, version, description string, archive []byte, bad bool) []byte {
+	sum := sha256.Sum256(archive)
+	if bad {
 		sum = sha256.Sum256([]byte("not the chart"))
 	}
 	text := fmt.Sprintf("apiVersion: v2\ndescription: %s\nname: %s\ntype: application\nversion: %s\n\n...\nfiles:\n  %s-%s.tgz: sha256:%s\n",
-		HelmMarker(c.Name, v.Version), c.Name, v.Version, c.Name, v.Version, hex.EncodeToString(sum[:]))
+		description, name, version, name, version, hex.EncodeToString(sum[:]))
 	good, _ := aptEntities()
 	var out bytes.Buffer
-	w, err := clearsign.Encode(&out, good.PrivateKey, &packet.Config{DefaultHash: crypto.SHA256})
+	// The test and the fixture build this file in different processes and must
+	// get the same bytes, so the same digests: the signing time is fixed and the
+	// random salt the library adds to a signature is left out.
+	deterministic := false
+	w, err := clearsign.Encode(&out, good.PrivateKey, &packet.Config{
+		DefaultHash:                           crypto.SHA256,
+		Time:                                  func() time.Time { return time.Unix(1577836800, 0) },
+		NonDeterministicSignaturesViaNotation: &deterministic,
+	})
 	if err != nil {
 		panic(err)
 	}

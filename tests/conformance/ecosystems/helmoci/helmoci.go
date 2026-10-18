@@ -74,18 +74,33 @@ func (Adapter) Authorization(token string) string {
 func (Adapter) ReservationPattern(name string) string { return path.Base(name) }
 
 // Supports implements engine.Adapter. A chart is a manifest and a layer, which
-// the client checks against the digest the manifest states. Its cosign
-// signature is judged under the build attestation policy; one that verifies is
-// by the suite's own Sigstore, which a mirror trusts only once the
-// organization sets its trust root.
+// the client checks against the digest the manifest states. Its provenance
+// layer is judged under the registry signature policy, against the keys
+// registered on the mirror. Its cosign signature is judged under the build
+// attestation policy; one that verifies is by the suite's own Sigstore, which a
+// mirror trusts only once the organization sets its trust root.
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
-	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapFallsBack,
-		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapRedirectDelivery,
-		engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUpstreamRefusalAs403:
+	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapBadSignature, engine.CapFallsBack,
+		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapRedirectDelivery, engine.CapRegistrySignature,
+		engine.CapSignedPackage, engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUnsignedPackage, engine.CapUpstreamRefusalAs403:
 		return true
 	}
 	return false
+}
+
+// PrepareFixture implements engine.FixturePreparer: a chart whose provenance is
+// signed with the repository key is verified against the key the registry is
+// given.
+func (Adapter) PrepareFixture(c *engine.Ctx, f engine.Fixture) {
+	if f != engine.FixtureSigned && f != engine.FixtureBadSignature {
+		return
+	}
+	c.Once("helm-signing-key", func() {
+		c.Admin("POST", "/registries/"+c.Registry.ID+"/signing-keys", map[string]any{
+			"key_type": "openpgp", "label": "conformance", "public_key": fixture.HelmPublicKey(),
+		}, nil)
+	})
 }
 
 // resource is the requests made for one chart: its manifest by tag, which is
@@ -131,6 +146,10 @@ func (Adapter) Fixture(f engine.Fixture, tag string) (engine.Ref, bool) {
 		return ref(ns + "/hbadsig"), true
 	case engine.FixtureAttested:
 		return ref(ns + "/hsigned"), true
+	case engine.FixtureSigned:
+		return ref(ns + "/hprov"), true
+	case engine.FixtureBadSignature:
+		return ref(ns + "/hbadprov"), true
 	case engine.FixtureTransitive:
 		// Charts stand alone; a chart and the one it goes with are pulled
 		// together.
