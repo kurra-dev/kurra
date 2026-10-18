@@ -120,9 +120,11 @@ type ociMirror struct {
 	host string
 	// scheme is the upstream's URL scheme; empty picks one from host.
 	scheme string
-	// registryID and credentialID are set for a mirror registry: its cache
-	// scope and the shared upstream credential it references, if any.
+	// registryID, tenantID and credentialID are set for a mirror registry: its
+	// cache scope, its tenant (whose registered keys judge a chart's
+	// provenance) and the shared upstream credential it references, if any.
 	registryID   string
+	tenantID     string
 	credentialID string
 	// blobFetchMode is the mirror's own blob_fetch_mode, empty when it sets
 	// none and the tenant's fetch_mode applies. An explicit value wins in
@@ -239,6 +241,9 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 	}
 	if real, ok := adapter.(*ociregistry.Adapter); ok {
 		real.Lineage = deps.OCILineage
+		if m.registryID != "" {
+			real.Keys = registryKeyProvider(deps, m.tenantID, m.registryID)
+		}
 	}
 
 	return func(c *gin.Context) {

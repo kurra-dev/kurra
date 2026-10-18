@@ -98,6 +98,7 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 				real.Client = deps.UpstreamHTTPClient
 			}
 			real.Scheme = m.scheme
+			real.Keys = mirrorKeyProvider(deps, reg)
 		}
 		return a, true
 	case registries.Apt:

@@ -106,9 +106,11 @@ func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *
 }
 
 // VerifyPopulated judges art, whose bytes were just stored by PopulateFromBytes,
-// and keeps the record with the cached file. PopulateFromBytes is for a body
-// already relayed to the client, which cannot be refused any more, so this only
-// records. It does nothing for an adapter that has nothing to judge art by.
+// and keeps the records with the cached file: the registry signature, and the
+// build attestation where the adapter has one beside it. PopulateFromBytes is
+// for a body already relayed to the client, which cannot be refused any more,
+// so this only records. It does nothing for an adapter that has nothing to
+// judge art by.
 func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) {
 	if g.Signatures == nil {
 		return
@@ -123,7 +125,11 @@ func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal,
 	}
 	defer spool.Close()
 	_, _ = spool.Write(body)
-	g.saveSignature(ctx, principal, storageKey(principal, art), g.judgeContent(ctx, principal, cv, art, adapter, spool))
+	key := storageKey(principal, art)
+	g.saveSignature(ctx, principal, key, g.judgeContent(ctx, principal, cv, art, adapter, spool))
+	if att, judged := g.verifyAttestation(ctx, principal, art, adapter, spool); judged {
+		g.saveAttestation(ctx, principal, key, att)
+	}
 }
 
 // CheckPoliciesForBytes runs the registry signature and build attestation

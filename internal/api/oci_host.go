@@ -149,7 +149,7 @@ func ociMirrorOf(reg registries.Registry) (ociMirror, bool) {
 	}
 	return ociMirror{
 		upstreamID: reg.ID, ecosystem: reg.Ecosystem, host: u.Host, scheme: u.Scheme,
-		registryID: reg.ID, credentialID: reg.UpstreamCredentialID,
+		registryID: reg.ID, tenantID: reg.TenantID, credentialID: reg.UpstreamCredentialID,
 		blobFetchMode: dockerBlobFetchSetting(reg),
 	}, true
 }

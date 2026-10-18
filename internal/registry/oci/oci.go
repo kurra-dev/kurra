@@ -31,6 +31,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // Adapter fetches blobs and digest-addressed manifests from one fixed OCI
@@ -49,6 +50,10 @@ type Adapter struct {
 	// Lineage lets a manifest inherit the verification of a signed index that
 	// lists it. Nil means each manifest stands on its own signature.
 	Lineage Lineage
+	// Keys returns the signing keys registered on the mirror, which a Helm
+	// chart's provenance file is verified against. Nil means the adapter is
+	// not bound to a registry and checks no provenance file.
+	Keys signingkeys.Provider
 }
 
 // New returns an Adapter for one configured mirror.

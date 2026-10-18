@@ -320,7 +320,7 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 		{false, registries.Terraform, controlcoverage.BuildAttestation, eco, "the provider and module protocols carry none"},
 		{false, registries.Apt, controlcoverage.BuildAttestation, eco, "apt has no attestation"},
 		{false, registries.Docker, controlcoverage.RegistrySignature, kurra, "Notation and cosign key signatures exist and are not checked"},
-		{false, registries.Helm, controlcoverage.RegistrySignature, kurra, "the OCI provenance layer is not read"},
+		{false, registries.Helm, controlcoverage.RegistrySignature, "", "a mirror reads a chart's provenance file, classic or OCI"},
 		{false, registries.Helm, controlcoverage.BuildAttestation, eco, "a classic chart repository publishes no attestation"},
 		{true, registries.NPM, controlcoverage.RegistrySignature, eco, "an npm publish carries no publisher signature"},
 		{true, registries.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem's author signature is not checked at publish"},
