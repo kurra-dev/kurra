@@ -56,7 +56,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | pypi | ● | ● | ● | ● | — | ● | ● |
 | maven | ● | ● | ● | ● | ● | ● | ○ |
 | nuget | ● | ● | ● | ● | ● | — | ● |
-| go | ● | ● | ● | ● | ● | — | — |
+| go | ● | ● | ● | ● | ● | — | ○ |
 | cargo | ● | ● | ● | ● | — | — | ● |
 | rubygems | ● | ● | ● | ● | ✕ | ● | ● |
 | composer | ● | ● | ● | ● | — | — | — |
@@ -362,7 +362,9 @@ instead of the reason.
 There are two layers, and they are independent.
 
 1. **Recording** (`Gateway.Signatures`, present in every build). Each file is judged against what its upstream publishes
-   and the result is kept with the cached file. It **never refuses**. States: `verified`, `unsigned`, `invalid`,
+   and the result is kept with the cached file. It **does not refuse**: the tenant's policy does, below. The one exception
+   is a verdict the verifier calls definitive, which is an integrity failure like a digest mismatch (a `502`, nothing
+   stored, whatever the policy): today only the Go checksum database naming another hash for a module's zip or `go.mod`. States: `verified`, `unsigned`, `invalid`,
    `unverifiable`, `not_applicable`. Schemes: a signature over metadata (for example npm's registry signatures), a
    checksum database (the Go checksum database), a signed repository index (apt), or an attestation (for example
    PyPI's). Adapters that judge the file's own bytes get a spooled copy as it streams. The spool is a temp file, limited to 1 GiB
@@ -503,12 +505,28 @@ match its signed checksums is never cached. For classic Helm the policy decides 
 
 The **Digest check** column of the [coverage table](#which-ecosystems-each-control-covers) says which ecosystems hold
 their bytes to a digest, and each ecosystem's page says what its upstream publishes. The column counts a digest that
-refuses a mismatch before the file is stored, whatever the tenant's policies. A file that is judged after the fetch (Go's
-checksum database, an apk or Terraform provider signature) is covered by an
-[upstream verification](#upstream-verification-signature-and-attestation) instead; its failure is recorded, and refused
-only where the tenant's policy requires it.
+refuses a mismatch before the file is stored, whatever the tenant's policies. Go's zip and `go.mod` are held to the hash
+in the Go checksum database in the same way, though that is a hash from an authority beside the upstream and not a
+digest the upstream publishes (so the column says partial: a module the database has no hash for, a private upstream
+and `.info` are not held). A file that is judged after the fetch (an apk or Terraform provider signature) is covered by
+an [upstream verification](#upstream-verification-signature-and-attestation) instead; its failure is recorded, and
+refused only where the tenant's policy requires it.
 
 Where no digest holds a file, the [changed-file report](#integrity) above is the only signal.
+
+#### Files no digest holds, and what was decided
+
+These were decided once and are recorded here so the gap is not rediscovered. None is a regression: they were never
+held.
+
+| Ecosystem | What the upstream publishes | Decision |
+| --- | --- | --- |
+| Go | No digest per file. The checksum database records a hash of the whole module zip and of its `go.mod`. | **Held.** A mismatch is refused before the file is stored, whatever the tenant's policy, because for a public module it is definitive. A module the database has no hash for is recorded as unverifiable and cached; a mirror of a private upstream is not checked, so as not to send module names to a third party. |
+| apk | A SHA-1 of the package's control segment, which kurra does not use to hold a file. The control segment states the SHA-256 of the data segment, and the package carries an RSA signature over the control segment. | **Not held without keys.** With keys registered on the mirror the package is checked end to end (the signature, then the data segment's SHA-256) and the registry signature policy decides. With none it is recorded as unverifiable and stored: the keys requirement is the gate, so an invalid chain is not refused on its own. |
+| Composer | `dist.shasum` is a SHA-1 when set, and empty for the GitHub archives Packagist points at; `dist.reference` is a git commit. | **Not held.** There is nothing to hold a file to, and SHA-1 is not used to hold bytes. |
+| Docker, by tag | A tag has no digest of its own. The `Docker-Content-Digest` header arrives with the manifest. | **Not held.** The manifest is checked against that header, which catches corruption in transit but not an upstream that sends a consistent wrong answer. A pull by digest is held. No independent source exists: a tag is only as trustworthy as the registry that serves it, and the options are the existing policies (require a cosign or Notation signature, or pull by digest). |
+| Terraform modules | The download answer names an archive location and no checksum or signature. Providers are held to the signed `SHA256SUMS`. | **Not held.** Nothing is published. The changed-file report is the only signal. |
+| Helm (classic), chart with no `digest` | `index.yaml` entries may omit `digest`. | **Not held.** The chart is cached and flagged in its detail ("the upstream's index gave no digest for this chart"), and logged once. OCI charts are held like Docker. |
 
 ## Scan and policy
 

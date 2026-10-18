@@ -134,7 +134,11 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// The bytes now match the digest the upstream signed, so the signature
 	// judged here covers exactly what was stored. A policy refusal removes
 	// the file before it gets a catalog row.
-	sig, judged := g.verifySignature(ctx, principal, art, adapter, spool)
+	sig, judged, err := g.verifySignature(ctx, principal, art, adapter, spool)
+	if err != nil {
+		slog.ErrorContext(ctx, "upstream bytes refused: a definitive verification failed, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
+		return err
+	}
 	var fresh *signature.Record
 	if judged {
 		fresh = &sig

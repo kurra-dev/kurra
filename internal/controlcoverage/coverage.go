@@ -223,7 +223,7 @@ var table = map[string]map[Control]Entry{
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
 	registries.Go: {
-		DigestCheck:       ecosystemLacks("No digest per file: the checksum database signs a hash of the whole module, which is checked after the fetch under the registry signature policy."),
+		DigestCheck:       partial("The upstream publishes no digest per file. A module's zip and go.mod are held to the hash the Go checksum database records for them, and a mismatch is refused before the file is stored, whatever the tenant's policies. A module the database has no hash for, a mirror of a private upstream (not asked, so as not to send module names to a third party) and the .info file are not held."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),

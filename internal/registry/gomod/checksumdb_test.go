@@ -123,11 +123,17 @@ func TestChecksumDB_RejectsBytesTheLogNeverSaw(t *testing.T) {
 
 	other := t.TempDir()
 	tampered := moduleZip(t, other, map[string]string{"go.mod": testGoMod, "a.go": "package m\n\nfunc init() { exfiltrate() }\n"})
-	if v := td.db.Verify(testModule, testVersion, false, tampered); v.State != registry.VerificationInvalid || v.Reason == "" {
-		t.Fatalf("tampered zip = %+v, want invalid with a reason", v)
+	// The log names another hash for this version: definitive, so the file is
+	// refused whatever a tenant's policy says.
+	if v := td.db.Verify(testModule, testVersion, false, tampered); v.State != registry.VerificationInvalid || v.Reason == "" || !v.Definitive {
+		t.Fatalf("tampered zip = %+v, want invalid and definitive, with a reason", v)
 	}
-	if v := td.db.Verify(testModule, testVersion, true, goModFile(t, other, "module example.com/m\n\nrequire evil.example/x v1.0.0\n")); v.State != registry.VerificationInvalid {
-		t.Fatalf("tampered go.mod = %+v, want invalid", v)
+	if v := td.db.Verify(testModule, testVersion, true, goModFile(t, other, "module example.com/m\n\nrequire evil.example/x v1.0.0\n")); v.State != registry.VerificationInvalid || !v.Definitive {
+		t.Fatalf("tampered go.mod = %+v, want invalid and definitive", v)
+	}
+	// The same bytes the log recorded are not refused.
+	if v := td.db.Verify(testModule, testVersion, false, zipPath); v.State != registry.VerificationVerified || v.Definitive {
+		t.Fatalf("good zip = %+v", v)
 	}
 }
 
@@ -139,8 +145,10 @@ func TestChecksumDB_NotAZipIsInvalidNotAnError(t *testing.T) {
 	if err := os.WriteFile(junk, []byte("not a zip"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if v := td.db.Verify(testModule, testVersion, false, junk); v.State != registry.VerificationInvalid {
-		t.Fatalf("junk = %+v, want invalid", v)
+	// The log has a hash for this version, so a file that cannot be hashed is not
+	// the module it hashed.
+	if v := td.db.Verify(testModule, testVersion, false, junk); v.State != registry.VerificationInvalid || !v.Definitive {
+		t.Fatalf("junk = %+v, want invalid and definitive", v)
 	}
 }
 
@@ -173,8 +181,10 @@ func TestChecksumDB_RefusesATreeSignedByAnotherKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	impostor := NewChecksumDB(td.srv.URL, otherKey, td.srv.Client())
-	if v := impostor.Verify(testModule, testVersion, false, zipPath); v.State != registry.VerificationInvalid {
-		t.Fatalf("a log signed by an unpinned key = %+v, want invalid: that is a security signal, not an outage", v)
+	// Invalid, a security signal and not an outage; but it says nothing about the
+	// file, which is not refused for it.
+	if v := impostor.Verify(testModule, testVersion, false, zipPath); v.State != registry.VerificationInvalid || v.Definitive {
+		t.Fatalf("a log signed by an unpinned key = %+v, want invalid and not definitive", v)
 	}
 }
 

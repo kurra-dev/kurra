@@ -76,6 +76,11 @@ type Verification struct {
 	// Provenance is where the build ran, for a verified attestation that names
 	// it. Nil otherwise.
 	Provenance *Provenance
+	// Definitive marks an invalid verdict that shows the file is not what the
+	// upstream's authority vouches for, as a digest mismatch does: it refuses
+	// the file whatever the tenant's policy says, instead of being recorded for
+	// a policy to judge.
+	Definitive bool
 }
 
 // ContentFile is a complete file on local disk, readable but not to be changed.
