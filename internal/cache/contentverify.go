@@ -123,6 +123,23 @@ func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal,
 	g.saveSignature(ctx, principal, storageKey(principal, art), g.judgeContent(ctx, principal, cv, art, adapter, spool))
 }
 
+// CheckPoliciesForBytes runs the registry signature and build attestation
+// policies on art, whose bytes are body and are not stored: the manifest a tag
+// resolved to, read from the upstream and about to be relayed. A pull by that
+// digest is judged by these before it is served, and a client that pulls by tag
+// never asks for the manifest by digest, so a pull by tag has to be judged too.
+// The verdict is kept with the digest's record, as VerifyPopulated does, so the
+// next pull by either name is judged from it. recorded is false when no policy
+// is configured: nothing was judged, so the caller has nothing to wait for and
+// records in its own time.
+func (g *Gateway) CheckPoliciesForBytes(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) (recorded bool, err error) {
+	if g.Signature == nil && g.Attestation == nil {
+		return false, nil
+	}
+	g.VerifyPopulated(ctx, principal, art, adapter, body)
+	return true, g.checkPolicyGates(ctx, principal, art, storageKey(principal, art), adapter)
+}
+
 // attestable reports whether adapter can verify a build attestation for art.
 func attestable(adapter registry.Adapter, art registry.Artifact) bool {
 	av, ok := adapter.(registry.AttestationVerifier)

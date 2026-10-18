@@ -72,7 +72,7 @@ func newCosignUpstream(t *testing.T) *cosignUpstream {
 		switch strings.TrimPrefix(r.URL.Path, base) {
 		case "manifests/latest", "manifests/" + cosignIndexDigest:
 			serve("application/vnd.oci.image.index.v1+json", cosignIndexDigest, index)
-		case "manifests/" + cosignChildDigest:
+		case "manifests/" + cosignChildDigest, "manifests/unsigned":
 			serve("application/vnd.oci.image.manifest.v1+json", cosignChildDigest, child)
 		case "manifests/" + sigTag:
 			u.mu.Lock()

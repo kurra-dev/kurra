@@ -847,6 +847,20 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	digest := "sha256:" + hex.EncodeToString(sum[:])
 	contentType := res.ContentType
 	tag, isManifest := strings.CutPrefix(artPath, "manifests/")
+	// The manifest a tag resolves to is judged by the registry signature and
+	// build attestation policies before it is relayed, as the same manifest
+	// pulled by digest would be: a client that pulls by tag never asks for it by
+	// digest, so this is the only place those policies reach it.
+	var judged registry.Artifact
+	recorded := false
+	if isManifest && !OCIIsDigest(tag) {
+		judged = scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
+		var err error
+		if recorded, err = deps.Gateway.CheckPoliciesForBytes(ctx, principal, judged, adapter, body); err != nil {
+			ociFetchError(c, deps, judged, err)
+			return
+		}
+	}
 	if isManifest {
 		if mt := OCIManifestMediaType(body); mt != "" {
 			contentType = mt
@@ -897,7 +911,11 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		} else {
 			// Recorded here because this is the one place an index pulled by
 			// tag is seen: the manifests it lists are then pulled by digest.
-			deps.Gateway.VerifyPopulated(ctx, principal, manifestArt, adapter, body)
+			// Not again when it was just judged, under the ecosystem it was
+			// pulled through.
+			if !recorded || manifestArt.Ecosystem != judged.Ecosystem {
+				deps.Gateway.VerifyPopulated(ctx, principal, manifestArt, adapter, body)
+			}
 		}
 	}
 }

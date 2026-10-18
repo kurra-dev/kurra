@@ -181,19 +181,7 @@ func (c chart) file() string {
 	return fmt.Sprintf("%s/%s-%s.tgz", outDir, path.Base(c.repo), c.version)
 }
 
-// resolve is the shell that sets $digest to the one a chart's version names,
-// by asking for its manifest.
-func (c chart) resolve(host string) string {
-	return fmt.Sprintf(`digest=$(curl -fsS --cacert "$SSL_CERT_FILE" ${KURRA_OCI_TOKEN:+-u conformance:$KURRA_OCI_TOKEN} -D - -o /dev/null `+
-		`-H 'Accept: application/vnd.oci.image.manifest.v1+json' https://%s/v2/%s/manifests/%s | tr -d '\r' | `+
-		`awk 'tolower($1)=="docker-content-digest:"{print $2}')`+"\n", host, c.repo, c.version)
-}
-
 // pull logs in when there is a token, then pulls each chart at its version.
-// Through kurra a chart is pulled by the digest its version names, as a client
-// that pins what it pulls does: a signature is only looked for on a manifest
-// fetched by digest. That names the archive after the digest, so it is saved
-// aside and renamed to the chart's version.
 func pull(host string, cs []chart, authenticated bool) string {
 	var b strings.Builder
 	b.WriteString("set -e\nmkdir -p " + workdir + "/home/config " + outDir + " && cd " + outDir + "\n")
@@ -201,12 +189,7 @@ func pull(host string, cs []chart, authenticated bool) string {
 		fmt.Fprintf(&b, "[ -z \"$KURRA_OCI_TOKEN\" ] || helm registry login %s --username conformance --password \"$KURRA_OCI_TOKEN\" --ca-file \"$SSL_CERT_FILE\" >/dev/null\n", host)
 	}
 	for _, c := range cs {
-		if !authenticated {
-			fmt.Fprintf(&b, "helm pull oci://%s/%s --version %s --destination %s --ca-file \"$SSL_CERT_FILE\"\n", host, c.repo, c.version, outDir)
-			continue
-		}
-		b.WriteString(c.resolve(host))
-		fmt.Fprintf(&b, "rm -rf %[1]s/.pulled && mkdir %[1]s/.pulled\nhelm pull oci://%[2]s/%[3]s@$digest --destination %[1]s/.pulled --ca-file \"$SSL_CERT_FILE\"\nmv %[1]s/.pulled/*.tgz %[4]s\n", outDir, host, c.repo, c.file())
+		fmt.Fprintf(&b, "helm pull oci://%s/%s --version %s --destination %s --ca-file \"$SSL_CERT_FILE\"\n", host, c.repo, c.version, outDir)
 	}
 	return b.String()
 }
