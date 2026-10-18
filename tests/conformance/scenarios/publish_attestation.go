@@ -37,9 +37,16 @@ func trustTheSuitesSigstore(c *engine.Ctx) {
 	}
 }
 
-// hostedAttestation reads the status of the build attestation the registry kept
-// for the one file it holds for name, from its package detail.
-func hostedAttestation(c *engine.Ctx, name string) string {
+// attestationOutcome is what the registry kept about a published package's
+// build attestation: whether it verified, and the trust root that verified it.
+type attestationOutcome struct {
+	Status    string
+	TrustRoot string
+}
+
+// hostedAttestation reads the build attestation the registry kept for the one
+// file it holds for name, from its package detail.
+func hostedAttestation(c *engine.Ctx, name string) attestationOutcome {
 	c.T.Helper()
 	var versions struct {
 		Data []struct {
@@ -63,12 +70,19 @@ func hostedAttestation(c *engine.Ctx, name string) string {
 	var detail struct {
 		Attestations struct {
 			Status string `json:"status"`
+			SLSA   *struct {
+				TrustRoot string `json:"trust_root"`
+			} `json:"slsa"`
 		} `json:"attestations"`
 	}
 	c.Admin("GET", "/artifacts/lookup?"+url.Values{
 		"ecosystem": {ecosystem(c)}, "name": {name}, "hosted": {"true"}, "version": {v.Version}, "path": {v.Path},
 	}.Encode(), nil, &detail)
-	return detail.Attestations.Status
+	out := attestationOutcome{Status: detail.Attestations.Status}
+	if detail.Attestations.SLSA != nil {
+		out.TrustRoot = detail.Attestations.SLSA.TrustRoot
+	}
+	return out
 }
 
 func attestations(mode string) map[string]any {
@@ -82,7 +96,7 @@ func publishAttestationScenarios() []*engine.Scenario {
 			Category:    "publish",
 			Profile:     "enterprise",
 			Needs:       needsHostedAttestation,
-			Description: "A build attestation published with a package, signed by the authority the organization's trust root names, verifies: the version is committed and installs, and the package detail says it verified.",
+			Description: "A build attestation published with a package, signed by the authority the organization's trust root names, verifies: the version is committed and installs, and the package detail says it verified against the organization's trust root.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixturePublishedAttested)
 				toHosted(c, ref.Name, false)
@@ -95,8 +109,14 @@ func publishAttestationScenarios() []*engine.Scenario {
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Intact)
 
-				if got := hostedAttestation(c, ref.Name); got != "verified" {
-					c.T.Errorf("the attestation is %q, want verified", got)
+				org, err := c.Stack.OrgID(c.Ctx)
+				if err != nil {
+					c.T.Errorf("the organization's id: %v", err)
+					c.T.FailNow()
+				}
+				got := hostedAttestation(c, ref.Name)
+				if got.Status != "verified" || got.TrustRoot != "org:"+org {
+					c.T.Errorf("the attestation is %q against trust root %q, want verified against %q", got.Status, got.TrustRoot, "org:"+org)
 				}
 			},
 		},
@@ -139,8 +159,8 @@ func publishAttestationScenarios() []*engine.Scenario {
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Intact)
 
-				if got := hostedAttestation(c, ref.Name); got != "failed" {
-					c.T.Errorf("the attestation is %q, want failed", got)
+				if got := hostedAttestation(c, ref.Name); got.Status != "failed" {
+					c.T.Errorf("the attestation is %q, want failed", got.Status)
 				}
 			},
 		},
