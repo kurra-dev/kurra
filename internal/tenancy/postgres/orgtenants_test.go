@@ -357,3 +357,41 @@ SELECT ?, 'old', gen_random_bytes(32), id FROM roles WHERE name = 'admin' AND te
 		t.Fatalf("second restore: got %v, want ErrNotFound", err)
 	}
 }
+
+// A service principal of a removed tenant must not resume minting when the
+// tenant is restored: restore disables it, so the workload-identity exchange
+// refuses it until an admin re-enables it.
+// Regression guard for the 2026-10-19c security audit Finding 11.
+func TestRestoreTenant_DisablesServicePrincipals(t *testing.T) {
+	orgStore, tenancyStore := connectAndMigrate(t)
+	database := rawDB(t)
+	ctx := context.Background()
+
+	organization, err := orgStore.CreateOrganization(ctx, "Restore SP")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Phoenix SP", uniqueSlug("restore-sp"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, database, `INSERT INTO service_principals (tenant_id, name, role_id)
+SELECT ?, 'ci', id FROM roles WHERE name = 'admin' AND tenant_id IS NULL LIMIT 1`, tenant.ID)
+
+	if err := tenancyStore.DeleteTenant(ctx, tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tenancyStore.RestoreTenant(ctx, organization.ID, tenant.ID); err != nil {
+		t.Fatalf("RestoreTenant: %v", err)
+	}
+
+	var live int
+	if err := database.NewRaw(
+		`SELECT count(*) FROM service_principals WHERE tenant_id = ? AND disabled_at IS NULL`, tenant.ID,
+	).Scan(ctx, &live); err != nil {
+		t.Fatal(err)
+	}
+	if live != 0 {
+		t.Fatalf("%d service principals are still enabled after restore; want 0", live)
+	}
+}

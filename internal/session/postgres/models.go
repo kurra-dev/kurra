@@ -19,8 +19,19 @@ type dbSession struct {
 	UserAgent     string     `bun:"user_agent,notnull"`
 	IP            *string    `bun:"ip,type:inet"`
 	CreatedAt     time.Time  `bun:"created_at,notnull,default:now()"`
+	AuthTime      time.Time  `bun:"auth_time,notnull,default:now()"`
 	LastSeenAt    time.Time  `bun:"last_seen_at,notnull,default:now()"`
 	ExpiresAt     time.Time  `bun:"expires_at,notnull"`
 	IdleTimeoutMS int64      `bun:"idle_timeout_ms,notnull"`
 	RevokedAt     *time.Time `bun:"revoked_at"`
+}
+
+// dbSessionRevocation is a row of the revocation fence. A zero tenant_id
+// means every one of the user's sessions.
+type dbSessionRevocation struct {
+	bun.BaseModel `bun:"table:session_revocations,alias:srev"`
+
+	UserID    string    `bun:"user_id,pk,type:uuid"`
+	TenantID  string    `bun:"tenant_id,pk,type:uuid"`
+	RevokedAt time.Time `bun:"revoked_at,notnull"`
 }

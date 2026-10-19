@@ -109,10 +109,13 @@ type fakeBlocklistChecker struct {
 	err     error
 	// principals are the principals Check was called with.
 	principals []auth.Principal
+	// arts are the artifacts Check was called with.
+	arts []registry.Artifact
 }
 
 func (f *fakeBlocklistChecker) Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error) {
 	f.principals = append(f.principals, principal)
+	f.arts = append(f.arts, art)
 	return f.verdict, f.err
 }
 
@@ -564,6 +567,36 @@ func TestLookupArtifactHandler(t *testing.T) {
 		}
 		if body.Ecosystem != "npm" || body.Hosted {
 			t.Fatalf("ecosystem = %q, hosted = %v; want npm, false", body.Ecosystem, body.Hosted)
+		}
+	})
+
+	// A hosted file is addressed as "<eco>-published", but governance rules and
+	// advisories are keyed on the base ecosystem. The detail page's compliance
+	// panels must look the file up under the base ecosystem (as the wire serve
+	// path does), or a blocklisted hosted file is reported as Allow.
+	// Regression guard for the 2026-10-19b security audit Finding 6 (detail path).
+	t.Run("a hosted file's governance check uses the base ecosystem, not <eco>-published", func(t *testing.T) {
+		hostedRec := rec
+		hostedRec.Ecosystem = "npm-published"
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm-published/left-pad/1.3.0/left-pad-1.3.0.tgz": hostedRec}}
+		checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by an admin"}}}
+		w := newRequest(Deps{Catalog: reader, Blocklist: checker}, "ecosystem=npm&hosted=true&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		if len(checker.arts) != 1 {
+			t.Fatalf("Blocklist.Check called %d times, want 1", len(checker.arts))
+		}
+		if checker.arts[0].Ecosystem != "npm" {
+			t.Fatalf("governance checked under %q, want the base ecosystem %q", checker.arts[0].Ecosystem, "npm")
+		}
+		var body artifactDetail
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Governance.Decision != "block" {
+			t.Fatalf("a blocklisted hosted file was reported as %q, want block", body.Governance.Decision)
 		}
 	})
 

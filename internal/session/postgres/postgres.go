@@ -20,26 +20,84 @@ import (
 // Store implements session.Store against a *bun.DB opened with
 // internal/db.Connect, after internal/db.Migrate has applied the schema.
 type Store struct {
-	db *bun.DB
+	db  *bun.DB
+	rev *Revocations
 }
 
 // New wraps an already-connected, already-migrated database.
 func New(database *bun.DB) *Store {
-	return &Store{db: database}
+	return &Store{db: database, rev: NewRevocations(database)}
 }
+
+// Revocations is the Postgres-backed session.Revocations fence over the
+// session_revocations table. It is shared by the Postgres session store
+// and injected into the Valkey store, so both fence from the same stamps.
+type Revocations struct {
+	db *bun.DB
+}
+
+// NewRevocations wraps an already-migrated database.
+func NewRevocations(database *bun.DB) *Revocations {
+	return &Revocations{db: database}
+}
+
+func (r *Revocations) StampUser(ctx context.Context, userID string) error {
+	return r.stamp(ctx, userID, session.ZeroTenant)
+}
+
+func (r *Revocations) StampUserTenant(ctx context.Context, userID, tenantID string) error {
+	return r.stamp(ctx, userID, tenantID)
+}
+
+func (r *Revocations) stamp(ctx context.Context, userID, tenantID string) error {
+	row := &dbSessionRevocation{UserID: userID, TenantID: tenantID, RevokedAt: time.Now()}
+	_, err := r.db.NewInsert().Model(row).
+		On("CONFLICT (user_id, tenant_id) DO UPDATE").
+		Set("revoked_at = GREATEST(srev.revoked_at, EXCLUDED.revoked_at)").
+		Exec(ctx)
+	return err
+}
+
+func (r *Revocations) RevokedAfter(ctx context.Context, userID, tenantID string) (time.Time, time.Time, error) {
+	var rows []dbSessionRevocation
+	err := r.db.NewSelect().Model(&rows).
+		Where("user_id = ?", userID).
+		Where("tenant_id IN (?, ?)", session.ZeroTenant, tenantID).
+		Scan(ctx)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	var userStamp, tenantStamp time.Time
+	for _, row := range rows {
+		if row.TenantID == session.ZeroTenant {
+			userStamp = row.RevokedAt
+		} else {
+			tenantStamp = row.RevokedAt
+		}
+	}
+	return userStamp, tenantStamp, nil
+}
+
+var _ session.Revocations = (*Revocations)(nil)
 
 // maxUserAgentLen bounds what gets stored — a browser's User-Agent
 // header has no protocol-defined limit, and this is metadata for a
 // future "list my sessions" screen, not something anything parses.
 const maxUserAgentLen = 512
 
-func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
 	plaintext, hash, err := session.GenerateSessionID()
 	if err != nil {
 		return "", session.Session{}, err
 	}
 	if len(userAgent) > maxUserAgentLen {
 		userAgent = userAgent[:maxUserAgentLen]
+	}
+	// A fresh sign-in has no parent lineage: its auth_time is now. A derived
+	// session carries its parent's older auth_time, so it is fenced by any
+	// revoke that reached the parent.
+	if authTime.IsZero() {
+		authTime = time.Now()
 	}
 
 	row := &dbSession{
@@ -48,6 +106,7 @@ func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip stri
 		SessionHash:   hash,
 		UserAgent:     userAgent,
 		IP:            nullableIP(ip),
+		AuthTime:      authTime,
 		ExpiresAt:     time.Now().Add(maxLifetime),
 		IdleTimeoutMS: idleTimeout.Milliseconds(),
 	}
@@ -101,6 +160,18 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 
 	idleTimeout := time.Duration(row.IdleTimeoutMS) * time.Millisecond
 	if idleTimeout > 0 && time.Since(row.LastSeenAt) > idleTimeout {
+		return auth.Principal{}, session.ErrInvalidSession
+	}
+
+	// The revocation fence: a session whose lineage is no newer than a
+	// revoke covering it (user-wide, or its tenant) is rejected — this is
+	// what makes a revoke a fence rather than a point-in-time sweep, so a
+	// session created during the revoke cannot survive it.
+	userStamp, tenantStamp, err := s.rev.RevokedAfter(ctx, row.UserID, row.TenantID)
+	if err != nil {
+		return auth.Principal{}, err
+	}
+	if !userStamp.Before(row.AuthTime) || !tenantStamp.Before(row.AuthTime) {
 		return auth.Principal{}, session.ErrInvalidSession
 	}
 
@@ -158,6 +229,7 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		RoleID:           roleID,
 		SessionID:        row.ID,
 		SessionExpiresAt: row.ExpiresAt,
+		SessionAuthTime:  row.AuthTime,
 	}, nil
 }
 
@@ -177,7 +249,13 @@ func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 		Where("user_id = ?", userID).
 		Where("revoked_at IS NULL").
 		Exec(ctx)
-	return err
+	if err != nil {
+		return err
+	}
+	// The stamp is the fence; the row update above only keeps
+	// ListSessionsForUser consistent. A session created after this stamp
+	// but during the row update is still fenced by Verify.
+	return s.rev.StampUser(ctx, userID)
 }
 
 func (s *Store) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
@@ -187,7 +265,10 @@ func (s *Store) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID s
 		Where("tenant_id = ?", tenantID).
 		Where("revoked_at IS NULL").
 		Exec(ctx)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.rev.StampUserTenant(ctx, userID, tenantID)
 }
 
 func (s *Store) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {

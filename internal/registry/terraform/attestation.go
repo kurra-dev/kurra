@@ -223,6 +223,21 @@ func (a *Adapter) verifyProviderArchive(ctx context.Context, namespace, typ, ver
 		return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: fetch download metadata: %w", err)
 	}
 
+	// For the pinned-key namespace the canonical archive name is guaranteed by
+	// the public protocol, so require it: the SHASUMS entry and the fetched zip
+	// are both selected by this filename, and a SHASUMS replayed from another
+	// version lists a different filename, so an unchecked name lets a request
+	// for one version resolve to another. A third-party namespace's key is
+	// trust-on-first-use from the upstream, which controls the filename too, so
+	// the check adds nothing there and could refuse a legitimate non-canonical
+	// name.
+	if namespace == "hashicorp" {
+		want := fmt.Sprintf("terraform-provider-%s_%s_%s_%s.zip", typ, version, os_, arch)
+		if meta.Filename != want {
+			return "", "", SigningKeyInfo{}, fmt.Errorf("terraform: download names %q, not %q: %w", meta.Filename, want, errNotListed)
+		}
+	}
+
 	cacheKey := shasumsCacheKey(a.RegistryID, namespace, typ, version)
 	entry, ok := loadShasums(cacheKey)
 	if !ok {

@@ -544,7 +544,7 @@ func TestPlatformIntegration(t *testing.T) {
 	// A browser session (internal/session) round-trips through the
 	// store, resolving to the live membership role rather than one
 	// cached at creation — see session.Store.Verify's doc.
-	plaintext, sess, err := sessionStore.Create(ctx, user.ID, tenant.ID, "test-agent", "127.0.0.1", time.Hour, time.Hour)
+	plaintext, sess, err := sessionStore.Create(ctx, user.ID, tenant.ID, "test-agent", "127.0.0.1", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("session Create: %v", err)
 	}
@@ -564,7 +564,7 @@ func TestPlatformIntegration(t *testing.T) {
 
 	// An idle-expired session (idleTimeout elapsed since last_seen_at)
 	// is invalid even though its absolute maxLifetime hasn't passed.
-	idlePlaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Millisecond)
+	idlePlaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Millisecond, time.Time{})
 	if err != nil {
 		t.Fatalf("session Create (idle): %v", err)
 	}
@@ -575,7 +575,7 @@ func TestPlatformIntegration(t *testing.T) {
 
 	// An absolute-expired session (maxLifetime elapsed) is invalid
 	// regardless of idleTimeout.
-	expiredPlaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", -time.Minute, time.Hour)
+	expiredPlaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", -time.Minute, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("session Create (expired): %v", err)
 	}
@@ -592,11 +592,11 @@ func TestPlatformIntegration(t *testing.T) {
 
 	// RevokeAllForUser ends every live session for that user — create
 	// two, then confirm both die together.
-	p1, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Hour)
+	p1, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("session Create (p1): %v", err)
 	}
-	p2, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Hour)
+	p2, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "", "", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("session Create (p2): %v", err)
 	}

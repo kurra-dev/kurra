@@ -29,6 +29,19 @@ type metadataDoc struct {
 	Plugins      *pluginList `xml:"plugins,omitempty"`
 }
 
+// pomCoordinates are the project-level coordinates a POM declares. Only the
+// project's own groupId/artifactId/version are read: the tags are not
+// path-qualified, so Go's decoder matches direct children of <project> and
+// ignores a <parent> or <distributionManagement><relocation> block of the same
+// element names. An inheriting child that omits them leaves these empty, which
+// the coordinate check tolerates.
+type pomCoordinates struct {
+	XMLName    xml.Name `xml:"project"`
+	GroupID    string   `xml:"groupId"`
+	ArtifactID string   `xml:"artifactId"`
+	Version    string   `xml:"version"`
+}
+
 type versioning struct {
 	Latest           string               `xml:"latest,omitempty"`
 	Release          string               `xml:"release,omitempty"`

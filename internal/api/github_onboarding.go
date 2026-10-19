@@ -134,7 +134,7 @@ func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t.NotAfter) {
+		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t.NotAfter, t.AuthTime) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -204,7 +204,7 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t.NotAfter) {
+		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t.NotAfter, t.AuthTime) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -212,10 +212,11 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 }
 
 // signInAfterOnboarding creates the session an onboarding step ends in,
-// capped at notAfter when the token was minted from a session, writing the
-// error and reporting false when it cannot.
-func signInAfterOnboarding(c *gin.Context, deps Deps, userID, tenantID string, profile githubauth.Profile, notAfter time.Time) bool {
-	err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, notAfter)
+// capped at notAfter and carrying authTime (the originating sign-in lineage)
+// when the token was minted from a session, writing the error and reporting
+// false when it cannot.
+func signInAfterOnboarding(c *gin.Context, deps Deps, userID, tenantID string, profile githubauth.Profile, notAfter, authTime time.Time) bool {
+	err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, notAfter, authTime)
 	switch {
 	case errors.Is(err, githubauth.ErrSessionExpired):
 		WriteError(c, http.StatusUnauthorized, CodeUnauthorized, err.Error())
@@ -361,7 +362,7 @@ func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, time.Time{}); err != nil {
+		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, time.Time{}, time.Time{}); err != nil {
 			WriteInternalError(c, err, "github select-organization: create session")
 			return
 		}

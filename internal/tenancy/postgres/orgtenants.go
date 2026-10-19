@@ -158,6 +158,7 @@ func (s *Store) RestoreTenant(ctx context.Context, organizationID, id string) (t
 		for _, stmt := range []string{
 			"UPDATE api_tokens SET revoked_at = now() WHERE tenant_id = ? AND revoked_at IS NULL",
 			"UPDATE sessions SET revoked_at = now() WHERE tenant_id = ? AND revoked_at IS NULL",
+			"UPDATE service_principals SET disabled_at = now() WHERE tenant_id = ? AND disabled_at IS NULL",
 			"DELETE FROM memberships WHERE tenant_id = ?",
 			"DELETE FROM pending_invites WHERE tenant_id = ? AND consumed_at IS NULL",
 		} {

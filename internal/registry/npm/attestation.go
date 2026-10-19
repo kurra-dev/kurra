@@ -66,8 +66,12 @@ func (a *Adapter) VerifyAttestation(ctx context.Context, art registry.Artifact, 
 		return fail(registry.VerificationUnsigned, "the publisher attached no build provenance to this version")
 	}
 
+	// The provenance must name the package and version being served. The npm
+	// purl keeps a scope's "@" unescaped; the verifier unescapes the statement
+	// side, so a "%40scope" subject still matches.
+	subject := "pkg:npm/" + art.Name + "@" + version
 	for _, b := range bundles {
-		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b, Algorithm: "sha512", Digest: digest, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
+		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b, Algorithm: "sha512", Digest: digest, ExpectedSubject: subject, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 		if err != nil {
 			if !errors.Is(err, sigstoreverify.ErrInvalid) {
 				return fail(registry.VerificationUnverifiable, "attestations could not be verified")

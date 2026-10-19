@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+// TenantRestoreHook cleans up grants an edition keeps outside the core
+// schema (enterprise workload-identity trust policies, SSO mapping rules)
+// after a tenant is restored. It runs after the restore transaction commits,
+// so it must be idempotent; a tenant with no such rows is a no-op.
+type TenantRestoreHook func(ctx context.Context, organizationID, tenantID string) error
+
 // OrgTenant is a tenant as the organization's tenant list shows it: the
 // record plus per-tenant counts and, for a removed tenant, when it was
 // removed.

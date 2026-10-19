@@ -86,7 +86,12 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 		return a, true
 	case registries.Docker, registries.Helm:
 		if mode, _ := registries.AddressingFor(reg.Ecosystem, reg.Settings); mode != registries.AddressingHostname {
-			return nil, false // a classic Helm repository, not an OCI registry
+			// A classic Helm repository, not an OCI registry: its chart
+			// provenance is verified by the helmrepo adapter, as the wire does.
+			if a, ok := helmMirrorAdapter(deps, reg); ok {
+				return a, true
+			}
+			return nil, false
 		}
 		m, ok := ociMirrorOf(reg)
 		if !ok {

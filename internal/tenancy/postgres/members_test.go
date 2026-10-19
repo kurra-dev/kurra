@@ -100,7 +100,7 @@ func (e *membersEnv) exec(t *testing.T, q string, args ...any) {
 
 func (e *membersEnv) session(t *testing.T, userID, tenantID string) string {
 	t.Helper()
-	_, s, err := e.sessions.Create(context.Background(), userID, tenantID, "ua", "1.2.3.4", time.Hour, time.Hour)
+	_, s, err := e.sessions.Create(context.Background(), userID, tenantID, "ua", "1.2.3.4", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("session Create: %v", err)
 	}

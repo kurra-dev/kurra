@@ -274,7 +274,7 @@ func (fakeOrg) UpdateOrganization(ctx context.Context, id, name string) (org.Org
 // succeed so signIn reaches its final redirect.
 type fakeSessions struct{}
 
-func (fakeSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+func (fakeSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
 	return "cgs_test", session.Session{ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 func (fakeSessions) Verify(ctx context.Context, plaintext string) (auth.Principal, error) {
@@ -594,7 +594,7 @@ type capturingSessions struct {
 	gotTenantID string
 }
 
-func (s *capturingSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+func (s *capturingSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
 	s.gotTenantID = tenantID
 	return "cgs_test", session.Session{ExpiresAt: time.Now().Add(time.Hour)}, nil
 }

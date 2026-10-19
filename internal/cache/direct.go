@@ -115,6 +115,27 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		if err != nil {
 			return err
 		}
+		// The registry-signature and build-attestation policies are enforced
+		// here exactly as populate enforces them (populate.go), so a `require`
+		// policy refuses an unsigned or invalid file on a direct-mode pull
+		// instead of only recording the verdict. key is "" because the blob is
+		// not yet promoted when this runs; fresh carries the verdict judged
+		// above, so no second upstream read happens.
+		var fresh *signature.Record
+		if judged {
+			fresh = &sig
+		}
+		if err := g.checkSignature(ctx, principal, art, "", adapter, fresh); err != nil {
+			return err
+		}
+		att, attJudged := g.verifyAttestation(ctx, principal, art, adapter, spool)
+		freshAtt := fresh
+		if attJudged {
+			freshAtt = &att
+		}
+		if err := g.checkAttestation(ctx, principal, art, "", adapter, freshAtt); err != nil {
+			return err
+		}
 		facts := described(ctx, adapter, art, spool)
 		if facts.CatalogSource != "" || facts.CatalogVersion != "" || facts.CatalogLicense != "" || facts.FactsUnreadable {
 			if err := g.checkBlocklist(ctx, principal, facts); err != nil {

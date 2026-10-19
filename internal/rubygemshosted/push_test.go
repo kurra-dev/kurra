@@ -45,6 +45,8 @@ func TestPush_Validation(t *testing.T) {
 		{"checksums.yaml.gz is not gzip", buildGem(t, gemOpts{checksumBytes: []byte("plain bytes")}), "checksums.yaml.gz"},
 		{"checksums.yaml.gz is not a mapping", buildGem(t, gemOpts{checksumBytes: gzipBytes(t, []byte("- a\n"))}), "checksums.yaml.gz"},
 		{"metadata.gz twice", buildGem(t, gemOpts{duplicate: "metadata.gz"}), "twice"},
+		{"a plain metadata entry (install-time identity confusion)", buildGem(t, gemOpts{extraNames: []string{"metadata"}}), "unexpected entry"},
+		{"a plain data.tar entry", buildGem(t, gemOpts{extraNames: []string{"data.tar"}}), "unexpected entry"},
 		{"name starting with a dash", buildGem(t, gemOpts{name: "-x"}), "start with a letter or digit"},
 		{"name of digits only", buildGem(t, gemOpts{name: "123"}), "at least one letter"},
 		{"name with a space", buildGem(t, gemOpts{name: "bad name"}), "may only contain"},
@@ -88,8 +90,8 @@ func TestPush_AcceptsGemsWithoutChecksumsAndWithUnquotedVersions(t *testing.T) {
 		if info := get(router, hostedURL+"/info/unquoted").Body.String(); !strings.HasPrefix(info, "---\n2.10 |checksum:") {
 			t.Fatalf("info = %q", info)
 		}
-		// Entries the gem format does not define are ignored.
-		mustPush(t, router, buildGem(t, gemOpts{name: "with-sig", extraNames: []string{"metadata.gz.sig", "data.tar.gz.sig"}}))
+		// A signed gem's detached-signature members are legitimate and skipped.
+		mustPush(t, router, buildGem(t, gemOpts{name: "with-sig", extraNames: []string{"metadata.gz.sig", "data.tar.gz.sig", "checksums.yaml.gz.sig"}}))
 	})
 	leftoverSpool(t, tmp)
 }

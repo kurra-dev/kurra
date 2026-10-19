@@ -627,6 +627,15 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
+		// Clean up grants an edition keeps outside core (enterprise trust
+		// policies, SSO mappings). The in-transaction revokes above are the
+		// control; this is cleanup, so a failure is logged, not fatal.
+		for _, hook := range deps.TenantRestoreHooks {
+			if err := hook(ctx, orgID, tenantID); err != nil {
+				slog.ErrorContext(ctx, "tenant restore cleanup hook failed", "tenant_id", tenantID, "org_id", orgID, "error", err)
+			}
+		}
+
 		if creatorRole != "" && !grantCreatorAccess(c, deps, orgID, tenantID, creatorRole) {
 			if err := deps.Tenancy.DeleteTenant(ctx, tenantID); err != nil {
 				slog.ErrorContext(ctx, "remove tenant after failed creator grant", "tenant_id", tenantID, "error", err)

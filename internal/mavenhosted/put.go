@@ -8,6 +8,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"hash"
@@ -236,6 +237,26 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 	// listening when the refusal arrives.
 	if !e.checkReserved(c, reg, p.GroupID+":"+p.ArtifactID) || !e.checkGuardrail(c, reg, p.GroupID, p.ArtifactID) {
 		return
+	}
+
+	// A POM states the coordinate its bytes belong to; it must match the path
+	// it is deployed under, so an attested artifact cannot be re-published under
+	// another groupId. A parent-inherited (empty) field is tolerated.
+	if p.FileKind == mavenpackage.KindContent && strings.HasSuffix(p.FilePath, ".pom") {
+		raw, err := sp.bytes(e.maxDeployBytes())
+		if err != nil {
+			e.storageFailed(c, "read "+p.FilePath, err)
+			return
+		}
+		var pom pomCoordinates
+		if err := xml.Unmarshal(raw, &pom); err != nil {
+			c.String(http.StatusBadRequest, "invalid POM: "+err.Error())
+			return
+		}
+		if mismatch(pom.GroupID, p.GroupID) || mismatch(pom.ArtifactID, p.ArtifactID) || mismatch(pom.Version, p.Version) {
+			c.String(http.StatusBadRequest, "the POM names "+pom.GroupID+":"+pom.ArtifactID+":"+pom.Version+" but its path is "+p.GroupID+":"+p.ArtifactID+":"+p.Version)
+			return
+		}
 	}
 
 	file := mavenpackage.File{

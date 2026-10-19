@@ -3,6 +3,7 @@ package maven
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/sigstoreverify"
@@ -53,7 +54,11 @@ func (a *Adapter) VerifyAttestation(ctx context.Context, art registry.Artifact, 
 	if err != nil {
 		return fail(registry.VerificationUnverifiable, "the file could not be read to check it")
 	}
-	id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: bundle, Algorithm: "sha256", Digest: digest, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
+	// Central's bundles are bare message signatures over the file's bytes, with
+	// no subject, so this is a digest check for those; the expected filename
+	// binds only a bundle that carries an in-toto statement.
+	filename := art.Path[strings.LastIndex(art.Path, "/")+1:]
+	id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: bundle, Algorithm: "sha256", Digest: digest, ExpectedSubject: filename, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 	switch {
 	case errors.Is(err, sigstoreverify.ErrInvalid):
 		return fail(registry.VerificationInvalid, "the file's Sigstore bundle does not verify for these bytes")

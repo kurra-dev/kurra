@@ -75,7 +75,14 @@ type OnboardingToken struct {
 	// was minted from: the session redeeming it creates ends no later, so a
 	// new organization cannot restart a sign-in's lifetime. Zero for a token
 	// minted at GitHub sign-in.
-	NotAfter  time.Time
+	NotAfter time.Time
+	// AuthTime, when set, is the originating sign-in time of the session the
+	// token was minted from (createMyOrganizationOnboardingTokenHandler's
+	// "add an organization" case): the session redeeming it inherits this
+	// lineage, so the new org's session is no newer than the one it came
+	// from and cannot pivot cross-org to an identity minted at redemption.
+	// Zero for a token minted at a genuine fresh GitHub sign-in.
+	AuthTime  time.Time
 	ExpiresAt time.Time
 	Nonce     string
 }
@@ -467,8 +474,8 @@ func (h *Handler) DeclineInviteForUser(ctx context.Context, userID, inviteID str
 // shared final step, exported for internal/api's JSON endpoints to call
 // (see createSession's doc for why signIn's own HTML-redirect shape
 // doesn't fit those callers).
-func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string, profile Profile, notAfter time.Time) error {
-	return h.createSession(c, userID, tenantID, profile, notAfter)
+func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string, profile Profile, notAfter, authTime time.Time) error {
+	return h.createSession(c, userID, tenantID, profile, notAfter, authTime)
 }
 
 // CompleteSelectOrganization resolves which of t.Subject's several
@@ -590,18 +597,30 @@ func SignOnboardingToken(t OnboardingToken) string {
 	if !t.NotAfter.IsZero() {
 		payload.Set("na", strconv.FormatInt(t.NotAfter.Unix(), 10))
 	}
+	if !t.AuthTime.IsZero() {
+		payload.Set("at", strconv.FormatInt(t.AuthTime.Unix(), 10))
+	}
 	return encodeSignedPayload(payload.Encode())
 }
 
 // parseNotAfter reads a token's optional session cutoff.
 func parseNotAfter(vals url.Values) (time.Time, error) {
-	raw := vals.Get("na")
+	return parseUnixField(vals, "na", "malformed session cutoff")
+}
+
+// parseAuthTime reads a token's optional originating sign-in time.
+func parseAuthTime(vals url.Values) (time.Time, error) {
+	return parseUnixField(vals, "at", "malformed auth time")
+}
+
+func parseUnixField(vals url.Values, key, malformed string) (time.Time, error) {
+	raw := vals.Get(key)
 	if raw == "" {
 		return time.Time{}, nil
 	}
 	sec, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil {
-		return time.Time{}, errors.New("githubauth: malformed session cutoff")
+		return time.Time{}, errors.New("githubauth: " + malformed)
 	}
 	return time.Unix(sec, 0), nil
 }
@@ -630,6 +649,10 @@ func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
 	if err != nil {
 		return OnboardingToken{}, err
 	}
+	authTime, err := parseAuthTime(vals)
+	if err != nil {
+		return OnboardingToken{}, err
+	}
 	nonce := vals.Get("n")
 	if consumeNonce(&onboardingConsumedMu, onboardingConsumed, nonce, expiresAt) {
 		return OnboardingToken{}, errors.New("githubauth: onboarding token has already been used")
@@ -642,6 +665,7 @@ func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
 		AvatarURL:                vals.Get("av"),
 		IsAdditionalOrganization: vals.Get("eu") != "",
 		NotAfter:                 notAfter,
+		AuthTime:                 authTime,
 		ExpiresAt:                expiresAt,
 		Nonce:                    nonce,
 	}, nil
@@ -668,6 +692,10 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 	if err != nil {
 		return OnboardingToken{}, err
 	}
+	authTime, err := parseAuthTime(vals)
+	if err != nil {
+		return OnboardingToken{}, err
+	}
 	return OnboardingToken{
 		Subject:                  vals.Get("sub"),
 		Email:                    vals.Get("em"),
@@ -676,6 +704,7 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 		AvatarURL:                vals.Get("av"),
 		IsAdditionalOrganization: vals.Get("eu") != "",
 		NotAfter:                 notAfter,
+		AuthTime:                 authTime,
 		ExpiresAt:                expiresAt,
 		Nonce:                    vals.Get("n"),
 	}, nil

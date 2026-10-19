@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"path"
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -171,6 +172,12 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 		return v
 	}
 
+	// A signature or attestation image carries nothing a provenance file could
+	// vouch for, the same as the cosign/notation verifiers treat it.
+	if isSignatureImage(content.Path) {
+		return fail(registry.VerificationNotApplicable, "")
+	}
+
 	raw, err := os.ReadFile(content.Path)
 	if err != nil {
 		return fail(registry.VerificationUnverifiable, "the manifest could not be read to check it")
@@ -179,22 +186,47 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 	if json.Unmarshal(raw, &m) != nil {
 		return fail(registry.VerificationNotApplicable, "")
 	}
-	// Helm picks a chart's descriptors by media type from the config and the
-	// layers alike, the last of each kind winning, so they are read the same
-	// way here: a manifest is a chart if any descriptor is Helm's.
-	var configDigest, chartDigest, provDigest string
+	// Collect the chart's descriptors by media type from the config and the
+	// layers alike. kurra serves the manifest and each blob by digest and the
+	// client picks which to install, so a manifest that carries more than one
+	// chart-content or config descriptor is ambiguous — kurra would bind its
+	// verdict to one while the client could install another — and is refused
+	// rather than guessed. The modern chart type wins over the generic legacy
+	// "application/tar+gzip": an incidental tarball layer beside a modern chart
+	// layer is not a second chart.
+	var configDigests, modernChartDigests, legacyChartDigests []string
+	var provDigest string
 	for _, d := range append([]chartDescriptor{m.Config}, m.Layers...) {
 		switch d.MediaType {
 		case helmConfigType:
-			configDigest = d.Digest
-		case helmChartType, helmLegacyChartType:
-			chartDigest = d.Digest
+			configDigests = append(configDigests, d.Digest)
+		case helmChartType:
+			modernChartDigests = append(modernChartDigests, d.Digest)
+		case helmLegacyChartType:
+			legacyChartDigests = append(legacyChartDigests, d.Digest)
 		case helmProvType:
 			provDigest = d.Digest
 		}
 	}
+	chartDigests := modernChartDigests
+	if len(chartDigests) == 0 {
+		chartDigests = legacyChartDigests
+	}
+	if len(configDigests) > 1 || len(chartDigests) > 1 {
+		return fail(registry.VerificationInvalid, "the manifest carries more than one chart or config descriptor and is ambiguous")
+	}
+	var configDigest, chartDigest string
+	if len(configDigests) == 1 {
+		configDigest = configDigests[0]
+	}
+	if len(chartDigests) == 1 {
+		chartDigest = chartDigests[0]
+	}
+	// A manifest that is not a Helm chart has no provenance to check, but on a
+	// Helm mirror under a require policy it must not pass as "not applicable":
+	// it is unsigned content a Helm consumer cannot verify.
 	if configDigest == "" && chartDigest == "" {
-		return fail(registry.VerificationNotApplicable, "")
+		return fail(registry.VerificationUnsigned, "this manifest carries no Helm chart, so it has no provenance to check")
 	}
 	// A chart without both a config and a chart descriptor kurra knows has
 	// nothing a provenance file could vouch for.
@@ -229,6 +261,19 @@ func (a *Adapter) verifyProvenance(ctx context.Context, art registry.Artifact, c
 	}
 	if json.Unmarshal(config, &meta) != nil || meta.Name == "" || meta.Version == "" {
 		return fail(registry.VerificationInvalid, "the chart's metadata names no chart and version")
+	}
+	// The config blob is upstream-chosen, so the verdict must be bound to the
+	// chart being served, not to whatever name/version the blob claims. The
+	// chart name is the repository's last path component; a tag pull also fixes
+	// the version (Helm encodes "+" as "_" in an OCI tag). A digest pull
+	// (no tag) vouches for no version, so only the name is bound. This closes
+	// the provenance (.prov) relabel; a chart that also carries a registered
+	// cosign/notation key is judged by bestOf elsewhere and is not covered here.
+	if meta.Name != path.Base(art.Name) {
+		return fail(registry.VerificationInvalid, "the chart's provenance names a different chart than the one served")
+	}
+	if art.Version != "" && strings.ReplaceAll(meta.Version, "+", "_") != art.Version {
+		return fail(registry.VerificationInvalid, "the chart's provenance names a different version than the tag served")
 	}
 	prov, err := blob(provDigest, maxProvenanceBytes)
 	if err != nil {
