@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -556,14 +555,13 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		n, copyErr = io.Copy(c.Writer, rc)
 		if copyErr != nil {
 			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", ecosystem, "name", parsed.Repo, "err", copyErr)
-			// See streamFetched: an integrity mismatch that surfaces mid-copy
-			// (direct fetch mode) is caught too late to change the status, so
-			// the connection is aborted rather than completing a response that
-			// carries bytes which failed their digest check.
-			if errors.Is(copyErr, cache.ErrIntegrity) {
-				abortConnection(c)
-				return
-			}
+			// See streamFetched: any copy error that surfaces mid-copy (direct
+			// fetch mode's integrity mismatch, a policy refusal or a blocklist
+			// hit, all verified at EOF) is caught too late to change the
+			// status, so the connection is aborted rather than completing a
+			// response that carries bytes which failed their checks.
+			abortConnection(c)
+			return
 		}
 	}
 
@@ -594,6 +592,19 @@ func ociExpectedSHA256(ref string) string {
 		return ""
 	}
 	return strings.TrimPrefix(ref, "sha256:")
+}
+
+// ociVerdictStorageKey is the storage key the gateway would scope a manifest's
+// verdict to, computed with the artifact's version empty so a tag carried for
+// the verification decision does not move the verdict off the key the
+// digest-addressed GET reads it back from. It mirrors the gateway's own
+// scoping: a registry's artifact lives under the registry id, else the tenant.
+func ociVerdictStorageKey(principal auth.Principal, art registry.Artifact) string {
+	art.Version = ""
+	if art.RegistryID != "" {
+		return art.RegistryID + "/" + art.CacheKey()
+	}
+	return principal.TenantID + "/" + art.CacheKey()
 }
 
 // OCIManifestDigestPattern extracts every blob digest a manifest/index
@@ -875,6 +886,13 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	recorded := false
 	if isManifest && !OCIIsDigest(tag) {
 		judged = scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
+		// The verdict is read back by the digest-addressed manifest GET, which
+		// has no tag, so pin it to the version-less storage key (computed as
+		// the gateway computes it) before carrying the tag on the artifact for
+		// the verification decision. Without the pin, binding the tag would key
+		// the verdict under a tag path nothing else reads.
+		judged.StorageKey = ociVerdictStorageKey(principal, judged)
+		judged.Version = tag
 		var err error
 		if recorded, err = deps.Gateway.CheckPoliciesForBytes(ctx, principal, judged, adapter, body); err != nil {
 			ociFetchError(c, deps, judged, err)

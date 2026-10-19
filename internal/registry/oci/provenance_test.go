@@ -71,8 +71,12 @@ func registered(t *testing.T, signers ...*openpgp.Entity) signingkeys.Provider {
 // provenanceFile is a provenance file as `helm package --sign` writes it: the
 // chart's metadata, three dots, and the digest of the archive, clear-signed.
 func provenanceFile(t *testing.T, signer *openpgp.Entity, file, digest string) []byte {
+	return provenanceFileFor(t, signer, chartName, chartVer, file, digest)
+}
+
+func provenanceFileFor(t *testing.T, signer *openpgp.Entity, name, ver, file, digest string) []byte {
 	t.Helper()
-	text := fmt.Sprintf("apiVersion: v2\nname: %s\nversion: %s\n\n...\nfiles:\n  %s: %s\n", chartName, chartVer, file, digest)
+	text := fmt.Sprintf("apiVersion: v2\nname: %s\nversion: %s\n\n...\nfiles:\n  %s: %s\n", name, ver, file, digest)
 	var out bytes.Buffer
 	w, err := clearsign.Encode(&out, signer.PrivateKey, nil)
 	if err != nil {
@@ -176,6 +180,74 @@ func TestVerifyContent_AChartItsSignedProvenanceVouchesFor(t *testing.T) {
 	v := r.adapter(registered(t, signer)).VerifyContent(context.Background(), c.art, c.manifest)
 	if v.State != registry.VerificationVerified || v.Scheme != registry.SchemeSignature || v.KeyID == "" {
 		t.Fatalf("verify = %+v", v)
+	}
+}
+
+// pushNamedChart is pushChart with a config that names name/ver (so the served
+// repository/tag can be made to disagree with the chart the provenance signs).
+func pushNamedChart(t *testing.T, r *chartRegistry, name, ver string, archive, prov []byte) chart {
+	t.Helper()
+	config, _ := json.Marshal(map[string]string{"name": name, "version": ver})
+	layers := []map[string]any{
+		{"mediaType": helmChartType, "digest": r.add(archive), "size": len(archive)},
+		{"mediaType": helmProvType, "digest": r.add(prov), "size": len(prov)},
+	}
+	manifest, _ := json.Marshal(map[string]any{
+		"schemaVersion": 2,
+		"config":        map[string]any{"mediaType": helmConfigType, "digest": r.add(config), "size": len(config)},
+		"layers":        layers,
+	})
+	p := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(p, manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return chart{
+		manifest: registry.ContentFile{Path: p},
+		art:      registry.Artifact{Ecosystem: "helm", Name: chartRepo, Path: "manifests/" + digestOf(manifest)},
+	}
+}
+
+// Regression guard for the 2026-10-19c security audit Finding 13: a chart's
+// provenance is bound to the repository served, not to the upstream-chosen
+// config blob. A genuinely signed redis chart served as charts/nginx (whose
+// base is nginx) does not verify.
+func TestVerifyContent_ProvenanceMustNameTheServedChart(t *testing.T) {
+	signer := newSigner(t)
+	r := newChartRegistry(t)
+	archive := []byte("redis chart archive")
+	prov := provenanceFile(t, signer, "redis-1.0.0.tgz", digestOf(archive))
+	c := pushNamedChart(t, r, "redis", "1.0.0", archive, prov)
+
+	if v := r.adapter(registered(t, signer)).VerifyContent(context.Background(), c.art, c.manifest); v.State == registry.VerificationVerified {
+		t.Fatalf("a redis chart's provenance verified when served as charts/nginx: %+v", v)
+	}
+}
+
+// Regression guard for the 2026-10-19c security audit Finding 13: a tag pull
+// binds the version too. The provenance for 1.2.0 vouches for a pull by that
+// tag but not by another; a digest pull (no tag) binds only the name. Helm
+// encodes "+" as "_" in a tag.
+func TestVerifyContent_ProvenanceMustNameTheTagServed(t *testing.T) {
+	signer := newSigner(t)
+	r := newChartRegistry(t)
+	c := pushChart(t, r, chartArchive, provenanceFile(t, signer, chartFileName(), digestOf(chartArchive)))
+	adapter := r.adapter(registered(t, signer))
+
+	c.art.Version = chartVer // tag == version
+	if v := adapter.VerifyContent(context.Background(), c.art, c.manifest); v.State != registry.VerificationVerified {
+		t.Fatalf("a chart pulled by its own version tag was not verified: %+v", v)
+	}
+	c.art.Version = "9.9.9" // a different tag
+	if v := adapter.VerifyContent(context.Background(), c.art, c.manifest); v.State == registry.VerificationVerified {
+		t.Fatalf("a 1.2.0 chart verified when pulled as tag 9.9.9: %+v", v)
+	}
+
+	// Build metadata: version 1.2.0+build is tagged 1.2.0_build.
+	ar := []byte("build-metadata chart archive")
+	bc := pushNamedChart(t, r, chartName, "1.2.0+build", ar, provenanceFileFor(t, signer, chartName, "1.2.0+build", chartName+"-1.2.0+build.tgz", digestOf(ar)))
+	bc.art.Version = "1.2.0_build"
+	if v := adapter.VerifyContent(context.Background(), bc.art, bc.manifest); v.State != registry.VerificationVerified {
+		t.Fatalf("a chart whose version has build metadata was not verified under its encoded tag: %+v", v)
 	}
 }
 
@@ -286,7 +358,11 @@ func TestVerifyContent_FetchesTheProvenanceWithTheMirrorsCredential(t *testing.T
 }
 
 // A manifest that is not a chart, or is a signature image, has nothing to judge.
-func TestVerifyContent_ANonChartManifestIsNotApplicable(t *testing.T) {
+// A non-chart manifest pulled by digest through a Helm mirror is unsigned
+// content a Helm consumer cannot verify, not "not applicable" — the latter
+// passes signatures: require. Regression guard for the 2026-10-19 security audit
+// Finding 3 residual.
+func TestVerifyContent_ANonChartManifestOnAHelmMirrorIsUnsigned(t *testing.T) {
 	signer := newSigner(t)
 	r := newChartRegistry(t)
 	p := filepath.Join(t.TempDir(), "image.json")
@@ -295,8 +371,57 @@ func TestVerifyContent_ANonChartManifestIsNotApplicable(t *testing.T) {
 		t.Fatal(err)
 	}
 	art := registry.Artifact{Ecosystem: "helm", Name: chartRepo, Path: "manifests/" + digestOf([]byte(image))}
+	if v := r.adapter(registered(t, signer)).VerifyContent(context.Background(), art, registry.ContentFile{Path: p}); v.State != registry.VerificationUnsigned {
+		t.Fatalf("verify = %+v, want unsigned", v)
+	}
+}
+
+// A real signature/attestation manifest (every layer a signature payload)
+// carries nothing to verify, so it stays NotApplicable even on a Helm mirror —
+// the non-chart→Unsigned rule above must not over-refuse it.
+func TestVerifyContent_ASignatureManifestOnAHelmMirrorStaysNotApplicable(t *testing.T) {
+	signer := newSigner(t)
+	r := newChartRegistry(t)
+	p := filepath.Join(t.TempDir(), "sig.json")
+	sig := `{"schemaVersion":2,"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"sha256:` + string(bytes.Repeat([]byte("a"), 64)) + `"},` +
+		`"layers":[{"mediaType":"application/vnd.dev.cosign.simplesigning.v1+json","digest":"sha256:` + string(bytes.Repeat([]byte("b"), 64)) + `"}]}`
+	if err := os.WriteFile(p, []byte(sig), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	art := registry.Artifact{Ecosystem: "helm", Name: chartRepo, Path: "manifests/" + digestOf([]byte(sig))}
 	if v := r.adapter(registered(t, signer)).VerifyContent(context.Background(), art, registry.ContentFile{Path: p}); v.State != registry.VerificationNotApplicable {
-		t.Fatalf("verify = %+v", v)
+		t.Fatalf("verify = %+v, want not applicable", v)
+	}
+}
+
+// kurra serves the manifest and each blob by digest and the client picks which
+// to install, so a manifest carrying two chart-content descriptors is
+// ambiguous: kurra would bind provenance to one while a client installs the
+// other. It is refused, not judged on the last-wins pick. Regression guard for
+// the duplicate-descriptor class.
+func TestVerifyContent_AmbiguousChartDescriptorsAreRefused(t *testing.T) {
+	signer := newSigner(t)
+	r := newChartRegistry(t)
+	config, _ := json.Marshal(map[string]string{"name": chartName, "version": chartVer})
+	evil := []byte("evil chart archive")
+	// A genuinely-attachable modern chart layer AND a second (legacy-typed)
+	// chart blob with a different digest: last-wins would bind the prov to one
+	// while the client could install the other.
+	manifest, _ := json.Marshal(map[string]any{
+		"schemaVersion": 2,
+		"config":        map[string]any{"mediaType": helmConfigType, "digest": r.add(config), "size": len(config)},
+		"layers": []map[string]any{
+			{"mediaType": helmChartType, "digest": digestOf(chartArchive), "size": len(chartArchive)},
+			{"mediaType": helmChartType, "digest": r.add(evil), "size": len(evil)},
+		},
+	})
+	p := filepath.Join(t.TempDir(), "manifest.json")
+	if err := os.WriteFile(p, manifest, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	art := registry.Artifact{Ecosystem: "helm", Name: chartRepo, Path: "manifests/" + digestOf(manifest)}
+	if v := r.adapter(registered(t, signer)).VerifyContent(context.Background(), art, registry.ContentFile{Path: p}); v.State != registry.VerificationInvalid {
+		t.Fatalf("verify = %+v, want invalid (ambiguous descriptors)", v)
 	}
 }
 

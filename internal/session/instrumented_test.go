@@ -21,7 +21,7 @@ type fakeStore struct {
 	principal auth.Principal
 }
 
-func (s *fakeStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, Session, error) {
+func (s *fakeStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, Session, error) {
 	return "plaintext", Session{TenantID: tenantID, ExpiresAt: time.Now().Add(maxLifetime)}, nil
 }
 
@@ -62,7 +62,7 @@ func TestNewInstrumentedStore_PassThrough(t *testing.T) {
 	store := NewInstrumentedStore(next, tp)
 
 	ctx := context.Background()
-	plaintext, sess, err := store.Create(ctx, "u1", "t1", "ua", "127.0.0.1", time.Hour, time.Hour)
+	plaintext, sess, err := store.Create(ctx, "u1", "t1", "ua", "127.0.0.1", time.Hour, time.Hour, time.Time{})
 	if err != nil || plaintext != "plaintext" || sess.TenantID != "t1" {
 		t.Fatalf("Create: got (%q, %+v, %v)", plaintext, sess, err)
 	}

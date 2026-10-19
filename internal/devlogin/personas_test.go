@@ -22,7 +22,7 @@ type fakeSessions struct {
 	err     error
 }
 
-func (f *fakeSessions) Create(_ context.Context, userID, tenantID, _, _ string, _, _ time.Duration) (string, session.Session, error) {
+func (f *fakeSessions) Create(_ context.Context, userID, tenantID, _, _ string, _, _ time.Duration, _ time.Time) (string, session.Session, error) {
 	if f.err != nil {
 		return "", session.Session{}, f.err
 	}

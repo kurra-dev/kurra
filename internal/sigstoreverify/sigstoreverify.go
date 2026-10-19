@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"regexp"
 	"strconv"
@@ -25,6 +26,7 @@ import (
 
 	_ "embed"
 
+	in_toto "github.com/in-toto/attestation/go/v1"
 	"github.com/sigstore/sigstore-go/pkg/bundle"
 	"github.com/sigstore/sigstore-go/pkg/fulcio/certificate"
 	"github.com/sigstore/sigstore-go/pkg/root"
@@ -55,6 +57,13 @@ type Input struct {
 	// ExtraTrustedRoot is a second trust root document that also vouches: a
 	// bundle TrustedRoot does not vouch for is tried against it.
 	ExtraTrustedRoot []byte
+	// ExpectedSubject, when set, requires the bundle's in-toto statement to
+	// name a subject whose name equals it AND whose digest (under Algorithm)
+	// is Digest — the two bound on the same subject, so a multi-subject
+	// statement cannot pair the wanted name with another subject's digest. A
+	// message-signature bundle carries no statement and is digest-only, so it
+	// is unaffected.
+	ExpectedSubject string
 }
 
 // Identity is the signer a verified bundle names, read from its Fulcio
@@ -261,6 +270,15 @@ func verifyAgainst(in Input, rootJSON []byte) (Identity, error) {
 		return Identity{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 
+	// WithArtifactDigest pools every subject's digest, so a bundle can verify
+	// for the served digest while naming the served package on a different
+	// subject. When a subject is expected, require the served name and the
+	// served digest on one and the same subject.
+	if in.ExpectedSubject != "" && res.Statement != nil &&
+		!namesSubject(res.Statement, in.ExpectedSubject, in.Algorithm, hex.EncodeToString(in.Digest)) {
+		return Identity{}, fmt.Errorf("%w: the attestation does not name %s", ErrInvalid, in.ExpectedSubject)
+	}
+
 	var id Identity
 	if res.Statement != nil {
 		id.PredicateType = res.Statement.PredicateType
@@ -285,6 +303,22 @@ func verifyAgainst(in Input, rootJSON []byte) (Identity, error) {
 		id.SignedAt = entries[0].IntegratedTime()
 	}
 	return id, nil
+}
+
+// namesSubject reports whether st has a subject called name whose digest under
+// algo is hexDigest. A purl's "@" may be percent-encoded ("%40scope"), so the
+// statement side is unescaped before comparison.
+func namesSubject(st *in_toto.Statement, name, algo, hexDigest string) bool {
+	for _, s := range st.GetSubject() {
+		got := s.GetName()
+		if unescaped, err := url.PathUnescape(got); err == nil {
+			got = unescaped
+		}
+		if got == name && strings.EqualFold(s.GetDigest()[algo], hexDigest) {
+			return true
+		}
+	}
+	return false
 }
 
 // FileSHA256 is the SHA-256 of the file at path, for Input.Digest.

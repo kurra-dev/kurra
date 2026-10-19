@@ -679,7 +679,7 @@ type fakeAdminSessionStore struct {
 	revokeErr              error
 }
 
-func (f *fakeAdminSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+func (f *fakeAdminSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
 	return "", session.Session{}, nil
 }
 func (f *fakeAdminSessionStore) Verify(ctx context.Context, plaintext string) (auth.Principal, error) {

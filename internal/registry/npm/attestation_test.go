@@ -86,9 +86,26 @@ func TestVerifyAttestation_RealSigstoreProvenance(t *testing.T) {
 func TestVerifyAttestation_ScopedPackageName(t *testing.T) {
 	r := newRegistryNpmjs(t)
 	art := registry.Artifact{Ecosystem: "npm", Name: "@sigstore/bundle", Path: "@sigstore/bundle/-/bundle-3.0.0.tgz"}
-	_ = r.adapter().VerifyAttestation(context.Background(), art, sigstoreFile())
+	// The provenance served (sigstore's own) names pkg:npm/sigstore@3.0.0, not
+	// @sigstore/bundle, so a provenance for a different package must not verify
+	// for this one even though its bytes hash the same.
+	v := r.adapter().VerifyAttestation(context.Background(), art, sigstoreFile())
+	if v.State == registry.VerificationVerified {
+		t.Fatalf("provenance for another package was accepted for @sigstore/bundle: %+v", v)
+	}
 	if got := r.path.Load(); got != "/-/npm/v1/attestations/@sigstore%2Fbundle@3.0.0" {
 		t.Fatalf("asked %v", got)
+	}
+}
+
+// Regression guard for the 2026-10-19c security audit Finding 14: a
+// provenance for sigstore@3.0.0 must not vouch for sigstore@9.9.9, whose bytes
+// the request claims are this version. The subject names the version.
+func TestVerifyAttestation_WrongVersionIsNotVerified(t *testing.T) {
+	r := newRegistryNpmjs(t)
+	art := registry.Artifact{Ecosystem: "npm", Name: "sigstore", Path: "sigstore/-/sigstore-9.9.9.tgz"}
+	if v := r.adapter().VerifyAttestation(context.Background(), art, sigstoreFile()); v.State == registry.VerificationVerified {
+		t.Fatalf("provenance for 3.0.0 was accepted for 9.9.9: %+v", v)
 	}
 }
 

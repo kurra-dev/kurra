@@ -128,7 +128,9 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 				failure = err
 				continue
 			}
-			id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: raw, Algorithm: "sha256", Digest: digest, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
+			// A PEP 740 attestation names the distribution file it covers as
+			// its subject, so it must name the file being served.
+			id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: raw, Algorithm: "sha256", Digest: digest, ExpectedSubject: filename, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 			if err != nil {
 				if !errors.Is(err, sigstoreverify.ErrInvalid) {
 					return fail(registry.VerificationUnverifiable, "attestations could not be verified")

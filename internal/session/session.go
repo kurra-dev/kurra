@@ -63,8 +63,14 @@ type Store interface {
 	// absolute-expiring maxLifetime from now regardless of activity, and
 	// idle-expiring after idleTimeout of no use — whichever comes first
 	// (see Verify). userAgent/ip are stored for a future "list my
-	// sessions" screen and are not otherwise checked.
-	Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (plaintext string, sess Session, err error)
+	// sessions" screen and are not otherwise checked. authTime is the
+	// wall-clock time of the originating sign-in: zero for a fresh
+	// sign-in (the row's created_at is used), or a derived session's
+	// parent auth_time (a tenant switch, an onboarding completion) so the
+	// new session's lineage is no newer than the one it descends from —
+	// the revocation fence (see Revocations) and the cross-org match both
+	// key off it.
+	Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (plaintext string, sess Session, err error)
 
 	// Verify resolves a presented plaintext session id to the
 	// auth.Principal it currently grants. Role is resolved live from the
@@ -130,6 +136,27 @@ type Store interface {
 	// map, never a zero time.Time; callers render that as "never," not
 	// as the Unix epoch.
 	LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error)
+}
+
+// ZeroTenant is the sentinel tenant id of a user-wide revocation — one
+// that fences every one of a user's sessions regardless of tenant.
+const ZeroTenant = "00000000-0000-0000-0000-000000000000"
+
+// Revocations is the revocation fence behind every Store. A revoke stamps
+// the wall-clock time; Verify rejects a session whose auth_time is at or
+// before a stamp covering it. It is a stamp comparison, not an
+// enumeration, so a session created during a revoke — the tenant-switch
+// race, and the lossy Valkey user-index — is fenced the instant it lands.
+// Postgres-backed regardless of where sessions themselves live, so the
+// Valkey store shares the same fence.
+type Revocations interface {
+	// StampUser fences every session of userID (zero tenant).
+	StampUser(ctx context.Context, userID string) error
+	// StampUserTenant fences userID's sessions under tenantID.
+	StampUserTenant(ctx context.Context, userID, tenantID string) error
+	// RevokedAfter reports the newest user-wide stamp and the newest
+	// (userID, tenantID) stamp; a zero time means no such stamp.
+	RevokedAfter(ctx context.Context, userID, tenantID string) (userStamp, tenantStamp time.Time, err error)
 }
 
 // TableBacked is implemented by a Store whose sessions are rows of the

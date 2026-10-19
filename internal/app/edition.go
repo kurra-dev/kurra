@@ -160,6 +160,10 @@ type Extensions struct {
 
 	UpstreamAccess api.UpstreamAccessChecker
 
+	// TenantRestoreHooks clean up grants an edition keeps outside the core
+	// schema after a tenant is restored (trust policies, SSO mappings).
+	TenantRestoreHooks []tenancy.TenantRestoreHook
+
 	// ProfileResolvers are chained after the GitHub one.
 	ProfileResolvers []api.ProfileResolver
 

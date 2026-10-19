@@ -474,6 +474,10 @@ type Deps struct {
 	// TenantPurgeStart asks for the job that finishes tenant purges to run
 	// now. Nil, or a failure, leaves it to the job's scheduled run.
 	TenantPurgeStart func(ctx context.Context) error
+	// TenantRestoreHooks clean up grants an edition keeps outside the core
+	// schema after a tenant is restored (enterprise trust policies, SSO
+	// mapping rules). Empty on OSS. Run after the restore commits.
+	TenantRestoreHooks []tenancy.TenantRestoreHook
 	// RegistryResolver maps a request's path slug to a registry for the
 	// path-addressed ecosystem routes (npm). Nil leaves those routes
 	// unregistered.

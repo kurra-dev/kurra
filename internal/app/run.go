@@ -1461,6 +1461,8 @@ func Run(version string, ed Edition) {
 		OrgMemberships:   orgMembershipStore,
 		UpstreamAccess:   ext.UpstreamAccess,
 
+		TenantRestoreHooks: ext.TenantRestoreHooks,
+
 		TracerProvider: providers.TracerProvider,
 		MeterProvider:  providers.MeterProvider,
 	}

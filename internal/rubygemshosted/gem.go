@@ -63,8 +63,17 @@ func readGem(r io.Reader) (gemFile, error) {
 		}
 		switch hdr.Name {
 		case metadataEntry, dataEntry, checksumsEntry:
-		default:
+		case metadataEntry + ".sig", dataEntry + ".sig", checksumsEntry + ".sig":
+			// A signed gem carries detached signatures of the three members.
+			// kurra does not use them, but they are legitimate top-level
+			// entries; skip without reading.
 			continue
+		default:
+			// Any other top-level entry is refused rather than skipped: a
+			// plain uncompressed `metadata`/`data.tar`, which RubyGems and
+			// Bundler load in preference to metadata.gz, would otherwise give
+			// kurra one identity and installers another.
+			return gemFile{}, fmt.Errorf("unexpected entry %q in gem", hdr.Name)
 		}
 		if seen[hdr.Name] {
 			return gemFile{}, fmt.Errorf("%s appears twice", hdr.Name)

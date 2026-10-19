@@ -30,6 +30,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
+	rpmregistry "github.com/kurra-dev/kurra/internal/registry/rpm"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -657,11 +659,19 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		}
 		version, path = rec.Version, rec.Path
 
+		// Governance, advisories and reputation are keyed on the base
+		// ecosystem; a hosted file is addressed as "<eco>-published", which no
+		// blocklist rule or advisory row uses, so the compliance panels must
+		// look these up under the split ecosystem the wire serve path uses —
+		// otherwise a blocklisted or advisory-affected hosted file is reported
+		// as Allow / no vulnerabilities.
+		pullEcosystem, _ := catalog.SplitEcosystem(ecosystem)
+
 		vulnerabilities := func() vulnerabilityStatus {
-			if advisory.IsDistro(ecosystem) {
+			if advisory.IsDistro(pullEcosystem) {
 				return distroVulnerabilitiesForDetail(ctx, deps, tenantID, rec)
 			}
-			return vulnerabilitiesForDetail(ctx, deps, ecosystem, name, rec.Version, rec.Path)
+			return vulnerabilitiesForDetail(ctx, deps, pullEcosystem, name, rec.Version, rec.Path)
 		}
 		detail := artifactDetail{
 			artifactSummary: recordToSummary(rec),
@@ -674,7 +684,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		detail.Integrity = helmIntegrityForDetail(ctx, deps, tenantID, rec)
 		principal := PrincipalFrom(c)
 		if deps.Blocklist != nil {
-			art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path}
+			art := registry.Artifact{Ecosystem: pullEcosystem, Name: name, Version: version, Path: path}
 			verdict, err := deps.Blocklist.Check(ctx, principal, art)
 			if err != nil {
 				WriteInternalError(c, err, "governance check")
@@ -693,7 +703,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		// flavored sub-field is hidden.
 		withPolicy := HasPermission(principal, rbac.PermissionGovernanceRead)
 		if withPolicy {
-			detail.Reputation = reputationForDetail(ctx, deps, principal, ecosystem, name, version, path)
+			detail.Reputation = reputationForDetail(ctx, deps, principal, pullEcosystem, name, version, path)
 		}
 
 		// The publish date is for everyone; the policy row follows the same
@@ -784,10 +794,42 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// can't reconstruct.
 		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID, StorageKey: rec.StorageKey}
 
-		// A URL to the cached bytes is a download, so the minimum release age
-		// applies: the adapter that fetched the object says how old it is.
-		adapter, ageArt, _ := releaseTarget(ctx, deps, tenantID, rec)
+		// A URL to the cached bytes is a download, so the console runs the same
+		// gates the wire read runs. The verifying adapter judges the cached
+		// bytes against what the upstream publishes (signature/attestation) and
+		// doubles as the release-age adapter; it is nil for a hosted row or a
+		// since-removed mirror, which leaves the presign's policy gates to the
+		// name alone, as before.
+		reg, ageArt, mirror := mirrorRegistry(ctx, deps, tenantID, rec)
 		art.RegistryID, art.UpstreamCredentialID = ageArt.RegistryID, ageArt.UpstreamCredentialID
+		var adapter registry.Adapter
+		if mirror {
+			adapter, _ = mirrorVerifierAdapter(deps, reg)
+			// apt's verifier judges a cached package only once its index and
+			// keys are bound; without this it reports "not applicable" and the
+			// policy passes a file the wire would refuse.
+			if apt, ok := adapter.(*aptregistry.Adapter); ok {
+				bindAptVerification(deps, principal, reg, apt)
+			}
+			// The same upstream-access IP allowlist and reservation deny the
+			// wire's ResolveRegistry applies to a mirror read.
+			if status, msg := checkUpstreamAccess(c, deps.UpstreamAccess, reg.ID); status != 0 {
+				if status == http.StatusForbidden {
+					c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: msg})
+				} else {
+					WriteInternalError(c, errors.New(msg), "upstream access check")
+				}
+				return
+			}
+			switch denied, failed := mirrorReservationDenied(c, deps, principal, reg, rec, adapter); {
+			case failed:
+				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: "could not check whether this name is reserved"})
+				return
+			case denied:
+				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reservedMessage("this artifact, or a name it provides,")})
+				return
+			}
+		}
 
 		// PresignGetWithAdapter runs the same governance gates a pull does, so
 		// an isolated, denylisted, reputation-blocked or too-new artifact gets
@@ -906,7 +948,7 @@ func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal,
 			return "the " + eco + " ecosystem is disabled for this tenant", true
 		}
 	}
-	if eco == registries.Apt || eco == registries.Apk || eco == registries.RPM {
+	if ecosystemFlagsNotBlocks(eco) {
 		return "", false
 	}
 	art := registry.Artifact{Ecosystem: eco, Name: rec.Name, Version: rec.Version, Path: rec.Path}
@@ -915,6 +957,61 @@ func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal,
 		return blockedMessage(ctx, nil, art, blocked.Verdict), true
 	}
 	return "", false
+}
+
+// mirrorReservationDenied reports whether the organisation's hosted registries
+// reserve (or have ever hosted) a name this mirror record carries — the same
+// per-ecosystem derivation each ecosystem's wire handler runs, so the console
+// cannot drift from it. failed is a lookup error the caller surfaces rather
+// than serving. A nil denier (the reservation feature absent) denies nothing.
+func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal, reg registries.Registry, rec catalog.Record, adapter registry.Adapter) (denied, failed bool) {
+	if deps.MirrorDenier == nil {
+		return false, false
+	}
+	ctx := c.Request.Context()
+	var names []string
+	switch reg.Ecosystem {
+	case registries.Maven:
+		names = mavenDenyNames(rec.Path)
+	case registries.RPM:
+		names = rpmFilenameNames(rec.Path)
+	default:
+		names = []string{rec.Name}
+	}
+	for _, name := range names {
+		den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, reg.Ecosystem, name, reg.Addressing)
+		if err != nil {
+			slog.WarnContext(ctx, "mirror deny lookup failed", "ecosystem", reg.Ecosystem, "name", name, "err", err)
+			return false, true
+		}
+		if den.Denied {
+			return true, false
+		}
+	}
+	// An RPM whose provides/obsoletes name is reserved shows only in the
+	// repository's package listing, not in its file name.
+	if reg.Ecosystem == registries.RPM && !strings.HasSuffix(rec.Path, ".drpm") {
+		if rpmA, ok := adapter.(*rpmregistry.Adapter); ok {
+			locations, err := rpmDenyIndex.deniedLocations(c, deps, principal, reg, rpmA)
+			if err != nil {
+				slog.WarnContext(ctx, "rpm mirror package listing check failed", "registry_id", reg.ID, "err", err)
+				return false, true
+			}
+			if _, d := locations[rec.Path]; d {
+				return true, false
+			}
+		}
+	}
+	return false, false
+}
+
+// ecosystemFlagsNotBlocks reports whether a hosted serve of eco sets
+// OwnBlocklistPolicy — it flags a denied package rather than refusing it, so
+// the console's blocklist check must skip it to match the wire. apt and apk
+// set it on their package serves; rpm sets it only on its metadata serve, so a
+// denied rpm package IS refused on the wire and must be here too.
+func ecosystemFlagsNotBlocks(eco string) bool {
+	return eco == registries.Apt || eco == registries.Apk
 }
 
 // hostedFileChecker is the HostedFileChecker of ecosystem's hosted registries,

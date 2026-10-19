@@ -97,16 +97,18 @@ func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art regi
 	n, copyErr := io.Copy(c.Writer, rc)
 	if copyErr != nil {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
-		// Direct fetch mode streams the body while hashing it, so an integrity
-		// mismatch surfaces only here, at EOF, after the status and leading
-		// bytes are already committed. The only way not to hand the client a
-		// complete, well-formed artifact that failed its checksum is to abort
-		// the connection; cache-first catches the same mismatch before the
-		// first byte and takes the 502 path in handleGatewayError instead.
-		if errors.Is(copyErr, cache.ErrIntegrity) {
-			abortConnection(c)
-			return
-		}
+		// Direct fetch mode streams the body while hashing and verifying it, so
+		// an integrity mismatch, a policy refusal (signature/attestation under
+		// `require`) or a blocklist hit surfaces only here, at EOF, after the
+		// status and leading bytes are already committed. Any non-nil copy
+		// error at this point means the body must not stand as a complete,
+		// well-formed 200: abort the connection so the client sees a truncated,
+		// failed transfer rather than a trusted artifact. (A client-side write
+		// error also lands here; the client is already gone, so aborting is
+		// moot.) Cache-first catches the same refusals before the first byte
+		// and takes the 502 path in handleGatewayError instead.
+		abortConnection(c)
+		return
 	}
 
 	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {

@@ -59,7 +59,7 @@ func TestVerify_TenantSoftDeleted(t *testing.T) {
 		t.Fatalf("AddMembership: %v", err)
 	}
 
-	plaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "test-agent", "127.0.0.1", time.Hour, time.Hour)
+	plaintext, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "test-agent", "127.0.0.1", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestLastSeenForUsers(t *testing.T) {
 		t.Fatalf("AddMembership (cross-tenant): %v", err)
 	}
 
-	activePlaintext, _, err := sessionStore.Create(ctx, active.ID, tenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour)
+	activePlaintext, _, err := sessionStore.Create(ctx, active.ID, tenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("Create (active): %v", err)
 	}
@@ -156,7 +156,7 @@ func TestLastSeenForUsers(t *testing.T) {
 		t.Fatalf("Verify (active): %v", err)
 	}
 
-	revokedPlaintext, _, err := sessionStore.Create(ctx, revoked.ID, tenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour)
+	revokedPlaintext, _, err := sessionStore.Create(ctx, revoked.ID, tenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("Create (revoked): %v", err)
 	}
@@ -167,7 +167,7 @@ func TestLastSeenForUsers(t *testing.T) {
 		t.Fatalf("Revoke: %v", err)
 	}
 
-	crossPlaintext, _, err := sessionStore.Create(ctx, crossTenantUser.ID, otherTenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour)
+	crossPlaintext, _, err := sessionStore.Create(ctx, crossTenantUser.ID, otherTenant.ID, "ua", "127.0.0.1", time.Hour, time.Hour, time.Time{})
 	if err != nil {
 		t.Fatalf("Create (cross-tenant): %v", err)
 	}
@@ -254,7 +254,7 @@ func TestCreate_IP(t *testing.T) {
 	}
 
 	for _, ip := range []string{"203.0.113.7", "2001:db8::1", ""} {
-		_, created, err := sessionStore.Create(ctx, user.ID, tenant.ID, "ua", ip, time.Hour, time.Hour)
+		_, created, err := sessionStore.Create(ctx, user.ID, tenant.ID, "ua", ip, time.Hour, time.Hour, time.Time{})
 		if err != nil {
 			t.Fatalf("Create(%q): %v", ip, err)
 		}
@@ -287,7 +287,7 @@ func TestCreate_IP(t *testing.T) {
 	}
 
 	for _, bad := range []string{"not-an-ip", "300.1.1.1", "1.2.3"} {
-		if _, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "ua", bad, time.Hour, time.Hour); err == nil {
+		if _, _, err := sessionStore.Create(ctx, user.ID, tenant.ID, "ua", bad, time.Hour, time.Hour, time.Time{}); err == nil {
 			t.Errorf("Create(%q) succeeded, want Postgres to reject a malformed address", bad)
 		}
 	}

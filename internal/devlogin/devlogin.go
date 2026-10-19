@@ -126,7 +126,7 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 func (h *Handler) issueSession(c *gin.Context, span trace.Span, userID, tenantID, detail string) bool {
 	ctx := c.Request.Context()
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
-		c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
+		c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout, time.Time{})
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

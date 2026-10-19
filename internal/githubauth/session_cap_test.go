@@ -19,9 +19,9 @@ type lifetimeSessions struct {
 	lifetimes []time.Duration
 }
 
-func (s *lifetimeSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+func (s *lifetimeSessions) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
 	s.lifetimes = append(s.lifetimes, maxLifetime)
-	return s.fakeSessions.Create(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout)
+	return s.fakeSessions.Create(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, authTime)
 }
 
 // A session an onboarding token minted from another session creates ends no
@@ -33,7 +33,7 @@ func TestSignInAfterOnboarding_EndsNoLaterThanTheSessionItCameFrom(t *testing.T)
 	signIn := func(notAfter time.Time) error {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, "/oauth/github/onboarding", nil)
-		return h.SignInAfterOnboarding(c, "u1", "t1", Profile{}, notAfter)
+		return h.SignInAfterOnboarding(c, "u1", "t1", Profile{}, notAfter, time.Time{})
 	}
 
 	if err := signIn(time.Now().Add(time.Minute)); err != nil {

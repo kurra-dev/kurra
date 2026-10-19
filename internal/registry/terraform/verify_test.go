@@ -3,14 +3,82 @@ package terraform
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
+
+// tfServerExplicitFilename serves download metadata naming exactly filename
+// (not derived from the requested version), plus the SHASUMS, its signature
+// and the zip, so the filename-binding check can be exercised independently of
+// the request's version. keyASCII, when set, is offered as the registry's own
+// signing key (ignored for the hashicorp namespace).
+func tfServerExplicitFilename(t *testing.T, namespace, typ, version, filename, keyASCII string, zip, sums, sig []byte) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	mux.HandleFunc("/shasums", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(sums) })
+	mux.HandleFunc("/sig", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(sig) })
+	mux.HandleFunc("/zip", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(zip) })
+	srv := httptest.NewServer(mux)
+	mux.HandleFunc(fmt.Sprintf("/v1/providers/%s/%s/%s/download/", namespace, typ, version), func(w http.ResponseWriter, r *http.Request) {
+		doc := map[string]any{
+			"filename":              filename,
+			"download_url":          srv.URL + "/zip",
+			"shasums_url":           srv.URL + "/shasums",
+			"shasums_signature_url": srv.URL + "/sig",
+		}
+		if keyASCII != "" {
+			doc["signing_keys"] = map[string]any{"gpg_public_keys": []map[string]string{{"key_id": "test", "ascii_armor": keyASCII}}}
+		}
+		_ = json.NewEncoder(w).Encode(doc)
+	})
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// Regression guard for the 2026-10-19c security audit Finding 15: in the
+// pinned-key (hashicorp) namespace the archive must be served under the
+// canonical name for the requested version. A download for 9.9.9 that names a
+// 1.0.0 archive (a rollback) is refused before its SHASUMS are even trusted.
+func TestVerifyContent_HashicorpArchiveMustUseTheCanonicalName(t *testing.T) {
+	zip := []byte("fake provider zip contents")
+	rolledBack := "terraform-provider-widget_1.0.0_linux_amd64.zip"
+	var sums bytes.Buffer
+	fmt.Fprintf(&sums, "%s  %s\n", sha256Hex(zip), rolledBack)
+	srv := tfServerExplicitFilename(t, "hashicorp", "widget", "9.9.9", rolledBack, "", zip, sums.Bytes(), nil)
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers"}
+
+	art := registry.Artifact{Ecosystem: "terraform", Name: "providers/hashicorp/widget", Version: "9.9.9", Platform: "linux_amd64", Path: srv.URL + "/zip"}
+	if got := a.VerifyContent(context.Background(), art, writeArchive(t, zip)); got.State == registry.VerificationVerified {
+		t.Fatalf("a 1.0.0 archive served for a 9.9.9 request verified: %+v", got)
+	}
+}
+
+// The canonical-name requirement applies only to the pinned namespace: a
+// third-party provider, whose own key signs its SHASUMS (trust-on-first-use),
+// may legitimately use a non-canonical filename and still verifies.
+func TestVerifyContent_ThirdPartyNonCanonicalFilenameStillVerifies(t *testing.T) {
+	signer := newTestEntity(t)
+	zip := []byte("fake provider zip contents")
+	filename := "gadget.zip" // not the canonical terraform-provider-... name
+	var sums bytes.Buffer
+	fmt.Fprintf(&sums, "%s  %s\n", sha256Hex(zip), filename)
+	// Unique namespace/typ/version so the process-global SHASUMS cache from
+	// another test cannot answer this one.
+	srv := tfServerExplicitFilename(t, "thirdparty", "gadget", "2.0.0", filename, armoredPublicKey(t, signer), zip, sums.Bytes(), detachSign(t, signer, sums.Bytes()))
+	a := &Adapter{Client: http.DefaultClient, ProvidersURL: srv.URL + "/v1/providers"}
+
+	art := registry.Artifact{Ecosystem: "terraform", Name: "providers/thirdparty/gadget", Version: "2.0.0", Platform: "linux_amd64", Path: srv.URL + "/zip"}
+	if got := a.VerifyContent(context.Background(), art, writeArchive(t, zip)); got.State != registry.VerificationVerified {
+		t.Fatalf("a third-party provider with a non-canonical filename was refused: %+v", got)
+	}
+}
 
 func writeArchive(t *testing.T, content []byte) registry.ContentFile {
 	t.Helper()

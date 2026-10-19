@@ -71,7 +71,10 @@ func (a *Adapter) VerifyContent(ctx context.Context, art registry.Artifact, cont
 	}
 
 	for _, b := range bundles {
-		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b, Algorithm: "sha256", Digest: digest, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
+		// rubygems.org signs the gem's bytes with a bare message signature,
+		// which carries no subject, so this stays a digest check for those; the
+		// expected subject binds only a gem that ships an in-toto statement.
+		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b, Algorithm: "sha256", Digest: digest, ExpectedSubject: filename, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 		if err != nil {
 			if !errors.Is(err, sigstoreverify.ErrInvalid) {
 				return fail(registry.VerificationUnverifiable, "attestations could not be verified")

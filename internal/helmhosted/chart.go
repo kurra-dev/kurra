@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"reflect"
 	"strings"
 
 	"github.com/goccy/go-yaml"
@@ -195,6 +196,15 @@ func indexEntryOf(raw map[string]any) (map[string]any, error) {
 		Entries map[string][]map[string]any `yaml:"entries"`
 	}
 	if err := yamlv3.Unmarshal(out, &back); err != nil || len(back.Entries["c"]) != 1 {
+		return nil, errors.New("helmhosted: the chart metadata does not survive the index")
+	}
+	// The entry must read back as itself. A scalar whose type changes on
+	// re-read (a string ".inf"/".nan" that goccy emits unquoted and a YAML
+	// reader resolves to a float) parses here but breaks Helm's own loader
+	// (sigs.k8s.io/yaml -> json.Marshal fails on ±Inf). Checking round-trip
+	// equality catches that, and any future encoder gap, without a rule per
+	// scalar kind.
+	if !reflect.DeepEqual(back.Entries["c"][0], entry) {
 		return nil, errors.New("helmhosted: the chart metadata does not survive the index")
 	}
 	return entry, nil

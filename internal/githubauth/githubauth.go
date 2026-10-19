@@ -874,14 +874,28 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 // matching by email relies on this; emails asserted by SSO IdPs or typed
 // by an admin never qualify.
 func (h *Handler) HasVerifiedEmail(ctx context.Context, userID string) (bool, error) {
+	when, ok, err := h.VerifiedEmailSince(ctx, userID)
+	_ = when
+	return ok, err
+}
+
+// VerifiedEmailSince reports whether userID has a linked GitHub identity
+// and, if so, when that identity was created. Cross-org matching requires
+// the acting session to be no older than this: a session whose lineage
+// predates the identity it would match on (a pivot through a freshly
+// minted identity) cannot use it.
+func (h *Handler) VerifiedEmailSince(ctx context.Context, userID string) (time.Time, bool, error) {
 	if h == nil || h.Store == nil {
-		return false, nil
+		return time.Time{}, false, nil
 	}
-	_, err := h.Store.GetIdentityByUserID(ctx, userID)
+	identity, err := h.Store.GetIdentityByUserID(ctx, userID)
 	if errors.Is(err, ErrNotFound) {
-		return false, nil
+		return time.Time{}, false, nil
 	}
-	return err == nil, err
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return identity.CreatedAt, true, nil
 }
 
 // joinTenant finds or creates the organization's user for email and
@@ -968,7 +982,7 @@ const postLoginRedirectPath = "/dashboard/"
 // necessarily Config.DefaultTenantID — a self-signup login's tenant is
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
-	if err := h.createSession(c, userID, tenantID, profile, time.Time{}); err != nil {
+	if err := h.createSession(c, userID, tenantID, profile, time.Time{}, time.Time{}); err != nil {
 		writeLoginInternalError(c, err, "github oauth: creating session failed", redirectPath)
 		return
 	}
@@ -987,8 +1001,10 @@ func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profil
 // body instead, matching every other POST action in this codebase.
 //
 // notAfter, when set, caps the session's absolute lifetime: a session minted
-// from another one ends no later than it.
-func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile, notAfter time.Time) error {
+// from another one ends no later than it. authTime, when set, is the
+// originating sign-in this session descends from (a derived session inherits
+// its parent's); zero mints a fresh lineage at now.
+func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile, notAfter, authTime time.Time) error {
 	ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.create_session", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()
 
@@ -1012,7 +1028,7 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 	}
 
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
-		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)
+		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout, authTime)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

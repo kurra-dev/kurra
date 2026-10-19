@@ -22,7 +22,7 @@ import (
 // a GitHub-verified one (me signed in through GitHub). Emails asserted
 // by an SSO IdP, which its organization's owner controls, or typed in by
 // an admin are free text and never match across organizations.
-func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User) (bool, error) {
+func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User, sessionAuthTime time.Time) (bool, error) {
 	if me.Email == "" || deps.GitHubAuth == nil {
 		return false, nil
 	}
@@ -34,7 +34,15 @@ func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User) (bool, 
 			return false, err
 		}
 	}
-	return deps.GitHubAuth.HasVerifiedEmail(ctx, me.ID)
+	since, ok, err := deps.GitHubAuth.VerifiedEmailSince(ctx, me.ID)
+	if err != nil || !ok {
+		return false, err
+	}
+	// The acting session must be no older than the identity it would match
+	// on: a session whose lineage predates that identity (a pivot through a
+	// freshly minted one, or a bearer token with no lineage at all) cannot
+	// reach the other organization's account.
+	return !sessionAuthTime.Before(since), nil
 }
 
 // listMyTenantsInOrgHandler returns every tenant within org_id the
@@ -100,7 +108,7 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "current user lookup")
 				return
 			}
-			if ok, err := canMatchAcrossOrgs(ctx, deps, me); err != nil {
+			if ok, err := canMatchAcrossOrgs(ctx, deps, me, principal.SessionAuthTime); err != nil {
 				WriteInternalError(c, err, "verified email lookup")
 				return
 			} else if !ok {
@@ -239,7 +247,7 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "current user lookup")
 				return
 			}
-			if ok, err := canMatchAcrossOrgs(ctx, deps, me); err != nil {
+			if ok, err := canMatchAcrossOrgs(ctx, deps, me, current.SessionAuthTime); err != nil {
 				WriteInternalError(c, err, "verified email lookup")
 				return
 			} else if !ok {
@@ -277,7 +285,7 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		plaintext, sess, err := deps.Sessions.Create(ctx, targetUserID, targetTenantID,
-			c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout)
+			c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout, current.SessionAuthTime)
 		if err != nil {
 			WriteInternalError(c, err, "create session")
 			return

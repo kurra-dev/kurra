@@ -63,6 +63,11 @@ type Principal struct {
 	// it was created; zero for a token. A session minted from this one (a
 	// tenant switch) must not outlive it.
 	SessionExpiresAt time.Time
+	// SessionAuthTime is the wall-clock time of the originating sign-in this
+	// session descends from; zero for a bearer token. A session minted from
+	// this one carries the same value, so cross-org matching can require a
+	// session to be no older than the identity it would match on.
+	SessionAuthTime time.Time
 	// Permissions is this principal's resolved permission set. nil means
 	// it was never resolved (no rbac permission resolver wired into the
 	// with*Auth path that authenticated this principal); non-nil, even if

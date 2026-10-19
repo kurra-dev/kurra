@@ -47,7 +47,7 @@ func (f *fakeSwitchSessionStore) seed(plaintext string, principal auth.Principal
 	f.sessions[plaintext] = principal
 }
 
-func (f *fakeSwitchSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration) (string, session.Session, error) {
+func (f *fakeSwitchSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
 	f.nextID++
 	plaintext := fmt.Sprintf("sess-%d", f.nextID)
 	f.created = append(f.created, createdSession{UserID: userID, TenantID: tenantID, MaxLifetime: maxLifetime})
@@ -556,4 +556,48 @@ func TestListMyTenantsInOrgHandler(t *testing.T) {
 
 func (f *fakeSwitchSessionStore) LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
 	return nil, nil
+}
+
+// canMatchAcrossOrgs requires the acting session's lineage to be no older than
+// the GitHub identity it would match on. A session that predates the identity
+// (an onboarding pivot through a freshly minted identity) and a bearer token
+// (no lineage at all) are both refused the cross-org match. Regression guard
+// for the 2026-10-19c security audit Findings 1 and 3.
+func TestCanMatchAcrossOrgs_RequiresSessionNoOlderThanIdentity(t *testing.T) {
+	identityCreated := time.Now()
+	deps := Deps{GitHubAuth: &githubauth.Handler{Store: &fakeGithubIdentityStore{
+		identities: []githubauth.Identity{{TenancyUserID: "u1", OrganizationID: "org1", CreatedAt: identityCreated}},
+	}}}
+	me := tenancy.User{ID: "u1", OrganizationID: "org1", Email: "person@example.com"}
+
+	cases := []struct {
+		name            string
+		sessionAuthTime time.Time
+		want            bool
+	}{
+		{"session newer than identity matches", identityCreated.Add(time.Second), true},
+		{"session older than identity is blocked", identityCreated.Add(-time.Second), false},
+		{"bearer token with no lineage is blocked", time.Time{}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ok, err := canMatchAcrossOrgs(context.Background(), deps, me, tc.sessionAuthTime)
+			if err != nil {
+				t.Fatalf("canMatchAcrossOrgs: %v", err)
+			}
+			if ok != tc.want {
+				t.Fatalf("canMatchAcrossOrgs = %v, want %v", ok, tc.want)
+			}
+		})
+	}
+}
+
+// A user with no GitHub identity never matches cross-org, however new the
+// session.
+func TestCanMatchAcrossOrgs_NoIdentityNeverMatches(t *testing.T) {
+	deps := Deps{GitHubAuth: &githubauth.Handler{Store: &fakeGithubIdentityStore{}}}
+	me := tenancy.User{ID: "u1", OrganizationID: "org1", Email: "person@example.com"}
+	if ok, err := canMatchAcrossOrgs(context.Background(), deps, me, time.Now()); err != nil || ok {
+		t.Fatalf("canMatchAcrossOrgs = %v, %v, want false, nil", ok, err)
+	}
 }
