@@ -67,6 +67,11 @@ func main() {
 		}
 	}
 
+	// Prove the new token has somewhere to go before the live one is revoked.
+	if err := auth.PrepareTokenFile(tokenFile); err != nil {
+		log.Fatalf("%v", err)
+	}
+
 	if err := revokeLiveBootstrapToken(ctx, tokenStore, tenant.ID); err != nil {
 		log.Fatalf("revoke stale bootstrap token: %v", err)
 	}

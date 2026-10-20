@@ -26,17 +26,26 @@ func (a *Adapter) DigestMetadata(art registry.Artifact) (registry.Artifact, bool
 // returned. A file the index does not list, or lists without a hash, has
 // none.
 func (a *Adapter) ExpectedDigests(art registry.Artifact, body []byte) (sha256Hex, sha512Hex string) {
+	sha256Hex, sha512Hex, _ = a.ListedDigests(art, body)
+	return sha256Hex, sha512Hex
+}
+
+// ListedDigests implements registry.ListingDigestAdapter. A file is listed
+// when an index entry has exactly its scheme, host and path (no cleaning, no
+// case folding of the path); a ".metadata" sibling only when the entry
+// advertises core metadata, an ".asc" only when it states gpg-sig.
+func (a *Adapter) ListedDigests(art registry.Artifact, body []byte) (sha256Hex, sha512Hex string, listed bool) {
 	scheme, host, rest, ok := splitFilePath(art.Path)
 	if !ok {
-		return "", ""
+		return "", "", false
 	}
 	page, err := url.Parse(a.IndexURL(art.Name))
 	if err != nil {
-		return "", ""
+		return "", "", false
 	}
 	doc, err := pypiindex.Parse("", body, page, art.Name)
 	if err != nil {
-		return "", ""
+		return "", "", false
 	}
 	wantPath := "/" + rest
 	for _, f := range pypiindex.Files(doc) {
@@ -46,20 +55,36 @@ func (a *Adapter) ExpectedDigests(art registry.Artifact, body []byte) (sha256Hex
 			continue
 		}
 		var hashes any
-		if abs.Path == wantPath {
+		switch {
+		case abs.Path == wantPath:
 			hashes = f["hashes"]
-		} else if abs.Path+".metadata" == wantPath {
-			if hashes = f["core-metadata"]; hashes == nil {
-				hashes = f["dist-info-metadata"]
+		case abs.Path+".metadata" == wantPath:
+			md := f["core-metadata"]
+			if md == nil {
+				md = f["dist-info-metadata"]
 			}
+			if md == nil || md == false {
+				continue
+			}
+			hashes = md
+		case abs.Path+".asc" == wantPath:
+			if signed, _ := f["gpg-sig"].(bool); !signed {
+				continue
+			}
+		default:
+			continue
 		}
+		listed = true
 		if h, ok := hashes.(map[string]any); ok {
 			sha256Hex, _ = h["sha256"].(string)
 			sha512Hex, _ = h["sha512"].(string)
-			return strings.ToLower(sha256Hex), strings.ToLower(sha512Hex)
+			return strings.ToLower(sha256Hex), strings.ToLower(sha512Hex), true
 		}
 	}
-	return "", ""
+	return "", "", listed
 }
 
-var _ registry.DigestAdapter = (*Adapter)(nil)
+var (
+	_ registry.DigestAdapter        = (*Adapter)(nil)
+	_ registry.ListingDigestAdapter = (*Adapter)(nil)
+)

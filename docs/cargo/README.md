@@ -283,8 +283,9 @@ purged, across the tenant's hosted Cargo registries.
 Cargo has no namespaces, so a hosted registry reserves exact crate names (or
 globs such as `acme-*`) instead. `-` and `_` are one character and case is
 folded, so a reservation of `Foo_Bar` covers `foo-bar`, `FOO_BAR` and every
-other spelling. Reservations are unique across the organisation: no two hosted
-registries of one organisation may reserve overlapping names. They are managed
+other spelling. Organization-wide reservations are unique across the
+organisation: no two hosted registries of one organisation may reserve
+overlapping names (a tenant admin's reservation binds only its own tenant). They are managed
 with the shared reservation routes (see [api.md](api.md#namespace-admin-api)).
 
 **Strict mode.** It is on by default for a hosted registry: a publish whose

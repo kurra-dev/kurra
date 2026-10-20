@@ -36,10 +36,12 @@ way the server checks it (`network-allowlist-model.ts`, mirroring `enterprise/ne
 
 - a CIDR, or a bare address that becomes /32 or /128, lying entirely inside the private, link-local, CGNAT and
   multicast ranges the guard blocks (`0.0.0.0/0`, a public range: "too broad"), and never covering a cloud
-  metadata address (`169.254.0.0/16` and `100.64.0.0/10` both contain one) or the local host (loopback `127.0.0.0/8` and
+  control-plane address (all of `169.254.0.0/16`, `fd00:ec2::/32`, `fd20:ce::254`, `168.63.129.16`, `100.100.100.200`,
+  `192.0.0.192`; `100.64.0.0/10` and `fc00::/7` each contain one) or the local host (loopback `127.0.0.0/8` and
   `::1`, and the unspecified `0.0.0.0` and `::`: "reserved");
-- else a hostname pattern: an exact name or `*.domain`, labels of letters, digits, hyphens and underscores; `localhost`
-  and `host.docker.internal` are refused.
+- else a hostname pattern: an exact name or `*.domain`, labels of letters, digits, hyphens and underscores; `localhost`,
+  `*.localhost`, the docker aliases (`host.docker.internal`, ...) and the cloud metadata names
+  (`metadata.google.internal`, ...) are refused.
 
 When the canonical form differs from what was typed (`10.20.5.1` is stored as `10.20.5.1/32`, a host bit is cleared) the help
 line says "Saved as ...". A duplicate (by canonical form) is caught before asking. A server 409 or 422 shows on the field it

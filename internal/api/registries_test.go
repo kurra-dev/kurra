@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -47,6 +48,35 @@ func newFakeRegistryStore() *fakeRegistryStore {
 func (f *fakeRegistryStore) Create(_ context.Context, r registries.Registry) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	return f.createLocked(r)
+}
+
+// activeMirrorsLocked counts the tenant's active mirrors; f.mu is held.
+func (f *fakeRegistryStore) activeMirrorsLocked(tenantID string) int {
+	n := 0
+	for _, r := range f.rows {
+		if r.TenantID == tenantID && r.Kind == registries.KindMirror && r.State == registries.StateActive {
+			n++
+		}
+	}
+	return n
+}
+
+// CreateWithinLimit counts and inserts under one lock, as the Postgres store
+// does in one transaction.
+func (f *fakeRegistryStore) CreateWithinLimit(_ context.Context, r registries.Registry, maxMirrors int) (registries.Registry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failWith != nil {
+		return registries.Registry{}, f.failWith
+	}
+	if used := f.activeMirrorsLocked(r.TenantID); r.Kind == registries.KindMirror && maxMirrors > 0 && used >= maxMirrors {
+		return registries.Registry{}, &planlimit.Error{Resource: planlimit.Upstreams, Limit: maxMirrors, Used: used}
+	}
+	return f.createLocked(r)
+}
+
+func (f *fakeRegistryStore) createLocked(r registries.Registry) (registries.Registry, error) {
 	if f.failWith != nil {
 		return registries.Registry{}, f.failWith
 	}
@@ -265,7 +295,13 @@ func (f *fakeRegistryStore) Remove(_ context.Context, tenantID, id string) (regi
 	return r, nil
 }
 
-func (f *fakeRegistryStore) Restore(_ context.Context, tenantID, id string, now time.Time) (registries.Registry, error) {
+func (f *fakeRegistryStore) Restore(ctx context.Context, tenantID, id string, now time.Time) (registries.Registry, error) {
+	return f.RestoreWithinLimit(ctx, tenantID, id, now, 0)
+}
+
+// RestoreWithinLimit checks state, then retention, then the limit, in the
+// Postgres store's order.
+func (f *fakeRegistryStore) RestoreWithinLimit(_ context.Context, tenantID, id string, now time.Time, maxMirrors int) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failWith != nil {
@@ -280,6 +316,9 @@ func (f *fakeRegistryStore) Restore(_ context.Context, tenantID, id string, now 
 	}
 	if registries.PastRetention(r, now) {
 		return registries.Registry{}, registries.ErrRetentionExpired
+	}
+	if used := f.activeMirrorsLocked(tenantID); r.Kind == registries.KindMirror && maxMirrors > 0 && used >= maxMirrors {
+		return registries.Registry{}, &planlimit.Error{Resource: planlimit.Upstreams, Limit: maxMirrors, Used: used}
 	}
 	r.State, r.DeletedAt = registries.StateActive, nil
 	f.rows[id] = r
@@ -355,8 +394,13 @@ func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitl
 	return f.licensed && feature == entitlement.FeatureHostedRegistry, f.err
 }
 
+// upstreamCredNew is a bearer credential bound to the origin publicUpstream
+// lives on (and the other 93.184.216.34 paths the tests repoint to).
 func upstreamCredNew(name string) upstreamcred.New {
-	return upstreamcred.New{Name: name, Scheme: upstreamcred.SchemeBearer, Secret: testSecret}
+	return upstreamcred.New{
+		Name: name, Scheme: upstreamcred.SchemeBearer, Secret: testSecret,
+		AllowedUpstreams: []string{"https://93.184.216.34"},
+	}
 }
 
 type registryEnv struct {
@@ -774,6 +818,7 @@ func TestRegistries_CreateValidation(t *testing.T) {
 		{"loopback upstream", with("upstream_url", "http://127.0.0.1:4873"), "upstream_url"},
 		{"private upstream", with("upstream_url", "http://10.1.2.3/"), "upstream_url"},
 		{"metadata upstream", with("upstream_url", "http://169.254.169.254/latest"), "upstream_url"},
+		{"azure wireserver upstream", with("upstream_url", "http://168.63.129.16/machine"), "upstream_url"},
 		{"localhost upstream", with("upstream_url", "http://localhost:8080/"), "upstream_url"},
 		{"unknown credential", with("upstream_credential_id", "nope"), "upstream_credential_id"},
 		{"other tenant's credential", with("upstream_credential_id", otherCred.ID), "upstream_credential_id"},
@@ -995,7 +1040,9 @@ func (e *registryEnv) tokenStoreForStatic() *fakeTokenStore {
 
 func TestRegistries_AuditEventsCarryNoSecrets(t *testing.T) {
 	e := newRegistryEnv(t)
-	cred, _ := e.creds.Create(t.Context(), "t1", upstreamCredNew("c"))
+	credNew := upstreamCredNew("c")
+	credNew.AllowedUpstreams = append(credNew.AllowedUpstreams, "https://93.184.216.40")
+	cred, _ := e.creds.Create(t.Context(), "t1", credNew)
 	body := mirrorBody("npmjs")
 	body["upstream_credential_id"] = cred.ID
 	r := e.mustCreate(t, body)

@@ -341,8 +341,9 @@ A Composer name is `vendor/name`, and a hosted registry reserves vendors: the
 reservation `acme` covers every package `acme/...` and nothing else (`acmecorp/x`
 is not covered). The vendor is compared case-insensitively. A glob such as
 `acme-*` or a full package name is not a Composer reservation and is a `422`.
-Reservations are unique across the organisation: no two hosted registries of one
-organisation may reserve the same vendor. They are managed with the shared
+Organization-wide reservations are unique across the organisation: no two hosted
+registries of one organisation may reserve the same vendor (a tenant admin's
+reservation binds only its own tenant). They are managed with the shared
 reservation routes (see [api.md](api.md#namespace-admin-api)).
 
 **Strict mode.** It is on by default for a hosted registry: an upload whose
@@ -444,10 +445,15 @@ it.
 
 An Enterprise organization or tenant can require that a version has been published for a number of days before kurra serves it.
 For Composer, the publish time is the later of `time` and `published-time`. The `p2` documents list every version as the upstream
-does. A repository without `published-time` (Packagist provides it) reports the VCS time, which has the same backdating weakness as
-Go: a publisher who backdates a commit can make a new version look old. The minimum age guards against fresh publishes by ordinary
-maintainers, not against a deliberately backdated one. A request for a too-new version is refused with `451` and a JSON `warning`
-that names the policy and the age it requires; Composer prints it as "Warning from <host>: ...".
+does. The VCS time is the publisher's to choose, and a repository without `published-time` (Packagist provides it for recent
+versions) reports nothing else, so a version is also held for the minimum age after this registry first saw it (the organization
+setting `min_age_first_seen`, `enforce` by default; `off` only records the times). A version first requested here is refused until
+the age has passed since that first lookup, however old its time says it is, which for an old Packagist version means one wait.
+The lookup reads the package's whole `p2` document, so every version it lists is first seen at that moment. A version already
+cached when the policy was enabled counts from when it was cached, matched on its dist reference. A request for a too-new version is
+refused with `451` and a JSON `warning` that names the policy and the age it requires; Composer prints it as "Warning from <host>: ...".
+A version whose dist has no usable `reference` is downloaded through a token link and is not covered by the minimum age at all;
+Packagist states one for every version, other repositories may not.
 See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
 
 ## Delivery mode
@@ -549,7 +555,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Control | Coverage | Needs | Detail |
 | --- | --- | --- | --- |
 | Name reputation | ● Covered |  |  |
-| Minimum release age | ● Covered |  |  |
+| Minimum release age | ● Covered |  | The later of the commit time in the package's metadata and Packagist's published-time. The commit time is the publisher's to choose, so a version is also held for the age after this registry first saw it. A dist the repository gives no reference for is outside the check. |
 | Advisory blocking | ● Covered |  |  |
 | License policy | ● Covered |  | From Packagist's package document, where the license is an SPDX identifier. |
 | Registry signature | — Not offered |  | Packagist publishes nothing to verify a package against. |

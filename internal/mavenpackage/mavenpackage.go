@@ -494,7 +494,8 @@ type Store interface {
 	// another tenant's. An artifact with nothing but purged versions no
 	// longer holds its name. It backs the rule that a reservation cannot
 	// cover a group another hosted registry already holds.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// The scope bounds which tenants are searched (see reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every row of the registry, for a purged
 	// registry. It is idempotent.

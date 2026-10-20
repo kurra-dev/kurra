@@ -12,7 +12,7 @@ export interface OrganizationChoice {
   tenant_count: number;
 }
 
-/** GET /oauth/github/select-organization?token=T */
+/** GET /oauth/github/select-organization, the token in the X-Kurra-Token header */
 export interface SelectOrganizationInfo {
   login: string;
   name: string;
@@ -22,14 +22,15 @@ export interface SelectOrganizationInfo {
 
 const BASE = "/oauth/github/select-organization";
 
+/** The lookups take the one-time token here, never in the URL. */
+export const TOKEN_HEADER = "X-Kurra-Token";
+
 export const selectOrganizationApi = {
   info: (token: string, signal?: AbortSignal) =>
-    request<SelectOrganizationInfo>(
-      "GET",
-      `${BASE}?token=${encodeURIComponent(token)}`,
-      undefined,
-      { signal },
-    ),
+    request<SelectOrganizationInfo>("GET", BASE, undefined, {
+      signal,
+      headers: { [TOKEN_HEADER]: token },
+    }),
   choose: (input: { token: string; organization_id: string }) =>
     request<{ ok: true }>("POST", BASE, input),
   newOrganization: (token: string) =>

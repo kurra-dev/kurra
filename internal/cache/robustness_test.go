@@ -349,8 +349,8 @@ func TestCachedBlocklist_ExpiredEntriesAreNotRetained(t *testing.T) {
 }
 
 // A lookup that fails after its verdict expired keeps enforcing the last
-// verdict it knew.
-func TestCachedBlocklist_KeepsEnforcingTheLastVerdictWhenTheLookupFails(t *testing.T) {
+// block it knew.
+func TestCachedBlocklist_KeepsEnforcingTheLastBlockWhenTheLookupFails(t *testing.T) {
 	inner := &flakyChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"manual block"}}}
 	c := NewCachedBlocklistChecker(inner)
 	if v, err := c.Check(context.Background(), robustnessPrincipal, robustnessArtifact); err != nil || v.Decision != policy.Block {

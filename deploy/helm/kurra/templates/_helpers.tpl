@@ -78,8 +78,13 @@ creates from values.
 {{/*
 Resolved image reference: repository:tag, where an empty tag falls back
 to the chart's own appVersion (see values.yaml's image.tag comment).
+A non-empty image.digest is appended (repository:tag@sha256:...).
 */}}
 {{- define "kurra.image" -}}
 {{- $tag := .Values.image.tag | default .Chart.AppVersion -}}
+{{- if .Values.image.digest -}}
+{{- printf "%s:%s@%s" .Values.image.repository $tag .Values.image.digest -}}
+{{- else -}}
 {{- printf "%s:%s" .Values.image.repository $tag -}}
+{{- end -}}
 {{- end -}}

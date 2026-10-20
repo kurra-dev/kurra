@@ -17,6 +17,7 @@ func TestStore_FindAffecting_MatchesTheRequestSpelling(t *testing.T) {
 	suffix := runSuffix
 	for _, tc := range []struct{ osvEcosystem, ecosystem, advisory, request string }{
 		{"Go", "go", "github.com/Azure/sdk" + suffix, "github.com/!azure/sdk" + suffix},
+		{"Go", "go", "github.com/Azure/own" + suffix, "github.com/Azure/own" + suffix},
 		{"NuGet", "nuget", "Newtonsoft.Json" + suffix, "newtonsoft.json" + suffix},
 		{"PyPI", "pypi", "PyYAML_Ext" + suffix, "pyyaml-ext" + suffix},
 	} {

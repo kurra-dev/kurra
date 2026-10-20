@@ -169,11 +169,12 @@ mints locally (see `enterprise/make/Makefile.enterprise.mk`'s `license-generate`
 target). It runs the same `cmd/devseed` fixture-seeding as `make dev-up`
 on the same `https://localhost:8080`, so nothing else below changes.
 
-On first run against an empty database, the server logs a one-time admin
-token and the organization/tenant it belongs to:
+On first run against an empty database, the server logs the organization/tenant
+it bootstrapped and writes the one-time admin token to a file (it never logs the
+token itself):
 
 ```json
-{"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "admin_token":"kurra_..."}
+{"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "token_file":"...", "expires_at":"..."}
 ```
 
 `make dev-up` prints the equivalent token `cmd/devseed` mints, and saves

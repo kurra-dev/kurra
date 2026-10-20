@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -97,8 +99,8 @@ type fakeFinder struct {
 	calls []string
 }
 
-func (f *fakeFinder) FindForPattern(_ context.Context, tenantID, ecosystem, pattern, exclude string) (reservations.HostedName, bool, error) {
-	f.calls = append(f.calls, tenantID+"|"+ecosystem+"|"+pattern+"|"+exclude)
+func (f *fakeFinder) FindForPattern(_ context.Context, scope reservations.NameScope, tenantID, ecosystem, pattern, exclude string) (reservations.HostedName, bool, error) {
+	f.calls = append(f.calls, strconv.Itoa(int(scope))+"|"+tenantID+"|"+ecosystem+"|"+pattern+"|"+exclude)
 	return f.found, f.ok, f.err
 }
 
@@ -281,19 +283,21 @@ func TestReservations_GuardrailAndCrossRegistryChecks(t *testing.T) {
 	guard.verdict = reservations.Verdict{}
 
 	// Cross-registry: a name held in another registry of the same tenant is
-	// named; one held by another tenant of the organisation is not.
+	// named.
 	finder.ok, finder.found = true, reservations.HostedName{TenantID: "t1", RegistryID: "reg-x", Name: "@globex/app"}
 	r = post(map[string]any{"pattern": "@globex"})
 	if r.code != http.StatusConflict || !strings.Contains(r.body, "@globex/app") || !strings.Contains(r.body, "reg-x") {
 		t.Fatalf("held in another registry: %d %s", r.code, r.body)
 	}
+	// A tenant admin's search stays inside its own tenant, and even a finder
+	// that reports a sibling tenant's package anyway reveals nothing.
 	finder.found = reservations.HostedName{TenantID: "t2", RegistryID: "reg-y", Name: "@initech/app"}
 	r = post(map[string]any{"pattern": "@initech"})
-	if r.code != http.StatusConflict || strings.Contains(r.body, "@initech/app") || strings.Contains(r.body, "reg-y") {
-		t.Fatalf("held by another tenant must not be disclosed: %d %s", r.code, r.body)
+	if r.code != http.StatusCreated || strings.Contains(r.body, "@initech/app") || strings.Contains(r.body, "reg-y") {
+		t.Fatalf("a sibling tenant's package must not matter to a tenant admin: %d %s", r.code, r.body)
 	}
-	if last := finder.calls[len(finder.calls)-1]; last != "t1|npm|@initech|"+reg.ID {
-		t.Fatalf("finder call = %q, want the pattern and the registry to exclude", last)
+	if last := finder.calls[len(finder.calls)-1]; last != "0|t1|npm|@initech|"+reg.ID {
+		t.Fatalf("finder call = %q, want tenant scope, the pattern and the registry to exclude", last)
 	}
 	finder.err = errors.New("db down")
 	if r := post(map[string]any{"pattern": "@umbrella"}); r.code != http.StatusInternalServerError {
@@ -302,6 +306,45 @@ func TestReservations_GuardrailAndCrossRegistryChecks(t *testing.T) {
 	finder.err, finder.ok = nil, false
 	if r := post(map[string]any{"pattern": "@umbrella"}); r.code != http.StatusCreated {
 		t.Fatalf("nothing held elsewhere: %d %s", r.code, r.body)
+	}
+}
+
+// An organization-wide reservation must not cover a name any tenant already
+// holds, but the refusal says nothing about who holds it.
+func TestReservations_OrganizationWideSearchCoversSiblingTenants(t *testing.T) {
+	finder := &fakeFinder{}
+	e := newRegistryEnv(t, withOrgOwner("u-admin", "o1"), func(d *Deps) { d.HostedNameFinders = finder })
+	reg := e.mustCreate(t, hostedBody("npm", "internal"))
+	post := func(pattern string) *httptest.ResponseRecorder {
+		return e.do(http.MethodPost, resPath("t1", reg.ID), "tok-admin", map[string]any{"pattern": pattern})
+	}
+
+	finder.ok, finder.found = true, reservations.HostedName{TenantID: "t2", RegistryID: "reg-y", Name: "@initech/app"}
+	rec := post("@initech")
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("held by a sibling tenant: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, leak := range []string{"@initech/app", "reg-y", "t2"} {
+		if strings.Contains(rec.Body.String(), leak) {
+			t.Errorf("the refusal discloses %q: %s", leak, rec.Body.String())
+		}
+	}
+	if last := finder.calls[len(finder.calls)-1]; last != "1|t1|npm|@initech|"+reg.ID {
+		t.Fatalf("finder call = %q, want organization scope", last)
+	}
+
+	// Held by its own tenant: named.
+	finder.found = reservations.HostedName{TenantID: "t1", RegistryID: "reg-x", Name: "@globex/app"}
+	rec = post("@globex")
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "@globex/app") {
+		t.Fatalf("held by its own tenant: %d %s", rec.Code, rec.Body.String())
+	}
+
+	finder.ok = false
+	rec = post("@umbrella")
+	var r reservations.Reservation
+	if rec.Code != http.StatusCreated || json.Unmarshal(rec.Body.Bytes(), &r) != nil || r.TenantOnly {
+		t.Fatalf("nothing held elsewhere: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

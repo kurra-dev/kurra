@@ -39,6 +39,8 @@ export interface Credential {
   description?: string;
   scheme: "basic" | "bearer" | "raw";
   username?: string;
+  /** The URL prefixes the credential may be sent to; the server always sends the list. */
+  allowed_upstreams?: string[];
   created_at: string;
   updated_at: string;
   /** When the secret was last replaced; the server fills it in from `created_at` when it never was. */
@@ -132,6 +134,7 @@ function present(world: CredentialsWorld, c: Credential): Credential {
     .map((r) => ({ id: r.id, state: r.state }));
   return {
     ...c,
+    allowed_upstreams: c.allowed_upstreams ?? ["https://registry.example.com"],
     secret_rotated_at: c.secret_rotated_at ?? c.created_at,
     registries,
     used_by_count: registries.filter((r) => r.state === "active").length,
@@ -178,6 +181,9 @@ export async function mockCredentials(
               : {}),
             scheme: body.scheme as Credential["scheme"],
             ...(body.username ? { username: String(body.username) } : {}),
+            ...(Array.isArray(body.allowed_upstreams)
+              ? { allowed_upstreams: body.allowed_upstreams.map(String) }
+              : {}),
             created_at: at,
             updated_at: at,
           };

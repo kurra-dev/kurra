@@ -63,6 +63,8 @@ func New(database *bun.DB) *Store {
 // prev_hash/hash both "" permanently — VerifyChain treats that as the
 // documented cutover point, not a tamper finding.
 func (s *Store) Record(ctx context.Context, e audit.Event) error {
+	ctx, cancel := audit.Detach(ctx)
+	defer cancel()
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		chainCol, chainVal := chainKey(e)
 		chainLabel := chainCol + ":" + chainVal

@@ -108,7 +108,8 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			// Carry this session's originating sign-in forward, so the new
 			// org's session inherits the same lineage and cannot pivot
 			// cross-org to an identity minted at redemption.
-			AuthTime: principal.SessionAuthTime,
+			AuthTime:   principal.SessionAuthTime,
+			RootUserID: sessionRoot(principal),
 		})
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": token})
 	}

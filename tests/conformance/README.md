@@ -139,7 +139,7 @@ capabilities; a client lacking one is **skipped**, never failed.
 | `auth` | valid, missing, forged and revoked tokens |
 | `security` | no credential leak, no direct Internet, TLS trust, bypass detection |
 | `delivery` | proxy vs redirect-to-storage: registry vs tenant setting, size threshold, cache hit, offline, `fetch_mode`, storage failure, presign expiry |
-| `age` | minimum release age: blocking, thresholds, version fallback, unknown release dates, per-ecosystem overrides, exceptions, cached artifacts |
+| `age` | minimum release age: blocking, thresholds, version fallback, unknown release dates, per-ecosystem overrides, exceptions, cached artifacts; for ecosystems whose release dates the publisher states, the first-seen floor and its observe mode |
 | `governance` | manual blocks: refusal, listings, release, expiry, cached artifacts, dependants, `fetch_mode=direct` |
 | `advisory` | advisory blocking: severity thresholds, enable/disable, first-pull checking, exceptions by advisory id, fail-open vs fail-closed |
 | `reputation` | typosquat detection: blocked, warned, clean, exceptions |

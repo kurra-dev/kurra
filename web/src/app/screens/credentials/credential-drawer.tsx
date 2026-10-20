@@ -118,6 +118,24 @@ export function CredentialDrawer({
             <DescriptionListItem term={t.factDescription}>
               {credential.description || EMPTY_VALUE}
             </DescriptionListItem>
+            <DescriptionListItem term={t.factAllowedUpstreams} mono>
+              {credential.allowed_upstreams.length === 0 ? (
+                <span className="font-sans text-fg-muted">
+                  {t.allowedUpstreamsNone}
+                </span>
+              ) : (
+                <ul
+                  aria-label={t.factAllowedUpstreams}
+                  className="m-0 grid list-none gap-1 p-0"
+                >
+                  {credential.allowed_upstreams.map((u) => (
+                    <li key={u} className="break-all">
+                      {u}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </DescriptionListItem>
             <DescriptionListItem term={t.factSecret}>
               <span className="text-fg-muted">{t.secretNote}</span>
             </DescriptionListItem>

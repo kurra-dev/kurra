@@ -10,37 +10,109 @@ name: Release
 # pipeline, or a separate access-controlled channel for paying
 # customers — never a GitHub Release on this public-facing repo, and
 # never a build with -tags enterprise feeding anything this workflow
-# publishes. See .github/workflows/container.yml's header comment for
-# the same rule applied to the image side, and the architecture doc's
-# "Extending kurra" section for the underlying boundary.
+# publishes. See the architecture doc's "Extending kurra" section for
+# the underlying boundary.
+#
+# Trust chain: the image is signed keyless; the identity is
+#   https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z
+# Consumers verify with `cosign verify --certificate-identity ...` (see
+# deploy/README.md). The workflow file that runs is the one in the tagged
+# commit, so who may create `v*` tags (a tag ruleset) and consumer-side
+# identity pinning are the controls; the `release` environment and the
+# checks in `verify` protect an unmodified copy of this file.
 on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: read
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  binaries:
+  # Everything below trusts the version this job emits and builds the commit
+  # it checked. The tag name is user-chosen text (git allows $, `, ;, " and
+  # more in ref names), so it is read only here, through an env var.
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
-      contents: write # to attach binaries to the GitHub Release
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      latest: ${{ steps.tag.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [ "${#TAG}" -gt 128 ]; then
+            echo "::error::tag longer than the 128 characters an image tag allows"
+            exit 1
+          fi
+          re='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$'
+          if ! [[ "$TAG" =~ $re ]]; then
+            echo "::error::tag is not vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCH-prerelease"
+            exit 1
+          fi
+          echo "version=${TAG}" >>"$GITHUB_OUTPUT"
+          # Only the highest final release moves the `latest` image tag.
+          latest=false
+          if [[ "$TAG" != *-* ]]; then
+            top="$(git tag -l 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -1)"
+            [ "$top" = "$TAG" ] && latest=true
+          fi
+          echo "latest=${latest}" >>"$GITHUB_OUTPUT"
+
+      - name: The tagged commit must be on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::the tagged commit is not reachable from main"
+            exit 1
+          fi
+
+      - name: The release tree must not contain enterprise code
+        run: |
+          if [ -n "$(ls -A enterprise 2>/dev/null)" ]; then
+            echo "::error::enterprise/ is populated; the OSS release builds from a plain checkout"
+            exit 1
+          fi
+
+  binaries:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: release
+    permissions:
+      contents: write # to attach binaries to the GitHub Release
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
 
       - name: Build cross-platform binaries (OSS only — no enterprise tag)
         run: |
           mkdir -p dist
           for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             os="${target%/*}"; arch="${target#*/}"
-            out="dist/kurra-${GITHUB_REF_NAME}-${os}-${arch}"
+            out="dist/kurra-${VERSION}-${os}-${arch}"
             GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
-              go build -ldflags "-X main.version=${GITHUB_REF_NAME}" -o "$out" ./cmd/kurra
+              go build -ldflags "-X main.version=${VERSION}" -o "$out" ./cmd/kurra
           done
           ( cd dist && sha256sum kurra-* > checksums.txt )
 
@@ -51,47 +123,39 @@ jobs:
             dist/kurra-*
             dist/checksums.txt
           generate_release_notes: true
+          prerelease: ${{ needs.verify.outputs.latest != 'true' }}
 
-  # Re-runs ci.yml's build-image+publish jobs, tagged with the release
-  # version instead of `latest`/`sha-*`. Kept as a separate, explicit job
-  # here (rather than a reusable workflow call) so this file reads
-  # standalone — see ci.yml's build-image/publish jobs for the pattern
-  # this mirrors and the enterprise-tag safeguard both files share.
-  # cache-from: type=gha reuses the same GitHub Actions layer cache
-  # ci.yml's build-image job already warmed for this commit (a tag push
-  # normally follows a branch push that already ran ci.yml), so this is
-  # usually a near-instant rebuild, not a cold one.
+  # Builds and scans first, pushes the version tag, signs and verifies it,
+  # and only then moves `latest`, so an unsigned image never carries it.
   container:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: release
     permissions:
       contents: read
       packages: write
       id-token: write
     env:
       IMAGE_NAME: ghcr.io/kurra-dev/kurra
+      VERSION: ${{ needs.verify.outputs.version }}
+      LATEST: ${{ needs.verify.outputs.latest }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - uses: docker/setup-buildx-action@v4
 
       - name: Build (load locally — SBOM/scan run before this ever gets pushed)
-        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: deploy/Dockerfile
           load: true
           tags: kurra:release-${{ github.sha }}
-          build-args: GO_LDFLAGS=-X main.version=${{ github.ref_name }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: GO_LDFLAGS=-X main.version=${{ needs.verify.outputs.version }}
 
       - name: Generate SBOM (syft)
         uses: anchore/sbom-action@v0
@@ -111,33 +175,55 @@ jobs:
           # failure prints nothing but the bare error line.
           output-format: table
 
-      - name: Push
-        run: |
-          docker tag kurra:release-${{ github.sha }} "${IMAGE_NAME}:${{ github.ref_name }}"
-          docker tag kurra:release-${{ github.sha }} "${IMAGE_NAME}:latest"
-          docker push "${IMAGE_NAME}:${{ github.ref_name }}"
-          docker push "${IMAGE_NAME}:latest"
-        env:
-          IMAGE_NAME: ${{ env.IMAGE_NAME }}
-
-      - name: Resolve pushed digest
-        id: pushed
-        run: |
-          digest="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_NAME}:latest" | cut -d'@' -f2)"
-          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
-        env:
-          IMAGE_NAME: ${{ env.IMAGE_NAME }}
-
       - uses: sigstore/cosign-installer@v4
+
+      # Registry credentials only exist from here on, after every
+      # third-party action that does not need them has run.
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the version tag
+        id: pushed
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker tag "kurra:release-${SHA}" "${IMAGE_NAME}:${VERSION}"
+          docker push "${IMAGE_NAME}:${VERSION}" | tee push.log
+          digest="$(sed -n 's/^.*digest: \(sha256:[0-9a-f]\{64\}\).*$/\1/p' push.log | tail -1)"
+          if [ -z "$digest" ]; then
+            echo "::error::no digest in docker push output"
+            exit 1
+          fi
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
 
       - name: Sign image (cosign, keyless OIDC)
         run: cosign sign --yes "${IMAGE_NAME}@${DIGEST}"
         env:
-          IMAGE_NAME: ${{ env.IMAGE_NAME }}
           DIGEST: ${{ steps.pushed.outputs.digest }}
 
       - name: Attach SBOM attestation
         run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGE_NAME}@${DIGEST}"
         env:
-          IMAGE_NAME: ${{ env.IMAGE_NAME }}
           DIGEST: ${{ steps.pushed.outputs.digest }}
+
+      - name: Verify the signature against this workflow's own identity
+        run: |
+          cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${IMAGE_NAME}@${DIGEST}" >/dev/null
+        env:
+          DIGEST: ${{ steps.pushed.outputs.digest }}
+
+      - name: Move latest (final releases only, after the signature verified)
+        if: ${{ env.LATEST == 'true' }}
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          docker tag "kurra:release-${SHA}" "${IMAGE_NAME}:latest"
+          docker push "${IMAGE_NAME}:latest"

@@ -564,6 +564,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 			{http.MethodDelete, "/api/v1/me/sessions"},
 			{http.MethodDelete, "/api/v1/me/sessions/" + uuid.NewString()},
 			{http.MethodGet, "/api/v1/me/invites"},
+			{http.MethodGet, "/api/v1/me/activity"},
 			{http.MethodPost, "/api/v1/me/organizations/onboarding-token"},
 			{http.MethodGet, "/api/v1/tenants/" + walkTenant + "/users"},
 			{http.MethodGet, "/api/v1/tenants/" + walkTenant + "/registries"},
@@ -680,6 +681,7 @@ func TestServicePrincipalToken_MintRefusals(t *testing.T) {
 		{"unknown registry", e.admin, with("registry_scope", "selected"), http.StatusUnprocessableEntity, CodeValidationError, "invalid_scope"},
 		{"reserved name", e.admin, with("name", auth.BootstrapTokenName), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
 		{"bad lifetime", e.admin, with("expires_in_days", 0.5), http.StatusUnprocessableEntity, CodeValidationError, "invalid_lifetime"},
+		{"reserved name in another case", e.admin, with("name", " Bootstrap-Admin "), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
 	}
 	cases[9].body["registry_ids"] = []string{uuid.NewString()}
 

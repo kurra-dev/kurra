@@ -22,8 +22,11 @@ export const AT = "2026-03-01T10:00:00Z";
 
 type ComputedCredentialFields = Pick<
   UpstreamCredential,
-  "secret_rotated_at" | "registries" | "used_by_count"
+  "secret_rotated_at" | "registries" | "used_by_count" | "allowed_upstreams"
 >;
+
+/** The binding a stub credential has unless its fixture names one. */
+export const STUB_ALLOWED_UPSTREAM = "https://registry.example.com";
 
 /** A credential as the stub stores it: without the fields the server computes, which the stub fills in on every answer. */
 export type StubCredential = Omit<
@@ -235,6 +238,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
       .map((r) => ({ id: r.id, state: r.state }));
     const shown = {
       ...c,
+      allowed_upstreams: c.allowed_upstreams ?? [STUB_ALLOWED_UPSTREAM],
       secret_rotated_at: c.secret_rotated_at ?? c.created_at,
       registries,
       used_by_count: registries.filter((r) => r.state === "active").length,
@@ -266,6 +270,9 @@ export function stubRegistriesApi(world: RegistryWorld) {
           ...(b.description ? { description: b.description } : {}),
           scheme: b.scheme,
           ...(b.username ? { username: b.username } : {}),
+          ...(b.allowed_upstreams
+            ? { allowed_upstreams: b.allowed_upstreams }
+            : {}),
           created_at: AT,
           updated_at: AT,
         };

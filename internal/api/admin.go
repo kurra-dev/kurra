@@ -622,6 +622,7 @@ func tenantUsageHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		List an organization's tenants
 // @Description	Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+// @Description	Each tenant's `settings` is included only for a caller holding `org_settings:read`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -658,7 +659,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 			}
 			total := page.Total
 			c.JSON(http.StatusOK, gin.H{
-				"data": page.Records,
+				"data": orgTenantsFor(PrincipalFrom(c), page.Records),
 				"meta": orgTenantsMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: &total},
 			})
 			return
@@ -675,7 +676,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
+			"data": orgTenantRecordsFor(PrincipalFrom(c), page.Records),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -689,6 +690,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Create a tenant
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
 // @Description	Creating an organization itself isn't self-serve.
+// @Description	The tenant's `settings` are included only for a caller holding `org_settings:read`.
 // @Description	`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that another tenant already uses is a 409 conflict with a details entry on `slug`. A deleted tenant keeps its slug, so this includes the slug of a deleted tenant of the organization: the details entry then names it by id, and it can be restored, or purged to free the slug.
 // @Description	`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
 // @Tags			tenants
@@ -702,6 +704,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: name missing or too long, bad slug, or unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		503	{object}	ErrorEnvelope	"internal_error: other creations in the organization held it too long; retry after the Retry-After delay"
 // @Router			/api/v1/organizations/{org_id}/tenants [post]
 func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -734,11 +737,16 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		if !tenantLimitAllows(c, deps, orgID) {
+		maxTenants, err := effectiveMaxTenants(ctx, deps, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "tenant limit")
 			return
 		}
 
-		tenant, err := deps.Tenancy.CreateTenant(ctx, orgID, name, slug)
+		tenant, err := deps.Tenancy.CreateTenantWithinLimit(ctx, orgID, name, slug, maxTenants)
+		if WriteLimitError(c, err) {
+			return
+		}
 		if errors.Is(err, tenancy.ErrSlugTaken) {
 			writeSlugTaken(c, deps, orgID, slug)
 			return
@@ -769,42 +777,8 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		seedDefaultRegistries(ctx, deps, tenant.ID)
 
-		c.JSON(http.StatusCreated, createdTenantResponse{Tenant: tenant, CreatorRole: string(creatorRole)})
+		c.JSON(http.StatusCreated, createdTenantResponse{Tenant: orgTenantFor(PrincipalFrom(c), tenant), CreatorRole: string(creatorRole)})
 	}
-}
-
-// tenantLimitAllows reports whether orgID may have one more live tenant,
-// writing the 403 quota_exceeded (or the 500) itself when not.
-func tenantLimitAllows(c *gin.Context, deps Deps, orgID string) bool {
-	ctx := c.Request.Context()
-	organization, err := deps.Org.GetOrganization(ctx, orgID)
-	if err != nil {
-		WriteInternalError(c, err, "organization lookup")
-		return false
-	}
-	limit := organization.MaxTenants
-	if deps.Entitlement != nil {
-		limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
-		if err != nil {
-			WriteInternalError(c, err, "entitlement lookup")
-			return false
-		}
-		if limits.MaxTenants > 0 {
-			limit = limits.MaxTenants
-		}
-	}
-	if limit > 0 {
-		count, err := deps.Tenancy.CountTenantsForOrg(ctx, orgID)
-		if err != nil {
-			WriteInternalError(c, err, "tenant count")
-			return false
-		}
-		if count >= limit {
-			WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("organization has reached its tenant limit (%d)", limit))
-			return false
-		}
-	}
-	return true
 }
 
 // seedDefaultRegistries gives a new tenant its default mirror registries.

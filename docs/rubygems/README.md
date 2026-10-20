@@ -213,8 +213,9 @@ purge are audited as `hosted.delete` (with `via=admin`, or `operation=yank` for
 RubyGems has no namespaces, so a hosted registry reserves exact gem names (or
 globs such as `acme-*`) instead. Names compare case-insensitively, and `-` and
 `_` are different characters: a reservation of `Foo_Bar` covers `foo_bar` and
-`FOO_BAR` but not `foo-bar`. Reservations are unique across the organisation:
-no two hosted registries of one organisation may reserve overlapping names.
+`FOO_BAR` but not `foo-bar`. Organization-wide reservations are unique across
+the organisation: no two hosted registries of one organisation may reserve
+overlapping names (a tenant admin's reservation binds only its own tenant).
 They are managed with the shared reservation routes (see
 [api.md](api.md#namespace-admin-api)).
 
@@ -340,6 +341,12 @@ publishes nothing. Each reap is audited (`hosted.pending_reaped`).
   409 with the text `gem push` prints (`Repushing of gem versions is not
   allowed.`), and the stored gem is untouched. A version an administrator removed
   is never pushed again (409), because lockfiles may already pin it.
+- **A download file name belongs to one version.** A gem is downloaded as
+  `<name>-<version>[-<platform>].gem` and the download route carries nothing
+  else, but names, versions and platforms may all contain `-`: `foo-1` 2.0 and
+  `foo` 1-2.0 are both `foo-1-2.0.gem`. A push whose file name another version of
+  the registry already uses, in any state (a yanked or purged version keeps its
+  name for good) and compared ignoring case, is refused with 409.
 - **Publish order.** A short transaction creates the gem row and inserts the
   version as a *pending* claim; the `.gem` is then written, with no transaction or
   lock held, to a content-addressed key `<registry-id>/rubygems/blobs/sha256/<sha256>`

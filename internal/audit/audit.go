@@ -168,6 +168,8 @@ type Store interface {
 type Logger struct {
 	slog  *slog.Logger
 	store Store
+	// timeout bounds one store write; zero means writeTimeout.
+	timeout time.Duration
 }
 
 // NewLogger returns a Logger that writes structured JSON audit records via
@@ -182,7 +184,10 @@ func NewLogger(base *slog.Logger, store Store) *Logger {
 // persists it there too. The store write's error is returned as-is (nil
 // when no store is configured) rather than swallowed here — callers are
 // responsible for handling it, same as usage.Store.RecordRequest's
-// callers already do (see internal/api/gateway.go).
+// callers already do (see internal/api/gateway.go). The store write is
+// detached from the caller's cancellation and deadline (see Detach): a
+// client that disconnects after the audited action committed does not
+// lose the record.
 func (l *Logger) Record(ctx context.Context, e Event) error {
 	l.slog.LogAttrs(ctx, slog.LevelInfo, "audit",
 		slog.String("actor", e.Actor),
@@ -196,5 +201,21 @@ func (l *Logger) Record(ctx context.Context, e Event) error {
 	if l.store == nil {
 		return nil
 	}
-	return l.store.Record(ctx, e)
+	d := l.timeout
+	if d == 0 {
+		d = writeTimeout
+	}
+	ctx, cancel := detach(ctx, d)
+	defer cancel()
+	if err := l.store.Record(ctx, e); err != nil {
+		l.slog.LogAttrs(ctx, slog.LevelError, "audit write failed",
+			slog.String("actor", e.Actor),
+			slog.String("action", e.Action),
+			slog.String("tenant_id", e.TenantID),
+			slog.String("organization_id", e.OrganizationID),
+			slog.Any("error", err),
+		)
+		return err
+	}
+	return nil
 }

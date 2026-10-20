@@ -430,8 +430,9 @@ type Deps struct {
 	// tenant's mirrors serve (reservations.Guardrail). Nil skips the check.
 	Guardrail ReservationGuardrail
 	// HostedNameFinders refuse a reservation that covers a name another
-	// hosted registry of the organization already holds
-	// (reservations.HostedNameFinders). Nil skips the check.
+	// hosted registry already holds: of the tenant, or of the organization
+	// for an organization-wide reservation (reservations.HostedNameFinders).
+	// Nil skips the check.
 	HostedNameFinders HostedNameFinder
 	// SettingsInvalidator is told when a tenant's or an organization's settings
 	// are written, so what was computed from them (effective settings, block
@@ -659,10 +660,9 @@ type Deps struct {
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
-	// KURRA_GITHUB_CLIENT_ID/KURRA_GITHUB_CLIENT_SECRET are set (and a
-	// default tenant is resolved — explicitly configured or, in a
-	// single-tenant deployment, auto-resolved; see
-	// internal/app/github_auth.go's resolveDefaultTenant). nil (the default,
+	// KURRA_GITHUB_CLIENT_ID/KURRA_GITHUB_CLIENT_SECRET are set (new accounts
+	// then join only by invite or a KURRA_GITHUB_JOIN_* rule; see
+	// internal/app/github_auth.go). nil (the default,
 	// e.g. an unconfigured deployment) means the /oauth/github/* routes
 	// below aren't registered at all. Unlike HelmHosted/NpmPublish
 	// above, this isn't an enterprise-only capability — it's core OSS
@@ -737,6 +737,11 @@ type Deps struct {
 	// when the cache is purged. nil is treated as "has content", the safe
 	// answer for an upstream change, and makes the cache purge a 501.
 	MirrorCache MirrorCache
+	// MirrorUpstreamChanged, when set, is called before a mirror's upstream
+	// URL or upstream credential is changed, so state learned from the old
+	// upstream (first-seen times) is dropped. An error stops the change. Other
+	// replicas keep what they remember until it expires.
+	MirrorUpstreamChanged func(ctx context.Context, r registries.Registry) error
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
 	AWSAssumerRoleARN string
@@ -1018,7 +1023,7 @@ func NewRouter(deps Deps) http.Handler {
 		githubGroup.POST("/onboarding/accept-invite", onboardingGuard, githubAcceptInviteHandler(deps))
 		githubGroup.GET("/select-organization", githubSelectOrganizationInfoHandler(deps))
 		githubGroup.POST("/select-organization", onboardingGuard, githubCompleteSelectOrganizationHandler(deps))
-		githubGroup.POST("/select-organization/new-organization", onboardingGuard, githubSelectOrganizationNewOrgHandler)
+		githubGroup.POST("/select-organization/new-organization", onboardingGuard, githubSelectOrganizationNewOrgHandler(deps))
 	}
 
 	// Logout is independent of GitHubAuth — it ends whatever session
@@ -1076,31 +1081,32 @@ func NewRouter(deps Deps) http.Handler {
 	// caller's own memberships, not a privileged listing.
 	admin.GET("/organizations", listMyOrganizationsHandler(deps))
 	// Self-service personal tokens/sessions — the web console's Account
-	// screen. Minting a personal token needs tokens:self; listing and
-	// revoking one's own tokens and sessions needs no permission, and
-	// never tokens:write/sessions:revoke, which only admin holds.
+	// screen. Minting a personal token needs tokens:self. Listing and
+	// revoking one's own tokens is open to a browser session of any role and
+	// to a bearer token holding tokens:self (a bearer may always revoke the
+	// token it is using). Sessions, invites and activity are for the
+	// signed-in person only: a browser session, never a bearer token.
 	admin.POST("/me/tokens", RequireAdminPermission(rbac.PermissionTokensSelf), createMyTokenHandler(deps))
-	admin.GET("/me/tokens", listMyTokensHandler(deps))
-	admin.DELETE("/me/tokens/:token_id", revokeMyTokenHandler(deps))
+	admin.GET("/me/tokens", requireSessionOrPermission(rbac.PermissionTokensSelf), listMyTokensHandler(deps))
+	admin.DELETE("/me/tokens/:token_id", requireSessionOrOwnToken(rbac.PermissionTokensSelf), revokeMyTokenHandler(deps))
 	if deps.Sessions != nil {
-		admin.GET("/me/sessions", listMySessionsHandler(deps))
-		admin.DELETE("/me/sessions", revokeMyOtherSessionsHandler(deps))
-		admin.DELETE("/me/sessions/:session_id", revokeMySessionHandler(deps))
+		admin.GET("/me/sessions", requireSession, listMySessionsHandler(deps))
+		admin.DELETE("/me/sessions", requireSession, revokeMyOtherSessionsHandler(deps))
+		admin.DELETE("/me/sessions/:session_id", requireSession, revokeMySessionHandler(deps))
 	}
 	// "+ Create organization" from the org/tenant switcher — see
 	// createMyOrganizationOnboardingTokenHandler's doc.
 	admin.POST("/me/organizations/onboarding-token", createMyOrganizationOnboardingTokenHandler(deps))
 	// Invites addressed to the caller's GitHub login — see
-	// listMyInvitesHandler's doc. Same "no RequireAdminPermission"
-	// posture: answering your own invite needs no role.
-	admin.GET("/me/invites", listMyInvitesHandler(deps))
+	// listMyInvitesHandler's doc. Answering your own invite needs no role,
+	// only a browser session.
+	admin.GET("/me/invites", requireSession, listMyInvitesHandler(deps))
 	admin.POST("/me/invites/:invite_id/accept", acceptMyInviteHandler(deps))
 	admin.POST("/me/invites/:invite_id/decline", declineMyInviteHandler(deps))
 	// The caller's own recent activity — see listMyActivityHandler's
-	// doc. Same "no RequireAdminPermission" posture as /me/tokens
-	// above: every role gets to see their own activity, regardless of
-	// whether they separately hold audit:read.
-	admin.GET("/me/activity", listMyActivityHandler(deps))
+	// doc. Every role's browser session sees its own activity, regardless
+	// of whether it separately holds audit:read.
+	admin.GET("/me/activity", requireSession, listMyActivityHandler(deps))
 
 	// Each RequireAdminPermission below names the catalog permission
 	// (internal/rbac/catalog.go) that gates this route.

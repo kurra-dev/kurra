@@ -19,6 +19,7 @@ import (
 	"golang.org/x/mod/sumdb/dirhash"
 	"golang.org/x/mod/sumdb/note"
 
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -270,13 +271,13 @@ func (a *Adapter) VerifyContent(_ context.Context, art registry.Artifact, conten
 		v.State = registry.VerificationNotApplicable
 		return v
 	}
-	modulePath, err := module.UnescapePath(art.Name)
-	if err != nil {
+	modulePath := gomodpath.Canonical(art.Name)
+	if module.CheckPath(modulePath) != nil {
 		v.State, v.Reason = registry.VerificationUnverifiable, "the module path is not valid"
 		return v
 	}
-	version, err := module.UnescapeVersion(art.Version)
-	if err != nil {
+	version := gomodpath.Canonical(art.Version)
+	if version == "" || strings.Contains(version, "!") {
 		v.State, v.Reason = registry.VerificationUnverifiable, "the module version is not valid"
 		return v
 	}

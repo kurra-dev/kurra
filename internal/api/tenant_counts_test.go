@@ -85,7 +85,9 @@ func newCountsEnv(t *testing.T, tokens func(*fakeTokenStore) auth.TokenStore) *c
 
 	creds := newFakeUpstreamCredStore()
 	for _, name := range []string{"a", "b", "c"} {
-		if _, err := creds.Create(t.Context(), "t1", upstreamcred.New{Name: name, Scheme: "bearer", Secret: "s"}); err != nil {
+		if _, err := creds.Create(t.Context(), "t1", upstreamcred.New{
+			Name: name, Scheme: "bearer", Secret: "s", AllowedUpstreams: []string{"https://registry.example.com"},
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}

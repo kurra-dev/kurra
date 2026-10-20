@@ -93,6 +93,9 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, normali
 		c.String(http.StatusNotFound, "file not found")
 		return
 	}
+	if e.blocklistRefused(c, reg, normalizedName, f.Version, f.Filename) {
+		return
+	}
 	etag := strongETag(f.MetadataSHA256)
 	if api.WriteNotModified(c, etag, f.UploadTime) {
 		return
@@ -113,6 +116,14 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, normali
 	c.Header("Accept-Ranges", "bytes")
 	api.ServeBuffered(c, "text/plain; charset=utf-8", etag, f.UploadTime, body)
 	e.meterRead(c, reg, normalizedName, f.Version, int64(max(c.Writer.Size(), 0)), false)
+}
+
+// blocklistRefused applies to a file's sidecar (metadata, provenance) the
+// blocklist check its download gets, under the same artifact, writing the
+// refusal.
+func (e *Handler) blocklistRefused(c *gin.Context, reg registries.Registry, normalizedName, version, filename string) bool {
+	art := registry.Artifact{Ecosystem: reg.Ecosystem, Name: normalizedName, Version: version, Path: filename, Hosted: true}
+	return api.WriteBlocklistRefusal(c, art, e.Gateway.CheckBlocklist(c.Request.Context(), api.PrincipalFrom(c), art))
 }
 
 func (e *Handler) artifact(normalizedName string, f pypipackage.File, path, key string) registry.Artifact {
@@ -153,6 +164,9 @@ func (e *Handler) ServeProvenance(c *gin.Context, reg registries.Registry, norma
 	canonical, cerr := tombstones.CanonicalVersion(registries.PyPI, version)
 	if f.ProvenanceSHA256 == "" || cerr != nil || canonical != f.CanonicalVersion {
 		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	if e.blocklistRefused(c, reg, normalizedName, f.Version, filename) {
 		return
 	}
 	etag := strongETag(f.ProvenanceSHA256)

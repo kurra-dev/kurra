@@ -56,6 +56,8 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Milliseconds to wait for the answer. Reads default to READ_TIMEOUT_MS, writes to no limit; `false` lifts the limit. */
   timeoutMs?: number | false;
+  /** Extra request headers, for a credential that must not travel in the URL. Never overrides the headers `request` sets itself. */
+  headers?: Record<string, string>;
 }
 
 /** The caller gave up on the request (a cancelled query, a navigation away). Not a failure of the server. */
@@ -110,7 +112,14 @@ export async function request<T>(
 ): Promise<T> {
   const { signal, release } = guard(method, options);
   try {
-    return await send<T>(method, path, body, signal, options.signal);
+    return await send<T>(
+      method,
+      path,
+      body,
+      signal,
+      options.signal,
+      options.headers,
+    );
   } finally {
     release();
   }
@@ -122,8 +131,9 @@ async function send<T>(
   body: unknown,
   signal: AbortSignal | undefined,
   callerSignal: AbortSignal | undefined,
+  extraHeaders: Record<string, string> = {},
 ): Promise<T> {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...extraHeaders };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (STATE_CHANGING.has(method)) headers[CSRF_HEADER] = "1";
 

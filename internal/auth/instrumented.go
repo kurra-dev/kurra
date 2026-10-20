@@ -242,6 +242,7 @@ func (s *instrumentedTokenStore) maybeGraduateBootstrapToken(ctx context.Context
 	}
 	if s.audit != nil {
 		_ = s.audit.Record(ctx, audit.Event{
+			Actor:    "system",
 			Action:   audit.ActionTokenRevoke,
 			TenantID: tenantID,
 			Detail:   "bootstrap-admin token auto-revoked: a real, attributed admin token now exists for this tenant",

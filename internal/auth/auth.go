@@ -68,6 +68,10 @@ type Principal struct {
 	// this one carries the same value, so cross-org matching can require a
 	// session to be no older than the identity it would match on.
 	SessionAuthTime time.Time
+	// SessionRootUserID is the user whose sign-in the verified session
+	// descends from: its own user for a fresh sign-in, the originating user
+	// for a session derived across organizations; empty for a bearer token.
+	SessionRootUserID string
 	// Permissions is this principal's resolved permission set. nil means
 	// it was never resolved (no rbac permission resolver wired into the
 	// with*Auth path that authenticated this principal); non-nil, even if

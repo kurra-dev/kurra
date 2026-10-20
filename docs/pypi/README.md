@@ -29,7 +29,12 @@ registry's own projects, and `twine upload`.
 
 A mirror works from its own registry row: the `upstream_url` is the index
 (`<upstream_url>/simple/<name>/`) and `upstream_credential_id` optionally
-references a shared upstream credential. No credential means an anonymous
+references a shared upstream credential (whose `allowed_upstreams` must cover the
+`upstream_url`). The credential is sent only to files below the `upstream_url`'s
+path: a file on the same host outside it (Pulp, for one, serves content from a
+separate `/pulp/content/` path) is fetched without the credential, and only if
+the index names that origin, so set `upstream_url` to the common prefix (or the
+host root) when a private index keeps its files elsewhere. No credential means an anonymous
 fetch; a credential that is configured but cannot be resolved (missing,
 another tenant's, cannot be decrypted, lookup error) fails the request with
 a 502 and no upstream request is made. Two mirrors never share a cache entry,
@@ -56,11 +61,14 @@ Every file's `url` is rewritten to the registry's own files route,
 is the configured `KURRA_BASE_URL`, never the request's `Host` header. The
 files host is whatever host the upstream's index names (pypi.org names
 `files.pythonhosted.org`); relative links resolve against the page. A file on
-the upstream's own host is fetched directly. Any other host is fetched only
-if the project's own index names it, otherwise the route is a 404; that lookup
-reuses the same cached and revalidated page and only happens when the file is
-not already cached. The registry's credential is sent to the index host
-only, never to a file host. A file whose URL cannot be routed (not http or
+the upstream's own host is fetched directly. A file that is not already cached
+is fetched only if the project's own index lists that exact url (scheme, host
+and path, uncleaned), otherwise the route is a 404; that lookup uses the
+cached copy of the page and, when the copy does not list the file, revalidates
+it once before refusing. A `.metadata` sibling needs the entry to advertise
+core metadata, an `.asc` needs `gpg-sig`. The same hash that the index states
+for the entry then holds the bytes. The registry's credential is sent to the
+index host only, never to a file host. A file whose URL cannot be routed (not http or
 https, no path) is dropped from the served page, a query string on an upstream
 file URL is not carried, and the provenance and alternate-locations links
 that would point clients at the upstream are removed.
@@ -70,7 +78,19 @@ immutable once published) and also serves `<file>.metadata` (PEP 658) and
 `<file>.asc`. The file name must belong to the project in the path: a wheel's
 first field, or an sdist's name before a dash that precedes a version, is
 normalized and compared, and a mismatch is a 404, so a file cannot be fetched
-under another project's name. Uploads to a mirror are refused with 405.
+under another project's name. A file name that reads as several projects
+(`django-2fa-1.0.tar.gz` is `django` at `2fa` or `django-2fa` at `1.0`) is
+judged under each reading, at that reading's version, by the blocklist and the
+name-reputation check before any index lookup, and is served only under the
+project whose own index lists it; a name with more than eight readings is a
+404. A file whose version its name does not state (`.exe`, `.msi`, `.rpm`) is a
+404; wheels, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tgz`, `.zip` and `.egg` state
+one. Uploads to a mirror are refused with 405.
+
+Files cached before the listing check existed (an alias of another project,
+or fetched through an unlisted spelling of the path) were not verified against
+the index and are not re-verified on a hit; purge the PyPI mirror's cache to
+have them refetched under the check.
 
 ### Reserved names
 
@@ -353,7 +373,8 @@ that does to the tenant's mirrors:
   nothing is stored or recorded. A reservation is an exact name (`left-pad`)
   or a glob (`acme-*`, which may not start with `*`). With strict mode off
   every name is accepted. Reservations are explicit (uploading never reserves)
-  and unique across the organisation. The check needs the license like the
+  and unique across the organisation for an organization-wide reservation (a
+  tenant admin's binds only its own tenant). The check needs the license like the
   rest of upload, and runs once the form is parsed, because the name is a form
   field; the whole body has been read by then, so twine is still listening
   when the refusal arrives.

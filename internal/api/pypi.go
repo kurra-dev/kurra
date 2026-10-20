@@ -14,6 +14,10 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/fileversion"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/pypiindex"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -388,13 +392,95 @@ func pypiMirrorFileURL(registryURL, name string, abs *url.URL) (string, bool) {
 }
 
 // pypiMirrorFileName is the file name a files-route path
-// ("/<scheme>/<host>/<path>") ends in.
+// ("<scheme>/<host>/<path>") ends in. The path is not cleaned: the project's
+// index decides which spellings exist.
 func pypiMirrorFileName(path string) (filename string, ok bool) {
-	parts := strings.SplitN(strings.TrimPrefix(path, "/"), "/", 3)
-	if len(parts) != 3 || (parts[0] != "http" && parts[0] != "https") || !pypiFileHostPattern.MatchString(parts[1]) || parts[2] == "" {
+	parts := strings.SplitN(path, "/", 3) // no TrimPrefix: a leading "/" must fail
+	if len(parts) != 3 || (parts[0] != "http" && parts[0] != "https") ||
+		!pypiFileHostPattern.MatchString(parts[1]) || parts[1] != strings.ToLower(parts[1]) || parts[2] == "" {
 		return "", false
 	}
+	for _, seg := range strings.Split(parts[2], "/") {
+		if seg == "." || seg == ".." {
+			return "", false
+		}
+	}
 	return parts[2][strings.LastIndex(parts[2], "/")+1:], true
+}
+
+// pypiRecordNames is rec's project plus every other project rec's file name
+// can mean, which is what the wire reads.
+func pypiRecordNames(rec catalog.Record) []string {
+	names := []string{rec.Name}
+	file := rec.Path[strings.LastIndex(rec.Path, "/")+1:]
+	if projects, ok := pypiindex.FilenameProjects(file); ok {
+		for _, project := range projects {
+			if project != rec.Name {
+				names = append(names, project)
+			}
+		}
+	}
+	return names
+}
+
+// pypiRecordRefused is the console download's counterpart of the checks the
+// files route makes before it serves a mirror file: a file the route would
+// not serve, or a reading of its name that is blocked, gets no download.
+func pypiRecordRefused(ctx context.Context, deps Deps, p auth.Principal, reg registries.Registry, rec catalog.Record) (reason string, refused bool) {
+	file := rec.Path[strings.LastIndex(rec.Path, "/")+1:]
+	projects, ok := pypiindex.FilenameProjects(file)
+	if !ok || len(projects) > maxPypiFileProjects {
+		return "this file is not served by a PyPI mirror", true
+	}
+	if _, ok := fileversion.PyPI(rec.Name, file); !ok {
+		return "this file's version cannot be read from its name", true
+	}
+	if len(projects) < 2 {
+		return "", false
+	}
+	if _, err := pypiReadingsRefused(ctx, deps, p, reg, rec.Name, projects, rec.Path); err != nil {
+		if reason, ok := governanceRefusal(err); ok {
+			return reason, true
+		}
+		slog.WarnContext(ctx, "pypi reading check failed", "name", rec.Name, "err", err)
+		return "could not check every project this file name can mean", true
+	}
+	return "", false
+}
+
+// maxPypiFileProjects bounds the projects a file name may read as; real names
+// have one to three.
+const maxPypiFileProjects = 8
+
+// pypiReadingsRefused runs the name-level controls that need no upstream
+// (blocklist: governance, advisory, license; reputation) over every project a
+// file name can mean other than name, which the cache judges itself. It
+// returns the artifact refused and why, or nil. Version is left empty: the
+// checkers read it from the name and path, so each reading is judged at its
+// own version.
+func pypiReadingsRefused(ctx context.Context, deps Deps, p auth.Principal, reg registries.Registry, name string, projects []string, path string) (registry.Artifact, error) {
+	if deps.Gateway == nil {
+		return registry.Artifact{}, nil
+	}
+	for _, project := range projects {
+		if project == name {
+			continue
+		}
+		art := pypiMirrorArtifact(reg, project)
+		art.Path = path
+		verdict, err := deps.Gateway.CheckReputation(ctx, p, art)
+		if err != nil {
+			// Fail secure, as the gateway's own reputation check does.
+			return art, &cache.ErrReputationBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"reputation check failed"}}}
+		}
+		if verdict.Decision == policy.Block {
+			return art, &cache.ErrReputationBlocked{Artifact: art, Verdict: verdict}
+		}
+		if err := deps.Gateway.CheckBlocklist(ctx, p, art); err != nil {
+			return art, err
+		}
+	}
+	return registry.Artifact{}, nil
 }
 
 // errPypiIndexUnavailable is a lookup of a project's index that failed, as
@@ -438,7 +524,13 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 		return
 	}
 	projects, ok := pypiindex.FilenameProjects(filename)
-	if !ok || !slices.Contains(projects, name) {
+	if !ok || len(projects) > maxPypiFileProjects || !slices.Contains(projects, name) {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	// A file whose version its name does not state would skip every control
+	// that judges a version.
+	if _, ok := fileversion.PyPI(name, filename); !ok {
 		c.String(http.StatusNotFound, "not found")
 		return
 	}
@@ -446,6 +538,14 @@ func serveMirrorFile(c *gin.Context, deps Deps, reg registries.Registry, name, p
 	// "a" or "a-1"); none of them may be reserved, whichever the path names.
 	if !checkPypiMirrorDenied(c, deps, principal, reg, projects...) {
 		return
+	}
+	// The cache judges name; every other reading is judged here, before any
+	// index lookup can answer 404.
+	if len(projects) > 1 {
+		if refused, err := pypiReadingsRefused(c.Request.Context(), deps, principal, reg, name, projects, path); err != nil {
+			handleFetchError(c, deps, refused, err)
+			return
+		}
 	}
 
 	adapter, ok := pypiMirrorAdapter(deps, reg)
@@ -481,10 +581,13 @@ func pypiRouteClass(path string) registries.RouteClass {
 // @Summary		Fetch a PyPI package file
 // @Description	On a mirror registry, a cache-through fetch of an immutable package file (or its
 // @Description	`.metadata` core metadata) from the host named in the rewritten index url:
-// @Description	path is "<scheme>/<host>/<path on that host>", and only the registry's upstream
-// @Description	host or a host its own index for the project names is served. The file name must
-// @Description	belong to the project in the path (404 otherwise), and a name reserved by a hosted
-// @Description	registry is a 403 also for cached files. On a hosted registry, serves a ready file
+// @Description	path is "<scheme>/<host>/<path on that host>", spelled as the rewritten index
+// @Description	writes it. A file not yet cached is fetched only when the project's own index lists
+// @Description	that exact url (its `.metadata` when the entry advertises core metadata, its `.asc`
+// @Description	when it states gpg-sig); otherwise it is a 404. The file name must belong to the
+// @Description	project in the path and state a version the name can be read from (404 otherwise),
+// @Description	and a name reserved by a hosted registry, or any other project the file name can
+// @Description	mean that is blocked, is refused also for cached files. On a hosted registry, serves a ready file
 // @Description	uploaded to it (or its `.metadata` core metadata when it has one), yanked or not;
 // @Description	a removed or unknown file is a 404 and never reaches an upstream. Hosted files
 // @Description	carry Content-Length, a strong ETag (the sha256) and Accept-Ranges, and support

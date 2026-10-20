@@ -47,9 +47,10 @@ func TestStore_FindHostedName(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	scope := reservations.ScopeOrganization
 	find := func(tenant, exclude string, globs ...string) (reservations.HostedName, bool) {
 		t.Helper()
-		got, ok, err := f.store.FindHostedName(ctx, tenant, globs, exclude)
+		got, ok, err := f.store.FindHostedName(ctx, scope, tenant, globs, exclude)
 		if err != nil {
 			t.Fatalf("FindHostedName(%v): %v", globs, err)
 		}
@@ -61,6 +62,15 @@ func TestStore_FindHostedName(t *testing.T) {
 	if got, ok := find(f.otherTenant, f.other, "acme-*"); !ok || got.Name != "acme-widget" || got.RegistryID != f.registry || got.TenantID != f.tenant {
 		t.Fatalf("glob across tenants of the organisation: %+v, %v", got, ok)
 	}
+	// A tenant-scoped search reaches the caller's own tenant only.
+	scope = reservations.ScopeTenant
+	if _, ok := find(f.otherTenant, "", "acme-*"); ok {
+		t.Fatal("a tenant-scoped search found a sibling tenant's package")
+	}
+	if got, ok := find(f.tenant, "", "acme-*"); !ok || got.TenantID != f.tenant {
+		t.Fatalf("a tenant-scoped search missed the tenant's own package: %+v, %v", got, ok)
+	}
+	scope = reservations.ScopeOrganization
 	if _, ok := find(f.tenant, f.registry, "acme-*"); ok {
 		t.Fatal("the registry's own package must not conflict with itself")
 	}
@@ -100,13 +110,13 @@ func TestStore_FindHostedName_PurgedPackagesNoLongerHoldTheName(t *testing.T) {
 	if _, err := f.store.RemovePackage(ctx, f.tenant, f.registry, r, "user-admin", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := f.store.FindHostedName(ctx, f.tenant, []string{"acme-*"}, f.second); err != nil || !ok {
+	if _, ok, err := f.store.FindHostedName(ctx, reservations.ScopeTenant, f.tenant, []string{"acme-*"}, f.second); err != nil || !ok {
 		t.Fatalf("removed package: found %v, %v; want it to hold its name", ok, err)
 	}
 	if _, err := f.store.PurgePackage(ctx, f.tenant, f.registry, r, "user-admin", func(context.Context, []string) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, err := f.store.FindHostedName(ctx, f.tenant, []string{"acme-*"}, f.second); err != nil || ok {
+	if _, ok, err := f.store.FindHostedName(ctx, reservations.ScopeTenant, f.tenant, []string{"acme-*"}, f.second); err != nil || ok {
 		t.Fatalf("purged package: found %v, %v; want the name free", ok, err)
 	}
 }

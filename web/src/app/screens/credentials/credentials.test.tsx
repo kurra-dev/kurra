@@ -511,6 +511,9 @@ describe("Credentials: add", () => {
     );
   const secretBox = (dialog: HTMLElement) =>
     dialog.querySelector('input[name="secret"]') as HTMLInputElement;
+  const UPSTREAM = "https://registry.example.com";
+  const typeUpstreams = (user: User, dialog: HTMLElement, value = UPSTREAM) =>
+    user.type(within(dialog).getByLabelText(/^Allowed upstreams/), value);
 
   it("creates a bearer credential, sends the secret once, then leaves no trace of it", async () => {
     const fn = stubRegistriesApi(world());
@@ -521,6 +524,7 @@ describe("Credentials: add", () => {
     expect(secretBox(dialog)).toHaveAttribute("autocomplete", "off");
     await user.type(within(dialog).getByLabelText(/^Name/), "  npm-ci  ");
     await user.type(within(dialog).getByLabelText(/^Description/), "CI token");
+    await typeUpstreams(user, dialog, `  ${UPSTREAM}  \n\n${UPSTREAM}/npm`);
     await user.click(secretBox(dialog));
     await user.paste(SECRET);
     await submit(user, dialog);
@@ -533,6 +537,7 @@ describe("Credentials: add", () => {
           description: "CI token",
           scheme: "bearer",
           secret: SECRET,
+          allowed_upstreams: [UPSTREAM, `${UPSTREAM}/npm`],
         },
       ]),
     );
@@ -561,6 +566,7 @@ describe("Credentials: add", () => {
     await user.click(within(dialog).getByRole("combobox", { name: /^Type/ }));
     await user.click(await screen.findByRole("option", { name: "Basic" }));
     await user.type(within(dialog).getByLabelText(/^Username/), "svc");
+    await typeUpstreams(user, dialog);
     await user.click(secretBox(dialog));
     await user.paste(SECRET);
     await submit(user, dialog);
@@ -572,8 +578,33 @@ describe("Credentials: add", () => {
         scheme: "basic",
         username: "svc",
         secret: SECRET,
+        allowed_upstreams: [UPSTREAM],
       }),
     );
+  });
+
+  it("asks for at least one plain http(s) upstream, and says so before sending", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await user.type(within(dialog).getByLabelText(/^Name/), "needs-upstream");
+    await user.click(secretBox(dialog));
+    await user.paste(SECRET);
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findAllByText("Enter at least one upstream URL."),
+    ).not.toHaveLength(0);
+
+    await typeUpstreams(user, dialog, "https://u:p@registry.example.com");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findAllByText(
+        "Each line must be an http or https URL without a username, query or fragment.",
+      ),
+    ).not.toHaveLength(0);
+    expect(
+      calls(fn, "POST", "/api/v1/tenants/t1/upstream-credentials"),
+    ).toEqual([]);
   });
 
   it("validates before sending, without echoing the secret", async () => {
@@ -621,6 +652,7 @@ describe("Credentials: add", () => {
     const { user } = renderPage();
     const dialog = await openAdd(user);
     await user.type(within(dialog).getByLabelText(/^Name/), "hub-login");
+    await typeUpstreams(user, dialog);
     await user.click(secretBox(dialog));
     await user.paste(SECRET);
     await submit(user, dialog);
@@ -649,6 +681,7 @@ describe("Credentials: add", () => {
     const { user } = renderPage();
     const dialog = await openAdd(user);
     await user.type(within(dialog).getByLabelText(/^Name/), "big");
+    await typeUpstreams(user, dialog);
     await user.click(secretBox(dialog));
     await user.paste(SECRET);
     await submit(user, dialog);
@@ -666,7 +699,10 @@ describe("Credentials: edit", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Edit ghcr-token",
     });
-    expect(dialog.querySelector('input[name="secret"]')).toBeNull();
+    // The secret is only for adding or changing an allowed upstream: masked, empty, and not sent unless typed.
+    const optionalSecret = dialog.querySelector('input[name="secret"]');
+    expect(optionalSecret).toHaveAttribute("type", "password");
+    expect(optionalSecret).toHaveValue("");
     const save = within(dialog).getByRole("button", { name: "Save changes" });
     expect(save).toHaveAttribute("aria-disabled", "true");
     const name = within(dialog).getByLabelText(/^Name/);
@@ -681,6 +717,30 @@ describe("Credentials: edit", () => {
       ).toEqual([{ name: "ghcr-prod" }]),
     );
     expect(await screen.findByText("ghcr-prod saved")).toBeInTheDocument();
+  });
+
+  it("sends the allowed upstreams when they changed, with the secret when one is typed", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "cr2" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Edit ghcr-token",
+    });
+    const upstreams = within(dialog).getByLabelText(/^Allowed upstreams/);
+    expect(upstreams).toHaveValue("https://registry.example.com");
+    await user.clear(upstreams);
+    await user.type(upstreams, "https://ghcr.example.com/v2");
+    await user.click(dialog.querySelector('input[name="secret"]')!);
+    await user.paste(SECRET);
+    await user.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls(fn, "PATCH", "/api/v1/tenants/t1/upstream-credentials/cr2"),
+      ).toEqual([
+        { allowed_upstreams: ["https://ghcr.example.com/v2"], secret: SECRET },
+      ]),
+    );
   });
 
   it("switching to Basic needs a username, and switching away clears it", async () => {

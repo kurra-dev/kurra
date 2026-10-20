@@ -166,7 +166,9 @@ function OnboardingBody({
 
   const busy = accept.isPending || create.isPending || entered;
   const showInvite = invite !== undefined && !inviteGone;
-  const showCreate = !showInvite || wantsCreate;
+  const canCreate = info.can_create_organization !== false;
+  const showCreate = canCreate && (!showInvite || wantsCreate);
+  const showNoInvite = !canCreate && !showInvite;
 
   // The server's message is written for a person on 403 (no verified email); everything else uses the code's copy.
   const failureText = (error: unknown, quotaText?: string): string => {
@@ -290,7 +292,7 @@ function OnboardingBody({
           insertion="dynamic"
           title={t.inviteGoneTitle}
         >
-          {t.inviteGoneBody}
+          {canCreate ? t.inviteGoneBody : t.inviteGoneBodyNoCreate}
         </InlineAlert>
       ) : null}
 
@@ -329,7 +331,7 @@ function OnboardingBody({
             >
               {t.acceptInvite}
             </Button>
-            {!wantsCreate ? (
+            {canCreate && !wantsCreate ? (
               <Button
                 variant="ghost"
                 data-action="create-instead"
@@ -339,6 +341,20 @@ function OnboardingBody({
                 {t.createInstead}
               </Button>
             ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      {showNoInvite ? (
+        <section data-slot="onboarding-no-invite" className="grid gap-4">
+          <div className="grid gap-2">
+            <h1 className="m-0 text-page text-fg-default">{t.noInviteTitle}</h1>
+            <p className="m-0 text-body text-fg-muted">{t.noInviteBody}</p>
+          </div>
+          <div>
+            <Button variant="primary" onClick={leaveToSignIn}>
+              {t.signInAgain}
+            </Button>
           </div>
         </section>
       ) : null}

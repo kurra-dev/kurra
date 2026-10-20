@@ -36,14 +36,16 @@ the reaper job.
 
 Three more tables are not Terraform-specific and are shared with the other
 ecosystems (`internal/reservations`): `registry_reserved_names` (per-registry
-reservations, unique across the organisation), `ever_hosted_names` (primary key
+reservations, unique across the organisation, or within the tenant for a
+tenant-only one), `ever_hosted_names` (primary key
 tenant, ecosystem, name; the first registry that received it) and
 `shadow_public_overrides`. A Terraform name in the first is a lowercase namespace,
 and in the other two a lowercase `namespace/name/system` or `namespace/type`.
 `terraformpackage.Store` and `ProviderStore` answer the two Terraform questions
 those need: `AllVersionsPurged` and `FindHostedName` (a module or provider whose
-lowercase namespace matches reservation globs in another hosted registry of the
-organisation that still has a non-purged version). Both are registered per
+lowercase namespace matches reservation globs in another hosted registry (of the
+tenant, or of the organisation for an organization-wide reservation) that still
+has a non-purged version). Both are registered per
 ecosystem in `cmd/kurra` (`reservations.PurgeCheckers`,
 `reservations.HostedNameFinders`); the guardrail's prober for Terraform is
 `reservations.NoProbe`, which asks nothing.

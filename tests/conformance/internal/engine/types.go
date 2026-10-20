@@ -237,6 +237,10 @@ const (
 	// age policies apply and the FixtureFresh/Aged/MultiVersion/NoReleaseTime
 	// fixtures exist.
 	CapReleaseTime Capability = "release-time"
+	// CapPublisherReleaseTime means the release dates are stated by the
+	// publisher or builder, so kurra also counts the minimum age from when the
+	// registry first saw a version. Needs CapReleaseTime.
+	CapPublisherReleaseTime Capability = "publisher-release-time"
 	// CapAuthBasic means the client can present its token as Basic
 	// credentials (AuthBasicPair and AuthBasicSplit).
 	CapAuthBasic Capability = "auth-basic"

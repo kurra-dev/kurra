@@ -33,12 +33,12 @@ var (
 
 // FindHostedName implements reservations.HostedNameFinder for Terraform: it
 // looks for a module or a provider in the namespaces the globs match.
-func (e *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
-	found, ok, err := e.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+func (e *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	found, ok, err := e.Store.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 	if err != nil || ok || e.Providers == nil {
 		return found, ok, err
 	}
-	return e.Providers.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+	return e.Providers.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 }
 
 var (

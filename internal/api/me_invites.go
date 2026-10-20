@@ -45,13 +45,13 @@ func toMyInvite(o githubauth.UserInvite) myInvite {
 // @Summary		List my pending invites
 // @Description	Live (unconsumed, unexpired) invites addressed to the GitHub login linked to
 // @Description	the caller's account, across organizations, minus tenants the caller already
-// @Description	belongs to. Empty when the account has no GitHub identity. Available to any
-// @Description	authenticated principal, any role.
+// @Description	belongs to. Empty when the account has no GitHub identity. Browser session
+// @Description	only, any role.
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]myInvite}
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: unattributed token"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/invites [get]
 func listMyInvitesHandler(deps Deps) gin.HandlerFunc {

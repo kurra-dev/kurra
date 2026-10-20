@@ -38,6 +38,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
@@ -147,6 +148,10 @@ func main() {
 	if count > 0 {
 		slog.Info("devseed: database already has a tenant, nothing to do", "token_file", tokenFilePath)
 		return
+	}
+
+	if err := auth.PrepareTokenFile(tokenFilePath); err != nil {
+		log.Fatalf("%v", err)
 	}
 
 	// The fixed user a `-tags devlogin` server binary signs in as (see

@@ -239,8 +239,9 @@ type Store interface {
 	// tenant's. A module with nothing but purged versions no longer holds its
 	// namespace. It backs the rule that a reservation cannot cover a
 	// namespace another hosted registry already holds. The returned Name is
-	// namespace/name/system.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// namespace/name/system. The scope bounds which tenants are searched (see
+	// reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every module and version row of the
 	// registry, for a purged registry. It is idempotent.
@@ -341,7 +342,7 @@ type ProviderStore interface {
 
 	// FindHostedName acts as the Store method does, for the provider
 	// namespaces, and returns Name as namespace/type.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every provider and version row of the
 	// registry, for a purged registry. It is idempotent.

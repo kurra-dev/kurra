@@ -47,6 +47,11 @@ erDiagram
 - **Key.** A module is keyed by its path in the GOPROXY wire-escaped form
   (`module.EscapePath`), so paths that differ in letter case are distinct
   modules. A version is unique per module by its text and by its canonical key.
+  The key is internal: the catalog rows (`cached_artifacts.name` and `version`,
+  for a mirror and for an uploaded module), the blocked-artifact index and the
+  governance, advisory-verdict and release-time rows name a module by its own
+  spelling (`github.com/Azure/x`, `v1.0.0-RC1`). A mirror's object keys stay in
+  the escaped spelling.
 - **State.** A version is `pending` while its upload is in flight (the row is the
   claim on the version), `ready` once published, and `removed` or `purged`
   after a removal. Readers see only `ready` versions. Rows are never deleted by
@@ -81,7 +86,8 @@ is the case-folded module path, unescaped. `gomodpackage.Store` answers the two
 Go questions those need: `AllVersionsPurged(tenant, path)` (true when no version
 of the module in any of the tenant's registries is in a state other than
 `purged`, or there is no row) and `FindHostedName` (a module whose case-folded
-path matches reservation globs in another hosted registry of the organisation
+path matches reservation globs in another hosted registry (of the tenant, or of
+the organisation for an organization-wide reservation)
 that still has a non-purged version; `escaped_module` with its `!` characters
 dropped is the case-folded path). Both are registered per ecosystem in
 `cmd/kurra` (`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The

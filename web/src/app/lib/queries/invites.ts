@@ -15,6 +15,7 @@ import type {
   MyInvite,
   OnboardingInfo,
 } from "../types-invites";
+import { TOKEN_HEADER } from "./select-organization";
 import { shellKeys } from "./shell";
 
 export const inviteKeys = {
@@ -40,12 +41,10 @@ export const inviteApi = {
       `/api/v1/me/invites/${encodeURIComponent(id)}/decline`,
     ),
   onboardingInfo: (token: string, signal?: AbortSignal) =>
-    request<OnboardingInfo>(
-      "GET",
-      `${ONBOARDING}?token=${encodeURIComponent(token)}`,
-      undefined,
-      { signal },
-    ),
+    request<OnboardingInfo>("GET", ONBOARDING, undefined, {
+      signal,
+      headers: { [TOKEN_HEADER]: token },
+    }),
   onboardingAcceptInvite: (input: { token: string; invite_id: string }) =>
     request<{ ok: true }>("POST", `${ONBOARDING}/accept-invite`, input),
   onboardingCreate: (input: {

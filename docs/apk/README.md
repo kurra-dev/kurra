@@ -263,9 +263,11 @@ admin reserves the name, or turns strict mode off). The name is the `pkgname`
 of the package's `.PKGINFO`, not its file name. Reservation patterns are
 package-name globs: a literal name, or a literal with `*` for any run of
 characters (`acme-*`), over the characters Alpine allows in a package name.
-Reservations are unique across the organization: two hosted registries cannot
-reserve overlapping names. A reservation cannot cover a name that another
-hosted apk registry of the organization already holds, until every version of
+Organization-wide reservations are unique across the organization: two hosted
+registries cannot reserve overlapping names (a tenant admin's reservation binds
+only its own tenant). A reservation cannot cover a name that another hosted apk
+registry of the tenant already holds (any tenant of the organization, for an
+organization-wide reservation), until every version of
 it there is purged (a package that is only removed still holds its name, since
 it can be restored). The reservation, override and ever-hosted routes are the
 registry routes shared by every ecosystem. Every refusal, and every upload, is
@@ -359,6 +361,14 @@ tenant never share a file, a credential or a rate-limit budget. The
   fetches anonymously, and not even the client's own token is passed on. A
   credential that is configured but cannot be resolved makes no request at all
   (502).
+- **Minimum release age.** The publish time is the `t:` build time in the
+  index, which the builder writes, so with a minimum age set a package is also
+  held for the age after this registry first saw it (organization setting
+  `min_age_first_seen`, `enforce` by default; `off` only records the times).
+  Alpine's index lists only each package's current version, so on a new mirror
+  every package waits once, whatever its build time. A package cached before the
+  policy was enabled counts from when it was cached. See
+  [Minimum release age](../minimum-release-age/README.md#publish-times-a-publisher-states).
 - **Eviction.** A periodic job (`internal/registries/cacheprune`) deletes the
   cached packages of a mirror that nobody fetched for
   `KURRA_APK_PACKAGE_CACHE_IDLE` (30 days by default) and any cached index
@@ -411,7 +421,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Control | Coverage | Needs | Detail |
 | --- | --- | --- | --- |
 | Name reputation | — Not offered |  | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
-| Minimum release age | ● Covered |  | The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version. |
+| Minimum release age | ● Covered |  | The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version. |
 | Advisory blocking | ● Covered |  |  |
 | License policy | ● Covered |  | The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant. |
 | Registry signature | ● Covered | Keys you register | Registry and package signature: the signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror. |

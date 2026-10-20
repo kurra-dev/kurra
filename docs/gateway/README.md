@@ -101,7 +101,7 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
    by which gate.
 9. **A stuck upstream cannot hold the gateway.** Waiting requests give up when their own context ends, a panic in a
    coalesced call releases its key, an upstream that never answers or stops sending is abandoned, and a failing
-   blocklist lookup keeps enforcing the last verdict it knew.
+   blocklist lookup keeps enforcing the last block it knew.
 
 ## Terms
 

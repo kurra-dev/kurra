@@ -438,7 +438,7 @@ func globRegexp(glob string) *regexp.Regexp {
 }
 
 // FindHostedName treats every tenant of the fake as one organisation.
-func (f *fakeNpmPackageStore) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+func (f *fakeNpmPackageStore) FindHostedName(ctx context.Context, _ reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for key, p := range f.packages {

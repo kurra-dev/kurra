@@ -349,10 +349,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	}
 	var unavailable *cache.ErrBlocklistUnavailable
 	if errors.As(err, &unavailable) {
-		slog.ErrorContext(c.Request.Context(), "governance check unavailable, refusing as the tenant asked",
-			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID)
-		c.Header("Retry-After", "30")
-		writeRefusal(c, art, http.StatusServiceUnavailable, governanceUnavailableMessage(art))
+		writeGovernanceUnavailable(c, art)
 		return false
 	}
 	var busyErr *cache.ErrUpstreamBusy

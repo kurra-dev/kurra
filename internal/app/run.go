@@ -280,6 +280,9 @@ func Run(version string, ed Edition) {
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("invalid configuration: %v", err)
 	}
+	if _, err := githubauth.ParseJoinPolicy(cfg.GitHubJoinAny, cfg.GitHubJoinOrgs, cfg.GitHubJoinEmailDomains, cfg.GitHubJoinUsers); err != nil {
+		log.Fatalf("invalid configuration: %v", err)
+	}
 
 	// KURRA_LICENSE_TELEMETRY/KURRA_LICENSE_TELEMETRY_ENDPOINT are
 	// retired (superseded by KURRA_TELEMETRY — see
@@ -492,7 +495,7 @@ func Run(version string, ed Edition) {
 	api.SetAllowPrivateUpstreams(cfg.AllowPrivateUpstreams)
 	if cfg.AllowPrivateUpstreams {
 		slog.Warn("KURRA_ALLOW_PRIVATE_UPSTREAMS is set — tenant-configured upstream hosts " +
-			"may point at loopback/link-local/private addresses; never set this in a real " +
+			"may point at loopback/private addresses (cloud metadata addresses stay refused); never set this in a real " +
 			"multi-tenant deployment (see api.IsSafeUpstreamHost's doc)")
 	}
 
@@ -547,7 +550,7 @@ func Run(version string, ed Edition) {
 
 	// Run before newGitHubAuthExtension below: on a first run against an
 	// empty database, this is what creates the tenant that resolveDefaultTenant
-	// (github_auth.go) auto-defaults GitHub login to, so it has
+	// (github_auth.go) picks for GitHub accounts a join rule admits, so it has
 	// to exist before that lookup happens rather than after.
 	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore, cfg.BootstrapTokenFile, cfg.BootstrapTokenTTL); err != nil {
 		log.Fatalf("bootstrap: %v", err)
@@ -632,6 +635,9 @@ func Run(version string, ed Edition) {
 	// evicts from it (through invalidationHub) so a change applies at once
 	// instead of when each reader's own copy expires.
 	settingsCache := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
+	// The gateway needs the organization's own view to keep a registry's
+	// forced fetch mode below an organization pin.
+	var _ cache.OrgSettingsResolver = settingsCache
 	gateway.Settings = settingsCache
 	// Cache invalidations are applied here and, when KURRA_VALKEY_ADDR is
 	// configured (enterprise), on every other instance too.
@@ -706,6 +712,7 @@ func Run(version string, ed Edition) {
 		RBAC:               rbacStore,
 		Sessions:           sessionStore,
 		Settings:           settingsCache,
+		Floors:             settingsCache,
 		Advisory:           advisoryResolver,
 		OSV:                osvStore,
 		Invalidation:       invalidationHub,
@@ -1243,8 +1250,9 @@ func Run(version string, ed Edition) {
 
 	// "Sign in with GitHub" is kurra's OSS-baseline human login — the same
 	// in every edition, nil until
-	// KURRA_GITHUB_CLIENT_ID/_SECRET are set. KURRA_GITHUB_DEFAULT_TENANT_ID
-	// is optional — left unset, it defaults to the seeded tenant in a
+	// KURRA_GITHUB_CLIENT_ID/_SECRET are set. New accounts join only through
+	// an invite or a KURRA_GITHUB_JOIN_* rule; KURRA_GITHUB_DEFAULT_TENANT_ID
+	// is optional — left unset, a join rule uses the seeded tenant in a
 	// single-tenant (OSS) deployment; see resolveDefaultTenant and
 	// newGitHubAuthExtension.
 	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
@@ -1434,6 +1442,7 @@ func Run(version string, ed Edition) {
 		BucketTester:            bucketTester,
 		TenantContent:           catalogStore,
 		MirrorCache:             catalogStore,
+		MirrorUpstreamChanged:   ext.MirrorUpstreamChanged,
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
 		PresignTTL:              cfg.PresignTTL,
 		RedirectMinBytes:        cfg.RedirectMinBytes,
@@ -1634,8 +1643,8 @@ func startServer(server *http.Server, name, env string, tls bool, certFile, keyF
 
 // seededTenantSlug is the slug bootstrap gives the tenant it creates on
 // first run — resolveDefaultTenant (github_auth.go) looks it up
-// by this slug to auto-default GitHub login's tenant in a single-tenant
-// (OSS) deployment, without an operator having to configure
+// by this slug to find the tenant GitHub join rules admit into in a
+// single-tenant (OSS) deployment, without an operator having to configure
 // KURRA_GITHUB_DEFAULT_TENANT_ID to a generated id.
 const seededTenantSlug = "default"
 
@@ -1669,13 +1678,20 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 		return nil
 	}
 
+	// The token's plaintext has one sink; prove it is writable before any row
+	// that depends on that token exists.
+	if err := auth.PrepareTokenFile(tokenFile); err != nil {
+		return fmt.Errorf("bootstrap: %w", err)
+	}
+	const recoveryHint = "the organization and tenant may exist; mint a new token with /bootstrapreset"
+
 	organization, err := orgStore.CreateOrganization(ctx, "Default")
 	if err != nil {
 		return err
 	}
 	tenant, err := tenancyStore.CreateTenant(ctx, organization.ID, "Default", seededTenantSlug)
 	if err != nil {
-		return err
+		return fmt.Errorf("bootstrap: create tenant: %w (%s)", err, recoveryHint)
 	}
 
 	expiresAt := time.Now().Add(ttl)
@@ -1686,11 +1702,11 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 		token, err = tokenStore.CreateToken(ctx, tenant.ID, auth.BootstrapTokenName, tenancy.RoleAdmin, "")
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("bootstrap: create admin token: %w (%s)", err, recoveryHint)
 	}
 
 	if err := os.WriteFile(tokenFile, []byte(token.Plaintext), 0o600); err != nil {
-		return fmt.Errorf("bootstrap: write admin token to %s: %w", tokenFile, err)
+		return fmt.Errorf("bootstrap: write admin token to %s: %w (%s)", tokenFile, err, recoveryHint)
 	}
 
 	slog.Info("bootstrapped default organization/tenant — one-time admin token written to disk, expires if unused",

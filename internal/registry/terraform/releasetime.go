@@ -13,6 +13,10 @@ import (
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the version
+// document's published_at is set by the registry.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRegistry }
+
 // ReleaseVersion implements registry.ReleaseTimeAdapter: a provider or module
 // archive is keyed by its version. Discovery, version lists and download
 // metadata are not package files.

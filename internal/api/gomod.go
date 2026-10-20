@@ -108,7 +108,8 @@ func goUnsupported(deps Deps) gin.HandlerFunc {
 // @Description	of the organisation, or ever published to one by the tenant, is a 403 on a
 // @Description	mirror (not a 404, which would let a GOPROXY list fall through to the next
 // @Description	entry), also when a copy is cached; golang.org/toolchain is never denied. A
-// @Description	mirror proxies the checksum databases sum.golang.org and
+// @Description	mirror proxies the .info of a version query (a branch, a commit id) live and
+// @Description	never stores it. A mirror proxies the checksum databases sum.golang.org and
 // @Description	sum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and
 // @Description	tile requests) without sending any credential. Accepts Bearer (GOAUTH) and
 // @Description	Basic (netrc, any user name) credentials.
@@ -199,11 +200,20 @@ func goModHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		// module and version are already escaped by the go tool (uppercase as
+		// module and version are escaped by the go tool (uppercase as
 		// "!"+lowercase), the same key space an upload is stored under.
 		if hosted {
 			deps.GoModuleHosted.ServeContent(c, reg, module, version, ext)
 			return
+		}
+
+		// The answer to a version query moves, so unlike a release's .info
+		// it is proxied live and never stored.
+		if ext == "info" {
+			if q, ok := goVersionQuery(version); ok {
+				serveGoMirrorMeta(c, deps, reg, module, "@v/"+q+".info")
+				return
+			}
 		}
 
 		serveGoMirrorContent(c, deps, reg, module, version, ext)
@@ -241,7 +251,7 @@ func goUnescapeModule(escaped string) (string, bool) {
 // queries such as branch names. A "/" is never part of a version: it would
 // let one module's cache key be read as another module's.
 func goValidVersion(escaped, ext string) bool {
-	if strings.Contains(escaped, "/") {
+	if strings.Contains(escaped, "/") || len(escaped) > goMaxVersionLen {
 		return false
 	}
 	v, err := module.UnescapeVersion(escaped)
@@ -249,6 +259,20 @@ func goValidVersion(escaped, ext string) bool {
 		return false
 	}
 	return ext == "info" || module.CanonicalVersion(v) == v
+}
+
+// goMaxVersionLen bounds an escaped version or version query.
+const goMaxVersionLen = 256
+
+// goVersionQuery reports whether escapedVersion names a version query (a
+// branch, a commit, a prefix or another non-canonical version) rather than a
+// release, and returns it unescaped.
+func goVersionQuery(escapedVersion string) (string, bool) {
+	v, err := module.UnescapeVersion(escapedVersion)
+	if err != nil || module.CanonicalVersion(v) == v {
+		return "", false
+	}
+	return v, true
 }
 
 // splitGoModFile splits a "@v/"-relative filename like "v1.2.3.zip" into

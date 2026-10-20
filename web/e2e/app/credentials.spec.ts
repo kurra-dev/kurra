@@ -298,6 +298,9 @@ test.describe("add, edit and rotate", () => {
     const dialog = page.getByRole("dialog", { name: "Add credential" });
     await dialog.getByLabel(/^Name/).fill("npm-ci");
     await dialog.getByLabel(/^Description/).fill("CI token");
+    await dialog
+      .getByLabel(/^Allowed upstreams/)
+      .fill("https://registry.example.com");
     const secret = dialog.locator('input[name="secret"]');
     await expect(secret).toHaveAttribute("type", "password");
     await secret.fill(SECRET);
@@ -312,6 +315,7 @@ test.describe("add, edit and rotate", () => {
           description: "CI token",
           scheme: "bearer",
           secret: SECRET,
+          allowed_upstreams: ["https://registry.example.com"],
         },
       },
     ]);
@@ -332,6 +336,9 @@ test.describe("add, edit and rotate", () => {
     await page.getByRole("option", { name: "Basic" }).click();
     await dialog.getByLabel(/^Name/).fill("hub-login");
     await dialog.getByLabel(/^Username/).fill("svc");
+    await dialog
+      .getByLabel(/^Allowed upstreams/)
+      .fill("https://registry.example.com");
     await dialog.locator('input[name="secret"]').fill(SECRET);
     await dialog.getByRole("button", { name: "Add credential" }).click();
     await expect(

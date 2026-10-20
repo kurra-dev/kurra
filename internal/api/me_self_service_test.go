@@ -539,6 +539,47 @@ func TestRevokeMyOtherSessionsHandler(t *testing.T) {
 	}
 }
 
+// exceptCalls records each (user, except) RevokeAllForUserExcept was given.
+type exceptCalls struct {
+	fakeAdminSessionStore
+	calls [][2]string
+}
+
+func (e *exceptCalls) RevokeAllForUserExcept(_ context.Context, userID, exceptID string) error {
+	e.calls = append(e.calls, [2]string{userID, exceptID})
+	return nil
+}
+
+// From a session derived in another organization, "log out my other sessions"
+// also reaches the sign-in it descends from, keeping the current session.
+func TestRevokeMyOtherSessionsHandler_FollowsTheSessionRoot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		principal auth.Principal
+		want      [][2]string
+	}{
+		"its own root":      {auth.Principal{UserID: "u1", SessionID: "s1", SessionRootUserID: "u1"}, [][2]string{{"u1", "s1"}}},
+		"no recorded root":  {auth.Principal{UserID: "u1", SessionID: "s1"}, [][2]string{{"u1", "s1"}}},
+		"a derived session": {auth.Principal{UserID: "u2", SessionID: "s1", SessionRootUserID: "u1"}, [][2]string{{"u2", "s1"}, {"u1", "s1"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sessions := &exceptCalls{}
+			rec := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(rec)
+			c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/me/sessions", nil)
+			c.Set(principalContextKey, tc.principal)
+
+			revokeMyOtherSessionsHandler(Deps{Sessions: sessions})(c)
+
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if fmt.Sprint(sessions.calls) != fmt.Sprint(tc.want) {
+				t.Fatalf("calls = %v, want %v", sessions.calls, tc.want)
+			}
+		})
+	}
+}
+
 func TestMySelfServiceHandlers_RecordAudit(t *testing.T) {
 	t.Run("create my token", func(t *testing.T) {
 		auditLogger, auditStore := newRecordingAudit()

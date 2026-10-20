@@ -39,10 +39,20 @@ sequenceDiagram
     CG->>CG: record usage
 ```
 
-`module` in the route already arrives case-escaped by the `go` tool itself (an
-uppercase letter becomes `!`+lowercase). It's passed through verbatim to
-upstream and as the cache key, never re-escaped by kurra; the deny list is asked
-about the unescaped path.
+`module` and the version in the route arrive case-escaped by the `go` tool itself
+(an uppercase letter becomes `!`+lowercase). kurra unescapes them once, at the
+route: the artifact every control sees (governance, advisories, license,
+reputation, minimum age, the deny list, the catalog) carries the module's own
+spelling, `github.com/Azure/x` and `v1.0.0-RC1`. Upstream requests and the
+object key are written in the escaped spelling, so two modules that differ only
+in letter case are two cached objects and an object cached earlier is still
+found.
+
+A version query (`@v/master.info`, a commit id, `v1`) is not a release: the
+answer moves. Its `.info` is live-proxied like `@latest` (credentialed,
+rate-limited, coalesced, served stale when the upstream is down) and never
+stored or catalogued. A name-wide block refuses the live documents as well as
+the files.
 
 A checksum database request (`/go/go-proxy/sumdb/sum.golang.org/...`) follows
 the same route without the registry's credential and goes to the database's own

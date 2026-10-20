@@ -46,6 +46,11 @@ var ErrClaimLost = errors.New("rubygemspackage: the push took too long and its c
 // such a name, and a lookup by one spelling would otherwise find the other.
 var ErrNameTaken = errors.New("rubygemspackage: a gem with this name in another letter case exists")
 
+// ErrFilenameTaken is returned by PublishVersion when another version of the
+// registry, of this gem or another, is downloaded under the same file name
+// (foo-1 2.0 and foo 1-2.0 are both foo-1-2.0.gem).
+var ErrFilenameTaken = errors.New("rubygemspackage: another version of this registry has the same download file name")
+
 // ErrRemoved is returned by RemoveVersion when the version was removed (or
 // purged) already. rubygems.org answers a second yank of a version the same
 // way.
@@ -268,16 +273,18 @@ type Store interface {
 
 	// GetByFilename resolves a .gem filename back to its ready version. A
 	// platform suffix can contain hyphens, so the filename is matched against
-	// name-version[-platform].gem built from each row, never split. ErrNotFound
-	// if none matches.
+	// each row's name-version[-platform].gem, never split. A registry holds
+	// at most one version per file name, in any state. ErrNotFound if none
+	// matches.
 	GetByFilename(ctx context.Context, tenantID, registryID, filename string) (NamedVersion, error)
 
 	// PublishVersion creates the gem row if this is its first version, and
 	// publishes v in three steps. It returns ErrVersionExists if the version
 	// (or another spelling of it) is published, ErrVersionPending if another
 	// push holds its claim, ErrVersionRemoved if it was removed or purged and
-	// ErrNameTaken if the gem exists under a different letter case, without
-	// calling store.
+	// ErrNameTaken if the gem exists under a different letter case and
+	// ErrFilenameTaken if the registry already has a version, in any state,
+	// that downloads under the same file name, without calling store.
 	//
 	// First a short transaction inserts v as a pending row: the unique key is
 	// the claim, so a concurrent push of the same version is refused at once.
@@ -336,7 +343,8 @@ type Store interface {
 	// another tenant's. A gem with nothing but purged versions no longer
 	// holds its name. It backs the rule that a reservation cannot cover a
 	// name another hosted registry already holds.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// The scope bounds which tenants are searched (see reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every gem and version row of the registry,
 	// for a purged registry. It is idempotent.

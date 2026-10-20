@@ -13,6 +13,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -105,10 +106,11 @@ func doCallback(t *testing.T, h *Handler) *httptest.ResponseRecorder {
 	return rec
 }
 
-// tokenFromRedirect extracts the ?token= query param from a 302's
+// tokenFromRedirect extracts the #token= fragment parameter from a 302's
 // Location header — every onboarding/select-organization redirect below
 // carries the identity forward this way rather than a session, since
-// there's no session yet at this point in the flow.
+// there's no session yet at this point in the flow. A fragment never
+// reaches a server, proxy or log.
 func tokenFromRedirect(t *testing.T, rec *httptest.ResponseRecorder) string {
 	t.Helper()
 	loc := rec.Result().Header.Get("Location") //nolint:bodyclose // httptest.ResponseRecorder, no real body to close
@@ -116,7 +118,14 @@ func tokenFromRedirect(t *testing.T, rec *httptest.ResponseRecorder) string {
 	if err != nil {
 		t.Fatalf("parse Location %q: %v", loc, err)
 	}
-	token := u.Query().Get("token")
+	if u.RawQuery != "" {
+		t.Fatalf("Location %q carries a query string, want the token in the fragment only", loc)
+	}
+	frag, err := url.ParseQuery(u.Fragment)
+	if err != nil {
+		t.Fatalf("parse fragment of %q: %v", loc, err)
+	}
+	token := frag.Get("token")
 	if token == "" {
 		t.Fatalf("Location %q carries no token", loc)
 	}
@@ -152,7 +161,7 @@ func TestCallbackHandler_SelfSignupRedirectsToOnboarding(t *testing.T) {
 		t.Fatalf("status = %d, want 302 (body: %s)", rec.Code, rec.Body.String())
 	}
 	loc := rec.Result().Header.Get("Location") //nolint:bodyclose
-	if !strings.HasPrefix(loc, "/dashboard/onboarding?token=") {
+	if !strings.HasPrefix(loc, "/dashboard/onboarding#token=") {
 		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
 
@@ -286,12 +295,14 @@ func TestCompleteOnboarding_AdditionalOrgForExistingUser(t *testing.T) {
 // twice — ParseAndConsumeOnboardingToken succeeds once, then fails.
 func TestOnboardingToken_SingleUse(t *testing.T) {
 	token := SignOnboardingToken(OnboardingToken{Subject: "42", Login: "octocat"})
+	codes := oauthcode.NewMemory()
+	ctx := context.Background()
 
-	if _, err := ParseAndConsumeOnboardingToken(token); err != nil {
+	if _, err := ParseAndConsumeOnboardingToken(ctx, codes, token); err != nil {
 		t.Fatalf("first ParseAndConsumeOnboardingToken: %v", err)
 	}
-	if _, err := ParseAndConsumeOnboardingToken(token); err == nil {
-		t.Fatal("second ParseAndConsumeOnboardingToken succeeded, want an already-used error")
+	if _, err := ParseAndConsumeOnboardingToken(ctx, codes, token); !errors.Is(err, ErrTokenUsed) {
+		t.Fatalf("second ParseAndConsumeOnboardingToken = %v, want ErrTokenUsed", err)
 	}
 }
 
@@ -316,11 +327,10 @@ func TestCallbackHandler_SignupDisabled(t *testing.T) {
 	}
 }
 
-// TestCallbackHandler_DefaultTenantWinsOverAllowSignup confirms the
-// documented precedence: when both DefaultTenantID and AllowSignup are
-// set, a brand-new account still joins the fixed tenant — self-signup
-// only kicks in when DefaultTenantID is left empty.
-func TestCallbackHandler_DefaultTenantWinsOverAllowSignup(t *testing.T) {
+// TestCallbackHandler_JoinAdmittedAccountWinsOverAllowSignup confirms that a
+// brand-new account the join policy admits joins the fixed tenant even when
+// AllowSignup is also set; self-signup is only for accounts nothing admits.
+func TestCallbackHandler_JoinAdmittedAccountWinsOverAllowSignup(t *testing.T) {
 	github := newSignupTestGitHub(t)
 
 	tenancyFake := &signupTenancy{}
@@ -332,7 +342,7 @@ func TestCallbackHandler_DefaultTenantWinsOverAllowSignup(t *testing.T) {
 		Sessions: fakeSessions{},
 		Config: Config{
 			ClientID: "gh-id", ClientSecret: "gh-secret",
-			DefaultTenantID: "t1", DefaultRole: tenancy.RolePublisher, AllowSignup: true,
+			DefaultTenantID: "t1", DefaultRole: tenancy.RolePublisher, AllowSignup: true, Join: JoinPolicy{Any: true},
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}
@@ -443,7 +453,7 @@ func TestCallbackHandler_MultiOrgRedirectsToSelectOrganization(t *testing.T) {
 		t.Fatalf("status = %d, want 302 (body: %s)", rec.Code, rec.Body.String())
 	}
 	loc := rec.Result().Header.Get("Location") //nolint:bodyclose
-	if !strings.HasPrefix(loc, "/dashboard/select-organization?token=") {
+	if !strings.HasPrefix(loc, "/dashboard/select-organization#token=") {
 		t.Fatalf("Location = %q, want the select-organization screen", loc)
 	}
 
@@ -504,11 +514,13 @@ func TestCompleteSelectOrganization(t *testing.T) {
 // TestOnboardingToken_SingleUse for the select-organization token.
 func TestSelectOrganizationToken_SingleUse(t *testing.T) {
 	token := SignSelectOrganizationToken(SelectOrganizationToken{Subject: "42"})
+	codes := oauthcode.NewMemory()
+	ctx := context.Background()
 
-	if _, err := ParseAndConsumeSelectOrganizationToken(token); err != nil {
+	if _, err := ParseAndConsumeSelectOrganizationToken(ctx, codes, token); err != nil {
 		t.Fatalf("first ParseAndConsumeSelectOrganizationToken: %v", err)
 	}
-	if _, err := ParseAndConsumeSelectOrganizationToken(token); err == nil {
-		t.Fatal("second ParseAndConsumeSelectOrganizationToken succeeded, want an already-used error")
+	if _, err := ParseAndConsumeSelectOrganizationToken(ctx, codes, token); !errors.Is(err, ErrTokenUsed) {
+		t.Fatalf("second ParseAndConsumeSelectOrganizationToken = %v, want ErrTokenUsed", err)
 	}
 }

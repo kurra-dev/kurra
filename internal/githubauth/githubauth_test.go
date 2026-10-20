@@ -176,6 +176,10 @@ func (fakeTenancy) CreateTenant(ctx context.Context, organizationID, name, slug 
 	return tenancy.Tenant{}, nil
 }
 
+func (fakeTenancy) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, _ int) (tenancy.Tenant, error) {
+	return tenancy.Tenant{}, nil
+}
+
 // GetTenant succeeds with a fixed organization ("org1") — provision()
 // needs this to resolve a tenant's OrganizationID before it can call the
 // now-organization-scoped CreateUser/GetUserByEmail (see tenancy.User's
@@ -320,7 +324,7 @@ func TestCallbackHandler_RedirectsToNextAfterSignIn(t *testing.T) {
 		Org:      fakeOrg{},
 		Sessions: fakeSessions{},
 		Config: Config{
-			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1", Join: JoinPolicy{Any: true},
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}
@@ -443,7 +447,7 @@ func TestCallbackHandler_ProvisioningFailureHidesRawError(t *testing.T) {
 		Org:      fakeOrg{},
 		Sessions: fakeSessions{},
 		Config: Config{
-			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1", Join: JoinPolicy{Any: true},
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}
@@ -529,7 +533,7 @@ func TestCallbackHandler_CapturesAndRefreshesProfile(t *testing.T) {
 		Org:      fakeOrg{},
 		Sessions: fakeSessions{},
 		Config: Config{
-			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1", Join: JoinPolicy{Any: true},
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}
@@ -642,7 +646,7 @@ func TestCallbackHandler_PendingInviteDoesNotAutoProvision(t *testing.T) {
 	if rec.Code != http.StatusFound {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if loc := rec.Result().Header.Get("Location"); !strings.HasPrefix(loc, "/dashboard/onboarding?token=") { //nolint:bodyclose
+	if loc := rec.Result().Header.Get("Location"); !strings.HasPrefix(loc, "/dashboard/onboarding#token=") { //nolint:bodyclose
 		t.Fatalf("Location = %q, want the onboarding screen", loc)
 	}
 	if sessions.gotTenantID != "" {

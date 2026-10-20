@@ -29,10 +29,10 @@ function leaveToSignIn() {
   window.location.assign(SIGN_IN_PATH);
 }
 
-/** The onboarding page takes the fresh token the server minted; it is encoded, never spliced in raw. */
+/** The onboarding page takes the fresh token the server minted in the address fragment; it is encoded, never spliced in raw. */
 function goToOnboarding(onboardingToken: string) {
   window.location.assign(
-    `${APP_BASE}/onboarding?token=${encodeURIComponent(onboardingToken)}`,
+    `${APP_BASE}/onboarding#token=${encodeURIComponent(onboardingToken)}`,
   );
 }
 

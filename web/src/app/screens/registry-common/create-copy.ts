@@ -357,6 +357,13 @@ export function useCreateMessages() {
         comment:
           "Validation error when the chosen upstream credential is gone.",
       }),
+      credentialNotBound: t({
+        id: "registry-common.create.credential-not-bound",
+        message:
+          "That upstream credential isn't allowed to be sent to this upstream URL. Add the URL to its allowed upstreams, or choose another credential.",
+        comment:
+          "Validation error when the chosen upstream credential's allowed upstreams don't cover the mirror's upstream URL.",
+      }),
 
       // Hosted-only notes.
       strictLabel: t({

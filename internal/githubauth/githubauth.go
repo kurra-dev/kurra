@@ -28,10 +28,10 @@
 // Unlike enterprise/sso's per-organization, multi-provider Connection,
 // kurra has exactly one GitHub OAuth App per deployment (Config,
 // sourced from KURRA_GITHUB_* env vars — see internal/app/github_auth.go)
-// — everyone who successfully authenticates is provisioned into the
-// same fixed tenant/role. An operator who needs different GitHub
-// accounts mapped to different tenants, or a non-GitHub IdP, needs
-// enterprise/sso instead.
+// — a new account admitted by Config.Join is provisioned into the same
+// fixed tenant/role; anyone else needs an invite (or self-signup when
+// enabled). An operator who needs different GitHub accounts mapped to
+// different tenants, or a non-GitHub IdP, needs enterprise/sso instead.
 package githubauth
 
 import (
@@ -44,6 +44,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -66,12 +67,8 @@ import (
 var ErrNotFound = errors.New("githubauth: not found")
 
 // ErrSignupDisabled is returned by provision when a GitHub login has no
-// existing kurra account and neither Config.DefaultTenantID nor
-// Config.AllowSignup is set — reachable in practice only through a
-// misconfiguration window (Config.Enabled already requires one of the
-// two), but provision keeps the check so a stale DefaultTenantID that
-// stops resolving mid-flow fails closed with a clear error rather than
-// falling through to provisionNewOrganization unintentionally.
+// existing kurra account, no join rule admits it, it holds no invite, and
+// Config.AllowSignup is off: the deployment is invite-only for it.
 var ErrSignupDisabled = errors.New("githubauth: no account for this login, and self-signup is not enabled")
 
 // ErrEmailRequired is returned when a sign-in would create or reuse a
@@ -163,22 +160,22 @@ type Config struct {
 	ClientID     string
 	ClientSecret string
 
-	// DefaultTenantID/DefaultRole are where every successful GitHub
-	// login is provisioned — the same one-fixed-role simplification
-	// enterprise/sso.Connection.DefaultRole applies per-connection,
-	// applied deployment-wide here since there's only one connection.
-	// Ignored for a brand-new account when AllowSignup is set and this
-	// is left empty — see AllowSignup and provision.
+	// DefaultTenantID/DefaultRole are where a brand-new GitHub account
+	// admitted by Join is provisioned — the same one-fixed-role
+	// simplification enterprise/sso.Connection.DefaultRole applies
+	// per-connection, applied deployment-wide here since there's only one
+	// connection. Setting DefaultTenantID admits nobody by itself.
 	DefaultTenantID string
 	DefaultRole     tenancy.Role
 
-	// AllowSignup opts a brand-new GitHub account (one with no existing
-	// Identity) into self-signup instead of DefaultTenantID: provision
-	// creates its own Organization + Tenant + admin User rather than
-	// joining a pre-configured tenant — see provisionNewOrganization.
-	// Only consulted when DefaultTenantID is empty; a configured
-	// DefaultTenantID always wins (see Enabled), so a deployment that
-	// wants pure self-signup leaves DefaultTenantID unset entirely.
+	// Join says which brand-new accounts may join DefaultTenantID without an
+	// invite. The zero value admits nobody: the deployment is invite-only.
+	Join JoinPolicy
+
+	// AllowSignup opts a brand-new GitHub account that Join does not admit
+	// (and that holds no invite) into self-signup: provision creates its own
+	// Organization + Tenant + admin User — see provisionNewOrganization. It
+	// never lets an account into DefaultTenantID.
 	AllowSignup bool
 
 	// BaseURL is this kurra instance's own externally-reachable base
@@ -205,11 +202,19 @@ func (cfg Config) callbackURL() string {
 
 // Enabled reports whether cfg has enough set to actually run the flow —
 // see internal/app/github_auth.go, which only wires a Handler up at all
-// when this is true. A brand-new account needs somewhere to land, so
-// either a fixed DefaultTenantID or AllowSignup (self-signup) must be
-// set — see provision.
+// when this is true. A deployment with neither a join rule nor self-signup
+// is a valid invite-only one: returning users and invitees sign in.
 func (cfg Config) Enabled() bool {
-	return cfg.ClientID != "" && cfg.ClientSecret != "" && (cfg.DefaultTenantID != "" || cfg.AllowSignup)
+	return cfg.ClientID != "" && cfg.ClientSecret != ""
+}
+
+// scope is the OAuth scope requested at sign-in; read:org only when a join
+// rule needs the account's organization memberships.
+func (cfg Config) scope() string {
+	if cfg.Join.needsOrgs() {
+		return "read:user user:email read:org"
+	}
+	return "read:user user:email"
 }
 
 // Handler holds every dependency the GitHub login flow needs.
@@ -403,7 +408,7 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		authURL.RawQuery = url.Values{
 			"client_id":    {h.Config.ClientID},
 			"redirect_uri": {h.Config.callbackURL()},
-			"scope":        {"read:user user:email"},
+			"scope":        {h.Config.scope()},
 			"state":        {state},
 		}.Encode()
 		c.Redirect(http.StatusFound, authURL.String())
@@ -477,7 +482,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			return
 		}
 
-		subject, email, profile, err := h.fetchIdentity(ctx, accessToken)
+		acct, err := h.fetchIdentity(ctx, accessToken)
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
@@ -487,10 +492,12 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 			c.String(http.StatusBadGateway, "fetching github identity failed: %v", err)
 			return
 		}
+		subject, email, profile := acct.Subject, acct.Email, acct.Profile
 
-		userID, tenantID, err := h.provision(ctx, subject, email, profile)
+		userID, tenantID, err := h.provision(ctx, acct)
 		if errors.Is(err, ErrSignupDisabled) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
+			h.recordAuthFailure(ctx, c, "github login refused: no join rule matched and no invite: login="+safeLogin(profile.Login)+" subject="+subject)
 			if redirectFailure(c, next, failSignupOff) {
 				return
 			}
@@ -527,7 +534,8 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				Name:      profile.Name,
 				AvatarURL: profile.AvatarURL,
 			})
-			c.Redirect(http.StatusFound, "/dashboard/onboarding?token="+url.QueryEscape(token))
+			// In the fragment so the token reaches no server, proxy or log.
+			c.Redirect(http.StatusFound, "/dashboard/onboarding#token="+url.QueryEscape(token))
 			return
 		}
 		if errors.Is(err, ErrSelectOrganizationRequired) {
@@ -539,7 +547,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 				AvatarURL: profile.AvatarURL,
 			})
 			// The console's select-organization page takes the token from here.
-			c.Redirect(http.StatusFound, "/dashboard/select-organization?token="+url.QueryEscape(token))
+			c.Redirect(http.StatusFound, "/dashboard/select-organization#token="+url.QueryEscape(token))
 			return
 		}
 		if err != nil {
@@ -683,46 +691,98 @@ type githubEmail struct {
 	Verified bool   `json:"verified"`
 }
 
-// fetchIdentity calls the GitHub API as accessToken's account, returning
-// its stable numeric ID (as a string), best-effort email — falling back
-// to /user/emails, then to "" (an account that releases neither can
-// still log in; it just won't have a human-readable email on file,
-// matching enterprise/sso's OIDC posture for an IdP that omits the email
-// claim) — and its display Profile (login/name/avatar), which is never
-// GitHub-permission-gated, so it's always populated from the /user
-// response above.
-func (h *Handler) fetchIdentity(ctx context.Context, accessToken string) (subject, email string, profile Profile, err error) {
+// ghAccount is what a sign-in learned about the GitHub account.
+type ghAccount struct {
+	Subject string // GitHub's numeric user id, decimal string
+	Profile Profile
+	// Email is the address to provision with: a verified one whenever GitHub
+	// listed the account's addresses, else (an outage, or no user:email
+	// grant) the public profile address, else "".
+	Email string
+	// VerifiedEmails are the addresses GitHub lists as verified; empty when
+	// the listing was unavailable.
+	VerifiedEmails []string
+	// AccessToken is the account's OAuth token; never logged or traced.
+	AccessToken string
+}
+
+// githubStatusError is a GitHub API answer with an unexpected status.
+type githubStatusError struct {
+	Status int
+	URL    string
+}
+
+func (e *githubStatusError) Error() string {
+	return fmt.Sprintf("%s: unexpected status %d", e.URL, e.Status)
+}
+
+// fetchIdentity calls the GitHub API as accessToken's account: its stable
+// numeric ID, display Profile (login/name/avatar, never permission-gated) and
+// best-effort email. The email is checked against /user/emails so an unverified
+// public address is never used; an account that releases no usable address can
+// still log in, it just has none on file (matching enterprise/sso's OIDC
+// posture for an IdP that omits the email claim). When a join rule matches on
+// email domains, a failed /user/emails call is an error rather than a silent
+// deny.
+func (h *Handler) fetchIdentity(ctx context.Context, accessToken string) (ghAccount, error) {
 	var user githubUser
 	if err := h.githubGet(ctx, accessToken, "https://api.github.com/user", &user); err != nil {
-		return "", "", Profile{}, err
+		return ghAccount{}, err
 	}
 	if user.ID == 0 {
-		return "", "", Profile{}, errors.New("github user response had no id")
+		return ghAccount{}, errors.New("github user response had no id")
 	}
-	subject = strconv.FormatInt(user.ID, 10)
-	profile = Profile{Login: user.Login, Name: user.Name, AvatarURL: user.AvatarURL}
-
-	if user.Email != nil && *user.Email != "" {
-		return subject, *user.Email, profile, nil
+	acct := ghAccount{
+		Subject:     strconv.FormatInt(user.ID, 10),
+		Profile:     Profile{Login: user.Login, Name: user.Name, AvatarURL: user.AvatarURL},
+		AccessToken: accessToken,
+	}
+	public := ""
+	if user.Email != nil {
+		public = strings.TrimSpace(*user.Email)
 	}
 
 	var emails []githubEmail
 	if err := h.githubGet(ctx, accessToken, "https://api.github.com/user/emails", &emails); err != nil {
+		if len(h.Config.Join.EmailDomains) > 0 {
+			return ghAccount{}, err
+		}
 		// user:email scope not granted, or the call otherwise failed —
-		// not fatal, this account just logs in with no email on file.
-		return subject, "", profile, nil
+		// not fatal, this account just logs in with what /user released.
+		acct.Email = public
+		return acct, nil
 	}
+	var primary, anyVerified string
 	for _, e := range emails {
-		if e.Primary && e.Verified {
-			return subject, e.Email, profile, nil
+		if !e.Verified {
+			continue
+		}
+		acct.VerifiedEmails = append(acct.VerifiedEmails, e.Email)
+		if e.Primary && primary == "" {
+			primary = e.Email
+		}
+		if anyVerified == "" {
+			anyVerified = e.Email
 		}
 	}
-	for _, e := range emails {
-		if e.Verified {
-			return subject, e.Email, profile, nil
-		}
+	switch {
+	case public != "" && slices.ContainsFunc(acct.VerifiedEmails, func(v string) bool { return strings.EqualFold(v, public) }):
+		acct.Email = public
+	case primary != "":
+		acct.Email = primary
+	default:
+		acct.Email = anyVerified
 	}
-	return subject, "", profile, nil
+	return acct, nil
+}
+
+// safeLogin returns login when it is a well-formed GitHub login, else "?",
+// so it is safe to embed in a log or audit line.
+func safeLogin(login string) string {
+	if githubLoginPattern.MatchString(login) {
+		return login
+	}
+	return "?"
 }
 
 func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out any) (err error) {
@@ -752,7 +812,7 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 	defer func() { _ = resp.Body.Close() }()
 	span.SetAttributes(attribute.Int("http.status_code", resp.StatusCode))
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: unexpected status %d", rawURL, resp.StatusCode)
+		return &githubStatusError{Status: resp.StatusCode, URL: rawURL}
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
@@ -769,15 +829,14 @@ func (h *Handler) githubGet(ctx context.Context, accessToken, rawURL string, out
 // subject with Identity rows in more than one organization (see
 // Identity's doc on fan-out) returns ErrSelectOrganizationRequired
 // instead of silently picking one. A brand-new identity lands in
-// Config.DefaultTenantID/DefaultRole when configured
-// (provisionIntoDefaultTenant, the original behavior), or returns
-// ErrOnboardingRequired when AllowSignup is set instead of auto-creating
-// an organization — see Config.AllowSignup's doc for the precedence
-// between the two, and ErrOnboardingRequired's doc for what replaced the
-// old auto-create behavior. Mirrors enterprise/sso.Handler.provision —
+// Config.DefaultTenantID/DefaultRole only when Config.Join admits it
+// (provisionIntoDefaultTenant). Otherwise it gets ErrOnboardingRequired when
+// it holds an invite bound to its GitHub id or AllowSignup is set, and
+// ErrSignupDisabled when neither. Mirrors enterprise/sso.Handler.provision —
 // see its doc for the same one-fixed-role rationale on the
 // DefaultTenantID path.
-func (h *Handler) provision(ctx context.Context, subject, email string, profile Profile) (userID, tenantID string, err error) {
+func (h *Handler) provision(ctx context.Context, acct ghAccount) (userID, tenantID string, err error) {
+	subject, email, profile := acct.Subject, acct.Email, acct.Profile
 	ctx, span := h.tracer().Start(ctx, "githubauth.provision")
 	defer func() {
 		if err != nil && !errors.Is(err, ErrSignupDisabled) {
@@ -798,19 +857,29 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 			span.SetAttributes(attribute.String("githubauth.outcome", "email_required"))
 			return "", "", ErrEmailRequired
 		}
+		if h.Config.DefaultTenantID != "" && h.Config.Join.Configured() {
+			rule, joinEmail, err := h.joinAllowed(ctx, acct)
+			if err != nil {
+				return "", "", err
+			}
+			if rule != "" {
+				span.SetAttributes(attribute.String("githubauth.outcome", "new_user_default_tenant"), attribute.String("githubauth.join_rule", rule))
+				slog.InfoContext(ctx, "github join admitted", "rule", rule, "login", safeLogin(profile.Login), "subject", subject)
+				return h.provisionIntoDefaultTenant(ctx, subject, joinEmail, profile)
+			}
+		}
 		// A pending invite never provisions here: it is surfaced on the
 		// onboarding screen and joined only by an explicit AcceptInvite.
-		switch {
-		case h.Config.DefaultTenantID != "":
-			span.SetAttributes(attribute.String("githubauth.outcome", "new_user_default_tenant"))
-			return h.provisionIntoDefaultTenant(ctx, subject, email, profile)
-		case h.Config.AllowSignup:
+		invited, err := h.pendingInvite(ctx, acct)
+		if err != nil {
+			return "", "", err
+		}
+		if invited || h.Config.AllowSignup {
 			span.SetAttributes(attribute.String("githubauth.outcome", "onboarding_required"))
 			return "", "", ErrOnboardingRequired
-		default:
-			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
-			return "", "", ErrSignupDisabled
 		}
+		span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
+		return "", "", ErrSignupDisabled
 	case 1:
 		if err := h.Store.UpdateProfile(ctx, subject, profile); err != nil {
 			slog.WarnContext(ctx, "refreshing github profile metadata failed", "external_subject", subject, "error", err)
@@ -840,9 +909,9 @@ func (h *Handler) provision(ctx context.Context, subject, email string, profile 
 	}
 }
 
-// provisionIntoDefaultTenant is provision's original, pre-self-signup
-// behavior: every brand-new GitHub login provisioned into the one fixed
-// Config.DefaultTenantID/DefaultRole. Reuses an existing User for email
+// provisionIntoDefaultTenant provisions a brand-new GitHub login that
+// Config.Join admitted into the one fixed Config.DefaultTenantID/DefaultRole.
+// Reuses an existing User for email
 // within that tenant's organization rather than blindly inserting — the
 // organization may already have a User for this email (e.g. an admin
 // created one directly) since CreateUser's uniqueness is now per
@@ -982,7 +1051,7 @@ const postLoginRedirectPath = "/dashboard/"
 // necessarily Config.DefaultTenantID — a self-signup login's tenant is
 // one just created for them (see provisionNewOrganization).
 func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profile, redirectPath string) {
-	if err := h.createSession(c, userID, tenantID, profile, time.Time{}, time.Time{}); err != nil {
+	if err := h.createSession(c, userID, tenantID, profile, time.Time{}, session.Origin{}); err != nil {
 		writeLoginInternalError(c, err, "github oauth: creating session failed", redirectPath)
 		return
 	}
@@ -1001,10 +1070,10 @@ func (h *Handler) signIn(c *gin.Context, userID, tenantID string, profile Profil
 // body instead, matching every other POST action in this codebase.
 //
 // notAfter, when set, caps the session's absolute lifetime: a session minted
-// from another one ends no later than it. authTime, when set, is the
-// originating sign-in this session descends from (a derived session inherits
-// its parent's); zero mints a fresh lineage at now.
-func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile, notAfter, authTime time.Time) error {
+// from another one ends no later than it. origin is the sign-in this session
+// descends from (a derived session inherits its parent's auth time and root
+// user); the zero Origin mints a fresh lineage at now.
+func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile Profile, notAfter time.Time, origin session.Origin) error {
 	ctx, span := h.tracer().Start(c.Request.Context(), "githubauth.create_session", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
 	defer span.End()
 
@@ -1027,8 +1096,8 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 		maxLifetime = min(maxLifetime, remaining)
 	}
 
-	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
-		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout, authTime)
+	plaintext, sess, err := session.CreateFrom(ctx, h.Sessions, userID, tenantID,
+		c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout, origin)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

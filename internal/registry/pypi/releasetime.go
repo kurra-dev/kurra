@@ -72,3 +72,7 @@ func (a *Adapter) ReleaseTimes(ctx context.Context, art registry.Artifact, cred 
 }
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
+
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the upload time
+// is set by the registry.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRegistry }

@@ -30,6 +30,28 @@ type SettingsResolver interface {
 	EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error)
 }
 
+// OrgSettingsResolver is a SettingsResolver that can also return what the
+// tenant's organization itself sets, before any tenant value is merged in. It
+// is how a lower layer's forced fetch mode learns the organization pinned one.
+// Callers must not mutate the result.
+type OrgSettingsResolver interface {
+	SettingsResolver
+	OrgSettings(ctx context.Context, tenantID string) (map[string]any, error)
+}
+
+// OrgPinsFetchMode reports whether the organization fixes the fetch mode of
+// ecosystem: it sets fetch_mode, or a fetch_mode_overrides entry for it. The
+// precedence is organization pin, else a registry's own mode, else the
+// tenant's, else cache_first.
+func OrgPinsFetchMode(orgSettings map[string]any, ecosystem string) bool {
+	if _, ok := orgSettings[settings.KeyFetchMode]; ok {
+		return true
+	}
+	overrides, _ := orgSettings[settings.KeyFetchModeOverrides].(map[string]any)
+	_, ok := overrides[ecosystem]
+	return ok
+}
+
 // ResolveFetchMode reads FetchMode out of an EffectiveSettings map:
 //
 //	settings["fetch_mode"] = "cache_first" | "direct"                  // tenant/org default

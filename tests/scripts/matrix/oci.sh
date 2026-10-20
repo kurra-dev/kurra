@@ -116,7 +116,7 @@ curl -sf -o /dev/null -X PUT -d "http://${GATEWAY_IP}:${FILES_PORT}" "http://loc
 fake_requests() { curl -sf "http://localhost:${FAKE_PORT}/__requests"; }
 UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 
-CRED="$(mx_api -X POST -d "{\"name\":\"mx-oci-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${UPUSER}\",\"secret\":\"${UPSECRET}\"}" "${T}/upstream-credentials" | jq -r '.id // empty')"
+CRED="$(mx_api -X POST -d "{\"name\":\"mx-oci-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${UPUSER}\",\"secret\":\"${UPSECRET}\",\"allowed_upstreams\":[\"${UPSTREAM_URL}\"]}" "${T}/upstream-credentials" | jq -r '.id // empty')"
 [ -n "$CRED" ] || fail_setup "creating the upstream credential"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 

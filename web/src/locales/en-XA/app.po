@@ -3920,6 +3920,54 @@ msgstr ""
 msgid "credentials.added"
 msgstr ""
 
+#. Helper text under the allowed upstreams field. Upstream URL is the address of the registry a mirror caches.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-help"
+msgstr ""
+
+#. Validation message for an allowed upstream that is not a plain http or https URL.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-invalid"
+msgstr ""
+
+#. Form label for the list of upstream URL prefixes an upstream credential may be sent to, one per line.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-label"
+msgstr ""
+
+#. Shown when an upstream credential has no allowed upstreams, so no mirror can use it yet.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-none"
+msgstr ""
+
+#. Validation message for an empty list of allowed upstreams.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-required"
+msgstr ""
+
+#. Helper text under the optional secret in the edit form. It refers to the upstream credential's secret.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-secret-help"
+msgstr ""
+
+#. Form label for the optional secret that must accompany adding or changing an allowed upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-secret-label"
+msgstr ""
+
+#. Validation message for too many allowed upstreams. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-too-many"
+msgstr ""
+
 #. Note in the rotate dialog. The audit log is the record of events behind Activity.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4206,6 +4254,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.empty-title"
+msgstr ""
+
+#. Details label for the list of upstream URL prefixes the credential may be sent to.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-allowed-upstreams"
 msgstr ""
 
 #. Details label: when the upstream credential was created.
@@ -9443,6 +9497,12 @@ msgstr ""
 msgid "onboarding.invite-gone-body"
 msgstr ""
 
+#. Explains that the invitation can't be accepted and what to do next, on a deployment where people can't create their own organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-gone-body-no-create"
+msgstr ""
+
 #. Heading of the notice shown when the invitation was withdrawn or has expired before it was accepted.
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
@@ -9477,6 +9537,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.loading"
+msgstr ""
+
+#. Tells the person what to do when they have no invitation. The username is their GitHub account name.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.no-invite-body"
+msgstr ""
+
+#. Heading shown when the signed in GitHub account has no invitation and this kurra deployment does not let people create their own organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.no-invite-title"
 msgstr ""
 
 #. Label of the field for the new organization's name.
@@ -16341,6 +16413,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.credential-none"
+msgstr ""
+
+#. Validation error when the chosen upstream credential's allowed upstreams don't cover the mirror's upstream URL.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.credential-not-bound"
 msgstr ""
 
 #. Link to the page where upstream credentials are managed.

@@ -27,11 +27,15 @@ sequenceDiagram
     Pip->>CG: GET /pypi/pypi/files/left-pad/https/files.pythonhosted.org/packages/<hash>/left_pad-1.3.0-py3-none-any.whl
     CG->>CG: filename must belong to project left-pad (else 404)
     CG->>Den: MirrorDenied for every project the filename could be
+    CG->>GW: blocklist and reputation for every other project the filename could be
     CG->>GW: FetchWithAdapterAndMode(artifact scoped to the registry)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
         GW->>GW: resolve the registry's upstream credential (fails closed)
+        opt the in-memory index copy does not list the file
+            GW->>Idx: revalidate the project's index once; unlisted is a 404
+        end
         opt host is not the upstream's own
             GW->>Idx: the project's index must name the host
         end

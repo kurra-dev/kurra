@@ -158,7 +158,7 @@ create_registry() { # BODY -> id
   echo "$id"
 }
 mirror() { create_registry "{\"ecosystem\":\"helm\",\"kind\":\"mirror\",\"slug\":\"$1\",\"upstream_url\":\"$2\"${3:+,$3}}"; } # SLUG URL [EXTRA_JSON_FIELDS]
-CRED="$(mx_api -X POST -d "{\"name\":\"mx-hm-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${CRED_USER}\",\"secret\":\"${CRED_PASS}\"}" "${T}/upstream-credentials" | jq -r '.id // empty')"
+CRED="$(mx_api -X POST -d "{\"name\":\"mx-hm-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${CRED_USER}\",\"secret\":\"${CRED_PASS}\",\"allowed_upstreams\":[\"${URL_CRED}\"]}" "${T}/upstream-credentials" | jq -r '.id // empty')"
 [ -n "$CRED" ] || fail_setup "could not create the upstream credential"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 mirror "$SM" "$URL_PLAIN" >/dev/null

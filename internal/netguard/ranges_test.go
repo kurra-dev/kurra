@@ -36,23 +36,51 @@ func TestClassifyIP(t *testing.T) {
 		{"64:ff9b:1:a00:0:100:0:0", ipPrivate}, // local-use NAT64 of 10.0.0.1
 		{"64:ff9b:1:808:8:800:0:0", ipPrivate}, // local-use NAT64 of 8.8.8.8 stays private
 
+		{"fd20:ce::1", ipPrivate},    // only fd20:ce::254 is bound
+		{"::ffff:0:808:808", ipSafe}, // translated 8.8.8.8
+
+		// cloud metadata: no setting reaches these
+		{"100.100.100.200", ipMetadata},
+		{"::ffff:100.100.100.200", ipMetadata},
+		{"64:ff9b::6464:64c8", ipMetadata}, // NAT64 of 100.100.100.200
+		{"2002:6464:64c8::1", ipMetadata},  // 6to4 of 100.100.100.200
+		{"169.254.169.254", ipMetadata},
+		{"::ffff:169.254.169.254", ipMetadata},
+		{"64:ff9b::a9fe:a9fe", ipMetadata},           // NAT64 of 169.254.169.254
+		{"2002:a9fe:a9fe::1", ipMetadata},            // 6to4 of 169.254.169.254
+		{"64:ff9b:1:a9fe:0:a900:fe00:0", ipMetadata}, // local-use NAT64 of 169.254.169.254
+		{"::ffff:0:a9fe:a9fe", ipMetadata},           // translated 169.254.169.254
+		{"::a9fe:a9fe", ipMetadata},                  // IPv4-compatible 169.254.169.254
+		{"192.0.0.192", ipMetadata},
+		{"168.63.129.16", ipMetadata},
+		{"::ffff:168.63.129.16", ipMetadata},
+		{"64:ff9b::a83f:8110", ipMetadata},
+		{"2002:a83f:8110::1", ipMetadata},
+		{"::ffff:0:a83f:8110", ipMetadata},
+		{"169.254.170.2", ipMetadata},
+		{"169.254.170.23", ipMetadata},
+		{"169.254.169.253", ipMetadata},
+		{"169.254.0.23", ipMetadata},
+		{"fd00:ec2::254", ipMetadata},
+		{"fd00:ec2::253", ipMetadata},
+		{"fd00:ec2::1", ipMetadata},
+		{"fd20:ce::254", ipMetadata},
+
 		// hard blocked
-		{"100.100.100.200", ipHard},
-		{"::ffff:100.100.100.200", ipHard},
-		{"64:ff9b::6464:64c8", ipHard}, // NAT64 of 100.100.100.200
-		{"2002:6464:64c8::1", ipHard},  // 6to4 of 100.100.100.200
 		{"127.0.0.1", ipHard},
 		{"::1", ipHard},
 		{"0.0.0.0", ipHard},
 		{"0.1.2.3", ipHard},
 		{"::", ipHard},
-		{"169.254.169.254", ipHard},
 		{"fe80::1", ipHard},
 		{"224.0.0.1", ipHard},
 		{"ff02::1", ipHard},
 		{"192.0.0.1", ipHard},
-		{"192.0.0.192", ipHard},
 		{"192.0.2.10", ipHard},
+		{"2001:db8::1", ipHard},
+		{"3fff::1", ipHard},
+		{"100::1", ipHard},
+		{"fec0::1", ipHard},
 		{"198.18.0.1", ipHard},
 		{"198.19.255.255", ipHard},
 		{"198.51.100.7", ipHard},
@@ -60,15 +88,12 @@ func TestClassifyIP(t *testing.T) {
 		{"240.0.0.1", ipHard},
 		{"255.255.255.255", ipHard},
 		{"::ffff:127.0.0.1", ipHard},
-		{"::ffff:169.254.169.254", ipHard},
 		{"::127.0.0.1", ipHard}, // IPv4-compatible
 		{"::8.8.8.8", ipHard},
 		{"64:ff9b::7f00:1", ipHard},          // NAT64 of 127.0.0.1
-		{"64:ff9b::a9fe:a9fe", ipHard},       // NAT64 of 169.254.169.254
 		{"64:ff9b::c000:201", ipHard},        // NAT64 of 192.0.2.1
 		{"64:ff9b:1:7f00:0:100:0:0", ipHard}, // local-use NAT64 of 127.0.0.1
 		{"2002:7f00:1::1", ipHard},           // 6to4 of 127.0.0.1
-		{"2002:a9fe:a9fe::1", ipHard},        // 6to4 of 169.254.169.254
 		{"2001::1", ipHard},                  // Teredo
 		{"2001:0:4136:e378:8000:63bf:3fff:fdd2", ipHard},
 	}
@@ -83,8 +108,11 @@ func TestClassifyIP(t *testing.T) {
 		if got, want := isSafeIP(ip), tc.want == ipSafe; got != want {
 			t.Errorf("isSafeIP(%s) = %v, want %v", tc.ip, got, want)
 		}
-		if got, want := IsHardBlockedIP(ip), tc.want == ipHard; got != want {
+		if got, want := IsHardBlockedIP(ip), tc.want >= ipHard; got != want {
 			t.Errorf("IsHardBlockedIP(%s) = %v, want %v", tc.ip, got, want)
+		}
+		if got, want := IsCloudMetadataIP(ip), tc.want == ipMetadata; got != want {
+			t.Errorf("IsCloudMetadataIP(%s) = %v, want %v", tc.ip, got, want)
 		}
 	}
 }

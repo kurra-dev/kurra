@@ -54,12 +54,16 @@ Get the application URL:
 {{- end }}
 
 kurra bootstraps a default organization/tenant and a one-time admin
-token the first time it starts against an empty database, and logs it —
-it is never shown again. Find it with:
+token the first time it starts against an empty database. The token is
+never logged: it is written to a file in the pod that ran the bootstrap.
+Find that pod (the log line names the file), then read the file right
+away:
 
-  kubectl --namespace {{ .Release.Namespace }} logs -l "app.kubernetes.io/name={{ include "kurra.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" | grep "bootstrapped default organization"
+  kubectl --namespace {{ .Release.Namespace }} logs -l "app.kubernetes.io/name={{ include "kurra.name" . }},app.kubernetes.io/instance={{ .Release.Name }}" --prefix | grep "bootstrapped default organization"
+  kubectl --namespace {{ .Release.Namespace }} exec <that-pod> -- cat /var/lib/kurra/bootstrap-admin-token
 
-Use that token as a bearer token against every other route:
+If it is lost, /bootstrapreset in the same container mints a new one.
+Use the token as a bearer token against every other route:
 
   curl -H "Authorization: Bearer <token>" http://<kurra-url>/npm/npmjs/left-pad
 

@@ -7,10 +7,12 @@ name: Client matrix
 # nightly and on demand.
 #
 # The stack is the enterprise build (hosted registries and governance need
-# it), so this job needs what ci-enterprise.yml needs: the repo secret
-# KURRA_ENTERPRISE_DEPLOY_KEY for the private enterprise/ submodule. The
-# license it runs under is minted per run under a throwaway keypair
-# (`make license-generate`); nothing licensed leaves the runner.
+# it), so this job needs what ci-enterprise.yml needs: the secret
+# KURRA_ENTERPRISE_DEPLOY_KEY (held in the `enterprise-ci` environment,
+# restricted to main; never add required reviewers) for the private
+# enterprise/ submodule. The license it runs under is minted per run under
+# a throwaway keypair (`make license-generate`); nothing licensed leaves
+# the runner.
 #
 # The clients reach storage at https://storage.local.kurra.dev, a public DNS
 # name that resolves to 127.0.0.1, so the runner needs working DNS.
@@ -26,20 +28,15 @@ jobs:
   client-matrix:
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    environment: enterprise-ci
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Load kurra-enterprise deploy key
-        uses: webfactory/ssh-agent@v0.10.0
+      - uses: ./.github/actions/enterprise-submodule
         with:
           ssh-private-key: ${{ secrets.KURRA_ENTERPRISE_DEPLOY_KEY }}
-
-      - name: Init enterprise/ submodule
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan github.com >> ~/.ssh/known_hosts
-          git submodule sync
-          git submodule update --init --recursive enterprise
 
       - uses: actions/setup-go@v7
         with:

@@ -44,6 +44,7 @@ type dbVersion struct {
 	PackageID     string                       `bun:"package_id,notnull"`
 	Version       string                       `bun:"version,notnull"`
 	Platform      string                       `bun:"platform,notnull"`
+	Filename      string                       `bun:"filename,notnull"`
 	VersionKey    string                       `bun:"version_key,notnull"`
 	Dependencies  []rubygemspackage.Dependency `bun:"dependencies,type:jsonb,notnull"`
 	RubyVersion   string                       `bun:"ruby_version,notnull"`
@@ -177,9 +178,13 @@ func (s *Store) GetByFilename(ctx context.Context, tenantID, registryID, filenam
 		ColumnExpr("p.name AS name, v.*").
 		Join("JOIN rubygems_packages AS p ON p.id = v.package_id").
 		Where("p.tenant_id = ?", tenantID).
-		Where("p.registry_id = ?", registryID).
+		Where("v.registry_id = ?", registryID).
+		// The lower() condition is the unique index's; the exact one keeps the
+		// lookup case-sensitive.
+		Where("lower(v.filename) = lower(?)", filename).
+		Where("v.filename = ?", filename).
 		Where("v.state = ?", rubygemspackage.StateReady).
-		Where("p.name || '-' || v.version || CASE WHEN v.platform = 'ruby' THEN '' ELSE '-' || v.platform END || '.gem' = ?", filename).
+		Limit(1).
 		Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return rubygemspackage.NamedVersion{}, rubygemspackage.ErrNotFound
@@ -286,12 +291,14 @@ func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, name string
 			v.Dependencies = []rubygemspackage.Dependency{}
 		}
 		now := time.Now()
+		filename := v.Filename(pkgRow.Name)
 		claim = dbVersion{
 			TenantID:      tenantID,
 			RegistryID:    registryID,
 			PackageID:     pkgRow.ID,
 			Version:       v.Version,
 			Platform:      rubygemspackage.NormalizePlatform(v.Platform),
+			Filename:      filename,
 			VersionKey:    v.VersionKey,
 			Dependencies:  v.Dependencies,
 			RubyVersion:   v.RubyVersion,
@@ -324,6 +331,18 @@ func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, name string
 			return rubygemspackage.ErrVersionPending
 		case state == rubygemspackage.StateRemoved, state == rubygemspackage.StatePurged:
 			return rubygemspackage.ErrVersionRemoved
+		case errors.Is(err, sql.ErrNoRows):
+			// No row for this version: the file name is what collided.
+			taken, qerr := tx.NewSelect().Model((*dbVersion)(nil)).
+				Where("registry_id = ?", registryID).
+				Where("lower(filename) = lower(?)", filename).
+				Exists(ctx)
+			if qerr != nil {
+				return qerr
+			}
+			if taken {
+				return rubygemspackage.ErrFilenameTaken
+			}
 		}
 		return rubygemspackage.ErrVersionExists
 	})

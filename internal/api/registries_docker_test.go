@@ -94,7 +94,9 @@ func TestRegistries_DockerHubMirrorReportsCredentialState(t *testing.T) {
 		t.Fatalf("anonymous Docker Hub mirror: credential_recommended = %v, warnings = %d", recommended, warnings)
 	}
 
-	cred, err := e.creds.Create(t.Context(), "t1", upstreamcred.New{Name: "hub", Scheme: "basic", Username: "u", Secret: "s"})
+	cred, err := e.creds.Create(t.Context(), "t1", upstreamcred.New{
+		Name: "hub", Scheme: "basic", Username: "u", Secret: "s", AllowedUpstreams: []string{"https://registry-1.docker.io"},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

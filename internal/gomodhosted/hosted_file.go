@@ -8,6 +8,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -18,7 +19,9 @@ func (e *Handler) HostedFileServed(ctx context.Context, reg registries.Registry,
 	if rec.Path != "zip" || rec.Name == "" || module.CanonicalVersion(rec.Version) != rec.Version {
 		return false, nil
 	}
-	v, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, rec.Name, rec.Version)
+	// The store is keyed by the escaped path; a record names the module by its
+	// own path, or (an older record) by the escaped one.
+	v, err := e.Store.GetVersion(ctx, reg.TenantID, reg.ID, gomodpath.Escape(gomodpath.Canonical(rec.Name)), rec.Version)
 	if errors.Is(err, gomodpackage.ErrNotFound) {
 		return false, nil
 	}

@@ -120,6 +120,19 @@ func refuseTokenMinting(c *gin.Context) bool {
 	return true
 }
 
+// tokenNameProblem checks a token name a caller supplies: it must not be
+// blank and must not be the reserved bootstrap token name, in any case.
+func tokenNameProblem(name string) *FieldError {
+	trimmed := strings.TrimSpace(name)
+	switch {
+	case trimmed == "":
+		return &FieldError{Field: "name", Message: "is required"}
+	case strings.EqualFold(trimmed, auth.BootstrapTokenName):
+		return &FieldError{Field: "name", Message: "is reserved"}
+	}
+	return nil
+}
+
 // grantablePermissions returns requested as a sorted, deduplicated list, or
 // writes the response and reports false when it is empty or names a permission
 // the caller does not hold.

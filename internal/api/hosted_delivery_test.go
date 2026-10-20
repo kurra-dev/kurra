@@ -285,6 +285,9 @@ func TestServeHostedFile_Governance(t *testing.T) {
 		if got.Ecosystem != registries.NPM || got.Name != "left-pad" || got.Version != "1.0.0" {
 			t.Fatalf("blocklist asked about %+v, want npm left-pad 1.0.0", got)
 		}
+		if !got.Hosted {
+			t.Fatalf("blocklist asked about %+v, want the artifact marked hosted", got)
+		}
 	})
 	t.Run("a HEAD is refused too", func(t *testing.T) {
 		r := newHostedRig(t)

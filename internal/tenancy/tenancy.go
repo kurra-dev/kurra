@@ -111,13 +111,14 @@ type OrganizationProvisioner interface {
 // usage, but no longer the top-level billing entity that was before
 // Organization existed.
 type Tenant struct {
-	ID             string         `json:"id"`
-	OrganizationID string         `json:"organization_id"`
-	Name           string         `json:"name"`
-	Slug           string         `json:"slug"`
-	MaxUpstreams   int            `json:"max_upstreams"`
-	Settings       map[string]any `json:"settings,omitempty"`
-	CreatedAt      time.Time      `json:"created_at"`
+	ID             string `json:"id"`
+	OrganizationID string `json:"organization_id"`
+	Name           string `json:"name"`
+	Slug           string `json:"slug"`
+	MaxUpstreams   int    `json:"max_upstreams"`
+	// Settings is present in a response only when the caller may read settings.
+	Settings  map[string]any `json:"settings,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
 } //@name Tenant
 
 // User attributes API tokens to a person — provisioned either directly
@@ -277,16 +278,23 @@ type UserPage struct {
 
 // Store persists tenants, users, and memberships.
 type Store interface {
+	// CreateTenant applies no plan limit: it is for bootstrap, seeding and
+	// tests. Request handlers use CreateTenantWithinLimit.
 	CreateTenant(ctx context.Context, organizationID, name, slug string) (Tenant, error)
+	// CreateTenantWithinLimit is CreateTenant that refuses with
+	// *planlimit.Error when the organization already holds maxTenants live
+	// tenants (0 = unlimited), serialised per organization. It returns
+	// planlimit.ErrBusy when the organization's lock stays contended.
+	CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, maxTenants int) (Tenant, error)
 	GetTenant(ctx context.Context, id string) (Tenant, error)
 	// GetTenantBySlug looks up a Tenant by its (globally unique) slug
 	// rather than its generated id — used by internal/app/github_auth.go to
-	// find the tenant bootstrap() seeds (always slug "default") when no
-	// KURRA_GITHUB_DEFAULT_TENANT_ID is configured.
+	// find the tenant bootstrap() seeds (always slug "default") for GitHub
+	// join rules when no KURRA_GITHUB_DEFAULT_TENANT_ID is configured.
 	GetTenantBySlug(ctx context.Context, slug string) (Tenant, error)
 	// CountTenants is a deployment-wide count — used for bootstrap
 	// idempotency, and by internal/app/github_auth.go to confirm "exactly
-	// one tenant exists" before defaulting GitHub login to it.
+	// one tenant exists" before using it as the GitHub join tenant.
 	CountTenants(ctx context.Context) (int, error)
 	// CountTenantsForOrg counts tenants belonging to organizationID,
 	// distinct from CountTenants' deployment-wide count — backs
@@ -562,16 +570,28 @@ func ValidateSeverityFloors(proposedTenantSettings, orgSettings map[string]any) 
 // override rule.
 // See the architecture doc.
 func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantID string) (map[string]any, error) {
+	effective, _, err := resolveSettings(ctx, tenants, orgs, tenantID)
+	return effective, err
+}
+
+// resolveSettings returns tenantID's effective settings together with the
+// organization's own settings, before any tenant value is merged in. Callers
+// must not mutate either map.
+func resolveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantID string) (effective, orgSettings map[string]any, err error) {
 	tenant, err := tenants.GetTenant(ctx, tenantID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	organization, err := orgs.GetOrganization(ctx, tenant.OrganizationID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	orgSettings = maps.Clone(organization.Settings)
+	if orgSettings == nil {
+		orgSettings = map[string]any{}
 	}
 
-	effective := make(map[string]any, len(tenant.Settings)+len(organization.Settings))
+	effective = make(map[string]any, len(tenant.Settings)+len(organization.Settings))
 	maps.Copy(effective, tenant.Settings)
 	// An org-only key is never honoured from the tenant layer: its value
 	// decides whether an organization floor passes, so a tenant setting it
@@ -605,7 +625,7 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 		}
 		effective[k] = v // organization always overrides
 	}
-	return effective, nil
+	return effective, orgSettings, nil
 }
 
 // TokenMaxLifetimeDaysKey is the settings key for the maximum lifetime,

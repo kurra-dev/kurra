@@ -93,6 +93,16 @@ describe("Onboarding under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
+  it("has no untranslated text on an invite-only deployment", async () => {
+    stubApi({ ...info, can_create_organization: false });
+    const { container } = renderPage();
+    await screen.findByRole("heading", { level: 1 }, slow);
+    expect(
+      container.querySelector("[data-slot=onboarding-no-invite]"),
+    ).not.toBeNull();
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
   it("has no untranslated text for an unusable link", async () => {
     stubApi(null);
     const { container } = renderPage();

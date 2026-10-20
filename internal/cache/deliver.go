@@ -11,7 +11,9 @@ import (
 
 // DeliverOptions shape how Deliver answers.
 type DeliverOptions struct {
-	// Mode forces a fetch mode for a miss; nil uses the tenant's fetch_mode.
+	// Mode is the fetch mode a lower layer (a registry) asks for on a miss;
+	// nil uses the tenant's fetch_mode. A fetch_mode or fetch_mode_overrides
+	// entry the organization sets for the ecosystem takes precedence over it.
 	Mode *FetchMode
 	// Redirect asks for a presigned URL instead of the bytes. The caller
 	// sets it only for a GET of a redirectable route on a registry whose
@@ -40,10 +42,26 @@ type Delivery struct {
 // populated first and may then redirect; a direct-mode miss always streams.
 func (g *Gateway) Deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions) (Delivery, error) {
 	mode := g.tenantFetchMode(ctx, principal, art)
-	if opts.Mode != nil {
+	if opts.Mode != nil && !g.fetchModePinned(ctx, principal.TenantID, art.Ecosystem) {
 		mode = *opts.Mode
 	}
 	return g.deliver(ctx, principal, art, adapter, mode, opts)
+}
+
+// fetchModePinned reports whether the organization fixes art's fetch mode, so
+// a mode asked for by a lower layer is ignored. A lookup error counts as
+// pinned (the tenant-resolved mode then falls back to cache_first); a resolver
+// that cannot report the organization's settings counts as not pinned.
+func (g *Gateway) fetchModePinned(ctx context.Context, tenantID, ecosystem string) bool {
+	r, ok := g.Settings.(OrgSettingsResolver)
+	if !ok {
+		return false
+	}
+	org, err := r.OrgSettings(ctx, tenantID)
+	if err != nil {
+		return true
+	}
+	return OrgPinsFetchMode(org, ecosystem)
 }
 
 // presignForDelivery presigns key when opts ask for a redirect and the

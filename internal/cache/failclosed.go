@@ -24,16 +24,29 @@ func (e *ErrBlocklistUnavailable) Error() string {
 	return fmt.Sprintf("cache: governance check unavailable for %s", e.Artifact.CacheKey())
 }
 
+// lastKnownSettings is a SettingsResolver that can also say what it last read
+// for a tenant.
+type lastKnownSettings interface {
+	LastKnown(tenantID string) (map[string]any, bool)
+}
+
 // governanceFailsClosed reports whether the tenant's settings ask for a
-// blocklist lookup that fails to refuse. A settings lookup that fails is
-// treated as no: it must not turn a hiccup into a refusal.
+// blocklist lookup that fails to refuse. The posture exists for an outage,
+// which is also when the settings read fails, so a failed read holds to what
+// the tenant last asked for; a tenant never read before counts as no.
 func (g *Gateway) governanceFailsClosed(ctx context.Context, principal auth.Principal) bool {
 	if g.Settings == nil {
 		return false
 	}
 	effective, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
 	if err != nil {
-		return false
+		known, ok := g.Settings.(lastKnownSettings)
+		if !ok {
+			return false
+		}
+		if effective, ok = known.LastKnown(principal.TenantID); !ok {
+			return false
+		}
 	}
 	return settings.Bool(effective, GovernanceFailClosedKey)
 }

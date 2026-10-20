@@ -205,6 +205,10 @@ func (e *Engine) StatManifest(ctx context.Context, repo, ref string) (Manifest, 
 	var err error
 	if IsDigest(ref) {
 		m, err = e.meta.FindManifest(ctx, e.scope, repo, ref)
+		// A tag always names a manifest the gate accepted, so only digests are asked.
+		if err == nil {
+			err = e.readable(ctx, repo, m)
+		}
 	} else {
 		m, err = e.meta.FindTag(ctx, e.scope, repo, ref)
 	}
@@ -348,9 +352,15 @@ func (e *Engine) Referrers(ctx context.Context, repo, digest, artifactType strin
 	if err != nil {
 		return nil, err
 	}
-	out := make([]Descriptor, len(ms))
-	for i, m := range ms {
-		out[i] = Descriptor{MediaType: m.MediaType, Digest: m.Digest, Size: m.Size, ArtifactType: m.ArtifactType, Annotations: m.Annotations}
+	out := make([]Descriptor, 0, len(ms))
+	for _, m := range ms {
+		if err := e.readable(ctx, repo, m); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return nil, err
+		}
+		out = append(out, Descriptor{MediaType: m.MediaType, Digest: m.Digest, Size: m.Size, ArtifactType: m.ArtifactType, Annotations: m.Annotations})
 	}
 	return out, nil
 }

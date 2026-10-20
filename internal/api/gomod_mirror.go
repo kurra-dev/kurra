@@ -25,7 +25,9 @@ var goSumDBBaseURL func(host string) string
 
 // goMirrorArtifact is the artifact a mirror fetches through: scoped to the
 // registry for the cache key and carrying the registry's own upstream
-// credential.
+// credential. name and version are the module's own spelling
+// ("github.com/Azure/x", "v1.0.0-RC1"), the one every gate and control keys
+// on; the adapter writes the wire spelling.
 func goMirrorArtifact(reg registries.Registry, name, version, path string) registry.Artifact {
 	return registry.Artifact{
 		Ecosystem:            "go",
@@ -113,11 +115,13 @@ func writeGoMetadata(c *gin.Context, art registry.Artifact, res cache.MetadataRe
 }
 
 // serveGoMirrorMeta live-proxies module's @latest (a single version's .info
-// JSON) or @v/list (a newline-separated version list) — whichever metaPath
-// the handler matched — through the gateway: credentialed with the
-// registry's own upstream credential, rate-limited against the upstream's
-// own budget, coalesced, and served stale when the upstream is down. Neither
-// document contains upstream URLs, so there is nothing to rewrite.
+// JSON), @v/list (a newline-separated version list) or the .info of a version
+// query (a branch, a commit) — whichever metaPath the handler matched —
+// through the gateway: credentialed with the registry's own upstream
+// credential, rate-limited against the upstream's own budget, coalesced, and
+// served stale when the upstream is down. None of these documents contains
+// upstream URLs, so there is nothing to rewrite, and none is stored: the
+// answer to a query moves.
 func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escapedModule, metaPath string) {
 	principal := PrincipalFrom(c)
 	modulePath, ok := goUnescapeModule(escapedModule)
@@ -128,8 +132,14 @@ func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escap
 	if !checkGoMirrorDenied(c, deps, principal, reg, modulePath) {
 		return
 	}
-	art := goMirrorArtifact(reg, escapedModule, "", metaPath)
+	art := goMirrorArtifact(reg, modulePath, "", metaPath)
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
+		return
+	}
+	// A block on the whole module refuses its version lists too. These
+	// documents name no version, so a block on one version does not apply.
+	if err := deps.Gateway.CheckBlocklist(c.Request.Context(), principal, art); err != nil {
+		handleFetchError(c, deps, art, err)
 		return
 	}
 	adapter, ok := goMirrorAdapter(deps, reg)
@@ -142,19 +152,29 @@ func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escap
 		goMetadataFailed(c, art, err)
 		return
 	}
-	writeGoMetadata(c, art, res, "text/plain; charset=utf-8")
+	contentType := "text/plain; charset=utf-8"
+	if strings.HasSuffix(metaPath, ".info") {
+		contentType = "application/json; charset=utf-8"
+	}
+	writeGoMetadata(c, art, res, contentType)
 }
 
 // serveGoMirrorContent serves a version's .info, .mod or .zip through the
-// cache from the registry's own upstream. module and version are already
-// escaped by the go tool (uppercase as "!"+lowercase) and are passed through
-// as-is to the upstream and into the cache key, never re-escaped. Upstream
-// 404 and 410 are relayed as themselves: they are the only statuses a
-// GOPROXY list falls through on.
-func serveGoMirrorContent(c *gin.Context, deps Deps, reg registries.Registry, escapedModule, version, ext string) {
+// cache from the registry's own upstream. module and version arrive escaped
+// by the go tool (uppercase as "!"+lowercase); the artifact carries the
+// module's own spelling, and the object key stays in the escaped one so two
+// modules that differ only in case never share an object. Upstream 404 and
+// 410 are relayed as themselves: they are the only statuses a GOPROXY list
+// falls through on.
+func serveGoMirrorContent(c *gin.Context, deps Deps, reg registries.Registry, escapedModule, escapedVersion, ext string) {
 	principal := PrincipalFrom(c)
 	modulePath, ok := goUnescapeModule(escapedModule)
 	if !ok {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	version, err := module.UnescapeVersion(escapedVersion)
+	if err != nil {
 		c.String(http.StatusNotFound, "not found")
 		return
 	}
@@ -166,10 +186,10 @@ func serveGoMirrorContent(c *gin.Context, deps Deps, reg registries.Registry, es
 		c.String(http.StatusBadGateway, "mirror has no upstream")
 		return
 	}
-	art := goMirrorArtifact(reg, escapedModule, version, ext)
+	art := goMirrorArtifact(reg, modulePath, version, ext)
 	// The object lives under the registry's own prefix, so removing the
 	// registry removes it.
-	art.StorageKey = registries.MirrorPrefix(reg) + art.CacheKey()
+	art.StorageKey = registries.MirrorPrefix(reg) + gomodreg.ObjectKey(reg.ID, modulePath, version, ext)
 	class := registries.RouteMetadata
 	if ext == "zip" {
 		class = registries.RouteArtifact

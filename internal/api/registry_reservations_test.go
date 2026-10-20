@@ -293,7 +293,10 @@ func TestReservations_OverlapAndOrganisationIsolation(t *testing.T) {
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("cross-tenant overlap: %d %s", rec.Code, rec.Body.String())
 	}
-	for _, leak := range []string{first.ID, t1a.ID, "t1", "com.acme\""} {
+	if !strings.Contains(rec.Body.String(), "organization-wide reservation") {
+		t.Errorf("cross-tenant conflict does not say it is organization-wide: %s", rec.Body.String())
+	}
+	for _, leak := range []string{first.ID, t1a.ID, "t1", "com.acme\"", "another tenant"} {
 		if strings.Contains(rec.Body.String(), leak) {
 			t.Errorf("cross-tenant conflict leaks %q: %s", leak, rec.Body.String())
 		}

@@ -57,6 +57,11 @@ func TestCovers(t *testing.T) {
 		{registries.Go, "github.com/acme", "github.com/acme/tool/v2", true},
 		{registries.Go, "github.com/acme", "github.com/acmecorp/tool", false},
 		{registries.Go, "github.com/Acme", "github.com/acme/x", true},
+		// A GOPROXY-escaped name is the same module as its real path.
+		{registries.Go, "github.com/azure", "github.com/!azure/x", true},
+		{registries.Go, "github.com/Azure", "github.com/!azure/x", true},
+		{registries.Go, "github.com/azure/x", "github.com/Azure/x", true},
+		{registries.Go, "github.com/azurex", "github.com/!azure/x", false},
 
 		// OCI: repository-name prefix on path segments
 		{registries.Docker, "acme", "acme", true},
@@ -295,6 +300,8 @@ func TestNormalizePatternAndName(t *testing.T) {
 		{registries.Helm, "Acme*", "acme", "acme"},
 		{registries.RPM, "Acme", "Acme", "Acme"},
 		{registries.Maven, "Com.Acme", "com.acme", "com.acme"},
+		{registries.Go, "github.com/Azure/x", "github.com/azure/x", "github.com/azure/x"},
+		{registries.Go, "github.com/!azure/x", "github.com/azure/x", "github.com/azure/x"},
 	}
 	for _, tc := range tests {
 		got, err := NormalizePattern(tc.eco, tc.in)

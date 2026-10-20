@@ -57,9 +57,10 @@ func TestStore_FindHostedName(t *testing.T) {
 	publish(t2.ID, reg2, "example.com/!snake_!case")
 	publish(foreign, regForeign, "example.com/foreign/only")
 
+	scope := reservations.ScopeOrganization
 	find := func(tenant, exclude string, globs ...string) (reservations.HostedName, bool) {
 		t.Helper()
-		got, ok, err := f.store.FindHostedName(ctx, tenant, globs, exclude)
+		got, ok, err := f.store.FindHostedName(ctx, scope, tenant, globs, exclude)
 		if err != nil {
 			t.Fatalf("FindHostedName(%v): %v", globs, err)
 		}
@@ -71,6 +72,15 @@ func TestStore_FindHostedName(t *testing.T) {
 	if got, ok := find(t2.ID, reg2, "example.com/acme/*"); !ok || got.Name != "example.com/acme/widget" || got.RegistryID != reg1 || got.TenantID != t1.ID {
 		t.Fatalf("glob across tenants of the organisation: %+v, %v", got, ok)
 	}
+	// A tenant-scoped search reaches the caller's own tenant only.
+	scope = reservations.ScopeTenant
+	if _, ok := find(t2.ID, "", "example.com/acme/*"); ok {
+		t.Fatal("a tenant-scoped search found a sibling tenant's module")
+	}
+	if got, ok := find(t1.ID, "", "example.com/acme/*"); !ok || got.TenantID != t1.ID {
+		t.Fatalf("a tenant-scoped search missed the tenant's own module: %+v, %v", got, ok)
+	}
+	scope = reservations.ScopeOrganization
 	if got, ok := find(t2.ID, reg2, "example.com/acme"); ok {
 		t.Fatalf("a prefix glob without its wildcard matched a longer path: %+v", got)
 	}

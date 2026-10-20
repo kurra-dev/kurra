@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/netguard"
@@ -108,7 +110,39 @@ func safeCheckRedirect(req *http.Request, via []*http.Request) error {
 	if !netguard.IsSafeHostContext(req.Context(), req.URL.Hostname()) {
 		return fmt.Errorf("registry: redirect to %q blocked: not a safe fetch target", req.URL.Hostname())
 	}
+	// A stored credential belongs to the origin it was sent to. net/http
+	// would keep it across a subdomain, another port or a scheme downgrade.
+	if len(via) > 0 && via[0] != nil && req.Header.Get("Authorization") != "" && !keepsCredential(via[0].URL, req.URL) {
+		req.Header.Del("Authorization")
+	}
 	return nil
+}
+
+// keepsCredential reports whether a redirect from one URL to another may
+// carry the Authorization header: same scheme, host and port, or an
+// http-to-https upgrade of the same host with both ports at their defaults.
+func keepsCredential(from, to *url.URL) bool {
+	if from == nil || to == nil || !strings.EqualFold(from.Hostname(), to.Hostname()) {
+		return false
+	}
+	fp, tp := effectivePort(from), effectivePort(to)
+	switch {
+	case from.Scheme == to.Scheme:
+		return fp == tp
+	case from.Scheme == "http" && to.Scheme == "https":
+		return fp == "80" && tp == "443"
+	}
+	return false
+}
+
+func effectivePort(u *url.URL) string {
+	if p := u.Port(); p != "" {
+		return p
+	}
+	if u.Scheme == "https" {
+		return "443"
+	}
+	return "80"
 }
 
 // safeDialContext wraps base (nil means net.Dialer's own zero value) to
@@ -140,6 +174,9 @@ func safeDialContext(base func(ctx context.Context, network, addr string) (net.C
 				return nil, fmt.Errorf("registry: dial to %q blocked: not a safe fetch target", host)
 			}
 			return base(ctx, network, addr)
+		}
+		if netguard.IsCloudMetadataHostname(host) {
+			return nil, fmt.Errorf("registry: dial to %q blocked: not a safe fetch target", host)
 		}
 		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
 		if err != nil {

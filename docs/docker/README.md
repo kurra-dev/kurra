@@ -277,7 +277,9 @@ reservation, because it needs one exact name and a prefix is not.
 
 **Cross-registry rule.** A reservation is refused (`409`, naming the repository
 and the registry) when it covers a repository that another hosted registry of the
-organization holds a manifest in, live or removed; a repository whose manifests
+tenant holds a manifest in, live or removed (an organization-wide reservation
+also checks the other tenants, and its refusal names neither tenant, registry
+nor repository); a repository whose manifests
 are all purged no longer holds the name. A registry's own repositories never
 block its own reservation.
 
@@ -388,7 +390,9 @@ credential budget or a setting.
   `blob_fetch_mode: direct` (registry `settings`): the layer is streamed to
   the client while it is stored and the first pull of a layer is not scanned or
   held by policy first. Choosing or changing it is audited
-  (`registry.blob_fetch_mode`). Manifests are always cache-first.
+  (`registry.blob_fetch_mode`). A `fetch_mode` the organization sets (or a
+  `fetch_mode_overrides` entry for `docker`) applies instead of the mirror's
+  own setting. Manifests are always cache-first.
 - **Deny list.** A repository that a reservation of the organization covers
   (repository-name prefixes on `/` boundaries) is `403` `DENIED` on every route
   (manifests, blobs, `tags/list`, referrers, `HEAD` included) before the cache

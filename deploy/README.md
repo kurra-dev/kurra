@@ -49,17 +49,24 @@ curl -f http://localhost:8080/healthz
 ```
 
 kurra bootstraps a default organization/tenant and a one-time admin token
-the first time it starts against an empty database, and logs it — it is
-never shown again. Find it with:
+the first time it starts against an empty database. The token is never
+logged: its plaintext is written to a file (mode 0600, owned by the
+container user) inside the container, at `/var/lib/kurra/bootstrap-admin-token`
+unless you set `KURRA_BOOTSTRAP_TOKEN_FILE`. Read it right away, because the
+file lives on the container's filesystem and goes away if the container is
+recreated:
 
 ```sh
-docker compose logs kurra | grep "bootstrapped default organization"
+docker compose exec kurra cat /var/lib/kurra/bootstrap-admin-token
 ```
 
-The logged line includes `organization_id`, `tenant_id`, and
-`admin_token`. Use that token as a bearer token (or, for tools like `pip`
-that only speak HTTP Basic, as the Basic auth password) against every
-other route:
+The log line `bootstrapped default organization/tenant` names the file
+(`token_file`) and when the token expires (`KURRA_BOOTSTRAP_TOKEN_TTL`, 24h;
+it also stops working as soon as an attributed admin token exists). If the
+token is lost or expired before a real admin exists, mint a new one with
+`docker compose exec kurra /bootstrapreset`. Use the token as a bearer
+token (or, for tools like `pip` that only speak HTTP Basic, as the Basic
+auth password) against every other route:
 
 ```sh
 curl -H "Authorization: Bearer <token>" http://localhost:8080/npm/npmjs/left-pad
@@ -74,6 +81,19 @@ same address under `/dashboard/`.
 
 From the repo root, the same lifecycle is also available as Makefile
 targets: `make prod-up`, `make prod-down`, `make prod-pull`.
+
+The name `bootstrap-admin` is reserved for that one token: creating a
+personal token or a service-principal token under it, in any letter case,
+is refused with `422`. A personal token a user created under that name
+before this rule is left as it is (it is an ordinary attributed token and
+the bootstrap logic ignores it), but it is misleading in token lists and
+audit rows. List the live ones and revoke or recreate them under another
+name:
+
+```sql
+SELECT id, tenant_id, created_by FROM api_tokens
+WHERE lower(btrim(name)) = 'bootstrap-admin' AND created_by IS NOT NULL AND revoked_at IS NULL;
+```
 
 ## What's bundled vs. bring-your-own
 
@@ -169,6 +189,30 @@ docker build -f deploy/Dockerfile -t your-registry/kurra:vX.Y.Z .
 ```
 
 (equivalent to `make container-build` from the repo root, retagged).
+
+### Verifying the image
+
+A signature only proves something when you pin who signed it. Release
+images are signed by the release workflow at the tag; pass the identity
+and issuer explicitly:
+
+```sh
+cosign verify ghcr.io/kurra-dev/kurra:vX.Y.Z \
+  --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+cosign verify-attestation --type cyclonedx ghcr.io/kurra-dev/kurra:vX.Y.Z \
+  --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+Images signed by `ci.yml@refs/heads/main` are main-branch builds, not
+releases, and they also move `latest`, so `latest` is not "the last
+release"; use a `vX.Y.Z` tag. A tag is a mutable pointer: for an immutable
+deployment, pin the digest (`image.digest` in the Helm chart, or
+`image: ghcr.io/kurra-dev/kurra@sha256:...` in compose) that you verified.
+(Release signing has not run yet, so the exact certificate identity is
+unconfirmed until the first release; the release job verifies it itself.)
 
 ## Telemetry
 

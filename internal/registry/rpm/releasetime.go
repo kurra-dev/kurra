@@ -15,6 +15,11 @@ import (
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the time is the
+// repository's metadata file time. The build-time fallback is the builder's
+// own statement, which this classification does not cover.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRepository }
+
 // ReleaseVersion implements registry.ReleaseTimeAdapter: an rpm is keyed by its
 // repository-relative path, which is how the repository's primary metadata
 // names it (a version alone does not tell packages for several architectures

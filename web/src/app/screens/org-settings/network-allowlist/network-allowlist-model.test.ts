@@ -24,7 +24,7 @@ describe("checkPrefix: ranges", () => {
     ["192.168.1.0/24", "192.168.1.0/24"],
     ["172.16.0.0/12", "172.16.0.0/12"],
     ["100.64.0.0/11", "100.64.0.0/11"],
-    ["169.254.1.0/24", "169.254.1.0/24"],
+    ["fd20:ce::1", "fd20:ce::1/128"], // only fd20:ce::254 is bound
     ["fd00:abcd::/32", "fd00:abcd::/32"],
     ["FD00:ABCD:0:0:0:0:0:1", "fd00:abcd::1/128"],
     ["fe80::/10", "fe80::/10"],
@@ -52,11 +52,19 @@ describe("checkPrefix: ranges", () => {
     "169.254.169.254/32",
     "169.254.169.0/24",
     "169.254.0.0/16",
+    "169.254.1.0/24",
+    "169.254.170.2",
+    "169.254.170.0/24",
     "100.100.100.200",
+    "168.63.129.16",
+    "192.0.0.192",
+    "fd20:ce::254",
     // These blocked ranges contain a metadata address, so they can never be allowed whole.
     "100.64.0.0/10",
     "fc00::/7",
+    "fd20::/16",
     "fd00:ec2::254",
+    "fd00:ec2::253",
     "fd00:ec2::/32",
   ])("refuses %j as covering a cloud metadata address", (input) => {
     expect(ok(input)).toBe("problem:metadata");
@@ -110,6 +118,14 @@ describe("checkPrefix: hostnames", () => {
     ["LOCALHOST.", "reserved"],
     ["*.localhost", "reserved"],
     ["host.docker.internal", "reserved"],
+    ["gateway.docker.internal", "reserved"],
+    ["app.localhost", "reserved"],
+    // Cloud metadata names, with or without a wildcard.
+    ["metadata.google.internal", "reserved"],
+    ["*.metadata.google.internal", "reserved"],
+    ["instance-data.ec2.internal", "reserved"],
+    ["instance-data.eu-west-1.compute.internal", "reserved"],
+    ["metadata.goog", "reserved"],
   ])("refuses %j as %s", (input, problem) => {
     expect(ok(input)).toBe(`problem:${problem}`);
   });

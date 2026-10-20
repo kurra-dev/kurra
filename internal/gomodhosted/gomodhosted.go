@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -163,16 +164,17 @@ func (e *Handler) ServeMeta(c *gin.Context, reg registries.Registry, escapedModu
 		return
 	}
 
+	name := gomodpath.Canonical(escapedModule)
 	switch metaPath {
 	case "@v/list":
-		e.serveDoc(c, reg, escapedModule, "", "text/plain; charset=utf-8", listBody(versions), time.Time{})
+		e.serveDoc(c, reg, name, "", "text/plain; charset=utf-8", listBody(versions), time.Time{})
 	case "@latest":
 		latest, ok := pickLatest(versions)
 		if !ok {
 			c.String(http.StatusNotFound, "no versions published")
 			return
 		}
-		e.serveDoc(c, reg, escapedModule, latest.Version, "application/json; charset=utf-8", infoBody(latest), time.Time{})
+		e.serveDoc(c, reg, name, latest.Version, "application/json; charset=utf-8", infoBody(latest), time.Time{})
 	default:
 		c.String(http.StatusNotFound, "not found")
 	}
@@ -278,13 +280,14 @@ func (e *Handler) ServeContent(c *gin.Context, reg registries.Registry, escapedM
 		return
 	}
 
+	name := gomodpath.Canonical(escapedModule)
 	switch ext {
 	case "info":
-		e.serveDoc(c, reg, escapedModule, version, "application/json; charset=utf-8", infoBody(v), v.PublishedAt)
+		e.serveDoc(c, reg, name, version, "application/json; charset=utf-8", infoBody(v), v.PublishedAt)
 	case "mod":
-		e.serveDoc(c, reg, escapedModule, version, "text/plain; charset=utf-8", []byte(v.GoModContent), v.PublishedAt)
+		e.serveDoc(c, reg, name, version, "text/plain; charset=utf-8", []byte(v.GoModContent), v.PublishedAt)
 	case "zip":
-		e.serveZip(c, reg, escapedModule, v)
+		e.serveZip(c, reg, name, v)
 	default:
 		c.String(http.StatusNotFound, "not found")
 	}
@@ -292,10 +295,11 @@ func (e *Handler) ServeContent(c *gin.Context, reg registries.Registry, escapedM
 
 // zipArtifact is the gateway artifact for an uploaded module zip: its key is
 // derived from the content digest, under the registry's storage prefix.
-func zipArtifact(reg registries.Registry, escapedModule, version, digest string) registry.Artifact {
+// modulePath is the module's own spelling, the name every control keys on.
+func zipArtifact(reg registries.Registry, modulePath, version, digest string) registry.Artifact {
 	return registry.Artifact{
 		Ecosystem:  goModulePublishedEcosystem,
-		Name:       escapedModule,
+		Name:       modulePath,
 		Version:    version,
 		Path:       "zip",
 		StorageKey: gomodpackage.BlobKey(reg.ID, digest),
@@ -307,15 +311,15 @@ func zipArtifact(reg registries.Registry, escapedModule, version, digest string)
 // requests are answered from the version row. Delivery (stream, Range, or a
 // 307 to storage in redirect delivery mode) and governance are
 // api.ServeHostedFile's.
-func (e *Handler) serveZip(c *gin.Context, reg registries.Registry, escapedModule string, v gomodpackage.Version) {
+func (e *Handler) serveZip(c *gin.Context, reg registries.Registry, modulePath string, v gomodpackage.Version) {
 	c.Header("Cache-Control", cacheControl)
 	api.ServeHostedFile(c, e.Gateway, api.HostedFile{
-		Registry: reg, Artifact: zipArtifact(reg, escapedModule, v.Version, v.ContentDigest), Name: escapedModule, Version: v.Version,
+		Registry: reg, Artifact: zipArtifact(reg, modulePath, v.Version, v.ContentDigest), Name: modulePath, Version: v.Version,
 		Size: v.SizeBytes, ETag: `"` + v.ContentDigest + `"`, ModTime: v.PublishedAt,
 		ContentType: "application/zip", Class: registries.RouteArtifact,
 	}, api.HostedHooks{
-		Failed: func(err error) { e.zipFailed(c, escapedModule, v.Version, err) },
-		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, escapedModule, v.Version, n, redirected) },
+		Failed: func(err error) { e.zipFailed(c, modulePath, v.Version, err) },
+		Meter:  func(n int64, redirected bool) { e.meterRead(c, reg, modulePath, v.Version, n, redirected) },
 	})
 }
 

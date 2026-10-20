@@ -35,6 +35,10 @@ image:
   # trial, so an upgrade is a deliberate values change, not whatever the
   # chart's appVersion happens to be.
   tag: ""
+  # Optional immutable pin, e.g. "sha256:<64 hex>": rendered as
+  # repository:tag@digest (the runtime pulls by digest; the tag is kept for
+  # readability).
+  digest: ""
   pullPolicy: IfNotPresent
 
 # Only needed if image.repository points at a private registry.
@@ -294,6 +298,11 @@ env:
 extraEnv: []
 # - name: KURRA_GITHUB_CLIENT_ID
 #   value: "..."
+# GitHub login is invite-only unless a join rule admits new accounts:
+# - name: KURRA_GITHUB_JOIN_ORGS          # GitHub org logins or id:<number>
+#   value: "id:1234567"
+# - name: KURRA_GITHUB_JOIN_EMAIL_DOMAINS # domains whose every mailbox you control
+#   value: "acme.com"
 extraEnvFrom: []
 # - secretRef:
 #     name: my-github-oauth-secret
@@ -341,7 +350,12 @@ securityContext:
   # verifying a Terraform provider's attestations — a read-only root
   # filesystem would break that path. Mount an emptyDir at /tmp yourself
   # (extraVolumes/extraVolumeMounts below) and set this to true if you
-  # need a fully read-only root filesystem.
+  # need a fully read-only root filesystem. The first-run admin token is
+  # also written under the root filesystem (KURRA_BOOTSTRAP_TOKEN_FILE,
+  # default /var/lib/kurra/bootstrap-admin-token), so mount an emptyDir at
+  # /var/lib/kurra as well. If you override runAsUser the pod can no longer
+  # write there and the first start fails fast naming that setting; point
+  # KURRA_BOOTSTRAP_TOKEN_FILE at a writable path instead.
 
 # -----------------------------------------------------------------------
 # Probes — both liveness and readiness hit /healthz, matching what

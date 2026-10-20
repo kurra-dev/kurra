@@ -12,6 +12,10 @@ import (
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the index's
+// created field is written by whoever runs the index tool.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByPublisher }
+
 // ReleaseVersion implements registry.ReleaseTimeAdapter: a chart archive and
 // its provenance file are keyed by the chart's version. The index is not a
 // package file.

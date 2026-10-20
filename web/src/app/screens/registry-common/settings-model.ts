@@ -590,7 +590,7 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.fetch-mode-help",
             message:
-              "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. Changes to this setting are recorded in the audit log.",
+              "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log.",
             comment:
               "Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first and Direct are the two option names.",
           }),

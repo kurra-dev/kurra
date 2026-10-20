@@ -78,6 +78,31 @@ func TestSettingsWrite_AFarUnknownKeyIsAcceptedAndReported(t *testing.T) {
 	}
 }
 
+// floor_exceptions decides whether an organization's floors bind a tenant's
+// exceptions, so a tenant cannot set it for itself; the organization can, with
+// a valid value, and the write is audited with the value.
+func TestFloorExceptions_OrgOnlyAndChecked(t *testing.T) {
+	if rec := putTenantSettingsRaw(t, `{"settings":{"floor_exceptions":"allow"}}`); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Body.String(), "floor_exceptions") {
+		t.Fatalf("tenant PUT: status = %d, want 422 naming the key (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	store := settingsOrgStore{&fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}}
+	if rec := patchSettings(t, Deps{Org: store}, `{"settings":{"floor_exceptions":"sometimes"}}`); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("org PATCH, bad value: status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if rec := patchSettings(t, Deps{Org: store}, `{"settings":{"floor_exceptions":"allow"}}`); rec.Code != http.StatusOK {
+		t.Fatalf("org PATCH: status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if got := store.organizations["org1"].Settings["floor_exceptions"]; got != "allow" {
+		t.Fatalf("stored floor_exceptions = %v", got)
+	}
+
+	if got := settingsAuditDetail(map[string]any{"floor_exceptions": "forbid"}); !strings.Contains(got, "floor_exceptions=forbid") {
+		t.Fatalf("audit detail = %q, want the value recorded", got)
+	}
+}
+
 func TestSettingsPatch_ChecksTheKeysBeingSet(t *testing.T) {
 	store := settingsOrgStore{&fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}}
 	if rec := patchSettings(t, Deps{Org: store}, `{"settings":{"advisory_block_enable":true}}`); rec.Code != http.StatusUnprocessableEntity {

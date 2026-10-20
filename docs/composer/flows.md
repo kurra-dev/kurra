@@ -17,7 +17,7 @@ sequenceDiagram
     CG->>CG: reserved name? 403 before anything else
     CG->>CG: composer.NewForUpstream(UpstreamURL), built per request
     CG->>GW: FetchMetadataLiveStale(artifact{RegistryID, credential id}, adapter)
-    GW->>Up: GET /p2/psr/log.json (credentialed if the registry references one)
+    GW->>Up: GET /p2/psr/log.json (credentialed if the registry references one, bound to this upstream by allowed_upstreams)
     Up-->>GW: JSON, dist.url -> https://api.github.com/repos/...
     GW-->>CG: bytes (last good copy kept, served stale if the upstream fails)
     CG->>CG: every dist.url -> {base}/composer/packagist/dists/psr/log/{reference}.zip

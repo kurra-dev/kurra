@@ -80,7 +80,8 @@ three is the crate's name key (lowercase, `_` read as `-`).
 `AllVersionsPurged(tenant, name)` (true when no version of the crate in any of
 the tenant's registries is in a state other than `purged`, or there is no row)
 and `FindHostedName` (a crate whose name key matches reservation globs in
-another hosted registry of the organisation that still has a non-purged
+another hosted registry (of the tenant, or of the organisation for an
+organization-wide reservation) that still has a non-purged
 version). Both are registered per ecosystem in `cmd/kurra`
 (`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The Cargo
 prober (`internal/cargohosted.Prober`) and `catalog.PrefixChecker` (is

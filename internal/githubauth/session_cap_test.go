@@ -33,7 +33,7 @@ func TestSignInAfterOnboarding_EndsNoLaterThanTheSessionItCameFrom(t *testing.T)
 	signIn := func(notAfter time.Time) error {
 		c, _ := gin.CreateTestContext(httptest.NewRecorder())
 		c.Request = httptest.NewRequest(http.MethodPost, "/oauth/github/onboarding", nil)
-		return h.SignInAfterOnboarding(c, "u1", "t1", Profile{}, notAfter, time.Time{})
+		return h.SignInAfterOnboarding(c, "u1", "t1", Profile{}, notAfter, session.Origin{})
 	}
 
 	if err := signIn(time.Now().Add(time.Minute)); err != nil {

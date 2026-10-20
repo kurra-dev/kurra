@@ -362,8 +362,9 @@ A hosted registry reserves id prefixes. A prefix is made of whole
 dot-separated segments and is compared case-insensitively: reserving `Acme`
 covers `Acme`, `Acme.Core` and `acme.core.deep`, but not `AcmeExtra`; the
 notation nuget.org uses, a trailing `.*` (`Acme.*`), means the same. Reservations
-are unique across the organisation: no two hosted registries of one organisation
-may reserve overlapping prefixes. They are managed with the shared reservation
+made organization-wide are unique across the organisation: no two hosted
+registries of one organisation may reserve overlapping prefixes (a tenant
+admin's reservation binds only its own tenant). They are managed with the shared reservation
 routes (see [api.md](api.md#namespace-admin-api)).
 
 **Strict mode.** It is on by default for a hosted registry: a push whose id no

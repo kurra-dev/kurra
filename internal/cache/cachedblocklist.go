@@ -3,10 +3,12 @@ package cache
 import (
 	"context"
 	"log/slog"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/shardmap"
@@ -24,9 +26,11 @@ import (
 const blocklistCacheTTL = 30 * time.Second
 
 const (
-	// blocklistStaleTTL bounds how long past its TTL a verdict may still
-	// stand in for a lookup that is failing.
-	blocklistStaleTTL = 15 * time.Minute
+	// blocklistStaleBlockTTL bounds how long past its TTL a Block may still
+	// stand in for a lookup that is failing. Only a Block is kept this way:
+	// they are rare, and an outage must not lift one. An Allow or Warn is
+	// never used in place of an answer.
+	blocklistStaleBlockTTL = 24 * time.Hour
 	// defaultBlocklistCacheMaxEntries bounds the cache's memory.
 	defaultBlocklistCacheMaxEntries = 100_000
 	// blocklistSweepInterval is how often expired entries are removed.
@@ -68,8 +72,9 @@ type BlocklistInvalidator interface {
 //
 // A verdict is cached regardless of its Decision (Allow/Warn/Block
 // alike). inner.Check errors are never cached — a lookup hiccup must not
-// calcify into a wrong answer for the next TTL window; instead the last
-// verdict is used while the lookup is failing.
+// calcify into a wrong answer for the next TTL window. While the lookup is
+// failing, the last Block is still enforced; an earlier Allow or Warn is not
+// used, so the caller sees the error and applies the tenant's posture.
 //
 // The entries are held in a sharded map: every request reads it, so one lock
 // over the whole cache would serialize them all, and a sweep or an
@@ -141,10 +146,11 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 
 		verdict, err := c.inner.Check(checkCtx, principal, art)
 		if err != nil {
-			// The last verdict still holds while the lookup is down: an
-			// outage must not lift a block that was in force a moment ago.
-			if stale, ok := c.lastKnown(key); ok {
-				slog.WarnContext(ctx, "blocklist lookup failed, using the last known verdict", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+			// An outage must not lift a block that was in force a moment
+			// ago. Nothing weaker stands in: the caller applies the
+			// tenant's posture to the error.
+			if stale, ok := c.lastBlock(key); ok {
+				slog.WarnContext(ctx, "blocklist lookup failed, keeping the last known block", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
 				return stale, nil
 			}
 			return policy.Verdict{}, err
@@ -168,11 +174,11 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 	})
 }
 
-// lastKnown returns key's verdict if it expired no longer ago than
-// blocklistStaleTTL.
-func (c *CachedBlocklistChecker) lastKnown(key string) (policy.Verdict, bool) {
+// lastBlock returns key's verdict if it is a Block that expired no longer ago
+// than blocklistStaleBlockTTL.
+func (c *CachedBlocklistChecker) lastBlock(key string) (policy.Verdict, bool) {
 	entry, ok := c.entries.Load(key)
-	if !ok || time.Now().After(entry.expiresAt.Add(blocklistStaleTTL)) {
+	if !ok || entry.verdict.Decision != policy.Block || time.Now().After(entry.expiresAt.Add(blocklistStaleBlockTTL)) {
 		return policy.Verdict{}, false
 	}
 	return entry.verdict, true
@@ -187,7 +193,10 @@ func (c *CachedBlocklistChecker) sweepIfDue(now time.Time) {
 		return
 	}
 	go c.entries.DeleteFunc(func(_ string, e blocklistCacheEntry) bool {
-		return now.After(e.expiresAt.Add(blocklistStaleTTL))
+		if e.verdict.Decision == policy.Block {
+			return now.After(e.expiresAt.Add(blocklistStaleBlockTTL))
+		}
+		return now.After(e.expiresAt)
 	})
 }
 
@@ -205,8 +214,18 @@ func (c *CachedBlocklistChecker) sweepIfDue(now time.Time) {
 func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 	c.gen.Add(1)
 	c.entries.DeleteFunc(func(_ string, e blocklistCacheEntry) bool {
-		return e.tenantID == tenantID && e.ecosystem == ecosystem && e.name == name
+		return e.tenantID == tenantID && e.ecosystem == ecosystem && sameInvalidationName(ecosystem, e.name, name)
 	})
+}
+
+// sameInvalidationName reports whether a cached verdict for entryName is
+// affected by a change to name's override. A Go module's override applies to
+// its escaped and its real spelling, and a block to every letter case.
+func sameInvalidationName(ecosystem, entryName, name string) bool {
+	if ecosystem == "go" {
+		return strings.EqualFold(gomodpath.Canonical(entryName), gomodpath.Canonical(name))
+	}
+	return entryName == name
 }
 
 // InvalidateTenant drops every cached verdict for tenantID: a change to its
@@ -243,6 +262,11 @@ func blocklistCacheKey(tenantID string, art registry.Artifact) string {
 	}
 	if art.FactsUnreadable {
 		key += "|unreadable"
+	}
+	// A hosted file and a mirrored one of the same name are judged on
+	// different terms and must not share a verdict.
+	if art.Hosted {
+		key += "|hosted"
 	}
 	return key
 }

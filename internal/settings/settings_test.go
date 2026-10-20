@@ -83,6 +83,38 @@ func TestCheck_EnumValuesAreChecked(t *testing.T) {
 	}
 }
 
+func TestFloorExceptions_OrgOnlyEnum(t *testing.T) {
+	if !IsOrgOnly(KeyFloorExceptions) {
+		t.Fatal("floor_exceptions must be settable only by an organization")
+	}
+	for _, v := range []string{"forbid", "allow"} {
+		if problems, _ := Check(map[string]any{KeyFloorExceptions: v}); len(problems) != 0 {
+			t.Errorf("%q: problems %v", v, problems)
+		}
+	}
+	for _, v := range []any{"require_org_approval", "sometimes", true} {
+		if problems, _ := Check(map[string]any{KeyFloorExceptions: v}); len(problems) != 1 {
+			t.Errorf("%v: problems %v, want one", v, problems)
+		}
+	}
+}
+
+func TestMinAgeFirstSeen_OrgOnlyEnum(t *testing.T) {
+	if !IsOrgOnly(KeyMinAgeFirstSeen) {
+		t.Fatal("min_age_first_seen must be settable only by an organization")
+	}
+	for _, v := range []string{"enforce", "off"} {
+		if problems, _ := Check(map[string]any{KeyMinAgeFirstSeen: v}); len(problems) != 0 {
+			t.Errorf("%q: problems %v", v, problems)
+		}
+	}
+	for _, v := range []any{"strict", "on", true} {
+		if problems, _ := Check(map[string]any{KeyMinAgeFirstSeen: v}); len(problems) != 1 {
+			t.Errorf("%v: problems %v, want one", v, problems)
+		}
+	}
+}
+
 // A key one or two edits from a known one is a typo: the setting would be
 // stored and never read.
 func TestCheck_ANearMissOfAKnownKeyIsATypo(t *testing.T) {

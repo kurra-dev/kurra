@@ -67,13 +67,6 @@ func (g *Gateway) FetchWithAdapterAndMode(ctx context.Context, principal auth.Pr
 	return g.fetchWithMode(ctx, principal, art, adapter)
 }
 
-// FetchWithAdapterMode is FetchWithAdapter with the fetch mode decided by the
-// caller instead of the tenant's settings, for a registry that carries its
-// own mode.
-func (g *Gateway) FetchWithAdapterMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
-	return g.fetchMode(ctx, principal, art, adapter, mode)
-}
-
 func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
 	return g.fetchMode(ctx, principal, art, adapter, g.tenantFetchMode(ctx, principal, art))
 }
@@ -90,7 +83,9 @@ func (g *Gateway) tenantFetchMode(ctx context.Context, principal auth.Principal,
 	return FetchModeCacheFirst
 }
 
-// fetchMode is deliver for a caller that always wants the bytes.
+// fetchMode is deliver for a caller that always wants the bytes. A
+// caller-chosen mode never reaches it from outside the package: Deliver is the
+// only path that accepts one, and it applies the organization's pin.
 func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
 	d, err := g.deliver(ctx, principal, art, adapter, mode, DeliverOptions{})
 	return d.Body, d.Hit, err

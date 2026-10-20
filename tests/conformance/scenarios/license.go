@@ -12,7 +12,18 @@ var needsLicense = []engine.Capability{engine.CapLicense}
 // scenario ends.
 func licensePolicy(c *engine.Ctx, mode string, expressions ...string) {
 	c.T.Helper()
-	c.Admin("PUT", "/license-policy", map[string]any{"mode": mode, "expressions": expressions}, nil)
+	licensePolicyUnknown(c, mode, "", expressions...)
+}
+
+// licensePolicyUnknown is licensePolicy with the policy's unknown_action set
+// ("" leaves it to the default).
+func licensePolicyUnknown(c *engine.Ctx, mode, unknownAction string, expressions ...string) {
+	c.T.Helper()
+	body := map[string]any{"mode": mode, "expressions": expressions}
+	if unknownAction != "" {
+		body["unknown_action"] = unknownAction
+	}
+	c.Admin("PUT", "/license-policy", body, nil)
 	c.Cleanup(func(ctx context.Context) error {
 		_, err := c.Stack.Admin(ctx, "DELETE", "/license-policy", nil, nil)
 		return err
@@ -77,14 +88,56 @@ func licenseScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "license-unknown-is-allowed",
+			Name:        "license-compound-license-is-judged-by-its-parts",
 			Category:    "license",
 			Profile:     "enterprise-public",
 			Needs:       needsLicense,
-			Description: "A version whose license cannot be read is never refused, whatever the policy says.",
+			Description: "With a deny-list, a license that joins a denied one with AND is refused, and one that offers it as an OR alternative installs.",
+			Run: func(c *engine.Ctx) {
+				both := c.Fixture(engine.FixtureSimple)
+				either := c.Fixture(engine.FixtureLarge)
+				c.Licenses(map[string]string{both.Name: "MIT AND GPL-3.0-only", either.Name: "MIT OR GPL-3.0-only"})
+				licensePolicy(c, "deny", "GPL-3.0-only")
+
+				require451(c, artifactResource(both), "GPL-3.0-only")
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, both))
+				engine.RequirePresence(c.T, c, both, engine.Absent)
+
+				c.FreshClient()
+				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, either))
+				engine.RequirePresence(c.T, c, either, engine.Intact)
+			},
+		},
+		{
+			Name:        "license-unknown-is-refused-by-default",
+			Category:    "license",
+			Profile:     "enterprise-public",
+			Needs:       needsLicense,
+			Description: "A version whose license cannot be read is refused under the default policy, in allow mode and in deny mode.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
+				c.Licenses(map[string]string{ref.Name: "not an spdx license"})
 				licensePolicy(c, "allow", "MIT")
+				require451(c, artifactResource(ref), "license")
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Absent)
+
+				licensePolicy(c, "deny", "GPL-3.0-only")
+				c.FreshClient()
+				require451(c, artifactResource(ref), "license")
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+			},
+		},
+		{
+			Name:        "license-unknown-allowed-when-chosen",
+			Category:    "license",
+			Profile:     "enterprise-public",
+			Needs:       needsLicense,
+			Description: "A policy with unknown_action allow lets a version whose license cannot be read through.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				c.Licenses(map[string]string{ref.Name: "not an spdx license"})
+				licensePolicyUnknown(c, "allow", "allow", "MIT")
 
 				engine.RequireSuccess(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Intact)
@@ -152,11 +205,13 @@ func licenseScenarios() []*engine.Scenario {
 			Category:    "license",
 			Profile:     "enterprise-public",
 			Needs:       needsLicense,
-			Description: "A policy with an unknown mode, no licenses, or an entry that is not an SPDX expression is rejected.",
+			Description: "A policy with an unknown mode or unknown_action, no licenses, an entry that is not an SPDX license, or an entry that joins licenses is rejected.",
 			Run: func(c *engine.Ctx) {
 				for _, body := range []map[string]any{
 					{"mode": "maybe", "expressions": []string{"MIT"}},
+					{"mode": "deny", "expressions": []string{"MIT"}, "unknown_action": "warn"},
 					{"mode": "deny", "expressions": []string{}},
+					{"mode": "deny", "expressions": []string{"GPL-3.0-only OR AGPL-3.0-only"}},
 					{"mode": "deny", "expressions": []string{"not a license ((("}},
 				} {
 					status, err := c.Stack.Admin(c.Ctx, "PUT", "/license-policy", body, nil)

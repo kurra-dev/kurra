@@ -69,7 +69,7 @@ func baseHandler() *Handler {
 	return &Handler{
 		Store: fakeStore{}, Tenancy: fakeTenancy{}, Org: fakeOrg{}, Sessions: fakeSessions{},
 		Config: Config{
-			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1",
+			ClientID: "gh-id", ClientSecret: "gh-secret", DefaultTenantID: "t1", Join: JoinPolicy{Any: true},
 			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
 		},
 	}

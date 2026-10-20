@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -219,13 +220,72 @@ func TestAdapterFetch_EscapesVersionInURL(t *testing.T) {
 	defer srv.Close()
 
 	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
-	art := registry.Artifact{Ecosystem: "go", Name: "github.com/foo/bar", Version: "v1#x%2Fy", Path: "info"}
-	rc, err := a.Fetch(context.Background(), art)
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
+	for _, tc := range []struct{ version, wantPath string }{
+		{"v1#x%2fy", "/github.com/foo/bar/@v/v1#x%2fy.info"},
+		{"v1#x%2Fy", "/github.com/foo/bar/@v/v1#x%2!fy.info"},
+	} {
+		art := registry.Artifact{Ecosystem: "go", Name: "github.com/foo/bar", Version: tc.version, Path: "info"}
+		rc, err := a.Fetch(context.Background(), art)
+		if err != nil {
+			t.Fatalf("Fetch: %v", err)
+		}
+		rc.Close()
+		if gotPath != tc.wantPath || gotQuery != "" {
+			t.Fatalf("version %q: upstream path = %q query = %q, want %q", tc.version, gotPath, gotQuery, tc.wantPath)
+		}
 	}
-	rc.Close()
-	if gotPath != "/github.com/foo/bar/@v/v1#x%2Fy.info" || gotQuery != "" {
-		t.Fatalf("upstream path = %q query = %q, want the version passed through literally", gotPath, gotQuery)
+}
+
+// A module's own spelling is written in the wire spelling on every upstream
+// request; an already-escaped one is not escaped twice.
+func TestAdapter_WritesTheWireSpelling(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+	a := &Adapter{Upstream: srv.URL, Client: srv.Client()}
+	ctx := context.Background()
+
+	for _, name := range []string{"github.com/Azure/x", "github.com/!azure/x"} {
+		rc, err := a.Fetch(ctx, registry.Artifact{Name: name, Version: "v1.0.0-RC1", Path: "mod"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rc.Close()
+		if _, err := a.FetchMetadata(ctx, registry.Artifact{Name: name, Path: "@latest"}, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.FetchMetadata(ctx, registry.Artifact{Name: name, Path: "@v/Master.info"}, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.Exists(ctx, registry.Artifact{Name: name}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{
+		"/github.com/!azure/x/@v/v1.0.0-!r!c1.mod",
+		"/github.com/!azure/x/@latest",
+		"/github.com/!azure/x/@v/!master.info",
+		"/github.com/!azure/x/@v/list",
+	}
+	want = append(want, want...)
+	if !slices.Equal(paths, want) {
+		t.Fatalf("upstream paths = %q, want %q", paths, want)
+	}
+}
+
+func TestObjectKey_IsTheEscapedCacheKey(t *testing.T) {
+	got := ObjectKey("reg1", "github.com/Azure/x", "v1.0.0-RC1", "zip")
+	want := registry.Artifact{Ecosystem: "go", RegistryID: "reg1", Name: "github.com/!azure/x", Version: "v1.0.0-!r!c1", Path: "zip"}.CacheKey()
+	if got != want {
+		t.Fatalf("ObjectKey = %q, want %q", got, want)
+	}
+	if got == ObjectKey("reg1", "github.com/azure/x", "v1.0.0-RC1", "zip") {
+		t.Fatal("modules that differ in case share an object key")
+	}
+	if got != ObjectKey("reg1", "github.com/!azure/x", "v1.0.0-!r!c1", "zip") {
+		t.Fatal("the escaped spelling must give the same key")
 	}
 }

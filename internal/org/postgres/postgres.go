@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/kurra-dev/kurra/internal/org"
 )
@@ -58,13 +59,19 @@ func (s *Store) CreateOrganization(ctx context.Context, name string) (org.Organi
 func (s *Store) GetOrganization(ctx context.Context, id string) (org.Organization, error) {
 	row := new(dbOrganization)
 	err := s.db.NewSelect().Model(row).Where("id = ? AND deleted_at IS NULL", id).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) {
+	// A malformed id (22P02) names no organization either.
+	if errors.Is(err, sql.ErrNoRows) || isInvalidUUID(err) {
 		return org.Organization{}, org.ErrNotFound
 	}
 	if err != nil {
 		return org.Organization{}, err
 	}
 	return row.toDomain(), nil
+}
+
+func isInvalidUUID(err error) bool {
+	var pgErr pgdriver.Error
+	return errors.As(err, &pgErr) && pgErr.Field('C') == "22P02"
 }
 
 func (s *Store) SetSettings(ctx context.Context, id string, settings map[string]any) error {

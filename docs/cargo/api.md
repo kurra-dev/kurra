@@ -81,7 +81,7 @@ Crate names compare with `-` and `_` as one character and case folded.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact crate name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a crate another hosted registry holds, or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact crate name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a crate another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
 | `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "cargo", "name": "serde"}`: records the override (who and when), idempotent. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=cargo` | Lists the tenant's overrides. |

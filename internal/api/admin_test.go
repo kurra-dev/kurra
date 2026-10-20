@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -110,6 +111,15 @@ type fakeAdminTenancyStore struct {
 
 func (f *fakeAdminTenancyStore) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
 	return tenancy.Tenant{ID: "new-tenant", OrganizationID: organizationID, Name: name, Slug: slug}, nil
+}
+
+// CreateTenantWithinLimit refuses once tenantsPerOrg reaches max (0 =
+// unlimited), the way the Postgres store's count does.
+func (f *fakeAdminTenancyStore) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, max int) (tenancy.Tenant, error) {
+	if max > 0 && f.tenantsPerOrg >= max {
+		return tenancy.Tenant{}, &planlimit.Error{Resource: planlimit.Tenants, Limit: max, Used: f.tenantsPerOrg}
+	}
+	return f.CreateTenant(ctx, organizationID, name, slug)
 }
 
 func (f *fakeAdminTenancyStore) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {

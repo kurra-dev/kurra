@@ -19,6 +19,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -33,13 +34,14 @@ import (
 // @Description	screen can show who's signing in before any form submission.
 // @Tags			oauth
 // @Produce		json
-// @Param			token	query	string	true	"Signed onboarding token from the redirect"
-// @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool,pending_invite=pendingInviteInfo}
+// @Param			X-Kurra-Token	header	string	true	"Signed onboarding token from the redirect"
+// @Success		200	{object}	object{login=string,name=string,avatar_url=string,has_existing_membership=bool,can_create_organization=bool,pending_invite=pendingInviteInfo}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing/invalid/expired token"
 // @Router			/oauth/github/onboarding [get]
 func githubOnboardingInfoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		t, err := githubauth.PeekOnboardingToken(c.Query("token"))
+		c.Header("Cache-Control", "no-store")
+		t, err := githubauth.PeekOnboardingToken(c.GetHeader(onboardingTokenHeader))
 		if err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid or expired token")
 			return
@@ -49,6 +51,9 @@ func githubOnboardingInfoHandler(deps Deps) gin.HandlerFunc {
 			"name":                    t.Name,
 			"avatar_url":              t.AvatarURL,
 			"has_existing_membership": t.IsAdditionalOrganization,
+			// Self-signup is what lets a visitor create an organization; an
+			// invite-only deployment shows the invite and nothing else.
+			"can_create_organization": deps.GitHubAuth.Config.AllowSignup,
 		}
 		if invite, tenant, ok := deps.GitHubAuth.PendingInvite(c.Request.Context(), t); ok {
 			resp["pending_invite"] = pendingInviteInfo{
@@ -91,6 +96,7 @@ type acceptInviteBody struct {
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: no verified email on the GitHub account"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: no such pending invite"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid/expired/already-used token"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error: the single-use store is unavailable"
 // @Router			/oauth/github/onboarding/accept-invite [post]
 func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -111,10 +117,9 @@ func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "no such pending invite")
 			return
 		}
-		t, err := githubauth.ParseAndConsumeOnboardingToken(body.Token)
+		t, err := githubauth.ParseAndConsumeOnboardingToken(ctx, deps.OAuthCodes, body.Token)
 		if err != nil {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
-				FieldError{Field: "token", Message: err.Error()})
+			writeTokenConsumeError(c, err, "github onboarding: record token use")
 			return
 		}
 		userID, tenantID, err := deps.GitHubAuth.AcceptInvite(ctx, t, body.InviteID)
@@ -129,12 +134,14 @@ func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 		case errors.As(err, &seatErr):
 			writeSeatLimit(c, seatErr)
 			return
+		case WriteLimitError(c, err):
+			return
 		case err != nil:
 			WriteInternalError(c, err, "github onboarding: accept invite")
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t.NotAfter, t.AuthTime) {
+		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -186,14 +193,13 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		t, err := githubauth.ParseAndConsumeOnboardingToken(body.Token)
+		ctx := c.Request.Context()
+		t, err := githubauth.ParseAndConsumeOnboardingToken(ctx, deps.OAuthCodes, body.Token)
 		if err != nil {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
-				FieldError{Field: "token", Message: err.Error()})
+			writeTokenConsumeError(c, err, "github onboarding: record token use")
 			return
 		}
 
-		ctx := c.Request.Context()
 		userID, tenantID, err := deps.GitHubAuth.CompleteOnboarding(ctx, t, orgName, tenantName)
 		if errors.Is(err, githubauth.ErrEmailRequired) || errors.Is(err, githubauth.ErrSignupDisabled) {
 			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
@@ -204,19 +210,35 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t.NotAfter, t.AuthTime) {
+		if !signInAfterOnboarding(c, deps, userID, tenantID, profile, t) {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
 }
 
+// onboardingTokenHeader carries the signed onboarding / select-organization
+// token on the two lookup endpoints, so it never appears in a URL.
+const onboardingTokenHeader = "X-Kurra-Token"
+
+// writeTokenConsumeError answers a failed ParseAndConsume*: a single-use
+// store failure is a server fault, anything else a bad token.
+func writeTokenConsumeError(c *gin.Context, err error, what string) {
+	if errors.Is(err, githubauth.ErrTokenStoreUnavailable) {
+		WriteInternalError(c, err, what)
+		return
+	}
+	WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
+		FieldError{Field: "token", Message: err.Error()})
+}
+
 // signInAfterOnboarding creates the session an onboarding step ends in,
-// capped at notAfter and carrying authTime (the originating sign-in lineage)
-// when the token was minted from a session, writing the error and reporting
-// false when it cannot.
-func signInAfterOnboarding(c *gin.Context, deps Deps, userID, tenantID string, profile githubauth.Profile, notAfter, authTime time.Time) bool {
-	err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, notAfter, authTime)
+// capped at the token's NotAfter and carrying its originating sign-in
+// lineage when the token was minted from a session, writing the error and
+// reporting false when it cannot.
+func signInAfterOnboarding(c *gin.Context, deps Deps, userID, tenantID string, profile githubauth.Profile, t githubauth.OnboardingToken) bool {
+	origin := session.Origin{AuthTime: t.AuthTime, RootUserID: t.RootUserID}
+	err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, t.NotAfter, origin)
 	switch {
 	case errors.Is(err, githubauth.ErrSessionExpired):
 		WriteError(c, http.StatusUnauthorized, CodeUnauthorized, err.Error())
@@ -257,14 +279,15 @@ type organizationChoice struct {
 // @Description	the original callback and this read.
 // @Tags			oauth
 // @Produce		json
-// @Param			token	query	string	true	"Signed select-organization token from the redirect"
+// @Param			X-Kurra-Token	header	string	true	"Signed select-organization token from the redirect"
 // @Success		200	{object}	object{login=string,name=string,avatar_url=string,organizations=[]organizationChoice}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing/invalid/expired token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/oauth/github/select-organization [get]
 func githubSelectOrganizationInfoHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		t, err := githubauth.PeekSelectOrganizationToken(c.Query("token"))
+		c.Header("Cache-Control", "no-store")
+		t, err := githubauth.PeekSelectOrganizationToken(c.GetHeader(onboardingTokenHeader))
 		if err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid or expired token")
 			return
@@ -344,14 +367,13 @@ func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		t, err := githubauth.ParseAndConsumeSelectOrganizationToken(body.Token)
+		ctx := c.Request.Context()
+		t, err := githubauth.ParseAndConsumeSelectOrganizationToken(ctx, deps.OAuthCodes, body.Token)
 		if err != nil {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
-				FieldError{Field: "token", Message: err.Error()})
+			writeTokenConsumeError(c, err, "github select-organization: record token use")
 			return
 		}
 
-		ctx := c.Request.Context()
 		userID, tenantID, err := deps.GitHubAuth.CompleteSelectOrganization(ctx, t, body.OrganizationID)
 		if errors.Is(err, githubauth.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "no membership in that organization")
@@ -362,12 +384,26 @@ func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		profile := githubauth.Profile{Login: t.Login, Name: t.Name, AvatarURL: t.AvatarURL}
-		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, time.Time{}, time.Time{}); err != nil {
+		// The session is no newer than the GitHub sign-in the token proves, so a
+		// revoke since then fences it. Clamped to now against clock skew between
+		// the replica that signed the token and this one.
+		origin := session.Origin{AuthTime: clampToNow(t.IssuedAt, time.Now())}
+		if err := deps.GitHubAuth.SignInAfterOnboarding(c, userID, tenantID, profile, time.Time{}, origin); err != nil {
 			WriteInternalError(c, err, "github select-organization: create session")
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
 	}
+}
+
+// clampToNow returns t, or now if t is later: a token signed by a replica
+// whose clock runs ahead must not mint a session dated after a revocation
+// stamp written now.
+func clampToNow(t, now time.Time) time.Time {
+	if t.After(now) {
+		return now
+	}
+	return t
 }
 
 type selectOrganizationNewOrgBody struct {
@@ -394,28 +430,30 @@ type selectOrganizationNewOrgBody struct {
 // @Param			body	body	selectOrganizationNewOrgBody	true	"the select-organization token"
 // @Success		200	{object}	object{onboarding_token=string}
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid/expired/already-used token"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error: the single-use store is unavailable"
 // @Router			/oauth/github/select-organization/new-organization [post]
-func githubSelectOrganizationNewOrgHandler(c *gin.Context) {
-	var body selectOrganizationNewOrgBody
-	if err := c.ShouldBindJSON(&body); err != nil {
-		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
-		return
-	}
+func githubSelectOrganizationNewOrgHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var body selectOrganizationNewOrgBody
+		if err := c.ShouldBindJSON(&body); err != nil {
+			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
 
-	t, err := githubauth.ParseAndConsumeSelectOrganizationToken(body.Token)
-	if err != nil {
-		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid, expired, or already-used token",
-			FieldError{Field: "token", Message: err.Error()})
-		return
-	}
+		t, err := githubauth.ParseAndConsumeSelectOrganizationToken(c.Request.Context(), deps.OAuthCodes, body.Token)
+		if err != nil {
+			writeTokenConsumeError(c, err, "github select-organization: record token use")
+			return
+		}
 
-	onboardingToken := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
-		Subject:                  t.Subject,
-		Email:                    t.Email,
-		Login:                    t.Login,
-		Name:                     t.Name,
-		AvatarURL:                t.AvatarURL,
-		IsAdditionalOrganization: true,
-	})
-	c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})
+		onboardingToken := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
+			Subject:                  t.Subject,
+			Email:                    t.Email,
+			Login:                    t.Login,
+			Name:                     t.Name,
+			AvatarURL:                t.AvatarURL,
+			IsAdditionalOrganization: true,
+		})
+		c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})
+	}
 }

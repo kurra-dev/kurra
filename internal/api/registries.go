@@ -141,6 +141,8 @@ func writeRegistryError(c *gin.Context, err error, what string) {
 		validationFailure(c, "ecosystem", "needs hostname addressing, but this deployment has no registry base domain configured")
 	case errors.Is(err, registries.ErrAddressingChange):
 		validationFailure(c, "settings", "would change how the registry is addressed, which is immutable")
+	case errors.Is(err, registries.ErrCredentialNotBound):
+		validationFailure(c, "upstream_credential_id", "is not bound to this upstream_url")
 	case errors.Is(err, registries.ErrInvalid):
 		validationFailure(c, "body", strings.TrimPrefix(err.Error(), registries.ErrInvalid.Error()+": "))
 	default:
@@ -189,21 +191,36 @@ func checkUpstreamURL(c *gin.Context, raw string) bool {
 }
 
 // checkCredentialRef verifies the tenant owns the referenced upstream
-// credential, writing a 422 and returning false if not.
-func checkCredentialRef(c *gin.Context, deps Deps, tenantID, id string) bool {
+// credential and returns it, writing a 422 and returning false if not.
+func checkCredentialRef(c *gin.Context, deps Deps, tenantID, id string) (upstreamcred.Credential, bool) {
 	if deps.UpstreamCredentials == nil {
 		WriteInternalError(c, errors.New("upstream credential store not configured"), "check upstream credential")
-		return false
+		return upstreamcred.Credential{}, false
 	}
-	_, err := deps.UpstreamCredentials.Get(c.Request.Context(), tenantID, id)
+	cred, err := deps.UpstreamCredentials.Get(c.Request.Context(), tenantID, id)
 	switch {
 	case err == nil:
-		return true
+		return cred, true
 	case errors.Is(err, upstreamcred.ErrNotFound):
 		validationFailure(c, "upstream_credential_id", "does not name an upstream credential of this tenant")
 	default:
 		WriteInternalError(c, err, "check upstream credential")
 	}
+	return upstreamcred.Credential{}, false
+}
+
+// checkCredentialBinding writes a 422 and returns false when upstreamURL is
+// outside the credential's allowed_upstreams. field names what the caller
+// changed: upstream_credential_id when attaching, else upstream_url.
+func checkCredentialBinding(c *gin.Context, cred upstreamcred.Credential, upstreamURL, field string) bool {
+	if upstreamcred.BoundTo(cred.AllowedUpstreams, upstreamURL) {
+		return true
+	}
+	msg := "is not covered by the credential's allowed_upstreams"
+	if len(cred.AllowedUpstreams) == 0 {
+		msg = "names a credential that has no allowed_upstreams; bind it with its secret first"
+	}
+	validationFailure(c, field, msg)
 	return false
 }
 
@@ -213,45 +230,6 @@ func checkCredentialRef(c *gin.Context, deps Deps, tenantID, id string) bool {
 func requireCredentialsWrite(c *gin.Context) bool {
 	if !HasPermission(PrincipalFrom(c), rbac.PermissionCredentialsWrite) {
 		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission: changing a mirror's upstream credential requires "+string(rbac.PermissionCredentialsWrite))
-		return false
-	}
-	return true
-}
-
-// checkMirrorQuota writes a 403 quota_exceeded and returns false when the
-// tenant already holds its limit of active mirrors. The limit is the lower
-// of the tenant's own non-zero value and the license's; 0 is unlimited.
-func checkMirrorQuota(c *gin.Context, deps Deps, tenantID string) bool {
-	ctx := c.Request.Context()
-	limit := 0
-	if deps.Tenancy != nil {
-		tenant, err := deps.Tenancy.GetTenant(ctx, tenantID)
-		if err != nil {
-			WriteInternalError(c, err, "tenant lookup")
-			return false
-		}
-		limit = tenant.MaxUpstreams
-	}
-	if deps.Entitlement != nil {
-		limits, err := deps.Entitlement.LimitsFor(ctx, PrincipalFrom(c).OrganizationID)
-		if err != nil {
-			WriteInternalError(c, err, "entitlement lookup")
-			return false
-		}
-		if limits.MaxUpstreams > 0 && (limit <= 0 || limits.MaxUpstreams < limit) {
-			limit = limits.MaxUpstreams
-		}
-	}
-	if limit <= 0 {
-		return true
-	}
-	n, err := deps.Registries.CountMirrors(ctx, tenantID)
-	if err != nil {
-		WriteInternalError(c, err, "count mirror registries")
-		return false
-	}
-	if n >= limit {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, fmt.Sprintf("tenant has reached its upstream limit (%d)", limit))
 		return false
 	}
 	return true
@@ -291,10 +269,11 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Param			body		body	createRegistryRequest	true	"Registry"
 // @Success		201	{object}	registries.Registry
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached, or the license does not include hosted registries"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: slug already used"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, ecosystem, kind or upstream, or an unknown credential"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		503	{object}	ErrorEnvelope	"internal_error: other mirror changes in the tenant held it too long; retry after the Retry-After delay"
 // @Router			/api/v1/tenants/{tenant_id}/registries [post]
 func createRegistryHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -340,6 +319,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			}
 			retentionDays = *req.RetentionDays
 		}
+		maxMirrors := 0 // a hosted registry has no mirror ceiling
 		switch kind {
 		case registries.KindMirror:
 			if !checkUpstreamURL(c, req.UpstreamURL) {
@@ -348,14 +328,19 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			if req.UpstreamCredentialID != "" && !requireCredentialsWrite(c) {
 				return
 			}
-			if req.UpstreamCredentialID != "" && !checkCredentialRef(c, deps, tenantID, req.UpstreamCredentialID) {
-				return
+			if req.UpstreamCredentialID != "" {
+				cred, ok := checkCredentialRef(c, deps, tenantID, req.UpstreamCredentialID)
+				if !ok || !checkCredentialBinding(c, cred, req.UpstreamURL, "upstream_credential_id") {
+					return
+				}
 			}
 			if req.StrictMode != nil {
 				validationFailure(c, "strict_mode", "applies to hosted registries only")
 				return
 			}
-			if !checkMirrorQuota(c, deps, tenantID) {
+			var err error
+			if maxMirrors, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
+				WriteInternalError(c, err, "upstream limit")
 				return
 			}
 		case registries.KindHosted:
@@ -368,12 +353,15 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
-		created, err := deps.Registries.Create(c.Request.Context(), registries.Registry{
+		created, err := deps.Registries.CreateWithinLimit(c.Request.Context(), registries.Registry{
 			TenantID: tenantID, Ecosystem: req.Ecosystem, Kind: kind, Slug: req.Slug,
 			DisplayName: req.DisplayName, Settings: req.Settings, RetentionDays: retentionDays,
 			UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
 			StrictMode: req.StrictMode,
-		})
+		}, maxMirrors)
+		if WriteLimitError(c, err) {
+			return
+		}
 		if err != nil {
 			writeRegistryError(c, err, "create registry")
 			return
@@ -626,8 +614,32 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			!requireCredentialsWrite(c) {
 			return
 		}
-		if req.UpstreamCredentialID != nil && *req.UpstreamCredentialID != "" &&
-			!checkCredentialRef(c, deps, tenantID, *req.UpstreamCredentialID) {
+		// The credential that will be attached after this change must be
+		// bound to the upstream it will be sent to; a PATCH that only
+		// detaches skips the check.
+		effCredID, effURL := current.UpstreamCredentialID, current.UpstreamURL
+		if req.UpstreamCredentialID != nil {
+			effCredID = *req.UpstreamCredentialID
+		}
+		if req.UpstreamURL != nil {
+			effURL = *req.UpstreamURL
+		}
+		if effCredID != "" && (req.UpstreamURL != nil || req.UpstreamCredentialID != nil) {
+			cred, ok := checkCredentialRef(c, deps, tenantID, effCredID)
+			if !ok {
+				return
+			}
+			field := "upstream_url"
+			if req.UpstreamCredentialID != nil {
+				field = "upstream_credential_id"
+			}
+			if !checkCredentialBinding(c, cred, effURL, field) {
+				recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, current, " refused=credential_not_bound")
+				return
+			}
+		}
+
+		if !resetMirrorHistory(c, deps, current, req) {
 			return
 		}
 
@@ -653,6 +665,29 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		updated.Environment = registryEnvironment(c.Request.Context(), deps, updated.TenantID)
 		c.JSON(http.StatusOK, updated)
 	}
+}
+
+// resetMirrorHistory tells Deps.MirrorUpstreamChanged that a mirror is about
+// to be pointed at a different upstream, or given a different credential
+// (which can reveal a different feed at the same URL), so what was learned
+// about versions from the old one is not carried over. It runs before the
+// registry is updated: a failure leaves the registry unchanged. It returns
+// false after writing the response.
+func resetMirrorHistory(c *gin.Context, deps Deps, current registries.Registry, req updateRegistryRequest) bool {
+	if deps.MirrorUpstreamChanged == nil || current.Kind != registries.KindMirror {
+		return true
+	}
+	urlChanged := req.UpstreamURL != nil &&
+		strings.TrimRight(*req.UpstreamURL, "/") != strings.TrimRight(current.UpstreamURL, "/")
+	credentialChanged := req.UpstreamCredentialID != nil && *req.UpstreamCredentialID != current.UpstreamCredentialID
+	if !urlChanged && !credentialChanged {
+		return true
+	}
+	if err := deps.MirrorUpstreamChanged(c.Request.Context(), current); err != nil {
+		WriteInternalError(c, err, "reset mirror release history")
+		return false
+	}
+	return true
 }
 
 // MirrorCache is what the registry routes need to know about a mirror's
@@ -854,16 +889,20 @@ func deleteRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
 // @Description	within its retention period can be restored; an active one is a 409, and so is one
 // @Description	whose retention has ended or that was purged. Allowed whatever the license state.
+// @Description	Restoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the
+// @Description	state and retention checks come first, so a mirror past its retention is a 409 even when
+// @Description	the tenant is full.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			registry_id	path	string	true	"Registry ID"
 // @Success		200	{object}	registries.Registry
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: not removed, retention ended, or purged"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		503	{object}	ErrorEnvelope	"internal_error: other mirror changes in the tenant held it too long; retry after the Retry-After delay"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/restore [post]
 func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -876,10 +915,17 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "restore registry")
 			return
 		}
-		if current.Kind == registries.KindMirror && current.State == registries.StateRemoved && !checkMirrorQuota(c, deps, tenantID) {
+		maxMirrors := 0 // a hosted registry has no mirror ceiling
+		if current.Kind == registries.KindMirror {
+			if maxMirrors, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
+				WriteInternalError(c, err, "upstream limit")
+				return
+			}
+		}
+		restored, err := deps.Registries.RestoreWithinLimit(c.Request.Context(), tenantID, c.Param("registry_id"), time.Now(), maxMirrors)
+		if WriteLimitError(c, err) {
 			return
 		}
-		restored, err := deps.Registries.Restore(c.Request.Context(), tenantID, c.Param("registry_id"), time.Now())
 		if err != nil {
 			writeRegistryError(c, err, "restore registry")
 			return

@@ -37,16 +37,18 @@ sequenceDiagram
 Everything from here on picks up right after that last step, inside
 `provision`.
 
-## First login, fixed-tenant deployment (`KURRA_GITHUB_DEFAULT_TENANT_ID` set)
+## First login, admitted by the join policy (`KURRA_GITHUB_JOIN_*`)
 
 ```mermaid
 sequenceDiagram
     participant CG as kurra
+    participant GH as api.github.com
     participant DB as Postgres
 
     CG->>DB: GetIdentity(external_subject="12345") -> not found
-    CG->>DB: FindPendingInviteByLogin("octocat") -> not found
-    Note over CG: Config.DefaultTenantID is set -> provisionIntoDefaultTenant
+    CG->>GH: GET /user/emails -> verified addresses
+    Note over CG: joinAllowed: users, then verified email domains, then (if JOIN_ORGS) GET /user/memberships/orgs
+    Note over CG: a rule matched -> provisionIntoDefaultTenant
     CG->>DB: CreateUser(DefaultTenantID, "a@example.com")
     CG->>DB: AddMembership(user, DefaultTenantID, DefaultRole)
     CG->>DB: CreateIdentity("12345", user.ID, profile)
@@ -55,34 +57,15 @@ sequenceDiagram
     CG-->>CG: 302 -> next cookie, or /dashboard/
 ```
 
-## First login, matched by a pending invite
+## First login, invite-only deployment (the default)
 
-Checked *before* the fixed-tenant/self-signup branch, regardless of
-which mode is configured: a pre-authorized invite (created via the
-admin API, keyed by GitHub login) skips both interactive screens
-entirely and resolves synchronously, the same shape as the fixed-tenant
-path above but sourcing tenant/role from the invite instead of `Config`:
-
-```mermaid
-sequenceDiagram
-    participant CG as kurra
-    participant DB as Postgres
-
-    CG->>DB: GetIdentity(external_subject="12345") -> not found
-    CG->>DB: FindPendingInviteByLogin("octocat") -> Invite{TenantID, Role}
-    CG->>DB: CreateUser(invite.TenantID, "a@example.com")
-    CG->>DB: AddMembership(user, invite.TenantID, invite.Role)
-    CG->>DB: CreateIdentity("12345", user.ID, profile)
-    CG->>DB: ConsumeInvite(invite.ID)
-    CG->>DB: CreateSession(...) -> kurra_session cookie
-    CG-->>CG: 302 -> next cookie, or /dashboard/
-```
-
-## First login, self-signup deployment (`KURRA_GITHUB_ALLOW_SIGNUP=true`, no fixed tenant)
-
-No invite, no fixed tenant to join: `provision` can't resolve a
-tenant synchronously, so it hands the browser off to an interactive
-screen instead of guessing an organization name:
+With no join rule that matches, an account is let in only through an
+invite (created via the admin API, keyed by GitHub login and bound to the
+account's numeric id) or self-signup. The invite is never joined by the
+bare sign-in: `provision` hands the browser to the onboarding screen,
+which shows it and joins only when the person accepts. Without an invite
+and without self-signup the account is refused with a 403 and an
+`auth.failure` audit event:
 
 ```mermaid
 sequenceDiagram
@@ -90,13 +73,43 @@ sequenceDiagram
     participant CG as kurra
     participant DB as Postgres
 
-    CG->>DB: GetIdentity / FindPendingInviteByLogin -> both not found
-    Note over CG: AllowSignup, DefaultTenantID empty -> ErrOnboardingRequired
-    CG->>CG: token = SignOnboardingToken({subject, email, login, name, avatar_url})
-    CG-->>Br: 302 -> /dashboard/onboarding?token=...
+    CG->>DB: GetIdentity(external_subject="12345") -> not found
+    Note over CG: no join rule matched (or none configured)
+    CG->>DB: pending invite for ("octocat", id 12345)?
+    alt invite found
+        CG-->>Br: 302 -> /dashboard/onboarding#token=...
+        Br->>CG: GET /oauth/github/onboarding (X-Kurra-Token: ...)
+        CG-->>Br: 200 {login, ..., can_create_organization: false, pending_invite}
+        Br->>CG: POST /oauth/github/onboarding/accept-invite {token, invite_id}
+        CG->>DB: CreateUser / AddMembership(invite.TenantID, invite.Role)
+        CG->>DB: CreateIdentity("12345", user.ID, profile)
+        CG->>DB: ConsumeInvite(invite.ID)
+        CG-->>Br: 200 {"ok": true} (Set-Cookie: kurra_session)
+    else no invite, no self-signup
+        CG->>DB: record auth.failure (login, id)
+        CG-->>Br: 403
+    end
+```
 
-    Br->>CG: GET /oauth/github/onboarding?token=...
-    CG-->>Br: 200 {login, name, avatar_url, has_existing_membership: false}
+## First login, self-signup deployment (`KURRA_GITHUB_ALLOW_SIGNUP=true`)
+
+No join rule matched and no invite (or the person declines it): `provision`
+can't resolve a tenant synchronously, so it hands the browser off to an
+interactive screen instead of guessing an organization name:
+
+```mermaid
+sequenceDiagram
+    participant Br as Browser
+    participant CG as kurra
+    participant DB as Postgres
+
+    CG->>DB: GetIdentity / pending invite -> both not found
+    Note over CG: not admitted, AllowSignup -> ErrOnboardingRequired
+    CG->>CG: token = SignOnboardingToken({subject, email, login, name, avatar_url})
+    CG-->>Br: 302 -> /dashboard/onboarding#token=...
+
+    Br->>CG: GET /oauth/github/onboarding (X-Kurra-Token: ...)
+    CG-->>Br: 200 {login, name, avatar_url, has_existing_membership: false, can_create_organization: true}
     Note over Br: renders "Signed in as octocat" + org/tenant name form
 
     Br->>CG: POST /oauth/github/onboarding {token, org_name, tenant_name}
@@ -112,8 +125,8 @@ sequenceDiagram
 ```
 
 The organization's creator is always made `RoleAdmin` of it: this path
-ignores `KURRA_GITHUB_DEFAULT_ROLE` entirely, which only applies on the
-fixed-tenant path above.
+ignores `KURRA_GITHUB_DEFAULT_ROLE` entirely, which only applies to
+accounts the join policy admits.
 
 ## Returning login, one organization
 
@@ -155,17 +168,17 @@ sequenceDiagram
     CG->>DB: ListOrganizationsForUser("u1", limit=2) -> 2+ records
     Note over CG: ErrSelectOrganizationRequired
     CG->>CG: token = SignSelectOrganizationToken({user_id, subject, email, login, ...})
-    CG-->>Br: 302 -> /dashboard/select-organization?token=...
+    CG-->>Br: 302 -> /dashboard/select-organization#token=...
 
-    Br->>CG: GET /oauth/github/select-organization?token=...
+    Br->>CG: GET /oauth/github/select-organization (X-Kurra-Token: ...)
     CG->>DB: ListOrganizationsForUser + CountTenantsForOrg + GetMembership per org
     CG-->>Br: 200 {login, name, avatar_url, organizations: [{id, name, role, tenant_count}, ...]}
     Note over Br: renders an organization picker
 
     Br->>CG: POST /oauth/github/select-organization {token, organization_id}
-    CG->>CG: ParseAndConsumeSelectOrganizationToken(token)
+    CG->>DB: ParseAndConsumeSelectOrganizationToken(token): record its nonce in oauth_consumed_codes (shared by every replica)
     CG->>DB: ListTenantsForUserInOrg(user_id, organization_id, limit=1) — re-verified server-side
-    CG->>DB: CreateSession(user_id, tenant.ID, ...) -> kurra_session cookie
+    CG->>DB: CreateSession(user_id, tenant.ID, auth_time = the token's issue time) -> kurra_session cookie
     CG-->>Br: 200 {"ok": true} (Set-Cookie: kurra_session)
 ```
 
@@ -184,10 +197,10 @@ sequenceDiagram
     participant CG as kurra
 
     Br->>CG: POST /oauth/github/select-organization/new-organization {token}
-    CG->>CG: ParseAndConsumeSelectOrganizationToken(token) — this token is now spent
+    CG->>DB: ParseAndConsumeSelectOrganizationToken(token) — this token is now spent, on every replica
     CG->>CG: onboarding_token = SignOnboardingToken({..., ExistingUserID: t.UserID})
     CG-->>Br: 200 {"onboarding_token": "..."}
-    Br->>Br: navigate to /dashboard/onboarding?token=<onboarding_token>
+    Br->>Br: navigate to /dashboard/onboarding#token=<onboarding_token>
 ```
 
 From here it's the same `POST /oauth/github/onboarding` as the
@@ -220,7 +233,7 @@ ever sees a generic `500` error page (`writeInternalErrorPage`: a
 fixed, branded HTML page; the real error is logged server-side, never
 shown). This is self-healing, not a stuck state:
 
-- On the fixed-tenant/invite path, retrying `GET /oauth/github/login`
+- On the join-policy path, retrying `GET /oauth/github/login`
   re-runs the whole OAuth exchange, and `provision` takes the
   *returning-login* branch this time: `GetIdentity` finds the row
   already written, and only `CreateSession` runs.

@@ -471,6 +471,16 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCacheRecords(t *testing.T) {
 			t.Fatal("a refused upload was recorded")
 		}
 
+		// A zip cached for a module with capitals in its path is found under
+		// the escaped key the mirror stores it under.
+		e.recordCachedModule(t, "example.com/Pub/Mixed")
+		e.upstream.setStatus("example.com/pub/mixed", http.StatusServiceUnavailable)
+		rec = e.uploadTo(t, router, e.hosted, "example.com/Pub/Mixed", "v1.0.0")
+		requireStatus(t, rec, http.StatusConflict)
+		if msg := errMessage(t, rec); !strings.Contains(msg, "cache holds a record") {
+			t.Fatalf("path with capitals and a cached zip: %s", msg)
+		}
+
 		// A cached module whose path only shares the prefix is no record.
 		e.recordCachedModule(t, "example.com/pub/ink-extra")
 		e.upstream.setStatus("example.com/pub/ink", http.StatusServiceUnavailable)
@@ -700,12 +710,12 @@ func TestGuardrail_ReservationsOnlyWarn(t *testing.T) {
 	})
 }
 
-// The prober asks for the escaped path as given and in lowercase when that
+// The prober asks for the module path as given and in lowercase when that
 // differs.
 func TestProberSpellings(t *testing.T) {
 	for name, want := range map[string][]string{
 		"example.com/foo":            {"example.com/foo"},
-		"github.com/BurntSushi/toml": {"github.com/!burnt!sushi/toml", "github.com/burntsushi/toml"},
+		"github.com/BurntSushi/toml": {"github.com/BurntSushi/toml", "github.com/burntsushi/toml"},
 		"example.com/a_b":            {"example.com/a_b"},
 		"not a path":                 nil,
 	} {

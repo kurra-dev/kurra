@@ -17,6 +17,7 @@ const cred = (
   tenant_id: "t1",
   name: id,
   scheme: "bearer",
+  allowed_upstreams: ["https://registry.example.com"],
   created_at: "2026-03-01T10:00:00Z",
   updated_at: "2026-03-01T10:00:00Z",
   secret_rotated_at: "2026-03-01T10:00:00Z",

@@ -127,9 +127,10 @@ type ociMirror struct {
 	tenantID     string
 	credentialID string
 	// blobFetchMode is the mirror's own blob_fetch_mode, empty when it sets
-	// none and the tenant's fetch_mode applies. An explicit value wins in
-	// both directions: direct streams a layer that is not cached yet while
-	// storing it; cache_first stores, scans and gates it first.
+	// none and the tenant's fetch_mode applies. An explicit value wins over
+	// the tenant's in both directions: direct streams a layer that is not
+	// cached yet while storing it; cache_first stores, scans and gates it
+	// first. A fetch_mode the organization sets for docker wins over it.
 	blobFetchMode string
 }
 

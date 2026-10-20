@@ -4,7 +4,9 @@ import { reg } from "../registry-common/registries-stub";
 import {
   applyFilters,
   mirrorLink,
+  parseAllowedUpstreams,
   sortRows,
+  validateAllowedUpstreams,
   usageFromCredentials,
   validateName,
   validateSecret,
@@ -22,6 +24,7 @@ const cred = (
   tenant_id: "t1",
   name,
   scheme,
+  allowed_upstreams: ["https://registry.example.com"],
   created_at: "2026-03-01T10:00:00Z",
   updated_at: "2026-03-01T10:00:00Z",
   secret_rotated_at: "2026-03-01T10:00:00Z",
@@ -85,6 +88,39 @@ describe("links and search state", () => {
     expect(mirrorLink("/m", reg({ id: "x", state: "purged" }))).toBe(
       "/m?mirror=x&state=purged",
     );
+  });
+
+  it("reads allowed upstreams one per line, trimmed, without blanks or repeats", () => {
+    expect(
+      parseAllowedUpstreams(
+        "  https://a.example.com \r\n\r\nhttps://b.example.com/x\nhttps://a.example.com",
+      ),
+    ).toEqual(["https://a.example.com", "https://b.example.com/x"]);
+    expect(parseAllowedUpstreams("  \n ")).toEqual([]);
+  });
+
+  it("checks allowed upstreams the way the server does", () => {
+    expect(validateAllowedUpstreams([])).toBe("required");
+    expect(
+      validateAllowedUpstreams(
+        Array.from({ length: 26 }, (_, i) => `https://h${i}.example.com`),
+      ),
+    ).toBe("too-many");
+    for (const bad of [
+      "registry.example.com",
+      "ftp://registry.example.com",
+      "https://u:p@registry.example.com",
+      "https://registry.example.com/a?x=1",
+      "https://registry.example.com/a#f",
+      "https://registry.example.com/a?",
+    ])
+      expect(validateAllowedUpstreams([bad])).toBe("invalid");
+    expect(
+      validateAllowedUpstreams([
+        "https://registry.example.com",
+        "http://10.0.0.1:8080/repo/a",
+      ]),
+    ).toBeNull();
   });
 
   it("drops a malformed search value", () => {

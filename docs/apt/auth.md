@@ -84,7 +84,8 @@ A mirror registry references a shared upstream credential
 (`internal/upstreamcred`, `upstream_credential_id` on the registry). A
 public Debian/Ubuntu mirror needs none; a private vendor repo might need Basic,
 bearer, or a raw header: the tenant picks `Scheme` when configuring the
-credential. The credential is attached on the cache-through path (pool files,
+credential, and `allowed_upstreams` (required) names the URL prefixes it may be
+sent to; the mirror's `upstream_url` must lie at or below one. The credential is attached on the cache-through path (pool files,
 by-hash index files) and on the live-proxied `InRelease`/`Release`/`Packages`
 path, so there is no metadata-versus-content credential gap. A mirror whose
 credential cannot be resolved makes no request at all (502), and the credential

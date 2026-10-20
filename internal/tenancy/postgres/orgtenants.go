@@ -10,6 +10,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -128,51 +129,65 @@ func (s *Store) GetDeletedTenant(ctx context.Context, organizationID, id string)
 }
 
 func (s *Store) RestoreTenant(ctx context.Context, organizationID, id string) (tenancy.Tenant, error) {
+	return s.RestoreTenantWithinLimit(ctx, organizationID, id, 0)
+}
+
+func (s *Store) RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, maxTenants int) (tenancy.Tenant, error) {
 	var out tenancy.Tenant
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		row := new(dbTenant)
-		res, err := tx.NewUpdate().Model(row).
-			Set("deleted_at = NULL").
-			Where("id = ? AND organization_id = ? AND deleted_at IS NOT NULL AND purge_started_at IS NULL", id, organizationID).
-			Returning("*").
-			Exec(ctx)
-		if err != nil {
+	err := planlimit.Insert(ctx, s.db,
+		planlimit.Claim{Resource: planlimit.Tenants, Scope: organizationID, Limit: maxTenants},
+		func(ctx context.Context, q bun.IDB) (int, error) { return countLiveTenants(ctx, q, organizationID) },
+		func(ctx context.Context, tx bun.Tx) error {
+			var err error
+			out, err = restoreTenant(ctx, tx, organizationID, id)
 			return err
-		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			// Nothing matched: absent, not removed, or its purge has started.
-			purging, err := tx.NewSelect().Model((*dbTenant)(nil)).
-				Where("id = ? AND organization_id = ? AND purge_started_at IS NOT NULL", id, organizationID).
-				Exists(ctx)
-			if err != nil {
-				return err
-			}
-			if purging {
-				return tenancy.ErrPurging
-			}
-			return tenancy.ErrNotFound
-		}
-		// Nothing was revoked when the tenant was removed: the rows simply
-		// stopped authenticating. Revoke them now so the restore does not
-		// revive access.
-		for _, stmt := range []string{
-			"UPDATE api_tokens SET revoked_at = now() WHERE tenant_id = ? AND revoked_at IS NULL",
-			"UPDATE sessions SET revoked_at = now() WHERE tenant_id = ? AND revoked_at IS NULL",
-			"UPDATE service_principals SET disabled_at = now() WHERE tenant_id = ? AND disabled_at IS NULL",
-			"DELETE FROM memberships WHERE tenant_id = ?",
-			"DELETE FROM pending_invites WHERE tenant_id = ? AND consumed_at IS NULL",
-		} {
-			if _, err := tx.NewRaw(stmt, id).Exec(ctx); err != nil {
-				return err
-			}
-		}
-		out = row.toDomain()
-		return nil
-	})
+		})
 	if err != nil {
 		return tenancy.Tenant{}, err
 	}
 	return out, nil
+}
+
+// restoreTenant runs in a transaction that holds the organization's tenant
+// lock.
+func restoreTenant(ctx context.Context, tx bun.Tx, organizationID, id string) (tenancy.Tenant, error) {
+	row := new(dbTenant)
+	res, err := tx.NewUpdate().Model(row).
+		Set("deleted_at = NULL").
+		Where("id = ? AND organization_id = ? AND deleted_at IS NOT NULL AND purge_started_at IS NULL", id, organizationID).
+		Returning("*").
+		Exec(ctx)
+	if err != nil {
+		return tenancy.Tenant{}, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		// Nothing matched: absent, not removed, or its purge has started.
+		purging, err := tx.NewSelect().Model((*dbTenant)(nil)).
+			Where("id = ? AND organization_id = ? AND purge_started_at IS NOT NULL", id, organizationID).
+			Exists(ctx)
+		if err != nil {
+			return tenancy.Tenant{}, err
+		}
+		if purging {
+			return tenancy.Tenant{}, tenancy.ErrPurging
+		}
+		return tenancy.Tenant{}, tenancy.ErrNotFound
+	}
+	// Nothing was revoked when the tenant was removed: the rows simply
+	// stopped authenticating. Revoke them now so the restore does not
+	// revive access.
+	for _, stmt := range []string{
+		"UPDATE api_tokens SET revoked_at = now() WHERE tenant_id = ? AND revoked_at IS NULL",
+		"UPDATE sessions SET revoked_at = now() WHERE tenant_id = ? AND revoked_at IS NULL",
+		"UPDATE service_principals SET disabled_at = now() WHERE tenant_id = ? AND disabled_at IS NULL",
+		"DELETE FROM memberships WHERE tenant_id = ?",
+		"DELETE FROM pending_invites WHERE tenant_id = ? AND consumed_at IS NULL",
+	} {
+		if _, err := tx.NewRaw(stmt, id).Exec(ctx); err != nil {
+			return tenancy.Tenant{}, err
+		}
+	}
+	return row.toDomain(), nil
 }
 
 func (s *Store) DeletedTenantMemberIDs(ctx context.Context, organizationID, id string) ([]string, error) {

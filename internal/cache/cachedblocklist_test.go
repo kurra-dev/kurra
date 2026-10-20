@@ -152,6 +152,43 @@ func TestCachedBlocklistChecker_Invalidate(t *testing.T) {
 	}
 }
 
+// A Go module's override applies to its escaped and real spellings and a
+// block to every letter case, so an invalidation reaches all of them.
+func TestCachedBlocklistChecker_InvalidateGoSpellings(t *testing.T) {
+	for _, tc := range []struct{ cached, invalidated string }{
+		{"github.com/Azure/x", "github.com/Azure/x"},
+		{"github.com/Azure/x", "github.com/!azure/x"},
+		{"github.com/!azure/x", "github.com/Azure/x"},
+		{"github.com/azure/x", "github.com/Azure/x"},
+	} {
+		inner := &countingBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+		c := NewCachedBlocklistChecker(inner)
+		principal := auth.Principal{TenantID: "t1"}
+		art := registry.Artifact{Ecosystem: "go", Name: tc.cached, Version: "v1.0.0", Path: "zip"}
+		if _, err := c.Check(context.Background(), principal, art); err != nil {
+			t.Fatal(err)
+		}
+		c.Invalidate("t1", "go", tc.invalidated)
+		if _, err := c.Check(context.Background(), principal, art); err != nil {
+			t.Fatal(err)
+		}
+		if got := inner.calls.Load(); got != 2 {
+			t.Errorf("cached %q, invalidated %q: inner.Check called %d times, want 2", tc.cached, tc.invalidated, got)
+		}
+	}
+	// Other ecosystems stay exact.
+	inner := &countingBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+	c := NewCachedBlocklistChecker(inner)
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "Left-Pad", Path: "left-pad-1.0.0.tgz"}
+	_, _ = c.Check(context.Background(), principal, art)
+	c.Invalidate("t1", "npm", "left-pad")
+	_, _ = c.Check(context.Background(), principal, art)
+	if got := inner.calls.Load(); got != 1 {
+		t.Errorf("npm invalidation matched another case: inner.Check called %d times, want 1", got)
+	}
+}
+
 func TestCachedBlocklistChecker_InvalidateLeavesOtherEntriesAlone(t *testing.T) {
 	inner := &countingBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	c := NewCachedBlocklistChecker(inner)
@@ -208,5 +245,92 @@ func TestCachedBlocklistChecker_CoalescesConcurrentMisses(t *testing.T) {
 	}
 	if got := inner.calls.Load(); got != 1 {
 		t.Fatalf("inner.Check called %d times, want 1 (concurrent misses for the same key must coalesce)", got)
+	}
+}
+
+// primeExpired caches verdict for art, then ages the entry to expired ago and
+// makes the wrapped checker fail.
+func primeExpired(t *testing.T, verdict policy.Verdict, expired time.Duration) (*CachedBlocklistChecker, *countingBlocklistChecker, auth.Principal, registry.Artifact) {
+	t.Helper()
+	inner := &countingBlocklistChecker{verdict: verdict}
+	c := NewCachedBlocklistChecker(inner)
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Path: "left-pad-1.0.0.tgz"}
+	if _, err := c.Check(context.Background(), principal, art); err != nil {
+		t.Fatalf("priming check: %v", err)
+	}
+	c.entries.Update(blocklistCacheKey(principal.TenantID, art), func(e blocklistCacheEntry, _ bool) (blocklistCacheEntry, bool) {
+		e.expiresAt = time.Now().Add(-expired)
+		return e, true
+	})
+	inner.err = errBoom
+	return c, inner, principal, art
+}
+
+// A failing lookup keeps enforcing a block, but an earlier allow or warn is
+// not an answer: the caller sees the error and applies the tenant's posture.
+func TestCachedBlocklistChecker_OnlyABlockStandsInForAFailedLookup(t *testing.T) {
+	t.Run("block is kept", func(t *testing.T) {
+		c, _, principal, art := primeExpired(t, policy.Verdict{Decision: policy.Block, Reasons: []string{"known malicious"}}, time.Minute)
+		v, err := c.Check(context.Background(), principal, art)
+		if err != nil || v.Decision != policy.Block {
+			t.Fatalf("verdict = %+v, err = %v; want the last block", v, err)
+		}
+	})
+	for _, d := range []policy.Decision{policy.Allow, policy.Warn} {
+		t.Run(d.String()+" is not used", func(t *testing.T) {
+			c, _, principal, art := primeExpired(t, policy.Verdict{Decision: d}, time.Minute)
+			if v, err := c.Check(context.Background(), principal, art); err != errBoom {
+				t.Fatalf("verdict = %+v, err = %v; want errBoom", v, err)
+			}
+		})
+	}
+	t.Run("block older than the retention is not used", func(t *testing.T) {
+		c, _, principal, art := primeExpired(t, policy.Verdict{Decision: policy.Block}, blocklistStaleBlockTTL+time.Minute)
+		if _, err := c.Check(context.Background(), principal, art); err != errBoom {
+			t.Fatalf("err = %v, want errBoom", err)
+		}
+	})
+	t.Run("block just inside the retention is kept", func(t *testing.T) {
+		c, _, principal, art := primeExpired(t, policy.Verdict{Decision: policy.Block}, blocklistStaleBlockTTL-time.Minute)
+		if v, err := c.Check(context.Background(), principal, art); err != nil || v.Decision != policy.Block {
+			t.Fatalf("verdict = %+v, err = %v; want the block", v, err)
+		}
+	})
+	t.Run("an invalidated block is not resurrected", func(t *testing.T) {
+		c, _, principal, art := primeExpired(t, policy.Verdict{Decision: policy.Block}, time.Minute)
+		c.Invalidate(principal.TenantID, art.Ecosystem, art.Name)
+		if _, err := c.Check(context.Background(), principal, art); err != errBoom {
+			t.Fatalf("err = %v, want errBoom", err)
+		}
+	})
+}
+
+// Callers coalesced behind a failing lookup all get the error.
+func TestCachedBlocklistChecker_CoalescedCallersAllGetTheError(t *testing.T) {
+	inner := &countingBlocklistChecker{err: errBoom, release: make(chan struct{})}
+	c := NewCachedBlocklistChecker(inner)
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Path: "left-pad-1.0.0.tgz"}
+
+	const callers = 10
+	var wg sync.WaitGroup
+	wg.Add(callers)
+	verdicts := make([]policy.Verdict, callers)
+	errs := make([]error, callers)
+	for i := range callers {
+		go func(i int) {
+			defer wg.Done()
+			verdicts[i], errs[i] = c.Check(context.Background(), principal, art)
+		}(i)
+	}
+	time.Sleep(50 * time.Millisecond)
+	close(inner.release)
+	wg.Wait()
+
+	for i := range callers {
+		if errs[i] != errBoom || verdicts[i].Decision != policy.Allow || verdicts[i].Source != "" {
+			t.Fatalf("caller %d: verdict = %+v, err = %v; want errBoom and no verdict", i, verdicts[i], errs[i])
+		}
 	}
 }

@@ -87,7 +87,8 @@ type Store interface {
 	Revoke(ctx context.Context, plaintext string) error
 
 	// RevokeAllForUser ends every live session belonging to userID — the
-	// force-revoke primitive for a role change or offboarding.
+	// force-revoke primitive for a role change or offboarding. It also ends
+	// sessions derived from userID's sign-in under other users (see Origin).
 	RevokeAllForUser(ctx context.Context, userID string) error
 
 	// RevokeAllForUserInTenant is RevokeAllForUser, scoped to sessions
@@ -120,8 +121,9 @@ type Store interface {
 	// RevokeAllForUserExcept is RevokeAllForUser, but leaves exceptID's
 	// session live — "log out of my other sessions" (internal/api's
 	// self-service Account screen), where exceptID is the caller's own
-	// current session (auth.Principal.SessionID). An empty exceptID
-	// behaves exactly like RevokeAllForUser.
+	// current session (auth.Principal.SessionID). Sessions derived from
+	// userID's sign-in under other users are ended too. It writes no
+	// revocation stamp, since it keeps a session.
 	RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error
 
 	// LastSeenForUsers answers "when did each of userIDs last actually do
@@ -136,6 +138,41 @@ type Store interface {
 	// map, never a zero time.Time; callers render that as "never," not
 	// as the Unix epoch.
 	LastSeenForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error)
+}
+
+// Origin is the sign-in a session descends from.
+type Origin struct {
+	// AuthTime is the originating sign-in time; zero means now (a fresh
+	// sign-in).
+	AuthTime time.Time
+	// RootUserID is the user whose sign-in it is. Empty, or the new
+	// session's own user, means the session is its own root.
+	RootUserID string
+}
+
+// DerivedCreator is a Store that records the root user of a session derived
+// across users. A Store without it cannot hold such a session.
+type DerivedCreator interface {
+	CreateDerived(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, origin Origin) (plaintext string, sess Session, err error)
+}
+
+// ErrLineageUnsupported is returned by CreateFrom when a session derived from
+// another user's sign-in is requested of a Store that cannot record it.
+var ErrLineageUnsupported = errors.New("session: store cannot record a derived session's origin")
+
+// CreateFrom mints a session from origin. A session that is its own root is
+// created exactly as Store.Create does; one derived from another user needs a
+// DerivedCreator and fails closed without one, so a revoke of the root user
+// can always reach it.
+func CreateFrom(ctx context.Context, s Store, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, origin Origin) (string, Session, error) {
+	if origin.RootUserID == "" || origin.RootUserID == userID {
+		return s.Create(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, origin.AuthTime)
+	}
+	dc, ok := s.(DerivedCreator)
+	if !ok {
+		return "", Session{}, ErrLineageUnsupported
+	}
+	return dc.CreateDerived(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, origin)
 }
 
 // ZeroTenant is the sentinel tenant id of a user-wide revocation — one

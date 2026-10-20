@@ -116,7 +116,16 @@ URL is the one place a path appears.
     manifest declares, and the manifest must have the Helm config media type and
     one chart layer, plus at most one provenance layer. Anything that is not a
     Helm chart is refused (`MANIFEST_INVALID`), except a manifest with a
-    `subject`, which is an artifact attached to another, such as a signature.
+    `subject`, which is an artifact attached to another, such as a signature. A
+    manifest with a `subject` is accepted only as that: an OCI image manifest
+    pushed by digest, whose subject is a manifest already in the repository, and
+    which uses none of the Helm media types (config, chart or provenance layer,
+    or artifact type). A chart is never a referrer, so a chart manifest with a
+    `subject` is refused, and provenance travels in the chart's own manifest, not
+    as a referrer.
+  - A chart manifest pushed by digest is served by digest only once its version
+    has been tagged, which is when the version is published. `oras tag` of a chart that was only pushed by digest
+    therefore answers 404.
   - **A published version is immutable.** Pushing the same chart again is
     accepted (`helm package` of unchanged files gives a new manifest every time,
     because Helm records a creation time in it, so the manifest digest is not the
@@ -269,7 +278,14 @@ leaves a registry, and it is a soft delete:
 - **Cosign signatures** of an OCI chart are stored like any manifest and not
   checked at push. A signature is pushed as a separate manifest after the chart,
   so a push cannot judge the chart by it, and which identity to trust is the
-  consumer's decision: verify with `cosign verify` when pulling.
+  consumer's decision: verify with `cosign verify` when pulling. A signature
+  attaches to a manifest already in the repository, as `cosign sign`, `notation`
+  and `oras attach` push it.
+- **Blobs are not hidden with their manifests.** Removing a version hides the
+  blobs only it names. A blob GET is by digest and does not consult manifests, so
+  while an unpublished manifest of the repository (one pushed by digest and never
+  tagged) still names a removed version's chart archive, that archive stays
+  readable by its digest. Delete such a manifest by digest to release it.
 
 ## Mirrors
 
@@ -361,6 +377,15 @@ helm install web upstream/web
   purpose; turning it on or off, and changing `chart_hosts`, is audited
   (`registry.merge_pruned_versions`, `registry.chart_hosts`). With it on, a
   newly cached version makes the next index request render again.
+- **Minimum release age.** The publish time is the `created` field of the
+  chart's index entry, which whoever runs the index tool writes (a rebuilt index
+  restamps it). With a minimum age set, a chart version is therefore also held
+  for the age after this registry first saw it (organization setting
+  `min_age_first_seen`, `enforce` by default; `off` only records the times).
+  The first lookup reads the whole index, so every version it lists is first
+  seen at that moment. A chart cached before the policy was enabled counts from
+  when it was cached. OCI charts have no publish time. See
+  [Minimum release age](../minimum-release-age/README.md#publish-times-a-publisher-states).
 - **Outage.** The index is served stale (`200`, `Warning: 110`, `Age`,
   `X-Kurra-Stale: true`) when the upstream is down, times out or answers 5xx or
   429, up to 24 hours after it last answered; cached charts are served
@@ -458,7 +483,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Control | Coverage | Needs | Detail |
 | --- | --- | --- | --- |
 | Name reputation | ● Covered |  |  |
-| Minimum release age | ○ Partial, the rest not offered |  | Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time. |
+| Minimum release age | ○ Partial, the rest not offered |  | Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time. |
 | Advisory blocking | ✕ Gap |  | Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories. |
 | License policy | — Not offered |  | A chart has no per-artifact license source. |
 | Registry signature | ● Covered | Keys you register | Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy. |

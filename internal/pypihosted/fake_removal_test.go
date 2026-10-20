@@ -291,7 +291,7 @@ func (f *fakeStore) ReapPending(context.Context, pypipackage.PendingClaim, time.
 }
 
 // FindHostedName treats every tenant of the fake as one organisation.
-func (f *fakeStore) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+func (f *fakeStore) FindHostedName(_ context.Context, _ reservations.NameScope, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for key, p := range f.packages {

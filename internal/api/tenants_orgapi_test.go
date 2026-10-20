@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -48,6 +49,15 @@ func (f *fakeOrgTenantTenancy) CreateTenant(_ context.Context, organizationID, n
 	t := tenancy.Tenant{ID: "new-tenant", OrganizationID: organizationID, Name: name, Slug: slug}
 	f.created = append(f.created, t)
 	return t, nil
+}
+
+// CreateTenantWithinLimit checks the limit against tenantsPerOrg, then runs
+// this fake's own CreateTenant so slugTaken and created keep working.
+func (f *fakeOrgTenantTenancy) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, max int) (tenancy.Tenant, error) {
+	if max > 0 && f.tenantsPerOrg >= max {
+		return tenancy.Tenant{}, &planlimit.Error{Resource: planlimit.Tenants, Limit: max, Used: f.tenantsPerOrg}
+	}
+	return f.CreateTenant(ctx, organizationID, name, slug)
 }
 
 func (f *fakeOrgTenantTenancy) DeleteTenant(ctx context.Context, id string) error {
@@ -124,6 +134,17 @@ func (f *fakeOrgTenantTenancy) RestoreTenant(_ context.Context, _, id string) (t
 	f.tenants[id] = t
 	return t, nil
 }
+
+// RestoreTenantWithinLimit checks the limit against tenantsPerOrg, then runs
+// this fake's own RestoreTenant so restoreErr and removed keep working.
+func (f *fakeOrgTenantTenancy) RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, max int) (tenancy.Tenant, error) {
+	if max > 0 && f.tenantsPerOrg >= max {
+		return tenancy.Tenant{}, &planlimit.Error{Resource: planlimit.Tenants, Limit: max, Used: f.tenantsPerOrg}
+	}
+	return f.RestoreTenant(ctx, organizationID, id)
+}
+
+var _ tenancy.OrgTenantStore = (*fakeOrgTenantTenancy)(nil)
 
 func (f *fakeOrgTenantTenancy) AddMember(ctx context.Context, p tenancy.AddMemberParams) (tenancy.User, error) {
 	u, err := f.fakeMemberTenancy.AddMember(ctx, p)

@@ -35,6 +35,11 @@ type createdSession struct {
 	UserID      string
 	TenantID    string
 	MaxLifetime time.Duration
+	AuthTime    time.Time
+	// RootUserID is set only when the session was created through
+	// CreateDerived (a session derived from another user's sign-in).
+	RootUserID string
+	Derived    bool
 }
 
 func newFakeSwitchSessionStore() *fakeSwitchSessionStore {
@@ -48,11 +53,20 @@ func (f *fakeSwitchSessionStore) seed(plaintext string, principal auth.Principal
 }
 
 func (f *fakeSwitchSessionStore) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
+	return f.record(createdSession{UserID: userID, TenantID: tenantID, MaxLifetime: maxLifetime, AuthTime: authTime})
+}
+
+// CreateDerived implements session.DerivedCreator, recording the origin.
+func (f *fakeSwitchSessionStore) CreateDerived(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, origin session.Origin) (string, session.Session, error) {
+	return f.record(createdSession{UserID: userID, TenantID: tenantID, MaxLifetime: maxLifetime, AuthTime: origin.AuthTime, RootUserID: origin.RootUserID, Derived: true})
+}
+
+func (f *fakeSwitchSessionStore) record(c createdSession) (string, session.Session, error) {
 	f.nextID++
 	plaintext := fmt.Sprintf("sess-%d", f.nextID)
-	f.created = append(f.created, createdSession{UserID: userID, TenantID: tenantID, MaxLifetime: maxLifetime})
-	sess := session.Session{ID: plaintext, UserID: userID, TenantID: tenantID, ExpiresAt: time.Now().Add(maxLifetime)}
-	f.sessions[plaintext] = auth.Principal{UserID: userID, TenantID: tenantID}
+	f.created = append(f.created, c)
+	sess := session.Session{ID: plaintext, UserID: c.UserID, TenantID: c.TenantID, ExpiresAt: time.Now().Add(c.MaxLifetime)}
+	f.sessions[plaintext] = auth.Principal{UserID: c.UserID, TenantID: c.TenantID}
 	return plaintext, sess, nil
 }
 
@@ -92,7 +106,10 @@ func (f *fakeSwitchSessionStore) RevokeAllForUserExcept(ctx context.Context, use
 	return nil
 }
 
-var _ session.Store = (*fakeSwitchSessionStore)(nil)
+var (
+	_ session.Store          = (*fakeSwitchSessionStore)(nil)
+	_ session.DerivedCreator = (*fakeSwitchSessionStore)(nil)
+)
 
 // staticProfiles is a ProfileResolver that finds a profile for the listed users.
 type staticProfiles map[string]bool
@@ -287,8 +304,42 @@ func TestCreateTenantSessionHandler(t *testing.T) {
 		if got.TenantID != "t3" {
 			t.Fatalf("got tenant_id %q, want t3", got.TenantID)
 		}
-		if len(sessions.created) != 1 || sessions.created[0] != (createdSession{UserID: "u3", TenantID: "t3"}) {
-			t.Fatalf("Create calls = %+v, want exactly one for (u3, t3)", sessions.created)
+		// The new session descends from u1's sign-in, so a revoke of u1 reaches it.
+		if len(sessions.created) != 1 || sessions.created[0] != (createdSession{UserID: "u3", TenantID: "t3", RootUserID: "u1", Derived: true}) {
+			t.Fatalf("Create calls = %+v, want exactly one derived for (u3, t3) rooted at u1", sessions.created)
+		}
+	})
+
+	t.Run("a session derived from a derived session keeps the original root", func(t *testing.T) {
+		deps, sessions := newDeps()
+		authTime := time.Now().Add(-time.Minute)
+		sessions.seed("current-session", auth.Principal{UserID: "u1", TenantID: "t1", OrganizationID: "org1",
+			SessionAuthTime: authTime, SessionRootUserID: "root-user"})
+		c, rec := newSwitchRequest("t3", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+		}
+		want := createdSession{UserID: "u3", TenantID: "t3", AuthTime: authTime, RootUserID: "root-user", Derived: true}
+		if len(sessions.created) != 1 || sessions.created[0] != want {
+			t.Fatalf("Create calls = %+v, want %+v", sessions.created, want)
+		}
+	})
+
+	t.Run("fails closed when the session store cannot record a derived session", func(t *testing.T) {
+		deps, sessions := newDeps()
+		deps.Sessions = struct{ session.Store }{sessions} // hides CreateDerived
+		c, rec := newSwitchRequest("t3", "current-session", false)
+
+		createTenantSessionHandler(deps)(c)
+
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(sessions.created) != 0 || sessions.revoked["current-session"] {
+			t.Fatalf("created %+v, revoked %v; want neither", sessions.created, sessions.revoked)
 		}
 	})
 

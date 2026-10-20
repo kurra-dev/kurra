@@ -285,6 +285,22 @@ type DigestReader interface {
 	StoredDigest(ctx context.Context, storageKey string) (sha256 string, found bool, err error)
 }
 
+// FirstCachedQuery names a package version in one registry. PathPrefix, when
+// set, narrows the match to files whose path starts with it, for an ecosystem
+// whose publish time is keyed finer than the version.
+type FirstCachedQuery struct {
+	RegistryID, Ecosystem, Name, Version, PathPrefix string
+}
+
+// FirstCachedReader is an optional Reader extension: it says when a
+// registry first cached any file of a package version.
+type FirstCachedReader interface {
+	// FirstCachedAt returns the earliest cached_at of the files q names;
+	// found is false when none is cached. A query with no RegistryID matches
+	// only files cached outside any registry.
+	FirstCachedAt(ctx context.Context, tenantID string, q FirstCachedQuery) (at time.Time, found bool, err error)
+}
+
 // Reader reads back the catalog for search/inspect.
 type Reader interface {
 	// List searches individual cached versions — kept for Get's sibling

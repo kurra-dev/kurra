@@ -24,9 +24,14 @@ type dbCredential struct {
 	DeletedAt        *time.Time `bun:"deleted_at"`
 	SecretRotatedAt  time.Time  `bun:"secret_rotated_at,notnull,default:now()"`
 	LastUsedAt       *time.Time `bun:"last_used_at"`
+	AllowedUpstreams []string   `bun:"allowed_upstreams,array,notnull"`
 }
 
 func (c dbCredential) toDomain() upstreamcred.Credential {
+	allowed := c.AllowedUpstreams
+	if allowed == nil {
+		allowed = []string{}
+	}
 	return upstreamcred.Credential{
 		ID:          c.ID,
 		TenantID:    c.TenantID,
@@ -37,9 +42,10 @@ func (c dbCredential) toDomain() upstreamcred.Credential {
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
 
-		SecretRotatedAt: c.SecretRotatedAt,
-		LastUsedAt:      c.LastUsedAt,
-		Registries:      []upstreamcred.RegistryRef{},
+		AllowedUpstreams: allowed,
+		SecretRotatedAt:  c.SecretRotatedAt,
+		LastUsedAt:       c.LastUsedAt,
+		Registries:       []upstreamcred.RegistryRef{},
 	}
 }
 
@@ -52,4 +58,4 @@ func (c dbCredential) toResolved() (upstreamcred.Resolved, error) {
 }
 
 // metaColumns is every column except the secret: list and get never load it.
-var metaColumns = []string{"id", "tenant_id", "name", "description", "scheme", "username", "created_at", "updated_at", "secret_rotated_at", "last_used_at"}
+var metaColumns = []string{"id", "tenant_id", "name", "description", "scheme", "username", "created_at", "updated_at", "secret_rotated_at", "last_used_at", "allowed_upstreams"}

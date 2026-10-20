@@ -79,12 +79,9 @@ func tenancyScenarios() []*engine.Scenario {
 			Category:    "age",
 			Profile:     "enterprise",
 			Needs:       needsAge,
-			Description: "A minimum age the organization sets applies to a tenant that set none, and an older version still installs.",
+			Description: "A minimum age the organization sets applies to a tenant that set none, and an older version still installs. Where the registry's dates are the publisher's, the organization's first-seen floor is off.",
 			Run: func(c *engine.Ctx) {
-				if err := c.Stack.PatchOrgSettings(c.Ctx, minAge); err != nil {
-					c.T.Errorf("set the organization's floor: %v", err)
-					c.T.FailNow()
-				}
+				patchOrgSettings(c, withoutFirstSeen(c, minAge))
 				blocked := c.Run(engine.OpInstall, engine.FixtureFresh)
 				engine.RequireFailure(c.T, blocked)
 				engine.RequireNoUpstreamRequest(c.T, blocked, upstreamArtifact(artifactResource(blocked.Ref)))
@@ -100,16 +97,14 @@ func tenancyScenarios() []*engine.Scenario {
 			Category:    "age",
 			Profile:     "enterprise",
 			Needs:       needsAge,
-			Description: "A tenant minimum below the organization's floor is raised to it: a three-day-old version the tenant allows is held back once the floor is seven days.",
+			Description: "A tenant minimum below the organization's floor is raised to it: a three-day-old version the tenant allows is held back once the floor is seven days. Where the registry's dates are the publisher's, the organization's first-seen floor is off.",
 			Run: func(c *engine.Ctx) {
+				ageFloorOff(c)
 				c.Settings(map[string]any{"min_age_days": 2})
 				allowed := c.Run(engine.OpInstall, engine.FixtureAged)
 				engine.RequireSuccess(c.T, allowed)
 
-				if err := c.Stack.PatchOrgSettings(c.Ctx, minAge); err != nil {
-					c.T.Errorf("set the organization's floor: %v", err)
-					c.T.FailNow()
-				}
+				patchOrgSettings(c, minAge)
 				c.FreshClient()
 				blocked := c.Run(engine.OpInstall, engine.FixtureAged)
 				engine.RequireFailure(c.T, blocked)

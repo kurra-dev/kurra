@@ -116,7 +116,7 @@ create_registry() { # BODY -> id
   mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/registries/${id}"
   echo "$id"
 }
-CRED="$(mx_api -X POST -d "{\"name\":\"mx-maven-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${CRED_USER}\",\"secret\":\"${CRED_SECRET}\"}" "${T}/upstream-credentials" | jq -r '.id // empty')"
+CRED="$(mx_api -X POST -d "{\"name\":\"mx-maven-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${CRED_USER}\",\"secret\":\"${CRED_SECRET}\",\"allowed_upstreams\":[\"${UPSTREAM_URL}\"]}" "${T}/upstream-credentials" | jq -r '.id // empty')"
 [ -n "$CRED" ] || fail_setup "could not create the upstream credential"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 REG_A="$(create_registry "{\"ecosystem\":\"maven\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}")"

@@ -20,6 +20,10 @@ import (
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the APKINDEX
+// build time is written by the builder.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByPublisher }
+
 // ReleaseVersion implements registry.ReleaseTimeAdapter: a .apk file is keyed
 // by its package's version, revision included. The index is not a package file.
 func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {

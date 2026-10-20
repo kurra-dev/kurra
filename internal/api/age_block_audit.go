@@ -88,6 +88,9 @@ func auditAgeBlocked(c *gin.Context, deps Deps, principal auth.Principal, art re
 	if !v.AvailableAt.IsZero() {
 		event.Metadata["available_at"] = v.AvailableAt.UTC().Format(time.RFC3339)
 	}
+	if v.Floored && !v.FirstSeenAt.IsZero() {
+		event.Metadata["first_seen_at"] = v.FirstSeenAt.UTC().Format(time.RFC3339)
+	}
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(context.WithoutCancel(c.Request.Context()), "audit record failed", "err", err)
 	}

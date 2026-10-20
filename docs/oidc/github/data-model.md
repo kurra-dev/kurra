@@ -12,7 +12,8 @@ GitHub-specific config table: unlike `enterprise/sso`'s
 `sso_connections`, there's exactly one GitHub OAuth App per deployment,
 configured entirely through environment variables
 (`KURRA_GITHUB_CLIENT_ID`/`_CLIENT_SECRET`/`_DEFAULT_TENANT_ID`/
-`_DEFAULT_ROLE`/`_ALLOW_SIGNUP`; see [README.md](README.md)), so
+`_DEFAULT_ROLE`/`_ALLOW_SIGNUP`/`_JOIN_ORGS`/`_JOIN_EMAIL_DOMAINS`/
+`_JOIN_USERS`/`_JOIN_ANY`; see [README.md](README.md)), so
 there's nothing per-organization to persist.
 
 ## `github_identities`
@@ -82,14 +83,25 @@ timeout) instant and explicit rather than relying only on
   only ever needs the identity it reveals at login time, not ongoing
   access to GitHub itself.
 - **No plaintext session id.** Only `session_hash`. See above.
-- **No onboarding/select-organization token state.** Despite
-  authorizing a real action (creating an organization, choosing which
-  one to sign into), `OnboardingToken`/`SelectOrganizationToken` are
-  never written to any table: they're HMAC-signed, expiring, opaque
-  bearer strings the token itself carries every field needed to
-  redeem it, with single-use enforcement done by an in-process,
-  in-memory nonce map instead of a database row. See
-  [auth.md](auth.md#ha-note) for the HA implication of that choice.
+- **No onboarding/select-organization token state beyond a used-nonce
+  record.** Despite authorizing a real action (creating an
+  organization, choosing which one to sign into),
+  `OnboardingToken`/`SelectOrganizationToken` are HMAC-signed,
+  expiring, opaque bearer strings that carry every field needed to
+  redeem them. Single use is enforced by recording each token's nonce
+  (prefixed `github-onboarding:` / `github-select-org:`) in the shared
+  `oauth_consumed_codes` table, so a token redeems once across every
+  replica and restart. See [auth.md](auth.md#ha-note).
+
+## `sessions.root_user_id`
+
+A session derived across organizations (a tenant switch into another
+organization, or an add-organization onboarding) belongs to a different
+user row than the sign-in it descends from. `root_user_id` records that
+originating user (`NULL` means the session is its own root), so a
+user-wide revoke of the root user also ends every session derived from
+their sign-in, in any organization. Verification checks the root's
+revocation stamp for derived sessions only.
 
 ## Compared to `enterprise/sso`'s `sso_identities`
 
@@ -102,7 +114,7 @@ per-organization connection to scope them to:
 | Primary key | `external_subject` alone | `(connection_id, external_subject)` |
 | One row means | "this GitHub account has logged in, ever" | "this IdP subject has logged in, through this specific connection" |
 | Config source | env vars, one fixed deployment-wide `Config` | `sso_connections` table, one row per organization/IdP |
-| Provisioning target | invite, else `DefaultTenantID`/`DefaultRole`, else a self-signup-created org (see [auth.md](auth.md)) | `Connection.DefaultTenantID`/`DefaultRole`, per connection |
+| Provisioning target | `DefaultTenantID`/`DefaultRole` if the join policy admits the account, else an accepted invite, else a self-signup-created org (see [auth.md](auth.md)) | `Connection.DefaultTenantID`/`DefaultRole`, per connection |
 
 An operator who needs the same GitHub account provisioned differently
 per organization, or a non-GitHub IdP entirely, needs

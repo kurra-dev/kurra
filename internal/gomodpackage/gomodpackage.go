@@ -231,7 +231,8 @@ type Store interface {
 	// holds its path. It backs the rule that a reservation cannot cover a
 	// path another hosted registry already holds. The returned Name is the
 	// case-folded module path.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// The scope bounds which tenants are searched (see reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every module and version row of the
 	// registry, for a purged registry. It is idempotent.

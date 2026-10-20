@@ -386,7 +386,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			PublishedBy:   principal.UserID,
 			CommitTime:    commitTime,
 		}
-		art := zipArtifact(reg, escapedModule, version, v.ContentDigest)
+		art := zipArtifact(reg, modulePath, version, v.ContentDigest)
 		// The pending version row is the claim: the zip is written only once
 		// it is held, so a duplicate is refused before touching storage. The
 		// write holds no transaction or lock. PutBlob leaves an existing

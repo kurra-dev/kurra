@@ -9,7 +9,7 @@ from its uploaded modules; a mirror from its upstream.
 |---|---|---|---|
 | `GET`, `HEAD` | `/go/{slug}/{module}/@latest` | live-proxied, never stored, served stale if the upstream is down (no `HEAD`) | highest release, else prerelease, else newest pseudo-version |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/list` | live-proxied version list, same | ready tagged versions in semver order, retracted ones included |
-| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.info` | cached, immutable once published | from the database |
+| `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.info` | a canonical version: cached, immutable once published; a version query (branch, commit id, prefix): live-proxied like `@latest`, never stored | from the database |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.mod` | cached | from the database |
 | `GET`, `HEAD` | `/go/{slug}/{module}/@v/{version}.zip` | cached | streamed from storage by default (`307` in redirect mode, see below); `Range` supported |
 
@@ -100,7 +100,7 @@ are module path prefixes, and paths compare case-insensitively.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a module path prefix (`example.com/acme`); `422` for a path whose first element has no dot, `golang.org/toolchain` and anything invalid. `409` when it overlaps an existing reservation of the organisation or covers a module another hosted registry holds. The `201` body carries a `public_prefix` warning. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a module path prefix (`example.com/acme`); `422` for a path whose first element has no dot, `golang.org/toolchain` and anything invalid. `409` when it overlaps an existing reservation of the organisation or covers a module another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation). The `201` body carries a `public_prefix` warning. Needs the license. |
 | `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "go", "name": "example.com/pub/foo"}`: records the override (who and when), idempotent. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=go` | Lists the tenant's overrides. |

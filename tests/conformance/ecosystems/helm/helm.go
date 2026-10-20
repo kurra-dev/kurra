@@ -64,8 +64,8 @@ func (Adapter) Authorization(token string) string {
 func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAuth, engine.CapBadSignature, engine.CapFallsBack, engine.CapIntegrity, engine.CapLockfile, engine.CapNameJudgedOnFiles,
-		engine.CapPublish, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage, engine.CapTyposquat,
-		engine.CapUnpublish, engine.CapUnsignedPackage:
+		engine.CapPublish, engine.CapPublisherReleaseTime, engine.CapRegistrySignature, engine.CapReleaseTime, engine.CapSignedPackage,
+		engine.CapTyposquat, engine.CapUnpublish, engine.CapUnsignedPackage:
 		return true
 	}
 	return false

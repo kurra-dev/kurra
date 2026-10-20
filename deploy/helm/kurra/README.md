@@ -49,14 +49,19 @@ curl -f http://localhost:8080/healthz
 ```
 
 kurra bootstraps a default organization/tenant and a one-time admin
-token the first time it starts against an empty database, and logs it —
-it is never shown again:
+token the first time it starts against an empty database. The token is
+never logged: it is written (mode 0600) to `/var/lib/kurra/bootstrap-admin-token`
+in the pod that ran the bootstrap. Find that pod from the log line
+(which names the file), then read the file right away — it lives on the
+pod's filesystem and is lost if the pod is replaced:
 
 ```sh
-kubectl logs -l app.kubernetes.io/name=kurra | grep "bootstrapped default organization"
+kubectl logs -l app.kubernetes.io/name=kurra --prefix | grep "bootstrapped default organization"
+kubectl exec <that-pod> -- cat /var/lib/kurra/bootstrap-admin-token
 ```
 
-Use that token as a bearer token against every other route, or sign in
+If it is lost before a real admin exists, `kubectl exec <pod> -- /bootstrapreset`
+mints a new one. Use that token as a bearer token against every other route, or sign in
 to the web console at `<kurra-url>/dashboard/` (always served).
 
 ## What's bundled vs. bring-your-own
@@ -170,6 +175,12 @@ env:
 
 Only list proxies you operate; a trusted address can set any client IP.
 
+The enterprise upstream-access allowlist (per-upstream client CIDRs) also
+evaluates this client address: with trusted proxies configured it sees the
+address the proxies vouch for, not the proxy's own. An allowlist that was
+filled with the ingress's CIDR as a workaround stops admitting and must be
+rewritten with the clients' CIDRs.
+
 ## Image tags
 
 `ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**
@@ -191,6 +202,10 @@ that — or your own mirror of a locally-built image.
 Once real images exist, pin `image.tag` to a specific `vX.Y.Z` release
 tag for anything but a quick trial, so an upgrade is a deliberate values
 change, not whatever the chart's `appVersion` happens to default to.
+
+For an immutable reference, also set `image.digest` (`sha256:...`); the
+image renders as `repository:tag@digest`. Verify the signature before
+pinning a digest — see `deploy/README.md`'s "Verifying the image".
 
 ## Telemetry
 
@@ -231,8 +246,7 @@ all pass. This chart has also been **smoke-tested against a local `kind`
 cluster** — a real `helm install` into an isolated `kind` cluster, wired
 to a throwaway in-cluster Postgres and rustfs (test scaffolding, not
 part of this chart), confirming the pod starts non-root as uid/gid
-10001, `/healthz` returns 200, and the bootstrap admin-token log line
-appears. It has **not** been tested against a real production cluster,
+10001, `/healthz` returns 200, and the bootstrap admin-token file exists. It has **not** been tested against a real production cluster,
 a real cloud-managed Postgres/S3, or a real ingress controller —
 treat those integration points as reviewed-by-design, not yet
 field-verified.

@@ -279,9 +279,11 @@ of the registry covers are accepted, and an upload of any other name is a 403
 patterns are package-name globs: a literal name, or a literal with `*` for any
 run of characters (`acme-*`, `lib*-acme`), over the characters Debian allows in
 a package name (lowercase letters, digits, `+`, `-`, `.`). Reservations are
-unique across the organization: two hosted registries cannot reserve
-overlapping names. A reservation cannot cover a name that another hosted apt
-registry of the organization already holds, until every version of it there is
+unique across the organization for an organization-wide reservation: two hosted
+registries cannot reserve overlapping names (a tenant admin's reservation binds
+only its own tenant). A reservation cannot cover a name that another hosted apt
+registry of the tenant already holds (any tenant of the organization, for an
+organization-wide reservation), until every version of it there is
 purged (a package that is only removed still holds its name, since it can be
 restored). The reservation, override and ever-hosted routes are the registry
 routes shared by every ecosystem. Every refusal, and every upload, is audited

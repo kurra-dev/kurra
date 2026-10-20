@@ -191,8 +191,8 @@ func TestNewInstrumentedTokenStore_BootstrapGraduation(t *testing.T) {
 		t.Fatalf("t2 tokens = %+v, want only its untouched bootstrap token", page2.Records)
 	}
 
-	if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTokenRevoke || auditStore.events[0].TenantID != "t1" {
-		t.Fatalf("audit events = %+v, want exactly one token.revoke for t1", auditStore.events)
+	if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTokenRevoke || auditStore.events[0].TenantID != "t1" || auditStore.events[0].Actor != "system" {
+		t.Fatalf("audit events = %+v, want exactly one token.revoke for t1 by system", auditStore.events)
 	}
 
 	// Idempotent: creating a second real admin token afterward must not

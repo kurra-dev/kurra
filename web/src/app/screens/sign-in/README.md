@@ -27,8 +27,9 @@ This is an owner decision that overrides the "bare canvas, logo only" guidance f
    scheme, no host, no `//`, no backslash) and redirects to GitHub with a random `state` (also a cookie).
 4. `CallbackHandler` checks `state`, exchanges the code, reads the identity, then provisions:
    - signed in: session cookie set, redirect to the validated `next`, else `/dashboard/`;
-   - new person, no organization: `/dashboard/onboarding?token=...` (this app's Onboarding page);
-   - member of several organizations: `/dashboard/select-organization?token=...` (this app's Select organization page, see
+   - new person, no organization: `/dashboard/onboarding#token=...` (this app's Onboarding page; the token is in the fragment so it
+     reaches no server, proxy or log);
+   - member of several organizations: `/dashboard/select-organization#token=...` (this app's Select organization page, see
      `screens/select-organization`).
 5. A failure goes back to this page when `next` points into the console (`/dashboard/...`, or the old `/dashboard-new/...`):
    `/dashboard/sign-in?error=<code>&next=<address>`. Anyone else (the Terraform bridge, no `next`) gets the unchanged plain responses.

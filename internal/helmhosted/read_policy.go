@@ -1,9 +1,6 @@
 package helmhosted
 
 import (
-	"errors"
-	"log/slog"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
@@ -27,12 +24,6 @@ func (h *Handler) classicReadAllowed(c *gin.Context, reg registries.Registry, na
 			return false
 		}
 	}
-	var blocked *cache.ErrArtifactBlocked
 	art := registry.Artifact{Ecosystem: reg.Ecosystem, Name: name, Version: version}
-	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
-		slog.WarnContext(ctx, "hosted chart blocked by policy", "name", name, "version", version, "decision", blocked.Verdict.Decision)
-		api.WriteBlockedRefusal(c, art, blocked.Verdict)
-		return false
-	}
-	return true
+	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }

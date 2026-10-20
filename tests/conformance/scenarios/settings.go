@@ -281,8 +281,14 @@ func upstreamCredential(c *engine.Ctx, secret string) string {
 	var out struct {
 		ID string `json:"id"`
 	}
+	// The credential may only be sent to the registry's own upstream.
+	var reg struct {
+		UpstreamURL string `json:"upstream_url"`
+	}
+	c.Admin("GET", "/registries/"+c.Registry.ID, nil, &reg)
 	c.Admin("POST", "/upstream-credentials", map[string]any{
 		"name": "conformance-" + c.Tag(), "scheme": "bearer", "secret": secret,
+		"allowed_upstreams": []string{reg.UpstreamURL},
 	}, &out)
 	c.Cleanup(func(ctx context.Context) error {
 		if _, err := c.Stack.Admin(ctx, "PATCH", "/registries/"+c.Registry.ID, map[string]any{"upstream_credential_id": ""}, nil); err != nil &&

@@ -38,7 +38,19 @@ import (
 	"go.opentelemetry.io/otel/codes"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/oauthcode"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
+)
+
+var (
+	// ErrTokenUsed is returned when an onboarding or select-organization
+	// token was already redeemed.
+	ErrTokenUsed = errors.New("githubauth: token has already been used")
+	// ErrTokenStoreUnavailable is returned when single-use cannot be
+	// enforced: no store configured, or the store failed. The token is
+	// refused; it is a server fault, not a bad token.
+	ErrTokenStoreUnavailable = errors.New("githubauth: single-use store unavailable")
 )
 
 // onboardingTokenTTL bounds how long an onboarding/select-organization
@@ -82,9 +94,13 @@ type OnboardingToken struct {
 	// lineage, so the new org's session is no newer than the one it came
 	// from and cannot pivot cross-org to an identity minted at redemption.
 	// Zero for a token minted at a genuine fresh GitHub sign-in.
-	AuthTime  time.Time
-	ExpiresAt time.Time
-	Nonce     string
+	AuthTime time.Time
+	// RootUserID, set with AuthTime, is the user whose sign-in the minting
+	// session descends from; the session redeeming the token is derived from
+	// that user, so revoking them ends it. Empty for a fresh sign-in.
+	RootUserID string
+	ExpiresAt  time.Time
+	Nonce      string
 }
 
 // SelectOrganizationToken carries a returning GitHub identity that has
@@ -99,6 +115,10 @@ type SelectOrganizationToken struct {
 	Login     string
 	Name      string
 	AvatarURL string
+	// IssuedAt is the signed time of the GitHub sign-in that produced the
+	// token; the session it redeems into takes it as its auth_time. Zero
+	// for a token minted without one.
+	IssuedAt  time.Time
 	ExpiresAt time.Time
 	Nonce     string
 }
@@ -474,8 +494,8 @@ func (h *Handler) DeclineInviteForUser(ctx context.Context, userID, inviteID str
 // shared final step, exported for internal/api's JSON endpoints to call
 // (see createSession's doc for why signIn's own HTML-redirect shape
 // doesn't fit those callers).
-func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string, profile Profile, notAfter, authTime time.Time) error {
-	return h.createSession(c, userID, tenantID, profile, notAfter, authTime)
+func (h *Handler) SignInAfterOnboarding(c *gin.Context, userID, tenantID string, profile Profile, notAfter time.Time, origin session.Origin) error {
+	return h.createSession(c, userID, tenantID, profile, notAfter, origin)
 }
 
 // CompleteSelectOrganization resolves which of t.Subject's several
@@ -600,6 +620,9 @@ func SignOnboardingToken(t OnboardingToken) string {
 	if !t.AuthTime.IsZero() {
 		payload.Set("at", strconv.FormatInt(t.AuthTime.Unix(), 10))
 	}
+	if t.RootUserID != "" {
+		payload.Set("ru", t.RootUserID)
+	}
 	return encodeSignedPayload(payload.Encode())
 }
 
@@ -625,50 +648,19 @@ func parseUnixField(vals url.Values, key, malformed string) (time.Time, error) {
 	return time.Unix(sec, 0), nil
 }
 
-// ParseAndConsumeOnboardingToken reverses SignOnboardingToken, rejecting
-// a missing, malformed, tampered, expired, or already-used token — see
-// terraformOAuthCodeConsumed's doc for the single-use tracking this
-// shares the same in-memory shape with (a separate map: this token
-// authorizes creating an organization, a materially different action
-// from redeeming a CLI login code, so the two are never
-// cross-replayable by construction, not just by having distinct random
-// nonces).
-func ParseAndConsumeOnboardingToken(s string) (OnboardingToken, error) {
-	vals, err := decodeSignedPayload(s)
+// ParseAndConsumeOnboardingToken is PeekOnboardingToken plus single-use
+// enforcement against the shared store, so a token redeems once across
+// every replica and restart. A token already used, a nil codes or a store
+// failure is refused (ErrTokenUsed, ErrTokenStoreUnavailable).
+func ParseAndConsumeOnboardingToken(ctx context.Context, codes oauthcode.Store, s string) (OnboardingToken, error) {
+	t, err := PeekOnboardingToken(s)
 	if err != nil {
 		return OnboardingToken{}, err
 	}
-	if err := requireTokenType(vals, tokenTypeOnboarding); err != nil {
+	if err := consumeOnce(ctx, codes, consumePurposeOnboarding, t.Nonce, t.ExpiresAt); err != nil {
 		return OnboardingToken{}, err
 	}
-	expiresAt, err := parseExpiry(vals)
-	if err != nil {
-		return OnboardingToken{}, err
-	}
-	notAfter, err := parseNotAfter(vals)
-	if err != nil {
-		return OnboardingToken{}, err
-	}
-	authTime, err := parseAuthTime(vals)
-	if err != nil {
-		return OnboardingToken{}, err
-	}
-	nonce := vals.Get("n")
-	if consumeNonce(&onboardingConsumedMu, onboardingConsumed, nonce, expiresAt) {
-		return OnboardingToken{}, errors.New("githubauth: onboarding token has already been used")
-	}
-	return OnboardingToken{
-		Subject:                  vals.Get("sub"),
-		Email:                    vals.Get("em"),
-		Login:                    vals.Get("lg"),
-		Name:                     vals.Get("nm"),
-		AvatarURL:                vals.Get("av"),
-		IsAdditionalOrganization: vals.Get("eu") != "",
-		NotAfter:                 notAfter,
-		AuthTime:                 authTime,
-		ExpiresAt:                expiresAt,
-		Nonce:                    nonce,
-	}, nil
+	return t, nil
 }
 
 // PeekOnboardingToken parses and validates s the same way
@@ -705,6 +697,7 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 		IsAdditionalOrganization: vals.Get("eu") != "",
 		NotAfter:                 notAfter,
 		AuthTime:                 authTime,
+		RootUserID:               vals.Get("ru"),
 		ExpiresAt:                expiresAt,
 		Nonce:                    vals.Get("n"),
 	}, nil
@@ -715,7 +708,8 @@ func PeekOnboardingToken(s string) (OnboardingToken, error) {
 func SignSelectOrganizationToken(t SelectOrganizationToken) string {
 	nonce := randomNonce()
 	t.Nonce = nonce
-	t.ExpiresAt = time.Now().Add(onboardingTokenTTL)
+	now := time.Now()
+	t.ExpiresAt = now.Add(onboardingTokenTTL)
 
 	payload := url.Values{
 		"typ": {tokenTypeSelectOrg},
@@ -724,6 +718,7 @@ func SignSelectOrganizationToken(t SelectOrganizationToken) string {
 		"lg":  {t.Login},
 		"nm":  {t.Name},
 		"av":  {t.AvatarURL},
+		"it":  {strconv.FormatInt(now.UnixMilli(), 10)},
 		"x":   {strconv.FormatInt(t.ExpiresAt.Unix(), 10)},
 		"n":   {t.Nonce},
 	}.Encode()
@@ -747,28 +742,49 @@ func PeekSelectOrganizationToken(s string) (SelectOrganizationToken, error) {
 	if err != nil {
 		return SelectOrganizationToken{}, err
 	}
+	issuedAt, err := parseIssuedAt(vals)
+	if err != nil {
+		return SelectOrganizationToken{}, err
+	}
 	return SelectOrganizationToken{
 		Subject:   vals.Get("sub"),
 		Email:     vals.Get("em"),
 		Login:     vals.Get("lg"),
 		Name:      vals.Get("nm"),
 		AvatarURL: vals.Get("av"),
+		IssuedAt:  issuedAt,
 		ExpiresAt: expiresAt,
 		Nonce:     vals.Get("n"),
 	}, nil
+}
+
+// parseIssuedAt reads the token's signed issue time (milliseconds); absent
+// means zero.
+func parseIssuedAt(vals url.Values) (time.Time, error) {
+	raw := vals.Get("it")
+	if raw == "" {
+		return time.Time{}, nil
+	}
+	ms, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || ms <= 0 {
+		return time.Time{}, errors.New("githubauth: malformed issue time")
+	}
+	return time.UnixMilli(ms), nil
 }
 
 // ParseAndConsumeSelectOrganizationToken is PeekSelectOrganizationToken
 // plus single-use enforcement — the actual "sign into this organization"
 // action calls this, never Peek, so a token can't be replayed to sign
 // in twice.
-func ParseAndConsumeSelectOrganizationToken(s string) (SelectOrganizationToken, error) {
+// A token already used on any replica, a nil codes or a store failure is
+// refused (ErrTokenUsed, ErrTokenStoreUnavailable).
+func ParseAndConsumeSelectOrganizationToken(ctx context.Context, codes oauthcode.Store, s string) (SelectOrganizationToken, error) {
 	t, err := PeekSelectOrganizationToken(s)
 	if err != nil {
 		return SelectOrganizationToken{}, err
 	}
-	if consumeNonce(&selectOrgConsumedMu, selectOrgConsumed, t.Nonce, t.ExpiresAt) {
-		return SelectOrganizationToken{}, errors.New("githubauth: select-organization token has already been used")
+	if err := consumeOnce(ctx, codes, consumePurposeSelectOrg, t.Nonce, t.ExpiresAt); err != nil {
+		return SelectOrganizationToken{}, err
 	}
 	return t, nil
 }
@@ -831,40 +847,31 @@ func randomNonce() string {
 	return hex.EncodeToString(b)
 }
 
-// onboardingConsumed/selectOrgConsumed track which tokens' nonces have
-// already been redeemed — same in-memory, hand-rolled, single-instance
-// posture as terraformOAuthConsumed (see its doc for the accepted HA
-// gap: a second instance behind a load balancer doesn't see another
-// instance's consumed set, so a token could in principle be replayed
-// once per instance within its TTL — low severity here too, since
-// replay only re-runs an action already authorized for this exact
-// identity).
-var (
-	onboardingConsumedMu sync.Mutex
-	onboardingConsumed   = map[string]time.Time{}
-
-	selectOrgConsumedMu sync.Mutex
-	selectOrgConsumed   = map[string]time.Time{}
+// Key prefixes keep each token type's nonces apart from one another and from
+// the other users of the shared single-use store.
+const (
+	consumePurposeOnboarding = "github-onboarding"
+	consumePurposeSelectOrg  = "github-select-org"
 )
 
-// consumeNonce reports whether nonce was already present in consumed
-// (and, as a side effect, records it if not) — shared by both token
-// types above. Also sweeps expired entries on every call, same as
-// terraformOAuthCodeConsumed.
-func consumeNonce(mu *sync.Mutex, consumed map[string]time.Time, nonce string, expiresAt time.Time) bool {
-	mu.Lock()
-	defer mu.Unlock()
+// consumeSlack keeps a store row alive past the token's own expiry so
+// clock skew between this process and the store's clock cannot reopen a
+// redemption window.
+const consumeSlack = time.Minute
 
-	now := time.Now()
-	for n, exp := range consumed {
-		if now.After(exp) {
-			delete(consumed, n)
-		}
+// consumeOnce records nonce under purpose in codes until just past
+// expiresAt. A nil store, a nonce-less token or a store error refuses the
+// token; a nonce already recorded on any replica returns ErrTokenUsed.
+func consumeOnce(ctx context.Context, codes oauthcode.Store, purpose, nonce string, expiresAt time.Time) error {
+	if codes == nil || nonce == "" {
+		return ErrTokenStoreUnavailable
 	}
-
-	if _, seen := consumed[nonce]; seen {
-		return true
+	first, err := codes.Consume(ctx, purpose+":"+nonce, expiresAt.Add(consumeSlack))
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrTokenStoreUnavailable, err)
 	}
-	consumed[nonce] = expiresAt
-	return false
+	if !first {
+		return ErrTokenUsed
+	}
+	return nil
 }

@@ -36,8 +36,8 @@ var (
 )
 
 // FindHostedName implements reservations.HostedNameFinder for apk.
-func (h *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
-	return h.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	return h.Store.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 }
 
 // AllVersionsPurged implements reservations.PurgeChecker for apk: true when no

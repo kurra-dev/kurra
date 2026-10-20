@@ -164,8 +164,22 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store, resolver *Per
 
 		resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
 		setPrincipal(c, principal)
+		c.Set(sessionAuthContextKey, true)
 		c.Next()
 	}
+}
+
+// sessionAuthContextKey is set on a request withAdminAuth authenticated with
+// a browser session cookie. A bearer token never sets it, even when the
+// request also carries a cookie.
+const sessionAuthContextKey = "session_authenticated"
+
+// authenticatedBySession reports whether c was authenticated by a browser
+// session rather than a bearer token.
+func authenticatedBySession(c *gin.Context) bool {
+	v, _ := c.Get(sessionAuthContextKey)
+	ok, _ := v.(bool)
+	return ok
 }
 
 // isStateChangingMethod reports whether method needs the CSRF header

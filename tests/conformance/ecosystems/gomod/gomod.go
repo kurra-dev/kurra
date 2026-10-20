@@ -81,7 +81,8 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAdvisory, engine.CapAuth, engine.CapAuthChallenge, engine.CapFallsBack, engine.CapImmutableVersions,
 		engine.CapLicense, engine.CapLockfile, engine.CapPublish, engine.CapRedirectDelivery, engine.CapRegistrySignature,
-		engine.CapUnpublish, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapRepeatsLookups, engine.CapTyposquat:
+		engine.CapUnpublish, engine.CapUnsignedPackage, engine.CapReleaseTime, engine.CapPublisherReleaseTime, engine.CapRepeatsLookups,
+		engine.CapTyposquat:
 		return true
 	}
 	return false

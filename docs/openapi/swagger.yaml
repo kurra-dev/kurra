@@ -475,6 +475,10 @@ definitions:
     type: object
   ArtifactGovernanceBatchEntry:
     properties:
+      accepted_advisory_ids:
+        items:
+          type: string
+        type: array
       action:
         description: '"set" or "clear"'
         type: string
@@ -483,9 +487,24 @@ definitions:
         type: string
       ecosystem:
         type: string
+      expires_at:
+        type: string
       name:
         type: string
       reason:
+        type: string
+      scope:
+        description: |-
+          Scope, AcceptedAdvisoryIDs and ExpiresAt are those of the single POST
+          and apply to a set of an allow only.
+        enum:
+        - all
+        - advisory
+        - license
+        - min_age
+        - reputation
+        - signature
+        - attestation
         type: string
       version:
         type: string
@@ -558,6 +577,13 @@ definitions:
         type: string
       expires_at:
         type: string
+      floor_gates:
+        description: |-
+          FloorGates are the gates this exception covers that the organization
+          requires; absent when there are none.
+        items:
+          type: string
+        type: array
       name:
         type: string
       reason:
@@ -587,6 +613,14 @@ definitions:
         description: |-
           SetByName is the setter's display name (their email); absent when
           automated, when the user no longer exists, and on a POST response.
+        type: string
+      status:
+        description: |-
+          Status is "ineffective" when the organization's floors bar this exception
+          from waiving a gate it covers (it waives nothing there), otherwise "active".
+        enum:
+        - active
+        - ineffective
         type: string
       version:
         type: string
@@ -1456,6 +1490,13 @@ definitions:
     type: object
   CreateUpstreamCredentialRequest:
     properties:
+      allowed_upstreams:
+        description: |-
+          AllowedUpstreams are the upstream URL prefixes the credential may be
+          sent to (1 to 25, http or https, no user info, query or fragment).
+        items:
+          type: string
+        type: array
       description:
         type: string
       name:
@@ -1468,6 +1509,7 @@ definitions:
       username:
         type: string
     required:
+    - allowed_upstreams
     - name
     - scheme
     - secret
@@ -1538,6 +1580,8 @@ definitions:
         type: string
       settings:
         additionalProperties: {}
+        description: Settings is present in a response only when the caller may read
+          settings.
         type: object
       slug:
         type: string
@@ -2133,6 +2177,14 @@ definitions:
         type: array
       mode:
         type: string
+      unknown_action:
+        description: |-
+          UnknownAction is what happens to a package whose license cannot be read
+          or is not a license kurra understands, either block (the default) or allow.
+        enum:
+        - block
+        - allow
+        type: string
       updated_at:
         type: string
       updated_by:
@@ -2141,6 +2193,7 @@ definitions:
     required:
     - expressions
     - mode
+    - unknown_action
     - updated_at
     type: object
   MavenVersionResponse:
@@ -2824,6 +2877,8 @@ definitions:
         type: integer
       settings:
         additionalProperties: {}
+        description: Settings is present in a response only when the caller may read
+          settings.
         type: object
       slug:
         type: string
@@ -2871,6 +2926,9 @@ definitions:
         type: string
       settings:
         additionalProperties: {}
+        description: |-
+          Settings is present in a response only when the caller may read
+          organization settings.
         type: object
     required:
     - created_at
@@ -3486,6 +3544,16 @@ definitions:
       blocked:
         description: Blocked is true when the policy stops the download.
         type: boolean
+      first_seen_at:
+        description: |-
+          FirstSeenAt is when this registry first saw the version; set when
+          Floored.
+        type: string
+      floored:
+        description: |-
+          Floored is true when the age counts from FirstSeenAt because the
+          upstream's publish time is one a publisher can choose.
+        type: boolean
       policy_days:
         description: PolicyDays is the effective minimum age; omitted without a policy.
         type: number
@@ -3939,14 +4007,24 @@ definitions:
   SetLicensePolicyRequest:
     properties:
       expressions:
+        description: Expressions lists one license per item (no AND/OR); matching
+          ignores letter case.
         items:
           type: string
         type: array
       mode:
         type: string
+      unknown_action:
+        description: UnknownAction is what to do with a package whose license cannot
+          be read, either block (the default) or allow.
+        enum:
+        - block
+        - allow
+        type: string
     required:
     - expressions
     - mode
+    - unknown_action
     type: object
   SetShadowOverrideRequest:
     properties:
@@ -4286,6 +4364,8 @@ definitions:
         type: string
       settings:
         additionalProperties: {}
+        description: Settings is present in a response only when the caller may read
+          settings.
         type: object
       slug:
         type: string
@@ -4752,6 +4832,10 @@ definitions:
     type: object
   UpdateUpstreamCredentialRequest:
     properties:
+      allowed_upstreams:
+        items:
+          type: string
+        type: array
       description:
         type: string
       name:
@@ -4809,6 +4893,14 @@ definitions:
     type: object
   UpstreamCredential:
     properties:
+      allowed_upstreams:
+        description: |-
+          AllowedUpstreams are the upstream URL prefixes the credential may be
+          sent to: a registry's upstream_url must equal one or lie below it.
+          Never nil in a response.
+        items:
+          type: string
+        type: array
       created_at:
         type: string
       description:
@@ -4849,6 +4941,7 @@ definitions:
         description: basic only; not secret
         type: string
     required:
+    - allowed_upstreams
     - created_at
     - id
     - name
@@ -5808,7 +5901,7 @@ paths:
   /api/v1/me/activity:
     get:
       description: |-
-        Available to any authenticated principal, any role: never anyone
+        Browser session only, any role (403 for a bearer token): never anyone
         else's activity, regardless of whether the caller separately holds the
         `audit:read` permission. Aggregates across every tenant of the caller's
         own organization where they have an account. Newest first. Events carry no
@@ -5853,6 +5946,10 @@ paths:
           description: 'bad_request: invalid cursor, or a malformed from/to'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: a bearer token'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -5867,8 +5964,8 @@ paths:
       description: |-
         Live (unconsumed, unexpired) invites addressed to the GitHub login linked to
         the caller's account, across organizations, minus tenants the caller already
-        belongs to. Empty when the account has no GitHub identity. Available to any
-        authenticated principal, any role.
+        belongs to. Empty when the account has no GitHub identity. Browser session
+        only, any role.
       produces:
       - application/json
       responses:
@@ -5882,7 +5979,7 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: unattributed token'
+          description: 'forbidden: a bearer token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -5992,7 +6089,7 @@ paths:
   /api/v1/me/sessions:
     delete:
       description: |-
-        Available to any authenticated principal, any role. Never ends the
+        Browser session only, any role (403 for a bearer token). Never ends the
         session making this very request.
       produces:
       - application/json
@@ -6000,8 +6097,7 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: the caller is not a user (a service principal or
-            unattributed token)'
+          description: 'forbidden: a bearer token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6014,7 +6110,7 @@ paths:
       tags:
       - me
     get:
-      description: Available to any authenticated principal, any role.
+      description: Browser session only, any role (403 for a bearer token).
       produces:
       - application/json
       responses:
@@ -6028,8 +6124,7 @@ paths:
                 type: array
             type: object
         "403":
-          description: 'forbidden: the caller is not a user (a service principal or
-            unattributed token)'
+          description: 'forbidden: a bearer token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6044,7 +6139,7 @@ paths:
   /api/v1/me/sessions/{session_id}:
     delete:
       description: |-
-        Available to any authenticated principal, any role. 403s for the
+        Browser session only, any role (403 for a bearer token). 403s for the
         caller's own current session. Use the ordinary sign-out flow for that.
       parameters:
       - description: Session ID
@@ -6058,8 +6153,8 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: can''t log out your own current session here, or
-            the caller is not a user'
+          description: 'forbidden: a bearer token, or can''t log out your own current
+            session here'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -6078,7 +6173,8 @@ paths:
   /api/v1/me/tokens:
     get:
       description: |-
-        Available to any authenticated principal, any role: never any other
+        A browser session of any role, or a bearer token holding
+        `tokens:self` (403 otherwise): never any other
         user's tokens, whatever the caller's role. Aggregates across
         every tenant of the caller's own organization where they have an
         account, not just their current tenant.
@@ -6094,6 +6190,10 @@ paths:
                   $ref: '#/definitions/MyToken'
                 type: array
             type: object
+        "403":
+          description: 'forbidden: a bearer token without tokens:self'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
           schema:
@@ -6122,6 +6222,7 @@ paths:
         90 days, or the effective token_max_lifetime_days when that is shorter;
         expires_in_days sets it, up to that maximum when one is set (422 above it);
         never_expires gives a token that does not expire, only while no maximum is set.
+        `name` is required and may not be `bootstrap-admin`, which is reserved (any case).
       parameters:
       - description: Token name, permissions, optional registries and lifetime
         in: body
@@ -6146,8 +6247,9 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: missing name or permissions, unknown registry,
-            tenant-wide permission with registry_ids, or an invalid lifetime'
+          description: 'validation_error: missing or reserved name, missing permissions,
+            unknown registry, tenant-wide permission with registry_ids, or an invalid
+            lifetime'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -6162,7 +6264,9 @@ paths:
   /api/v1/me/tokens/{token_id}:
     delete:
       description: |-
-        Available to any authenticated principal, any role: 404s for a
+        A browser session of any role, or a bearer token holding
+        `tokens:self`; any bearer token may revoke the token it is
+        using (403 otherwise). 404s for a
         `token_id` that isn't one of the caller's own, in any tenant of their
         own organization.
       parameters:
@@ -6176,6 +6280,11 @@ paths:
       responses:
         "204":
           description: no body
+        "403":
+          description: 'forbidden: a bearer token without tokens:self revoking another
+            token'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: not_found
           schema:
@@ -6197,6 +6306,7 @@ paths:
         required. An API token that isn't tied to a specific user account (for
         example, the initial bootstrap admin token) has no memberships to
         enumerate, so this returns just its own organization instead of an empty list.
+        Organization `settings` are never included: read them with `org_settings:read`.
       parameters:
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
         in: query
@@ -6235,8 +6345,9 @@ paths:
       - organizations
   /api/v1/organizations/{org_id}:
     get:
-      description: Requires the `organizations:read` permission on `org_id`, held
-        by the owner, auditor and viewer organization roles.
+      description: |-
+        Requires the `organizations:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        `settings` is included only for a caller holding `org_settings:read`.
       parameters:
       - description: Organization ID
         in: path
@@ -6271,6 +6382,7 @@ paths:
       description: |-
         Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
         The name is trimmed and must be 1 to 80 characters. The change is audited with the old and new name.
+        `settings` is included only for a caller holding `org_settings:read`.
       parameters:
       - description: Organization ID
         in: path
@@ -8132,6 +8244,7 @@ paths:
     get:
       description: |-
         Requires the `org_tenants:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        Each tenant's `settings` is included only for a caller holding `org_settings:read`.
         Each tenant carries `member_count` (distinct people with an account in it), `registry_count` (registries that are not removed) and `token_count` (tokens that are neither revoked nor expired), computed in one grouped query. `meta.total` is the number of tenants the request lists across all pages. Older servers omit the counts and `meta.total`.
       parameters:
       - description: Organization ID
@@ -8187,6 +8300,7 @@ paths:
       description: |-
         Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
         Creating an organization itself isn't self-serve.
+        The tenant's `settings` are included only for a caller holding `org_settings:read`.
         `name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that another tenant already uses is a 409 conflict with a details entry on `slug`. A deleted tenant keeps its slug, so this includes the slug of a deleted tenant of the organization: the details entry then names it by id, and it can be restored, or purged to free the slug.
         `grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
       parameters:
@@ -8227,6 +8341,11 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "503":
+          description: 'internal_error: other creations in the organization held it
+            too long; retry after the Retry-After delay'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -8280,8 +8399,9 @@ paths:
       tags:
       - tenants
     put:
-      description: Requires the `org_tenants:write` permission on `org_id`, held by
-        the owner organization role.
+      description: |-
+        Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+        `settings` is included only for a caller holding `org_settings:read`.
       parameters:
       - description: Organization ID
         in: path
@@ -8448,6 +8568,7 @@ paths:
         Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
         Brings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept until they are purged, however long that is, and a deleted tenant keeps its slug, so a restore never fails on it.
         Access is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).
+        The tenant's `settings` are included only for a caller holding `org_settings:read`.
         Restoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict when a purge of the tenant has started: it can no longer be restored, repeat the purge to finish it.
       parameters:
       - description: Organization ID
@@ -8491,6 +8612,11 @@ paths:
           description: internal_error
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "503":
+          description: 'internal_error: other tenant changes in the organization held
+            it too long; retry after the Retry-After delay'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
       summary: Restore a deleted tenant
@@ -8502,6 +8628,7 @@ paths:
         Returns every tenant of `org_id` (any organization, not only the caller's
         current one) where the caller's own email has an account: the set they
         can switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.
+        Tenant `settings` are never included: read them with `settings:read`.
       parameters:
       - description: Organization ID
         in: path
@@ -8557,8 +8684,11 @@ paths:
         live role and stops working when the principal is disabled or deleted. The lifetime is
         the organization's workload-identity token TTL. Refused (403, audited) when the
         principal is disabled or deleted, its role no longer grants a permission of the policy,
-        or a selected-registries policy has no registry left. Requires
-        entitlement.FeatureWorkloadIdentity to be licensed for this organization.
+        or a selected-registries policy has no registry left. A token that fails verification,
+        or matches no trust policy, is refused without an audit entry. Requires
+        entitlement.FeatureWorkloadIdentity to be licensed for this organization; an unknown
+        organization is answered like an unlicensed one. The body is limited to 32 KiB and the
+        endpoint is rate limited per client address and per organization.
       parameters:
       - description: Organization ID
         in: path
@@ -8587,8 +8717,16 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: unlicensed, no trust policy matched, or the matched
-            policy''s service principal cannot hold the token'
+          description: 'forbidden: unlicensed or unknown organization, no trust policy
+            matched, or the matched policy''s service principal cannot hold the token'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: 'bad_request: body larger than 32 KiB'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "429":
+          description: rate_limited
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -8967,7 +9105,9 @@ paths:
       - permissions
   /api/v1/tenants/{tenant_id}:
     get:
-      description: Requires the `tenants:read` permission on `tenant_id`.
+      description: |-
+        Requires the `tenants:read` permission on `tenant_id`.
+        `settings` is included only for a caller holding `settings:read`.
       parameters:
       - description: Tenant ID
         in: path
@@ -8995,7 +9135,9 @@ paths:
       tags:
       - tenants
     put:
-      description: Requires the `admin` role.
+      description: |-
+        Requires the `admin` role.
+        `settings` is included only for a caller holding `settings:read`.
       parameters:
       - description: Tenant ID
         in: path
@@ -9412,7 +9554,12 @@ paths:
       description: Requires the `security_manager` role (or the `admin` role) on `tenant_id`.
         decision is "block" (refuse every pull) or "allow" (an exception that lets
         the artifact through despite an automated block, optionally scoped and expiring);
-        re-setting an existing override replaces it.
+        re-setting an existing override replaces it. An allow needs a reason. When
+        the organization requires a check (minimum release age, registry signature,
+        build attestation or advisory blocking) and its `floor_exceptions` setting
+        is not `allow`, an allow that covers that check is refused with a 422 and,
+        if one is stored anyway, waives nothing there (`status` is `ineffective`);
+        scope it to a check the organization does not require.
       parameters:
       - description: Tenant ID
         in: path
@@ -9437,7 +9584,9 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: missing ecosystem/name, or an invalid decision'
+          description: 'validation_error: missing ecosystem/name, an invalid decision,
+            scope or expiry, an allow without a reason, or an exception the organization''s
+            floors bar'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -9456,11 +9605,13 @@ paths:
       - application/json
       description: Requires the `security_manager` role (or the `admin` role) on `tenant_id`,
         like the single POST and DELETE. Release is action "clear", Isolate/Denylist/Escalate
-        is action "set" with a decision. Every entry is validated first; if any is
-        invalid nothing is applied and a 422 lists each fault under details (field
-        "entries[i].field"). Otherwise all entries are applied in one transaction
-        (all or nothing; clearing a row that is not there is not an error). One audit
-        event is recorded per entry. Between 1 and 200 entries.
+        is action "set" with a decision; a set takes the same fields and is held to
+        the same rules as the single POST (scope, accepted_advisory_ids, expires_at,
+        a reason for an allow, the organization's floors). Every entry is validated
+        first; if any is invalid nothing is applied and a 422 lists each fault under
+        details (field "entries[i].field"). Otherwise all entries are applied in one
+        transaction (all or nothing; clearing a row that is not there is not an error).
+        One audit event is recorded per entry. Between 1 and 200 entries.
       parameters:
       - description: Tenant ID
         in: path
@@ -10379,11 +10530,18 @@ paths:
       - license-policy
       - enterprise
     put:
-      description: Requires license_policy:write (the `security_manager` role or the
-        `admin` role) on `tenant_id`. mode is "allow" (expressions is the only set
-        of licenses a package's declared license may satisfy) or "deny" (expressions
-        is a blocklist); re-setting an existing policy replaces it wholesale. updated_by/updated_at
-        are always server-set, ignoring any client-supplied values.
+      description: 'Requires license_policy:write (the `security_manager` role or
+        the `admin` role) on `tenant_id`. mode is "allow" (expressions is the only
+        set of licenses a package may be used under) or "deny" (expressions is a blocklist).
+        expressions lists one license per item, optionally with an exception (`GPL-2.0-only
+        WITH Classpath-exception-2.0`); an item with AND or OR is refused, and items
+        are trimmed and de-duplicated (at most 200, each at most 128 bytes). A package''s
+        declared license is read as an SPDX expression: AND needs every license to
+        be acceptable, OR only one. unknown_action is what happens to a package whose
+        license cannot be read: "block" (the default) or "allow". With "allow" a deny-list
+        can be evaded by declaring a license kurra cannot read. Re-setting an existing
+        policy replaces it wholesale. updated_by/updated_at are always server-set,
+        ignoring any client-supplied values.'
       parameters:
       - description: Tenant ID
         in: path
@@ -10408,8 +10566,9 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: mode isn''t allow/deny, expressions is empty,
-            or an entry isn''t a valid SPDX license expression'
+          description: 'validation_error: mode isn''t allow/deny, unknown_action isn''t
+            block/allow, expressions is empty or too long, or an entry isn''t a single
+            valid SPDX license'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -10751,7 +10910,8 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the license does not include hosted registries'
+            the tenant''s mirror limit is reached, or the license does not include
+            hosted registries'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -10765,6 +10925,11 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "503":
+          description: 'internal_error: other mirror changes in the tenant held it
+            too long; retry after the Retry-After delay'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -15093,8 +15258,10 @@ paths:
         example `@acme` and `@acme/foo`, or `com.acme` and
         `com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
         conflicting reservation only when it belongs to this tenant. Only hosted registries
-        have reservations. A pattern that covers a package another hosted registry of the
-        organization already holds is a 409 as well. A reservation of one exact name is
+        have reservations. A pattern that covers a package another hosted registry of this
+        tenant already holds is a 409 as well. For an organization-wide reservation the check
+        also covers the other tenants of the organization, and that 409 does not say which
+        tenant, registry or package. A reservation of one exact name is
         checked against the public names the tenant's mirrors serve: when a mirror's upstream has
         the name the request is a 409 naming the mirror, unless `shadow_public_override` is true
         (which records the override). A scope, a vendor or namespace, or a glob only produces a
@@ -15209,6 +15376,9 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
         within its retention period can be restored; an active one is a 409, and so is one
         whose retention has ended or that was purged. Allowed whatever the license state.
+        Restoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the
+        state and retention checks come first, so a mirror past its retention is a 409 even when
+        the tenant is full.
       parameters:
       - description: Tenant ID
         in: path
@@ -15228,7 +15398,8 @@ paths:
           schema:
             $ref: '#/definitions/Registry'
         "403":
-          description: 'forbidden: tenant mismatch or insufficient permission'
+          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
+            the tenant''s mirror limit is reached'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -15241,6 +15412,11 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
           description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "503":
+          description: 'internal_error: other mirror changes in the tenant held it
+            too long; retry after the Retry-After delay'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -18232,7 +18408,9 @@ paths:
       - application/json
       description: |-
         Requires the `credentials:write` permission on `tenant_id`. The secret is
-        write-only: never echoed back, here or by any other endpoint.
+        write-only: never echoed back, here or by any other endpoint. `allowed_upstreams` is
+        required: the URL prefixes (1 to 25) the credential may be sent to. A registry can use the
+        credential only when its `upstream_url` equals one or lies below it on a path-segment boundary.
       parameters:
       - description: Tenant ID
         in: path
@@ -18265,7 +18443,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: bad name/scheme, or missing username/secret'
+          description: 'validation_error: bad name/scheme, missing username/secret,
+            or missing or invalid allowed_upstreams'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -18367,7 +18546,10 @@ paths:
         Requires the `credentials:write` permission on `tenant_id`. Only the fields present
         change; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other
         edit does not). Registries referencing the credential pick up the new secret on their
-        next upstream fetch.
+        next upstream fetch. `allowed_upstreams` replaces the list of URL prefixes the credential
+        may be sent to: removing entries needs nothing more, but adding or replacing one requires
+        `secret` in the same request (422 otherwise), and it is refused with 409 while a registry
+        in any state would be left outside the new list.
       parameters:
       - description: Tenant ID
         in: path
@@ -18405,11 +18587,13 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: name already in use'
+          description: 'conflict: name already in use, or registries still use an
+            upstream outside the new allowed_upstreams'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: no fields given, or an invalid value'
+          description: 'validation_error: no fields given, an invalid value, or allowed_upstreams
+            widened without secret'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -18471,8 +18655,9 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: registry_id missing, or not a mirror with
-            an http(s) upstream_url'
+          description: 'validation_error: registry_id missing, not a mirror with an
+            http(s) upstream_url, or an upstream_url outside the credential''s allowed_upstreams
+            (nothing is sent)'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "429":
@@ -19577,7 +19762,8 @@ paths:
         of the organisation, or ever published to one by the tenant, is a 403 on a
         mirror (not a 404, which would let a GOPROXY list fall through to the next
         entry), also when a copy is cached; golang.org/toolchain is never denied. A
-        mirror proxies the checksum databases sum.golang.org and
+        mirror proxies the .info of a version query (a branch, a commit id) live and
+        never stores it. A mirror proxies the checksum databases sum.golang.org and
         sum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and
         tile requests) without sending any credential. Accepts Bearer (GOAUTH) and
         Basic (netrc, any user name) credentials.
@@ -19636,7 +19822,8 @@ paths:
         of the organisation, or ever published to one by the tenant, is a 403 on a
         mirror (not a 404, which would let a GOPROXY list fall through to the next
         entry), also when a copy is cached; golang.org/toolchain is never denied. A
-        mirror proxies the checksum databases sum.golang.org and
+        mirror proxies the .info of a version query (a branch, a commit id) live and
+        never stores it. A mirror proxies the checksum databases sum.golang.org and
         sum.golang.google.cn under sumdb/{name}/ (supported, latest, lookup and
         tile requests) without sending any credential. Accepts Bearer (GOAUTH) and
         Basic (netrc, any user name) credentials.
@@ -20894,8 +21081,8 @@ paths:
         screen can show who's signing in before any form submission.
       parameters:
       - description: Signed onboarding token from the redirect
-        in: query
-        name: token
+        in: header
+        name: X-Kurra-Token
         required: true
         type: string
       produces:
@@ -20907,6 +21094,8 @@ paths:
             properties:
               avatar_url:
                 type: string
+              can_create_organization:
+                type: boolean
               has_existing_membership:
                 type: boolean
               login:
@@ -21004,6 +21193,10 @@ paths:
           description: 'validation_error: invalid/expired/already-used token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: 'internal_error: the single-use store is unavailable'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
       summary: Accept a pending invite
       tags:
       - oauth
@@ -21016,8 +21209,8 @@ paths:
         the original callback and this read.
       parameters:
       - description: Signed select-organization token from the redirect
-        in: query
-        name: token
+        in: header
+        name: X-Kurra-Token
         required: true
         type: string
       produces:
@@ -21118,6 +21311,10 @@ paths:
             type: object
         "422":
           description: 'validation_error: invalid/expired/already-used token'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: 'internal_error: the single-use store is unavailable'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       summary: Switch to create-a-new-organization
@@ -21287,10 +21484,13 @@ paths:
       description: |-
         On a mirror registry, a cache-through fetch of an immutable package file (or its
         `.metadata` core metadata) from the host named in the rewritten index url:
-        path is "<scheme>/<host>/<path on that host>", and only the registry's upstream
-        host or a host its own index for the project names is served. The file name must
-        belong to the project in the path (404 otherwise), and a name reserved by a hosted
-        registry is a 403 also for cached files. On a hosted registry, serves a ready file
+        path is "<scheme>/<host>/<path on that host>", spelled as the rewritten index
+        writes it. A file not yet cached is fetched only when the project's own index lists
+        that exact url (its `.metadata` when the entry advertises core metadata, its `.asc`
+        when it states gpg-sig); otherwise it is a 404. The file name must belong to the
+        project in the path and state a version the name can be read from (404 otherwise),
+        and a name reserved by a hosted registry, or any other project the file name can
+        mean that is blocked, is refused also for cached files. On a hosted registry, serves a ready file
         uploaded to it (or its `.metadata` core metadata when it has one), yanked or not;
         a removed or unknown file is a 404 and never reaches an upstream. Hosted files
         carry Content-Length, a strong ETag (the sha256) and Accept-Ranges, and support
@@ -21356,10 +21556,13 @@ paths:
       description: |-
         On a mirror registry, a cache-through fetch of an immutable package file (or its
         `.metadata` core metadata) from the host named in the rewritten index url:
-        path is "<scheme>/<host>/<path on that host>", and only the registry's upstream
-        host or a host its own index for the project names is served. The file name must
-        belong to the project in the path (404 otherwise), and a name reserved by a hosted
-        registry is a 403 also for cached files. On a hosted registry, serves a ready file
+        path is "<scheme>/<host>/<path on that host>", spelled as the rewritten index
+        writes it. A file not yet cached is fetched only when the project's own index lists
+        that exact url (its `.metadata` when the entry advertises core metadata, its `.asc`
+        when it states gpg-sig); otherwise it is a 404. The file name must belong to the
+        project in the path and state a version the name can be read from (404 otherwise),
+        and a name reserved by a hosted registry, or any other project the file name can
+        mean that is blocked, is refused also for cached files. On a hosted registry, serves a ready file
         uploaded to it (or its `.metadata` core metadata when it has one), yanked or not;
         a removed or unknown file is a 404 and never reaches an upstream. Hosted files
         carry Content-Length, a strong ETag (the sha256) and Accept-Ranges, and support

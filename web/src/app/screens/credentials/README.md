@@ -21,7 +21,9 @@ no host: the mirror decides where it is used. A mirror without one fetches from 
 Fields (`upstreamcred.Credential`, the whole response; the secret is write-only and never appears in any response):
 
 - `id`, `tenant_id`, `name` (unique per tenant among live credentials, 1 to 100 characters after trimming), `description` (optional, at most
-  500), `scheme`, `username` (basic only, at most 255, not secret), `created_at`, `updated_at`.
+  500), `scheme`, `username` (basic only, at most 255, not secret), `allowed_upstreams` (the URL prefixes the secret may be sent to, 1 to 25, required
+  on create: a mirror can use the credential only when its upstream URL equals one or lies below it on a path-segment boundary), `created_at`,
+  `updated_at`.
 - Also: `secret_rotated_at` (set on create and by a PATCH that carries a `secret`; a rename never moves it; existing rows were backfilled from
   `created_at`), `last_used_at` (absent until a real upstream fetch applies the credential; debounced to a minute, never set by Verify),
   `registries` (`[{id, state}]`: every registry referencing it in any state, because removed and purged ones still block a delete) and
@@ -80,9 +82,11 @@ person cannot open mirrors. A usage list that went stale is corrected by the ser
    group), with none using it any active mirror they can list is offered; the result is inline (accepted, not accepted with the HTTP status,
    unreachable) and announced politely, in the server's fixed sentence; our own wording for a refusal (`429`, `404`, `422`). Unavailable with
    "Requires credentials:write". Never shows or sends anything of the secret.
-3. **Add credential** (`?new=add`, `credentials:write`): name, description, scheme, username (basic only), secret. Server errors land on the field
-   they name (`409` name, `422` details by field).
-4. **Edit** (`?edit=<id>`): name, description, scheme, username. Only changed fields are sent. The secret is not part of Edit.
+3. **Add credential** (`?new=add`, `credentials:write`): name, description, scheme, username (basic only), allowed upstreams (one URL per line,
+   required), secret. Server errors land on the field they name (`409` name, `422` details by field).
+4. **Edit** (`?edit=<id>`): name, description, scheme, username, allowed upstreams, and an optional secret. Only changed fields are sent. Removing
+   an allowed upstream needs no secret; adding or changing one does (the server answers `422` on `secret` otherwise), and narrowing below a
+   registry that uses the credential is a `409`.
 5. **Rotate secret** (`?rotate=<id>`): one masked entry. States how many mirrors use it and that they pick it up on the next fetch.
 6. **Delete**: typed confirmation of the name (G-57, G-58: a credential may be in use; the effect is cutting mirrors off). When the usage list
    (or the server's `409`) shows mirrors, the dialog is a refusal that lists them with links to Mirrors, and offers no delete.

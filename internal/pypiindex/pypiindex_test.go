@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/fileversion"
 )
 
 func TestNegotiate(t *testing.T) {
@@ -274,9 +276,32 @@ func TestFilenameProjects(t *testing.T) {
 	for _, bad := range []string{
 		"", "requests", "requests.tar.gz", "-1.0.tar.gz", "foo-bar.tar.gz",
 		"x-1.0-py3-none.whl", "a/b-1.0.tar.gz", "foo-1.0.txt", "..", "foo-1.0.tar.gz.metadata.metadata",
+		"foo-1.0.exe", "foo-1.0.msi", "foo-1.0.rpm", "foo-1.0.win-amd64-py3.8.exe",
 	} {
 		if got, ok := FilenameProjects(bad); ok {
 			t.Errorf("FilenameProjects(%q) = %v, want not a distribution", bad, got)
+		}
+	}
+}
+
+// A file name is routable only when its version can be read, whichever
+// project it is read as.
+func TestFilenameProjects_EveryReadingHasAVersion(t *testing.T) {
+	for _, ext := range []string{".whl", ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".zip", ".egg", ".exe", ".msi", ".rpm"} {
+		for _, suffix := range []string{"", ".metadata", ".asc"} {
+			file := "django-2fa-1.0-py3-none-any" + ext + suffix
+			if ext != ".whl" {
+				file = "django-2fa-1.0" + ext + suffix
+			}
+			projects, ok := FilenameProjects(file)
+			if !ok {
+				continue
+			}
+			for _, project := range projects {
+				if _, ok := fileversion.PyPI(project, file); !ok {
+					t.Errorf("%q is routable as %q but has no readable version", file, project)
+				}
+			}
 		}
 	}
 }

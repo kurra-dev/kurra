@@ -76,7 +76,7 @@ export type VerifyCredentialResult = Schema<"VerifyUpstreamCredentialResponse">;
 /** The body of POST .../upstream-credentials. `secret` is write-only. */
 export type CreateUpstreamCredentialInput = Body<
   Schema<"CreateUpstreamCredentialRequest">,
-  "name" | "scheme" | "secret"
+  "name" | "scheme" | "secret" | "allowed_upstreams"
 > & { scheme: CredentialScheme };
 
 /** The body of PATCH .../upstream-credentials/{id}: only the fields present change; a `secret` rotates it. */

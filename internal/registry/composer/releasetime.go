@@ -39,7 +39,9 @@ func releaseKey(pkg, ref string) string { return strings.ToLower(pkg) + "@" + re
 // document, keyed by dist reference. A version's time is the later of
 // "time" (taken from the VCS, which a publisher can backdate) and
 // "published-time" (when the registry first saw it; absent on old versions).
-// When several versions share a reference the latest time wins.
+// When several versions share a reference the latest time wins. Because
+// "time" can be backdated, the minimum release age policy also holds a
+// version for the age after this registry first saw it.
 func (a *Adapter) ReleaseTimes(ctx context.Context, art registry.Artifact, cred *registry.Credential) (map[string]time.Time, error) {
 	name := strings.ToLower(art.Name)
 	if name == "" {
@@ -132,3 +134,9 @@ func expandVersions(versions []map[string]any) []map[string]any {
 }
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
+
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the VCS time is
+// the publisher's, and the registry's own published-time is absent on old
+// versions and on repositories other than Packagist, so the class is
+// publisher-stated.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByPublisher }

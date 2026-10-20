@@ -100,7 +100,8 @@ Docker uses the shared reservation and ever-hosted tables, with the ecosystem
 `docker`: a reservation is a lowercase repository-name prefix, and the record is
 keyed by tenant and repository name. They are not Docker tables and are not
 removed with a registry's `oci_*` rows. Two questions are answered from the
-Docker tables: whether another hosted registry of the organization holds a
+Docker tables: whether another hosted registry (of the tenant, or of the organization for an
+organization-wide reservation) holds a
 repository a prefix covers (a repository with any `oci_repo_manifests` row, live
 or removed, holds its name; the query joins `tenants` for the organization), and
 whether every manifest of a repository is purged (no `oci_repo_manifests` row of

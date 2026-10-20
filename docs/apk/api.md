@@ -21,7 +21,7 @@ is created like any other registry (`POST /registries`, `ecosystem: "apk"`,
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys the signatures are verified against. `POST /signing-keys/{keyID}/revoke` revokes one. Shared with every ecosystem. |
 | `POST` | `/registries` | `registries:admin` | `{"ecosystem":"apk","kind":"mirror","slug","upstream_url","upstream_credential_id"}`. A mirror, served at `/apk/{slug}/`. `slug` must be a lowercase DNS label; 409 if already used by this tenant's apk registries. `upstream_url` must be an absolute http(s) URL with no embedded userinfo (422 otherwise: reference a credential instead). |
 | `GET`/`PATCH`/`DELETE` | `/registries[/{registryID}]` | `registries:read`/`registries:admin` | Shared with every ecosystem. Removing a registry stops serving it at once; a mirror's cache is just a cache. |
-| `POST` | `/upstream-credentials` | `credentials:write` | `{"name","scheme","username","secret"}`: a shared credential that mirrors reference by `upstream_credential_id`. The secret is never returned. |
+| `POST` | `/upstream-credentials` | `credentials:write` | `{"name","scheme","username","secret","allowed_upstreams"}` (`allowed_upstreams`: the URL prefixes it may be sent to, required): a shared credential that mirrors reference by `upstream_credential_id`. The secret is never returned. |
 | `GET`/`PATCH`/`DELETE` | `/upstream-credentials[/{id}]` | `credentials:read`/`credentials:write` | Shared with every ecosystem. |
 
 ### Registry settings

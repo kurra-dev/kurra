@@ -66,6 +66,81 @@ func TestAdapterFetchWithCredential_AttachesBasicAuthOnUpstreamHost(t *testing.T
 	}
 }
 
+// The credential goes only to files below the upstream's own path; anything
+// else on that host is fetched without it, and only when the host is allowed.
+func TestAdapterFetchWithCredential_OnlyBelowTheIndexPath(t *testing.T) {
+	var sawAuth, sawPath string
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		sawAuth, sawPath = r.Header.Get("Authorization"), r.URL.Path
+		w.Write([]byte("bytes"))
+	}))
+	defer srv.Close()
+	cred := registry.Credential{Scheme: "bearer", Token: "secret"}
+	const base = "/artifactory/api/pypi/repo"
+
+	run := func(rest, upstreamPath string, c *registry.Credential, allow func(context.Context, string) (bool, error)) (int, error) {
+		hits, sawAuth, sawPath = 0, "", ""
+		a := NewForUpstream(srv.URL+upstreamPath, srv.Client())
+		a.AllowFileHost = allow
+		art := registry.Artifact{Ecosystem: "pypi", Name: "x", Path: filePath(srv, rest)}
+		var rc io.ReadCloser
+		var err error
+		if c == nil {
+			rc, err = a.Fetch(context.Background(), art)
+		} else {
+			rc, err = a.FetchWithCredential(context.Background(), art, *c)
+		}
+		if err == nil {
+			rc.Close()
+		}
+		return hits, err
+	}
+	allowAll := func(context.Context, string) (bool, error) { return true, nil }
+
+	t.Run("below the index path gets the credential", func(t *testing.T) {
+		if _, err := run("artifactory/api/pypi/repo/packages/x.whl", base, &cred, nil); err != nil || sawAuth != "Bearer secret" {
+			t.Fatalf("err=%v auth=%q", err, sawAuth)
+		}
+	})
+	for _, rest := range []string{
+		"artifactory/api/pypi/other/packages/x.whl",
+		"artifactory/api/pypi/repo-evil/x.whl",
+		"artifactory/api/pypi/REPO/x.whl",
+		"artifactory/api/pypi/repo/..;/other-repo/x.whl",
+		"artifactory/api/pypi/repo;x=y/x.whl",
+		"artifactory/api/pypi/repo/%2e%2e/other/x.whl",
+		"artifactory/api/pypi/repo/a\\b.whl",
+		"artifactory/other-repo/x.whl",
+		"x.whl",
+	} {
+		t.Run("outside: "+rest, func(t *testing.T) {
+			if h, err := run(rest, base, &cred, nil); err == nil || h != 0 {
+				t.Fatalf("no allowed file host: err=%v hits=%d, want a refusal with no request", err, h)
+			}
+			if _, err := run(rest, base, &cred, allowAll); err != nil || sawAuth != "" {
+				t.Fatalf("allowed file host: err=%v auth=%q, want an anonymous fetch", err, sawAuth)
+			}
+		})
+	}
+	t.Run("a root upstream covers every path", func(t *testing.T) {
+		if _, err := run("any/where/x.whl", "", &cred, nil); err != nil || sawAuth != "Bearer secret" {
+			t.Fatalf("err=%v auth=%q", err, sawAuth)
+		}
+	})
+	t.Run("a trailing slash on the upstream changes nothing", func(t *testing.T) {
+		if _, err := run("artifactory/api/pypi/repo/x.whl", base+"/", &cred, nil); err != nil || sawAuth != "Bearer secret" {
+			t.Fatalf("err=%v auth=%q", err, sawAuth)
+		}
+	})
+	t.Run("an anonymous fetch outside the path is unchanged", func(t *testing.T) {
+		if _, err := run("artifactory/other/x.whl", base, nil, nil); err != nil || sawPath != "/artifactory/other/x.whl" || sawAuth != "" {
+			t.Fatalf("err=%v path=%q auth=%q", err, sawPath, sawAuth)
+		}
+	})
+}
+
 // A file host the index names is fetched without the registry's credential,
 // and only when the host is allowed.
 func TestAdapterFetch_OtherHost(t *testing.T) {

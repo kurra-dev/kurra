@@ -111,6 +111,7 @@ applies, don't default everything to `400`/`500`:
 | `500`  | `internal_error`                              | An unexpected server-side failure (DB error, bug). Message is always the generic string below — never a raw `err.Error()`.                                                                                                                                                                                  |
 | `501`  | `not_implemented`                             | The deployment's configuration can't perform the operation (a storage backend without prefix delete, say). Not for bugs or transient failures.                                                                                                                                                              |
 | `502`  | `bad_gateway`                                 | Kurra acting as a gateway and the upstream registry failed, timed out, or returned something Kurra can't parse.                                                                                                                                                                                             |
+| `503`  | `internal_error`                              | A plan-limited write (tenant, mirror or seat) waited longer than its lock timeout behind other writes to the same organization or tenant. Retriable; carries `Retry-After`. Written by `WriteLimitError`.                                                                                                  |
 
 Splitting `400` (unparseable JSON) from `422` (parses fine, but e.g. `role`
 isn't one of the four valid values) lets a client tell "you sent garbage"
@@ -123,6 +124,15 @@ the distinction a validation-error `details` array (§4) exists to carry.
 different machine-readable code, so a client (or Kurra's own future
 billing UI) can distinguish "you can't do this" from "you can't do this
 _yet_, upgrade to."
+
+A numeric limit (tenants, mirrors, seats, bounded lists) is enforced in the
+store, in the same transaction as the write, through `internal/planlimit`:
+a handler resolves the effective ceiling, passes it to the store's
+`*WithinLimit` method and maps the error with `WriteLimitError`. It never
+counts and then writes, which races. Restoring a removed tenant or mirror
+counts against the limit like creating one. For a mirror the state and
+retention checks come first, so a restore past retention is a `409` even when
+the tenant is full.
 
 A custom-role write that would grant permissions the caller does not hold
 is a `403` with the dedicated `permission_escalation` code (one `details`

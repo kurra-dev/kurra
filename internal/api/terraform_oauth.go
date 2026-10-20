@@ -473,15 +473,6 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
 			return
 		}
-		used, err := terraformOAuthCodeConsumed(c.Request.Context(), deps, code.Nonce, code.ExpiresAt)
-		if err != nil {
-			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "could not verify the code is unused")
-			return
-		}
-		if used {
-			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "code has already been used")
-			return
-		}
 		if c.Request.PostFormValue("redirect_uri") != code.RedirectURI {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "redirect_uri does not match the authorization request")
 			return
@@ -501,7 +492,20 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		// The one stateful step, taken only once every check above has passed
+		// so a failed attempt cannot burn the legitimate client's code, and
+		// immediately before the mint.
 		ctx := c.Request.Context()
+		used, err := terraformOAuthCodeConsumed(ctx, deps, code.Nonce, code.ExpiresAt)
+		if err != nil {
+			writeTerraformOAuthError(c, http.StatusInternalServerError, "server_error", "could not verify the code is unused")
+			return
+		}
+		if used {
+			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "code has already been used")
+			return
+		}
+
 		scope := terraformLoginScope(code.RegistryIDs)
 		issued, err := issueUserTokenWithLifetime(ctx, deps, code.TenantID, "terraform login", tenancy.Role(code.Role), code.UserID, cappedTerraformLifetime(ctx, deps, code), &scope)
 		if err != nil {
@@ -758,6 +762,6 @@ func terraformOAuthCodeConsumed(ctx context.Context, deps Deps, nonce string, ex
 	if deps.OAuthCodes != nil {
 		store = deps.OAuthCodes
 	}
-	first, err := store.Consume(ctx, nonce, expiresAt)
+	first, err := store.Consume(ctx, "terraform-code:"+nonce, expiresAt.Add(time.Minute))
 	return !first, err
 }

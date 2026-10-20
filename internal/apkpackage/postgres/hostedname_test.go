@@ -48,9 +48,10 @@ func TestStore_FindHostedName(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	scope := reservations.ScopeOrganization
 	find := func(tenant, exclude string, globs ...string) (reservations.HostedName, bool) {
 		t.Helper()
-		got, ok, err := f.store.FindHostedName(ctx, tenant, globs, exclude)
+		got, ok, err := f.store.FindHostedName(ctx, scope, tenant, globs, exclude)
 		if err != nil {
 			t.Fatalf("FindHostedName(%v): %v", globs, err)
 		}
@@ -62,6 +63,15 @@ func TestStore_FindHostedName(t *testing.T) {
 	if got, ok := find(f.tenant, f.second, "acme-*"); !ok || got.RegistryID != f.registry || got.Name != "acme-widget" {
 		t.Errorf("acme-* = %+v %v", got, ok)
 	}
+	// A tenant-scoped search reaches the caller's own tenant only.
+	scope = reservations.ScopeTenant
+	if _, ok := find(f.otherTenant, "", "acme-*"); ok {
+		t.Error("a tenant-scoped search found a sibling tenant's package")
+	}
+	if got, ok := find(f.tenant, "", "acme-*"); !ok || got.TenantID != f.tenant {
+		t.Errorf("a tenant-scoped search missed the tenant's own package: %+v, %v", got, ok)
+	}
+	scope = reservations.ScopeOrganization
 	if _, ok := find(f.tenant, f.registry, "acme-*"); ok {
 		t.Error("the registry's own package held its name against itself")
 	}
@@ -90,13 +100,13 @@ func TestStore_FindHostedName_PurgedPackagesNoLongerHoldTheName(t *testing.T) {
 	if _, err := f.store.RemovePackage(ctx, f.tenant, f.registry, ref("widget", "1.0-r0"), "admin", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := f.store.FindHostedName(ctx, f.tenant, []string{"widget"}, f.second); !ok {
+	if _, ok, _ := f.store.FindHostedName(ctx, reservations.ScopeTenant, f.tenant, []string{"widget"}, f.second); !ok {
 		t.Error("a removed package should still hold its name")
 	}
 	if _, err := f.store.PurgePackage(ctx, f.tenant, f.registry, ref("widget", "1.0-r0"), "admin", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok, _ := f.store.FindHostedName(ctx, f.tenant, []string{"widget"}, f.second); ok {
+	if _, ok, _ := f.store.FindHostedName(ctx, reservations.ScopeTenant, f.tenant, []string{"widget"}, f.second); ok {
 		t.Error("a purged package should release its name")
 	}
 }

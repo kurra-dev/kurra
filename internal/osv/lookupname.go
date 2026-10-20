@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"golang.org/x/mod/module"
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 )
 
 var pep503Separators = regexp.MustCompile(`[-_.]+`)
@@ -17,9 +17,7 @@ var pep503Separators = regexp.MustCompile(`[-_.]+`)
 func LookupName(kurraEcosystem, name string) string {
 	switch kurraEcosystem {
 	case "go":
-		if unescaped, err := module.UnescapePath(name); err == nil {
-			return unescaped
-		}
+		return gomodpath.Canonical(name)
 	case "nuget":
 		return strings.ToLower(name)
 	case "pypi":

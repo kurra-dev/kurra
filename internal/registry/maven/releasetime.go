@@ -103,3 +103,7 @@ func pomPath(name, version string) (string, error) {
 }
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
+
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the time is the
+// repository's file modification time.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRepository }

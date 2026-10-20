@@ -1,7 +1,7 @@
-# Select organization page (`/select-organization?token=...`)
+# Select organization page (`/select-organization#token=...`)
 
 Where the GitHub sign-in sends a person whose GitHub account belongs to several kurra organizations. Route:
-`routes/select-organization.tsx` (search param `token`), a child of the root route and deliberately not of `_authenticated`: there is no
+`routes/select-organization.tsx` (address fragment `token`, read by `lib/fragment-token.ts`), a child of the root route and deliberately not of `_authenticated`: there is no
 session to guard and no app frame to show. Old console equivalent: `web/src/screens/select-organization.tsx`.
 
 ## Functional requirements
@@ -11,8 +11,9 @@ the GitHub subject, email, login, name and avatar, expires after 15 minutes, and
 
 Token handling:
 
-- Read once from the query into memory. The route then replaces the history entry with the same path without `token` (router `replace`
-  navigation), so the address bar, back button, referrers, screenshots and copy and paste never hold it.
+- Read once from the address fragment into memory (a fragment is never sent to the server, a proxy or a referrer). The route then
+  replaces the history entry with the same path without the fragment (router history `replace`), so the address bar, back button,
+  screenshots and copy and paste never hold it. The lookup sends it in the `X-Kurra-Token` header, never in a URL.
 - Never rendered, logged, put in a query key, data attribute, test id, title or error text. Sent only to the three endpoints below.
 - A reload after that has no token and shows the unusable-link state, with Sign in again. That is the intended trade.
 - Reading the list does not use the token up. Choosing an organization, and Create an organization, each use it up (single use, the
@@ -20,7 +21,7 @@ Token handling:
 
 | State                       | Shows                                                                                                    | API                                                                              |
 | --------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Loading                     | A spinner in the centered card                                                                           | `GET /oauth/github/select-organization?token=T`                                  |
+| Loading                     | A spinner in the centered card                                                                           | `GET /oauth/github/select-organization` (header `X-Kurra-Token: T`)              |
 | Missing, malformed, expired | "This sign-in link can't be used" and Sign in again (`SIGN_IN_PATH`)                                     | the same call answering 400, or no token at all (no call is made)                |
 | Lookup failed otherwise     | "Couldn't load your organizations", the reason from `useApiErrorCopy`, Try again, Sign in again          | the same call answering 5xx, 429 or no answer                                    |
 | List                        | Who is signing in, "member of N organizations", the organizations sorted by name, Create an organization | `{ login, name, avatar_url, organizations: [{ id, name, role, tenant_count }] }` |
@@ -37,7 +38,7 @@ What each action does:
   nothing cached is valid; the index route sends the person on). The target is fixed: the server sends no address back and the page never
   navigates to anything it was handed.
 - Create an organization: `POST /oauth/github/select-organization/new-organization` with `{ token }`. The server answers
-  `{ onboarding_token }`; the page does a full navigation to `${APP_BASE}/onboarding?token=<encoded>`, where the Onboarding page (with
+  `{ onboarding_token }`; the page does a full navigation to `${APP_BASE}/onboarding#token=<encoded>`, where the Onboarding page (with
   "already a member" wording) asks for the organization and tenant names. Signup being disabled, a seat limit or a missing verified email
   show up there, not here, because this call only mints a token.
 

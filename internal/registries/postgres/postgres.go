@@ -10,10 +10,13 @@ import (
 	"time"
 
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/driver/pgdriver"
 
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // Store implements registries.Store against a *bun.DB opened with
@@ -30,31 +33,82 @@ func New(database *bun.DB, base registries.BaseDomain) *Store {
 	return &Store{db: database, base: base}
 }
 
+// Create applies no plan limit: it is for seeding and tests. Request
+// handlers use CreateWithinLimit.
 func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.Registry, error) {
+	row, err := s.prepare(r)
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	if row.UpstreamCredentialID == nil {
+		return insert(ctx, s.db, row)
+	}
+	// The credential's share lock must outlive the check, so it needs a
+	// transaction of its own.
+	var out registries.Registry
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		var err error
+		out, err = insert(ctx, tx, row)
+		return err
+	})
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	return out, nil
+}
+
+func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, maxMirrors int) (registries.Registry, error) {
+	row, err := s.prepare(r)
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	if r.Kind != registries.KindMirror {
+		maxMirrors = 0
+	}
+	var out registries.Registry
+	err = planlimit.Insert(ctx, s.db,
+		planlimit.Claim{Resource: planlimit.Upstreams, Scope: r.TenantID, Limit: maxMirrors},
+		func(ctx context.Context, q bun.IDB) (int, error) {
+			return countActive(ctx, q, r.TenantID, registries.KindMirror)
+		},
+		func(ctx context.Context, tx bun.Tx) error {
+			var err error
+			out, err = insert(ctx, tx, row)
+			return err
+		})
+	if err != nil {
+		return registries.Registry{}, err
+	}
+	return out, nil
+}
+
+// prepare validates r and builds its row. It does no database access, so it
+// is safe to call before a transaction opens.
+func (s *Store) prepare(r registries.Registry) (*dbRegistry, error) {
 	addressing, ok := registries.AddressingFor(r.Ecosystem, r.Settings)
 	if !ok {
-		return registries.Registry{}, fmt.Errorf("%w: unknown ecosystem %q", registries.ErrInvalid, r.Ecosystem)
+		return nil, fmt.Errorf("%w: unknown ecosystem %q", registries.ErrInvalid, r.Ecosystem)
 	}
 	switch r.Kind {
 	case registries.KindMirror:
 		if r.UpstreamURL == "" {
-			return registries.Registry{}, fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
+			return nil, fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
 		}
 	case registries.KindHosted:
 		if r.UpstreamURL != "" || r.UpstreamCredentialID != "" {
-			return registries.Registry{}, fmt.Errorf("%w: a hosted registry has no upstream", registries.ErrInvalid)
+			return nil, fmt.Errorf("%w: a hosted registry has no upstream", registries.ErrInvalid)
 		}
 	default:
-		return registries.Registry{}, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
+		return nil, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
 	}
 	if err := registries.ValidateSlugFor(addressing, r.Slug); err != nil {
-		return registries.Registry{}, err
+		return nil, err
 	}
 	r.Hostname = ""
 	if addressing == registries.AddressingHostname {
 		host, err := s.base.Hostname(r.Slug)
 		if err != nil {
-			return registries.Registry{}, err
+			return nil, err
 		}
 		r.Hostname = host
 	}
@@ -63,7 +117,7 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 		r.RetentionDays = registries.DefaultRetentionDays
 	}
 	if err := registries.ValidateRetentionDays(r.RetentionDays); err != nil {
-		return registries.Registry{}, err
+		return nil, err
 	}
 
 	// Strict mode starts on for a hosted registry and does not exist for a
@@ -77,7 +131,7 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 		strict = &on
 	}
 
-	row := &dbRegistry{
+	return &dbRegistry{
 		StrictMode:           strict,
 		SeedKey:              strPtr(r.SeedKey),
 		RetentionDays:        r.RetentionDays,
@@ -91,8 +145,47 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 		Settings:             settingsOrEmpty(r.Settings),
 		UpstreamURL:          strPtr(r.UpstreamURL),
 		UpstreamCredentialID: strPtr(r.UpstreamCredentialID),
+	}, nil
+}
+
+// requireBound takes a share lock on the credential row, which serialises
+// with a change of its allowed upstreams (that update locks the row
+// exclusively), and refuses an upstream url outside them. It must run in the
+// transaction that writes the registry.
+func requireBound(ctx context.Context, idb bun.IDB, tenantID, credentialID, upstreamURL string) error {
+	var allowed []string
+	err := idb.NewSelect().TableExpr("registry_credentials").Column("allowed_upstreams").
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", credentialID, tenantID).
+		For("SHARE").Scan(ctx, pgdialect.Array(&allowed))
+	if errors.Is(err, sql.ErrNoRows) || isPgError(err, "22P02") {
+		return fmt.Errorf("%w: unknown upstream credential", registries.ErrInvalid)
 	}
-	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+	if err != nil {
+		return err
+	}
+	if !upstreamcred.BoundTo(allowed, upstreamURL) {
+		return registries.ErrCredentialNotBound
+	}
+	return nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// insert writes row on any db handle, so a caller can run it inside a
+// transaction of its own. A row that names a credential must be written
+// inside a transaction: the credential binding is checked under a lock.
+func insert(ctx context.Context, idb bun.IDB, row *dbRegistry) (registries.Registry, error) {
+	if row.UpstreamCredentialID != nil {
+		if err := requireBound(ctx, idb, row.TenantID, *row.UpstreamCredentialID, deref(row.UpstreamURL)); err != nil {
+			return registries.Registry{}, err
+		}
+	}
+	if _, err := idb.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		switch {
 		case isPgError(err, "23505"):
 			return registries.Registry{}, registries.ErrConflict
@@ -189,7 +282,13 @@ func (s *Store) CountMirrors(ctx context.Context, tenantID string) (int, error) 
 }
 
 func (s *Store) CountActive(ctx context.Context, tenantID string, kind registries.Kind) (int, error) {
-	return s.db.NewSelect().Model((*dbRegistry)(nil)).
+	return countActive(ctx, s.db, tenantID, kind)
+}
+
+// countActive is the count the mirror ceiling applies to: seeded rows
+// included.
+func countActive(ctx context.Context, q bun.IDB, tenantID string, kind registries.Kind) (int, error) {
+	return q.NewSelect().Model((*dbRegistry)(nil)).
 		Where("tenant_id = ? AND kind = ? AND state = ?", tenantID, string(kind), string(registries.StateActive)).
 		Count(ctx)
 }
@@ -295,6 +394,12 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 		}
 		row.UpdatedAt = time.Now()
 
+		if row.UpstreamCredentialID != nil && (u.UpstreamURL != nil || u.UpstreamCredentialID != nil) {
+			if err := requireBound(ctx, tx, tenantID, *row.UpstreamCredentialID, deref(row.UpstreamURL)); err != nil {
+				return err
+			}
+		}
+
 		if _, err := tx.NewUpdate().Model(row).
 			Column("display_name", "settings", "upstream_url", "upstream_credential_id", "retention_days", "strict_mode", "updated_at").
 			WherePK().Returning("*").Exec(ctx); err != nil {
@@ -330,9 +435,22 @@ func (s *Store) Remove(ctx context.Context, tenantID, id string) (registries.Reg
 	return row.toDomain(), nil
 }
 
+// Restore applies no plan limit; request handlers use RestoreWithinLimit.
 func (s *Store) Restore(ctx context.Context, tenantID, id string, now time.Time) (registries.Registry, error) {
+	return s.RestoreWithinLimit(ctx, tenantID, id, now, 0)
+}
+
+// RestoreWithinLimit takes the tenant's mirror lock before the row lock when
+// a limit applies. A restore past retention is refused as such before the
+// limit is considered.
+func (s *Store) RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, maxMirrors int) (registries.Registry, error) {
 	var out registries.Registry
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context, tx bun.Tx) error {
+		if maxMirrors > 0 {
+			if err := planlimit.Lock(ctx, tx, planlimit.Upstreams, tenantID); err != nil {
+				return err
+			}
+		}
 		row := new(dbRegistry)
 		err := tx.NewSelect().Model(row).
 			Where("id = ? AND tenant_id = ?", id, tenantID).For("UPDATE").Scan(ctx)
@@ -347,6 +465,14 @@ func (s *Store) Restore(ctx context.Context, tenantID, id string, now time.Time)
 		}
 		if registries.PastRetention(row.toDomain(), now) {
 			return registries.ErrRetentionExpired
+		}
+		if maxMirrors > 0 && row.Kind == string(registries.KindMirror) {
+			claim := planlimit.Claim{Resource: planlimit.Upstreams, Scope: tenantID, Limit: maxMirrors}
+			if err := planlimit.Check(ctx, tx, claim, func(ctx context.Context, q bun.IDB) (int, error) {
+				return countActive(ctx, q, tenantID, registries.KindMirror)
+			}); err != nil {
+				return err
+			}
 		}
 		row.State = string(registries.StateActive)
 		row.DeletedAt = nil

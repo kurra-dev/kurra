@@ -7,6 +7,7 @@ package hostedparity
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -110,12 +111,13 @@ func (s *settings) EffectiveSettings(context.Context, string) (map[string]any, e
 type blocklist struct {
 	mu      sync.Mutex
 	verdict policy.Verdict
+	err     error
 }
 
 func (b *blocklist) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.verdict, nil
+	return b.verdict, b.err
 }
 
 // Fixture is a Gateway's storage, settings and manual blocklist taken over by
@@ -212,6 +214,20 @@ func (r *Rig) configure(mode string, minBytes int64) {
 	r.settings.m = map[string]any{registries.SettingDeliveryMode: mode}
 	r.settings.mu.Unlock()
 	r.Gateway.Delivery.RedirectMinBytes = minBytes
+}
+
+// setSetting adds a tenant setting to those configure last wrote.
+func (r *Rig) setSetting(key string, value any) {
+	r.settings.mu.Lock()
+	r.settings.m[key] = value
+	r.settings.mu.Unlock()
+}
+
+// failBlocklist makes the blocklist unable to answer, or answer again.
+func (r *Rig) failBlocklist(err error) {
+	r.blocklist.mu.Lock()
+	r.blocklist.err = err
+	r.blocklist.mu.Unlock()
 }
 
 func (r *Rig) block() {
@@ -404,6 +420,47 @@ func Run(t *testing.T, rig *Rig) {
 			}
 		} else {
 			rig.noPresigns(t, "for a blocked file")
+		}
+	})
+
+	// A blocklist that cannot answer refuses the read for a tenant that asked
+	// for that, with a 503 to retry, and is otherwise ignored.
+	t.Run("blocklist_unavailable", func(t *testing.T) {
+		rig.failBlocklist(errors.New("governance store down"))
+		defer rig.failBlocklist(nil)
+		served := func(t *testing.T, mode string, rec *httptest.ResponseRecorder) {
+			t.Helper()
+			if mode == registries.DeliveryRedirect && !rig.ProxyOnly {
+				rig.expectRedirect(t, rec)
+				return
+			}
+			rig.expectStream(t, rec)
+		}
+		for _, mode := range []string{registries.DeliveryProxy, registries.DeliveryRedirect} {
+			reset()
+			rig.configure(mode, 1)
+			served(t, mode, get(rig.Artifact))
+
+			reset()
+			rig.configure(mode, 1)
+			rig.setSetting(cache.GovernanceFailClosedKey, true)
+			rec := get(rig.Artifact)
+			if rig.ServesBlocked {
+				// The package's own policy flags rather than refuses.
+				served(t, mode, rec)
+				continue
+			}
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("%s mode: status = %d, want 503 (body %q)", mode, rec.Code, rec.Body.String())
+			}
+			if rec.Header().Get("Retry-After") == "" {
+				t.Fatalf("%s mode: a 503 for an unavailable check carries no Retry-After", mode)
+			}
+			if loc := rec.Header().Get("Location"); loc != "" {
+				t.Fatalf("%s mode: an unchecked file was redirected to %q", mode, loc)
+			}
+			rig.noPresigns(t, "for a file whose policy could not be checked")
+			rig.expectUnmetered(t, "a refusal")
 		}
 	})
 }

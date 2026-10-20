@@ -30,7 +30,7 @@ reservation is a vendor, compared case-insensitively.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a vendor (`acme`). `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry holds; `422` for a glob, a package name or `shadow_public_override`. A vendor is never probed: the `201` body carries a `guardrail.public_prefix` warning. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a vendor (`acme`). `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for a glob, a package name or `shadow_public_override`. A vendor is never probed: the `201` body carries a `guardrail.public_prefix` warning. Needs the license. |
 | `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "composer", "name": "vendor/name"}`: records the override (who and when), idempotent. `422` for a name that is not `vendor/name`. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=composer` | Lists the tenant's overrides. |

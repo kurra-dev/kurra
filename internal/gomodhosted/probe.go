@@ -67,17 +67,16 @@ func (g probeGroup) refs() []reservations.MirrorRef {
 	return refs
 }
 
-// spellings returns the escaped module paths the upstream is asked for: the
-// path as given, then its lowercase form when that differs. A path that
-// cannot be escaped is asked for in no spelling.
+// spellings returns the module paths the upstream is asked for: the path as
+// given, then its lowercase form when that differs. A path that is not a
+// valid module path is asked for in no spelling.
 func spellings(modulePath string) []string {
 	var out []string
 	for _, p := range []string{modulePath, strings.ToLower(modulePath)} {
-		escaped, err := module.EscapePath(p)
-		if err != nil || (len(out) > 0 && out[0] == escaped) {
+		if module.CheckPath(p) != nil || (len(out) > 0 && out[0] == p) {
 			continue
 		}
-		out = append(out, escaped)
+		out = append(out, p)
 	}
 	return out
 }
@@ -220,7 +219,7 @@ func (p *Prober) probeGroup(ctx context.Context, principal auth.Principal, g pro
 
 // mirrorArtifact is the artifact a mirror fetches through, the same one its
 // own requests use, so its cache records are found under it. name is the
-// escaped module path.
+// module path.
 func mirrorArtifact(m registries.Registry, name, path string) registry.Artifact {
 	return registry.Artifact{
 		Ecosystem: "go", Name: name, Path: path, RegistryID: m.ID, UpstreamCredentialID: m.UpstreamCredentialID,
@@ -245,7 +244,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 		if p.Cache == nil {
 			continue
 		}
-		base := registries.MirrorPrefix(m) + mirrorArtifact(m, name, "").CacheKey() + "v"
+		base := registries.MirrorPrefix(m) + gomod.ObjectKey(m.ID, name, "", "") + "v"
 		for digit := '0'; digit <= '9'; digit++ {
 			ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, base+string(digit))
 			if err != nil {

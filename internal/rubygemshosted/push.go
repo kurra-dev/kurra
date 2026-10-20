@@ -206,6 +206,9 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	case errors.Is(err, rubygemspackage.ErrNameTaken):
 		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("a gem whose name differs from %q only in letter case already exists in this registry", name))
 		return
+	case errors.Is(err, rubygemspackage.ErrFilenameTaken):
+		w.fail(http.StatusConflict, hosted.OutcomeConflict, fmt.Sprintf("%s (%s) would be downloaded as %s, a file name another gem version in this registry already uses; push a different version", name, v.Version, v.Filename(name)))
+		return
 	case api.IsBucketNotConfigured(err):
 		w.fail(api.BucketNotConfiguredStatus, hosted.OutcomeFailed, api.BucketNotConfiguredMessage)
 		return

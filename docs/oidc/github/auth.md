@@ -9,17 +9,22 @@ name. See [README.md](README.md) for why. Concretely:
 1. `GET /oauth/github/login` redirects to
    `https://github.com/login/oauth/authorize` with kurra's
    `client_id`, the fixed `redirect_uri` (`KURRA_BASE_URL +
-   /oauth/github/callback`), scope `read:user user:email`, and a random
+   /oauth/github/callback`), scope `read:user user:email` (plus
+   `read:org` only when `KURRA_GITHUB_JOIN_ORGS` is set), and a random
    `state`.
 2. `GET /oauth/github/callback` receives `code`+`state`, validates
    `state`, then `POST`s to `https://github.com/login/oauth/access_token`
    (`Accept: application/json`) to exchange `code` for an access token.
 3. That access token calls `GET https://api.github.com/user`: the
-   identity source. If the account's email is private (`email: null`),
-   a follow-up `GET https://api.github.com/user/emails` looks for the
-   primary+verified address, falling back to any verified one, falling
-   back to no email at all (an account that releases neither can still
-   log in; see [data-model.md](data-model.md)).
+   identity source. A follow-up `GET https://api.github.com/user/emails`
+   supplies the verified addresses: the public `/user` email is used only
+   if it appears among them, else the primary+verified address, else any
+   verified one, else no email at all (an account that releases none can
+   still log in; see [data-model.md](data-model.md)). If that call fails
+   the public email is used as-is, except when `KURRA_GITHUB_JOIN_EMAIL_DOMAINS`
+   is set, where the sign-in fails (retryable) rather than deny silently.
+   With `KURRA_GITHUB_JOIN_ORGS` set, the scope above also includes
+   `read:org` and `GET /user/memberships/orgs` is read (see below).
 4. The resulting `(subject, email, profile)` resolves or provisions the
    kurra user (see "Provisioning" below) and signs in: creates an
    `internal/session`, sets its cookie, and redirects into the app.
@@ -96,8 +101,9 @@ best-effort display profile refreshed on every login (see
 
 ## Provisioning: what `provision` decides
 
-Once `(subject, email, profile)` is resolved, `provision` picks exactly
-one of five outcomes, checked in this order:
+Once the account (subject, email, verified emails, profile) is
+resolved, `provision` picks exactly one of these outcomes, checked in
+this order:
 
 1. **Returning identity, one organization**: `GetIdentity` finds a row;
    its user belongs to exactly one organization. Sign straight in.
@@ -105,31 +111,52 @@ one of five outcomes, checked in this order:
    but `ListOrganizationsForUser` returns more than one record (an
    invite elsewhere, or a self-created additional org). Redirect to the
    select-organization screen instead of guessing.
-3. **Brand-new identity, matched by a pending invite**: no existing
-   `github_identities` row, but `FindPendingInviteByLogin` finds one
-   keyed to this GitHub login. Provisions straight into the invite's
-   tenant/role and consumes the invite: no interactive screen, since
-   the invite already answered the "which org" question.
-4. **Brand-new identity, `KURRA_GITHUB_DEFAULT_TENANT_ID` set**: no
-   invite either; provisions into the one fixed tenant/role,
-   deployment-wide, matching the same one-fixed-role simplification
+3. **Brand-new identity, admitted by the join policy**: no existing
+   `github_identities` row, an email (an account without one is refused
+   with `ErrEmailRequired` first), and a default tenant configured. The
+   account is admitted when it
+   matches any of `KURRA_GITHUB_JOIN_USERS` (numeric id or login),
+   `_JOIN_EMAIL_DOMAINS` (a *verified* address whose domain, after the
+   last `@`, equals an entry exactly), or `_JOIN_ORGS` (an active `admin`
+   or `member` of the organization, from `GET /user/memberships/orgs`,
+   read in full up to 500 organizations), or when `_JOIN_ANY` is set.
+   Matching is ASCII-only (no Unicode case folding), and any failure to
+   decide (GitHub unreachable, rate limited, too many organizations) is
+   an error page, never an admission. If the memberships are unreadable
+   (403/404: missing `read:org`, an organization restricting the app) the
+   organization rule simply does not match, and kurra logs a warning.
+   Admission provisions into the one fixed tenant/role, deployment-wide,
+   matching the same one-fixed-role simplification
    `enterprise/sso.Connection.DefaultRole` applies per-connection, just
-   applied once here since there's only one GitHub App configured.
-5. **Brand-new identity, `KURRA_GITHUB_ALLOW_SIGNUP=true`, no fixed
-   tenant**: redirect to the onboarding screen to create its own
-   Organization + Tenant, as its Admin.
-6. **Brand-new identity, neither configured**: `403 Forbidden`; there's
-   nowhere for this account to land.
+   applied once here since there's only one GitHub App configured. The
+   span carries `githubauth.join_rule` and kurra logs `github join
+   admitted` with the rule, login and id (never the email or token).
+4. **Brand-new identity, not admitted, with a pending invite or with
+   `KURRA_GITHUB_ALLOW_SIGNUP=true`**: redirect to the onboarding
+   screen. A pending invite is one keyed to this GitHub login **and**
+   bound to this account's numeric id (`invitesFor`); the screen offers
+   it for explicit acceptance (it never joins by itself) and, only with
+   self-signup, the option to create its own Organization + Tenant, as
+   its Admin. A failure to read the invite store is an error page, not a
+   deny.
+5. **Brand-new identity, none of the above**: `403 Forbidden`; the
+   deployment is invite-only for this account. The refusal is recorded
+   as an `auth.failure` audit event ("github login refused", login and
+   GitHub id).
 
-`DefaultTenantID`, if set (explicitly or auto-resolved for a
-single-tenant OSS deployment; see `cmd/kurra/github_auth.go`'s
-`resolveDefaultTenant`), always wins over `AllowSignup`: a deployment
-wanting pure self-signup must leave it unset entirely.
+`DefaultTenantID` admits nobody on its own: only the join policy does,
+so an explicit `KURRA_GITHUB_DEFAULT_TENANT_ID` with no `_JOIN_*` rule
+is an invite-only deployment, and kurra logs a warning at startup.
+`AllowSignup` never routes an account into the default tenant: it only
+decides what an account nothing admits is offered. Returning identities
+(outcomes 1 and 2) are never re-checked against the join policy; it
+decides who may *join*, not who keeps an account they have.
 
-Outcomes 3 and 4 provision synchronously inside the callback, the same
-one request: nothing survives a browser round trip. Outcomes 2 and 5
+Outcome 3 provisions synchronously inside the callback, the same
+one request: nothing survives a browser round trip. Outcomes 2 and 4
 can't: there's a human decision to make first (which organization; what
-to name a new one), so a signed, expiring, single-use token
+to name a new one, or whether to accept an invite), so a signed,
+expiring, single-use token
 (`SelectOrganizationToken`/`OnboardingToken`: HMAC'd, 15-minute TTL,
 the same shape `internal/api/terraform_oauth.go`'s authorization codes
 use) carries the resolved-but-not-yet-provisioned identity across that
@@ -194,16 +221,19 @@ credential can be revoked without affecting the other.
 The `state`/`next` cookies are ordinary HTTP cookies round-tripped
 through the browser (not server-side memory), so the OAuth round trip
 itself works correctly behind a load balancer with no sticky sessions.
-The `OnboardingToken`/`SelectOrganizationToken` single-use tracking is
-the one part of this flow that *doesn't* have that property: it's an
-in-process, in-memory nonce map, not a database table (see
-[data-model.md](data-model.md)): a second instance behind a
-no-sticky-sessions load balancer doesn't see another instance's
-consumed set, so in principle the same token could be redeemed once per
-instance within its 15-minute TTL. Accepted as low-severity: a replay
-only re-runs an action already authorized for that exact identity (create
-this same organization again, or sign into an organization it already
-belongs to), not a privilege escalation.
+The `OnboardingToken`/`SelectOrganizationToken` single-use tracking
+works behind a load balancer too: each token's nonce is recorded in the
+shared `oauth_consumed_codes` table (the store the Terraform login codes
+use), so a token redeems once across every replica and restart. If that
+store is unavailable the token is refused (`500`), never allowed
+through. Tokens only verify across replicas when `KURRA_URL_SIGNING_KEY`
+is set (see below).
+
+A select-organization session is dated at the GitHub sign-in that
+produced the token, so a revocation written since then ends it. A
+session derived from another user's sign-in (a cross-organization tenant
+switch, an add-organization onboarding) records that user as its root,
+and revoking the root user ends it too.
 
 Separately, the signature itself only verifies across instances if
 `KURRA_URL_SIGNING_KEY` is set: left unset, each process falls back to
